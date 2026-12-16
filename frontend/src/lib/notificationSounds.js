@@ -6,7 +6,8 @@
  * has its own tones and its own default; events with no source channel use the
  * one shared quiet chime. Nothing here touches the network or the DOM, so it
  * is tested with no browser: the hook (`useNotificationSounds`) owns the
- * settings read, the manifest, and the Audio element.
+ * settings read, and `notificationToneSynth.js` owns the sound itself —
+ * every tone is synthesised live with Web Audio, no audio files ship.
  *
  * The registry keys are the contract with the backend worker — these exact
  * names, registered with user scope so the choice is the person's, not the
@@ -50,25 +51,25 @@ export const REPEAT_INTERVAL_MS = 60_000;
 export const REPEAT_MAX = 5;
 
 /**
- * The eleven tones from the channel-sounds research (§7): each channel's
- * signature default plus its most recognisable alternates, plus one shared
- * quiet chime. This table is the FALLBACK — the shipped `sounds.json`
- * manifest (see `soundAssets.js`) is the truth when it exists, and this
- * table is what the picker and the bell use until the sound files land.
- * The `file` names are the fixed contract with the sound worker.
+ * The eleven tones: each channel's signature default plus its most
+ * recognisable alternates, plus one shared quiet chime. Ids are the
+ * contract with the backend registry and with saved preferences — they do
+ * not change. There are no files and no manifest: each id's sound is a
+ * synthesis recipe in `notificationToneSynth.js`, loudness-normalised so
+ * picking a tone never also picks a volume. Names are formal Arabic.
  */
 export const BUILTIN_TONES = Object.freeze([
-  { id: "whatsapp-bubble", channel: "whatsapp", name_ar: "فقاعة", name_en: "Bubble", default: true, file: "whatsapp-bubble.mp3", duration_s: 0.2, licence: "CC0 1.0 Universal (public domain dedication)", source: "Openverse/Freesound: 'The Best Bubble Pop Sound For Game and UI' by el_boss, https://freesound.org/people/el_boss/sounds/669918 (preview https://cdn.freesound.org/previews/669/669918_9129912-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -18 dBFS, peak cap -2 dBFS), mono 44.1kHz" },
-  { id: "whatsapp-note", channel: "whatsapp", name_ar: "نغمة", name_en: "Note", default: false, file: "whatsapp-note.mp3", duration_s: 0.52, licence: "CC0 1.0 Universal (public domain dedication)", source: "Openverse/Freesound: 'Opening/Pop-up.wav' by GabrielAraujo, https://freesound.org/people/GabrielAraujo/sounds/242605 (preview https://cdn.freesound.org/previews/242/242605_4414128-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -18 dBFS, peak cap -2 dBFS), mono 44.1kHz" },
-  { id: "whatsapp-tritone-cousin", channel: "whatsapp", name_ar: "ثلاث نغمات", name_en: "Tri-tone cousin", default: false, file: "whatsapp-tritone-cousin.mp3", duration_s: 0.9, licence: "CC0 1.0 Universal (public domain dedication)", source: "Openverse/Freesound: 'jingle1' by soneproject, https://freesound.org/people/soneproject/sounds/255100 (preview https://cdn.freesound.org/previews/255/255100_2127539-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -18 dBFS, peak cap -2 dBFS), mono 44.1kHz" },
-  { id: "whatsapp-rebound", channel: "whatsapp", name_ar: "ارتداد", name_en: "Rebound", default: false, file: "whatsapp-rebound.mp3", duration_s: 0.8, licence: "CC0 1.0 Universal (public domain dedication)", source: "Openverse/Freesound: 'boing 2.wav' by AuDRoger, https://freesound.org/people/AuDRoger/sounds/471152 (preview https://cdn.freesound.org/previews/471/471152_9938764-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -24 dBFS, peak cap -8 dBFS), mono 44.1kHz" },
-  { id: "whatsapp-popcorn", channel: "whatsapp", name_ar: "فرقعة", name_en: "Popcorn", default: false, file: "whatsapp-popcorn.mp3", duration_s: 0.4, licence: "CC0 1.0 Universal (public domain dedication)", source: "Openverse/Freesound: 'Pop (made by DuffyBro)' by DuffyBro, https://freesound.org/people/DuffyBro/sounds/319107 (preview https://cdn.freesound.org/previews/319/319107_5422458-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -18 dBFS, peak cap -2 dBFS), mono 44.1kHz" },
-  { id: "whatsapp-chord", channel: "whatsapp", name_ar: "وتر", name_en: "Chord", default: false, file: "whatsapp-chord.mp3", duration_s: 0.9, licence: "CC0 1.0 Universal (public domain dedication)", source: "Openverse/Freesound: 'Chime' by schreibsel, https://freesound.org/people/schreibsel/sounds/539915 (preview https://cdn.freesound.org/previews/539/539915_7898982-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -18 dBFS, peak cap -2 dBFS), mono 44.1kHz" },
-  { id: "messenger-ding", channel: "messenger", name_ar: "رنة", name_en: "Ding", default: true, file: "messenger-ding.mp3", duration_s: 0.7, licence: "CC0 1.0 Universal (public domain dedication)", source: "Openverse/Freesound: 'ding.wav' by Daphne_in_Wonderland, https://freesound.org/people/Daphne_in_Wonderland/sounds/127149 (preview https://cdn.freesound.org/previews/127/127149_667113-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -18 dBFS, peak cap -2 dBFS), mono 44.1kHz" },
-  { id: "messenger-soft-ding", channel: "messenger", name_ar: "رنة هادئة", name_en: "Soft ding", default: false, file: "messenger-soft-ding.mp3", duration_s: 0.466, licence: "CC0 1.0 Universal (public domain dedication)", source: "Openverse/Freesound: 'Soft-Notifications - Bell - LowDing.mp3' by LegitCheese, https://freesound.org/people/LegitCheese/sounds/571511 (preview https://cdn.freesound.org/previews/571/571511_2226836-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -24 dBFS, peak cap -8 dBFS), mono 44.1kHz" },
-  { id: "instagram-ping", channel: "instagram", name_ar: "رنين", name_en: "Ping", default: true, file: "instagram-ping.mp3", duration_s: 0.144, licence: "CC0 1.0 Universal (public domain dedication)", source: "Openverse/Freesound: 'Supershort Ping, Or Short Notification.wav' by LilMati, https://freesound.org/people/MATRIXXX_/sounds/495650 (preview https://cdn.freesound.org/previews/495/495650_6142149-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -18 dBFS, peak cap -2 dBFS), mono 44.1kHz" },
-  { id: "instagram-soft-pop", channel: "instagram", name_ar: "نقرة هادئة", name_en: "Soft pop", default: false, file: "instagram-soft-pop.mp3", duration_s: 0.086, licence: "CC0 1.0 Universal (public domain dedication)", source: "Openverse/Freesound: 'UI Series: Hollow pop' by brandondelehoy, https://freesound.org/people/brandondelehoy/sounds/333428 (preview https://cdn.freesound.org/previews/333/333428_4682121-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -24 dBFS, peak cap -8 dBFS), mono 44.1kHz" },
-  { id: "shared-quiet-chime", channel: "shared", name_ar: "رنين هادئ", name_en: "Quiet chime", default: false, file: "shared-quiet-chime.mp3", duration_s: 0.319, licence: "CC0 1.0 Universal (public domain dedication)", source: "Openverse/Freesound: 'Chime Notification' by Jofae, https://freesound.org/people/Jofae/sounds/380482 (preview https://cdn.freesound.org/previews/380/380482_6512973-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -26 dBFS, peak cap -10 dBFS), mono 44.1kHz" },
+  { id: "whatsapp-bubble", channel: "whatsapp", name_ar: "فقاعة", name_en: "Bubble", default: true, duration_s: 0.5 },
+  { id: "whatsapp-note", channel: "whatsapp", name_ar: "نغمة", name_en: "Note", default: false, duration_s: 0.7 },
+  { id: "whatsapp-tritone-cousin", channel: "whatsapp", name_ar: "ثلاث رنّات", name_en: "Tri-chime", default: false, duration_s: 0.85 },
+  { id: "whatsapp-rebound", channel: "whatsapp", name_ar: "ارتداد", name_en: "Rebound", default: false, duration_s: 0.8 },
+  { id: "whatsapp-popcorn", channel: "whatsapp", name_ar: "فرقعة", name_en: "Popcorn", default: false, duration_s: 0.35 },
+  { id: "whatsapp-chord", channel: "whatsapp", name_ar: "وتر", name_en: "Chord", default: false, duration_s: 0.6 },
+  { id: "messenger-ding", channel: "messenger", name_ar: "رنّة", name_en: "Ding", default: true, duration_s: 0.65 },
+  { id: "messenger-soft-ding", channel: "messenger", name_ar: "رنّة هادئة", name_en: "Soft ding", default: false, duration_s: 0.45 },
+  { id: "instagram-ping", channel: "instagram", name_ar: "رنين", name_en: "Ping", default: true, duration_s: 0.55 },
+  { id: "instagram-soft-pop", channel: "instagram", name_ar: "نقرة هادئة", name_en: "Soft pop", default: false, duration_s: 0.4 },
+  { id: "shared-quiet-chime", channel: "shared", name_ar: "رنين هادئ", name_en: "Quiet chime", default: false, duration_s: 0.8 },
 ]);
 
 /**
@@ -163,25 +164,6 @@ export function inQuietHours(start, end, now = new Date()) {
 /** Sound plays only when the master switch is on and it is not quiet hours. */
 export function shouldPlaySound({ enabled, quietNow }) {
   return Boolean(enabled) && !quietNow;
-}
-
-/**
- * Play one tone file. Returns true when a play was attempted; false when there
- * is nothing to play with. A browser that refuses (no user gesture yet) fails
- * async — that rejection is swallowed, never thrown, so a blocked sound can
- * never break the bell.
- */
-export function playAudio(url, { AudioCtor } = {}) {
-  const Ctor = AudioCtor || globalThis.Audio;
-  if (!url || typeof Ctor !== "function") return false;
-  try {
-    const audio = new Ctor(url);
-    const result = audio.play?.();
-    if (result && typeof result.catch === "function") result.catch(() => {});
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /**

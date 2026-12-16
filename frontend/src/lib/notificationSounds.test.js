@@ -11,7 +11,6 @@ import {
   createUrgentRepeater,
   diffNewNotifications,
   inQuietHours,
-  playAudio,
   prefsFromValues,
   resolveTone,
   shouldPlaySound,
@@ -37,7 +36,7 @@ describe("the registry keys (exact names the backend registers)", () => {
   });
 });
 
-describe("the built-in tone table (the fallback until the sound files land)", () => {
+describe("the built-in tone table (synthesised live, no files)", () => {
   it("has the eleven tones from the research, one default per channel", () => {
     expect(BUILTIN_TONES.map((t) => t.id)).toEqual([
       "whatsapp-bubble",
@@ -59,8 +58,10 @@ describe("the built-in tone table (the fallback until the sound files land)", ()
     }
     expect(BUILTIN_TONES.filter((t) => t.channel === "shared")).toHaveLength(1);
     for (const tone of BUILTIN_TONES) {
-      expect(tone.file).toMatch(/\.mp3$/);
+      // No audio files ship: a tone is an id plus its synthesis recipe.
+      expect(tone.file).toBeUndefined();
       expect(typeof tone.duration_s).toBe("number");
+      expect(tone.name_ar).toBeTruthy();
     }
   });
 });
@@ -147,37 +148,6 @@ describe("whether a sound may play", () => {
     expect(shouldPlaySound({ enabled: true, quietNow: false })).toBe(true);
     expect(shouldPlaySound({ enabled: false, quietNow: false })).toBe(false);
     expect(shouldPlaySound({ enabled: true, quietNow: true })).toBe(false);
-  });
-});
-
-describe("playing one tone", () => {
-  function fakeAudio() {
-    const made = [];
-    class Audio {
-      constructor(src) { this.src = src; made.push(this); }
-      play() { this.played = true; return Promise.resolve(); }
-    }
-    return { Audio, made };
-  }
-
-  it("plays the file and reports that it did", () => {
-    const { Audio, made } = fakeAudio();
-    expect(playAudio("https://x/whatsapp-bubble.mp3", { AudioCtor: Audio })).toBe(true);
-    expect(made).toHaveLength(1);
-    expect(made[0].src).toBe("https://x/whatsapp-bubble.mp3");
-    expect(made[0].played).toBe(true);
-  });
-  it("does nothing without a file or without an Audio constructor", () => {
-    const { Audio } = fakeAudio();
-    expect(playAudio(null, { AudioCtor: Audio })).toBe(false);
-    expect(playAudio("https://x/a.mp3", { AudioCtor: undefined })).toBe(false);
-  });
-  it("survives a browser that refuses to play (no gesture yet)", async () => {
-    class BlockedAudio {
-      play() { return Promise.reject(new Error("NotAllowedError")); }
-    }
-    expect(playAudio("https://x/a.mp3", { AudioCtor: BlockedAudio })).toBe(true);
-    await new Promise((r) => setTimeout(r, 0));
   });
 });
 
