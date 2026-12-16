@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Copy, Layers, Plus, RotateCw, Sparkles, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, Copy, History, Layers, Plus, RotateCw, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import ProductEditorHero from "@/cashier/components/products/ProductEditorHero";
 import ConfirmDialog from "@/cashier/components/ui-kit/ConfirmDialog";
@@ -959,7 +959,7 @@ export default function ProductForm({
         {!isEdit && hasDraftNotice && (
           <div className="flex flex-wrap items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs font-semibold text-amber-900 animate-up mb-2">
             <div className="flex items-center gap-3">
-              <Sparkles className="h-4 w-4 text-amber-600" />
+              <History className="h-4 w-4 text-amber-600" />
               <span>توجد مسودة محفوظة تلقائيًا تضم ({models.length}) موديل من جلسة إدخال سابقة.</span>
             </div>
             <div className="flex items-center gap-3">
@@ -1014,34 +1014,6 @@ export default function ProductForm({
                 <Plus className="h-3.5 w-3.5" />
                 <span>إضافة موديل آخر</span>
               </button>
-              <button
-                type="button"
-                onClick={() => handleSetModelsCount(1)}
-                className={cn("min-h-9 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 1 ? "border-primary bg-primary text-white" : "border-border bg-card text-muted-foreground hover:bg-background")}
-              >
-                موديل واحد
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSetModelsCount(5)}
-                className={cn("min-h-9 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 5 ? "border-primary bg-primary text-white" : "border-border bg-card text-muted-foreground hover:bg-background")}
-              >
-                5 موديلات
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSetModelsCount(10)}
-                className={cn("min-h-9 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 10 ? "border-primary bg-primary text-white" : "border-border bg-card text-muted-foreground hover:bg-background")}
-              >
-                10 موديلات
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSetModelsCount(20)}
-                className={cn("min-h-9 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 20 ? "border-primary bg-primary text-white" : "border-border bg-card text-muted-foreground hover:bg-background")}
-              >
-                20 موديل
-              </button>
             </div>
           </div>
         )}
@@ -1062,7 +1034,7 @@ export default function ProductForm({
                   className={cn(
                     "flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all whitespace-nowrap cursor-pointer select-none",
                     isActive
-                      ? "bg-[#A94C08] text-white border-primary shadow-md scale-[1.02]"
+                      ? "bg-[#A94C08] text-white border-primary shadow-sm"
                       : isDone
                         ? "bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100"
                         : isError
@@ -1070,8 +1042,8 @@ export default function ProductForm({
                           : "bg-card text-[#4a4237] border-border hover:border-primary/50 hover:bg-background"
                   )}
                 >
-                  {isDone && <span className="text-[11px] font-bold">✓</span>}
-                  {isError && <span className="text-[11px] font-bold">⚠️</span>}
+                  {isDone && <Check className="h-3.5 w-3.5" aria-label="تم الحفظ" />}
+                  {isError && <AlertTriangle className="h-3.5 w-3.5" aria-label="حدث خطأ" />}
                   <span>موديل {idx + 1}: {m.name.trim() || "بدون اسم"}</span>
                   <span className={cn("text-[11px] px-1.5 py-0.5 rounded-full font-mono font-bold", isActive ? "bg-white/25 text-white" : "bg-muted text-muted-foreground")}>
                     {mPieces} قطعة

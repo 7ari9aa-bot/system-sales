@@ -71,8 +71,6 @@ function ErrorRetry({ message, onRetry, retryLabel }) {
   );
 }
 
-const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/62d4eef78_generated_image.png";
-const HERO_ALT = "تقارير المحل";
 
 export default function ReportsPage() {
   const t = useOptionalT();
@@ -189,8 +187,6 @@ export default function ReportsPage() {
     <LedgerPage
       hero={
         <PageHero
-          image={HERO_IMAGE}
-          imageAlt={HERO_ALT}
           title={L("pageTitle", "تقارير المحل")}
           description={L("pageDesc", "مبيعات وربح ومخزون المحل من الفواتير ودفاتر المخزون الفعلية")}
         />

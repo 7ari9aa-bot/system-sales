@@ -105,29 +105,31 @@ describe("product editor photo retry and cancel", () => {
 });
 
 describe("no-gaps ledger shell", () => {
-  it("PageHero image fills the whole top banner like the old production version", () => {
+  it("PageHero banner stays full-width, solid identity colour (P5: no generated image/gradient)", () => {
     const hero = read("cashier/components/ui-kit/PageHero.jsx");
-    expect(hero).toContain("h-[150px]");
-    expect(hero).toContain("absolute inset-0 h-full w-full");
-    expect(hero).toContain("rgba(51,50,46,0.88)");
-    expect(hero).not.toContain("bg-black/60");
+    expect(hero).toContain("min-h-[132px]");
+    expect(hero).toContain("bg-[#33302A]");
+    expect(hero).toContain('text-[22px]');
+    expect(hero).not.toContain("linear-gradient");
     expect(hero).not.toContain("sm:w-[280px]");
-    expect(hero).toContain("<Image");
     
     expect(read("cashier/components/ui-kit/LedgerPage.jsx")).toContain("gap-3");
   });
 });
 
-describe("header images on every hero page", () => {
-  it("every PageHero usage passes an image (HAMED: images on many pages)", () => {
+describe("full-width banner on every hero page (P5)", () => {
+  it("every PageHero page keeps the banner; generated images are gone except protected logs", () => {
     const dir = new URL("src/cashier/routes/_authed/", FRONTEND);
     const files = readdirSync(dir).filter((f) => f.endsWith(".jsx") && !f.includes(".test."));
     const heroFiles = files.filter((f) => read(`cashier/routes/_authed/${f}`).includes("<PageHero"));
     expect(heroFiles.length).toBeGreaterThanOrEqual(10);
+    // Sales/returns/exchange logs are protected cashier screens: untouched.
+    const protectedLogs = ["sales.index.jsx", "returns.log.jsx", "exchanges.log.jsx"];
     for (const f of heroFiles) {
-      expect(read(`cashier/routes/_authed/${f}`), f).toMatch(/<PageHero[^>]*image=/s);
+      if (protectedLogs.includes(f)) continue;
+      expect(read(`cashier/routes/_authed/${f}`), f).not.toContain("base44");
     }
-    expect(read("cashier/components/labels/LabelsHero.jsx")).toMatch(/<PageHero[^>]*image=/s);
-    expect(read("cashier/components/products/ProductsCatalogPage.jsx")).toMatch(/<PageHero[^>]*image=/s);
+    expect(read("cashier/components/labels/LabelsHero.jsx")).not.toContain("base44");
+    expect(read("cashier/components/products/ProductsCatalogPage.jsx")).not.toContain("base44");
   });
 });
