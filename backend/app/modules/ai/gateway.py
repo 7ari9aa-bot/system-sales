@@ -38,6 +38,7 @@ from app.core.errors import ValidationError
 from app.modules.ai import budget as _budget
 from app.modules.ai.models import ModelCall, ModelConfig
 from app.modules.ai.providers import (
+    TEXT_EMBEDDING_DIMENSIONS,
     AIProvider,
     ChatCompletionResult,
     EmbeddingProvider,
@@ -721,6 +722,27 @@ class AIGateway:
                 raise ValidationError(
                     f"AI embedding provider blocked by data-egress policy: {egress_decision.reason}"
                 )
+            # Stored vectors are Vector(1536); a configured dimensions
+            # other than 1536 (AI_EMBEDDING_DIMENSIONS or a tenant row's
+            # config) can only produce un-storable vectors. Refuse before
+            # spending provider quota — writes land pending with this
+            # reason named, instead of failing at flush.
+            configured_dimensions = (config.get("extra") or {}).get("dimensions")
+            try:
+                configured_dimensions = (
+                    int(configured_dimensions) if configured_dimensions is not None else None
+                )
+            except (TypeError, ValueError):
+                raise ValidationError(
+                    f"embedding dimensions={configured_dimensions!r} is not a number; "
+                    f"set AI_EMBEDDING_DIMENSIONS={TEXT_EMBEDDING_DIMENSIONS} or remove it"
+                ) from None
+            if configured_dimensions not in (None, 0, TEXT_EMBEDDING_DIMENSIONS):
+                raise ValidationError(
+                    f"embedding dimensions={configured_dimensions} does not match the "
+                    f"stored {TEXT_EMBEDDING_DIMENSIONS}-dim columns; set "
+                    f"AI_EMBEDDING_DIMENSIONS={TEXT_EMBEDDING_DIMENSIONS} or remove it"
+                )
             # §47: embeddings spend the per-endpoint breaker for THEIR endpoint
             # (see _provider_breaker). Wrapping only `chat` left a dead
             # provider reachable through the embedding path — it would be
@@ -731,7 +753,8 @@ class AIGateway:
                 api_key=config["api_key"],
                 model=config["model"],
                 texts=texts,
-                dimensions=(config.get("extra") or {}).get("dimensions"),
+                dimensions=configured_dimensions or None,
+                expected_dimensions=TEXT_EMBEDDING_DIMENSIONS,
                 _client=_client,
             )
             return vectors

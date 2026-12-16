@@ -4831,7 +4831,7 @@ async def _si_product_detail(
         unified_search_enabled,
     )
 
-    if unified_search_enabled():
+    if unified_search_enabled("owner_assistant"):
         from app.core.product_search_contract import (
             Audience,
             ProductSearchFilters,
