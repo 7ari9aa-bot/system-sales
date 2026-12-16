@@ -12,7 +12,7 @@ describe("live7 defects", () => {
       "src/cashier/components/returns/ReturnItemsTable.jsx",
     ]) {
       const s = read(p);
-      expect(s).toContain('w-[32px]');
+      expect(s).toContain('w-[48px]'); // 3-digit row numbers must not clip (cashier-table-columns e2e)
       expect(s).not.toContain('w-[28px]');
       expect(s).toContain("HCELL");
     }

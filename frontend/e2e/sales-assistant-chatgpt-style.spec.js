@@ -93,15 +93,15 @@ test("the send button is disabled until there is text", async ({ page }) => {
 
 test("the empty state shows the starter prompts and a prompt sends", async ({ page }) => {
   const api = await open(page, { thread: false });
-  await expect(page.getByTestId("assistant-chat").getByRole("button", { name: "قارن مبيعات الشهر ده باللي فات." })).toBeVisible();
-  await page.getByRole("button", { name: "قارن مبيعات الشهر ده باللي فات." }).click();
+  await expect(page.getByTestId("assistant-chat").getByRole("button", { name: "قارن مبيعات هذا الشهر بالشهر الماضي." })).toBeVisible();
+  await page.getByRole("button", { name: "قارن مبيعات هذا الشهر بالشهر الماضي." }).click();
   await expect.poll(() => api.sent.length).toBe(1);
 });
 
-test("English: the page title is Fihrist Agent, in the page and in the main menu", async ({ page }) => {
+test("English: the page title is Fihrist assistant, in the page and in the main menu", async ({ page }) => {
   await open(page, { lang: "en", thread: false });
-  await expect(page.getByTestId("assistant-chat").getByRole("heading", { name: "Fihrist Agent" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Fihrist Agent" }).first()).toBeVisible();
+  await expect(page.getByTestId("assistant-chat").getByRole("heading", { name: "Fihrist assistant" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Fihrist assistant" }).first()).toBeVisible();
 });
 
 test("English reads left to right and the sidebar sits on the left", async ({ page }) => {

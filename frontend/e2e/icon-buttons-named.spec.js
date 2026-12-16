@@ -54,7 +54,7 @@ async function bell(page, count) {
     lang: "en",
     width: 1366,
     extra: (route, p) => {
-      if (p === "/api/v1/notifications/unread-count") return json(route, { count });
+      if (p === "/api/v1/notifications/summary") return json(route, { unread: count });
       if (p === "/api/v1/notifications") return json(route, []);
       return null;
     },

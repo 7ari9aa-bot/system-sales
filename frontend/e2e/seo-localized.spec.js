@@ -74,7 +74,7 @@ test("blog index and articles render in both languages with FAQ and schema", asy
     const index = await page.goto(`${prefix}/blog`, { waitUntil: "domcontentloaded" });
     expect(index?.status()).toBe(200);
     await expect(page.locator("html")).toHaveAttribute("lang", lang);
-    expect(await page.locator('a[href*="/blog/"]').count()).toBeGreaterThanOrEqual(10);
+    await expect.poll(async () => page.locator('a[href*="/blog/"]').count()).toBeGreaterThanOrEqual(10);
 
     const response = await page.goto(`${prefix}/blog/how-to-sell-on-whatsapp-organized`, { waitUntil: "domcontentloaded" });
     expect(response?.status()).toBe(200);

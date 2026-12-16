@@ -130,7 +130,7 @@ test("a refusal from the server keeps the dialog open with what was typed", asyn
   await expect.poll(() => sent.length).toBe(1);
   await expect(page.getByTestId("template-picker")).toBeVisible();
   await expect(page.getByTestId("template-body-1")).toHaveValue("Ali");
-  await expect(page.getByText("template is not approved in this language")).toBeVisible();
+  await expect(page.getByText("template is not approved in this language").first()).toBeVisible();
 });
 
 test("a failed load says so and retry works", async ({ page }) => {

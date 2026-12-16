@@ -72,6 +72,7 @@ test("shows the store record and can block purchases, saying messages are not af
   const panel = page.getByTestId("contact-info");
   await expect(panel.getByTestId("info-spend")).toBeVisible();
   await expect(panel.getByTestId("info-blocked")).toHaveCount(0);
+  page.once("dialog", (d) => d.accept());
   await panel.getByTestId("info-buyblock").click();
   await expect.poll(() => calls).toContain("block");
   await expect(panel.getByTestId("info-blocked")).toContainText(/Messages are not affected|لا يؤثر على الرسائل/);

@@ -3522,6 +3522,8 @@ export default {
   "rd.shop.hours": "ساعات العمل",
   "rd.shop.legacyHoursTitle": "ساعاتك المكتوبة سابقًا:",
   "rd.shop.policies": "سياسات المحل",
+  "rd.shop.backup": "تصدير بيانات المحل",
+  "rd.shop.backupSub": "ملف واحد ببيانات المحل الحالية للاحتفاظ بنسخة من سجلاتك.",
   "rd.shop.branchActive": "يعمل ويبيع الآن",
   "rd.shop.address": "عنوان المحل",
   "rd.shop.branchesDesc": "فروع المحل وحالة كل فرع.",

@@ -49,6 +49,23 @@ describe("the shared connection", () => {
     expect(w.made[0].closed).toBe(true);
   });
 
+  it("opens nothing when the mint returns no token", async () => {
+    const made = [];
+    const Source = function (url) { this.url = url; made.push(this); };
+    Source.prototype.close = function () {};
+    const hub = createRealtimeHub({
+      mint: async () => ({}),
+      Source,
+      base: "/api/v1",
+      setTimer: () => ({}),
+      clearTimer: () => {},
+    });
+    const un = hub.subscribe(["message.events"], () => {});
+    await tick();
+    expect(made).toHaveLength(0);
+    un();
+  });
+
   it("delivers a frame only to subscribers of its stream, after the settle window", async () => {
     const w = fakeWorld();
     const messages = [];

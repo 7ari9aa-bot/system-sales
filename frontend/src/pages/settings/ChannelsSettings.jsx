@@ -58,6 +58,7 @@ export default function ChannelsSettings() {
   const {
     metaConnecting,
     cancelWhatsAppConnect,
+    whatsappConnectFailed,
     instagramMethod,
     setInstagramMethod,
     whatsappMethod,
@@ -245,6 +246,7 @@ export default function ChannelsSettings() {
         notice,
         metaConnecting,
         cancelWhatsAppConnect,
+        whatsappConnectFailed,
         connectingMs,
         editingId,
         editing,

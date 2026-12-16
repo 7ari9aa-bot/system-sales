@@ -108,6 +108,7 @@ export function createRealtimeHub({ mint, Source, base, setTimer, clearTimer }) 
       return;
     }
     connecting = false;
+    if (!token) { scheduleReconnect(); return; } // a mint with no token is a failed mint
     if (subscribers.size === 0) return; // everyone left while minting
     const mine = new Source(hubUrl(base, token, cursor));
     source = mine;

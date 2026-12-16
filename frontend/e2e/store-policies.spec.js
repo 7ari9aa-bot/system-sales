@@ -22,7 +22,7 @@ for (const [key, label] of Object.entries(keys)) {
 
     const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     const email = `policies-e2e-${key}-${suffix}@example.com`;
-    const password = `Policies-e2e-${key}-${suffix}!`;
+    const password = `Qw7!zX9#mK2$vL8p-${key}-${suffix}`;
 
     await page.goto("/register");
     await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
