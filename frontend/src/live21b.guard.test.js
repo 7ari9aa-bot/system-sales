@@ -19,10 +19,10 @@ describe("live21-b inbox", () => {
     expect(ws).not.toContain("mine: acc.mine");
     expect(ws).toContain('t("inbox.noConversations")');
   });
-  it("original channel rail is icon-only 40px tiles, no voice gutter", () => {
+  it("original channel rail is icon-only 40px tiles, voice SAFE_GUTTER at lg", () => {
     const sw = read("./components/inbox/ChannelSwitcher.jsx");
     expect(sw).toContain("h-10 w-10");
     expect(sw).not.toContain("w-[60px]");
-    expect(read("./components/dashboard/DashboardLayout.jsx")).not.toContain("pr-24");
+    expect(read("./components/dashboard/DashboardLayout.jsx")).toContain("lg:pr-24");
   });
 });

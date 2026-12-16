@@ -461,7 +461,7 @@ function ShopBranchesPage() {
         </div>
         <p className="border-t border-border px-4 py-2 text-[12.5px] text-muted-foreground">
           {branches.length > 1
-            ? t("rd.shop.multiBranchOnNote", "الفروع المتعددة يعملة لأن عندك أكتر من فرع — اقفلها بعد حذف الفروع الزيادة.")
+            ? t("rd.shop.multiBranchOnNote", "الفروع المتعددة مفعّلة لأن لديك أكثر من فرع — عطّلها بعد حذف الفروع الزائدة.")
             : t("rd.shop.branchAddNote")}
         </p>
         {branchNotice ? (
