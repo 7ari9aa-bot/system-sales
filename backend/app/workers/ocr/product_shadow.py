@@ -47,14 +47,30 @@ logger = logging.getLogger(__name__)
 #: fingerprint cache means a repeat is a cache hit, not re-inference,
 #: and a worker restart inside the window loses nothing.
 RECENCY_WINDOW = timedelta(minutes=20)
-#: Hard caps per pass, independent of tenant count or upload bursts.
+#: Hard cap on real inference work per pass, independent of tenant count
+#: or upload bursts. Cache hits do NOT consume it: a tenant whose newest
+#: image is already cached costs no inference, and counting it used to
+#: let the first four (cached) tenants starve a fifth tenant whose image
+#: actually needed reading, pass after pass.
 MAX_IMAGES_PER_PASS = 4
+#: Hard cap on image attempts per pass (cached reads and skips included):
+#: every attempt still fetches bytes over storage/network, so cache hits
+#: are bounded too — just by their own, larger budget.
+MAX_ATTEMPTS_PER_PASS = 16
 #: Per-image wait. The job itself is shielded inside the service, so
 #: giving up waiting never cancels inference other callers may share.
 PER_IMAGE_WAIT_SECONDS = 30.0
 #: Total pass budget: global sweepers run sequentially in the scheduler,
-#: and the 5-second auth-email sweepers sit behind this one.
+#: and the 5-second auth-email sweepers sit behind this one. This is a
+#: hard deadline, not a start-time check: fetch and submit each get only
+#: the time remaining in the pass, so a 30s fetch followed by a 30s
+#: submit can no longer stretch one tenant (or the pass) to ~120s.
 PASS_BUDGET_SECONDS = 60.0
+#: Scheduler interval for this sweep (scheduler_worker GLOBAL_SWEEPERS).
+#: Tenant rotation buckets by the sweep interval itself — bucketing by
+#: the 20-minute recency window repeated the same starting tenant on
+#: consecutive 15-minute passes.
+SWEEP_INTERVAL_SECONDS = 15 * 60
 
 _TENANTS_SQL = text("SELECT id FROM tenants WHERE is_active ORDER BY id")
 
@@ -131,38 +147,67 @@ async def sweep_product_image_ocr_shadow(
     sellable = _sellable_statuses()
     deadline = time.monotonic() + PASS_BUDGET_SECONDS
     read = 0
+    cached = 0
     skipped = 0
+    attempts = 0
 
     async with session_factory() as session:
         tenant_ids = list((await session.execute(_TENANTS_SQL)).scalars().all())
     if not tenant_ids:
         return 0
-    # Rotate the starting tenant by pass bucket so the per-pass cap
+    # Rotate the starting tenant by pass bucket so the per-pass caps
     # cannot permanently starve tenants later in id order.
-    bucket = int(now.timestamp()) // int(RECENCY_WINDOW.total_seconds())
+    bucket = int(now.timestamp()) // SWEEP_INTERVAL_SECONDS
     offset = bucket % len(tenant_ids)
     tenant_ids = tenant_ids[offset:] + tenant_ids[:offset]
 
     for tenant_id in tenant_ids:
-        if read + skipped >= MAX_IMAGES_PER_PASS or time.monotonic() >= deadline:
+        # Inference cap counts real reads + skips only; cache hits ride
+        # the attempts cap. Deadline is checked here AND enforced inside
+        # each attempt with the remaining budget.
+        if read - cached + skipped >= MAX_IMAGES_PER_PASS or attempts >= MAX_ATTEMPTS_PER_PASS:
             break
-        outcome = await _read_newest_image(
-            tenant_id=tenant_id,
-            since=since,
-            sellable=sellable,
-            service=service,
-            session_factory=session_factory,
-            storage=storage,
-            max_image_bytes=int(getattr(settings, "pp_ocr_max_image_bytes", 8 * 1024 * 1024)),
-        )
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            outcome = await asyncio.wait_for(
+                _read_newest_image(
+                    tenant_id=tenant_id,
+                    since=since,
+                    sellable=sellable,
+                    service=service,
+                    session_factory=session_factory,
+                    storage=storage,
+                    max_image_bytes=int(
+                        getattr(settings, "pp_ocr_max_image_bytes", 8 * 1024 * 1024)
+                    ),
+                    deadline=deadline,
+                ),
+                timeout=remaining,
+            )
+        except TimeoutError:
+            # The whole attempt (DB + fetch + submit) outlived the pass
+            # budget. The OCR job itself is shielded inside the service,
+            # so cancelling our wait never cancels shared inference.
+            logger.warning("pp_ocr.shadow_pass_deadline tenant=%s", tenant_id)
+            attempts += 1
+            skipped += 1
+            break
+        if outcome == "none":
+            # No recent sellable image for this tenant; not a skip and
+            # consumes neither cap.
+            continue
+        attempts += 1
         if outcome == "read":
             read += 1
+        elif outcome == "cached":
+            read += 1
+            cached += 1
         elif outcome == "skipped":
             skipped += 1
-        # "none" = no recent sellable image for this tenant; not a skip,
-        # it does not consume the per-pass cap.
     if read or skipped:
-        logger.info("pp_ocr.shadow_pass read=%d skipped=%d", read, skipped)
+        logger.info("pp_ocr.shadow_pass read=%d cached=%d skipped=%d", read, cached, skipped)
     return read
 
 
@@ -175,8 +220,14 @@ async def _read_newest_image(
     session_factory: Any,
     storage: Any,
     max_image_bytes: int,
+    deadline: float,
 ) -> str:
-    """One tenant, one image. Returns "read" | "skipped" | "none"."""
+    """One tenant, one image. Returns "read" | "cached" | "skipped" | "none".
+
+    ``deadline`` is the pass deadline (monotonic): fetch and submit each
+    wait at most ``min(PER_IMAGE_WAIT_SECONDS, time remaining)``, so the
+    two sequential waits together can never exceed the pass budget.
+    """
     from app.core.db import bind_tenant
 
     try:
@@ -197,10 +248,11 @@ async def _read_newest_image(
             return "none"
         fetched = await asyncio.wait_for(
             storage.read_product_image(row["url"], tenant_id=tenant_id, max_bytes=max_image_bytes),
-            timeout=PER_IMAGE_WAIT_SECONDS,
+            timeout=min(PER_IMAGE_WAIT_SECONDS, max(deadline - time.monotonic(), 0.0)),
         )
         evidence = await asyncio.wait_for(
-            service.submit(fetched.data), timeout=PER_IMAGE_WAIT_SECONDS
+            service.submit(fetched.data),
+            timeout=min(PER_IMAGE_WAIT_SECONDS, max(deadline - time.monotonic(), 0.0)),
         )
     except TimeoutError:
         logger.warning("pp_ocr.shadow_timeout tenant=%s", tenant_id)
@@ -228,4 +280,4 @@ async def _read_newest_image(
         evidence.cached,
         evidence.model_name,
     )
-    return "read"
+    return "cached" if evidence.cached else "read"
