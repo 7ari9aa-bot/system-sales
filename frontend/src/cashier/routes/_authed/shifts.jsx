@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Image } from "@/cashier/components/ui/image";
 import { Clock, Unlock } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
@@ -25,8 +24,6 @@ import { fmtInt, fmtMoney, fmtMoneyOrDash, fmtTime } from "@/cashier/lib/format"
 import { useT } from "@/lib/i18n";
 
 
-const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/6e1281bb6_generated_image.png";
-const HERO_ALT = "منضدة الكاشير عند إغلاق الوردية مع عدّ النقدية";
 
 function messageOf(err) {
   if (!err) return null;
@@ -108,7 +105,7 @@ export default function ShiftsPage() {
   return (
     <LedgerPage
       hero={
-        <PageHero image={HERO_IMAGE} imageAlt={HERO_ALT} title="سجل يوم العمل" description="بداية اليوم: الرصيد الذي سجّله أمين الصندوق. الرصيد الدفتري لنهاية اليوم = رصيد البداية + الفواتير (نقدي وبطاقة ومحفظة) − المرتجعات، ولا يشمل المصروفات أو حركات الدرج اليدوية. عدّ الدرج الفعلي يظهر عند إغلاق وردية تأخذ مدفوعات.">
+        <PageHero title="سجل يوم العمل" description="بداية اليوم: الرصيد الذي سجّله أمين الصندوق. الرصيد الدفتري لنهاية اليوم = رصيد البداية + الفواتير (نقدي وبطاقة ومحفظة) − المرتجعات، ولا يشمل المصروفات أو حركات الدرج اليدوية. عدّ الدرج الفعلي يظهر عند إغلاق وردية تأخذ مدفوعات.">
           <Button className={BTN} disabled={!summary.open} title={summary.open ? "" : "لم يبدأ اليوم بعد"} onClick={() => setDetails(summary.open)}>
             <Clock className="h-4 w-4 shrink-0 !text-foreground" />
             <span className="!text-foreground font-medium">اليوم الجاري</span>
@@ -172,7 +169,6 @@ export default function ShiftsPage() {
         emptyDescription={rows.length === 0 && !isLoading ? t("cashier.shifts.noneYetHint", "ابدأ اليوم من الزر أعلاه لبدء البيع وتسجيل أول وردية.") : t("cashier.shifts.noneMatchHint", "حاول تغيير الموظف أو حالة الوردية.")}
         toolbar={
           <div className="num flex flex-wrap items-center gap-3 text-[12px] text-muted-foreground">
-            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />
             <span>
               {statsUnknown ? "—" : `${fmtInt(filtered.length)} يوم`}{coverageNote(filteredSummary) ? ` • ${coverageNote(filteredSummary)}` : ""}
             </span>

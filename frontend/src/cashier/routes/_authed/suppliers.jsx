@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { Image } from "@/cashier/components/ui/image";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
@@ -40,8 +39,6 @@ import { purchasingErrorMessage, suppliersSummary } from "@/cashier/api/purchasi
 import { INVENTORY_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 import { useOptionalT } from "@/lib/i18n";
 import { useCreateSupplier, usePaySupplier, usePurchaseOrders, useSupplierReturns, useSuppliers, useUpdateSupplier } from "@/cashier/api/usePurchasing";
-const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/58b7350d6_generated_image.png";
-const HERO_ALT = "أرفف قماش مطوي في مخزن البوتيك";
 export default function SuppliersPage() {
   const t = useOptionalT();
   const { data: rows = [], isLoading, error: loadError, refetch } = useSuppliers();
@@ -138,8 +135,6 @@ export default function SuppliersPage() {
     <LedgerPage
       hero={
         <PageHero
-          image={HERO_IMAGE}
-          imageAlt={HERO_ALT}
           title="جدول الموردين"
           description="التوريدات، آخر تعامل، والرصيد المستحق لكل مورد بعد خصم مرتجعاته المقبولة — محسوب من المستندات نفسها"
         >
@@ -224,7 +219,6 @@ export default function SuppliersPage() {
         }
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
-            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />
             <span>
               {arabicCount(visible.length, { zero: "لا موردين معروضين", one: "مورد واحد معروض", two: "موردان معروضان", few: "موردين معروضين", many: "موردًا معروضًا" })} • إجمالي التوريدات {fmtMoney(shownTotal)} • المستحق {fmtMoney(shownOwed)}
             </span>

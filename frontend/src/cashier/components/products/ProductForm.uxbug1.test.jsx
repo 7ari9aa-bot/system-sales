@@ -302,6 +302,7 @@ describe("UX bug 1 side glitches on the same page", () => {
   it("the inventory summary counts real generated rows, not the phantom default row", () => {
     draw();
     // Before generating there is no variant table at all.
-    expect(screen.getByText("عدد التركيبات").parentElement.textContent).toContain("لم تُولَّد بعد");
+    // P4: الملخص سطر واحد لا كارت — نفس الحقيقة بصياغة السطر.
+    expect(screen.getByText(/ملخص المخزون:/).parentElement.textContent).toContain("لم تُولَّد بعد");
   });
 });

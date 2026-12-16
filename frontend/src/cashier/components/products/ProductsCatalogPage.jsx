@@ -27,7 +27,6 @@ import { PRODUCTS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermi
 import { TableFillerRows } from "@/lib/tableDensity";
 import PageHero from "@/cashier/components/ui-kit/PageHero";
 
-const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/9f08bfb9b_generated_f96caf77.jpg";
 
 // صفحة المنتجات: سجل الكتالوج. المخزون له شاشته (أرصدة وحركات)، وهنا الموديلات نفسها:
 // تبحث، تفلتر، تفتح للتعديل، تأرشف، أو ترجّع للبيع. عرض كروت مع مكان مخصص للصورة وعرض جدول بديل.
@@ -210,7 +209,7 @@ export default function ProductsCatalogPage() {
   return (
     <div className="-mx-2 -my-2 px-4 py-3 sm:-mx-3 bg-muted text-foreground">
       <div className="flex w-full flex-col gap-3">
-        <PageHero image={HERO_IMAGE} imageAlt="رف ملابس في المحل" title={t("products.title", "المنتجات")} description={countsPending ? t("catalog.loading", "جارٍ تحميل المنتجات…") : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })} · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}>
+        <PageHero title={t("products.title", "المنتجات")} description={countsPending ? t("catalog.loading", "جارٍ تحميل المنتجات…") : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })} · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}>
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center rounded-xl border p-1 shadow-xs border-border bg-card">
               <button
@@ -393,19 +392,13 @@ export default function ProductsCatalogPage() {
 
                     {/* شارة الحالة أعلى اليمين */}
                     <span
-                      className={`absolute top-2.5 start-2.5 inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold shadow-xs backdrop-blur-md ${
+                      className={`absolute top-2.5 start-2.5 inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
                         (PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).tone
                       }`}
                     >
                       {t((PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).labelKey, (PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).label)}
                     </span>
 
-                    {/* شارة الموسم أو الخامة أعلى اليسار */}
-                    {(row.season || row.material) && (
-                      <span title={[row.season, row.material].filter(Boolean).join(" / ")} className="absolute top-2.5 end-2.5 max-w-[55%] truncate whitespace-nowrap rounded-full border border-black/10 bg-black/65 px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-xs backdrop-blur-md">
-                        {[row.season, row.material].filter(Boolean).join(" / ")}
-                      </span>
-                    )}
                   </Link>
 
                   {/* تفاصيل الموديل الأساسية */}
@@ -436,9 +429,9 @@ export default function ProductsCatalogPage() {
                         {row.barcodes?.[0] && (
                           <span className="num block break-all text-[11px]" title={row.barcodes[0]}><bdi>{row.barcodes[0]}</bdi></span>
                         )}
-                        {[categoryName.get(row.categoryId), brandName.get(row.brandId)].filter(Boolean).length > 0 && (
-                          <span className="truncate" title={[categoryName.get(row.categoryId), brandName.get(row.brandId)].filter(Boolean).join(" · ")}>
-                            {[categoryName.get(row.categoryId), brandName.get(row.brandId)].filter(Boolean).join(" · ")}
+                        {[categoryName.get(row.categoryId), brandName.get(row.brandId), [row.season, row.material].filter(Boolean).join(" / ")].filter(Boolean).length > 0 && (
+                          <span className="truncate" title={[categoryName.get(row.categoryId), brandName.get(row.brandId), [row.season, row.material].filter(Boolean).join(" / ")].filter(Boolean).join(" · ")}>
+                            {[categoryName.get(row.categoryId), brandName.get(row.brandId), [row.season, row.material].filter(Boolean).join(" / ")].filter(Boolean).join(" · ")}
                           </span>
                         )}
                       </div>

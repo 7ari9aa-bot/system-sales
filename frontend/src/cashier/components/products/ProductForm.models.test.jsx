@@ -49,10 +49,11 @@ describe("ProductForm unified single and multi-model intake", () => {
     const html = draw();
     expect(html).toContain("عدد الموديلات المطلوب إدخالها:");
     expect(html).toContain("إضافة موديل آخر");
-    expect(html).toContain("موديل واحد");
-    expect(html).toContain("5 موديلات");
-    expect(html).toContain("10 موديلات");
-    expect(html).toContain("20 موديل");
+    // P4: شريط الموديلات مختصر — عدد قابل للكتابة وزر إضافة، بلا أزرار أعداد جاهزة.
+    expect(html).not.toContain("موديل واحد");
+    expect(html).not.toContain("5 موديلات");
+    expect(html).not.toContain("10 موديلات");
+    expect(html).not.toContain("20 موديل");
     expect(html).toContain("حفظ تعريف المنتج (دون كمية)");
   });
 
