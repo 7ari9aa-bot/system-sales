@@ -5,6 +5,10 @@ const buildReceipt = ({ lines, customerName }) => ({ receipt: { id: "inv-1", num
 export async function mockCashierDay(page, { restockDefault = false, lines = LINES, customerName = null } = {}) {
   const RECEIPT = buildReceipt({ lines, customerName });
   await page.context().addCookies([{ name: "csrf_token", value: "test", url: new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin }]);
+  // The cashier screens are Arabic-first and these specs address them by their Arabic
+  // labels; pin the language so the browser locale (en-US on CI) cannot flip the UI to
+  // English and make every Arabic locator time out.
+  await page.addInitScript(() => localStorage.setItem("salesos.lang", "ar"));
   await page.route("**/api/v1/**", (r) => {
     const u = r.request().url();
     // The shell's realtime hub opens an EventSource; answer it as a stream, not JSON,

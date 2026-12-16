@@ -25,11 +25,11 @@ async function openReturn(page, mockOpts) {
   return main;
 }
 
-// The card holding a table, found by its heading: the only rounded card whose heading
+// The card holding a table, found by its heading: the only rounded-2xl card whose heading
 // paragraph carries that text (the search label mentions the invoice too, so the heading
 // paragraph — not any text match — is what identifies the card). The inner locator is rooted
 // at the page, not at main: a main-scoped inner locator never matches inside a `has` filter.
-const card = (main, heading) => main.locator("div.rounded-lg", { has: main.page().locator("p.font-heading", { hasText: heading }) }).first();
+const card = (main, heading) => main.locator("div.rounded-2xl", { has: main.page().locator("p.font-heading", { hasText: heading }) }).first();
 
 async function visibleRowCount(main, heading) {
   const c = card(main, heading);
@@ -105,7 +105,7 @@ test("size, colour and the buyer's name travel into both tables", async ({ page 
   await expect(items.locator("tbody tr").first().getByText("أسود", { exact: true })).toBeVisible();
 });
 
-test("empty tables show unnumbered scaffold rows before any invoice loads", async ({ page }) => {
+test("empty tables show numbered scaffold rows before any invoice loads", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await mockCashierDay(page);
   await page.goto("/cashier/returns", { waitUntil: "networkidle" });
@@ -117,8 +117,9 @@ test("empty tables show unnumbered scaffold rows before any invoice loads", asyn
   const firstCells = await main.evaluate(() =>
     [...document.querySelectorAll("main .cashier-root tbody tr")].map((tr) => tr.querySelector("td")?.textContent?.trim() ?? ""),
   );
-  expect(firstCells).toHaveLength(20);
-  expect(firstCells.every((t) => t === ""), "scaffold rows must carry no number").toBe(true);
+  // The density contract (ReturnTablesLayout.test.jsx): exactly 10 numbered
+  // slots per table even when empty, "—" in every other cell.
+  expect(firstCells).toEqual([...Array(10)].map((_, i) => String(i + 1)).concat([...Array(10)].map((_, i) => String(i + 1))));
 });
 
 test("the tables never overlap: no table scrolls sideways after picking", async ({ page }) => {

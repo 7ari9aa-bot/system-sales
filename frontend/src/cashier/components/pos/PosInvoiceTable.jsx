@@ -62,7 +62,7 @@ function QtyCell({ line, onQty, onQtyStep, onActivate, overStock }) {
           }
         }}
         className={cn(
-          "num h-8 w-11 @max-[860px]:h-7 @max-[860px]:w-9 rounded-none border border-input bg-background text-center text-[14px] font-bold outline-none focus:border-ring focus:ring-1 focus:ring-ring",
+          "num h-8 w-11 @max-[860px]:h-7 @max-[860px]:w-7 rounded-none border border-input bg-background text-center text-[14px] font-bold outline-none focus:border-ring focus:ring-1 focus:ring-ring",
           NO_SPINNER,
         )}
         aria-label={`كمية ${line.name}`}
@@ -137,15 +137,15 @@ export default function PosInvoiceTable({
             {/* الرقم والإجمالي بعرض ثابت حتى لا يُقصّا أبدًا؛ اسم المنتج يأخذ المساحة المتبقية فيتقلص ويتوسع مع فتح/طي القائمة الجانبية */}
             <col className="w-[36px] @min-[860px]:w-[40px]" />
             {/* الباركود بعرض ثابت يتسع لـ 13 رقمًا (EAN-13) بخط 14px بلا قص؛ النسبة المئوية كانت تقصه تحت 1366 */}
-            <col className="w-[88px] @min-[860px]:w-[128px]" />
+            <col className="w-[124px] @min-[860px]:w-[128px]" />
             <col />
-            <col className="w-[40px] @min-[860px]:w-[6%]" />
-            <col className="w-[48px] @min-[860px]:w-[9%]" />
-            <col className="w-[100px] @min-[860px]:w-[11%]" />
-            <col className="w-[60px] @min-[860px]:w-[8%]" />
-            <col className="w-[52px] @min-[860px]:w-[8%]" />
+            <col className="w-[38px] @min-[860px]:w-[6%]" />
+            <col className="w-[46px] @min-[860px]:w-[9%]" />
+            <col className="w-[88px] @min-[860px]:w-[11%]" />
+            <col className="w-[56px] @min-[860px]:w-[8%]" />
+            <col className="w-[46px] @min-[860px]:w-[8%]" />
             <col className="w-[104px] @min-[860px]:w-[112px]" />
-            <col className="w-[36px] @min-[860px]:w-[44px]" />
+            <col className="w-[34px] @min-[860px]:w-[44px]" />
           </colgroup>
 
           <thead className="sticky top-0 z-10">
@@ -278,7 +278,7 @@ export default function PosInvoiceTable({
                         onFocus={() => onActivate(line.lineId)}
                         onChange={(e) => onDiscount(line.lineId, e.target.value)}
                         className={cn(
-                          "num h-7 w-11 @max-[860px]:w-9 rounded-none border border-input bg-background text-center text-[13px] outline-none focus:ring-1 focus:ring-ring",
+                          "num h-7 w-11 @max-[860px]:w-8 rounded-none border border-input bg-background text-center text-[13px] outline-none focus:ring-1 focus:ring-ring",
                           NO_SPINNER,
                         )}
                         aria-label={`نسبة الخصم على ${line.name}`}
