@@ -89,15 +89,15 @@ describe("accountMenuLabel", () => {
   test("an owner on starter reads role · Starter, in both languages", () => {
     expect(
       accountMenuLabel({ roleCode: "owner", planName: "Starter", t: tFor(ar) })
-    ).toBe("مالك · Starter");
+    ).toBe("مالك المحل · Starter");
     expect(
       accountMenuLabel({ roleCode: "owner", planName: "Starter", t: tFor(en) })
-    ).toBe("Owner · Starter");
+    ).toBe("Store owner · Starter");
   });
 
   test("no subscription means the role alone — never a made-up plan", () => {
     expect(accountMenuLabel({ roleCode: "owner", planName: null, t: tFor(ar) })).toBe(
-      "مالك"
+      "مالك المحل"
     );
     expect(
       accountMenuLabel({ roleCode: "manager", planName: undefined, t: tFor(en) })
