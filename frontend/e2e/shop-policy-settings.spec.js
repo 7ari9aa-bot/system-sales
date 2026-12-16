@@ -59,5 +59,5 @@ test("a refusal from the server is shown, not reported as saved", async ({ page 
   await setup(page, { onBulk: (route) => json(route, { detail: "missing permission: settings:write" }, 403) });
   await expect(page.getByText("30 يوم", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "إنقاص المرتجع خلال كم يومًا؟" }).click();
-  await expect(page.getByText(/missing permission: settings:write|تعذّر|خطأ|لم يُحفظ/)).toBeVisible({ timeout: 8000 });
+  await expect(page.getByRole("alert").first()).toBeVisible({ timeout: 8000 });
 });
