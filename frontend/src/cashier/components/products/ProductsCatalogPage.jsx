@@ -328,10 +328,10 @@ export default function ProductsCatalogPage() {
             <div role="alert" className="flex flex-col items-center gap-3 p-4 text-center">
               <p className="text-[15px] font-semibold text-foreground">{t("catalog.loadError", "تعذّر تحميل المنتجات")}</p>
               <p className="max-w-[420px] text-[13px] text-muted-foreground">
-                {t("catalog.loadErrorBody", "المنتجات موجودة، بس التحميل وقف. اتأكد من الاتصال وحاول تاني.")}
+                {t("catalog.loadErrorBody", "المنتجات موجودة، لكن التحميل توقف. تأكد من الاتصال وحاول مرة أخرى.")}
               </p>
               <button type="button" onClick={() => products.refetch()} className={PRIMARY}>
-                <RotateCcw className="h-4 w-4" /> {t("catalog.retry", "حاول تاني")}
+                <RotateCcw className="h-4 w-4" /> {t("catalog.retry", "حاول مرة أخرى")}
               </button>
             </div>
           ) : pagePending ? (
