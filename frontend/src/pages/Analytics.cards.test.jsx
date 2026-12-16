@@ -33,7 +33,7 @@ afterEach(cleanup);
 
 const CARD_TITLES = ["صافي المبيعات", "الربح والهامش", "الطلبات ومتوسط الفاتورة",
   "المبيعات حسب القناة", "المرتجعات", "المتحرك والراكد",
-  "أكثر مقاس ولون حركة", "الأكثر مبيعًا × الأكثر ربحًا", "ساعات الزحمة والفريق"];
+  "أكثر المقاسات والألوان حركة", "الأكثر مبيعًا × الأكثر ربحًا", "ساعات الذروة والفريق"];
 
 describe("Analytics overview — approved dense prototype", () => {
   it("loading shows KPI/card skeletons, never a fake zero", () => {
@@ -151,7 +151,7 @@ describe("Analytics overview — approved dense prototype", () => {
       .mockResolvedValue(normalizeAnalyticsResponse(richPayload(), "ar"));
     const { container } = renderPage();
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /حاول تاني/ }));
+    fireEvent.click(screen.getByRole("button", { name: /حاول مرة أخرى/ }));
     await waitFor(() => expect(container.textContent).toContain("184,250"));
   });
 });

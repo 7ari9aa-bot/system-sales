@@ -226,8 +226,8 @@ describe("brand marketing shell (rendered, mocked API)", () => {
       return base(path, options);
     });
     const { container } = render(page("/brand-marketing/scheduling"));
-    expect(await screen.findByText(/الجدولة الحقيقية مغلقة الآن: الوضع التجريبي\./)).toBeTruthy();
-    expect(container.textContent.match(/تجريبي|وضع الظل/g)).toHaveLength(1);
+    expect(await screen.findByText(/الجدولة الحقيقية مقفولة الآن:/)).toBeTruthy();
+    expect(container.textContent.match(/الجدولة الحقيقية مقفولة الآن: الوضع التجريبي\./g)).toHaveLength(1);
   });
 
   it("no action form before brand data loads", async () => {
@@ -238,9 +238,9 @@ describe("brand marketing shell (rendered, mocked API)", () => {
       return base(path, options);
     });
     render(page("/brand-marketing/brand"));
-    expect(await screen.findByText("بنحمّل…")).toBeTruthy();
+    expect(await screen.findByText("جارٍ تحميل…")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "احفظ كنسخة جديدة" })).toBeNull();
-    expect(screen.queryByText("ضيف قاعدة للدستور")).toBeNull();
+    expect(screen.queryByText("أضف قاعدة للدستور")).toBeNull();
   });
 
   it("insights empty state keeps sections and the experiment form", async () => {
@@ -253,7 +253,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
   it("settings: grants toggle, autonomy honestly locked in shadow", async () => {
     render(page("/brand-marketing/settings"));
     expect(await screen.findByRole("heading", { name: "إعدادات التسويق" })).toBeTruthy();
-    expect(await screen.findByText(/تغيير الاستقلالية مغلق الآن/)).toBeTruthy();
+    expect(await screen.findByText(/تغيير الاستقلالية مقفول الآن/)).toBeTruthy();
     expect(screen.queryByText(/رقّي الاستقلالية/)).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: /مسموحة — اسحبها/ }));
     await waitFor(() =>
@@ -269,7 +269,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     unmount();
     render(page("/brand-marketing/campaigns"));
     expect(await screen.findByRole("heading", { name: "الحملات" })).toBeTruthy();
-    expect(await screen.findByText(/لا يوجد حملات/)).toBeTruthy();
+    expect(await screen.findByText(/لا توجد حملات/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /ابدأ|وقّف الحملة|انشر/ })).toBeNull();
   });
 
@@ -279,7 +279,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     unmount();
     render(page("/brand-marketing/nope"));
     expect(await screen.findByTestId("bm-not-found")).toBeTruthy();
-    expect(screen.getByText("404 — الصفحة غير موجودة")).toBeTruthy();
+    expect(screen.getByText("الصفحة هذه ليس موجودة")).toBeTruthy();
   });
 
   it.each(["library", "brand", "insights", "accounts", "studio", "review", "settings", "campaigns", "channels", "scheduling", "overview", "chat"])(
@@ -295,8 +295,8 @@ describe("brand marketing shell (rendered, mocked API)", () => {
   it("activeApp null fires no marketing API call and offers shop choice", async () => {
     authAs(null);
     render(page("/brand-marketing/library"));
-    expect(await screen.findByText(/اختار المحل الأول/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /اختار المحل/ }).getAttribute("href"))
+    expect(await screen.findByText(/اختر المتجر أولًا/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /اختر المتجر/ }).getAttribute("href"))
       .toBe(`/choose-app?returnTo=${encodeURIComponent("/brand-marketing/library")}`);
     expect(mockApi).not.toHaveBeenCalled();
   });
@@ -308,7 +308,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
       render(page("/brand-marketing/chat"));
       expect(await screen.findByText(/ليس ضمن خطتك الحالية/)).toBeTruthy();
       expect(screen.getByTestId("brand-marketing-required-plan").textContent).toBe("الأعمال");
-      expect(screen.getByRole("link", { name: /اعرض الخطط/ }).getAttribute("href"))
+      expect(screen.getByRole("link", { name: /اطّلع على الخطط/ }).getAttribute("href"))
         .toBe("/settings/plans?plan=business");
       expect(marketingCalls()).toEqual([]);
     },
