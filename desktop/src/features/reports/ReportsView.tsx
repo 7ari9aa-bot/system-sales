@@ -1,73 +1,163 @@
-import { useState, type FC } from 'react'
-import { formatSar } from '@/shared/money'
-import { DemoDataNotice } from '@/components/DemoDataNotice'
+import { useCallback, useEffect, useMemo, useState, type FC } from 'react'
+import type { Platform } from '@/platform'
+import { PageEmpty, PageError, PageLoading } from '@/components/PageState'
+import { serverErrorText } from '@/shared/serverError'
+import {
+  UNKNOWN_SHOP_MONEY,
+  centsToDecimal,
+  formatShopCents,
+  formatShopPrice,
+  loadShopMoney,
+  type ShopMoney,
+} from '@/features/cashier/shopMoney'
+
+/**
+ * Reports, wired to the shop: sales by shop day from
+ * GET pos/reports/sales (the date range is actually sent), stock
+ * valuation from GET pos/stock (a row with no cost says so and is left
+ * out of the value total, never priced at zero), shifts from
+ * GET pos/sessions. CSV exports the rows on screen. It used to export
+ * November sample rows in SAR whatever the filters said, and the branch
+ * filter filtered nothing — there is no branch parameter on these
+ * reports, so the fake filter is gone.
+ */
 
 export type ReportTab = 'sales' | 'inventory' | 'shifts'
 
-interface SalesRecord {
-  readonly id: string
-  readonly invoiceNumber: string
-  readonly timestamp: string
-  readonly cashierName: string
-  readonly paymentMethod: 'cash' | 'card' | 'split'
-  readonly totalSar: string
-  readonly itemsCount: number
+interface SalesDay {
+  readonly date: string
+  readonly invoices: number
+  readonly pieces: number
+  readonly gross: string
+  readonly discount: string
+  readonly returns_count: number
+  readonly returns: string
+  readonly net: string
 }
 
-interface InventoryValuationItem {
-  readonly id: string
-  readonly name: string
-  readonly barcode: string
-  readonly currentStock: number
-  readonly unitCostSar: string
-  readonly unitPriceSar: string
-  readonly totalValueSar: string
-  readonly status: 'fast_moving' | 'normal' | 'low_stock' | 'dead_stock'
+interface StockRow {
+  readonly variant_id?: string
+  readonly id?: string
+  readonly product_title?: string
+  readonly name?: string
+  readonly sku?: string
+  readonly barcode?: string
+  readonly price?: string | number
+  readonly on_hand?: number
+  readonly reorder_level?: number
+  readonly avg_cost?: string | number | null
 }
 
-interface ShiftSummaryRecord {
+interface ShiftRow {
   readonly id: string
-  readonly shiftNumber: string
-  readonly cashierName: string
-  readonly branchName: string
-  readonly openedAt: string
-  readonly closedAt: string
-  readonly openingBalanceSar: string
-  readonly systemTotalSar: string
-  readonly actualCashSar: string
-  readonly varianceSar: string
+  readonly status: string
+  readonly opening_float: string
+  readonly opened_at: string
+  readonly closed_at?: string | null
+  readonly closing_balance?: string | null
+  readonly counted_cash?: string | null
+  readonly variance?: string | null
 }
 
-const SAMPLE_SALES: readonly SalesRecord[] = [
-  { id: '1', invoiceNumber: 'INV-2026-0891', timestamp: '2026-11-22 14:30', cashierName: 'أحمد محمود', paymentMethod: 'card', totalSar: '345.00', itemsCount: 4 },
-  { id: '2', invoiceNumber: 'INV-2026-0892', timestamp: '2026-11-22 14:45', cashierName: 'أحمد محمود', paymentMethod: 'cash', totalSar: '120.00', itemsCount: 2 },
-  { id: '3', invoiceNumber: 'INV-2026-0893', timestamp: '2026-11-22 15:10', cashierName: 'سارة خالد', paymentMethod: 'card', totalSar: '680.50', itemsCount: 7 },
-  { id: '4', invoiceNumber: 'INV-2026-0894', timestamp: '2026-11-22 15:35', cashierName: 'أحمد محمود', paymentMethod: 'split', totalSar: '450.00', itemsCount: 3 },
-  { id: '5', invoiceNumber: 'INV-2026-0895', timestamp: '2026-11-22 16:00', cashierName: 'سارة خالد', paymentMethod: 'card', totalSar: '920.00', itemsCount: 5 },
-]
+function toCents(value: string | number | null | undefined): bigint {
+  if (value === null || value === undefined) return 0n
+  const text = String(value).trim()
+  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text)
+  if (!match) return 0n
+  const cents = BigInt(match[2]!) * 100n + BigInt(((match[3] ?? '') + '00').slice(0, 2))
+  return match[1] === '-' ? -cents : cents
+}
 
-const SAMPLE_INVENTORY_VALUATION: readonly InventoryValuationItem[] = [
-  { id: 'p1', name: 'قميص أكسفورد كلاسيك أبيض', barcode: '6281001001', currentStock: 145, unitCostSar: '90.00', unitPriceSar: '145.00', totalValueSar: '21025.00', status: 'fast_moving' },
-  { id: 'p2', name: 'بنطال جينز كلاسيك مريح', barcode: '6281001002', currentStock: 80, unitCostSar: '120.00', unitPriceSar: '185.00', totalValueSar: '14800.00', status: 'normal' },
-  { id: 'p3', name: 'تي شيرت قطن مصري أسود', barcode: '6281001003', currentStock: 3, unitCostSar: '45.00', unitPriceSar: '75.00', totalValueSar: '225.00', status: 'low_stock' },
-  { id: 'p4', name: 'حذاء كاجوال جلد بني', barcode: '6281001004', currentStock: 42, unitCostSar: '170.00', unitPriceSar: '280.00', totalValueSar: '11760.00', status: 'normal' },
-  { id: 'p5', name: 'محفظة جلد طبيعي رجالي', barcode: '6281001005', currentStock: 95, unitCostSar: '65.00', unitPriceSar: '110.00', totalValueSar: '10450.00', status: 'dead_stock' },
-]
+function rangeFor(dateRange: string): { since: string; until: string } {
+  const until = new Date()
+  const since = new Date(until)
+  if (dateRange === 'week') since.setDate(since.getDate() - 6)
+  else if (dateRange === 'month') since.setDate(since.getDate() - 29)
+  else if (dateRange === 'year') since.setDate(since.getDate() - 364)
+  const iso = (d: Date): string =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return { since: iso(since), until: iso(until) }
+}
 
-const SAMPLE_SHIFTS: readonly ShiftSummaryRecord[] = [
-  { id: 'sh1', shiftNumber: 'SH-2026-112', cashierName: 'أحمد محمود', branchName: 'الفرع الرئيسي', openedAt: '2026-11-22 08:00', closedAt: '2026-11-22 16:00', openingBalanceSar: '500.00', systemTotalSar: '4620.00', actualCashSar: '4620.00', varianceSar: '0.00' },
-  { id: 'sh2', shiftNumber: 'SH-2026-111', cashierName: 'سارة خالد', branchName: 'الفرع الرئيسي', openedAt: '2026-11-21 16:00', closedAt: '2026-11-21 23:30', openingBalanceSar: '500.00', systemTotalSar: '6840.00', actualCashSar: '6850.00', varianceSar: '10.00' },
-  { id: 'sh3', shiftNumber: 'SH-2026-110', cashierName: 'أحمد محمود', branchName: 'الفرع الرئيسي', openedAt: '2026-11-21 08:00', closedAt: '2026-11-21 16:00', openingBalanceSar: '500.00', systemTotalSar: '5120.00', actualCashSar: '5110.00', varianceSar: '-10.00' },
-]
+const thStyle = { padding: '0.75rem 1rem' } as const
+const tdStyle = { padding: '0.75rem 1rem' } as const
+const tableStyle = { width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '0.9rem' } as const
+const headRowStyle = { background: '#f1f5f9', borderBottom: '1px solid #cbd5e1' } as const
+const cardStyle = { background: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid #e2e8f0' } as const
 
-export const ReportsView: FC = () => {
+function SummaryCard({ label, value, color }: { label: string; value: string; color?: string }) {
+  return (
+    <div style={cardStyle}>
+      <div style={{ color: '#64748b', fontSize: '0.85rem' }}>{label}</div>
+      <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: color ?? '#0f172a', marginTop: '0.25rem' }}>
+        {value}
+      </div>
+    </div>
+  )
+}
+
+export const ReportsView: FC<{ readonly platform: Platform }> = ({ platform }) => {
   const [activeTab, setActiveTab] = useState<ReportTab>('sales')
   const [dateRange, setDateRange] = useState<string>('today')
-  const [branch, setBranch] = useState<string>('all')
+  const [sales, setSales] = useState<readonly SalesDay[]>([])
+  const [stock, setStock] = useState<readonly StockRow[]>([])
+  const [shifts, setShifts] = useState<readonly ShiftRow[]>([])
+  const [shop, setShop] = useState<ShopMoney>(UNKNOWN_SHOP_MONEY)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  const exportCsv = (filename: string, rows: readonly (readonly string[])[]) => {
-    // Add UTF-8 BOM so Arabic text opens cleanly in Microsoft Excel
-    const csvContent = '\uFEFF' + rows.map((e) => e.map((val) => `"${val.replace(/"/g, '""')}"`).join(',')).join('\n')
+  const load = useCallback(async () => {
+    try {
+      const { since, until } = rangeFor(dateRange)
+      const [salesRows, stockRows, shiftRows] = await Promise.all([
+        platform.http.request<SalesDay[]>(`pos/reports/sales?since=${since}&until=${until}`),
+        platform.http.request<StockRow[]>('pos/stock'),
+        platform.http.request<ShiftRow[]>('pos/sessions?limit=50'),
+      ])
+      setSales(Array.isArray(salesRows) ? salesRows : [])
+      setStock(Array.isArray(stockRows) ? stockRows : [])
+      setShifts(Array.isArray(shiftRows) ? shiftRows : [])
+      setError(null)
+    } catch (e) {
+      setError(serverErrorText(e, 'تعذّر قراءة التقارير من الخادم. تحقق من الاتصال ثم أعد المحاولة.'))
+    } finally {
+      setLoading(false)
+    }
+  }, [platform.http, dateRange])
+
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 0)
+    return () => clearTimeout(timer)
+  }, [load])
+
+  useEffect(() => {
+    void loadShopMoney(platform).then(setShop).catch(() => {})
+  }, [platform])
+
+  const salesTotals = useMemo(() => {
+    const net = sales.reduce((sum, row) => sum + toCents(row.net), 0n)
+    const returns = sales.reduce((sum, row) => sum + toCents(row.returns), 0n)
+    const invoices = sales.reduce((sum, row) => sum + row.invoices, 0)
+    const pieces = sales.reduce((sum, row) => sum + row.pieces, 0)
+    return { net, returns, invoices, pieces }
+  }, [sales])
+
+  const stockTotals = useMemo(() => {
+    let value = 0n
+    let pieces = 0
+    let unknownCost = 0
+    for (const row of stock) {
+      const onHand = row.on_hand ?? 0
+      pieces += onHand
+      if (row.avg_cost === null || row.avg_cost === undefined) unknownCost += 1
+      else value += toCents(row.avg_cost) * BigInt(onHand)
+    }
+    return { value, pieces, unknownCost }
+  }, [stock])
+
+  const exportCsv = (filename: string, rows: readonly (readonly string[])[]): void => {
+    const csvContent =
+      '﻿' + rows.map((e) => e.map((val) => `"${val.replace(/"/g, '""')}"`).join(',')).join('\n')
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -79,331 +169,248 @@ export const ReportsView: FC = () => {
     URL.revokeObjectURL(url)
   }
 
-  const handleExport = () => {
+  const handleExport = (): void => {
     if (activeTab === 'sales') {
-      const rows: string[][] = [
-        ['رقم الفاتورة', 'التاريخ والوقت', 'اسم الكاشير', 'طريقة الدفع', 'الإجمالي (ر.س)', 'عدد الأصناف'],
-        ...SAMPLE_SALES.map((s) => [s.invoiceNumber, s.timestamp, s.cashierName, s.paymentMethod === 'cash' ? 'نقدي' : s.paymentMethod === 'card' ? 'بطاقة' : 'مقسم', s.totalSar, s.itemsCount.toString()]),
-      ]
-      exportCsv(`sales_report_${dateRange}.csv`, rows)
+      exportCsv(`sales_report_${dateRange}.csv`, [
+        ['اليوم', 'عدد الفواتير', 'عدد القطع', 'الإجمالي قبل الخصم', 'الخصم', 'المرتجعات', 'الصافي'],
+        ...sales.map((s) => [
+          s.date,
+          String(s.invoices),
+          String(s.pieces),
+          s.gross,
+          s.discount,
+          s.returns,
+          s.net,
+        ]),
+      ])
     } else if (activeTab === 'inventory') {
-      const rows: string[][] = [
-        ['اسم المنتج', 'الباركود', 'الكمية المتوفرة', 'سعر التكلفة', 'سعر البيع', 'القيمة الإجمالية (ر.س)', 'الحالة'],
-        ...SAMPLE_INVENTORY_VALUATION.map((i) => [i.name, i.barcode, i.currentStock.toString(), i.unitCostSar, i.unitPriceSar, i.totalValueSar, i.status === 'fast_moving' ? 'سريع الحركة' : i.status === 'low_stock' ? 'منخفض' : i.status === 'dead_stock' ? 'راكد' : 'طبيعي']),
-      ]
-      exportCsv(`inventory_valuation_${dateRange}.csv`, rows)
+      exportCsv(`inventory_valuation_${dateRange}.csv`, [
+        ['اسم المنتج', 'الباركود', 'الكمية المتوفرة', 'سعر التكلفة', 'سعر البيع', 'قيمة المخزون بالتكلفة'],
+        ...stock.map((i) => [
+          i.product_title ?? i.name ?? '',
+          i.barcode ?? i.sku ?? '',
+          String(i.on_hand ?? 0),
+          i.avg_cost === null || i.avg_cost === undefined ? '' : String(i.avg_cost),
+          String(i.price ?? ''),
+          i.avg_cost === null || i.avg_cost === undefined
+            ? ''
+            : centsToDecimal(toCents(i.avg_cost) * BigInt(i.on_hand ?? 0)),
+        ]),
+      ])
     } else {
-      const rows: string[][] = [
-        ['رقم الوردية', 'الكاشير', 'الفرع', 'تاريخ الفتح', 'تاريخ الإغلاق', 'الافتتاحي', 'إجمالي النظام', 'النقدي الفعلي', 'الفارق'],
-        ...SAMPLE_SHIFTS.map((sh) => [sh.shiftNumber, sh.cashierName, sh.branchName, sh.openedAt, sh.closedAt, sh.openingBalanceSar, sh.systemTotalSar, sh.actualCashSar, sh.varianceSar]),
-      ]
-      exportCsv(`shifts_zreport_${dateRange}.csv`, rows)
+      exportCsv(`shifts_report_${dateRange}.csv`, [
+        ['الوردية', 'الحالة', 'وقت الفتح', 'وقت الإغلاق', 'الرصيد الافتتاحي', 'رصيد الإغلاق'],
+        ...shifts.map((sh) => [
+          sh.id,
+          sh.status === 'OPEN' ? 'مفتوحة' : 'مغلقة',
+          sh.opened_at,
+          sh.closed_at ?? '',
+          sh.opening_float,
+          sh.closing_balance ?? '',
+        ]),
+      ])
     }
   }
 
-  const handlePrint = () => {
-    window.print()
-  }
+  const tabButton = (tab: ReportTab, label: string) => (
+    <button
+      type="button"
+      onClick={() => setActiveTab(tab)}
+      style={{
+        padding: '0.75rem 1.25rem',
+        border: 'none',
+        background: 'none',
+        borderBottom: activeTab === tab ? '3px solid #0284c7' : '3px solid transparent',
+        color: activeTab === tab ? '#0284c7' : '#64748b',
+        fontWeight: activeTab === tab ? 'bold' : 'normal',
+        cursor: 'pointer',
+        fontSize: '1rem',
+      }}
+    >
+      {label}
+    </button>
+  )
 
   return (
     <div className="workstation__content" dir="rtl" style={{ padding: '1.5rem', overflowY: 'auto' }}>
-      <DemoDataNotice />
-      {/* Header & Export Toolbar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
-          <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold', margin: 0 }}>📊 التقارير والتحليلات المالية</h2>
+          <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold', margin: 0 }}>التقارير والتحليلات المالية</h2>
           <p style={{ color: '#64748b', fontSize: '0.9rem', margin: '0.25rem 0 0 0' }}>
-            تقارير معتمدة لمبيعات المتجر، حركة المخزون وتقييمه، ومطابقة ورديات الكاشير
+            تقارير مبيعات المتجر، وتقييم المخزون، وورديات الكاشير — من خادم المتجر مباشرة
           </p>
         </div>
-
         <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
           <select
             value={dateRange}
-            onChange={(e) => setDateRange(e.target.value)}
+            onChange={(e) => { setLoading(true); setDateRange(e.target.value) }}
             style={{ padding: '0.5rem 0.75rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
+            aria-label="الفترة"
           >
             <option value="today">اليوم</option>
             <option value="week">آخر 7 أيام</option>
-            <option value="month">هذا الشهر</option>
-            <option value="all">كل الفترات</option>
+            <option value="month">آخر 30 يومًا</option>
+            <option value="year">آخر 365 يومًا</option>
           </select>
-
-          <select
-            value={branch}
-            onChange={(e) => setBranch(e.target.value)}
-            style={{ padding: '0.5rem 0.75rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
-          >
-            <option value="all">جميع الفروع</option>
-            <option value="main">الفرع الرئيسي</option>
-          </select>
-
           <button
             type="button"
             onClick={handleExport}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              backgroundColor: '#0284c7',
-              color: 'white',
-              border: 'none',
-              borderRadius: '6px',
-              padding: '0.5rem 1rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
+            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: '#0284c7', color: 'white', border: 'none', borderRadius: '6px', padding: '0.5rem 1rem', fontWeight: 600, cursor: 'pointer' }}
           >
-            📥 تصدير Excel (CSV)
+            تصدير CSV
           </button>
-
           <button
             type="button"
-            onClick={handlePrint}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              backgroundColor: '#475569',
-              color: 'white',
-              border: 'none',
-              borderRadius: '6px',
-              padding: '0.5rem 1rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
+            onClick={() => window.print()}
+            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: '#475569', color: 'white', border: 'none', borderRadius: '6px', padding: '0.5rem 1rem', fontWeight: 600, cursor: 'pointer' }}
           >
-            🖨️ طباعة التقرير
+            طباعة التقرير
           </button>
         </div>
       </div>
 
-      {/* Report Tabs */}
       <div style={{ display: 'flex', gap: '0.5rem', borderBottom: '2px solid #e2e8f0', marginBottom: '1.5rem' }}>
-        <button
-          type="button"
-          onClick={() => setActiveTab('sales')}
-          style={{
-            padding: '0.75rem 1.25rem',
-            border: 'none',
-            background: 'none',
-            borderBottom: activeTab === 'sales' ? '3px solid #0284c7' : '3px solid transparent',
-            color: activeTab === 'sales' ? '#0284c7' : '#64748b',
-            fontWeight: activeTab === 'sales' ? 'bold' : 'normal',
-            cursor: 'pointer',
-            fontSize: '1rem',
-          }}
-        >
-          📈 تقرير المبيعات والفواتير
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('inventory')}
-          style={{
-            padding: '0.75rem 1.25rem',
-            border: 'none',
-            background: 'none',
-            borderBottom: activeTab === 'inventory' ? '3px solid #0284c7' : '3px solid transparent',
-            color: activeTab === 'inventory' ? '#0284c7' : '#64748b',
-            fontWeight: activeTab === 'inventory' ? 'bold' : 'normal',
-            cursor: 'pointer',
-            fontSize: '1rem',
-          }}
-        >
-          📦 تقييم وحركة المخزون
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('shifts')}
-          style={{
-            padding: '0.75rem 1.25rem',
-            border: 'none',
-            background: 'none',
-            borderBottom: activeTab === 'shifts' ? '3px solid #0284c7' : '3px solid transparent',
-            color: activeTab === 'shifts' ? '#0284c7' : '#64748b',
-            fontWeight: activeTab === 'shifts' ? 'bold' : 'normal',
-            cursor: 'pointer',
-            fontSize: '1rem',
-          }}
-        >
-          🧾 تقارير الورديات (Z-Report)
-        </button>
+        {tabButton('sales', 'تقرير المبيعات')}
+        {tabButton('inventory', 'تقييم المخزون')}
+        {tabButton('shifts', 'تقارير الورديات')}
       </div>
 
-      {/* Tab 1: Sales */}
-      {activeTab === 'sales' && (
-        <div>
-          {/* Summary Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
-            <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-              <div style={{ color: '#64748b', fontSize: '0.85rem' }}>إجمالي المبيعات</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#0f172a', marginTop: '0.25rem' }}>{formatSar('2515.50')}</div>
-            </div>
-            <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-              <div style={{ color: '#64748b', fontSize: '0.85rem' }}>عدد الفواتير</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#0284c7', marginTop: '0.25rem' }}>5 فواتير</div>
-            </div>
-            <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-              <div style={{ color: '#64748b', fontSize: '0.85rem' }}>متوسط الفاتورة</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#0f172a', marginTop: '0.25rem' }}>{formatSar('503.10')}</div>
-            </div>
-            <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-              <div style={{ color: '#64748b', fontSize: '0.85rem' }}>مبيعات البطاقة / شبكة</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#16a34a', marginTop: '0.25rem' }}>{formatSar('1945.50')}</div>
-            </div>
-          </div>
-
-          {/* Table */}
-          <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '0.9rem' }}>
-              <thead style={{ background: '#f1f5f9', borderBottom: '1px solid #cbd5e1' }}>
-                <tr>
-                  <th style={{ padding: '0.75rem 1rem' }}>رقم الفاتورة</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>التاريخ والوقت</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>الكاشير</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>طريقة الدفع</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>عدد الأصناف</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>الإجمالي</th>
-                </tr>
-              </thead>
-              <tbody>
-                {SAMPLE_SALES.map((sale) => (
-                  <tr key={sale.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                    <td style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>{sale.invoiceNumber}</td>
-                    <td style={{ padding: '0.75rem 1rem', color: '#64748b' }}>{sale.timestamp}</td>
-                    <td style={{ padding: '0.75rem 1rem' }}>{sale.cashierName}</td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      <span style={{
-                        padding: '0.2rem 0.6rem',
-                        borderRadius: '4px',
-                        fontSize: '0.8rem',
-                        background: sale.paymentMethod === 'card' ? '#dcfce7' : '#fef9c3',
-                        color: sale.paymentMethod === 'card' ? '#166534' : '#854d0e',
-                      }}>
-                        {sale.paymentMethod === 'card' ? 'بطاقة / شبكة' : sale.paymentMethod === 'cash' ? 'نقدي' : 'مقسم'}
-                      </span>
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>{sale.itemsCount}</td>
-                    <td style={{ padding: '0.75rem 1rem', fontWeight: 'bold' }}>{formatSar(sale.totalSar)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* Tab 2: Inventory */}
-      {activeTab === 'inventory' && (
+      {error && <PageError message={error} onRetry={() => { setLoading(true); void load() }} />}
+      {loading && !error ? (
+        <PageLoading label="جارٍ قراءة التقارير من الخادم…" />
+      ) : activeTab === 'sales' ? (
         <div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
-            <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-              <div style={{ color: '#64748b', fontSize: '0.85rem' }}>إجمالي قيمة المخزون (سعر البيع)</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#0f172a', marginTop: '0.25rem' }}>{formatSar('58260.00')}</div>
-            </div>
-            <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-              <div style={{ color: '#64748b', fontSize: '0.85rem' }}>تكلفة المخزون الإجمالية</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#0284c7', marginTop: '0.25rem' }}>{formatSar('37240.00')}</div>
-            </div>
-            <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-              <div style={{ color: '#64748b', fontSize: '0.85rem' }}>الأرباح المتوقعة</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#16a34a', marginTop: '0.25rem' }}>{formatSar('21020.00')}</div>
-            </div>
-            <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-              <div style={{ color: '#64748b', fontSize: '0.85rem' }}>أصناف منخفضة المخزون</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#dc2626', marginTop: '0.25rem' }}>1 صنف</div>
-            </div>
+            <SummaryCard label="صافي المبيعات" value={formatShopCents(salesTotals.net, shop)} />
+            <SummaryCard label="عدد الفواتير" value={`${salesTotals.invoices} فاتورة`} color="#0284c7" />
+            <SummaryCard label="عدد القطع المباعة" value={`${salesTotals.pieces} قطعة`} />
+            <SummaryCard label="قيمة المرتجعات" value={formatShopCents(salesTotals.returns, shop)} color="#dc2626" />
           </div>
-
-          <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '0.9rem' }}>
-              <thead style={{ background: '#f1f5f9', borderBottom: '1px solid #cbd5e1' }}>
-                <tr>
-                  <th style={{ padding: '0.75rem 1rem' }}>اسم المنتج</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>الباركود</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>الرصيد الحالي</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>سعر التكلفة</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>سعر البيع</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>إجمالي القيمة</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>الحركة</th>
-                </tr>
-              </thead>
-              <tbody>
-                {SAMPLE_INVENTORY_VALUATION.map((item) => (
-                  <tr key={item.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                    <td style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>{item.name}</td>
-                    <td style={{ padding: '0.75rem 1rem', color: '#64748b' }}>{item.barcode}</td>
-                    <td style={{ padding: '0.75rem 1rem', fontWeight: 'bold' }}>{item.currentStock} قطعة</td>
-                    <td style={{ padding: '0.75rem 1rem' }}>{formatSar(item.unitCostSar)}</td>
-                    <td style={{ padding: '0.75rem 1rem' }}>{formatSar(item.unitPriceSar)}</td>
-                    <td style={{ padding: '0.75rem 1rem', fontWeight: 'bold' }}>{formatSar(item.totalValueSar)}</td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      <span style={{
-                        padding: '0.2rem 0.6rem',
-                        borderRadius: '4px',
-                        fontSize: '0.8rem',
-                        background: item.status === 'fast_moving' ? '#dbeafe' : item.status === 'low_stock' ? '#fee2e2' : item.status === 'dead_stock' ? '#fef3c7' : '#f1f5f9',
-                        color: item.status === 'fast_moving' ? '#1e40af' : item.status === 'low_stock' ? '#991b1b' : item.status === 'dead_stock' ? '#92400e' : '#475569',
-                      }}>
-                        {item.status === 'fast_moving' ? 'سريع الحركة' : item.status === 'low_stock' ? 'منخفض' : item.status === 'dead_stock' ? 'راكد' : 'طبيعي'}
-                      </span>
-                    </td>
+          {sales.length === 0 ? (
+            <PageEmpty message="لا مبيعات في هذه الفترة." />
+          ) : (
+            <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
+              <table style={tableStyle}>
+                <thead style={headRowStyle}>
+                  <tr>
+                    <th style={thStyle}>اليوم</th>
+                    <th style={thStyle}>الفواتير</th>
+                    <th style={thStyle}>القطع</th>
+                    <th style={thStyle}>الإجمالي قبل الخصم</th>
+                    <th style={thStyle}>الخصم</th>
+                    <th style={thStyle}>المرتجعات</th>
+                    <th style={thStyle}>الصافي</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {sales.map((s) => (
+                    <tr key={s.date} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                      <td style={tdStyle}>{s.date}</td>
+                      <td style={tdStyle}>{s.invoices}</td>
+                      <td style={tdStyle}>{s.pieces}</td>
+                      <td style={tdStyle}>{formatShopPrice(s.gross, shop)}</td>
+                      <td style={tdStyle}>{formatShopPrice(s.discount, shop)}</td>
+                      <td style={tdStyle}>
+                        {formatShopPrice(s.returns, shop)} ({s.returns_count})
+                      </td>
+                      <td style={{ ...tdStyle, fontWeight: 'bold' }}>{formatShopPrice(s.net, shop)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
-      )}
-
-      {/* Tab 3: Shifts (Z-Report) */}
-      {activeTab === 'shifts' && (
+      ) : activeTab === 'inventory' ? (
         <div>
-          <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '0.9rem' }}>
-              <thead style={{ background: '#f1f5f9', borderBottom: '1px solid #cbd5e1' }}>
-                <tr>
-                  <th style={{ padding: '0.75rem 1rem' }}>رقم الوردية</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>الكاشير</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>الفرع</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>فترة العمل</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>الافتتاحي</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>مبيعات النظام</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>النقدي الفعلي</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>الفارق (عجز/فائض)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {SAMPLE_SHIFTS.map((sh) => (
-                  <tr key={sh.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                    <td style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>{sh.shiftNumber}</td>
-                    <td style={{ padding: '0.75rem 1rem' }}>{sh.cashierName}</td>
-                    <td style={{ padding: '0.75rem 1rem' }}>{sh.branchName}</td>
-                    <td style={{ padding: '0.75rem 1rem', color: '#64748b', fontSize: '0.8rem' }}>
-                      {sh.openedAt} إلى {sh.closedAt}
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>{formatSar(sh.openingBalanceSar)}</td>
-                    <td style={{ padding: '0.75rem 1rem', fontWeight: 'bold' }}>{formatSar(sh.systemTotalSar)}</td>
-                    <td style={{ padding: '0.75rem 1rem', fontWeight: 'bold' }}>{formatSar(sh.actualCashSar)}</td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      <span style={{
-                        padding: '0.2rem 0.6rem',
-                        borderRadius: '4px',
-                        fontSize: '0.8rem',
-                        fontWeight: 'bold',
-                        background: sh.varianceSar === '0.00' ? '#dcfce7' : sh.varianceSar.startsWith('-') ? '#fee2e2' : '#fef9c3',
-                        color: sh.varianceSar === '0.00' ? '#166534' : sh.varianceSar.startsWith('-') ? '#991b1b' : '#854d0e',
-                      }}>
-                        {sh.varianceSar === '0.00' ? 'مطابق' : `${sh.varianceSar} ر.س`}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+            <SummaryCard label="قيمة المخزون بالتكلفة" value={formatShopCents(stockTotals.value, shop)} />
+            <SummaryCard label="إجمالي القطع" value={`${stockTotals.pieces} قطعة`} color="#0284c7" />
+            <SummaryCard
+              label="أصناف بلا تكلفة مسجلة"
+              value={`${stockTotals.unknownCost} صنف`}
+              color={stockTotals.unknownCost > 0 ? '#dc2626' : '#16a34a'}
+            />
           </div>
+          {stock.length === 0 ? (
+            <PageEmpty message="لا أصناف في المخزون بعد." />
+          ) : (
+            <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
+              <table style={tableStyle}>
+                <thead style={headRowStyle}>
+                  <tr>
+                    <th style={thStyle}>اسم المنتج</th>
+                    <th style={thStyle}>الباركود / SKU</th>
+                    <th style={thStyle}>الرصيد الحالي</th>
+                    <th style={thStyle}>سعر التكلفة</th>
+                    <th style={thStyle}>سعر البيع</th>
+                    <th style={thStyle}>قيمة المخزون</th>
+                    <th style={thStyle}>الحالة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stock.map((item) => {
+                    const onHand = item.on_hand ?? 0
+                    const low = (item.reorder_level ?? 0) > 0 && onHand <= (item.reorder_level ?? 0)
+                    return (
+                      <tr key={String(item.variant_id ?? item.id)} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                        <td style={tdStyle}>{item.product_title ?? item.name ?? '—'}</td>
+                        <td style={tdStyle}>{item.barcode ?? item.sku ?? '—'}</td>
+                        <td style={tdStyle}>{onHand}</td>
+                        <td style={tdStyle}>
+                          {item.avg_cost === null || item.avg_cost === undefined
+                            ? 'بلا تكلفة'
+                            : formatShopPrice(String(item.avg_cost), shop)}
+                        </td>
+                        <td style={tdStyle}>{formatShopPrice(String(item.price ?? '0.00'), shop)}</td>
+                        <td style={{ ...tdStyle, fontWeight: 'bold' }}>
+                          {item.avg_cost === null || item.avg_cost === undefined
+                            ? '—'
+                            : formatShopCents(toCents(item.avg_cost) * BigInt(onHand), shop)}
+                        </td>
+                        <td style={tdStyle}>{onHand <= 0 ? 'نفد' : low ? 'منخفض' : 'طبيعي'}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : shifts.length === 0 ? (
+        <PageEmpty message="لا ورديات مسجلة بعد." />
+      ) : (
+        <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
+          <table style={tableStyle}>
+            <thead style={headRowStyle}>
+              <tr>
+                <th style={thStyle}>الوردية</th>
+                <th style={thStyle}>الحالة</th>
+                <th style={thStyle}>وقت الفتح</th>
+                <th style={thStyle}>وقت الإغلاق</th>
+                <th style={thStyle}>الرصيد الافتتاحي</th>
+                <th style={thStyle}>رصيد الإغلاق</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shifts.map((sh) => (
+                <tr key={sh.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                  <td style={{ ...tdStyle, fontFamily: 'monospace', fontSize: '0.8rem' }}>
+                    {sh.id.slice(0, 8)}
+                  </td>
+                  <td style={tdStyle}>{sh.status === 'OPEN' ? 'مفتوحة' : 'مغلقة'}</td>
+                  <td style={tdStyle}>{new Date(sh.opened_at).toLocaleString('ar-EG')}</td>
+                  <td style={tdStyle}>
+                    {sh.closed_at ? new Date(sh.closed_at).toLocaleString('ar-EG') : '—'}
+                  </td>
+                  <td style={tdStyle}>{formatShopPrice(sh.opening_float, shop)}</td>
+                  <td style={{ ...tdStyle, fontWeight: 'bold' }}>
+                    {sh.closing_balance ? formatShopPrice(sh.closing_balance, shop) : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </div>

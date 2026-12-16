@@ -1,208 +1,372 @@
-import { useState, type FC } from 'react'
-import { DemoDataNotice } from '@/components/DemoDataNotice'
+import { useCallback, useEffect, useRef, useState, type FC } from 'react'
+import type { Platform } from '@/platform'
+import { PageEmpty, PageError, PageLoading } from '@/components/PageState'
+import { serverErrorText } from '@/shared/serverError'
+
+/**
+ * The workstation inbox, wired to the shop's real conversations:
+ * GET inbox (the §137 read model the web inbox uses — last message,
+ * unread, channel), GET conversations/{id}/messages, POST …/messages to
+ * reply on the customer's own channel, POST …/read on open, POST …/close
+ * to close. It used to render four invented customers and append replies
+ * locally, with an AI toggle that toggled nothing on any server — there
+ * is no per-conversation AI switch endpoint, so the toggle is gone rather
+ * than decorative. Channel identity stays true to each platform's name
+ * and colour; the web inbox designs themselves are untouched.
+ */
 
 export interface Conversation {
   readonly id: string
-  readonly customerName: string
-  readonly channel: 'whatsapp' | 'facebook' | 'instagram' | 'telegram'
-  readonly lastMessage: string
-  readonly time: string
-  readonly unread: number
-  isAiEnabled: boolean
+  readonly customer_name?: string | null
+  readonly customer_phone?: string | null
+  readonly channel: string
+  readonly status?: string
+  readonly unread_count?: number
+  readonly last_message_at?: string | null
+  readonly last_message_preview?: string | null
+  readonly last_message_direction?: string | null
 }
 
 export interface ChatMessage {
   readonly id: string
-  readonly sender: 'customer' | 'agent' | 'ai'
-  readonly text: string
-  readonly time: string
+  readonly direction: string
+  readonly sender_type?: string | null
+  readonly body?: string | null
+  readonly media_url?: string | null
+  readonly media_type?: string | null
+  readonly content_type?: string | null
+  readonly status?: string | null
+  readonly error?: string | null
+  readonly deleted?: boolean
+  readonly created_at?: string
 }
 
-const DEMO_CONVERSATIONS: Conversation[] = [
-  { id: 'c1', customerName: 'عبدالله السعدي', channel: 'whatsapp', lastMessage: 'هل المقاس L متوفر من قميص أكسفورد أبيض؟', time: '14:22', unread: 1, isAiEnabled: true },
-  { id: 'c2', customerName: 'منيرة الخالدي', channel: 'instagram', lastMessage: 'تم استلام الطلب شكراً جزيلاً لكم!', time: '13:45', unread: 0, isAiEnabled: false },
-  { id: 'c3', customerName: 'محمد العتيبي', channel: 'facebook', lastMessage: 'أريد استبدال الحذاء بمقاس 43', time: '12:10', unread: 2, isAiEnabled: true },
-  { id: 'c4', customerName: 'ريم القحطاني', channel: 'whatsapp', lastMessage: 'ما هي مواعيد عمل فرع الرياض؟', time: '11:05', unread: 0, isAiEnabled: true },
-]
+const CHANNELS: Record<string, { label: string; color: string }> = {
+  whatsapp: { label: 'WhatsApp', color: '#128c4a' },
+  messenger: { label: 'Messenger', color: '#0084ff' },
+  facebook: { label: 'Messenger', color: '#0084ff' },
+  instagram: { label: 'Instagram', color: '#c13584' },
+  telegram: { label: 'Telegram', color: '#229ed9' },
+  webchat: { label: 'محادثة الموقع', color: '#0f6b5c' },
+}
 
-export const InboxView: FC = () => {
-  const [conversations, setConversations] = useState<Conversation[]>(DEMO_CONVERSATIONS)
-  const [selectedId, setSelectedId] = useState<string>('c1')
+function channelOf(channel: string): { label: string; color: string } {
+  return CHANNELS[channel] ?? { label: channel, color: '#0f6b5c' }
+}
+
+function timeLabel(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const today = new Date()
+  const sameDay = date.toDateString() === today.toDateString()
+  return sameDay
+    ? date.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+    : date.toLocaleDateString('ar-EG', { day: '2-digit', month: '2-digit' })
+}
+
+export const InboxView: FC<{ readonly platform: Platform }> = ({ platform }) => {
+  const [conversations, setConversations] = useState<readonly Conversation[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [messages, setMessages] = useState<readonly ChatMessage[]>([])
   const [replyText, setReplyText] = useState('')
-  const [messages, setMessages] = useState<Record<string, ChatMessage[]>>({
-    c1: [
-      { id: 'm1', sender: 'customer', text: 'السلام عليكم ورحمة الله', time: '14:20' },
-      { id: 'm2', sender: 'ai', text: 'وعليكم السلام ورحمة الله وبركاته! أهلاً بك في متجر فهرس، كيف يمكنني مساعدتك اليوم؟', time: '14:20' },
-      { id: 'm3', sender: 'customer', text: 'هل المقاس L متوفر من قميص أكسفورد أبيض؟', time: '14:22' },
-      { id: 'm4', sender: 'ai', text: 'نعم متوفر بالمخزن الرئيسي بسعر 185 ر.س. هل تود حجز طلبك الآن؟', time: '14:22' },
-    ],
-    c2: [
-      { id: 'm5', sender: 'customer', text: 'تم استلام الطلب شكراً جزيلاً لكم!', time: '13:45' },
-    ],
-  })
+  const [loading, setLoading] = useState(true)
+  const [messagesLoading, setMessagesLoading] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [sendError, setSendError] = useState<string | null>(null)
+  const selectedRef = useRef<string | null>(null)
+  useEffect(() => {
+    selectedRef.current = selectedId
+  }, [selectedId])
+
+  const loadList = useCallback(async () => {
+    try {
+      const res = await platform.http.request<{ items?: Conversation[] }>('inbox?limit=50')
+      const items = Array.isArray(res?.items) ? res.items : []
+      setConversations(items)
+      setError(null)
+      if (!selectedRef.current && items.length > 0) setSelectedId(items[0]!.id)
+    } catch (e) {
+      setError(serverErrorText(e, 'تعذّر قراءة صندوق الوارد من الخادم. تحقق من الاتصال ثم أعد المحاولة.'))
+    } finally {
+      setLoading(false)
+    }
+  }, [platform.http])
+
+  const loadMessages = useCallback(
+    async (conversationId: string) => {
+      try {
+        const res = await platform.http.request<{ items?: ChatMessage[] }>(
+          `conversations/${conversationId}/messages?limit=100`,
+        )
+        if (selectedRef.current !== conversationId) return
+        setMessages(Array.isArray(res?.items) ? res.items : [])
+      } catch (e) {
+        if (selectedRef.current === conversationId) {
+          setSendError(serverErrorText(e, 'تعذّر قراءة رسائل هذه المحادثة من الخادم.'))
+        }
+      } finally {
+        if (selectedRef.current === conversationId) setMessagesLoading(false)
+      }
+    },
+    [platform.http],
+  )
+
+  useEffect(() => {
+    const first = setTimeout(() => void loadList(), 0)
+    const timer = setInterval(() => void loadList(), 30000)
+    return () => {
+      clearTimeout(first)
+      clearInterval(timer)
+    }
+  }, [loadList])
+
+  useEffect(() => {
+    if (!selectedId) return
+    const timer = setTimeout(() => void loadMessages(selectedId), 0)
+    // Opening a conversation marks it read on the server, like the web inbox.
+    void platform.http
+      .request(`conversations/${selectedId}/read`, { method: 'POST' })
+      .then(() => {
+        setConversations((prev) =>
+          prev.map((c) => (c.id === selectedId ? { ...c, unread_count: 0 } : c)),
+        )
+      })
+      .catch(() => {})
+    return () => clearTimeout(timer)
+  }, [selectedId, loadMessages, platform.http])
 
   const currentConv = conversations.find((c) => c.id === selectedId)
-  const currentMessages = messages[selectedId] ?? []
 
-  const toggleAi = (id: string): void => {
-    setConversations((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, isAiEnabled: !c.isAiEnabled } : c)),
+  const handleSendReply = async (): Promise<void> => {
+    const body = replyText.trim()
+    if (!body || !selectedId || sending) return
+    setSending(true)
+    setSendError(null)
+    try {
+      await platform.http.request(`conversations/${selectedId}/messages`, {
+        method: 'POST',
+        body: { body },
+      })
+      setReplyText('')
+      await loadMessages(selectedId)
+      void loadList()
+    } catch (e) {
+      // The text stays in the box: a failed send must never look sent.
+      setSendError(serverErrorText(e, 'تعذّر إرسال الرسالة. لم تُرسل — تحقق من الاتصال وحاول مجددًا.'))
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const handleClose = async (): Promise<void> => {
+    if (!selectedId) return
+    try {
+      await platform.http.request(`conversations/${selectedId}/close`, { method: 'POST' })
+      await loadList()
+    } catch (e) {
+      setSendError(serverErrorText(e, 'تعذّر إغلاق المحادثة من الخادم.'))
+    }
+  }
+
+  if (loading && conversations.length === 0) {
+    return (
+      <div style={{ padding: '1rem' }}>
+        <PageLoading label="جارٍ قراءة صندوق الوارد…" />
+      </div>
     )
   }
-
-  const handleSendReply = (): void => {
-    if (!replyText.trim() || !selectedId) return
-    const newMsg: ChatMessage = {
-      id: `m_${Date.now()}`,
-      sender: 'agent',
-      text: replyText.trim(),
-      time: new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' }),
-    }
-    setMessages((prev) => ({
-      ...prev,
-      [selectedId]: [...(prev[selectedId] ?? []), newMsg],
-    }))
-    setReplyText('')
-  }
-
-  const channelIcon = (ch: string): string => {
-    switch (ch) {
-      case 'whatsapp': return '💬 WhatsApp'
-      case 'facebook': return '📘 Facebook'
-      case 'instagram': return '📸 Instagram'
-      case 'telegram': return '✈️ Telegram'
-      default: return '💬 Chat'
-    }
+  if (error && conversations.length === 0) {
+    return (
+      <div style={{ padding: '1rem' }}>
+        <PageError message={error} onRetry={() => void loadList()} />
+      </div>
+    )
   }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, gap: '1rem', padding: '1rem' }}>
-      <DemoDataNotice />
+      {error && <PageError message={error} onRetry={() => void loadList()} />}
       <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', flex: 1, minHeight: 0, gap: '1rem' }}>
-      {/* Conversations List */}
-      <div style={{ border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', background: 'var(--fh-surface)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <div style={{ padding: '0.85rem 1rem', borderBottom: '1px solid var(--fh-line)', fontWeight: 600 }}>
-          صندوق الوارد الموحد
-        </div>
-        <div style={{ flex: 1, overflowY: 'auto' }}>
-          {conversations.map((c) => (
-            <div
-              key={c.id}
-              onClick={() => setSelectedId(c.id)}
-              style={{
-                padding: '0.85rem 1rem',
-                borderBottom: '1px solid var(--fh-line)',
-                cursor: 'pointer',
-                background: selectedId === c.id ? 'rgba(15, 107, 92, 0.08)' : 'transparent',
-                borderInlineStart: selectedId === c.id ? '3px solid var(--fh-accent)' : '3px solid transparent',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
-                <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>{c.customerName}</span>
-                <span style={{ fontSize: '0.75rem', color: 'var(--fh-ink-muted)' }}>{c.time}</span>
-              </div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--fh-ink-muted)', marginBottom: '0.35rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {c.lastMessage}
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.75rem', color: '#0f6b5c', fontWeight: 500 }}>{channelIcon(c.channel)}</span>
-                {c.unread > 0 && (
-                  <span style={{ background: '#ef4444', color: '#fff', fontSize: '0.75rem', padding: '0.1rem 0.45rem', borderRadius: '999px', fontWeight: 700 }}>
-                    {c.unread}
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Chat Thread */}
-      {currentConv ? (
+        {/* Conversations List */}
         <div style={{ border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', background: 'var(--fh-surface)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-          {/* Thread Header */}
-          <div style={{ padding: '0.85rem 1.25rem', borderBottom: '1px solid var(--fh-line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
-              <div style={{ fontWeight: 700, fontSize: '1.05rem' }}>{currentConv.customerName}</div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--fh-ink-muted)' }}>عبر {channelIcon(currentConv.channel)}</div>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <span style={{ fontSize: '0.85rem', color: 'var(--fh-ink-muted)' }}>وكيل الذكاء الاصطناعي (AI):</span>
-              <button
-                type="button"
-                onClick={() => toggleAi(currentConv.id)}
-                style={{
-                  padding: '0.35rem 0.75rem',
-                  borderRadius: '999px',
-                  border: 'none',
-                  fontWeight: 600,
-                  fontSize: '0.8rem',
-                  cursor: 'pointer',
-                  background: currentConv.isAiEnabled ? '#dcfce7' : '#fee2e2',
-                  color: currentConv.isAiEnabled ? '#166534' : '#991b1b',
-                }}
-              >
-                {currentConv.isAiEnabled ? '● نشط (يجيب تلقائياً)' : '○ متوقف (تدخل بشري)'}
-              </button>
-            </div>
-          </div>
-
-          {/* Messages Area */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            {currentMessages.map((m) => {
-              const isOutgoing = m.sender === 'agent' || m.sender === 'ai'
-              return (
-                <div
-                  key={m.id}
-                  style={{
-                    alignSelf: isOutgoing ? 'flex-start' : 'flex-end',
-                    maxWidth: '70%',
-                    padding: '0.65rem 0.95rem',
-                    borderRadius: 'var(--fh-radius)',
-                    background: m.sender === 'agent' ? '#0f6b5c' : m.sender === 'ai' ? '#e0f2fe' : 'rgba(0,0,0,0.06)',
-                    color: m.sender === 'agent' ? '#fff' : 'var(--fh-ink)',
-                  }}
-                >
-                  {m.sender === 'ai' && (
-                    <div style={{ fontSize: '0.75rem', color: '#0369a1', fontWeight: 600, marginBottom: '0.2rem' }}>
-                      🤖 رد تلقائي بواسطة Customer Agent:
-                    </div>
-                  )}
-                  <div style={{ fontSize: '0.95rem' }}>{m.text}</div>
-                  <div style={{ fontSize: '0.75rem', textAlign: 'end', marginTop: '0.25rem', opacity: 0.8 }}>
-                    {m.time}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-
-          {/* Reply Bar */}
-          <div style={{ padding: '0.85rem', borderTop: '1px solid var(--fh-line)', display: 'flex', gap: '0.5rem' }}>
-            <input
-              type="text"
-              className="pos-search-input"
-              placeholder="اكتب رسالة للعميل..."
-              value={replyText}
-              onChange={(e) => setReplyText(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSendReply()}
-              style={{ flex: 1 }}
-            />
+          <div style={{ padding: '0.85rem 1rem', borderBottom: '1px solid var(--fh-line)', fontWeight: 600, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>صندوق الوارد الموحد</span>
             <button
               type="button"
               className="boot__button"
-              onClick={handleSendReply}
+              onClick={() => {
+                void loadList()
+                if (selectedId) void loadMessages(selectedId)
+              }}
             >
-              إرسال
+              تحديث
             </button>
           </div>
+          <div style={{ flex: 1, overflowY: 'auto' }}>
+            {conversations.length === 0 ? (
+              <PageEmpty message="لا محادثات بعد. ستظهر هنا محادثات العملاء من القنوات المرتبطة فور وصولها." />
+            ) : (
+              conversations.map((c) => {
+                const channel = channelOf(c.channel)
+                return (
+                  <div
+                    key={c.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => { setMessagesLoading(true); setSelectedId(c.id) }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') { setMessagesLoading(true); setSelectedId(c.id) }
+                    }}
+                    style={{
+                      padding: '0.85rem 1rem',
+                      borderBottom: '1px solid var(--fh-line)',
+                      cursor: 'pointer',
+                      background: selectedId === c.id ? 'rgba(15, 107, 92, 0.08)' : 'transparent',
+                      borderInlineStart: selectedId === c.id ? '3px solid var(--fh-accent)' : '3px solid transparent',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                      <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>
+                        {c.customer_name ?? c.customer_phone ?? 'عميل'}
+                      </span>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--fh-ink-muted)' }}>
+                        {timeLabel(c.last_message_at)}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--fh-ink-muted)', marginBottom: '0.35rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {c.last_message_preview ?? '—'}
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '0.75rem', color: channel.color, fontWeight: 600 }}>
+                        {channel.label}
+                      </span>
+                      {(c.unread_count ?? 0) > 0 && (
+                        <span style={{ background: '#ef4444', color: '#fff', fontSize: '0.75rem', padding: '0.1rem 0.45rem', borderRadius: '999px', fontWeight: 700 }}>
+                          {c.unread_count}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )
+              })
+            )}
+          </div>
         </div>
-      ) : (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--fh-ink-muted)' }}>
-          اختر محادثة لعرض التفاصيل
-        </div>
-      )}
+
+        {/* Chat Thread */}
+        {currentConv ? (
+          <div style={{ border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', background: 'var(--fh-surface)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div style={{ padding: '0.85rem 1.25rem', borderBottom: '1px solid var(--fh-line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '1.05rem' }}>
+                  {currentConv.customer_name ?? currentConv.customer_phone ?? 'عميل'}
+                </div>
+                <div style={{ fontSize: '0.8rem', color: channelOf(currentConv.channel).color, fontWeight: 600 }}>
+                  عبر {channelOf(currentConv.channel).label}
+                  {currentConv.status === 'closed' ? ' — محادثة مغلقة' : ''}
+                </div>
+              </div>
+              {currentConv.status !== 'closed' && (
+                <button type="button" className="boot__button" onClick={() => void handleClose()}>
+                  إغلاق المحادثة
+                </button>
+              )}
+            </div>
+
+            <div style={{ flex: 1, overflowY: 'auto', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              {messagesLoading && messages.length === 0 ? (
+                <PageLoading label="جارٍ قراءة الرسائل…" />
+              ) : messages.length === 0 ? (
+                <PageEmpty message="لا رسائل في هذه المحادثة بعد." />
+              ) : (
+                messages.map((m) => {
+                  const isOutgoing = m.direction === 'outbound'
+                  const isAi = m.sender_type === 'ai' || m.sender_type === 'agent_ai'
+                  return (
+                    <div
+                      key={m.id}
+                      style={{
+                        alignSelf: isOutgoing ? 'flex-start' : 'flex-end',
+                        maxWidth: '70%',
+                        padding: '0.65rem 0.95rem',
+                        borderRadius: 'var(--fh-radius)',
+                        background: isOutgoing && !isAi ? '#0f6b5c' : isAi ? '#e0f2fe' : 'rgba(0,0,0,0.06)',
+                        color: isOutgoing && !isAi ? '#fff' : 'var(--fh-ink)',
+                      }}
+                    >
+                      {isAi && (
+                        <div style={{ fontSize: '0.75rem', color: '#0369a1', fontWeight: 600, marginBottom: '0.2rem' }}>
+                          رد وكيل الذكاء الاصطناعي:
+                        </div>
+                      )}
+                      <div style={{ fontSize: '0.95rem', whiteSpace: 'pre-wrap' }}>
+                        {m.deleted
+                          ? 'حُذفت هذه الرسالة.'
+                          : (m.body ?? (m.media_url ? 'وسائط مرفقة' : '—'))}
+                      </div>
+                      {m.media_url && !m.deleted && (
+                        <a
+                          href={m.media_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ fontSize: '0.8rem', color: isOutgoing && !isAi ? '#fff' : 'var(--fh-accent)' }}
+                        >
+                          فتح الوسائط المرفقة
+                        </a>
+                      )}
+                      {m.error && (
+                        <div style={{ fontSize: '0.75rem', color: '#dc2626', marginTop: '0.25rem' }}>
+                          لم تُسلَّم هذه الرسالة إلى العميل.
+                        </div>
+                      )}
+                      <div style={{ fontSize: '0.75rem', textAlign: 'end', marginTop: '0.25rem', opacity: 0.8 }}>
+                        {timeLabel(m.created_at)}
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+
+            {sendError && (
+              <div style={{ padding: '0 0.85rem' }}>
+                <PageError message={sendError} />
+              </div>
+            )}
+            <div style={{ padding: '0.85rem', borderTop: '1px solid var(--fh-line)', display: 'flex', gap: '0.5rem' }}>
+              <input
+                type="text"
+                className="pos-search-input"
+                placeholder={
+                  currentConv.status === 'closed'
+                    ? 'المحادثة مغلقة — لا يمكن الرد عليها'
+                    : 'اكتب رسالة للعميل…'
+                }
+                value={replyText}
+                disabled={currentConv.status === 'closed' || sending}
+                onChange={(e) => setReplyText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleSendReply()
+                }}
+                style={{ flex: 1 }}
+              />
+              <button
+                type="button"
+                className="boot__button"
+                disabled={currentConv.status === 'closed' || sending || !replyText.trim()}
+                onClick={() => void handleSendReply()}
+              >
+                {sending ? 'جارٍ الإرسال…' : 'إرسال'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--fh-ink-muted)' }}>
+            اختر محادثة لعرض التفاصيل
+          </div>
+        )}
       </div>
     </div>
   )
