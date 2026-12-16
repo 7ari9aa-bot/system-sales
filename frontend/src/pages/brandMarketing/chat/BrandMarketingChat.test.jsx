@@ -207,7 +207,7 @@ describe("brand marketing clean chat", () => {
     expect(card.textContent).toContain("450");
     expect(card.textContent).toContain("35");
     expect(card.textContent).toContain("صفحة المتجر");
-    expect(within(card).getByText(/كتابة «موافق» في المحادثة لا توافق على شيء/)).toBeTruthy();
+    expect(within(card).getByText(/كتابة «موافق» في المحادثة لا تُعد موافقة على شيء/)).toBeTruthy();
     expect(card.textContent).not.toContain("spec-1");
   });
 
@@ -246,7 +246,7 @@ describe("brand marketing clean chat", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     fireEvent.click(screen.getByTestId("bm-composer-send"));
     await waitFor(() => expect(client.sendMessage).toHaveBeenCalledTimes(1));
-    expect(screen.getByText("بيجهّز الرد…")).toBeTruthy();
+    expect(screen.getByText("جارٍ تجهيز الرد…")).toBeTruthy();
 
     release({
       userMessage: { id: "u1", role: "merchant", body: "سطر أول", cards: [], status: "sent", idempotency_key: client.state.sent[0]?.idempotencyKey },
@@ -288,7 +288,7 @@ describe("brand marketing clean chat", () => {
     await screen.findByTestId("bm-card-decision");
 
     fireEvent.click(screen.getByRole("button", { name: "طلب تعديل" }));
-    const submit = screen.getByRole("button", { name: "ابعت طلب التعديل" });
+    const submit = screen.getByRole("button", { name: "إرسال طلب التعديل" });
     expect(submit.disabled).toBe(true);
     fireEvent.change(screen.getByPlaceholderText("اكتب سبب التعديل…"), {
       target: { value: "غيّر الصورة" },
@@ -311,7 +311,7 @@ describe("brand marketing clean chat", () => {
     });
     const input = await composerReady();
     const chip = screen.getByTestId("bm-context-chip");
-    expect(chip.textContent).toContain("الحديث عن: منشور: بوست الجواكت");
+    expect(chip.textContent).toContain("الحديث عن: منشور: منشور الجواكت");
     expect(chip.textContent).not.toContain("spec-99");
     expect(document.body.textContent).not.toContain("بتتكلم عن: spec");
 
@@ -337,7 +337,7 @@ describe("brand marketing clean chat", () => {
     expect(await screen.findByText("نتائج البحث")).toBeTruthy();
     expect(screen.queryByText("أفكار رمضان")).toBeNull();
 
-    fireEvent.click(screen.getByLabelText("امسح البحث"));
+    fireEvent.click(screen.getByLabelText("مسح البحث"));
     await waitFor(() => expect(screen.getByText("أفكار رمضان")).toBeTruthy());
 
     clickRecent("حملة تشكيلة الشتا");
@@ -481,7 +481,7 @@ describe("brand marketing clean chat", () => {
     await composerReady();
     fireEvent.click(await screen.findByRole("button", { name: /منشور الجواكت الأسود/ }));
     const chip = await screen.findByTestId("bm-context-chip");
-    expect(chip.textContent).toContain("منشور: بوست الجواكت الأسود");
+    expect(chip.textContent).toContain("منشور: منشور الجواكت الأسود");
     expect(chip.textContent).not.toContain("spec-b");
   });
 
@@ -507,7 +507,7 @@ describe("brand marketing clean chat", () => {
     ];
     renderChat(client, { initialThreadId: "t-today" });
     await composerReady();
-    expect(await screen.findByText("الرد لم يكتمل.")).toBeTruthy();
+    expect(await screen.findByText("لم يكتمل الرد.")).toBeTruthy();
     fireEvent.click(screen.getByTestId("bm-message-retry"));
     await waitFor(() => expect(client.sendMessage).toHaveBeenCalledTimes(1));
     expect(client.sendMessage.mock.calls[0][1].message).toBe("جهز منشور الجواكت");
