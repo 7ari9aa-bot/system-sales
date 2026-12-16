@@ -160,6 +160,14 @@ jobs:
       # satisfying versions and a release can break on an unrelated push.
       # Update policy: bump deliberately, verify locally, re-pin (see file).
       - run: pip install -e ".[dev]" -c constraints.txt
+      # The marketing studio renderer refuses to draw Arabic without a real
+      # Arabic font (no fallback shaping), and the runner image ships none at
+      # the Noto paths it looks in. Every shard installs it: shard assignment
+      # is by test count, so the render tests are not pinned to one shard.
+      - name: Arabic font for the studio renderer
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-core
       # Lint is identical in every shard: four copies of the same 5-second check bought
       # nothing but noise in the logs, so shard 1 owns it.
       - if: matrix.shard == 1

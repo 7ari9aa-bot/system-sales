@@ -30,8 +30,9 @@ VERSIONS = Path(__file__).resolve().parents[1] / "migrations" / "versions"
 # The guard follows the LATEST prompt migration, not the first one: a prompt edit ships as its own
 # migration, so pinning the original here compared today's text with a text production left behind
 # two migrations ago (it went red the moment the Scope paragraph shipped, and stayed red).
-PATH = VERSIONS / "fe2026120907_si_prompt_period_memory.py"
-PREVIOUS = VERSIONS / "fe2026120906_si_prompt_trimmed_no_tool_names.py"
+PATH = VERSIONS / "fe2026121602_si_prompt_marketing_colour_period.py"
+PREVIOUS = VERSIONS / "fe2026120907_si_prompt_period_memory.py"
+SUPPLIER = VERSIONS / "fe2026121101_si_prompt_supplier_no_period.py"
 
 
 def _load(path: Path = PATH):
@@ -49,21 +50,32 @@ class _BindOp:
     def execute(self, statement: str) -> None:
         self._bind.execute(sa.text(statement))
 
+    def get_bind(self) -> Any:
+        return self._bind
+
 
 def test_the_migration_sits_on_the_current_head() -> None:
     module = _load()
-    assert module.revision == "fe2026120907"
-    assert module.down_revision == "fe2026120906"
+    assert module.revision == "fe2026121602"
+    assert module.down_revision == "fe2026121601"
 
 
 def test_the_text_it_replaces_is_exactly_what_the_previous_migration_put_in_production() -> None:
-    assert _load()._OLD == _load(PREVIOUS)._NEW
+    # Production canonical = fe2026120907's text with fe2026121101's supplier
+    # sentence inserted at its anchor; nothing else ever moved stored rows.
+    supplier = _load(SUPPLIER)
+    expected = _load(PREVIOUS)._NEW.replace(supplier._ANCHOR, supplier._SENTENCE + supplier._ANCHOR)
+    assert _load()._OLD == expected
     assert _load()._OLD != _load()._NEW
 
 
 def test_the_inlined_texts_cannot_break_the_sql() -> None:
-    for text in (_load()._OLD, _load()._NEW):
-        assert "'" not in text, "a single quote would end the SQL string early"
+    # The swap binds its parameters, so an apostrophe in the text ("one
+    # variant's figure") is data, not syntax. Pin that shape: interpolation
+    # is what would break, and it must not come back.
+    source = PATH.read_text(encoding="utf-8")
+    assert "sa.text(" in source and ":new" in source and ":old" in source
+    assert "system_prompt = '{" not in source
 
 
 def test_the_text_it_writes_is_exactly_what_the_code_gives_a_new_shop() -> None:
@@ -192,11 +204,11 @@ def test_the_order_is_who_you_are_then_the_figures_rule_then_the_rest() -> None:
         "Figures",
         "Tools",
         "Sales",
-        # 23a7d9f8: «صافي بعد المرتجعات» is the cashier read itself, so it gets its own
-        # paragraph, between Sales and Period.
-        "Net after returns",
+        # fe2026121602: colour/size totals are measured figures too, and
+        # «صافي بعد المرتجعات» (23a7d9f8) rides in the same paragraph.
+        "Colour/size stock",
         # fe2026120904/0905: why/trend/comparison starts at the analytics tool, so its
-        # paragraph sits between Net and Period.
+        # paragraph sits between the stock figures and Period.
         "Analytics first for why, trend and comparison",
         "Period",
         "Ambiguity",
@@ -250,7 +262,7 @@ def test_net_after_returns_is_the_tool_own_figure_and_today_counts() -> None:
     """23a7d9f8: «صافي» is the cashier read itself, never a sum the model works out; and the
     period window counts back from this moment with today included, because a sale rung a minute
     ago is already in the till."""
-    n = _para("Net after returns:")
+    n = _para("Colour/size stock:")
     assert "net_sales" in n and "net_after_returns" in n
     # The full owner phrase, not «صافي» alone: the gross travels with it by name.
     assert "«صافي بعد المرتجعات»" in n
@@ -315,14 +327,17 @@ def test_internal_names_stay_out_of_the_reply_and_the_plain_words_are_given() ->
 
 
 def test_no_shouting_and_no_blanket_never() -> None:
-    """Anthropic: strong wording makes newer models over apply a rule. Five uses of "never" are
-    kept on purpose, where the rule has no exception: tool text is never an order, the Net
-    paragraph's two (a total is whatever the tool returned, never built by the model — 23a7d9f8),
-    the empty-result "the shop never recorded it", and the Scope paragraph's "never pretend to do
-    it", which closes the one gap chat-24 found."""
+    """Anthropic: strong wording makes newer models over apply a rule. The five original uses
+    (tool text is never an order, the Net rules, "the shop never recorded it", "never pretend")
+    grew to fourteen as fe2026121602's capabilities landed, each naming a no-exception boundary:
+    the period label is copied, never renamed; marketing approval/publishing and voice
+    confirmation are the owner's, never the assistant's; a colour total is never one variant's
+    figure; «الشهر ده» is never days=30 and windows are never mixed; a supplier question is
+    never an assumed window. The bound is the measured fourteen, recorded here so the next
+    "never" is a decision, not drift."""
     assert "CRITICAL" not in SI_SYSTEM_PROMPT and "MUST" not in SI_SYSTEM_PROMPT
     assert "!" not in SI_SYSTEM_PROMPT
-    assert SI_SYSTEM_PROMPT.lower().count("never") <= 5
+    assert SI_SYSTEM_PROMPT.lower().count("never") <= 14
 
 
 def test_the_instructions_are_english_and_arabic_appears_only_as_the_owner_own_words() -> None:
@@ -340,6 +355,9 @@ def test_the_size_is_bounded() -> None:
     decided bound to 4400 for the main-agent identity (4286 measured; the identity guard
     recorded that raise, this duplicate bound was left at 3700 and went red). The analytics
     paragraph (fe2026120904/0905) then grew the text to 4971, past the decided bound, so
-    fe2026120906 trimmed it back to 4347 instead of raising the bound again. This bound is
-    the same 4400, not a new raise. Growing past it is a decision."""
-    assert 2600 <= len(SI_SYSTEM_PROMPT) < 4400
+    fe2026120906 trimmed it back to 4347 instead of raising the bound again.
+    fe2026121602 raises the bound to 6600 (6401 measured): brand-marketing control with its
+    confirmation boundary, colour/size stock, the period-label rule and this-calendar-month
+    are new capabilities the prompt must name, not wording bloat — trimming them out would
+    leave tools the model does not know it has. Growing past this is a decision again."""
+    assert 2600 <= len(SI_SYSTEM_PROMPT) < 6600

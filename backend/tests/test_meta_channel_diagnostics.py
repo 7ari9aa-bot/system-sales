@@ -133,7 +133,21 @@ def test_unreadable_permissions_are_unknown_not_an_error() -> None:
 
 
 def test_whatsapp_has_no_page_permission_check() -> None:
-    assert "permissions" not in _by_key(_report("whatsapp"))
+    # WhatsApp is checked against its OWN grant (whatsapp_business_*), never
+    # the Page permissions: a Page scope in its missing list would send the
+    # owner reconnecting a channel that never asked for one.
+    check = _by_key(_report("whatsapp"))["permissions"]
+    assert check["detail"]["missing"] == [
+        "whatsapp_business_messaging",
+        "whatsapp_business_management",
+    ]
+    granted = _by_key(
+        _report(
+            "whatsapp",
+            recorded_scopes=["whatsapp_business_messaging", "whatsapp_business_management"],
+        )
+    )["permissions"]
+    assert granted["status"] == d.OK
 
 
 # ------------------------------------------------------------------ server
