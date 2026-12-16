@@ -72,7 +72,7 @@ describe("StatusCard and TillsTable", () => {
     const html = renderToStaticMarkup(
       <StatusCard status={{ state: "blocked", reasons: ["noTill"] }} t={t} />,
     );
-    expect(html).toContain("لا توجد ماكينة مسجلة ببيانات اعتماد بعد");
+    expect(html).toContain("لا يوجد جهاز مسجل ببيانات اعتماد بعد");
   });
 
   it("a till shows its environment and whether it is configured, never a secret", () => {
@@ -102,7 +102,7 @@ describe("StatusCard and TillsTable", () => {
 
   it("an empty shop gets a friendly message, not a blank table", () => {
     expect(renderToStaticMarkup(<TillsTable tills={[]} t={t} />)).toContain(
-      "لا توجد ماكينات مسجلة بعد",
+      "لا توجد أجهزة مسجلة بعد",
     );
   });
 });
@@ -224,7 +224,7 @@ describe("ReceiptsView", () => {
 
   it("an expired one says a late-submission request is needed, with no countdown", () => {
     const html = draw([receipt({ status: "rejected", attention: "expired", hours_left: 0 })]);
-    expect(html).toContain("طلب تقديم متأخر");
+    expect(html).toContain("يلزم تقديم طلب متأخر");
     expect(html).not.toContain("الوقت المتبقي للتصحيح");
   });
 
@@ -248,6 +248,6 @@ describe("ReceiptsView", () => {
       renderToStaticMarkup(
         <ReceiptsView summary={SUMMARY} receipts={[receipt({})]} total={250} group="" t={t} />,
       ),
-    ).toContain("بنعرض 1 من 250");
+    ).toContain("نعرض 1 من 250");
   });
 });
