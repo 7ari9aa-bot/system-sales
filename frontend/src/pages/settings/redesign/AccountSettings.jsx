@@ -4,7 +4,7 @@
  * HAMED (2026-12-16): every function gets its own page, no crowding.
  * Security is its OWN area (/settings/security, one function per page —
  * password, two-factor, screen lock, devices, email, owner policies and
- * privacy live there, not here; unified with PR #378 so there is exactly
+ * privacy live there, not here; unified with PR 378 so there is exactly
  * one security home). Account keeps only:
  * - profile  /settings/account          بياناتي واللغة والخروج
  * - closure  /settings/account/closure  إغلاق الحساب
@@ -34,7 +34,7 @@ export async function saveAccountField(apiFn, body) {
   return apiFn("/users/me", { method: "PATCH", body });
 }
 
-/** The account doors, in nav order. Security is its own area (#378). */
+/** The account doors, in nav order. Security is its own area (378). */
 export const ACCOUNT_FUNCTION_PAGES = [
   { id: "profile", to: "/settings/account", labelKey: "rd.account.profile.title" },
   { id: "security", to: "/settings/security", labelKey: "rd.account.security.title" },
@@ -180,7 +180,7 @@ export function AccountSettings({ page: pageProp = "profile" }) {
         <div className="flex flex-col gap-3 px-4 pb-3 pt-3 sm:flex-row sm:items-center">
           <AccountAvatar user={user} size="lg" />
           <div className="min-w-0 w-[min(420px,100%)]">
-            {/* Identity leads with the brand (accountPrimaryName, PR #174) —
+            {/* Identity leads with the brand (accountPrimaryName, PR 174) —
                 the same name as the sidebar pill. The person's own name is
                 the secondary line (and stays editable in the field below);
                 a legacy transliterated full_name must not headline the page

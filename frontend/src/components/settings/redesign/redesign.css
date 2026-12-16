@@ -151,15 +151,15 @@
 .rs-function-nav-item {
   display: inline-flex; align-items: center; min-height: 36px;
   padding: 6px 14px; border-radius: 99px; font-size: 13.5px; font-weight: 500;
-  color: var(--st-text, #202223); background: var(--st-surface, #fff);
-  border: 1px solid var(--st-border, #e2e4e6); text-decoration: none;
+  color: var(--st-text); background: var(--st-surface);
+  border: 1px solid var(--st-border); text-decoration: none;
 }
-.rs-function-nav-item:hover { background: var(--st-bg, #f6f6f7); }
+.rs-function-nav-item:hover { background: var(--st-bg); }
 .rs-function-nav-item.on {
-  background: var(--st-accent-soft, #e6f2ef); color: var(--st-accent-dark, #085548);
+  background: var(--st-accent-soft); color: var(--st-accent-dark);
   border-color: transparent; font-weight: 600;
 }
-.rs-function-nav-item:focus-visible { outline: 2px solid var(--st-accent, #0b6e5d); outline-offset: 2px; }
+.rs-function-nav-item:focus-visible { outline: 2px solid var(--st-accent); outline-offset: 2px; }
 
 /* Footer: quiet exit rows, then the profile chip pinned at the bottom. */
 .rs-side-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--st-border, #e2e4e6); }

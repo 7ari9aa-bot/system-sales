@@ -53,7 +53,7 @@ export default function SettingsSubNav({ items, current, onNavigate }) {
             className={cn(
               "rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors",
               active
-                ? "border-[var(--st-accent,#0b6e5d)] bg-[var(--st-accent-soft,#e6f2ef)] font-semibold text-[var(--st-accent-dark,#085548)]"
+                ? "border-[var(--st-accent)] bg-[var(--st-accent-soft)] font-semibold text-[var(--st-accent-dark)]"
                 : "border-border bg-[var(--st-surface)] text-foreground hover:bg-muted/60",
             )}
           >
