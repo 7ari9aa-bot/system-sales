@@ -229,6 +229,7 @@ export default {
   "kpi.metric.net_revenue": "صافي المبيعات",
   "kpi.metric.aov": "متوسط قيمة الأوردر",
   "kpi.metric.pos_sales_total": "مبيعات الكاشير",
+  "kpi.metric.product_sold_total": "إجمالي مبيعات المنتج",
   "kpi.metric.pos_invoice_count": "فواتير الكاشير",
   "kpi.metric.pos_returns_total": "مرتجعات الكاشير",
   "kpi.metric.pos_net_sales": "صافي مبيعات الكاشير",

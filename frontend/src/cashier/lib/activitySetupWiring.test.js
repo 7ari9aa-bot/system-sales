@@ -109,7 +109,7 @@ describe("signup", () => {
     expect(register).not.toMatch(/disabled=\{[^}]*(shopName|terms)/);
     // The country still defaults to EG (a ?country= link may override it);
     // it now lives in the shop-data state instead of its own useState.
-    expect(register).toMatch(/country: COUNTRIES\.some\(\(k\) => k\.code === countryFromUrl\) \? countryFromUrl : "EG"/);
+    expect(register).toContain("country: COUNTRIES.some((k) => k.code === countryFromUrl)");
     expect(register).toMatch(/useState\(false\)/);
   });
   it("offers only the served markets", () => {

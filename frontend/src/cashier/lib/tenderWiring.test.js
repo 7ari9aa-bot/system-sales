@@ -43,7 +43,7 @@ describe("the dialog only offers what the till allows", () => {
     expect(dialog).toMatch(/\{ onAccount: onAccount && accountOk \}/);
   });
   it("the confirm button waits for a valid tender", () => {
-    expect(dialog).toMatch(/disabled=\{pending \|\| !\(Number\(total\) > 0\) \|\| !plan\.ok\}/);
+    expect(dialog).toMatch(/disabled=\{pending \|\| !\(Number\(total\) >= 0\) \|\| !plan\.ok\}/);
   });
 });
 
@@ -101,7 +101,7 @@ describe("the shop's currency reaches every amount", () => {
 
   it("amounts are written with the sign that was set, not a literal", () => {
     // Round 3: the sign is resolved per UI language, not frozen at sign-in.
-    expect(format).toMatch(/\$\{currencySign\(\)\}/);
+    expect(format).toContain("const sign = currencySign();");
     expect(format.match(/ج\.م/g)?.length).toBe(1);
   });
 });

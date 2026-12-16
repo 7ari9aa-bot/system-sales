@@ -58,7 +58,7 @@ describe("settings phase 1 — dead links and unreachable routes (D8)", () => {
     // email change lives on the redesign account page and the old address
     // redirects there.
     const app = SRC("../../App.jsx");
-    expect(app).toContain('<Route path="/settings/email" element={<Navigate to="/settings/account" replace />}');
+    expect(app).toContain('<Route path="/settings/email" element={<Navigate to="/settings/security/email" replace />}');
     expect(fs.existsSync(path.resolve(__dirname, "../../pages/settings/SecuritySettings.jsx"))).toBe(false);
   });
 });

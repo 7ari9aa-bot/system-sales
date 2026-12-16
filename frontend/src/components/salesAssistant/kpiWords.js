@@ -112,6 +112,7 @@ const METRIC_KEYS = {
   product_available_total: "kpi.metric.product_available_total",
   product_stock_available: "kpi.metric.product_available_total",
   variant_sold_total: "kpi.metric.variant_sold_total",
+  product_sold_total: "kpi.metric.product_sold_total",
   purchase_orders: "kpi.metric.purchase_orders",
   pending_purchase_orders: "kpi.metric.pending_purchase_orders",
   purchase_order_total: "kpi.metric.purchase_order_total",

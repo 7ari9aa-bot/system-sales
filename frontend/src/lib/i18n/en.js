@@ -229,6 +229,7 @@ export default {
   "kpi.metric.net_revenue": "Net sales",
   "kpi.metric.aov": "Average order value",
   "kpi.metric.pos_sales_total": "Till sales",
+  "kpi.metric.product_sold_total": "Product sold total",
   "kpi.metric.pos_invoice_count": "Till invoices",
   "kpi.metric.pos_returns_total": "Till returns",
   "kpi.metric.pos_net_sales": "Till net sales",
