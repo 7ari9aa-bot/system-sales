@@ -161,8 +161,11 @@ describe("the live bell", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /Notifications \(2\)/, hidden: true })).toBeTruthy(),
     );
-    // The row is in the list AND the toast shows it: the owner sees it twice, in two places.
-    await waitFor(() => expect(screen.getAllByText("stock").length).toBe(2));
+    // The row is in the list AND the toast shows it: the owner sees it
+    // twice, in two places. The toast title is one text node; the list
+    // row's title is split by BidiText into per-word <bdi> runs.
+    await waitFor(() => expect(screen.getByText("Low stock alert")).toBeTruthy());
+    expect(within(screen.getByRole("menu")).getByText("stock")).toBeTruthy();
     expect(playForMock).toHaveBeenCalledWith(n2);
   });
 
