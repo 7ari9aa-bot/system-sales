@@ -78,7 +78,7 @@ function memoryApi(
         return r.fulfill({
           json: { id: "u1", email: "t@e.com", full_name: "T", role: "owner" },
         });
-      if (path === "/ai/agents") return r.fulfill({ json: [{ id: "a1", kind: "assistant", name: "Assistant", config: {} }] });
+      if (path === "/ai/agents") return r.fulfill({ json: [{ id: "a1", kind: "sales_intelligence", name: "Assistant", voice_id: null, personality: "", config: {} }] });
       if (path.startsWith("/ai/agents/")) return r.fulfill({ json: [] });
       if (!path.startsWith("/ai/owner-memory")) return r.fulfill({ json: [] });
       state.calls.push(`${req.method()} ${path}`);
@@ -235,7 +235,7 @@ async function open(page) {
   await page.addInitScript(() => localStorage.setItem("salesos.lang", "ar"));
   await page.goto("/settings/agents/assistant", { waitUntil: "domcontentloaded" });
   const panel = page.locator("main");
-  await expect(panel.getByPlaceholder(/اكتب حاجة|اكتب شيئًا|ملاحظة/)).toBeVisible({ timeout: 15_000 });
+  await expect(panel.getByPlaceholder(/اكتب أمرًا تريد أن يتذكّره المساعد/)).toBeVisible({ timeout: 15_000 });
   return panel;
 }
 

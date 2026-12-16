@@ -38,9 +38,9 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
             <col />
             <col className="w-[52px]" />
             <col className="w-[84px]" />
-            <col className="w-[86px]" />
+            <col className="w-[78px]" />
             <col className="w-[92px]" />
-            <col className="w-[54px]" />
+            <col className="w-[48px]" />
             <col className="w-[110px]" />
             <col className="w-[36px]" />
           </colgroup>

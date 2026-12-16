@@ -49,9 +49,9 @@ export default function ExchangeNewItemsTable({
             <col />
             <col className="w-[52px]" />
             <col className="w-[84px]" />
-            <col className="w-[108px]" />
+            <col className="w-[96px]" />
             <col className="w-[92px]" />
-            <col className="w-[92px]" />
+            <col className="w-[110px]" />
             <col className="w-[36px]" />
           </colgroup>
 

@@ -30,7 +30,7 @@ async function open(page) {
     const send = (d) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(d) });
     if (p === "/auth/me") return send({ id: "u", email: "owner@shop.com", full_name: "Owner", is_platform_admin: false, tenants: [{ id: "t", name: "T", role: "owner" }] });
     if (p === "/channels/status") return send([{ provider: "instagram", connected: true, enabled_for_me: true, locked: false, lifecycle: "connected", webhook_status: "active", account_name: "shop" }]);
-    if (p === "/inbox") return send({ items: u.searchParams.get("archived") === "true" ? [] : [{ id: "c1", channel: "instagram", status: "open", customer_id: "cu1", customer_name: "Sara Ahmed", customer_avatar_url: null, unread_count: 0, last_message_at: iso(20), last_message_preview: "x", last_message_direction: "outbound", last_message_content_type: "text" }], next_cursor: null });
+    if (p === "/inbox") return send({ items: u.searchParams.get("archived") === "true" || (u.searchParams.get("channel") && u.searchParams.get("channel") !== "instagram") ? [] : [{ id: "c1", channel: "instagram", status: "open", customer_id: "cu1", customer_name: "Sara Ahmed", customer_avatar_url: null, unread_count: 0, last_message_at: iso(20), last_message_preview: "x", last_message_direction: "outbound", last_message_content_type: "text" }], next_cursor: null });
     if (p === "/conversations/c1/messages") return send({ items: MESSAGES, next_cursor: null });
     if (p.endsWith("/refresh-profile")) return send({ updated: false });
     if (p === "/ai/agents") return send([]);
