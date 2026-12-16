@@ -70,7 +70,7 @@ export function saveErrorMessage(err, lang = "ar") {
   if (message && (lang === "en" ? !arabic : arabic)) return message;
   return lang === "en"
     ? "It didn't save. Try again, and if the problem continues, contact support."
-    : "لم يُحفظ. حاول مرة أخرى، وإذا استمرت المشكلة فتواصل مع الدعم.";
+    : "لم يُحفظ. حاول مرة أخرى، وإن استمرت المشكلة فتواصل مع الدعم.";
 }
 
 export function useRegistryAutosave(keys) {
@@ -95,6 +95,15 @@ export function useRegistryAutosave(keys) {
   const seqRef = React.useRef({});
 
   React.useEffect(() => {
+    // No keys on this page (a links-only index): nothing to load, and an
+    // empty-keys request would only add a failure nobody can act on.
+    if (keyList.length === 0) {
+      setValues({});
+      setLoaded(true);
+      setLoading(false);
+      setError("");
+      return undefined;
+    }
     let alive = true;
     setLoading(true);
     api(`/settings/effective?keys=${keyList.join(",")}`)

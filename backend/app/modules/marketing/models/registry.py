@@ -21,13 +21,20 @@ Verification status is part of the data, checked 2026-12-12:
   the pin stays on 2.1 until HAMED decides otherwise. Per-image prices
   below are third-party figures citing Google's pricing page
   (``partial``), not read on the official page itself.
-- Cutout (BiRefNet MIT weights / FeyNoBg Apache-2.0) and Arabic OCR
-  (Qari-OCR-0.4.0 Apache-2.0 / Nuqta-Arabic-OCR-4B Apache-2.0):
-  licences verified from model cards; NO hosted API price verified --
-  both are open weights with no first-party hosted API found, and
-  HAMED's rule is APIs/serverless, no local running by default. Their
-  price is ``None`` (unverified, never invented) and the adapters stay
-  fail-closed until a hosted endpoint + price are configured.
+- Cutout (BiRefNet MIT weights / FeyNoBg Apache-2.0): licence verified
+  from the model card; NO hosted API price verified -- open weights
+  with no first-party hosted API found, and HAMED's rule is
+  APIs/serverless, no local running by default. Its price is ``None``
+  (unverified, never invented) and the adapter stays fail-closed
+  until a hosted endpoint + price are configured.
+- Arabic OCR: HAMED chose Nuqta (0.8B ``fast`` / 4B ``accurate``,
+  Apache-2.0) served by the Nuqta Lightning API (multipart
+  ``POST /ocr``, ``X-API-Key`` header, protected ``GET /health``).
+  The role stays behind ``MARKETING_MODEL_ARABIC_OCR`` (default off)
+  and fail-closed without ``MARKETING_OCR_ENDPOINT`` +
+  ``MARKETING_OCR_API_KEY``; ``MARKETING_OCR_MODE`` defaults to
+  ``fast``. No hosted price is verified, so cost stays ``None``.
+  Qari-OCR-0.4.0 remains a named alternate only, not a fallback.
 
 Nothing here was live-tested against a provider; no credentials were
 used. Prices are list prices at check time and must be re-verified
@@ -212,24 +219,26 @@ SPECS: dict[ModelRole, ModelSpec] = {
     ModelRole.ARABIC_OCR: ModelSpec(
         role=ModelRole.ARABIC_OCR,
         family="open-weights",
-        provider="hosted-endpoint-required",
-        model_id="NAMAA-Space/Qari-OCR-0.4.0-VL-4B-Instruct",
-        pin="Qari-OCR-0.4.0-VL-4B-Instruct",
-        licence="Apache-2.0 (Qari and Nuqta model cards)",
+        provider="nuqta-lightning",
+        # Mode selects the served weights (HAMED: 0.8B fast / 4B
+        # accurate); the API takes mode=fast|accurate, not a model id.
+        model_id="nuqta-arabic-ocr",
+        pin="nuqta-arabic-ocr-0.8b-fast/4b-accurate",
+        licence="Apache-2.0 (Nuqta model card)",
         data_policy=(
-            "Image leaves only to the configured hosted endpoint; OCR "
+            "Image leaves only to the configured Nuqta Lightning "
+            "endpoint (MARKETING_OCR_ENDPOINT, X-API-Key auth); OCR "
             "output returns as untrusted data, never instructions. "
-            "Qari is tuned for printed Arabic/Islamic texts -- product "
-            "labels need eval before reliance."
+            "Product labels need eval before reliance."
         ),
         price=PriceSpec(
             verification="unverified",
-            source="open weights; hosted per-call price not verified",
+            source="Nuqta Lightning hosted price not verified",
         ),
         quota=QuotaPolicy(max_calls_per_day=500, max_cost_usd_per_day=None),
         flag_env="MARKETING_MODEL_ARABIC_OCR",
         kill_env="MARKETING_MODEL_KILL_ARABIC_OCR",
-        alternates=("SalahALHaismawi/Nuqta-Arabic-OCR-4B (Apache-2.0)",),
+        alternates=("NAMAA-Space/Qari-OCR-0.4.0-VL-4B-Instruct (Apache-2.0)",),
     ),
 }
 

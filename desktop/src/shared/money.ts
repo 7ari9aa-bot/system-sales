@@ -87,7 +87,7 @@ export function formatSar(value: string): string {
   return formatMoney(value, { locale: 'ar-SA', currency: 'SAR' })
 }
 
-/** عملة المحل في مصر (جنيه) — شاشة المخزون بتعرض أرقام المحل مش أرقام تجريبية. */
+/** عملة المتجر في مصر (الجنيه) لعرض أرقام المتجر الحقيقية. */
 export function formatEgp(value: string): string {
   return formatMoney(value, { locale: 'ar-EG', currency: 'EGP' })
 }

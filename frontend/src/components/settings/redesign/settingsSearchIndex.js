@@ -194,7 +194,15 @@ const FRAGMENT_BREADCRUMBS = {
   "/settings/receipt": "الإعدادات / الفاتورة والضريبة",
   "/settings/returns": "الإعدادات / المرتجعات والخصومات",
   "/settings/channels": "الإعدادات / القنوات والرسائل",
+  "/settings/channels/messenger-profile": "الإعدادات / القنوات والرسائل",
+  "/settings/channels/whatsapp-templates": "الإعدادات / القنوات والرسائل",
+  "/settings/channels/manual-connect": "الإعدادات / القنوات والرسائل",
   "/settings/notifications": "الإعدادات / التنبيهات",
+  "/settings/notifications/events": "الإعدادات / التنبيهات",
+  "/settings/notifications/delivery": "الإعدادات / التنبيهات",
+  "/settings/notifications/sounds": "الإعدادات / التنبيهات",
+  "/settings/notifications/quiet-hours": "الإعدادات / التنبيهات",
+  "/settings/notifications/test": "الإعدادات / التنبيهات",
   "/settings/account": "الإعدادات / حسابي",
   "/settings/account/closure": "الإعدادات / حسابي / إغلاق الحساب",
   "/settings/security": "الإعدادات / الأمان",
@@ -269,7 +277,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
     helper: "متى نرسل لك تنبيهاً: طلب جديد، مقاس يقترب من النفاد، ملخص اليوم",
     synonyms: ["تنبيه", "إشعار", "اشعار", "notification", "notifications", "رسالة تنبيه", "ملخص"],
     route: "/settings/notifications",
-    controlId: "rd-notif-order_received",
+    controlId: "rd-notif-functions",
     breadcrumb: "الإعدادات / التنبيهات",
   },
   {
@@ -280,6 +288,15 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
     route: "/settings/account",
     controlId: "rd-account-name",
     breadcrumb: "الإعدادات / حسابي",
+  },
+  {
+    id: "security",
+    label: "الأمان",
+    helper: "كلمة المرور والتحقق بخطوتين والأجهزة المسجلة",
+    synonyms: ["أمان", "security", "كلمة المرور", "password", "تحقق بخطوتين", "2fa", "أجهزة", "قفل الشاشة"],
+    route: "/settings/security",
+    controlId: "rd-security-functions",
+    breadcrumb: "الإعدادات / الأمان",
   },
   {
     id: "advanced-billing",
@@ -329,7 +346,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
   {
     id: "agent-dialect",
     label: "لهجة الوكيل",
-    helper: "اللهجة اللي الوكيل بيرد بيها على العملاء",
+    helper: "اللهجة التي يرد بها الوكيل على العملاء",
     synonyms: ["لهجة", "dialect", "مصري", "سعودي", "خليجي"],
     route: "/settings/agents",
     controlId: "agent-dialect",
@@ -338,7 +355,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
   {
     id: "agent-console",
     label: "تشغيل الوكيل والموافقات",
-    helper: "تشغيل وإيقاف الوكيل والموافقات اللي مستنية قرارك واستهلاكه",
+    helper: "تشغيل الوكيل وإيقافه والموافقات التي تنتظر قرارك واستهلاكه",
     synonyms: ["موافقات", "اعتماد", "تشغيل الوكيل", "إيقاف الوكيل", "استهلاك", "approvals", "usage"],
     route: "/settings/agents",
     controlId: "agent-console",
@@ -356,7 +373,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
   {
     id: "sizes",
     label: "المقاسات والألوان",
-    helper: "المقاسات والألوان بتتضاف من صفحة المنتج نفسه — اضغط وهيفتح لك إضافة منتج",
+    helper: "تُضاف المقاسات والألوان من صفحة المنتج نفسها — اضغط لفتح إضافة منتج",
     synonyms: ["مقاس", "مقاسات", "جدول المقاسات", "دليل المقاسات", "لون", "ألوان", "size", "sizes", "colour", "color", "colors"],
     route: "/cashier/products/new",
     controlId: null,
@@ -441,6 +458,8 @@ const BREADCRUMB_KEYS = {
   "الإعدادات / الوكيل / المعرفة": "rd.search.crumb.agentKnowledge",
   "المنتجات / إضافة منتج": "rd.search.crumb.sizes",
   "الإعدادات / متقدمة / كل الإعدادات": "rd.search.crumb.all",
+  "الإعدادات / الأمان / سياسات أمان المحل": "rd.search.crumb.securityPolicies",
+  "الإعدادات / الأمان": "rd.search.crumb.security",
   "الإعدادات / الخطة والفوترة / السنة المالية": "rd.search.crumb.fiscalYear",
   "الإعدادات": "rd.search.crumb.settings"
 };

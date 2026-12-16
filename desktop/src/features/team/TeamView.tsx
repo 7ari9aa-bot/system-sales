@@ -1,225 +1,398 @@
-import { useState, type FC } from 'react'
-import { DemoDataNotice } from '@/components/DemoDataNotice'
+import { useCallback, useEffect, useState, type FC, type FormEvent } from 'react'
+import type { Platform } from '@/platform'
+import { PageEmpty, PageError, PageLoading, PageNotice } from '@/components/PageState'
+import { serverErrorText } from '@/shared/serverError'
+
+/**
+ * Team, wired to the shop: members from GET users, pending invitations
+ * from GET invitations, invite via POST tenants/{id}/invitations, role
+ * change via PUT tenants/{id}/members/{userId}, removal via DELETE the
+ * same, invitation revoke via DELETE invitations/{id}, the permission
+ * matrix from GET roles/matrix, and the audit tab from GET activity.
+ * It used to keep five invented staff and a sample audit log in local
+ * state; toggling a member "active" changed nothing anywhere.
+ */
 
 export interface StaffMember {
   readonly id: string
-  readonly name: string
-  readonly username: string
-  readonly role: 'manager' | 'cashier' | 'stock_keeper' | 'accountant'
-  readonly branch: string
-  readonly isActive: boolean
-  readonly lastLogin: string
+  readonly full_name?: string | null
+  readonly email: string
+  readonly role_code?: string | null
 }
 
-const INITIAL_STAFF: readonly StaffMember[] = [
-  { id: 'u1', name: 'سلمان العتيبي', username: 'salman', role: 'manager', branch: 'الفرع الرئيسي', isActive: true, lastLogin: '2026-11-22 08:15' },
-  { id: 'u2', name: 'أحمد محمود', username: 'ahmed_pos', role: 'cashier', branch: 'الفرع الرئيسي', isActive: true, lastLogin: '2026-11-22 08:00' },
-  { id: 'u3', name: 'سارة خالد', username: 'sara_k', role: 'cashier', branch: 'الفرع الرئيسي', isActive: true, lastLogin: '2026-11-21 15:55' },
-  { id: 'u4', name: 'فهد القحطاني', username: 'fahad_inv', role: 'stock_keeper', branch: 'المستودع المركزي', isActive: true, lastLogin: '2026-11-22 07:45' },
-  { id: 'u5', name: 'منى السعيد', username: 'mona_acc', role: 'accountant', branch: 'الإدارة العامة', isActive: false, lastLogin: '2026-11-19 12:30' },
-]
-
-interface AuditLogEntry {
+interface Invitation {
   readonly id: string
-  readonly timestamp: string
-  readonly staffName: string
-  readonly action: string
-  readonly target: string
-  readonly status: 'success' | 'warning' | 'alert'
+  readonly email: string
+  readonly role_code?: string | null
+  readonly status: string
 }
 
-const SAMPLE_LOGS: readonly AuditLogEntry[] = [
-  { id: 'log1', timestamp: '2026-11-22 14:30', staffName: 'أحمد محمود', action: 'إتمام عملية بيع', target: 'INV-2026-0891 (345.00 ر.س)', status: 'success' },
-  { id: 'log2', timestamp: '2026-11-22 13:15', staffName: 'سلمان العتيبي', action: 'موافقة على خصم استثنائي (15%)', target: 'INV-2026-0888', status: 'warning' },
-  { id: 'log3', timestamp: '2026-11-22 11:40', staffName: 'فهد القحطاني', action: 'تسجيل استلام شحنة مشتريات', target: 'PO-2026-001', status: 'success' },
-  { id: 'log4', timestamp: '2026-11-22 08:00', staffName: 'أحمد محمود', action: 'فتح وردية كاشير', target: 'SH-2026-112 (افتتاحي 500.00 ر.س)', status: 'success' },
-  { id: 'log5', timestamp: '2026-11-21 21:10', staffName: 'سارة خالد', action: 'فتح درج النقدية يدويًا بدون بيع', target: 'صندوق رقم 2', status: 'alert' },
-]
+interface RoleOut {
+  readonly code: string
+  readonly name: string
+  readonly permissions: readonly string[]
+}
 
-export const TeamView: FC = () => {
-  const [staffList, setStaffList] = useState<readonly StaffMember[]>(INITIAL_STAFF)
+interface PermissionOut {
+  readonly code: string
+  readonly resource: string
+  readonly action: string
+}
+
+interface ActivityRow {
+  readonly event_key?: string
+  readonly kind: string
+  readonly doc?: string | null
+  readonly detail?: string | null
+  readonly amount?: string | null
+  readonly actor_name?: string | null
+  readonly occurred_at: string
+}
+
+const ROLE_LABELS: Record<string, string> = {
+  owner: 'المالك',
+  admin: 'مدير عام',
+  manager: 'مدير فرع',
+  cashier: 'كاشير',
+  staff: 'موظف',
+  stock_keeper: 'أمين مخزن',
+  accountant: 'محاسب',
+}
+
+const INVITABLE_ROLES = ['cashier', 'staff', 'manager'] as const
+
+const thStyle = { padding: '0.75rem 1rem' } as const
+const tdStyle = { padding: '0.75rem 1rem' } as const
+const tableStyle = { width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '0.9rem' } as const
+const headRowStyle = { background: '#f1f5f9', borderBottom: '1px solid #cbd5e1' } as const
+const labelStyle = { display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem' } as const
+
+function roleLabel(code: string | null | undefined): string {
+  if (!code) return '—'
+  return ROLE_LABELS[code] ?? code
+}
+
+export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
+  const [members, setMembers] = useState<readonly StaffMember[]>([])
+  const [invitations, setInvitations] = useState<readonly Invitation[]>([])
+  const [roles, setRoles] = useState<readonly RoleOut[]>([])
+  const [permissions, setPermissions] = useState<readonly PermissionOut[]>([])
+  const [activity, setActivity] = useState<readonly ActivityRow[]>([])
+  const [tenantId, setTenantId] = useState('')
   const [activeSubTab, setActiveSubTab] = useState<'members' | 'permissions' | 'audit'>('members')
-  const [showAddModal, setShowAddModal] = useState<boolean>(false)
-  const [newName, setNewName] = useState<string>('')
-  const [newUsername, setNewUsername] = useState<string>('')
-  const [newRole, setNewRole] = useState<'manager' | 'cashier' | 'stock_keeper' | 'accountant'>('cashier')
-  const [newBranch, setNewBranch] = useState<string>('الفرع الرئيسي')
+  const [showAddModal, setShowAddModal] = useState(false)
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteRole, setInviteRole] = useState<string>('cashier')
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
 
-  const handleAddMember = (e: React.FormEvent) => {
+  const load = useCallback(async () => {
+    try {
+      const session = await platform.auth.getSession()
+      if (session?.tenant?.id) setTenantId(session.tenant.id)
+      const [membersResult, invitesResult, matrixResult, activityResult] = await Promise.allSettled([
+        platform.http.request<StaffMember[]>('users'),
+        platform.http.request<Invitation[]>('invitations'),
+        platform.http.request<{ roles?: RoleOut[]; permissions?: PermissionOut[] }>('roles/matrix'),
+        platform.http.request<{ items?: ActivityRow[] }>('activity?limit=50'),
+      ])
+      if (membersResult.status === 'rejected') throw membersResult.reason
+      setMembers(Array.isArray(membersResult.value) ? membersResult.value : [])
+      setInvitations(
+        invitesResult.status === 'fulfilled' && Array.isArray(invitesResult.value)
+          ? invitesResult.value
+          : [],
+      )
+      const matrix = matrixResult.status === 'fulfilled' ? matrixResult.value : null
+      setRoles(Array.isArray(matrix?.roles) ? matrix.roles : [])
+      setPermissions(Array.isArray(matrix?.permissions) ? matrix.permissions : [])
+      setActivity(
+        activityResult.status === 'fulfilled' && Array.isArray(activityResult.value?.items)
+          ? activityResult.value.items
+          : [],
+      )
+      setError(null)
+    } catch (e) {
+      setError(serverErrorText(e, 'تعذّر قراءة فريق العمل من الخادم. تحقق من الاتصال ثم أعد المحاولة.'))
+    } finally {
+      setLoading(false)
+    }
+  }, [platform])
+
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 0)
+    return () => clearTimeout(timer)
+  }, [load])
+
+  async function run(action: () => Promise<void>, done: string): Promise<boolean> {
+    setBusy(true)
+    setError(null)
+    try {
+      await action()
+      setNotice(done)
+      await load()
+      return true
+    } catch (e) {
+      setError(serverErrorText(e, 'تعذّر تنفيذ العملية على الخادم. لم يُحفظ شيء.'))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleInvite = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
-    if (!newName.trim() || !newUsername.trim()) return
-
-    const newMember: StaffMember = {
-      id: `u_${Date.now()}`,
-      name: newName.trim(),
-      username: newUsername.trim(),
-      role: newRole,
-      branch: newBranch,
-      isActive: true,
-      lastLogin: 'لم يسجل دخول بعد',
-    }
-
-    setStaffList((prev) => [...prev, newMember])
-    setShowAddModal(false)
-    setNewName('')
-    setNewUsername('')
-  }
-
-  const toggleMemberStatus = (id: string) => {
-    setStaffList((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, isActive: !m.isActive } : m)),
+    if (!inviteEmail.trim() || !tenantId) return
+    const ok = await run(
+      async () => {
+        await platform.http.request(`tenants/${tenantId}/invitations`, {
+          method: 'POST',
+          body: { email: inviteEmail.trim(), role_code: inviteRole },
+        })
+      },
+      `أُرسلت دعوة إلى ${inviteEmail.trim()} بدور ${roleLabel(inviteRole)}.`,
     )
-  }
-
-  const getRoleBadge = (role: StaffMember['role']) => {
-    switch (role) {
-      case 'manager':
-        return <span style={{ padding: '0.2rem 0.6rem', borderRadius: '4px', fontSize: '0.8rem', background: '#f3e8ff', color: '#6b21a8' }}>مدير فرع</span>
-      case 'cashier':
-        return <span style={{ padding: '0.2rem 0.6rem', borderRadius: '4px', fontSize: '0.8rem', background: '#dbeafe', color: '#1e40af' }}>كاشير</span>
-      case 'stock_keeper':
-        return <span style={{ padding: '0.2rem 0.6rem', borderRadius: '4px', fontSize: '0.8rem', background: '#fef3c7', color: '#92400e' }}>أمين مخزن</span>
-      case 'accountant':
-        return <span style={{ padding: '0.2rem 0.6rem', borderRadius: '4px', fontSize: '0.8rem', background: '#dcfce7', color: '#166534' }}>محاسب</span>
+    if (ok) {
+      setShowAddModal(false)
+      setInviteEmail('')
     }
   }
+
+  const pendingInvitations = invitations.filter((i) => i.status === 'pending')
+
+  const subTabButton = (tab: typeof activeSubTab, label: string) => (
+    <button
+      type="button"
+      onClick={() => setActiveSubTab(tab)}
+      style={{
+        padding: '0.75rem 1.25rem',
+        border: 'none',
+        background: 'none',
+        borderBottom: activeSubTab === tab ? '3px solid #0284c7' : '3px solid transparent',
+        color: activeSubTab === tab ? '#0284c7' : '#64748b',
+        fontWeight: activeSubTab === tab ? 'bold' : 'normal',
+        cursor: 'pointer',
+        fontSize: '1rem',
+      }}
+    >
+      {label}
+    </button>
+  )
 
   return (
     <div className="workstation__content" dir="rtl" style={{ padding: '1.5rem', overflowY: 'auto' }}>
-      <DemoDataNotice />
-      {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
-          <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold', margin: 0 }}>👥 إدارة الموظفين والصلاحيات</h2>
+          <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold', margin: 0 }}>إدارة الموظفين والصلاحيات</h2>
           <p style={{ color: '#64748b', fontSize: '0.9rem', margin: '0.25rem 0 0 0' }}>
-            التحكم بفريق العمل، تعيين الصلاحيات، متابعة الورديات، وسجل الأمان الرقابي
+            فريق العمل والدعوات والصلاحيات وسجل النشاط — من خادم المتجر مباشرة
           </p>
         </div>
-
         <button
           type="button"
           onClick={() => setShowAddModal(true)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            backgroundColor: '#0284c7',
-            color: 'white',
-            border: 'none',
-            borderRadius: '6px',
-            padding: '0.6rem 1.25rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
+          style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: '#0284c7', color: 'white', border: 'none', borderRadius: '6px', padding: '0.6rem 1.25rem', fontWeight: 600, cursor: 'pointer' }}
         >
-          ➕ إضافة موظف جديد
+          دعوة موظف جديد
         </button>
       </div>
 
-      {/* Sub Tabs */}
       <div style={{ display: 'flex', gap: '0.5rem', borderBottom: '2px solid #e2e8f0', marginBottom: '1.5rem' }}>
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('members')}
-          style={{
-            padding: '0.75rem 1.25rem',
-            border: 'none',
-            background: 'none',
-            borderBottom: activeSubTab === 'members' ? '3px solid #0284c7' : '3px solid transparent',
-            color: activeSubTab === 'members' ? '#0284c7' : '#64748b',
-            fontWeight: activeSubTab === 'members' ? 'bold' : 'normal',
-            cursor: 'pointer',
-            fontSize: '1rem',
-          }}
-        >
-          👤 قائمة الموظفين ({staffList.length})
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('permissions')}
-          style={{
-            padding: '0.75rem 1.25rem',
-            border: 'none',
-            background: 'none',
-            borderBottom: activeSubTab === 'permissions' ? '3px solid #0284c7' : '3px solid transparent',
-            color: activeSubTab === 'permissions' ? '#0284c7' : '#64748b',
-            fontWeight: activeSubTab === 'permissions' ? 'bold' : 'normal',
-            cursor: 'pointer',
-            fontSize: '1rem',
-          }}
-        >
-          🛡️ مصفوفة الصلاحيات
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('audit')}
-          style={{
-            padding: '0.75rem 1.25rem',
-            border: 'none',
-            background: 'none',
-            borderBottom: activeSubTab === 'audit' ? '3px solid #0284c7' : '3px solid transparent',
-            color: activeSubTab === 'audit' ? '#0284c7' : '#64748b',
-            fontWeight: activeSubTab === 'audit' ? 'bold' : 'normal',
-            cursor: 'pointer',
-            fontSize: '1rem',
-          }}
-        >
-          📋 سجل النشاط والرقابة
-        </button>
+        {subTabButton('members', 'الأعضاء والدعوات')}
+        {subTabButton('permissions', 'مصفوفة الصلاحيات')}
+        {subTabButton('audit', 'سجل النشاط')}
       </div>
 
-      {/* Tab 1: Members Table */}
-      {activeSubTab === 'members' && (
+      {error && <PageError message={error} onRetry={() => { setLoading(true); void load() }} />}
+      {notice && !error && <PageNotice message={notice} />}
+      {loading && members.length === 0 && !error ? (
+        <PageLoading label="جارٍ قراءة فريق العمل…" />
+      ) : activeSubTab === 'members' ? (
+        <div>
+          {members.length === 0 ? (
+            <PageEmpty message="لا أعضاء بعد. ادعُ أول موظف من زر «دعوة موظف جديد»." />
+          ) : (
+            <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden', marginBottom: '1.5rem' }}>
+              <table style={tableStyle}>
+                <thead style={headRowStyle}>
+                  <tr>
+                    <th style={thStyle}>الاسم</th>
+                    <th style={thStyle}>البريد الإلكتروني</th>
+                    <th style={thStyle}>الدور الوظيفي</th>
+                    <th style={thStyle}>الإجراءات</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {members.map((m) => (
+                    <tr key={m.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                      <td style={{ ...tdStyle, fontWeight: 600 }}>{m.full_name ?? '—'}</td>
+                      <td style={{ ...tdStyle, direction: 'ltr', textAlign: 'right' }}>{m.email}</td>
+                      <td style={tdStyle}>
+                        {m.role_code === 'owner' ? (
+                          <span>{roleLabel(m.role_code)}</span>
+                        ) : (
+                          <select
+                            value={m.role_code ?? ''}
+                            disabled={busy || !tenantId}
+                            aria-label={`دور ${m.full_name ?? m.email}`}
+                            onChange={(e) => {
+                              const nextRole = e.target.value
+                              void run(
+                                async () => {
+                                  await platform.http.request(`tenants/${tenantId}/members/${m.id}`, {
+                                    method: 'PUT',
+                                    body: { role_code: nextRole },
+                                  })
+                                },
+                                `غُيّر دور ${m.full_name ?? m.email} إلى ${roleLabel(nextRole)}.`,
+                              )
+                            }}
+                            style={{ padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                          >
+                            {m.role_code && !(INVITABLE_ROLES as readonly string[]).includes(m.role_code) && (
+                              <option value={m.role_code}>{roleLabel(m.role_code)}</option>
+                            )}
+                            {INVITABLE_ROLES.map((role) => (
+                              <option key={role} value={role}>
+                                {roleLabel(role)}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </td>
+                      <td style={tdStyle}>
+                        {m.role_code !== 'owner' && (
+                          <button
+                            type="button"
+                            className="boot__button"
+                            style={{ background: '#dc2626', padding: '0.35rem 0.75rem', fontSize: '0.85rem' }}
+                            disabled={busy || !tenantId}
+                            onClick={() => {
+                              if (!window.confirm(`إزالة ${m.full_name ?? m.email} من المتجر؟`)) return
+                              void run(
+                                async () => {
+                                  await platform.http.request(`tenants/${tenantId}/members/${m.id}`, {
+                                    method: 'DELETE',
+                                  })
+                                },
+                                `أُزيل ${m.full_name ?? m.email} من المتجر.`,
+                              )
+                            }}
+                          >
+                            إزالة
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <h3 style={{ fontSize: '1.1rem', margin: '0 0 0.75rem 0' }}>الدعوات المعلّقة ({pendingInvitations.length})</h3>
+          {pendingInvitations.length === 0 ? (
+            <PageEmpty message="لا دعوات معلّقة." />
+          ) : (
+            <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
+              <table style={tableStyle}>
+                <thead style={headRowStyle}>
+                  <tr>
+                    <th style={thStyle}>البريد الإلكتروني</th>
+                    <th style={thStyle}>الدور</th>
+                    <th style={thStyle}>الحالة</th>
+                    <th style={thStyle}>الإجراءات</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pendingInvitations.map((inv) => (
+                    <tr key={inv.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                      <td style={{ ...tdStyle, direction: 'ltr', textAlign: 'right' }}>{inv.email}</td>
+                      <td style={tdStyle}>{roleLabel(inv.role_code)}</td>
+                      <td style={tdStyle}>بانتظار القبول</td>
+                      <td style={tdStyle}>
+                        <button
+                          type="button"
+                          className="boot__button"
+                          style={{ background: '#64748b', padding: '0.35rem 0.75rem', fontSize: '0.85rem' }}
+                          disabled={busy}
+                          onClick={() => {
+                            if (!window.confirm(`إلغاء دعوة ${inv.email}؟`)) return
+                            void run(
+                              async () => {
+                                await platform.http.request(`invitations/${inv.id}`, { method: 'DELETE' })
+                              },
+                              `أُلغيت دعوة ${inv.email}.`,
+                            )
+                          }}
+                        >
+                          إلغاء الدعوة
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : activeSubTab === 'permissions' ? (
+        permissions.length === 0 || roles.length === 0 ? (
+          <PageEmpty message="لا مصفوفة صلاحيات متاحة لهذا الحساب." />
+        ) : (
+          <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'auto' }}>
+            <table style={tableStyle}>
+              <thead style={headRowStyle}>
+                <tr>
+                  <th style={thStyle}>الصلاحية</th>
+                  {roles.map((role) => (
+                    <th key={role.code} style={{ ...thStyle, textAlign: 'center' }}>
+                      {roleLabel(role.code)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {permissions.map((perm) => (
+                  <tr key={perm.code} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                    <td style={{ ...tdStyle, fontFamily: 'monospace', fontSize: '0.85rem' }}>{perm.code}</td>
+                    {roles.map((role) => (
+                      <td key={role.code} style={{ ...tdStyle, textAlign: 'center' }}>
+                        {role.permissions.includes(perm.code) || role.permissions.includes('*')
+                          ? '✓'
+                          : '—'}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      ) : activity.length === 0 ? (
+        <PageEmpty message="لا نشاط مسجل بعد." />
+      ) : (
         <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '0.9rem' }}>
-            <thead style={{ background: '#f1f5f9', borderBottom: '1px solid #cbd5e1' }}>
+          <table style={tableStyle}>
+            <thead style={headRowStyle}>
               <tr>
-                <th style={{ padding: '0.75rem 1rem' }}>الاسم</th>
-                <th style={{ padding: '0.75rem 1rem' }}>اسم المستخدم</th>
-                <th style={{ padding: '0.75rem 1rem' }}>الدور الوظيفي</th>
-                <th style={{ padding: '0.75rem 1rem' }}>الفرع</th>
-                <th style={{ padding: '0.75rem 1rem' }}>آخر تسجيل دخول</th>
-                <th style={{ padding: '0.75rem 1rem' }}>الحالة</th>
-                <th style={{ padding: '0.75rem 1rem' }}>الإجراءات</th>
+                <th style={thStyle}>التاريخ والوقت</th>
+                <th style={thStyle}>الموظف</th>
+                <th style={thStyle}>العملية</th>
+                <th style={thStyle}>التفاصيل</th>
+                <th style={thStyle}>المبلغ / الكمية</th>
               </tr>
             </thead>
             <tbody>
-              {staffList.map((m) => (
-                <tr key={m.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                  <td style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>{m.name}</td>
-                  <td style={{ padding: '0.75rem 1rem', color: '#64748b' }}>@{m.username}</td>
-                  <td style={{ padding: '0.75rem 1rem' }}>{getRoleBadge(m.role)}</td>
-                  <td style={{ padding: '0.75rem 1rem' }}>{m.branch}</td>
-                  <td style={{ padding: '0.75rem 1rem', color: '#64748b', fontSize: '0.8rem' }}>{m.lastLogin}</td>
-                  <td style={{ padding: '0.75rem 1rem' }}>
-                    <span style={{
-                      padding: '0.2rem 0.6rem',
-                      borderRadius: '4px',
-                      fontSize: '0.8rem',
-                      background: m.isActive ? '#dcfce7' : '#fee2e2',
-                      color: m.isActive ? '#166534' : '#991b1b',
-                    }}>
-                      {m.isActive ? 'نشط' : 'معطل'}
-                    </span>
-                  </td>
-                  <td style={{ padding: '0.75rem 1rem' }}>
-                    <button
-                      type="button"
-                      onClick={() => toggleMemberStatus(m.id)}
-                      style={{
-                        padding: '0.3rem 0.6rem',
-                        fontSize: '0.8rem',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: '4px',
-                        background: 'white',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {m.isActive ? 'تعطيل الحساب' : 'تفعيل الحساب'}
-                    </button>
-                  </td>
+              {activity.map((row, index) => (
+                <tr key={row.event_key ?? `${row.kind}-${index}`} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                  <td style={tdStyle}>{new Date(row.occurred_at).toLocaleString('ar-EG')}</td>
+                  <td style={tdStyle}>{row.actor_name ?? '—'}</td>
+                  <td style={tdStyle}>{row.kind}</td>
+                  <td style={tdStyle}>{row.detail ?? row.doc ?? '—'}</td>
+                  <td style={tdStyle}>{row.amount ?? '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -227,169 +400,69 @@ export const TeamView: FC = () => {
         </div>
       )}
 
-      {/* Tab 2: Permissions Matrix */}
-      {activeSubTab === 'permissions' && (
-        <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '0.9rem' }}>
-            <thead style={{ background: '#f1f5f9', borderBottom: '1px solid #cbd5e1' }}>
-              <tr>
-                <th style={{ padding: '0.75rem 1rem' }}>الصلاحية</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>مدير الفرع</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>الكاشير</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>أمين المخزن</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>المحاسب</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                { perm: 'تسجيل عمليات البيع وطباعة الفاتورة', manager: '✅ مسموح', cashier: '✅ مسموح', stock: '❌ ممنوع', acc: '❌ ممنوع' },
-                { perm: 'تطبيق خصم على الفاتورة أو المنتج', manager: '✅ مسموح', cashier: '⚠️ حتى 5%', stock: '❌ ممنوع', acc: '✅ مسموح' },
-                { perm: 'تعديل سعر البيع يدوياً', manager: '✅ مسموح', cashier: '🔒 بموافقة المدير', stock: '❌ ممنوع', acc: '🔒 بموافقة المدير' },
-                { perm: 'فتح درج الكاشير بدون عملية بيع', manager: '✅ مسموح', cashier: '🔒 بتسجيل سبب', stock: '❌ ممنوع', acc: '❌ ممنوع' },
-                { perm: 'استرجاع الفواتير واستبدال الأصناف', manager: '✅ مسموح', cashier: '✅ مسموح بالباركود', stock: '❌ ممنوع', acc: '✅ مسموح' },
-                { perm: 'إجراء الجرد وتعديل أرصدة المخزون', manager: '✅ مسموح', cashier: '❌ ممنوع', stock: '✅ مسموح', acc: '🔒 مراجعة فقط' },
-                { perm: 'إنشاء أوامر الشراء واعتماد الموردين', manager: '✅ مسموح', cashier: '❌ ممنوع', stock: '🔒 طلب فقط', acc: '✅ مسموح' },
-                { perm: 'الاطلاع على أرباح المتجر والتقارير المالية', manager: '✅ مسموح', cashier: '❌ ممنوع', stock: '❌ ممنوع', acc: '✅ مسموح' },
-              ].map((row, idx) => (
-                <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                  <td style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>{row.perm}</td>
-                  <td style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>{row.manager}</td>
-                  <td style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>{row.cashier}</td>
-                  <td style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>{row.stock}</td>
-                  <td style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>{row.acc}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Tab 3: Audit Log */}
-      {activeSubTab === 'audit' && (
-        <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '0.9rem' }}>
-            <thead style={{ background: '#f1f5f9', borderBottom: '1px solid #cbd5e1' }}>
-              <tr>
-                <th style={{ padding: '0.75rem 1rem' }}>التاريخ والوقت</th>
-                <th style={{ padding: '0.75rem 1rem' }}>الموظف</th>
-                <th style={{ padding: '0.75rem 1rem' }}>العملية</th>
-                <th style={{ padding: '0.75rem 1rem' }}>الهدف / التفاصيل</th>
-                <th style={{ padding: '0.75rem 1rem' }}>مستوى الأمان</th>
-              </tr>
-            </thead>
-            <tbody>
-              {SAMPLE_LOGS.map((log) => (
-                <tr key={log.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                  <td style={{ padding: '0.75rem 1rem', color: '#64748b' }}>{log.timestamp}</td>
-                  <td style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>{log.staffName}</td>
-                  <td style={{ padding: '0.75rem 1rem' }}>{log.action}</td>
-                  <td style={{ padding: '0.75rem 1rem' }}>{log.target}</td>
-                  <td style={{ padding: '0.75rem 1rem' }}>
-                    <span style={{
-                      padding: '0.2rem 0.6rem',
-                      borderRadius: '4px',
-                      fontSize: '0.8rem',
-                      background: log.status === 'success' ? '#dcfce7' : log.status === 'warning' ? '#fef9c3' : '#fee2e2',
-                      color: log.status === 'success' ? '#166534' : log.status === 'warning' ? '#854d0e' : '#991b1b',
-                    }}>
-                      {log.status === 'success' ? 'عادي' : log.status === 'warning' ? 'استثنائي' : 'تنبيه أمني'}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Add Staff Modal */}
       {showAddModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000,
-        }}>
-          <div style={{
-            background: 'white',
-            borderRadius: '12px',
-            padding: '2rem',
-            width: '100%',
-            maxWidth: '460px',
-            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)',
-          }}>
-            <h3 style={{ fontSize: '1.25rem', fontWeight: 'bold', margin: '0 0 1rem 0' }}>إضافة موظف جديد</h3>
-            <form onSubmit={handleAddMember}>
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem' }}>اسم الموظف</label>
-                <input
-                  type="text"
-                  required
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="مثال: تركي الشمري"
-                  style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
-                />
+        <div className="modal-overlay">
+          <div className="modal-card">
+            <div className="modal-header">
+              <h3 style={{ margin: 0, fontSize: '1.15rem' }}>دعوة موظف جديد</h3>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                style={{ background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer' }}
+              >
+                ✕
+              </button>
+            </div>
+            <form onSubmit={(e) => void handleInvite(e)}>
+              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div>
+                  <label style={labelStyle} htmlFor="invite-email">
+                    البريد الإلكتروني للموظف
+                  </label>
+                  <input
+                    id="invite-email"
+                    type="email"
+                    required
+                    className="pos-search-input"
+                    placeholder="employee@store.com"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    style={{ width: '100%', boxSizing: 'border-box', direction: 'ltr', textAlign: 'right' }}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle} htmlFor="invite-role">
+                    الدور الوظيفي
+                  </label>
+                  <select
+                    id="invite-role"
+                    className="pos-search-input"
+                    value={inviteRole}
+                    onChange={(e) => setInviteRole(e.target.value)}
+                    style={{ width: '100%', boxSizing: 'border-box' }}
+                  >
+                    {INVITABLE_ROLES.map((role) => (
+                      <option key={role} value={role}>
+                        {roleLabel(role)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <p style={{ color: '#64748b', fontSize: '0.85rem', margin: 0 }}>
+                  تصل الموظف دعوة بالبريد الإلكتروني، ويُنشئ حسابه بنفسه عند قبولها.
+                </p>
               </div>
-
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem' }}>اسم المستخدم</label>
-                <input
-                  type="text"
-                  required
-                  value={newUsername}
-                  onChange={(e) => setNewUsername(e.target.value)}
-                  placeholder="turki_pos"
-                  style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
-                />
-              </div>
-
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem' }}>الدور الوظيفي</label>
-                <select
-                  value={newRole}
-                  onChange={(e) => setNewRole(e.target.value as StaffMember['role'])}
-                  style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
-                >
-                  <option value="cashier">كاشير</option>
-                  <option value="manager">مدير فرع</option>
-                  <option value="stock_keeper">أمين مخزن</option>
-                  <option value="accountant">محاسب</option>
-                </select>
-              </div>
-
-              <div style={{ marginBottom: '1.5rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem' }}>الفرع المخصص</label>
-                <select
-                  value={newBranch}
-                  onChange={(e) => setNewBranch(e.target.value)}
-                  style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
-                >
-                  <option value="الفرع الرئيسي">الفرع الرئيسي</option>
-                  <option value="المستودع المركزي">المستودع المركزي</option>
-                  <option value="الإدارة العامة">الإدارة العامة</option>
-                </select>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
+              <div className="modal-footer">
                 <button
                   type="button"
+                  className="boot__button"
+                  style={{ background: '#64748b' }}
                   onClick={() => setShowAddModal(false)}
-                  style={{ padding: '0.6rem 1rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: 'white', cursor: 'pointer' }}
                 >
                   إلغاء
                 </button>
-                <button
-                  type="submit"
-                  style={{ padding: '0.6rem 1.25rem', borderRadius: '6px', border: 'none', background: '#0284c7', color: 'white', fontWeight: 'bold', cursor: 'pointer' }}
-                >
-                  حفظ الموظف
+                <button type="submit" className="boot__button" disabled={busy || !inviteEmail.trim() || !tenantId}>
+                  إرسال الدعوة
                 </button>
               </div>
             </form>

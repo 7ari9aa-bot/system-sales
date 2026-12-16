@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { apiCached, getWorkspaceScope, peekCache, subscribeCache } from "@/lib/api";
+import { subscribeRealtime } from "@/lib/realtimeHub";
 
 const BADGES_PATH = "/analytics/dashboard";
-/** Badges are ambient, not live: a minute is fresh enough, and the
- *  read is the shared apiCached key (30s TTL + SWR), so the interval
+/** The realtime hub is the live path (a message/order/sale re-reads at
+ *  once); this minute tick is only the fallback for a dropped stream.
+ *  The read is the shared apiCached key (30s TTL + SWR), so the interval
  *  mostly revalidates behind the paint instead of blocking anything. */
 export const BADGES_REFRESH_MS = 60_000;
 
@@ -76,10 +78,21 @@ export default function useSidebarBadges() {
     window.addEventListener("focus", load);
     document.addEventListener("visibilitychange", onVisible);
     const interval = setInterval(load, BADGES_REFRESH_MS);
+    // Instant path: a stored message / order / sale moves the unread and
+    // stock counts now, not at the next 60s tick. ttlMs:0 forces the
+    // network read; storeCache then notifies every mounted consumer of
+    // the shared key (dashboard cards included), not just the badges.
+    const loadFresh = () => { apiCached(BADGES_PATH, { ttlMs: 0 }).then(apply).catch(() => {}); };
+    const unsubscribeRealtime = subscribeRealtime(
+      ["message.events", "conversation.events", "order.events", "pos_session.events"],
+      loadFresh,
+      { onReconnect: loadFresh },
+    );
 
     return () => {
       alive = false;
       unsubscribe();
+      unsubscribeRealtime();
       window.removeEventListener("fihrist:scope-changed", onScopeChanged);
       window.removeEventListener("focus", load);
       document.removeEventListener("visibilitychange", onVisible);

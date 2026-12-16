@@ -161,7 +161,9 @@ async def test_only_the_owning_tenants_events_are_delivered(fake_redis) -> None:
 
     assert len(frames) == 1, frames
     body = json.loads(frames[0].split(b"data: ", 1)[1].strip())
-    assert body["payload"] == {"note": "gateway-test"}
+    # Trigger-only: the payload note never rides the stream; only the
+    # event type (from the envelope) announces that something changed.
+    assert body["payload"] == {"event_type": "customer.merged"}
     assert body["id"] == (id_a.decode() if isinstance(id_a, bytes) else id_a)
 
 
@@ -224,3 +226,73 @@ async def test_a_suspended_workspace_ends_the_stream_with_a_reason(fake_redis, m
     assert frames, "the suspension must TELL the client why, not just close"
     body = json.loads(frames[-1].split(b"data: ", 1)[1].strip())
     assert body["error"]["code"] == "tenant_suspended"
+
+
+# ---------------------- 4. trigger-only frames (pure) ------------------------
+
+
+def test_a_message_frame_never_carries_the_body() -> None:
+    frame = realtime._frame_payload_for(
+        "message.events",
+        {
+            "event_type": "message.received",
+            "conversation_id": "c1",
+            "message_id": "m1",
+            "channel": "whatsapp",
+            "body": "secret customer words",
+            "media_url": "https://example.invalid/x.jpg",
+            "customer_id": "cust1",
+        },
+        user_id="u1",
+    )
+    assert frame == {
+        "event_type": "message.received",
+        "conversation_id": "c1",
+        "message_id": "m1",
+        "channel": "whatsapp",
+    }
+
+
+def test_an_order_frame_never_carries_totals_or_the_customer() -> None:
+    frame = realtime._frame_payload_for(
+        "order.events",
+        {
+            "event_type": "order.created",
+            "order_id": "o1",
+            "status": "pending",
+            "grand_total": "999.00",
+            "customer_id": "cust1",
+            "number": 42,
+        },
+        user_id="u1",
+    )
+    assert frame == {"event_type": "order.created", "order_id": "o1", "status": "pending"}
+
+
+def test_a_pos_frame_never_carries_money() -> None:
+    frame = realtime._frame_payload_for(
+        "pos_session.events",
+        {
+            "event_type": "pos.sale.returned",
+            "session_id": "s1",
+            "order_id": "o1",
+            "refunded_total": "50.00",
+            "actor_user_id": "u9",
+        },
+        user_id="u1",
+    )
+    assert frame == {"event_type": "pos.sale.returned", "session_id": "s1", "order_id": "o1"}
+
+
+def test_an_unlisted_stream_fails_closed() -> None:
+    assert realtime._frame_payload_for("webhook.events", {"event_type": "x"}, user_id="u1") is None
+
+
+def test_every_subscribable_stream_has_a_trigger_table() -> None:
+    # _selected_streams (allowlist) and _TRIGGER_FIELDS must grow together:
+    # a stream clients may open but the filter drops would look live and
+    # never fire.
+    for stream in realtime._ALL_STREAMS:
+        if stream == "notification.events":
+            continue
+        assert stream in realtime._TRIGGER_FIELDS, stream
