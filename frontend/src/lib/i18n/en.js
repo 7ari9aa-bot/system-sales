@@ -1407,6 +1407,7 @@ export default {
   "channels.needsPermissions": "Needs permissions",
   "channels.metaConnecting": "Opening the {channel} connect window. Complete sign-in there when it appears; the result will show here.",
   "channels.whatsapp.coexistence": "Connect the same number that runs the WhatsApp Business app. The app keeps working on the phone and the conversations appear here too. Companion devices (WhatsApp Web / Desktop) are unlinked during the link and can be re-linked afterwards, but WhatsApp for Windows and WearOS are not supported on this path. Groups, calls and the catalog do not reach FIHRIST: that is Meta's API, not a gap in the link.",
+  "channels.whatsapp.chooseHint": "Choose the option that fits your number and the correct Meta linking path will open.",
   "channels.whatsapp.method": "WhatsApp connect method",
   "channels.whatsapp.methodCoexistence": "My current WhatsApp Business app number (works here and in the app)",
   "channels.whatsapp.methodCloudApi": "A new number, or one not registered on WhatsApp (works from FIHRIST only)",

@@ -32,6 +32,7 @@ import { api } from "@/lib/api";
 import { useRealChannels } from "@/hooks/useRealData";
 import { channelPlanGate } from "@/lib/planGate";
 import { useChannelConnect } from "@/pages/settings/channels/useChannelConnect";
+import WhatsAppMethodDialog from "@/pages/settings/channels/WhatsAppMethodDialog";
 import {
   ATTENTION_STATES,
   CONNECTION_FIELDS,
@@ -198,6 +199,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
     node?.scrollIntoView?.({ block: "center", behavior: "smooth" });
   }, [deepLinkChannel, loading]);
   const [manageId, setManageId] = React.useState("");
+  const [whatsappChoice, setWhatsappChoice] = React.useState(null);
   const [values, setValues] = React.useState({});
   const [saving, setSaving] = React.useState(false);
   const [verifyingId, setVerifyingId] = React.useState("");
@@ -605,7 +607,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                   variant="primary"
                   size="sm"
                   data-testid={`rd-connect-${channel.id}`}
-                  onClick={() => handleConnect(channel)}
+                  onClick={() => (channel.id === "whatsapp" && !isConnected && !planLocked ? setWhatsappChoice(channel) : handleConnect(channel))}
                   disabled={saving || Boolean(metaConnecting) || (channel.id === "whatsapp" && whatsappSdkLoading)}
                 >
                   {isConnecting || (channel.id === "whatsapp" && whatsappSdkLoading) ? (
@@ -744,28 +746,6 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                     <p className="rs-channel-panel text-[12px] leading-5 text-[var(--st-text-muted)]" data-testid="rd-webchat-widget-note">
                       {t("rd.channels.webchat.widgetNote")}
                     </p>
-                  )}
-                  {channel.id === "whatsapp" && !isConnected && !planLocked && (
-                    <fieldset className="rs-channel-panel flex flex-col gap-1 text-[12px] text-[var(--st-text-muted)]" data-testid="whatsapp-method">
-                      <legend className="sr-only">{t("channels.whatsapp.method")}</legend>
-                      <label className="flex items-center gap-1.5">
-                        <input type="radio" name="whatsapp-method" value="coexistence" checked={whatsappMethod === "coexistence"} onChange={() => setWhatsappMethod("coexistence")} />
-                        <span className="font-medium">{t("channels.whatsapp.methodCoexistence")}</span>
-                      </label>
-                      <label className="flex items-center gap-1.5">
-                        <input type="radio" name="whatsapp-method" value="cloud_api" checked={whatsappMethod === "cloud_api"} onChange={() => setWhatsappMethod("cloud_api")} />
-                        <span className="font-medium">{t("channels.whatsapp.methodCloudApi")}</span>
-                      </label>
-                      {whatsappMethod === "cloud_api" ? (
-                        <p className="leading-5" data-testid="whatsapp-cloud-api-note">
-                          {t("channels.whatsapp.cloudApi")}
-                        </p>
-                      ) : (
-                        <p className="leading-5" data-testid="whatsapp-coexistence-note">
-                          {t("channels.whatsapp.coexistence")}
-                        </p>
-                      )}
-                    </fieldset>
                   )}
                   {channel.id === "instagram" && !isConnected && !planLocked && (
                     <fieldset className="rs-channel-panel flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[var(--st-text-muted)]" data-testid="instagram-method">
@@ -1061,6 +1041,14 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
           {t("rd.channels.quickReplies.desc")}
         </p>
       </Card>
+      {whatsappChoice && (
+        <WhatsAppMethodDialog
+          t={t}
+          isAr={isAr}
+          onCancel={() => setWhatsappChoice(null)}
+          onChoose={(method) => { const c = whatsappChoice; setWhatsappChoice(null); handleConnect(c, method); }}
+        />
+      )}
     </SettingsShell>
   );
 }

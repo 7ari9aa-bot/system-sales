@@ -13,7 +13,7 @@ export default function SettingsRedesignPlaceholder({ title }) {
   return (
     <div className="w-full">
       <h1 className="font-display text-[21px] font-bold leading-[1.35]">
-        {title || t("settings.redesign.placeholder.title", "الصفحة دي مش متاحة دلوقتي")}
+        {title || t("settings.redesign.placeholder.title", "هذه الصفحة غير متاحة الآن")}
       </h1>
       <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
         {t(
