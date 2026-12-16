@@ -1481,7 +1481,11 @@ test("sell, return and exchange from the screens with no shift and no payment: t
   ).toHaveCount(0);
   // The till records no payments, so the 50 is not collected: the confirmation has to NAME it as
   // owed on the invoice. Silently dropping it (or claiming "no difference") is the bug this guards.
-  const confirmation = page.getByText(/الفرق مسجّل على الفاتورة فقط/).first();
+  const confirmation = page
+    .getByText(
+      /الفرق مسجّل على الفاتورة فقط|The difference is recorded on the invoice only/,
+    )
+    .first();
   await expect(
     confirmation,
     "the 50 the shop is owed is named on the confirmation",
