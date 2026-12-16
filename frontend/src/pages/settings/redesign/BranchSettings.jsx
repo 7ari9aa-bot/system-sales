@@ -111,7 +111,7 @@ export function BranchSettings() {
         <p className="py-6 text-[13px]">{error || t("rd.branch.notFound")}</p>
         {error ? (
           <button type="button" onClick={() => setAttempt((a) => a + 1)} className="me-3 text-[13px] font-semibold text-primary underline">
-            {t("common.retry", "حاول تاني")}
+            {t("common.retry", "حاول مرة أخرى")}
           </button>
         ) : null}
         <Link to="/settings/shop/branches" className="text-[13px] font-semibold text-primary underline">

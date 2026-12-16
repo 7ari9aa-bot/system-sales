@@ -242,11 +242,6 @@ const DashboardRoutes = () => (
           <Route path="/settings/channels" element={<redesignLazyPages.channels />} />
           <Route path="/settings/notifications" element={<redesignLazyPages.notifications />} />
           <Route path="/settings/account" element={<redesignLazyPages.account page="profile" />} />
-          <Route path="/settings/account/security" element={<redesignLazyPages.account page="security" />} />
-          <Route path="/settings/account/devices" element={<redesignLazyPages.account page="devices" />} />
-          <Route path="/settings/account/email" element={<redesignLazyPages.account page="email" />} />
-          <Route path="/settings/account/security-policies" element={<redesignLazyPages.account page="security-policies" />} />
-          <Route path="/settings/account/privacy" element={<redesignLazyPages.account page="privacy" />} />
           <Route path="/settings/account/closure" element={<redesignLazyPages.account page="closure" />} />
           <Route path="/settings/advanced/einvoice" element={<redesignLazyPages.advanced.einvoice />} />
           <Route path="/settings/advanced/barcode" element={<redesignLazyPages.advanced.barcode />} />
@@ -265,9 +260,15 @@ const DashboardRoutes = () => (
           <Route path="/settings/locations" element={<Navigate to="/settings/shop/branches" replace />} />
           <Route path="/settings/locations/:page" element={<Navigate to="/settings/shop/branches" replace />} />
           <Route path="/settings/locations/all-branches" element={<Navigate to="/settings/shop/branches" replace />} />
-          <Route path="/settings/security" element={<Navigate to="/settings/account/security" replace />} />
-          <Route path="/settings/email" element={<Navigate to="/settings/account/email" replace />} />
-          <Route path="/settings/login" element={<Navigate to="/settings/account/security" replace />} />
+          {/* Security is its own area (/settings/security/*, #378); the old
+              account security addresses redirect to their pages there. */}
+          <Route path="/settings/account/security" element={<Navigate to="/settings/security" replace />} />
+          <Route path="/settings/account/devices" element={<Navigate to="/settings/security/devices" replace />} />
+          <Route path="/settings/account/email" element={<Navigate to="/settings/security/email" replace />} />
+          <Route path="/settings/account/security-policies" element={<Navigate to="/settings/security/policies" replace />} />
+          <Route path="/settings/account/privacy" element={<Navigate to="/settings/security/privacy" replace />} />
+          <Route path="/settings/email" element={<Navigate to="/settings/security/email" replace />} />
+          <Route path="/settings/login" element={<Navigate to="/settings/security/devices" replace />} />
           <Route path="/settings/billing" element={<Navigate to="/settings/advanced/billing" replace />} />
           <Route path="/settings/billing/:page" element={<Navigate to="/settings/advanced/billing" replace />} />
           <Route path="/settings/einvoice" element={<Navigate to="/settings/advanced/einvoice" replace />} />

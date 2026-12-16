@@ -5,7 +5,9 @@
  * Shop and account are independent function pages (HAMED, 2026-12-16):
  * /settings/shop/<function> and /settings/account/<function>, each route
  * mounting the same lazy page component with its `page` prop, so a page
- * shows one function only and loads only its own data.
+ * shows one function only and loads only its own data. Security is its
+ * own area (/settings/security/*, PR #378) — account keeps profile and
+ * closure only, and the old account security addresses redirect there.
  *
  * Each page is loaded through a VARIABLE dynamic import with a .catch to the
  * placeholder, so a failed chunk load degrades instead of crashing the shell.
@@ -110,11 +112,6 @@ const ROUTE_TO_MODULE_KEY = {
   "/settings/channels": "channels",
   "/settings/notifications": "notifications",
   "/settings/account": "account",
-  "/settings/account/security": "account",
-  "/settings/account/devices": "account",
-  "/settings/account/email": "account",
-  "/settings/account/security-policies": "account",
-  "/settings/account/privacy": "account",
   "/settings/account/closure": "account",
   "/settings/advanced/einvoice": "advanced/einvoice",
   "/settings/advanced/barcode": "advanced/barcode",
@@ -181,11 +178,6 @@ export const REDESIGN_ROUTES = [
   "/settings/channels/:channel",
   "/settings/notifications",
   "/settings/account",
-  "/settings/account/security",
-  "/settings/account/devices",
-  "/settings/account/email",
-  "/settings/account/security-policies",
-  "/settings/account/privacy",
   "/settings/account/closure",
   "/settings/advanced/einvoice",
   "/settings/advanced/barcode",
@@ -217,9 +209,15 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/locations", to: "/settings/shop/branches" },
   { from: "/settings/locations/:page", to: "/settings/shop/branches" },
   { from: "/settings/locations/all-branches", to: "/settings/shop/branches" },
-  { from: "/settings/security", to: "/settings/account/security" },
-  { from: "/settings/email", to: "/settings/account/email" },
-  { from: "/settings/login", to: "/settings/account/security" },
+  // Security lives in its own area (#378): every old address for it —
+  // including this branch's first account/* draft — lands there.
+  { from: "/settings/account/security", to: "/settings/security" },
+  { from: "/settings/account/devices", to: "/settings/security/devices" },
+  { from: "/settings/account/email", to: "/settings/security/email" },
+  { from: "/settings/account/security-policies", to: "/settings/security/policies" },
+  { from: "/settings/account/privacy", to: "/settings/security/privacy" },
+  { from: "/settings/email", to: "/settings/security/email" },
+  { from: "/settings/login", to: "/settings/security/devices" },
   { from: "/settings/billing", to: "/settings/advanced/billing" },
   { from: "/settings/billing/:page", to: "/settings/advanced/billing" },
   { from: "/settings/einvoice", to: "/settings/advanced/einvoice" },
@@ -284,11 +282,6 @@ export function redesignRouteObjects(pages) {
     { path: "/settings/channels/:channel", element: page(pages.channels) },
     { path: "/settings/notifications", element: page(pages.notifications) },
     { path: "/settings/account", element: page(pages.account, { page: "profile" }) },
-    { path: "/settings/account/security", element: page(pages.account, { page: "security" }) },
-    { path: "/settings/account/devices", element: page(pages.account, { page: "devices" }) },
-    { path: "/settings/account/email", element: page(pages.account, { page: "email" }) },
-    { path: "/settings/account/security-policies", element: page(pages.account, { page: "security-policies" }) },
-    { path: "/settings/account/privacy", element: page(pages.account, { page: "privacy" }) },
     { path: "/settings/account/closure", element: page(pages.account, { page: "closure" }) },
     { path: "/settings/advanced/einvoice", element: page(pages.advanced.einvoice) },
     { path: "/settings/advanced/barcode", element: page(pages.advanced.barcode) },

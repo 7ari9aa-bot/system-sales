@@ -15,9 +15,9 @@
  *   read still leaves the screens usable with the server's own 403s deciding;
  * - cashiers never see the shop sections (the redesign routes answer as a virtual
  *   { permission: "settings:read" } section — see redesignSectionForPath);
- * - /settings/account and its function pages stay personal: any signed-in
+ * - /settings/account and /settings/security stay personal: any signed-in
  *   member may change their own password, as the old layout documented —
- *   except the owner-only security-policies/privacy pages, and the shop's
+ *   except the owner-only security policies/privacy pages, and the shop's
  *   owner-only approvals/history/advanced pages, which the guard refuses
  *   by direct address too, not just by hiding their nav links;
  * - the scope badge under the sidebar search (null for the new routes, which have no manifest
@@ -63,23 +63,28 @@ import { preloadAllRedesignRoutes } from "./settingsRedesignRoutes";
  * The new routes are not manifest sections, so sectionByPath answers null for them —
  * and null used to mean "open to anyone", which would let a cashier type
  * /settings/shop and walk in. Every shop route answers as a settings:read section
- * instead; /settings/account/* is personal (any member, like the old profile
- * page) except its owner-only pages;
+ * instead; /settings/account/* and /settings/security/* are personal (any
+ * member, like the old profile page) except the owner-only pages;
  * agents/all/anything else stays null and keeps its old behaviour.
  */
 export function redesignSectionForPath(pathname) {
   const path = (pathname || "").replace(/\/+$/, "");
   // Owner-only function pages (2026-12-16 split): direct address included.
   if (
-    path === "/settings/account/security-policies" ||
-    path === "/settings/account/privacy" ||
+    path === "/settings/security/policies" ||
+    path === "/settings/security/privacy" ||
     path === "/settings/shop/approvals" ||
     path === "/settings/shop/history" ||
     path === "/settings/shop/advanced"
   ) {
     return { permission: SETTINGS_READ, roles: ["owner"] };
   }
-  if (path === "/settings/account" || path.startsWith("/settings/account/")) {
+  if (
+    path === "/settings/account" ||
+    path.startsWith("/settings/account/") ||
+    path === "/settings/security" ||
+    path.startsWith("/settings/security/")
+  ) {
     return { personal: true };
   }
   // Advanced + كل الإعدادات are owner-only by design — the guard must say
@@ -97,7 +102,9 @@ export function redesignSectionForPath(pathname) {
     path === "/settings/receipt" ||
     path === "/settings/returns" ||
     path === "/settings/channels" ||
+    path.startsWith("/settings/channels/") ||
     path === "/settings/notifications" ||
+    path.startsWith("/settings/notifications/") ||
     path === "/settings/agents"
   ) {
     return { permission: SETTINGS_READ };

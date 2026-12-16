@@ -80,11 +80,10 @@ const SHOP_PAGES = [
   ["/settings/shop/approvals", "طلبات الاعتماد", "shop-approvals"],
 ];
 
+// Security is its own area (/settings/security/*, PR #378) — account
+// keeps profile + closure, with a nav door to Security between them.
 const ACCOUNT_PAGES = [
   ["/settings/account", "بياناتي", "account-profile"],
-  ["/settings/account/security", "الأمان", "account-security"],
-  ["/settings/account/devices", "الأجهزة المسجلة", "account-devices"],
-  ["/settings/account/email", "تغيير البريد الإلكتروني", "account-email"],
   ["/settings/account/closure", "إغلاق الحساب", "account-closure"],
 ];
 
@@ -137,8 +136,13 @@ test("old addresses land on the right function page", async ({ page }) => {
   test.setTimeout(180_000);
   await setup(page);
   const cases = [
-    ["/settings/security", "/settings/account/security"],
-    ["/settings/email", "/settings/account/email"],
+    ["/settings/account/security", "/settings/security"],
+    ["/settings/account/devices", "/settings/security/devices"],
+    ["/settings/account/email", "/settings/security/email"],
+    ["/settings/account/security-policies", "/settings/security/policies"],
+    ["/settings/account/privacy", "/settings/security/privacy"],
+    ["/settings/email", "/settings/security/email"],
+    ["/settings/login", "/settings/security/devices"],
     ["/settings/all", "/settings/shop/advanced"],
     ["/settings/advanced/activity", "/settings/shop/history"],
     ["/settings/locations/all-branches", "/settings/shop/branches"],

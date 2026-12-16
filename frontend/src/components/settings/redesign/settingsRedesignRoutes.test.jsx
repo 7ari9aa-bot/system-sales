@@ -89,11 +89,6 @@ describe("new routes resolve", () => {
     }
     const accountPages = {
       "/settings/account": "profile",
-      "/settings/account/security": "security",
-      "/settings/account/devices": "devices",
-      "/settings/account/email": "email",
-      "/settings/account/security-policies": "security-policies",
-      "/settings/account/privacy": "privacy",
       "/settings/account/closure": "closure",
     };
     for (const [route, page] of Object.entries(accountPages)) {
@@ -116,9 +111,13 @@ describe("old → new redirects", () => {
       "/settings/workspace/data": "/settings/shop",
       "/settings/team/members": "/settings/staff",
       "/settings/locations/all-branches": "/settings/shop/branches",
-      "/settings/security": "/settings/account/security",
-      "/settings/email": "/settings/account/email",
-      "/settings/login": "/settings/account/security",
+      "/settings/account/security": "/settings/security",
+      "/settings/account/devices": "/settings/security/devices",
+      "/settings/account/email": "/settings/security/email",
+      "/settings/account/security-policies": "/settings/security/policies",
+      "/settings/account/privacy": "/settings/security/privacy",
+      "/settings/email": "/settings/security/email",
+      "/settings/login": "/settings/security/devices",
       "/settings/all": "/settings/shop/advanced",
       "/settings/advanced/activity": "/settings/shop/history",
       "/settings/store/working-hours": "/settings/shop/hours",

@@ -35,7 +35,10 @@ const RegistryEmbedded = React.lazy(() =>
 
 function useIsOwner() {
   const { access } = useSettingsAccess();
-  return access?.roleCode === "owner";
+  // Unknown access (the /roles/me read failed) is not a refusal — the
+  // layout guard already let the page through and the server's 403s
+  // decide. Returning false here left the owner a blank page.
+  return !access || access.roleCode === "owner";
 }
 
 /** Pending change-request approvals — its own page, with an honest empty state. */
@@ -50,8 +53,13 @@ export function ShopApprovalsPage() {
     if (!isOwner) return;
     api("/settings/change-requests")
       .then((reqs) => setRequests(Array.isArray(reqs) ? reqs : []))
-      .catch(() => setRequests([]));
-  }, [isOwner]);
+      .catch(() => {
+        // A failed load is not an empty queue: say so instead of
+        // showing "no requests waiting" over a broken read.
+        setRequests([]);
+        setError(t("rd.shop.approvalsLoadError", "تعذّر تحميل طلبات الاعتماد — حدّث الصفحة وحاول مرة أخرى."));
+      });
+  }, [isOwner, t]);
 
   React.useEffect(load, [load]);
 

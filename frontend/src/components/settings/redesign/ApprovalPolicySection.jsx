@@ -109,7 +109,7 @@ export default function ApprovalPolicySection({ fields, testId }) {
     const outcome = await applySave({ api, needsApproval, scope: "tenant" });
     setBusy(false);
     if (outcome.error) {
-      setError(outcome.error?.message || t("rd.approval.submitError", "تعذّر إرسال طلب التغيير. جرّب تاني."));
+      setError(outcome.error?.message || t("rd.approval.submitError", "تعذّر إرسال طلب التغيير. حاول مرة أخرى."));
       return;
     }
     setPending(true);
@@ -187,9 +187,9 @@ export default function ApprovalPolicySection({ fields, testId }) {
           {busy ? "…" : t("rd.approval.requestChange", "اطلب التغيير")}
         </SettingsButton>
         <p className="text-[12.5px] text-muted-foreground">
-          {t("rd.approval.sensitiveNote", "دي سياسات حساسة: التغيير بيتنفّذ بعد اعتماده من")}{" "}
+          {t("rd.approval.sensitiveNote", "هذه سياسات حساسة: يُنفَّذ التغيير بعد اعتماده من مسؤول آخر إن وُجد (إذا كنت المسؤول الوحيد فيمكنك اعتماده بنفسك) من")}{" "}
           <Link to="/settings/shop/approvals" className="font-medium text-primary hover:underline">
-            {t("rd.approval.allSettings", "الإعدادات الرئيسية")}
+            {t("rd.approval.allSettings", "طلبات الاعتماد")}
           </Link>
           .
         </p>
@@ -201,7 +201,7 @@ export default function ApprovalPolicySection({ fields, testId }) {
       )}
       {pending && !error && (
         <SettingsNotice tone="success" className="mx-4 mb-3" testId="policy-pending">
-          {t("rd.approval.pending", "اتبعت طلب التغيير ومستني الاعتماد — القيم الحالية لسه شغالة لحد ما يتوافق عليه.")}
+          {t("rd.approval.pending", "أُرسل طلب التغيير وهو بانتظار الاعتماد — القيم الحالية ما تزال تعمل إلى أن يُعتمد.")}
         </SettingsNotice>
       )}
     </div>

@@ -6,7 +6,9 @@
  *   functions are marked as such.
  * - The shop page no longer stacks folded sections (inventory/purchasing/
  *   catalog/policies/approvals/history/advanced were folds on one page).
- * - The account page no longer stacks every section on one page.
+ * - The account page no longer stacks every section on one page, and
+ *   security is NOT under account: it is its own area (/settings/security,
+ *   PR #378) so there is exactly one security home.
  * - No dialect fallback copy survives in the shop/account page sources:
  *   product UI text is formal Arabic (فصحى) only.
  */
@@ -46,23 +48,20 @@ describe("shop function pages", () => {
 });
 
 describe("account function pages", () => {
-  test("each function has its own independent route", () => {
+  test("account keeps profile + closure; security is its own area", () => {
     expect(ACCOUNT_FUNCTION_PAGES.map((p) => p.to)).toEqual([
       "/settings/account",
-      "/settings/account/security",
-      "/settings/account/devices",
-      "/settings/account/email",
-      "/settings/account/security-policies",
-      "/settings/account/privacy",
+      "/settings/security",
       "/settings/account/closure",
     ]);
-    const ownerOnly = ACCOUNT_FUNCTION_PAGES.filter((p) => p.ownerOnly).map((p) => p.id);
-    expect(ownerOnly).toEqual(["security-policies", "privacy"]);
   });
 
-  test("no folded sections crowd the account page any more", () => {
+  test("no folded sections or security forms crowd the account page", () => {
     const account = read("AccountSettings.jsx");
     expect(account).not.toContain("FoldedSection");
+    expect(account).not.toContain("rd-password-current");
+    expect(account).not.toContain("SignedInDevicesCard");
+    expect(account).not.toContain("ApprovalPolicySection");
   });
 });
 
@@ -72,7 +71,8 @@ describe("formal Arabic only in shop/account page copy", () => {
     "ابعت الكود", "نزّل الأكواد", "الأكواد دي", "مش هتظهر", "الجهاز ده",
     "هترجع لشاشة", "زي ما هي", "مين غيّر", "طلبات مستنية", "مش هتتنفذ",
     "كلمة السر لازم", "رقم تليفون صحيح", "الأجهزة التانية", "هيبان مقفول",
-    "تحفظ كده", "كلّم الدعم", "عشان ما نمسحش",
+    "تحفظ كده", "كلّم الدعم", "عشان ما نمسحش", "جرّب تاني", "اتبعت طلب",
+    "مستني الاعتماد", "لسه شغالة",
   ];
   test.each([
     "ShopSettings.jsx",
@@ -80,6 +80,7 @@ describe("formal Arabic only in shop/account page copy", () => {
     "SettingsHomeSections.jsx",
     "SettingsFunctionNav.jsx",
     "workingHours.js",
+    "../../../components/settings/redesign/ApprovalPolicySection.jsx",
   ])("%s carries no dialect fallback copy", (file) => {
     const src = read(file);
     for (const phrase of DIALECT) {

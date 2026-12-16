@@ -34,7 +34,7 @@
  */
 import { SettingsContentSkeleton } from "@/components/settings/redesign/SettingsPageSkeleton";
 import React from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useI18n, useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
@@ -84,7 +84,9 @@ const CURRENCY_TIMEZONES = { EGP: "Africa/Cairo", SAR: "Asia/Riyadh" };
 
 function ShopPageShell({ page, title, sub, children }) {
   const { access } = useSettingsAccess();
-  const isOwner = access?.roleCode === "owner";
+  // Unknown access is not a refusal (server 403s decide): hiding the
+  // owner doors then would strand the owner on a failed /roles/me read.
+  const isOwner = !access || access.roleCode === "owner";
   const items = SHOP_FUNCTION_PAGES.filter((item) => !item.ownerOnly || isOwner);
   return (
     <div className="v2-page">
@@ -379,7 +381,8 @@ function ShopBranchesPage() {
     setBranchNotice("");
     try {
       if (s.values["organization.multi_branch"] !== true) {
-        await s.saveKey("organization.multi_branch", true);
+        const saved = await s.saveKey("organization.multi_branch", true);
+        if (!saved) throw new Error(t("rd.shop.branchAddError"));
       }
       let workspaceId = branches[0]?.workspaceId || null;
       if (!workspaceId) {
@@ -450,7 +453,7 @@ function ShopBranchesPage() {
             type="button"
             id="shop-add-branch"
             onClick={() => void addBranch()}
-            disabled={addingBranch || !newBranchName.trim()}
+            disabled={addingBranch || !newBranchName.trim() || !s.loaded}
             className="h-10 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
           >
             {t("rd.shop.branchAdd")}
@@ -479,6 +482,7 @@ function ShopBranchesPage() {
           helper={t("rd.shop.multiBranchHint")}
           controlId="shop-multi-branch"
           checked={Boolean(s.values["organization.multi_branch"]) || branches.length > 1}
+          disabled={!s.loaded}
           onChange={(v) => { if (!v && branches.length > 1) return; void s.saveKey("organization.multi_branch", v); }}
         />
       </DenseGroup>
@@ -568,7 +572,30 @@ const SHOP_PAGES = {
   advanced: ShopAdvancedShellPage,
 };
 
+/** Old folded-section anchors (/settings/shop#shop-history) land on the
+ * function page that owns the section now. */
+const SHOP_HASH_PAGES = {
+  "#shop-hours": "hours",
+  "#shop-branches": "branches",
+  "#shop-inventory": "inventory",
+  "#shop-purchasing": "purchasing",
+  "#shop-catalog": "catalog",
+  "#shop-policies": "policies",
+  "#shop-approvals": "approvals",
+  "#shop-history": "history",
+  "#shop-advanced": "advanced",
+};
+
 export function ShopSettings({ page = "general" }) {
+  const { hash } = useLocation();
+  const navigate = useNavigate();
+  const hashPage = SHOP_HASH_PAGES[hash];
+  React.useEffect(() => {
+    if (hashPage && hashPage !== page) {
+      const target = SHOP_FUNCTION_PAGES.find((item) => item.id === hashPage);
+      if (target) navigate(target.to, { replace: true });
+    }
+  }, [hashPage, page, navigate]);
   const Page = SHOP_PAGES[page] || ShopGeneralPage;
   return <Page />;
 }
