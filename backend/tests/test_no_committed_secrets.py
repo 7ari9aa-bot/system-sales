@@ -25,11 +25,27 @@ PATTERNS = {
     "private key block": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |)PRIVATE KEY-----"),
     # a token-named variable assigned a bare UUID/long value: how the Railway one leaked
     "labelled token": re.compile(
-        r"""\b[A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|PASSWORD)[A-Z0-9_]*[ \t]*=[ \t]*['"]?"""
+        r"""\b(?P<var>[A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|PASSWORD)[A-Z0-9_]*)[ \t]*=[ \t]*['"]?"""
         r"""(?!<|\$|\{|your|xxx|changeme|example|placeholder|test|fake|dummy)"""
-        r"""[A-Za-z0-9_\-]{24,}['"]?"""
+        r"""(?P<value>[A-Za-z0-9_\-]{24,})['"]?"""
     ),
 }
+
+
+def _labelled_token_hits(text: str):
+    """Labelled-token matches that are credential material, not env-var names.
+
+    ``CLOUDFLARE_WORKERS_AI_API_TOKEN_ENV = "CLOUDFLARE_WORKERS_AI_API_TOKEN"``
+    names WHERE the secret lives; the value is an identifier, not the secret.
+    Only that exact shape is exempt — an ``*_ENV`` variable assigned a real
+    mixed-case token value still hits, because then it stopped naming and
+    started holding.
+    """
+    for m in PATTERNS["labelled token"].finditer(text):
+        if m.group("var").endswith("_ENV") and re.fullmatch(r"[A-Z][A-Z0-9_]*", m.group("value")):
+            continue
+        yield m
+
 
 # Fake-on-purpose strings the guardrail tests need. Matching is by exact file, so a real key
 # pasted into any other file still fails.
@@ -61,7 +77,10 @@ def test_no_credential_is_committed() -> None:
         except OSError:
             continue
         for label, pattern in PATTERNS.items():
-            for m in pattern.finditer(text):
+            matches = (
+                _labelled_token_hits(text) if label == "labelled token" else pattern.finditer(text)
+            )
+            for m in matches:
                 line = text.count("\n", 0, m.start()) + 1
                 hits.append(f"{rel}:{line} looks like a {label}")  # never print the value
     assert not hits, "committed credentials (rotate them, then remove):\n" + "\n".join(hits)
@@ -72,3 +91,10 @@ def test_the_scanner_would_catch_the_leak_it_exists_for() -> None:
     assert PATTERNS["labelled token"].search(leaked)
     assert not PATTERNS["labelled token"].search("export RAILWAY_TOKEN='<RAILWAY_PROJECT_TOKEN>'")
     assert not PATTERNS["labelled token"].search("S3_SECRET_ACCESS_KEY=")
+    # naming the env var a secret lives in is not holding the secret
+    assert not list(
+        _labelled_token_hits(
+            'CLOUDFLARE_WORKERS_AI_API_TOKEN_ENV = "CLOUDFLARE_WORKERS_AI_API_TOKEN"'
+        )
+    )
+    assert list(_labelled_token_hits(leaked))

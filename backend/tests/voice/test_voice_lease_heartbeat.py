@@ -25,11 +25,21 @@ async def test_the_heartbeat_renews_on_the_clock_not_on_audio(monkeypatch) -> No
     async def fake_renew(target):
         renewed.append(target)
 
+    async def fake_close_overlong(target):
+        return False
+
     monkeypatch.setattr(voice_sessions, "_renew_lease", fake_renew)
+    # The cap check is a real DB round-trip; unmocked it ate the whole timing
+    # window on CI and the clock looked broken when only the test was.
+    monkeypatch.setattr(voice_sessions, "_close_overlong", fake_close_overlong)
     monkeypatch.setattr(voice_sessions, "LEASE_RENEW_EVERY", dt.timedelta(seconds=0.01))
 
     task = asyncio.create_task(voice_sessions._lease_heartbeat(session_id))
-    await asyncio.sleep(0.05)
+    # Wait for the renewals themselves, not a fixed sleep a loaded runner can
+    # stretch past: the assertion is "repeatedly", the deadline only bounds it.
+    deadline = asyncio.get_running_loop().time() + 5
+    while len(renewed) < 2 and asyncio.get_running_loop().time() < deadline:
+        await asyncio.sleep(0.005)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task

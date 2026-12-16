@@ -8,9 +8,12 @@ numbers here are computed in SQL; the model only explains them. The rules that m
   two screens never disagree).
 * a variant with NO balance row is "not tracked", never "0": zero means sold out, and telling the
   owner an untracked item is sold out would be a false alarm about their own shop.
-* "running low" is the shop's own ``reorder_level``. 0 means the owner set none, so such a variant
-  is never called low (it can still be out).
-* inactive variants and non-active products are not part of the shop's stock.
+* "running low" is the EFFECTIVE reorder level (``inventory/stock_view.py``, the one rule the
+  inventory screen and dashboard count by): the variant's stored level, or the shop default
+  (``inventory.low_stock_threshold``, 2 unset) when no row is stored. A stored 0 is a decision
+  to stay quiet, so such a variant is never called low (it can still be out).
+* inactive variants and archived products are not part of the shop's stock; a draft product is
+  (the inventory screen counts it — only archiving takes a product off the shelf).
 * read-only, tenant-scoped, and shown only to someone holding ``inventory:read``.
 """
 
@@ -151,16 +154,22 @@ async def test_the_reorder_level_itself_counts_as_low(db, tenant_ctx):
     assert "Edge Cap" in _by_title(await _run(db, t), "low_stock")
 
 
-async def test_no_reorder_level_means_never_low_but_can_still_be_out(db, tenant_ctx):
+async def test_no_stored_level_takes_the_shop_default_and_stored_zero_stays_quiet(db, tenant_ctx):
+    """No row is "not decided yet", not "never alert": it takes the shop
+    default (2 unset), the same effective level the inventory screen and
+    dashboard count by. A stored 0 is the owner's decision to stay quiet."""
     t = tenant_ctx.tenant_id
     wh = await _warehouse(db, t)
     few = await _variant(db, t, "Few Gloves")
+    plenty = await _variant(db, t, "Plenty Gloves")
     none = await _variant(db, t, "None Gloves")
-    await _stock(db, t, wh, few, on_hand=1)  # no setting row at all
+    await _stock(db, t, wh, few, on_hand=1)  # no setting row: under the default 2
+    await _stock(db, t, wh, plenty, on_hand=9)  # no setting row: above the default
     await _stock(db, t, wh, none, on_hand=0)
     await _reorder(db, t, none, 0)  # explicit 0 = the owner set no level
     result = await _run(db, t)
-    assert "Few Gloves" not in _by_title(result, "low_stock")
+    assert "Few Gloves" in _by_title(result, "low_stock")
+    assert "Plenty Gloves" not in _by_title(result, "low_stock")
     assert "None Gloves" not in _by_title(result, "low_stock")
     assert "None Gloves" in _by_title(result, "out_of_stock")
 
@@ -176,16 +185,21 @@ async def test_an_out_of_stock_variant_is_not_also_listed_as_low(db, tenant_ctx)
     assert "Zero Tie" not in _by_title(result, "low_stock")
 
 
-async def test_inactive_variants_and_non_active_products_are_not_the_shops_stock(db, tenant_ctx):
+async def test_inactive_variants_and_archived_products_are_not_the_shops_stock(db, tenant_ctx):
+    """The inventory screen's rule (pos/stock_view.py): only archiving takes a
+    product off the shelf. A draft product with stock on hand is the shop's
+    stock — light product definition lands there before it is ever activated —
+    so the assistant must count it exactly as the screen does."""
     t = tenant_ctx.tenant_id
     wh = await _warehouse(db, t)
     off = await _variant(db, t, "Retired Coat", active=False)
+    archived = await _variant(db, t, "Archived Coat", status="archived")
     draft = await _variant(db, t, "Draft Coat", status="draft")
     live = await _variant(db, t, "Live Coat")
-    for v in (off, draft, live):
+    for v in (off, archived, draft, live):
         await _stock(db, t, wh, v, on_hand=0)
     titles = {r["title"] for r in _by_title(await _run(db, t), "out_of_stock").values()}
-    assert titles == {"Live Coat"}
+    assert titles == {"Draft Coat", "Live Coat"}
 
 
 async def test_stagnant_means_stock_on_hand_that_has_not_sold_in_the_window(db, tenant_ctx):

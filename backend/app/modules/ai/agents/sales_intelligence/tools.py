@@ -2324,9 +2324,9 @@ async def _si_stock_status(
 ) -> dict:
     """What is left in the shop: out, running low, sitting unsold, and not tracked at all.
 
-    Read-only. Every figure is computed in SQL; "running low" is the shop's OWN reorder level (0 =
-    the owner set none, so never called low), and an item with no balance row is "not tracked",
-    never "sold out".
+    Read-only. Every figure is computed in SQL; "running low" is the effective reorder level
+    (the variant's stored level, the shop default when none is stored, a stored 0 never low —
+    inventory/stock_view.py), and an item with no balance row is "not tracked", never "sold out".
 
     ``query`` names the product (or SKU) the owner asked about. Without it the
     read could only list out/low/stagnant buckets, so «قميص اختبار UX فاضل منه
