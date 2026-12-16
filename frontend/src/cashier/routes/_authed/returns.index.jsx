@@ -238,7 +238,7 @@ function ReturnScreen({ session }) {
       {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">{t("cashier.returns.loadInvoicesFailed", "تعذّر تحميل الفواتير")}</p> : null}
       {/* Both tables are one fixed size at the same level with all 10 rows visible; the
           totals/settlement bars sit below them in normal flow and take their space below,
-          never squeezing a table (HAMED). Stacked below 2xl, each table keeps its bar. */}
+          never squeezing a table (HAMED). Stacked below 1800px, each table keeps its bar. */}
 <div className="grid items-start gap-5 min-[1800px]:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3">
           <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={totals} readOnly={!session} minRows={RETURNS_VISIBLE_ROWS} />

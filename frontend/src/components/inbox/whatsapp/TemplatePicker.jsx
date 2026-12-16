@@ -109,6 +109,10 @@ export default function TemplatePicker({ open, onClose, loadTemplates, onSend, l
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          {/* The send refusal lives on the dialog, not on the chosen template:
+              going back to the list must not make it vanish (the chat strip is
+              hidden while this dialog is open, so nowhere else would show it). */}
+          {sendError && <div role="alert" data-testid="template-send-error" className="mb-3 text-[13px] text-[color:var(--wa-danger)]">{sendError}</div>}
           {!chosen && state.status === "loading" && <div role="status" data-testid="template-loading" className="py-8 text-center text-[14px] text-[color:var(--wa-text-secondary)]">{w.loading}</div>}
           {!chosen && state.status === "error" && (
             <div role="alert" data-testid="template-error" className="py-8 text-center text-[14px]">
@@ -166,8 +170,6 @@ export default function TemplatePicker({ open, onClose, loadTemplates, onSend, l
                 {shape.footer && <div className="mt-1 text-[12px] text-[color:var(--wa-text-secondary)]">{shape.footer}</div>}
                 {shape.buttons.length > 0 && <div className="mt-2 flex flex-wrap gap-3">{shape.buttons.map((b) => <span key={b.index} className="rounded-full bg-[var(--wa-bg-hover)] px-3 py-1 text-[12.5px]">{b.text}</span>)}</div>}
               </div>
-
-              {sendError && <div role="alert" data-testid="template-send-error" className="text-[13px] text-[color:var(--wa-danger)]">{sendError}</div>}
 
               <button type="button" data-testid="template-send" disabled={busy || (touched && !result?.ok)} onClick={() => void submit()}
                 className="flex w-full items-center justify-center gap-3 rounded-full bg-[var(--wa-green,var(--wa-green))] px-4 py-2.5 text-[14.5px] font-medium text-white disabled:opacity-50">

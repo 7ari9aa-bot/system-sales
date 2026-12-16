@@ -121,6 +121,15 @@ export default function ChannelChat({
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [interactiveOpen, setInteractiveOpen] = useState(false);
+  // A send refusal belongs to the surface that sent it. Opening a send dialog
+  // drops any earlier refusal (e.g. a typed-text failure) so it never reads as
+  // a template/interactive failure inside the dialog, and closing the dialog
+  // drops its own refusal so the chat strip does not resurrect it as a stale
+  // text error once the dialog is gone.
+  const openTemplates = () => { onDismissSendError?.(); setTemplatesOpen(true); };
+  const closeTemplates = () => { onDismissSendError?.(); setTemplatesOpen(false); };
+  const openInteractive = () => { onDismissSendError?.(); setInteractiveOpen(true); };
+  const closeInteractive = () => { onDismissSendError?.(); setInteractiveOpen(false); };
   // WhatsApp only: the file the agent picked (or the voice note just recorded),
   // shown in a preview until Send uploads it and sends the message.
   const [attachment, setAttachment] = useState(null); // { file, kind, asSticker, audioUrl? }
@@ -711,7 +720,7 @@ export default function ChannelChat({
           lang={lang}
           fontFamily={WHATSAPP_FONT}
           sendError={sendError}
-          onClose={() => setTemplatesOpen(false)}
+          onClose={closeTemplates}
           loadTemplates={async () => (await api("/message-templates?status=approved&provider=whatsapp"))?.items || []}
           onSend={async (template) => (await onSend?.(conversation.id, "", { template })) !== false}
         />
@@ -724,7 +733,7 @@ export default function ChannelChat({
           fontFamily={WHATSAPP_FONT}
           windowOpen={composerAvailability({ lastCustomerMessageAt: conversation.lastCustomerMessageAt, now: new Date() }).canType}
           sendError={sendError}
-          onClose={() => setInteractiveOpen(false)}
+          onClose={closeInteractive}
           onSend={async (interactive) => (await onSend?.(conversation.id, "", { interactive })) !== false}
         />
       )}
@@ -873,8 +882,8 @@ export default function ChannelChat({
             fontFamily={WHATSAPP_FONT}
             onPickFile={pickFile}
             onStartVoice={() => { setAttachError(""); setIsRecordingVoice(true); }}
-            onOpenTemplates={() => setTemplatesOpen(true)}
-            onOpenInteractive={() => setInteractiveOpen(true)}
+            onOpenTemplates={openTemplates}
+            onOpenInteractive={openInteractive}
           />
         ) : isTelegram ? (
           <div dir="ltr" className="flex min-h-10 items-end gap-1 rounded-md bg-[var(--tg-panel)] px-2 py-0.5 sm:min-h-11 sm:gap-3 sm:px-3" style={{ boxShadow: "0 1px 2px var(--ch-shadow-ring)" }}>

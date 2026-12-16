@@ -130,7 +130,33 @@ test("a refusal from the server keeps the dialog open with what was typed", asyn
   await expect.poll(() => sent.length).toBe(1);
   await expect(page.getByTestId("template-picker")).toBeVisible();
   await expect(page.getByTestId("template-body-1")).toHaveValue("Ali");
-  await expect(page.getByText("template is not approved in this language")).toBeVisible();
+  await expect(page.getByTestId("template-send-error")).toHaveText("template is not approved in this language");
+  // Going back to the list must not make the refusal vanish: the chat strip is
+  // hidden while the dialog is open, so the dialog itself keeps showing it.
+  await page.getByTestId("template-back").click();
+  await expect(page.getByTestId("template-option-order_ready")).toBeVisible();
+  await expect(page.getByTestId("template-send-error")).toBeVisible();
+  await expect(page.getByTestId("template-send-error")).toHaveText("template is not approved in this language");
+  // Closing the dialog drops its refusal: the chat strip must not resurrect
+  // it afterwards as a stale text error.
+  await page.getByTestId("template-close").click();
+  await expect(page.getByTestId("template-picker")).toHaveCount(0);
+  await expect(page.getByText("template is not approved in this language")).toHaveCount(0);
+});
+
+test("an earlier typed-text refusal never shows inside the template picker as a template failure", async ({ page }) => {
+  const { sent } = await boot(page, { lastCustomerMessageAt: hoursAgo(1), sendStatus: 422, sendError: "the text message was refused" });
+  await page.getByTestId("composer-input").fill("hello there");
+  await page.getByTestId("composer-send").click();
+  await expect.poll(() => sent.length).toBe(1);
+  await expect(page.getByText("the text message was refused")).toBeVisible();
+  await page.getByTestId("composer-attach").click();
+  await page.getByTestId("attach-template").click();
+  await expect(page.getByTestId("template-picker")).toBeVisible();
+  await expect(page.getByTestId("template-send-error")).toHaveCount(0);
+  await page.getByTestId("template-option-hello_plain").click();
+  await expect(page.getByTestId("template-send-error")).toHaveCount(0);
+  await expect(page.getByText("the text message was refused")).toHaveCount(0);
 });
 
 test("a failed load says so and retry works", async ({ page }) => {
