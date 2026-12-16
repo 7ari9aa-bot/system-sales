@@ -212,7 +212,7 @@ const DashboardRoutes = () => (
         <Route element={<SettingsRedesignLayout />}>
           {/* Settings redesign (2026-12-07): the new shell — 6 items + search +
               collapsed owner-only Advanced. The old 5-group / 12-link sidebar
-              (PR #169) is gone from the settings area; its layout file stays in
+              (PR 169) is gone from the settings area; its layout file stays in
               the tree for the coordinator to delete at integration if unreferenced.
               Routes are literal on purpose: the manifest and phase-1 tests read
               App.jsx source for <Route path="...">. The same table lives in
@@ -292,7 +292,7 @@ const DashboardRoutes = () => (
           <Route path="/settings/locations" element={<Navigate to="/settings/shop/branches" replace />} />
           <Route path="/settings/locations/:page" element={<Navigate to="/settings/shop/branches" replace />} />
           <Route path="/settings/locations/all-branches" element={<Navigate to="/settings/shop/branches" replace />} />
-          {/* Security is its own area (/settings/security/*, #378); the old
+          {/* Security is its own area (/settings/security/*, 378); the old
               account security addresses redirect to their pages there. */}
           <Route path="/settings/account/security" element={<Navigate to="/settings/security" replace />} />
           <Route path="/settings/account/devices" element={<Navigate to="/settings/security/devices" replace />} />
