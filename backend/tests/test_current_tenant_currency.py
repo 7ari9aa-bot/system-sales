@@ -35,3 +35,19 @@ def test_every_place_that_builds_a_workspace_passes_the_currency() -> None:
         src = inspect.getsource(fn)
         assert "CurrentTenant(" in src, fn.__name__
         assert "currency=t.currency" in src, fn.__name__
+
+
+def test_a_workspace_reports_the_timezone_the_shop_counts_its_days_in() -> None:
+    """The desktop reports count "today" on the shop's calendar, not the
+    till device's clock; without the zone they shifted against the shop."""
+    row = SimpleNamespace(
+        id=uuid.uuid4(), name="الأمل", slug="amal", currency="EGP", timezone="Africa/Cairo"
+    )
+    out = schemas.CurrentTenant.model_validate(row, from_attributes=True)
+    assert out.timezone == "Africa/Cairo"
+
+
+def test_every_place_that_builds_a_workspace_passes_the_timezone() -> None:
+    for fn in (auth.me, auth.accept_invitation, users._current_user):
+        src = inspect.getsource(fn)
+        assert "timezone=t.timezone" in src, fn.__name__

@@ -338,6 +338,7 @@ async def me(user: CurrentUserDep, session: DbSession):
                 role_code=role,
                 currency=t.currency,
                 sector=tenant_sectors.get(t.id),
+                timezone=t.timezone,
             )
             for t, role in tenants
         ],
@@ -563,7 +564,12 @@ async def accept_invitation(body: schemas.AcceptInvitationRequest, session: DbSe
         job_title=user.job_title,
         tenants=[
             schemas.CurrentTenant(
-                id=t.id, name=t.name, slug=t.slug, role_code=role, currency=t.currency
+                id=t.id,
+                name=t.name,
+                slug=t.slug,
+                role_code=role,
+                currency=t.currency,
+                timezone=t.timezone,
             )
             for t, role in tenants
         ],

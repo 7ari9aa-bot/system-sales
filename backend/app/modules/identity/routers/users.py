@@ -34,7 +34,12 @@ async def _current_user(session, user_id) -> schemas.CurrentUser:
         job_title=full.job_title,
         tenants=[
             schemas.CurrentTenant(
-                id=t.id, name=t.name, slug=t.slug, role_code=role, currency=t.currency
+                id=t.id,
+                name=t.name,
+                slug=t.slug,
+                role_code=role,
+                currency=t.currency,
+                timezone=t.timezone,
             )
             for t, role in tenants
         ],

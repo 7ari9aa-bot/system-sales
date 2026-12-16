@@ -2,7 +2,15 @@ import { useCallback, useEffect, useState, type FC } from 'react'
 import type { Platform } from '@/platform'
 import { PageEmpty, PageError, PageLoading, PageNotice } from '@/components/PageState'
 import { serverErrorText } from '@/shared/serverError'
-import { UNKNOWN_SHOP_MONEY, formatShopPrice, loadShopMoney, type ShopMoney } from '@/features/cashier/shopMoney'
+import {
+  UNKNOWN_SHOP_MONEY,
+  centsToDecimal,
+  formatShopCents,
+  formatShopPrice,
+  loadShopMoney,
+  type ShopMoney,
+} from '@/features/cashier/shopMoney'
+import { decimalToCents } from '@/shared/cents'
 
 /**
  * Purchasing, wired to the shop: GET suppliers (with the server's own
@@ -91,9 +99,10 @@ export const PurchasingView: FC<{ readonly platform: Platform }> = ({ platform }
 
   const [newPoSupplierId, setNewPoSupplierId] = useState('')
   const [stockRows, setStockRows] = useState<readonly StockRow[]>([])
-  const [newPoVariantId, setNewPoVariantId] = useState('')
-  const [newPoItemQty, setNewPoItemQty] = useState(10)
-  const [newPoItemCost, setNewPoItemCost] = useState('')
+  const [poLines, setPoLines] = useState<
+    readonly { variantId: string; quantity: string; unitCost: string }[]
+  >([{ variantId: '', quantity: '', unitCost: '' }])
+  const [poError, setPoError] = useState<string | null>(null)
 
   const [newSupName, setNewSupName] = useState('')
   const [newSupPhone, setNewSupPhone] = useState('')
@@ -150,34 +159,67 @@ export const PurchasingView: FC<{ readonly platform: Platform }> = ({ platform }
       const rows = await platform.http.request<StockRow[]>('pos/stock')
       const list = Array.isArray(rows) ? rows : []
       setStockRows(list)
-      setNewPoVariantId((prev) => prev || String(list[0]?.variant_id ?? list[0]?.id ?? ''))
+      setPoLines((prev) =>
+        prev.map((line, index) =>
+          index === 0 && !line.variantId
+            ? { ...line, variantId: String(list[0]?.variant_id ?? list[0]?.id ?? '') }
+            : line,
+        ),
+      )
     } catch (e) {
       setError(serverErrorText(e, 'تعذّر قراءة أصناف المخزون لاختيار صنف أمر الشراء.'))
     }
   }
 
   const handleCreatePo = async (): Promise<void> => {
-    if (!newPoSupplierId || !newPoVariantId) return
+    if (!newPoSupplierId) return
+    // Every line is explicit: a quantity the merchant typed and a cost
+    // they typed. An empty cost used to become a silent 0.
+    for (const [index, line] of poLines.entries()) {
+      const qty = Number(line.quantity)
+      if (!line.variantId) {
+        setPoError(`السطر ${index + 1}: اختر الصنف.`)
+        return
+      }
+      if (!Number.isInteger(qty) || qty < 1) {
+        setPoError(`السطر ${index + 1}: الكمية يجب أن تكون عددًا صحيحًا لا يقل عن 1.`)
+        return
+      }
+      if (!line.unitCost.trim() || decimalToCents(line.unitCost) === null || decimalToCents(line.unitCost)! < 0n) {
+        setPoError(`السطر ${index + 1}: اكتب تكلفة الوحدة كما اتفقت مع المورد — لا تُحفظ تكلفة صفر صامتة.`)
+        return
+      }
+    }
+    setPoError(null)
     const ok = await run(
       async () => {
         await platform.http.request('purchase-orders', {
           method: 'POST',
           body: {
             supplier_id: newPoSupplierId,
-            lines: [
-              {
-                variant_id: newPoVariantId,
-                quantity: String(Math.max(1, newPoItemQty)),
-                unit_cost: newPoItemCost.trim() || '0',
-              },
-            ],
+            lines: poLines.map((line) => ({
+              variant_id: line.variantId,
+              quantity: String(Number(line.quantity)),
+              unit_cost: centsToDecimal(decimalToCents(line.unitCost) ?? 0n),
+            })),
           },
         })
       },
-      'حُفظ أمر الشراء على الخادم.',
+      'حُفظ أمر الشراء على الخادم مسودةً لا تحرك مخزونًا قبل الاستلام.',
     )
-    if (ok) setIsNewPoOpen(false)
+    if (ok) {
+      setIsNewPoOpen(false)
+      setPoLines([{ variantId: '', quantity: '', unitCost: '' }])
+    }
   }
+
+  const poTotalCents = poLines.reduce((sum, line) => {
+    const qty = Number(line.quantity)
+    const cost = decimalToCents(line.unitCost)
+    return Number.isInteger(qty) && qty > 0 && cost !== null
+      ? sum + cost * BigInt(qty)
+      : sum
+  }, 0n)
 
   const handleCreateSupplier = async (): Promise<void> => {
     if (!newSupName.trim()) return
@@ -474,58 +516,107 @@ export const PurchasingView: FC<{ readonly platform: Platform }> = ({ platform }
                   ))}
                 </select>
               </div>
-              <div>
-                <label style={labelStyle}>الصنف من مخزون المتجر</label>
-                <select
-                  className="pos-search-input"
-                  value={newPoVariantId}
-                  onChange={(e) => setNewPoVariantId(e.target.value)}
-                  style={{ width: '100%', boxSizing: 'border-box' }}
+              {poError && (
+                <div role="alert" style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid #ef4444', color: '#991b1b', padding: '0.75rem 1rem', borderRadius: 'var(--fh-radius)' }}>
+                  {poError}
+                </div>
+              )}
+              {poLines.map((line, index) => (
+                <div
+                  key={index}
+                  style={{ border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}
                 >
-                  {stockRows.length === 0 && <option value="">لا أصناف في المخزون بعد</option>}
-                  {stockRows.map((row) => {
-                    const id = String(row.variant_id ?? row.id ?? '')
-                    return (
-                      <option key={id} value={id}>
-                        {row.product_title ?? row.name ?? id}
-                        {row.sku ? ` — ${row.sku}` : ''}
-                      </option>
-                    )
-                  })}
-                </select>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-                <div>
-                  <label style={labelStyle}>الكمية</label>
-                  <input
-                    type="number"
-                    min={1}
-                    className="pos-search-input"
-                    value={newPoItemQty}
-                    onChange={(e) => setNewPoItemQty(parseInt(e.target.value, 10) || 1)}
-                    style={{ width: '100%', boxSizing: 'border-box' }}
-                  />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ fontSize: '0.9rem' }}>سطر {index + 1}</strong>
+                    {poLines.length > 1 && (
+                      <button
+                        type="button"
+                        className="boot__button"
+                        style={{ background: 'var(--fh-danger)', padding: '0.25rem 0.65rem', fontSize: '0.82rem' }}
+                        onClick={() => setPoLines((prev) => prev.filter((_, i) => i !== index))}
+                      >
+                        حذف السطر
+                      </button>
+                    )}
+                  </div>
+                  <div>
+                    <label style={labelStyle}>الصنف من مخزون المتجر</label>
+                    <select
+                      className="pos-search-input"
+                      aria-label={`صنف السطر ${index + 1}`}
+                      value={line.variantId}
+                      onChange={(e) =>
+                        setPoLines((prev) =>
+                          prev.map((l, i) => (i === index ? { ...l, variantId: e.target.value } : l)),
+                        )
+                      }
+                      style={{ width: '100%', boxSizing: 'border-box' }}
+                    >
+                      <option value="">اختر الصنف</option>
+                      {stockRows.map((row) => {
+                        const id = String(row.variant_id ?? row.id ?? '')
+                        return (
+                          <option key={id} value={id}>
+                            {row.product_title ?? row.name ?? id}
+                            {row.sku ? ` — ${row.sku}` : ''}
+                          </option>
+                        )
+                      })}
+                    </select>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                    <div>
+                      <label style={labelStyle}>الكمية المطلوبة</label>
+                      <input
+                        type="number"
+                        min={1}
+                        className="pos-search-input"
+                        aria-label={`كمية السطر ${index + 1}`}
+                        placeholder="اكتب الكمية"
+                        value={line.quantity}
+                        onChange={(e) =>
+                          setPoLines((prev) =>
+                            prev.map((l, i) => (i === index ? { ...l, quantity: e.target.value } : l)),
+                          )
+                        }
+                        style={{ width: '100%', boxSizing: 'border-box' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={labelStyle}>تكلفة الوحدة عند المورد</label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        className="pos-search-input"
+                        aria-label={`تكلفة السطر ${index + 1}`}
+                        placeholder="اكتب التكلفة"
+                        value={line.unitCost}
+                        onChange={(e) =>
+                          setPoLines((prev) =>
+                            prev.map((l, i) => (i === index ? { ...l, unitCost: e.target.value } : l)),
+                          )
+                        }
+                        style={{ width: '100%', boxSizing: 'border-box' }}
+                      />
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <label style={labelStyle}>سعر التكلفة للوحدة</label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    className="pos-search-input"
-                    placeholder="0.00"
-                    value={newPoItemCost}
-                    onChange={(e) => setNewPoItemCost(e.target.value)}
-                    style={{ width: '100%', boxSizing: 'border-box' }}
-                  />
-                </div>
-              </div>
+              ))}
+              <button
+                type="button"
+                className="boot__button"
+                style={{ background: 'var(--fh-ink-muted)', alignSelf: 'flex-start' }}
+                onClick={() =>
+                  setPoLines((prev) => [...prev, { variantId: '', quantity: '', unitCost: '' }])
+                }
+              >
+                إضافة سطر آخر
+              </button>
               <div style={{ padding: '0.75rem', background: 'rgba(0,0,0,0.03)', borderRadius: 'var(--fh-radius)' }}>
-                <strong>الإجمالي المقدر: </strong>
-                <span>
-                  {formatShopPrice(
-                    (newPoItemQty * (Number(newPoItemCost) || 0)).toFixed(2),
-                    shop,
-                  )}
+                <strong>إجمالي الأمر: </strong>
+                <span>{formatShopCents(poTotalCents, shop)}</span>
+                <span style={{ display: 'block', fontSize: '0.82rem', color: 'var(--fh-ink-muted)', marginTop: '0.25rem' }}>
+                  الأمر مسودة لا تحرك مخزونًا؛ الكمية تدخل المخزون عند الاستلام فقط.
                 </span>
               </div>
             </div>
@@ -536,7 +627,7 @@ export const PurchasingView: FC<{ readonly platform: Platform }> = ({ platform }
               <button
                 type="button"
                 className="boot__button"
-                disabled={busy || !newPoSupplierId || !newPoVariantId}
+                disabled={busy || !newPoSupplierId}
                 onClick={() => void handleCreatePo()}
               >
                 حفظ أمر الشراء

@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 851,
-    "sha256": "2e9c21657065bcd290d9b310a282112be672f636455da2d2ea44e3b8fe36d6d6",
+    "sha256": "86663a4032f36e647c9278a4a956a427a2bce155e18d857da488af44eda80ce1",
     "typed_operations": 500
   },
   "spec": {
@@ -8292,6 +8292,17 @@
             "slug": {
               "title": "Slug",
               "type": "string"
+            },
+            "timezone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Timezone"
             }
           },
           "required": [

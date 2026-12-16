@@ -348,6 +348,9 @@ class CurrentTenant(BaseModel):
     currency: str | None = None
     # Sector / industry application this tenant belongs to (apparel, restaurant, pharmacy, general).
     sector: str | None = None
+    # IANA zone this shop counts its days in (tenants.timezone), so a client
+    # can compute "today" on the shop's calendar instead of the device's.
+    timezone: str | None = None
 
 
 class MyAccessOut(BaseModel):

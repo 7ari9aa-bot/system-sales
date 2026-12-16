@@ -252,11 +252,13 @@ pub fn open_cash_drawer(printer_name: Option<String>) -> Result<(), String> {
     result
 }
 
-/// Durable local documents for the offline outbox. The name is an allowlist,
-/// never a path: the webview can ask for the outbox and nothing else. Writes
-/// are atomic (temp file + rename + fsync) so a power cut mid-write leaves
-/// either the old queue or the new one, never a torn half-sale.
-const LOCAL_DOCUMENTS: &[&str] = &["outbox.json"];
+/// Durable local documents: the offline outbox, held carts, and
+/// workstation preferences (last tab, chosen printer). The name is an
+/// allowlist, never a path: the webview can ask for these three and
+/// nothing else. Writes are atomic (temp file + rename + fsync) so a
+/// power cut mid-write leaves either the old document or the new one,
+/// never a torn half-sale.
+const LOCAL_DOCUMENTS: &[&str] = &["outbox.json", "held-carts.json", "workstation.json"];
 
 fn local_document_path(app: &AppHandle, name: &str) -> Result<std::path::PathBuf, String> {
     use tauri::Manager;
@@ -366,35 +368,93 @@ pub fn write_settings(app: AppHandle, web_app_url: String) -> Result<String, Str
 
 pub const SESSION_FILE_NAME: &str = "fihrist-session.json";
 
+/// The session (access + refresh tokens) lives in the operating system's
+/// credential store — Windows Credential Manager, macOS Keychain, Linux
+/// Secret Service — via the `keyring` crate. It used to sit as plaintext
+/// JSON in the config directory, readable by any process running as the
+/// cashier. The plaintext file is now only a migration source: the first
+/// read that finds it moves it into the credential store and deletes it.
+///
+/// If the credential store is unavailable (a Linux box with no secret
+/// service, say), writes fail loudly instead of falling back to
+/// plaintext: a session that cannot be stored safely must not be stored
+/// unsafely in silence. The UI then simply asks for login again.
+const SESSION_KEYRING_SERVICE: &str = "com.fihrist.desktop";
+const SESSION_KEYRING_USER: &str = "auth-session";
+
+fn session_entry() -> Result<keyring::Entry, String> {
+    keyring::Entry::new(SESSION_KEYRING_SERVICE, SESSION_KEYRING_USER)
+        .map_err(|e| format!("session_store_unavailable: {e}"))
+}
+
+fn legacy_session_path(app: &AppHandle) -> Option<std::path::PathBuf> {
+    use tauri::Manager;
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map(|dir| dir.join(SESSION_FILE_NAME))
+}
+
 #[tauri::command]
 pub fn read_auth_session(app: AppHandle) -> Option<String> {
-    use tauri::Manager;
-    let path = app.path().app_config_dir().ok()?.join(SESSION_FILE_NAME);
-    if path.exists() {
-        std::fs::read_to_string(&path).ok()
-    } else {
-        None
+    if let Ok(entry) = session_entry() {
+        match entry.get_password() {
+            Ok(session_json) => return Some(session_json),
+            Err(keyring::Error::NoEntry) => {}
+            Err(_) => return None,
+        }
     }
+    // Migration: a plaintext session from an older build moves into the
+    // credential store and the file is deleted. If the store cannot take
+    // it, the session is still returned for this run but the file stays —
+    // deleting the only copy would log the shop out for a storage fault.
+    let path = legacy_session_path(&app)?;
+    let session_json = std::fs::read_to_string(&path).ok()?;
+    if let Ok(entry) = session_entry() {
+        if entry.set_password(&session_json).is_ok() {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+    Some(session_json)
 }
 
 #[tauri::command]
 pub fn write_auth_session(app: AppHandle, session_json: String) -> Result<(), String> {
-    use tauri::Manager;
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = dir.join(SESSION_FILE_NAME);
-    std::fs::write(&path, session_json).map_err(|e| e.to_string())?;
+    session_entry()?
+        .set_password(&session_json)
+        .map_err(|e| format!("session_store_write_failed: {e}"))?;
+    // A migrated or stale plaintext copy must not outlive the real store.
+    if let Some(path) = legacy_session_path(&app) {
+        let _ = std::fs::remove_file(path);
+    }
     Ok(())
 }
 
 #[tauri::command]
 pub fn clear_auth_session(app: AppHandle) -> Result<(), String> {
-    use tauri::Manager;
-    if let Ok(dir) = app.path().app_config_dir() {
-        let path = dir.join(SESSION_FILE_NAME);
-        if path.exists() {
-            let _ = std::fs::remove_file(path);
+    if let Ok(entry) = session_entry() {
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => {}
+            Err(e) => return Err(format!("session_store_clear_failed: {e}")),
         }
     }
+    if let Some(path) = legacy_session_path(&app) {
+        let _ = std::fs::remove_file(path);
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LOCAL_DOCUMENTS;
+
+    #[test]
+    fn local_documents_allowlist_is_exactly_the_three_documents() {
+        assert_eq!(
+            LOCAL_DOCUMENTS,
+            &["outbox.json", "held-carts.json", "workstation.json"]
+        );
+        assert!(!LOCAL_DOCUMENTS.contains(&"fihrist-session.json"));
+        assert!(!LOCAL_DOCUMENTS.contains(&"../settings.json"));
+    }
 }

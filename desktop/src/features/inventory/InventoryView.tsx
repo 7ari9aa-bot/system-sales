@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FC } from 'react'
 import { buildLabels } from '@/features/cashier/escpos'
-import { UNKNOWN_SHOP_MONEY, formatShopPrice, loadShopMoney, type ShopMoney } from '@/features/cashier/shopMoney'
+import {
+  UNKNOWN_SHOP_MONEY,
+  formatShopCents,
+  formatShopPrice,
+  loadShopMoney,
+  type ShopMoney,
+} from '@/features/cashier/shopMoney'
 import type { Platform } from '@/platform'
+import { decimalToCents } from '@/shared/cents'
+import { parseCsvRows } from '@/shared/csv'
+import { loadWorkstationPrefs } from '@/shared/workstationPrefs'
 
 /**
- * شاشة المخزون في الديسكتوب.
- *
- * كانت بتقرأ من مصفوفة تجريبية ثابتة وتعدّل الرصيد في الحالة المحلية، وزرار «إضافة منتج»
- * و«استيراد» مابيعملوش حاجة. دلوقتي كل حاجة على الباك إند الحقيقي:
- * - القراءة من `pos/stock` (نفس الشاشة اللي الكاشير بيقرا منها، بالبحث من السيرفر)
- * - التسوية بـ`inventory/movements` على المخزن المختار (adjust = الرصيد المطلق)
- * - الإضافة والاستيراد بـ`products/intake` (منتج + تركيبة + باركود + رصيد + تكلفة في طلب واحد)
+ * شاشة المخزون في محطة العمل، مربوطة بالخادم الحقيقي:
+ * - القراءة من `pos/stock` (نفس ما يقرأه الكاشير، والبحث على الخادم)
+ * - التسوية بـ`inventory/movements` على المخزن المختار
+ * - تعريف المنتج خفيف بلا كمية وبلا تكلفة، كما في الويب: الكميات تدخل
+ *   فقط عبر الاستلام («وصلت بضاعة» في المشتريات) أو حركة مخزون مسجلة،
+ *   والتكلفة تأتي من الاستلام لا من نموذج التعريف.
  */
 
 interface StockRow {
@@ -46,12 +54,13 @@ interface WarehouseRow {
 }
 
 interface ImportLine {
+  readonly rowNumber: number
   readonly title: string
   readonly sku: string
   readonly price: string
   readonly barcode: string
-  readonly stock: number
-  readonly unitCost: string
+  /** Why this row cannot be imported, or null when it can. */
+  readonly error: string | null
 }
 
 const EMPTY_ADD_FORM = {
@@ -59,8 +68,6 @@ const EMPTY_ADD_FORM = {
   price: '',
   sku: '',
   barcode: '',
-  stock: '0',
-  unitCost: '',
 }
 
 const toInt = (value: unknown): number => {
@@ -83,14 +90,15 @@ const slugify = (title: string): string => {
   return base || `item-${Date.now()}`
 }
 
-/** سطر CSV بسيط: العناوين عربية أو إنجليزية، والفاصلة هي الفاصل. */
-function parseCsv(text: string): ImportLine[] {
-  const lines = text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-  if (lines.length < 2) return []
-  const header = lines[0]!.split(',').map((h) => h.trim().toLowerCase())
+/**
+ * يحوّل ملف الاستيراد إلى صفوف معاينة: كل صف إما صالح للتعريف الخفيف أو
+ * يحمل سبب رفضه بعينه. صف فيه كمية أو تكلفة يُرفض معلنًا لا يُبتلع صامتًا:
+ * الكميات تدخل بالاستلام، فاستيرادها هنا كان سيعيد فتح باب أُغلق عمدًا.
+ */
+function parseImportCsv(text: string): ImportLine[] {
+  const rows = parseCsvRows(text)
+  if (rows.length < 2) return []
+  const header = rows[0]!.map((h) => h.trim().toLowerCase())
   const at = (...names: string[]): number => header.findIndex((h) => names.includes(h))
   const titleAt = at('المنتج', 'الاسم', 'title', 'name')
   const skuAt = at('sku', 'الكود', 'كود')
@@ -98,21 +106,31 @@ function parseCsv(text: string): ImportLine[] {
   const barcodeAt = at('الباركود', 'barcode')
   const stockAt = at('الرصيد', 'الكمية', 'stock', 'quantity')
   const costAt = at('التكلفة', 'سعر التكلفة', 'cost', 'unit_cost')
-  const rows: ImportLine[] = []
-  for (const line of lines.slice(1)) {
-    const cells = line.split(',').map((c) => c.trim())
-    const title = titleAt >= 0 ? (cells[titleAt] ?? '') : ''
-    if (!title) continue
-    rows.push({
+  const cell = (cells: string[], index: number): string =>
+    index >= 0 ? (cells[index] ?? '').trim() : ''
+
+  return rows.slice(1).map((cells, i) => {
+    const title = cell(cells, titleAt)
+    const price = cell(cells, priceAt)
+    const stock = cell(cells, stockAt)
+    const cost = cell(cells, costAt)
+    let error: string | null = null
+    if (!title) error = 'المنتج بلا اسم'
+    else if (!price || !Number.isFinite(Number(price)) || Number(price) <= 0)
+      error = 'سعر البيع يجب أن يكون رقمًا أكبر من صفر'
+    else if (stock && Number(stock) !== 0)
+      error = 'فيه كمية: الكميات تدخل عبر «وصلت بضاعة» في المشتريات لا من تعريف المنتج'
+    else if (cost)
+      error = 'فيه تكلفة: التكلفة تُسجَّل عند الاستلام لا من تعريف المنتج'
+    return {
+      rowNumber: i + 2,
       title,
-      sku: skuAt >= 0 ? (cells[skuAt] ?? '') : '',
-      price: priceAt >= 0 ? (cells[priceAt] ?? '') : '',
-      barcode: barcodeAt >= 0 ? (cells[barcodeAt] ?? '') : '',
-      stock: stockAt >= 0 ? toInt(cells[stockAt]) : 0,
-      unitCost: costAt >= 0 ? (cells[costAt] ?? '') : '',
-    })
-  }
-  return rows
+      sku: cell(cells, skuAt),
+      price,
+      barcode: cell(cells, barcodeAt),
+      error,
+    }
+  })
 }
 
 export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
@@ -134,6 +152,7 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
   const [adjustmentReason, setAdjustmentReason] = useState('جرد دوري')
 
   const [addOpen, setAddOpen] = useState(false)
+  const [importPreview, setImportPreview] = useState<readonly ImportLine[] | null>(null)
   const [addForm, setAddForm] = useState({ ...EMPTY_ADD_FORM })
   const fileRef = useRef<HTMLInputElement | null>(null)
 
@@ -200,12 +219,13 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
   const totals = useMemo(() => {
     const pieces = items.reduce((sum, item) => sum + item.stockQuantity, 0)
     const low = items.filter((item) => item.minLimit > 0 && item.stockQuantity <= item.minLimit).length
-    const value = items.reduce((sum, item) => {
+    const valueCents = items.reduce((sum, item) => {
       if (item.costPrice === null) return sum
-      return sum + Number(item.costPrice) * item.stockQuantity
-    }, 0)
+      const cents = decimalToCents(item.costPrice)
+      return cents === null ? sum : sum + cents * BigInt(item.stockQuantity)
+    }, 0n)
     const unknownCost = items.filter((item) => item.costPrice === null).length
-    return { pieces, low, value, unknownCost }
+    return { pieces, low, valueCents, unknownCost }
   }, [items])
 
   async function postMovement(target: StockItem, kind: 'in' | 'out' | 'adjust', quantity: number, reason: string): Promise<void> {
@@ -243,28 +263,34 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
     }
   }
 
-  async function createOne(line: { title: string; price: string; sku: string; barcode: string; stock: number; unitCost: string }): Promise<void> {
+  async function createOne(line: {
+    title: string
+    price: string
+    sku: string
+    barcode: string
+  }): Promise<void> {
     const price = Number(line.price)
     if (!line.title.trim()) throw new Error('المنتج بلا اسم')
     if (!Number.isFinite(price) || price <= 0) throw new Error('يجب أن يكون سعر البيع رقمًا أكبر من صفر')
     const sku = line.sku.trim() || `SKU-${Date.now().toString().slice(-6)}`
-    const variant: Record<string, unknown> = {
-      sku,
-      price: price.toFixed(2),
-      option_values: {},
-      barcode: line.barcode.trim() || null,
-      stock: Math.max(0, toInt(line.stock)),
-    }
-    const cost = line.unitCost.trim()
-    if (cost && Number.isFinite(Number(cost))) variant.unit_cost = Number(cost).toFixed(2)
+    // Light definition, exactly as the web: zero quantity, no warehouse,
+    // no typed cost. Stock arrives later through receiving, which is
+    // where quantity, warehouse, supplier, and cost are recorded.
     await platform.http.request('products/intake', {
       method: 'POST',
       body: {
         title: line.title.trim(),
         slug: slugify(line.title),
         status: 'active',
-        ...(warehouseId ? { warehouse_id: warehouseId } : {}),
-        variants: [variant],
+        variants: [
+          {
+            sku,
+            price: price.toFixed(2),
+            option_values: {},
+            barcode: line.barcode.trim() || null,
+            stock: 0,
+          },
+        ],
       },
     })
   }
@@ -278,10 +304,10 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
         price: addForm.price,
         sku: addForm.sku,
         barcode: addForm.barcode,
-        stock: toInt(addForm.stock),
-        unitCost: addForm.unitCost,
       })
-      setNotice(`تم إضافة «${addForm.name.trim()}» وظهر في المخزون`)
+      setNotice(
+        `عُرّف «${addForm.name.trim()}» بلا كمية. أدخل كميته من «وصلت بضاعة» في المشتريات أو بحركة مخزون.`,
+      )
       setAddForm({ ...EMPTY_ADD_FORM })
       setAddOpen(false)
       await loadStock(search)
@@ -295,29 +321,43 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
   async function handleImportFile(event: ChangeEvent<HTMLInputElement>): Promise<void> {
     const file = event.target.files?.[0]
     if (!file) return
-    setSaving(true)
     setError(null)
     try {
-      const rows = parseCsv(await file.text())
-      if (rows.length === 0) throw new Error('لا يحتوي الملف على صفوف صالحة (يلزم سطر عناوين وصف بيانات واحد على الأقل)')
-      const failed: string[] = []
-      let done = 0
-      for (const row of rows) {
-        try {
-          await createOne(row)
-          done += 1
-        } catch (e) {
-          failed.push(`${row.title || row.sku}: ${e instanceof Error ? e.message : 'خطأ'}`)
-        }
+      const rows = parseImportCsv(await file.text())
+      if (rows.length === 0) {
+        throw new Error('لا يحتوي الملف على صفوف بيانات (يلزم سطر عناوين وصف بيانات واحد على الأقل)')
       }
-      setNotice(`استيراد: ${done} منتج اتحفظ${failed.length ? ` — ${failed.length} فشل: ${failed.slice(0, 3).join('، ')}` : ''}`)
-      await loadStock(search)
+      // Preview first: nothing is saved until the merchant sees which rows
+      // will be defined and which are refused, and why.
+      setImportPreview(rows)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'تعذّر استيراد الملف')
+      setError(e instanceof Error ? e.message : 'تعذّرت قراءة ملف الاستيراد')
     } finally {
-      setSaving(false)
       if (fileRef.current) fileRef.current.value = ''
     }
+  }
+
+  async function handleConfirmImport(): Promise<void> {
+    if (!importPreview) return
+    const valid = importPreview.filter((row) => row.error === null)
+    setSaving(true)
+    setError(null)
+    const failed: string[] = []
+    let done = 0
+    for (const row of valid) {
+      try {
+        await createOne(row)
+        done += 1
+      } catch (e) {
+        failed.push(`صف ${row.rowNumber} (${row.title}): ${e instanceof Error ? e.message : 'خطأ'}`)
+      }
+    }
+    setImportPreview(null)
+    setSaving(false)
+    setNotice(
+      `استيراد: عُرّف ${done} منتج بلا كمية${failed.length ? ` — فشل ${failed.length}: ${failed.slice(0, 3).join('، ')}` : ''}. الكميات تدخل عبر «وصلت بضاعة» في المشتريات.`,
+    )
+    await loadStock(search)
   }
 
   const warehouseName = warehouses.find((w) => w.id === warehouseId)?.name ?? '—'
@@ -338,14 +378,18 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
     setPrintingLabel(item.id)
     setError(null)
     try {
-      await platform.printer.printRaw(buildLabels({
-        name: item.name,
-        sku: item.sku,
-        barcode: item.barcode,
-        price: item.sellPrice,
-        currency: shop.currency,
-        copies,
-      }))
+      const prefs = await loadWorkstationPrefs(platform)
+      await platform.printer.printRaw(
+        buildLabels({
+          name: item.name,
+          sku: item.sku,
+          barcode: item.barcode,
+          price: item.sellPrice,
+          currency: shop.currency,
+          copies,
+        }),
+        prefs.printerName || undefined,
+      )
       setNotice(`أُرسل ${copies} ليبل لـ«${item.name}» إلى الطابعة.`)
     } catch (e) {
       setError(`تعذرت طباعة ليبل «${item.name}» (${copies} نسخة): ${e instanceof Error ? e.message : String(e)}`)
@@ -390,11 +434,11 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
 
       <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', fontSize: '0.9rem', color: 'var(--fh-ink-muted)' }}>
         <span>
-          {loading ? 'جاري التحميل…' : `${items.length} صنف · ${totals.pieces} قطعة`}
+          {loading ? 'جارٍ التحميل…' : `${items.length} صنف · ${totals.pieces} قطعة`}
         </span>
         {totals.low > 0 && <span style={{ color: '#b91c1c' }}>{totals.low} تحت حد التنبيه</span>}
         <span>
-          قيمة المخزون: {formatShopPrice(totals.value.toFixed(2), shop)}
+          قيمة المخزون: {formatShopCents(totals.valueCents, shop)}
           {totals.unknownCost > 0 ? ` (${totals.unknownCost} صنف بلا تكلفة)` : ''}
         </span>
         <span>مخزن الحركات: {warehouseName}</span>
@@ -566,7 +610,7 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
                 إلغاء
               </button>
               <button type="button" className="boot__button" disabled={saving} onClick={() => void handleApplyAdjustment()}>
-                {saving ? 'جاري الحفظ…' : 'حفظ الحركة'}
+                {saving ? 'جارٍ الحفظ…' : 'حفظ الحركة'}
               </button>
             </div>
           </div>
@@ -588,8 +632,6 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
                 { key: 'price', label: 'سعر البيع', placeholder: '450' },
                 { key: 'sku', label: 'SKU (اختياري)', placeholder: 'TEE-BLK-M' },
                 { key: 'barcode', label: 'الباركود (اختياري)', placeholder: '6221234567890' },
-                { key: 'stock', label: 'الرصيد الافتتاحي', placeholder: '0' },
-                { key: 'unitCost', label: 'تكلفة الوحدة (اختياري)', placeholder: '120' },
               ].map((field) => (
                 <label key={field.key} style={{ display: 'block' }}>
                   <span style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.3rem' }}>{field.label}</span>
@@ -604,7 +646,8 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
                 </label>
               ))}
               <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--fh-ink-muted)' }}>
-                الرصيد الافتتاحي بيتسجل على مخزن {warehouseName} كحركة مخزون حقيقية، والتكلفة بتتحفظ مع الحركة (فاضية = مجهولة).
+                التعريف خفيف بلا كمية وبلا تكلفة. الكمية تدخل بعد التعريف عبر «وصلت بضاعة»
+                في المشتريات (مخزن ومورد وتكلفة) أو بحركة مخزون مسجلة.
               </p>
             </div>
             <div className="modal-footer">
@@ -612,7 +655,69 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
                 إلغاء
               </button>
               <button type="button" className="boot__button" disabled={saving} onClick={() => void handleAddProduct()}>
-                {saving ? 'جاري الحفظ…' : 'حفظ المنتج'}
+                {saving ? 'جارٍ الحفظ…' : 'حفظ المنتج'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {importPreview && (
+        <div className="modal-overlay">
+          <div className="modal-card" style={{ maxWidth: '720px' }}>
+            <div className="modal-header">
+              <h3 style={{ margin: 0, fontSize: '1.1rem' }}>معاينة الاستيراد قبل الحفظ</h3>
+              <button type="button" aria-label="إغلاق المعاينة" onClick={() => setImportPreview(null)} style={{ background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer' }}>
+                ✕
+              </button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--fh-ink-muted)' }}>
+                {importPreview.filter((row) => row.error === null).length} صف صالح سيُعرَّف بلا كمية،
+                و{importPreview.filter((row) => row.error !== null).length} صف مرفوض بالأسباب المبينة.
+                لم يُحفظ شيء بعد.
+              </p>
+              <div className="data-table-container" style={{ maxHeight: '45vh', overflowY: 'auto' }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>الصف</th>
+                      <th>المنتج</th>
+                      <th>الكود</th>
+                      <th>سعر البيع</th>
+                      <th>الحالة</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {importPreview.map((row) => (
+                      <tr key={row.rowNumber}>
+                        <td>{row.rowNumber}</td>
+                        <td style={{ fontWeight: 600 }}>{row.title || '—'}</td>
+                        <td style={{ direction: 'ltr', textAlign: 'right' }}>{row.sku || '—'}</td>
+                        <td>{row.price || '—'}</td>
+                        <td>
+                          {row.error ? (
+                            <span style={{ color: '#b91c1c' }}>{row.error}</span>
+                          ) : (
+                            <span style={{ color: 'var(--fh-accent)', fontWeight: 600 }}>صالح للتعريف</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="boot__button" style={{ background: '#64748b' }} onClick={() => setImportPreview(null)}>
+                إلغاء الاستيراد
+              </button>
+              <button
+                type="button"
+                className="boot__button"
+                disabled={saving || importPreview.every((row) => row.error !== null)}
+                onClick={() => void handleConfirmImport()}
+              >
+                {saving ? 'جارٍ الحفظ…' : 'تعريف الصفوف الصالحة'}
               </button>
             </div>
           </div>
