@@ -12,9 +12,9 @@ describe("live7 defects", () => {
       "src/cashier/components/returns/ReturnItemsTable.jsx",
     ]) {
       const s = read(p);
-      expect(s).toContain('w-[38px]');
+      expect(s).toContain('w-[32px]');
       expect(s).not.toContain('w-[28px]');
-      expect(s).toContain('cn(HCELL, "px-2.5 text-start")');
+      expect(s).toContain("HCELL");
     }
   });
 

@@ -22,7 +22,7 @@ describe("live11 search on every surface", () => {
       expect(src, p).toMatch(/\.split\(\)/);
     }
     const global = readBackend("app/core/search.py");
-    expect(global).toContain("CAST(v.option_values AS TEXT)");
+    expect(global).toContain("option_values->>'color'");
     expect(global).not.toContain("p.title ILIKE :q ESCAPE '\\\\') \"\n                    \"ORDER BY ts_rank");
   });
 
