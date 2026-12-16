@@ -308,3 +308,98 @@ async def test_permanent_400_remembered_only_after_streak(monkeypatch):
     assert not await indexer._record_permanent_failure(settings, "1", other, url, 422)
     assert await indexer._record_permanent_failure(settings, "1", other, url, 404)
     indexer._PERMANENT_FAILURE_STREAKS_LOCAL.clear()
+
+
+def _streak_settings():
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        ai_embedding_vision_base_url="https://api.jina.ai/v1",
+        ai_embedding_vision_provider="jina",
+        ai_embedding_vision_model="jina-clip-v2",
+    )
+
+
+async def test_streak_success_clears_counter_and_window_never_slides(monkeypatch):
+    """Two 400s, a success, one 400 must NOT bench the image (the streak
+    was never consecutive), and the local window expiry is fixed at the
+    first failure instead of sliding on every failure."""
+    from app.modules.ai.agents.customer.vision import indexer
+
+    monkeypatch.setattr("app.core.redis.get_redis_or_none", lambda: None, raising=False)
+    indexer._PERMANENT_FAILURE_STREAKS_LOCAL.clear()
+    settings = _streak_settings()
+    image_id, url = uuid.uuid4(), "https://example.test/flaky.png"
+    assert not await indexer._record_permanent_failure(settings, "1", image_id, url, 400)
+    (key, (_count, first_expiry)) = next(iter(indexer._PERMANENT_FAILURE_STREAKS_LOCAL.items()))
+    assert not await indexer._record_permanent_failure(settings, "1", image_id, url, 400)
+    assert indexer._PERMANENT_FAILURE_STREAKS_LOCAL[key] == (2, first_expiry)  # no slide
+    await indexer._clear_permanent_failure_streaks(settings, "1", [(image_id, url)])
+    assert indexer._PERMANENT_FAILURE_STREAKS_LOCAL == {}
+    # One failure after the success starts a fresh streak at 1.
+    assert not await indexer._record_permanent_failure(settings, "1", image_id, url, 400)
+    assert next(iter(indexer._PERMANENT_FAILURE_STREAKS_LOCAL.values()))[0] == 1
+    indexer._PERMANENT_FAILURE_STREAKS_LOCAL.clear()
+
+
+async def test_streak_redis_ttl_set_once_and_partial_failure_falls_back(monkeypatch):
+    """Redis: EXPIRE only when the window opens (streak==1). INCR landing
+    without EXPIRE deletes the would-be-immortal key and the local streak
+    takes over instead of double-counting."""
+    from app.modules.ai.agents.customer.vision import indexer
+
+    settings = _streak_settings()
+    image_id, url = uuid.uuid4(), "https://example.test/dead.png"
+
+    class FakeRedis:
+        def __init__(self, fail_expire=False):
+            self.store = {}
+            self.expire_calls = []
+            self.fail_expire = fail_expire
+
+        async def incr(self, key):
+            self.store[key] = self.store.get(key, 0) + 1
+            return self.store[key]
+
+        async def expire(self, key, ttl):
+            self.expire_calls.append((key, ttl))
+            if self.fail_expire:
+                raise RuntimeError("redis down mid-streak")
+
+        async def delete(self, *keys):
+            for key in keys:
+                self.store.pop(key, None)
+
+    redis = FakeRedis()
+    monkeypatch.setattr("app.core.redis.get_redis_or_none", lambda: redis, raising=False)
+    indexer._PERMANENT_FAILURE_STREAKS_LOCAL.clear()
+    assert not await indexer._record_permanent_failure(settings, "1", image_id, url, 400)
+    assert not await indexer._record_permanent_failure(settings, "1", image_id, url, 400)
+    assert len(redis.expire_calls) == 1  # window fixed, never refreshed
+    assert await indexer._record_permanent_failure(settings, "1", image_id, url, 400)
+    assert redis.store == {}  # streak key cleaned on remember
+
+    broken = FakeRedis(fail_expire=True)
+    monkeypatch.setattr("app.core.redis.get_redis_or_none", lambda: broken, raising=False)
+    assert not await indexer._record_permanent_failure(settings, "1", image_id, url, 400)
+    assert broken.store == {}  # immortal key deleted
+    assert next(iter(indexer._PERMANENT_FAILURE_STREAKS_LOCAL.values()))[0] == 1
+    indexer._PERMANENT_FAILURE_STREAKS_LOCAL.clear()
+
+
+def test_local_failure_cache_eviction(monkeypatch):
+    """Expired entries go first; beyond the cap the soonest-expiring go."""
+    from app.modules.ai.agents.customer.vision import indexer
+
+    monkeypatch.setattr(indexer, "_LOCAL_FAILURE_CACHE_MAX", 3)
+    cache = {
+        "expired": (1, 10.0),
+        "a": (1, 100.0),
+        "b": (2, 90.0),
+        "c": (1, 110.0),
+        "d": (1, 120.0),
+    }
+    indexer._prune_local_failure_cache(cache, now=50.0)
+    assert "expired" not in cache and len(cache) == 3
+    # Soonest-expiring (b@90) is the eviction victim among live entries.
+    assert set(cache) == {"a", "c", "d"}

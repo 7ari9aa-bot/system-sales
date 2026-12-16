@@ -323,6 +323,31 @@ _LIMITERS: dict[str, VisionTokenBucket] = {}
 _CIRCUITS: dict[str, VisionIndexCircuit] = {}
 _PERMANENT_FAILURES_LOCAL: dict[str, float] = {}
 _PERMANENT_FAILURE_STREAKS_LOCAL: dict[str, tuple[int, float]] = {}
+# The local fallbacks are process memory with a 24h TTL: without a cap a
+# large catalog of dead images (or a config error touching every image)
+# grows them without bound for the life of the worker. Expired entries go
+# first, then the soonest-to-expire; Redis remains the shared store.
+_LOCAL_FAILURE_CACHE_MAX = 4096
+
+
+def _prune_local_failure_cache(cache: dict, now: float) -> None:
+    """Evict expired entries, then soonest-expiring, down to the cap.
+
+    Values are either an expiry float (remembered-dead) or a
+    ``(count, expiry)`` streak tuple whose expiry is FIXED at the first
+    failure of the streak — it never slides, so a streak window always
+    ends _PERMANENT_FAILURE_TTL_SECONDS after it opened.
+    """
+
+    def _expiry(value) -> float:
+        return value[1] if isinstance(value, tuple) else value
+
+    for key in [k for k, v in cache.items() if _expiry(v) <= now]:
+        del cache[key]
+    overflow = len(cache) - _LOCAL_FAILURE_CACHE_MAX
+    if overflow > 0:
+        for key, _value in sorted(cache.items(), key=lambda item: _expiry(item[1]))[:overflow]:
+            del cache[key]
 
 
 def _pacing_key(settings) -> str:
@@ -399,9 +424,11 @@ async def _remember_permanent_failures(settings, model_version: str, entries) ->
             return
         except Exception:  # noqa: BLE001 — memory below still covers this process
             logger.warning("vision.index_permanent_store_failed", exc_info=True)
-    expiry = time.monotonic() + _PERMANENT_FAILURE_TTL_SECONDS
+    now = time.monotonic()
+    expiry = now + _PERMANENT_FAILURE_TTL_SECONDS
     for key in keys:
         _PERMANENT_FAILURES_LOCAL[key] = expiry
+    _prune_local_failure_cache(_PERMANENT_FAILURES_LOCAL, now)
 
 
 async def _record_permanent_failure(
@@ -412,7 +439,10 @@ async def _record_permanent_failure(
     404/410 remember immediately. Other permanent statuses (400/422) need
     _PERMANENT_FAILURE_STREAK consecutive failures for the same image+URL
     inside the TTL window — one bad sweep never benches a healthy image,
-    and a dead one stops burning provider quota every pass.
+    and a dead one stops burning provider quota every pass. The window is
+    FIXED at the first failure (the TTL is set once, never refreshed), so
+    a slow drip of failures cannot keep a streak alive forever; a success
+    clears the streak entirely (``_clear_permanent_failure_streaks``).
     """
     if status in _REMEMBERED_ITEM_STATUSES:
         return True
@@ -424,11 +454,30 @@ async def _record_permanent_failure(
     except Exception:  # noqa: BLE001
         redis_client = None
     if redis_client is not None:
+        streak: int | None = None
         try:
             streak = int(await redis_client.incr(key))
-            await redis_client.expire(key, _PERMANENT_FAILURE_TTL_SECONDS)
+            if streak == 1:
+                # Set the TTL only when the window opens. Refreshing it on
+                # every failure would slide the window forever.
+                await redis_client.expire(key, _PERMANENT_FAILURE_TTL_SECONDS)
+        except Exception:  # noqa: BLE001 — local streak below still bounds this process
+            logger.warning("vision.index_permanent_streak_failed", exc_info=True)
+            if streak is not None:
+                # INCR landed but EXPIRE did not: the key would live
+                # forever. Delete it so the local streak below is the one
+                # source of truth instead of a parallel immortal counter.
+                try:
+                    await redis_client.delete(key)
+                except Exception:  # noqa: BLE001
+                    logger.warning("vision.index_permanent_streak_cleanup_failed", exc_info=True)
+            streak = None
+        if streak is not None:
             if streak >= _PERMANENT_FAILURE_STREAK:
-                await redis_client.delete(key)
+                try:
+                    await redis_client.delete(key)
+                except Exception:  # noqa: BLE001 — remembered-dead below still benches it
+                    logger.warning("vision.index_permanent_streak_cleanup_failed", exc_info=True)
                 logger.warning(
                     "vision.indexing_image_remembered_dead image=%s status=%s streak=%s",
                     image_id,
@@ -437,11 +486,13 @@ async def _record_permanent_failure(
                 )
                 return True
             return False
-        except Exception:  # noqa: BLE001 — local streak below still bounds this process
-            logger.warning("vision.index_permanent_streak_failed", exc_info=True)
     now = time.monotonic()
     count, expiry = _PERMANENT_FAILURE_STREAKS_LOCAL.get(key, (0, 0.0))
-    count = count + 1 if expiry > now else 1
+    if expiry > now:
+        # Same fixed window: keep the original expiry, do not slide it.
+        count += 1
+    else:
+        count, expiry = 1, now + _PERMANENT_FAILURE_TTL_SECONDS
     if count >= _PERMANENT_FAILURE_STREAK:
         _PERMANENT_FAILURE_STREAKS_LOCAL.pop(key, None)
         logger.warning(
@@ -451,8 +502,39 @@ async def _record_permanent_failure(
             count,
         )
         return True
-    _PERMANENT_FAILURE_STREAKS_LOCAL[key] = (count, now + _PERMANENT_FAILURE_TTL_SECONDS)
+    _PERMANENT_FAILURE_STREAKS_LOCAL[key] = (count, expiry)
+    _prune_local_failure_cache(_PERMANENT_FAILURE_STREAKS_LOCAL, now)
     return False
+
+
+async def _clear_permanent_failure_streaks(settings, model_version: str, entries) -> None:
+    """A success proves the image loads: its failure streak is over.
+
+    Without this, two 400s, a success, and one later 400 would bench a
+    healthy image on a "streak" that was never consecutive. Clears both
+    stores; a Redis failure is logged and the local clear still stands
+    (the orphaned Redis key keeps its fixed TTL, so it self-expires).
+    """
+    entries = list(entries)
+    if not entries:
+        return
+    keys = [
+        _permanent_failure_key(settings, model_version, image_id, url) + ":streak"
+        for image_id, url in entries
+    ]
+    for key in keys:
+        _PERMANENT_FAILURE_STREAKS_LOCAL.pop(key, None)
+    try:
+        from app.core.redis import get_redis_or_none
+
+        redis_client = get_redis_or_none()
+    except Exception:  # noqa: BLE001
+        redis_client = None
+    if redis_client is not None:
+        try:
+            await redis_client.delete(*keys)
+        except Exception:  # noqa: BLE001 — fixed TTL bounds the orphan
+            logger.warning("vision.index_permanent_streak_clear_failed", exc_info=True)
 
 
 async def _known_permanent_failures(settings, model_version: str, entries) -> set:
@@ -474,10 +556,13 @@ async def _known_permanent_failures(settings, model_version: str, entries) -> se
         try:
             values = await redis_client.mget(list(keys))
             known.update(keys[k] for k, v in zip(keys, values, strict=True) if v)
-            return known
+            # Fall through to the local union below: entries remembered
+            # locally during a Redis outage must stay benched after Redis
+            # recovers, not resurrect because Redis never saw them.
         except Exception:  # noqa: BLE001
             logger.warning("vision.index_permanent_lookup_failed", exc_info=True)
     now = time.monotonic()
+    _prune_local_failure_cache(_PERMANENT_FAILURES_LOCAL, now)
     known.update(
         image_id for key, image_id in keys.items() if _PERMANENT_FAILURES_LOCAL.get(key, 0.0) > now
     )
@@ -863,6 +948,9 @@ async def index_product_images(
         try:
             vectors = await _embed_paced(contents)
             embedded = list(zip(chunk, vectors, strict=True))
+            await _clear_permanent_failure_streaks(
+                settings, model_version, [(row.image_id, row.url) for row in chunk]
+            )
         except VisionIndexDeferred as exc:
             stats["deferred"] = len(rows) - cursor
             stats["circuit_open"] = circuit.is_open
@@ -914,6 +1002,9 @@ async def index_product_images(
                     (vector,) = await _embed_paced([content])
                     embedded.append((row, vector))
                     processed_in_chunk += 1
+                    await _clear_permanent_failure_streaks(
+                        settings, model_version, [(row.image_id, row.url)]
+                    )
                 except VisionIndexDeferred:
                     deferred_rest = True
                     break

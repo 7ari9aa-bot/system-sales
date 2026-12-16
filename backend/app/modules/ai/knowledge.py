@@ -11,6 +11,7 @@ Search embeds the query and ranks by cosine distance.
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from datetime import datetime
 
@@ -260,6 +261,20 @@ async def search_memory(
     return [(row[0], float(row[1])) for row in rows]
 
 
+# Provider statuses where ONE bad text can poison a whole batch (empty /
+# oversized / malformed input): isolating rows can save the rest. Auth,
+# config, rate-limit and 5xx failures are provider-wide — singles cannot
+# fix them and would only multiply spend, so they stay batch failures.
+_ISOLATABLE_ITEM_STATUSES = frozenset({400, 413, 422})
+
+
+def _provider_status(exc: Exception) -> int | None:
+    details = getattr(exc, "details", None)
+    if isinstance(details, dict) and details.get("status_code"):
+        return int(details["status_code"])
+    return None
+
+
 async def backfill_pending_embeddings(
     session: AsyncSession, tenant_id: uuid.UUID, *, limit: int = 20
 ) -> int:
@@ -273,6 +288,11 @@ async def backfill_pending_embeddings(
     one provider batch, vectors width-guarded by the gateway. Unavailable
     embedding leaves rows pending and returns 0 — never raises into the
     sweep. Flush only; the caller owns the commit.
+
+    A batch the provider rejects for a per-item reason (400/413/422) is
+    retried row by row: one unembeddable text must not poison the other
+    rows in the batch on every pass forever. The rejected row stays
+    pending (logged by id + status, never its content) and the rest index.
     """
     limit = max(int(limit), 0)
     if not limit:
@@ -316,15 +336,76 @@ async def backfill_pending_embeddings(
     rows = [*knowledge_rows, *memory_rows]
     if not rows:
         return 0
-    try:
-        vectors = await _embed(session, tenant_id, [row.content for row in rows])
-    except (ValidationError, ExternalProviderError, CircuitOpenError) as exc:
-        _embedding_unavailable(exc, where="backfill_pending_embeddings")
-        return 0
-    for row, vector in zip(rows, vectors, strict=True):
+
+    def _apply(row, vector) -> None:
         row.embedding = vector
         if isinstance(row, KnowledgeItem):
             row.status = "indexed"
+
+    try:
+        vectors = await _embed(session, tenant_id, [row.content for row in rows])
+    except (ValidationError, CircuitOpenError) as exc:
+        _embedding_unavailable(exc, where="backfill_pending_embeddings")
+        return 0
+    except ExternalProviderError as exc:
+        if _provider_status(exc) not in _ISOLATABLE_ITEM_STATUSES or len(rows) == 1:
+            _embedding_unavailable(exc, where="backfill_pending_embeddings")
+            return 0
+        # Isolate: retry each row alone so the rejected text costs only
+        # itself. A provider-wide failure mid-isolation (429/5xx/auth)
+        # stops the walk — the remaining rows stay pending for the next
+        # pass instead of each burning a doomed call.
+        indexed = 0
+        skipped = 0
+        for row in rows:
+            try:
+                single = await _embed(session, tenant_id, [row.content])
+            except (ValidationError, CircuitOpenError) as single_exc:
+                _embedding_unavailable(single_exc, where="backfill_pending_embeddings")
+                break
+            except ExternalProviderError as single_exc:
+                if _provider_status(single_exc) in _ISOLATABLE_ITEM_STATUSES:
+                    skipped += 1
+                    logger.warning(
+                        "ai.embedding_backfill_row_rejected tenant=%s row=%s "
+                        "kind=%s provider_status=%s",
+                        tenant_id,
+                        row.id,
+                        type(row).__name__,
+                        _provider_status(single_exc),
+                    )
+                    continue
+                _embedding_unavailable(single_exc, where="backfill_pending_embeddings")
+                break
+            if len(single) != 1:
+                skipped += 1
+                logger.warning(
+                    "ai.embedding_backfill_row_rejected tenant=%s row=%s "
+                    "kind=%s provider_status=%s",
+                    tenant_id,
+                    row.id,
+                    type(row).__name__,
+                    "vector_count_mismatch",
+                )
+                continue
+            _apply(row, single[0])
+            indexed += 1
+        if indexed:
+            await session.flush()
+            if skipped:
+                logger.warning(
+                    "ai.embedding_backfill_partial tenant=%s indexed=%s rejected=%s",
+                    tenant_id,
+                    indexed,
+                    skipped,
+                )
+        elif skipped:
+            # Every row rejected singly: provider/config-shaped, not one
+            # poison text — surface it like any provider failure.
+            _embedding_unavailable(exc, where="backfill_pending_embeddings")
+        return indexed
+    for row, vector in zip(rows, vectors, strict=True):
+        _apply(row, vector)
     await session.flush()
     return len(rows)
 
@@ -334,18 +415,59 @@ async def backfill_pending_embeddings(
 # app search_path, and bare names must resolve exactly as the app's do.
 _ADMIN_SEARCH_PATH = "apparel, platform, public, extensions"
 
+#: Hard bounds per sweep pass, independent of tenant count: global
+#: sweepers run sequentially in the scheduler and the 5-second auth-email
+#: sweepers sit behind this one, so a pass must end on its own clock.
+SWEEP_MAX_TENANTS_PER_PASS = 25
+SWEEP_PASS_BUDGET_SECONDS = 120.0
+#: How long a "nothing is configured anywhere" probe is trusted before
+#: re-checking. An unconfigured deployment must not open the admin
+#: connection and scan pending rows every 15 minutes forever; a tenant
+#: 'embedding' model_configs row added meanwhile starts backfilling
+#: within this window (new writes embed immediately either way — only
+#: the old pending backlog waits).
+_UNCONFIGURED_PROBE_TTL_SECONDS = 1800.0
 
-async def sweep_pending_embeddings(*, per_tenant_limit: int = 20) -> int:
-    """Backfill pending embeddings for every tenant that can embed.
+# In-process sweep state: fair-rotation cursor (last tenant attempted)
+# and the negative configured-probe timestamp. Process-local is enough:
+# rotation only needs to stop the same tenants always going first, and a
+# restart simply re-probes / restarts the rotation.
+_sweep_cursor: uuid.UUID | None = None
+_unconfigured_probe_at: float | None = None
 
-    Cross-tenant enumeration rides the admin connection (RLS hides pending
+
+def _deployment_embedding_configured(settings) -> bool:
+    return bool(
+        (getattr(settings, "ai_embedding_model", "") or "").strip()
+        and (getattr(settings, "ai_embedding_base_url", "") or "").strip()
+    )
+
+
+async def sweep_pending_embeddings(
+    *,
+    per_tenant_limit: int = 20,
+    max_tenants: int = SWEEP_MAX_TENANTS_PER_PASS,
+    pass_budget_seconds: float = SWEEP_PASS_BUDGET_SECONDS,
+    _clock=time.monotonic,
+) -> int:
+    """Backfill pending embeddings for tenants that can embed, bounded.
+
+    Configured check FIRST: deployment AI_EMBEDDING_* settings need no
+    database at all; without them, one cheap EXISTS probe for any active
+    tenant 'embedding' model_configs row decides — and a negative answer
+    is cached, so an unconfigured deployment does not open the admin
+    connection and scan pending rows every pass. Only then does
+    cross-tenant enumeration ride the admin connection (RLS hides pending
     rows from an unbound app session), restricted to tenants with a real
-    embedding route — deployment AI_EMBEDDING_* settings or an active
-    tenant 'embedding' model_configs row — so an unconfigured deployment
-    does not log a warning per tenant per pass. Per-tenant work runs on the
-    app role with the tenant GUC bound and commits per tenant; one tenant's
-    provider failure leaves its rows pending and never stops the rest.
+    embedding route, keyset-paginated from a rotating cursor and capped
+    per pass so no tenant is structurally first (or starved) and the
+    enumeration itself never materialises every tenant. The pass runs
+    against a deadline checked before each tenant; per-tenant work runs
+    on the app role with the tenant GUC bound and commits per tenant, and
+    one tenant's failure leaves its rows pending without stopping the
+    rest.
     """
+    global _sweep_cursor, _unconfigured_probe_at
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -353,9 +475,40 @@ async def sweep_pending_embeddings(*, per_tenant_limit: int = 20) -> int:
     from app.core.db import SessionLocal, bind_tenant
 
     settings = get_settings()
-    deployment_configured = bool(
-        (getattr(settings, "ai_embedding_model", "") or "").strip()
-        and (getattr(settings, "ai_embedding_base_url", "") or "").strip()
+    deployment_configured = _deployment_embedding_configured(settings)
+    if not deployment_configured and _unconfigured_probe_at is not None:
+        if _clock() - _unconfigured_probe_at < _UNCONFIGURED_PROBE_TTL_SECONDS:
+            return 0
+    max_tenants = max(int(max_tenants), 0)
+    if not max_tenants:
+        return 0
+    deadline = _clock() + max(float(pass_budget_seconds), 0.0)
+
+    pending_sql = text(
+        """
+        SELECT tenant_id FROM (
+            SELECT DISTINCT tenant_id FROM (
+                SELECT tenant_id FROM knowledge_items
+                 WHERE status = 'pending' AND embedding IS NULL
+                UNION ALL
+                SELECT tenant_id FROM memories
+                 WHERE status = 'active' AND embedding IS NULL
+                   AND (expires_at IS NULL OR expires_at > now())
+            ) pending
+            WHERE :deployment_configured
+               OR EXISTS (
+                    SELECT 1 FROM model_configs mc
+                     WHERE mc.tenant_id = pending.tenant_id
+                       AND mc.alias = 'embedding'
+                       AND mc.is_active
+                  )
+        ) routed
+        WHERE (CAST(:after AS uuid) IS NULL AND :wrap = false)
+           OR (:wrap = false AND tenant_id > CAST(:after AS uuid))
+           OR (:wrap = true AND tenant_id <= CAST(:after AS uuid))
+        ORDER BY tenant_id
+        LIMIT :row_limit
+        """
     )
     admin_engine = create_async_engine(settings.database_url_admin)
     try:
@@ -364,39 +517,75 @@ async def sweep_pending_embeddings(*, per_tenant_limit: int = 20) -> int:
                 text("SELECT set_config('search_path', :path, false)"),
                 {"path": _ADMIN_SEARCH_PATH},
             )
-            tenant_ids = (
+            if not deployment_configured:
+                tenant_route_exists = bool(
+                    (
+                        await conn.execute(
+                            text(
+                                "SELECT EXISTS (SELECT 1 FROM model_configs "
+                                "WHERE alias = 'embedding' AND is_active)"
+                            )
+                        )
+                    ).scalar()
+                )
+                if not tenant_route_exists:
+                    _unconfigured_probe_at = _clock()
+                    return 0
+                _unconfigured_probe_at = None
+            cursor = _sweep_cursor
+            tenant_ids = list(
                 (
                     await conn.execute(
-                        text(
-                            """
-                            SELECT DISTINCT tenant_id FROM (
-                                SELECT tenant_id FROM knowledge_items
-                                 WHERE status = 'pending' AND embedding IS NULL
-                                UNION ALL
-                                SELECT tenant_id FROM memories
-                                 WHERE status = 'active' AND embedding IS NULL
-                                   AND (expires_at IS NULL OR expires_at > now())
-                            ) pending
-                            WHERE :deployment_configured
-                               OR EXISTS (
-                                    SELECT 1 FROM model_configs mc
-                                     WHERE mc.tenant_id = pending.tenant_id
-                                       AND mc.alias = 'embedding'
-                                       AND mc.is_active
-                                  )
-                            """
-                        ),
-                        {"deployment_configured": deployment_configured},
+                        pending_sql,
+                        {
+                            "deployment_configured": deployment_configured,
+                            "after": str(cursor) if cursor is not None else None,
+                            "wrap": False,
+                            "row_limit": max_tenants,
+                        },
                     )
                 )
                 .scalars()
                 .all()
             )
+            if cursor is not None and len(tenant_ids) < max_tenants:
+                # Wrap to the head of the rotation so tenants before the
+                # cursor are reached in the same pass when room remains.
+                tenant_ids += list(
+                    (
+                        await conn.execute(
+                            pending_sql,
+                            {
+                                "deployment_configured": deployment_configured,
+                                "after": str(cursor),
+                                "wrap": True,
+                                "row_limit": max_tenants - len(tenant_ids),
+                            },
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
     finally:
         await admin_engine.dispose()
 
     indexed = 0
+    attempted = 0
     for tenant_id in tenant_ids:
+        if _clock() >= deadline:
+            logger.info(
+                "ai.embedding_backfill_sweep_deadline indexed=%s attempted=%s deferred=%s",
+                indexed,
+                attempted,
+                len(tenant_ids) - attempted,
+            )
+            break
+        attempted += 1
+        # Advance the rotation past every attempted tenant (success or
+        # failure) so a permanently failing tenant cannot pin the cursor
+        # and starve everyone behind it; unattempted tenants keep their
+        # place at the head of the next pass.
+        _sweep_cursor = tenant_id
         try:
             async with SessionLocal() as session:
                 await bind_tenant(session, tenant_id)
@@ -407,5 +596,5 @@ async def sweep_pending_embeddings(*, per_tenant_limit: int = 20) -> int:
         except Exception:  # noqa: BLE001 — one tenant must not stop the rest
             logger.warning("ai.embedding_backfill_sweep_failed tenant=%s", tenant_id, exc_info=True)
     if indexed:
-        logger.info("ai.embedding_backfill_sweep indexed=%s tenants=%s", indexed, len(tenant_ids))
+        logger.info("ai.embedding_backfill_sweep indexed=%s tenants=%s", indexed, attempted)
     return indexed

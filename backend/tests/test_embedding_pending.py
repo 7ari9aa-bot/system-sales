@@ -316,3 +316,107 @@ async def test_embed_wrong_width_vectors_are_refused():
                 expected_dimensions=1536,
                 _client=client,
             )
+
+
+# --- backfill batch isolation + sweep bounds ---------------------------------
+
+
+class _BackfillSession:
+    """Serves pending rows: first execute = knowledge, second = memories."""
+
+    def __init__(self, knowledge_rows, memory_rows=()):
+        self._batches = [list(knowledge_rows), list(memory_rows)]
+        self.flushed = False
+
+    async def execute(self, _stmt):
+        rows = self._batches.pop(0) if self._batches else []
+        return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: list(rows)))
+
+    async def flush(self):
+        self.flushed = True
+
+
+def _pending_row(content):
+    from app.modules.ai.models import KnowledgeItem
+
+    return KnowledgeItem(
+        id=uuid.uuid4(), tenant_id=uuid.uuid4(), title="t", content=content, status="pending"
+    )
+
+
+async def test_backfill_isolates_one_rejected_text(monkeypatch, caplog):
+    """One provider-rejected text must not poison the batch forever: the
+    batch 400s, singles retry, the bad row stays pending, the rest index."""
+    rows = [_pending_row("good-1"), _pending_row("poison"), _pending_row("good-2")]
+
+    async def embed(session, tenant_id, texts):
+        if len(texts) > 1 or texts == ["poison"]:
+            raise ExternalProviderError(
+                "embedding failed with HTTP 400", details={"status_code": 400}
+            )
+        return [[0.01] * 1536 for _ in texts]
+
+    monkeypatch.setattr(knowledge, "_embed", embed)
+    session = _BackfillSession(rows)
+    with caplog.at_level(logging.WARNING, logger="app.modules.ai.knowledge"):
+        indexed = await knowledge.backfill_pending_embeddings(session, uuid.uuid4())
+    assert indexed == 2
+    assert [row.status for row in rows] == ["indexed", "pending", "indexed"]
+    assert rows[1].embedding is None
+    assert "ai.embedding_backfill_row_rejected" in caplog.text
+    assert "poison" not in caplog.text  # row id + status only, never content
+
+
+async def test_backfill_provider_wide_failure_does_not_isolate(monkeypatch):
+    """429/auth/config failures are not per-item: no single retries."""
+    alerts = _capture_alerts(monkeypatch)
+    rows = [_pending_row("a"), _pending_row("b")]
+    calls = []
+
+    async def embed(session, tenant_id, texts):
+        calls.append(list(texts))
+        raise ExternalProviderError(
+            "embedding failed with HTTP 429", details={"status_code": 429}
+        )
+
+    monkeypatch.setattr(knowledge, "_embed", embed)
+    assert await knowledge.backfill_pending_embeddings(_BackfillSession(rows), uuid.uuid4()) == 0
+    assert calls == [["a", "b"]]  # one batch attempt, zero singles
+    assert len(alerts) == 1
+
+
+async def test_backfill_all_rejected_surfaces_provider_failure(monkeypatch):
+    alerts = _capture_alerts(monkeypatch)
+    rows = [_pending_row("a"), _pending_row("b")]
+
+    async def embed(session, tenant_id, texts):
+        raise ExternalProviderError(
+            "embedding failed with HTTP 400", details={"status_code": 400}
+        )
+
+    monkeypatch.setattr(knowledge, "_embed", embed)
+    assert await knowledge.backfill_pending_embeddings(_BackfillSession(rows), uuid.uuid4()) == 0
+    assert all(row.status == "pending" for row in rows)
+    assert len(alerts) == 1
+
+
+def test_deployment_embedding_configured_check():
+    assert knowledge._deployment_embedding_configured(_EmbeddingSettings())
+    assert not knowledge._deployment_embedding_configured(_ChatOnlySettings())
+    partial = _EmbeddingSettings()
+    partial.ai_embedding_model = "  "
+    assert not knowledge._deployment_embedding_configured(partial)
+
+
+async def test_sweep_unconfigured_probe_is_cached(monkeypatch):
+    """No deployment config + a fresh negative probe = return 0 without
+    opening the admin connection at all."""
+    import time as _time
+
+    monkeypatch.setattr(knowledge, "_unconfigured_probe_at", _time.monotonic())
+    monkeypatch.setattr(
+        "app.core.config.get_settings", lambda: _ChatOnlySettings(), raising=False
+    )
+    # database_url_admin does not exist on the stub: reaching the admin
+    # engine would raise AttributeError, so a clean 0 proves no touch.
+    assert await knowledge.sweep_pending_embeddings() == 0
