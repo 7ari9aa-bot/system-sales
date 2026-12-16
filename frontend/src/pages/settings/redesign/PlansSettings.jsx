@@ -17,7 +17,7 @@
 import React from "react";
 import { Check, Loader2, Lock } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import SettingsSubNav from "@/components/settings/redesign/SettingsSubNav";
+import SettingsSubNav, { useLegacyHashRedirect } from "@/components/settings/redesign/SettingsSubNav";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
@@ -61,7 +61,12 @@ export const PLAN_PAGES = [
   { page: "request", to: "/settings/plans/request", labelKey: "plans.nav.request", fallback: "طلب تغيير الخطة" },
 ];
 
+const PLANS_LEGACY_HASHES = {
+  "#plans-request": "/settings/plans/request",
+};
+
 export function PlansSettings({ page = "plans" }) {
+  useLegacyHashRedirect(page === "plans" ? PLANS_LEGACY_HASHES : null);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const t = useT();
@@ -100,10 +105,13 @@ export function PlansSettings({ page = "plans" }) {
   function requestPlan(plan) {
     navigate(`/settings/plans/request?plan=${encodeURIComponent(plan.code)}`);
   }
-  // The request page prefills from ?plan=<code> (plan cards and plan-gate
-  // links land here); the form speaks plan names, so resolve the code.
+  // ?plan=<code> arrives from plan cards (request page prefill) and from
+  // plan-gate links (plans page: the required plan's card is marked, so
+  // a locked-channel click shows exactly which plan opens it). An
+  // unknown code is ignored, never echoed into the request form.
   const requestedCode = searchParams.get("plan") || "";
-  const requestedPlan = plans?.find((plan) => plan.code === requestedCode)?.name || requestedCode;
+  const requestedPlanRow = plans?.find((plan) => plan.code === requestedCode) || null;
+  const requestedPlan = requestedPlanRow?.name || "";
 
   const current = PLAN_PAGES.find((item) => item.page === page) || PLAN_PAGES[0];
   return (
@@ -129,12 +137,12 @@ export function PlansSettings({ page = "plans" }) {
           </button>
         </SettingsNotice>
       )}
-      {!plans && !error && (
+      {!plans && !error && current.page !== "request" && (
         <p className="flex items-center gap-3 py-4 text-[13px] text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> {t("settings.data.loading")}
         </p>
       )}
-      {plans && (
+      {(plans || current.page === "request") && (
         <>
           {current.page === "plans" && subscription?.status && subscription.status !== "none" && (
             <div data-testid="plans-current" className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-border bg-[var(--st-surface)] px-3 py-2 text-[13px]">
@@ -165,13 +173,18 @@ export function PlansSettings({ page = "plans" }) {
             {plans.map((plan, index) => {
               const color = PLAN_COLORS[plan.code] || "#64748b";
               const isCurrent = plan.code === currentCode;
+              const isRequested = plan.code === requestedCode && !isCurrent;
               const isUpgrade = currentIndex >= 0 && index > currentIndex;
               return (
                 <section
                   key={plan.code}
                   data-testid={`plan-card-${plan.code}`}
+                  data-requested={isRequested || undefined}
                   className="flex flex-col bg-[var(--st-surface)]"
-                  style={{ borderTop: `4px solid ${color}` }}
+                  style={{
+                    borderTop: `4px solid ${color}`,
+                    ...(isRequested ? { outline: `2px solid ${color}`, outlineOffset: 2 } : null),
+                  }}
                 >
                   <div className="flex items-center gap-3 px-3 pt-3">
                     <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color }} />
@@ -179,6 +192,11 @@ export function PlansSettings({ page = "plans" }) {
                     {isCurrent && (
                       <span className="ms-auto rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: color }}>
                         {t("plans.currentBadge")}
+                      </span>
+                    )}
+                    {isRequested && (
+                      <span className="ms-auto rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: color }}>
+                        {t("plans.requiredBadge", "الخطة المطلوبة")}
                       </span>
                     )}
                   </div>

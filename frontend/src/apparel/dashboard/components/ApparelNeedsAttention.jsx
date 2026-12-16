@@ -26,7 +26,7 @@ export default function ApparelNeedsAttention() {
       type: "approval",
       tone: "primary",
       title: isRtl ? `${pending} موافقة بانتظار مراجعتك` : `${pending} approvals waiting`,
-      detail: isRtl ? "إجراءات معلقة محتاجة قرارك قبل ما تتنفذ" : "Pending actions need your decision before they run",
+      detail: isRtl ? "إجراءات معلّقة تحتاج إلى قرارك قبل تنفيذها" : "Pending actions need your decision before they run",
       action: isRtl ? "مراجعة الموافقات" : "Review approvals",
       to: "/settings/agents/console#approvals",
     });
@@ -82,7 +82,7 @@ export default function ApparelNeedsAttention() {
         <div role="status" className="flex min-h-12 items-center gap-3 rounded-xl bg-success/5 px-3 py-2.5">
           <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
           <div className="min-w-0">
-            <p className="text-[13px] font-semibold">{isRtl ? "مفيش موافقات أو رسائل محتاجة قرارك" : "No approvals or messages need your decision"}</p>
+            <p className="text-[13px] font-semibold">{isRtl ? "لا توجد موافقات أو رسائل تحتاج إلى قرارك" : "No approvals or messages need your decision"}</p>
             <p className="text-[12px] text-muted-foreground">{isRtl ? "أي موافقة معلقة أو رسالة غير مقروءة هتظهر هنا." : "Pending approvals and unread messages will appear here."}</p>
           </div>
         </div>

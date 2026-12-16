@@ -18,7 +18,7 @@ import { InvoicesPanel, renewalValue } from "@/components/settings/BillingPanels
 import { formatMoney, formatDay } from "@/components/settings/ui/humanize";
 import { planNameFor } from "@/lib/planCatalogue";
 import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
-import SettingsSubNav from "@/components/settings/redesign/SettingsSubNav";
+import SettingsSubNav, { useLegacyHashRedirect } from "@/components/settings/redesign/SettingsSubNav";
 import { Link } from "react-router-dom";
 import ApprovalPolicySection from "@/components/settings/redesign/ApprovalPolicySection";
 
@@ -72,13 +72,22 @@ export const BILLING_PAGES = [
   { page: "plans", to: "/settings/plans", labelKey: "plans.nav.plans", fallback: "الخطط" },
 ];
 
+const BILLING_LEGACY_HASHES = {
+  // The plan-change form's one home is now /settings/plans/request.
+  "#billing-plan-change": "/settings/plans/request",
+};
+
 export function AdvancedBillingSettings({ page = "billing" }) {
+  useLegacyHashRedirect(page === "billing" ? BILLING_LEGACY_HASHES : null);
   const t = useT();
   const { lang } = useI18n();
   const [subscription, setSubscription] = React.useState(null);
   const [error, setError] = React.useState("");
 
+  // Invoices and renewal are independent pages: they neither fetch the
+  // subscription nor inherit its error banner.
   React.useEffect(() => {
+    if (page !== "billing") return undefined;
     let alive = true;
     api("/billing/subscription")
       .then((data) => {
@@ -90,7 +99,7 @@ export function AdvancedBillingSettings({ page = "billing" }) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [page]);
 
   const rows = subscription ? planContextRows(subscription, t, lang) : null;
 
@@ -110,7 +119,7 @@ export function AdvancedBillingSettings({ page = "billing" }) {
         current={current.to}
         items={BILLING_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
       />
-      {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
+      {current.page === "billing" && error && <SettingsNotice tone="error">{error}</SettingsNotice>}
 
       {current.page === "billing" && (
       <SectionRail title={t("rd.billing.plan.title")} desc={t("rd.adv.billingPlanDesc")}>

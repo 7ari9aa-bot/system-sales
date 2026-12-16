@@ -116,7 +116,7 @@ export function AdvancedBarcodeSettings({ page = "barcode" }) {
       )}
 
       <div className="space-y-2">
-        {store.error && !store.loaded && <SettingsNotice tone="error">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات، والحفظ مقفل حتى تكتمل عملية التحميل.")}</SettingsNotice>}
+        {current.page === "barcode" && store.error && !store.loaded && <SettingsNotice tone="error">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات، والحفظ مقفل حتى تكتمل عملية التحميل.")}</SettingsNotice>}
         {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
         {notice && !error && <SettingsNotice tone="success">{notice}</SettingsNotice>}
       </div>

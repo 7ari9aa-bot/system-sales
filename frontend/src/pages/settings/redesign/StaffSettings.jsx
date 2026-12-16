@@ -24,7 +24,7 @@ import { managerPins } from "@/cashier/api/managerPins";
 import { currencyLabel, useBulkSettings } from "./redesignSettings";
 import { STAFF_POLICY, clusterDefaults, clusterKeys } from "./registryClusters";
 import { RegistryRows } from "./V2Sections";
-import SettingsSubNav from "@/components/settings/redesign/SettingsSubNav";
+import SettingsSubNav, { useLegacyHashRedirect } from "@/components/settings/redesign/SettingsSubNav";
 import {
   DenseGroup,
   DenseRow,
@@ -205,7 +205,14 @@ export const STAFF_PAGES = [
   { page: "policy", to: "/settings/staff/policy", labelKey: "rd.staff.policy" },
 ];
 
+const STAFF_LEGACY_HASHES = {
+  "#staff-pin-section": "/settings/staff/pin",
+  "#staff-permissions": "/settings/staff/permissions",
+  "#staff-policy": "/settings/staff/policy",
+};
+
 export function StaffSettings({ page = "members" }) {
+  useLegacyHashRedirect(page === "members" ? STAFF_LEGACY_HASHES : null);
   const t = useT();
   const { lang } = useI18n();
   const { user } = useAuth();
@@ -251,11 +258,14 @@ export function StaffSettings({ page = "members" }) {
     }
   }, []);
 
+  // Each function page loads only its own data: the PIN, permissions,
+  // shift-cash and policy pages never fetch the member roster.
   React.useEffect(() => {
-    void loadMembers();
-  }, [loadMembers]);
+    if (page === "members") void loadMembers();
+  }, [loadMembers, page]);
 
   React.useEffect(() => {
+    if (page !== "pin") return undefined;
     let alive = true;
     managerPins
       .getMe()
@@ -264,7 +274,7 @@ export function StaffSettings({ page = "members" }) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [page]);
 
   // Full roster (audit): owner + managers included — hiding them made
   // "who has access" unanswerable from this page.
@@ -355,8 +365,12 @@ export function StaffSettings({ page = "members" }) {
   const maxDiscountShown = maxDiscount === null || maxDiscount === undefined ? 0 : Number(maxDiscount);
 
   if (s.loading) {
+    const loadingPage = STAFF_PAGES.find((item) => item.page === page) || STAFF_PAGES[0];
     return (
-      <RedesignPage title={t("rd.staff.titleShort")} sub={t("rd.staff.descLoading")}>
+      <RedesignPage
+        title={loadingPage.page === "members" ? t("rd.staff.title") : t(loadingPage.labelKey)}
+        sub={t("rd.staff.descLoading")}
+      >
         <SettingsContentSkeleton />
       </RedesignPage>
     );

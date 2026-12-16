@@ -54,6 +54,8 @@ const ROUTE_FILES = {
   "/settings/advanced/einvoice/receipts": ["AdvancedEinvoiceSettings.jsx"],
   "/settings/advanced/barcode": ["AdvancedBarcodeSettings.jsx"],
   "/settings/advanced/barcode/devices": ["AdvancedBarcodeSettings.jsx"],
+  "/settings/plans": ["PlansSettings.jsx"],
+  "/settings/plans/compare": ["PlansSettings.jsx"],
   "/settings/plans/request": ["PlansSettings.jsx"],
 };
 
@@ -168,6 +170,12 @@ describe("search entries resolve to real controls", () => {
             "/settings/agents/language",
             "/settings/agents/console",
             "/settings/agents/knowledge",
+            "/settings/agents/assistant",
+            "/settings/agents/reply",
+            "/settings/agents/recording",
+            "/settings/agents/advanced",
+            "/settings/plans",
+            "/settings/plans/compare",
             "/settings/plans/request",
           ],
           entry.id,
@@ -195,6 +203,25 @@ describe("search entries resolve to real controls", () => {
     expect(tax[0]?.controlId).toBe("receipt-tax-rate");
     const size = searchSettingsEntries(settingsSearchEntries, "مقاس");
     expect(size[0]?.route).toBe("/cashier/products/new");
+  });
+
+  test("split function pages are the top search hit for their own words", () => {
+    const cases = [
+      ["خصم", "/settings/returns/discounts"],
+      ["طابعة", "/settings/advanced/barcode/devices"],
+      ["سياسات التجديد", "/settings/advanced/billing/renewal"],
+      ["بيانات المنشأة", "/settings/advanced/einvoice/identity"],
+      ["قائمة الإيصالات", "/settings/advanced/einvoice/receipts"],
+      ["مقارنة الخطط", "/settings/plans/compare"],
+      ["تسجيل المكالمات", "/settings/agents/recording"],
+      ["مساعد المتجر", "/settings/agents/assistant"],
+      ["وكيل الرد", "/settings/agents/reply"],
+      ["فواتير الاشتراك", "/settings/advanced/billing/invoices"],
+      ["تغيير الخطة", "/settings/plans/request"],
+    ];
+    for (const [query, route] of cases) {
+      expect(searchSettingsEntries(settingsSearchEntries, query)[0]?.route, query).toBe(route);
+    }
   });
 
   test("every fragment entry has a breadcrumb (filled at integration)", () => {

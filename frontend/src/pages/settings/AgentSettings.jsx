@@ -17,7 +17,7 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { TriangleAlert } from "lucide-react";
-import SettingsSubNav from "@/components/settings/redesign/SettingsSubNav";
+import SettingsSubNav, { guardUnsavedNavigation } from "@/components/settings/redesign/SettingsSubNav";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import {
@@ -269,6 +269,10 @@ export default function AgentSettings({ page = "hub" }) {
   };
 
   const current = AGENT_PAGES.find((item) => item.page === page) || AGENT_PAGES[0];
+  // Only the agent editors and the console read the agents list. The hub
+  // and the tenant-wide function pages are independent: an agents-load
+  // failure must not blank language/knowledge/recording/advanced.
+  const needsAgents = ["assistant", "reply", "console"].includes(current.page);
   const [descKey, descFallback] = AGENT_PAGE_DESCS[current.page];
   const agentFor = (key) => agentByKind(agents ?? [], AGENT_KINDS[key]);
 
@@ -284,18 +288,21 @@ export default function AgentSettings({ page = "hub" }) {
         </p>
       </div>
 
-      <div className="my-4">
-        <SettingsSubNav
-          current={current.to}
-          items={AGENT_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
-        />
-      </div>
+      {current.page !== "hub" ? (
+        <div className="my-4">
+          <SettingsSubNav
+            current={current.to}
+            onNavigate={(event) => guardUnsavedNavigation(event, anyDirty, t)}
+            items={AGENT_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
+          />
+        </div>
+      ) : null}
 
-      {agents === null ? (
+      {needsAgents && agents === null ? (
         <p role="status" className="break-words px-4 py-8 text-center text-[13px] leading-6 text-muted-foreground">
           {t("settings.agents.loading")}
         </p>
-      ) : loadError ? (
+      ) : needsAgents && loadError ? (
         <div role="alert" className="rounded-[12px] border border-destructive/30 bg-destructive/10 px-4 py-3 text-[13px] text-destructive">
           {t("settings.agents.loadError")}
           <button type="button" onClick={load} className="ms-3 underline">

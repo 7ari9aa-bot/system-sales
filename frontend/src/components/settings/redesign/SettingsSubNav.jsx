@@ -6,11 +6,35 @@
  * Items: [{ to, label }] — labels arrive already translated.
  */
 import React from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-export default function SettingsSubNav({ items, current }) {
+/**
+ * Old stacked-page anchors (#staff-pin-section, #receipt-tax-section…)
+ * land on the function's own page. `map` is hash -> route; only the
+ * area's parent page passes it, so a hash that belongs to the page
+ * itself (search highlight targets) is never bounced away.
+ */
+export function useLegacyHashRedirect(map) {
+  const navigate = useNavigate();
+  React.useEffect(() => {
+    const target = map?.[window.location.hash];
+    if (target) navigate(target, { replace: true });
+  }, [map, navigate]);
+}
+
+/** Confirm before a sub-nav click discards unsaved edits. */
+export function guardUnsavedNavigation(event, dirty, t) {
+  if (!dirty) return;
+  const message = t(
+    "rd.subnav.unsavedConfirm",
+    "لديك تغييرات غير محفوظة، وستفقدها إذا غادرت هذه الصفحة. هل تريد المتابعة؟",
+  );
+  if (!window.confirm(message)) event.preventDefault();
+}
+
+export default function SettingsSubNav({ items, current, onNavigate }) {
   const t = useT();
   return (
     <nav
@@ -25,6 +49,7 @@ export default function SettingsSubNav({ items, current }) {
             key={item.to}
             to={item.to}
             aria-current={active ? "page" : undefined}
+            onClick={active ? undefined : onNavigate}
             className={cn(
               "rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors",
               active

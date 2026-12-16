@@ -32,7 +32,7 @@ import { formatArabicDate, useBulkSettings } from "./redesignSettings";
 import DepositPolicySettings from "@/components/settings/DepositPolicySettings";
 import { PRICING_POLICY, clusterDefaults, clusterKeys } from "./registryClusters";
 import { RegistryRows } from "./V2Sections";
-import SettingsSubNav from "@/components/settings/redesign/SettingsSubNav";
+import SettingsSubNav, { guardUnsavedNavigation, useLegacyHashRedirect } from "@/components/settings/redesign/SettingsSubNav";
 import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
 import {
   DenseGroup,
@@ -152,7 +152,17 @@ export const RETURNS_PAGES = [
   { page: "deposit", to: "/settings/returns/deposit", labelKey: "rd.returns.deposit" },
 ];
 
+const RETURNS_LEGACY_HASHES = {
+  "#discount-list": "/settings/returns/discounts",
+  "#returns-pricing": "/settings/returns/pricing",
+  "#returns-deposit": "/settings/returns/deposit",
+  // The loyalty coming-soon section is gone; its old anchor lands on the
+  // discounts page, the offers tool that replaced it.
+  "#loyalty": "/settings/returns/discounts",
+};
+
 export function ReturnsSettings({ page = "returns" }) {
+  useLegacyHashRedirect(page === "returns" ? RETURNS_LEGACY_HASHES : null);
   const t = useT();
   const { lang } = useI18n();
   const s = useBulkSettings(RETURNS_KEYS, RETURNS_DEFAULTS);
@@ -181,9 +191,10 @@ export function ReturnsSettings({ page = "returns" }) {
     }
   }, []);
 
+  // Discount rules belong to the discounts page alone.
   React.useEffect(() => {
-    void loadRules();
-  }, [loadRules]);
+    if (page === "discounts") void loadRules();
+  }, [loadRules, page]);
 
   const reasons = Array.isArray(s.values["pos.return_reasons"]) ? s.values["pos.return_reasons"] : [];
 
@@ -212,11 +223,11 @@ export function ReturnsSettings({ page = "returns" }) {
     const pct = Number(rulePct);
     if (ruleBusy || !ruleName.trim()) return;
     if (!pct || pct < 1 || pct > 90) {
-      setRulesError(t("rd.returns.discountPctRange", "نسبة الخصم لازم تكون من 1 إلى 90%."));
+      setRulesError(t("rd.returns.discountPctRange", "يجب أن تكون نسبة الخصم من 1 إلى 90%."));
       return;
     }
     if (ruleEnds && ruleEnds < new Date().toISOString().slice(0, 10)) {
-      setRulesError(t("rd.returns.discountPastEnd", "تاريخ انتهاء الخصم في الماضي — اختار تاريخ جاي."));
+      setRulesError(t("rd.returns.discountPastEnd", "تاريخ انتهاء الخصم في الماضي. اختر تاريخًا قادمًا."));
       return;
     }
     setRuleBusy(true);
@@ -271,8 +282,12 @@ export function ReturnsSettings({ page = "returns" }) {
   }
 
   if (s.loading) {
+    const loadingPage = RETURNS_PAGES.find((item) => item.page === page) || RETURNS_PAGES[0];
     return (
-      <RedesignPage title={t("rd.returns.title")} sub={t("rd.returns.desc")}>
+      <RedesignPage
+        title={loadingPage.page === "returns" ? t("rd.returns.title") : t(loadingPage.labelKey)}
+        sub={t("rd.returns.desc")}
+      >
         <SettingsContentSkeleton />
       </RedesignPage>
     );
@@ -299,6 +314,13 @@ export function ReturnsSettings({ page = "returns" }) {
     >
       <SettingsSubNav
         current={current.to}
+        onNavigate={(event) =>
+          guardUnsavedNavigation(
+            event,
+            Boolean(ruleName.trim() || rulePct || ruleEnds || newReason.trim()),
+            t,
+          )
+        }
         items={RETURNS_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
       />
       <SavedLine saved={s.saved} error={s.error} />

@@ -41,21 +41,21 @@ const EINVOICE_KEYS = [
 ];
 
 export const PAYMENT_METHOD_OPTIONS = Object.freeze([
-  { value: "C", labelAr: "كاش", labelEn: "Cash" },
-  { value: "V", labelAr: "فيزا / كارت", labelEn: "Visa / card" },
-  { value: "CC", labelAr: "كاش مع مقاول", labelEn: "Cash with contractor" },
+  { value: "C", labelAr: "نقدًا", labelEn: "Cash" },
+  { value: "V", labelAr: "فيزا / بطاقة", labelEn: "Visa / card" },
+  { value: "CC", labelAr: "نقدًا مع مقاول", labelEn: "Cash with contractor" },
   { value: "VC", labelAr: "فيزا مع مقاول", labelEn: "Visa with contractor" },
   { value: "VO", labelAr: "قسيمة", labelEn: "Voucher" },
   { value: "PR", labelAr: "عرض ترويجي", labelEn: "Promotion" },
-  { value: "GC", labelAr: "كارت هدية", labelEn: "Gift card" },
+  { value: "GC", labelAr: "بطاقة هدية", labelEn: "Gift card" },
   { value: "P", labelAr: "نقاط", labelEn: "Points" },
   { value: "O", labelAr: "أخرى", labelEn: "Other" },
 ]);
 
 export const DELIVERY_MODE_OPTIONS = Object.freeze([
-  { value: "FC", labelAr: "من المحل", labelEn: "From the shop" },
+  { value: "FC", labelAr: "من المتجر", labelEn: "From the shop" },
   { value: "TO", labelAr: "توصيل من طرف آخر", labelEn: "Transport by others" },
-  { value: "TC", labelAr: "توصيل من المحل", labelEn: "Transport by the shop" },
+  { value: "TC", labelAr: "توصيل من المتجر", labelEn: "Transport by the shop" },
 ]);
 
 export const VAT_CATEGORY_OPTIONS = Object.freeze([
@@ -74,7 +74,7 @@ export const UNIT_CODE_OPTIONS = Object.freeze([
 
 export const SPLIT_PAYMENT_OPTIONS = Object.freeze([
   { value: "largest", labelAr: "الأكبر", labelEn: "Largest" },
-  { value: "cash_first", labelAr: "الكاش أولاً", labelEn: "Cash first" },
+  { value: "cash_first", labelAr: "النقد أولًا", labelEn: "Cash first" },
 ]);
 
 /** VAT registration is a fact on the business profile, not a registry key:
@@ -222,7 +222,9 @@ export function AdvancedEinvoiceSettings({ page = "connection" }) {
 
       {current.page === "identity" && (
       <SectionRail title={t("rd.adv.einvoiceIdentityTitle")} desc={t("rd.adv.einvoiceIdentityDesc")}>
-        <EtaIdentityPanel plain />
+        <div data-testid="rd-einvoice-identity" className="px-4 py-2">
+          <EtaIdentityPanel plain />
+        </div>
       </SectionRail>
       )}
 
@@ -364,7 +366,7 @@ export function AdvancedEinvoiceSettings({ page = "connection" }) {
       )}
 
       <div className="space-y-2">
-        {store.error && !store.loaded && <SettingsNotice tone="error">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات، والحفظ مقفل حتى تكتمل عملية التحميل.")}</SettingsNotice>}
+        {(current.page === "connection" || current.page === "defaults") && store.error && !store.loaded && <SettingsNotice tone="error">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات، والحفظ مقفل حتى تكتمل عملية التحميل.")}</SettingsNotice>}
         {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
         {notice && !error && <SettingsNotice tone="success">{notice}</SettingsNotice>}
       </div>

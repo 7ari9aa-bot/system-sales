@@ -36,7 +36,7 @@ import {
   receiptTax,
   useBulkSettings,
 } from "./redesignSettings";
-import SettingsSubNav from "@/components/settings/redesign/SettingsSubNav";
+import SettingsSubNav, { guardUnsavedNavigation, useLegacyHashRedirect } from "@/components/settings/redesign/SettingsSubNav";
 import {
   DenseGroup,
   DrillRow,
@@ -212,7 +212,13 @@ export const RECEIPT_PAGES = [
   { page: "payments", to: "/settings/receipt/payments", labelKey: "rd.receipt.payments" },
 ];
 
+const RECEIPT_LEGACY_HASHES = {
+  "#receipt-tax-section": "/settings/receipt/tax",
+  "#receipt-payments": "/settings/receipt/payments",
+};
+
 export function ReceiptSettings({ page = "content" }) {
+  useLegacyHashRedirect(page === "content" ? RECEIPT_LEGACY_HASHES : null);
   const t = useT();
   const s = useBulkSettings(RECEIPT_KEYS, RECEIPT_DEFAULTS);
   const { user } = useOptionalAuth() || {};
@@ -238,8 +244,12 @@ export function ReceiptSettings({ page = "content" }) {
   }, [tenantId]);
 
   if (s.loading) {
+    const loadingPage = RECEIPT_PAGES.find((item) => item.page === page) || RECEIPT_PAGES[0];
     return (
-      <RedesignPage title={t("rd.receipt.title")} sub={t("rd.receipt.desc")}>
+      <RedesignPage
+        title={loadingPage.page === "content" ? t("rd.receipt.title") : t(loadingPage.labelKey)}
+        sub={t("rd.receipt.desc")}
+      >
         <SettingsContentSkeleton />
       </RedesignPage>
     );
@@ -299,6 +309,7 @@ export function ReceiptSettings({ page = "content" }) {
     >
       <SettingsSubNav
         current={current.to}
+        onNavigate={(event) => guardUnsavedNavigation(event, dirtyCount > 0, t)}
         items={RECEIPT_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
       />
       <SavedLine saved={s.saved} error={s.error} />

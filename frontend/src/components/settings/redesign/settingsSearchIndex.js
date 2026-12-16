@@ -121,11 +121,16 @@ export function searchSettingsEntries(entries, query, { limit = 8 } = {}) {
   const tokens = queryTokens(query);
   if (tokens.length === 0 || !Array.isArray(entries)) return [];
   const scored = [];
+  const fullQuery = normalizeArabic(query);
   for (const entry of entries) {
     const label = labelText(entry);
     const synonyms = synonymText(entry);
     const text = entryText(entry);
     let score = 0;
+    // A whole-phrase synonym («تغيير الخطة») is a deliberate alias for
+    // one page; token scoring alone loses it because «تغيير» is a
+    // stopword and «الخطة» alone matches the billing page first.
+    if ((entry.synonyms || []).some((syn) => normalizeArabic(syn) === fullQuery)) score += 20;
     let matched = true;
     for (const token of tokens) {
       // An exact synonym («كاشير» for staff) is a deliberate alias and
@@ -205,6 +210,7 @@ const FRAGMENT_BREADCRUMBS = {
   "/settings/advanced/barcode/devices": "الإعدادات / متقدمة / الباركود والأجهزة / أجهزة الكاشير",
   "/settings/advanced/billing/invoices": "الإعدادات / الخطة والفوترة / فواتير الاشتراك",
   "/settings/plans/request": "الإعدادات / الخطط / طلب تغيير الخطة",
+  "/settings/advanced/billing/renewal": "الإعدادات / الخطة والفوترة / سياسات التجديد",
   
 };
 
@@ -246,7 +252,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
     id: "returns",
     label: "المرتجعات والخصومات",
     helper: "مهلة المرتجع، والاسترداد أو الاستبدال، وأسباب المرتجع",
-    synonyms: ["مرتجع", "إرجاع", "ارجاع", "استرجاع", "تبديل", "return", "refund", "خصم", "تخفيض", "discount", "عرض", "تنزيلات"],
+    synonyms: ["مرتجع", "إرجاع", "ارجاع", "استرجاع", "تبديل", "return", "refund"],
     route: "/settings/returns",
     controlId: "return-days",
     breadcrumb: "الإعدادات / المرتجعات والخصومات",
@@ -300,7 +306,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
     id: "advanced-barcode",
     label: "الباركود والأجهزة",
     helper: "صيغة الباركود وتوليده التلقائي",
-    synonyms: ["باركود", "barcode", "طابعة", "printer", "جهاز", "أجهزة", "scanner"],
+    synonyms: ["باركود", "barcode"],
     route: "/settings/advanced/barcode",
     controlId: "rd-barcode-auto_generate",
     breadcrumb: "الإعدادات / متقدمة / الباركود والأجهزة",
@@ -349,6 +355,60 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
     route: "/settings/agents/knowledge",
     controlId: "agent-knowledge",
     breadcrumb: "الإعدادات / الوكيل / المعرفة",
+  },
+  {
+    id: "plans",
+    label: "الخطط",
+    helper: "خطط الاشتراك وأسعارها والقنوات المتاحة في كل خطة",
+    synonyms: ["خطط", "الخطط", "باقات", "plans", "pricing plans", "أسعار الخطط"],
+    route: "/settings/plans",
+    controlId: "plans-grid",
+    breadcrumb: "الإعدادات / الخطط",
+  },
+  {
+    id: "plans-compare",
+    label: "مقارنة الخطط",
+    helper: "القنوات والحدود في كل خطة، في جدول واحد",
+    synonyms: ["مقارنة الخطط", "compare plans", "مقارنة الباقات", "حدود الخطط"],
+    route: "/settings/plans/compare",
+    controlId: "plans-matrix",
+    breadcrumb: "الإعدادات / الخطط / مقارنة الخطط",
+  },
+  {
+    id: "agent-assistant",
+    label: "مساعد المتجر",
+    helper: "هوية مساعد المتجر وشخصيته وصوته وذاكرته وسلوكه وقنواته وحدود تكلفته",
+    synonyms: ["مساعد المتجر", "store assistant", "مساعدك", "هوية المساعد", "صوت المساعد"],
+    route: "/settings/agents/assistant",
+    controlId: "agent-group-assistant",
+    breadcrumb: "الإعدادات / الوكيل / مساعد المتجر",
+  },
+  {
+    id: "agent-reply",
+    label: "وكيل الرد",
+    helper: "هوية وكيل الرد على العملاء وشخصيته وصوته وذاكرته وسلوكه وقنواته وحدود تكلفته",
+    synonyms: ["وكيل الرد", "reply agent", "الرد على العملاء", "وكيل العملاء"],
+    route: "/settings/agents/reply",
+    controlId: "agent-group-reply",
+    breadcrumb: "الإعدادات / الوكيل / وكيل الرد",
+  },
+  {
+    id: "agent-recording",
+    label: "تسجيل المكالمات",
+    helper: "تسجيل المكالمات ومدة الاحتفاظ بنصوصها",
+    synonyms: ["تسجيل المكالمات", "تسجيل", "recording", "call recording", "الاحتفاظ بالتسجيلات"],
+    route: "/settings/agents/recording",
+    controlId: "agent-recording",
+    breadcrumb: "الإعدادات / الوكيل / تسجيل المكالمات",
+  },
+  {
+    id: "agent-advanced",
+    label: "إعدادات الوكيل المتقدمة",
+    helper: "إعدادات إضافية للوكيلين",
+    synonyms: ["إعدادات الوكيل المتقدمة", "agent advanced", "متقدم الوكيل"],
+    route: "/settings/agents/advanced",
+    controlId: "agent-advanced",
+    breadcrumb: "الإعدادات / الوكيل / إعدادات متقدمة",
   },
   {
     id: "sizes",
@@ -427,6 +487,13 @@ const BREADCRUMB_KEYS = {
   "الإعدادات / متقدمة / الباركود والأجهزة / أجهزة الكاشير": "rd.search.crumb.barcodeDevices",
   "الإعدادات / الخطة والفوترة / فواتير الاشتراك": "rd.search.crumb.billingInvoices",
   "الإعدادات / الخطط / طلب تغيير الخطة": "rd.search.crumb.plansRequest",
+  "الإعدادات / الخطط": "rd.search.crumb.plans",
+  "الإعدادات / الخطط / مقارنة الخطط": "rd.search.crumb.plansCompare",
+  "الإعدادات / الوكيل / مساعد المتجر": "rd.search.crumb.agentAssistant",
+  "الإعدادات / الوكيل / وكيل الرد": "rd.search.crumb.agentReply",
+  "الإعدادات / الوكيل / تسجيل المكالمات": "rd.search.crumb.agentRecording",
+  "الإعدادات / الوكيل / إعدادات متقدمة": "rd.search.crumb.agentAdvanced",
+  "الإعدادات / الخطة والفوترة / سياسات التجديد": "rd.search.crumb.billingRenewal",
   "الإعدادات": "rd.search.crumb.settings"
 };
 

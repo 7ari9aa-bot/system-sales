@@ -300,7 +300,7 @@ export default function BrandMarketingShell() {
             الرابط ده، من غير ما بيانات محلك تتأثر.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Link className={btnPrimary} to={marketingGate.billingUrl}>شوف الخطط</Link>
+            <Link className={btnPrimary} to={marketingGate.billingUrl}>اعرض الخطط</Link>
             <Link className={btnGhost} to="/dashboard">ارجع للوحة التحكم</Link>
           </div>
         </div>
@@ -346,7 +346,7 @@ export default function BrandMarketingShell() {
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            {forbidden ? <Link className={btnPrimary} to="/settings/plans">شوف الخطط</Link> : null}
+            {forbidden ? <Link className={btnPrimary} to="/settings/plans">اعرض الخطط</Link> : null}
             <Link className={btnPrimary} to="/dashboard">ارجع للوحة التحكم</Link>
             <Link className={btnGhost} to="/settings/channels">إعدادات القنوات</Link>
             <Link className={btnGhost} to="/website">موقعي</Link>

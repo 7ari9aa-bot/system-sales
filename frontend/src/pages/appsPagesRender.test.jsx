@@ -414,7 +414,7 @@ describe("SetupChecklist — step 5, after login", () => {
     expect(screen.getByText("أضف أول 5 منتجات").closest("a").getAttribute("href")).toBe("/cashier/products/new");
     expect(screen.getByText("بيانات المحل والفاتورة").closest("a").getAttribute("href")).toBe("/settings/shop");
     expect(screen.getByText("اربط واتساب — قريبًا").closest("a").getAttribute("href")).toBe("/settings/channels");
-    expect(screen.getByText("الرقم السري للمالك").closest("a").getAttribute("href")).toBe("/settings/staff#staff-pin-section");
+    expect(screen.getByText("الرقم السري للمالك").closest("a").getAttribute("href")).toBe("/settings/staff/pin");
     expect(screen.getByText("جرّب فاتورة").closest("a").getAttribute("href")).toBe("/cashier/pos");
     fireEvent.click(screen.getByText(/تخطَّ|تخطي/));
     expect(await screen.findByText("dashboard page")).toBeTruthy();
