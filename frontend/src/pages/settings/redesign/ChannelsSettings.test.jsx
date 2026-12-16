@@ -195,7 +195,7 @@ describe("ChannelsSettings (redesign)", () => {
   });
 
   // Settings-quality D22/D24: status said once (badge), every channel gets a
-  // plain-Arabic one-liner, one Instagram spelling, honest quick-replies note.
+  // plain-Arabic one-liner, one Instagram spelling.
   test("connection status appears once per channel, with an explanation line", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter><I18nProvider forceLang="ar"><ChannelsSettings /></I18nProvider></MemoryRouter>
@@ -208,12 +208,12 @@ describe("ChannelsSettings (redesign)", () => {
     expect(html).not.toContain("إنستغرام");
   });
 
-  test("quick replies are explained honestly, not faked as a control", () => {
+  test("no quick-replies section until it is built — explanation cards are deleted (P1)", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter><I18nProvider forceLang="ar"><ChannelsSettings /></I18nProvider></MemoryRouter>
     );
-    expect(html).toContain('data-testid="rd-quick-replies-note"');
-    expect(html).toContain("الردود السريعة");
+    expect(html).not.toContain('data-testid="rd-quick-replies-note"');
+    expect(html).not.toContain("الردود السريعة");
     expect(html).not.toContain('data-testid="rd-quick-add"');
   });
 
