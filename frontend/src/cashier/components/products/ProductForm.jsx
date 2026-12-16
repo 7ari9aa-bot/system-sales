@@ -1386,7 +1386,7 @@ export default function ProductForm({
           <div className="flex items-center gap-3">
             {!canWrite && (
               <span className="text-xs font-semibold text-muted-foreground" data-testid="product-form-readonly">
-                اطلب من صاحب المتجر منحك صلاحية تعديل المنتجات (products:write) — النموذج للعرض فقط.
+                اطلب من صاحب المتجر أن يفتح لك صلاحية تعديل المنتجات — النموذج للعرض فقط.
               </span>
             )}
             <button

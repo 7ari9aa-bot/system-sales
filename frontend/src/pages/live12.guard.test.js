@@ -29,7 +29,7 @@ describe("live12 search counts", () => {
     const matrix = read("../cashier/components/inventory/SizeMatrixTable.jsx");
     expect(matrix).not.toContain("بحث باسم الموديل");
     expect(matrix).toContain("المعروض:");
-    expect(matrix).toContain("مسح الفلتر");
+    expect(matrix).toContain("مسح التصفية");
     expect(matrix).toContain("colorsList.join");
     const filters = read("../cashier/components/inventory/StockFilters.jsx");
     expect(filters).toContain("ابحث بالاسم أو اللون أو المقاس أو الكود");

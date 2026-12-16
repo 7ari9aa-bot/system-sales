@@ -169,14 +169,14 @@ describe("brand marketing shell (rendered, mocked API)", () => {
   it("independent pages render from their read models", async () => {
     render(page("/brand-marketing/channels"));
     expect(await screen.findByRole("heading", { name: "القنوات والأدوات" })).toBeTruthy();
-    expect(await screen.findByText(/ليس ضمن تسويق البراند حاليًا: واتساب وتيك توك/)).toBeTruthy();
+    expect(await screen.findByText(/غير مشمول في تسويق البراند حاليًا:/)).toBeTruthy();
     expect(screen.getByText("فيسبوك")).toBeTruthy();
     expect(screen.getByText("إنستجرام")).toBeTruthy();
     // Backend media_format "feed" is a منشور, never the placeholder
     // "شكل مدعوم"; unsupported formats are named, not omitted.
     expect(screen.getByText(/أشكال مدعومة: منشور$/)).toBeTruthy();
     expect(screen.getByText(/أشكال مدعومة: منشور، كاروسيل، ستوري/)).toBeTruthy();
-    expect(screen.getByText(/مش مدعوم هنا: كاروسيل، ستوري/)).toBeTruthy();
+    expect(screen.getByText(/غير مدعوم هنا: كاروسيل، ستوري/)).toBeTruthy();
     expect(screen.queryByText(/شكل مدعوم/)).toBeNull();
     // Only the available tool carries an open link.
     expect(screen.getAllByRole("link", { name: "افتح" })).toHaveLength(1);
@@ -255,7 +255,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     expect(await screen.findByRole("heading", { name: "إعدادات التسويق" })).toBeTruthy();
     expect(await screen.findByText(/تغيير الاستقلالية مغلق الآن/)).toBeTruthy();
     expect(screen.queryByText(/رقّي الاستقلالية/)).toBeNull();
-    fireEvent.click(await screen.findByRole("button", { name: /مسموحة — اسحبها/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /مسموحة — سحبها/ }));
     await waitFor(() =>
       expect(mockApi).toHaveBeenCalledWith(
         "/marketing/workspace/accounts/assistant-grants",
@@ -279,7 +279,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     unmount();
     render(page("/brand-marketing/nope"));
     expect(await screen.findByTestId("bm-not-found")).toBeTruthy();
-    expect(screen.getByText("404 — الصفحة غير موجودة")).toBeTruthy();
+    expect(screen.getByText("هذه الصفحة غير موجودة")).toBeTruthy();
   });
 
   it.each(["library", "brand", "insights", "accounts", "studio", "review", "settings", "campaigns", "channels", "scheduling", "overview", "chat"])(
@@ -306,7 +306,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     async (plan) => {
       mockBackend({ plan });
       render(page("/brand-marketing/chat"));
-      expect(await screen.findByText(/ليس ضمن خطتك الحالية/)).toBeTruthy();
+      expect(await screen.findByText(/غير مشمول في خطتك الحالية/)).toBeTruthy();
       expect(screen.getByTestId("brand-marketing-required-plan").textContent).toBe("الأعمال");
       expect(screen.getByRole("link", { name: /عرض الخطط/ }).getAttribute("href"))
         .toBe("/settings/plans");
@@ -318,7 +318,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     mockBackend({ flagOff: true });
     render(page("/brand-marketing/library"));
     expect(await screen.findByText(/لم تُفعَّل هذه المساحة هنا بعد/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /ارجع للوحة التحكم/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /العودة إلى لوحة التحكم/ })).toBeTruthy();
     expect(screen.queryByTestId("bm-shell")).toBeNull();
   });
 
@@ -395,7 +395,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
       throw Object.assign(new Error("forbidden"), { status: 403 });
     });
     render(page("/brand-marketing"));
-    expect(await screen.findByText(/مش داخل خطتك أو صلاحيتك/)).toBeTruthy();
+    expect(await screen.findByText(/غير مشمول في خطتك أو لا تسمح به صلاحيتك/)).toBeTruthy();
     expect(screen.getByRole("link", { name: /عرض الخطط/ }).getAttribute("href"))
       .toBe("/settings/plans");
   });

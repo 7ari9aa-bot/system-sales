@@ -49,7 +49,7 @@ describe("KPI card period badges and grid", () => {
     expect(out).toContain('href="/cashier/returns/log"');
     const stock = html([{ type: "kpi", metric: "product_available_total", label: "", value: "35", unit: "pieces" }]);
     expect(stock).toContain('href="/cashier/inventory"');
-    expect(stock).toContain("المتاح من المنتج كله");
+    expect(stock).toContain("المتاح من المنتج بالكامل");
   });
 
   it("lays three cards in one row of three and two in one row of two", () => {
