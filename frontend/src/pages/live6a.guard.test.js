@@ -27,11 +27,12 @@ describe("live6-a products/exchange defects", () => {
     for (const src of [orig, repl]) {
       expect(src).not.toContain("min-w-[");
       expect(src).not.toContain("truncate whitespace-nowrap border border-slate-700");
-      expect(src).toContain('w-[52px]'); // اللون
-      expect(src).toContain('w-[52px]'); // المقاس
+      // Container widths: narrow below an 860px container, wide from 860px up.
+      expect(src).toContain('<col className="w-[40px] @min-[860px]:w-[52px]" />'); // المقاس
+      expect(src).toContain('<col className="w-[52px] @min-[860px]:w-[84px]" />'); // اللون
       expect(src).toContain("whitespace-nowrap text-center"); // totals
     }
-    expect(orig).toContain('w-[120px]'); // كود الصنف (live10: 84 wrapped the SKU and the fixed row clipped it)
+    expect(orig).toContain('<col className="w-[68px] @min-[860px]:w-[120px]" />'); // كود الصنف (live10: 84 wrapped the SKU and the fixed row clipped it; 68 narrow, 120 wide)
     expect(repl).toContain("colSpan={isEntryRow ? 3 : 1}");
     expect(repl).toContain('placeholder="الاسم أو اللون أو الباركود"');
     expect(repl).toContain("disabled={readOnly}");

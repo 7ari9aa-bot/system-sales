@@ -12,7 +12,8 @@ describe("live7 defects", () => {
       "src/cashier/components/returns/ReturnItemsTable.jsx",
     ]) {
       const s = read(p);
-      expect(s).toContain('w-[40px]');
+      // Index column container widths: 36px narrow, 40px from an 860px container.
+      expect(s).toContain('<col className="w-[36px] @min-[860px]:w-[40px]" />');
       expect(s).not.toContain('w-[28px]');
       expect(s).toContain("HCELL");
     }
