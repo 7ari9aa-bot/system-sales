@@ -28,7 +28,7 @@
  * approval". Those are gaps for the backend, recorded in the build log.
  */
 import React from "react";
-import { BellOff, Loader2, Mail, Smartphone, Sparkles } from "lucide-react";
+import { BellOff, Loader2, Mail, Smartphone, CheckCircle2 } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell from "@/components/settings/SettingsShell";
@@ -575,7 +575,7 @@ export function NotificationsSettings({ section: sectionProp = "index" } = {}) {
         {notice && !error && (
           <SettingsNotice tone="success" data-testid="notif-notice">
             <span className="inline-flex items-center gap-2">
-              <Sparkles className="h-3.5 w-3.5" />
+              <CheckCircle2 className="h-3.5 w-3.5" />
               {notice}
             </span>
           </SettingsNotice>

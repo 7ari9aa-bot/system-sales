@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import ProductForm from "@/cashier/components/products/ProductForm";
 import { nextProductSeed } from "@/cashier/components/products/productSeed";
 import BarcodeLabelsDialog from "@/cashier/components/products/BarcodeLabelsDialog";
-import { GLOW, PAGE } from "@/cashier/components/products/formStyles";
+import { PAGE } from "@/cashier/components/products/formStyles";
 import { useCreateProduct, useUpdateProduct } from "@/cashier/api/useCatalogWrite";
 import { retryFailedImages, uploadProductImages } from "@/cashier/api/productImage";
 import { createSaveGuard } from "@/cashier/lib/saveOnce";
@@ -215,7 +215,6 @@ export default function ProductEditor({ product }) {
 
   return (
     <div className={PAGE}>
-      <div className={GLOW} />
 
       <ProductForm
         key={formKey}

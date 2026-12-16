@@ -10,8 +10,8 @@ const api = read("api/posApi.js");
 const hook = read("api/useSeasonMarkdown.js");
 
 describe("the dialog is reachable from the inventory screen", () => {
-  it("there is a button that opens it", () => {
-    expect(page).toMatch(/onClick=\{\(\) => setMarkdownOpen\(true\)\}/);
+  it("there is a menu item that opens it (P4: secondary actions under «المزيد»)", () => {
+    expect(page).toMatch(/onSelect=\{\(\) => setMarkdownOpen\(true\)\}/);
     expect(page).toMatch(/تخفيض موسم/);
   });
   it("the dialog gets the shop's own seasons and brands, and its open state", () => {

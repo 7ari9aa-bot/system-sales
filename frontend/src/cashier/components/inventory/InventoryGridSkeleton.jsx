@@ -9,7 +9,7 @@ export default function InventoryGridSkeleton({ count = 6 }) {
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {Array.from({ length: count }).map((_, index) => (
-          <div key={index} aria-hidden="true" className="animate-pulse rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-4">
+          <div key={index} aria-hidden="true" className="animate-pulse rounded-2xl border border-border bg-card p-4">
             <div className="h-28 w-full rounded-xl bg-muted" />
             <div className="mt-3 h-4 w-3/4 rounded bg-[#efe7da]" />
             <div className="mt-2 h-3 w-1/2 rounded bg-muted" />

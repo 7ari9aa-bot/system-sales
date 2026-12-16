@@ -32,8 +32,9 @@ function Pick({ label, allLabel, value, onChange, options }) {
 }
 
 /**
- * The stock screen's filters: search, category, brand, season, material (fabric), branch and stock
- * status. Pure: the page owns the values and the lists, so what is drawn is exactly what is passed in.
+ * The stock screen's filters, ordered by how a merchant actually narrows stock:
+ * search, stock status, category, branch, size, colour, then brand/season/material.
+ * Pure: the page owns the values and the lists, so what is drawn is exactly what is passed in.
  *
  * The branch picker appears only when the shop HAS a second branch: with one warehouse it would be a
  * dropdown whose only answer is the one already shown.
@@ -61,21 +62,10 @@ export default function StockFilters({ values, onChange, categories = [], brands
             )}
           </div>
         </div>
-        <Pick label="التصنيف" allLabel="كل التصنيفات" value={category} onChange={set("category")} options={categories.map((c) => ({ value: c.id, label: c.name }))} />
-        <Pick label="العلامة التجارية" allLabel="كل العلامات" value={brand} onChange={set("brand")} options={brands.map((b) => ({ value: b.id, label: b.name }))} />
-        <Pick label="الموسم" allLabel="كل المواسم" value={season} onChange={set("season")} options={seasons.map((name) => ({ value: name, label: name }))} />
-        <Pick label="الخامة" allLabel="كل الخامات" value={material} onChange={set("material")} options={materials.map((name) => ({ value: name, label: name }))} />
         {/* المقاس واللون نص حر عن قصد: القيم بيكتبها المحل نفسه في الأصناف (M، 42، أحمر…)،
             فقائمة ثابتة في الكود كانت هتفلتر على قيم مش موجودة عند صاحبه. */}
-        <div>
-          <Label className={FIELD_LABEL}>المقاس</Label>
-          <Input value={size} onChange={(e) => set("size")(e.target.value)} placeholder="مثلًا M أو 42…" className={FIELD} />
-        </div>
-        <div>
-          <Label className={FIELD_LABEL}>اللون</Label>
-          <Input value={color} onChange={(e) => set("color")(e.target.value)} placeholder="مثلًا أحمر…" className={FIELD} />
-        </div>
         <Pick label="حالة الرصيد" allLabel="كل الحالات" value={status} onChange={set("status")} options={Object.entries(INVENTORY_STATUS).map(([key, st]) => ({ value: key, label: st.label }))} />
+        <Pick label="التصنيف" allLabel="كل التصنيفات" value={category} onChange={set("category")} options={categories.map((c) => ({ value: c.id, label: c.name }))} />
         {showBranch && (
           <Pick
             label="الفرع"
@@ -85,6 +75,17 @@ export default function StockFilters({ values, onChange, categories = [], brands
             options={warehouses.map((w) => ({ value: w.id, label: w.name }))}
           />
         )}
+        <div>
+          <Label className={FIELD_LABEL}>المقاس</Label>
+          <Input value={size} onChange={(e) => set("size")(e.target.value)} placeholder="مثلًا M أو 42…" className={FIELD} />
+        </div>
+        <div>
+          <Label className={FIELD_LABEL}>اللون</Label>
+          <Input value={color} onChange={(e) => set("color")(e.target.value)} placeholder="مثلًا أحمر…" className={FIELD} />
+        </div>
+        <Pick label="العلامة التجارية" allLabel="كل العلامات" value={brand} onChange={set("brand")} options={brands.map((b) => ({ value: b.id, label: b.name }))} />
+        <Pick label="الموسم" allLabel="كل المواسم" value={season} onChange={set("season")} options={seasons.map((name) => ({ value: name, label: name }))} />
+        <Pick label="الخامة" allLabel="كل الخامات" value={material} onChange={set("material")} options={materials.map((name) => ({ value: name, label: name }))} />
       </div>
     </FilterPanel>
   );

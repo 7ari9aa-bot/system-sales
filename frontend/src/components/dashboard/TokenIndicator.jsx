@@ -1,6 +1,6 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import { Sparkles, ChevronDown } from "lucide-react";
+import { Gauge, ChevronDown } from "lucide-react";
 import { formatCount, formatCurrency } from "@/lib/regional";
 import { cn } from "@/lib/utils";
 import useUsageSummary from "@/hooks/useUsageSummary";
@@ -49,7 +49,7 @@ export default function TokenIndicator() {
           title={t("ai.stat.tokens")}
           aria-label={t("ai.usage.title")}
         >
-          <Sparkles className="h-3.5 w-3.5 text-accent" />
+          <Gauge className="h-3.5 w-3.5 text-muted-foreground" />
           <span className="tabular-nums hidden sm:inline" dir="ltr">
             {tokens == null ? "—" : formatTokens(tokens)}
           </span>

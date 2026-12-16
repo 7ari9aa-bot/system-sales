@@ -11,6 +11,7 @@ import {
   Info,
   LayoutGrid,
   Layers,
+  MoreHorizontal,
   Percent,
   Printer,
   TableProperties,
@@ -19,6 +20,7 @@ import {
 import { toast } from "sonner";
 import { useOptionalT } from "@/lib/i18n";
 import { Button } from "@/cashier/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/cashier/components/ui/dropdown-menu";
 import StockFilters from "@/cashier/components/inventory/StockFilters";
 import { statusFromSearch } from "@/cashier/components/inventory/stockLink";
 import InventoryProductGrid from "@/cashier/components/inventory/InventoryProductGrid";
@@ -31,7 +33,7 @@ import SeasonMarkdownDialog from "@/cashier/components/inventory/SeasonMarkdownD
 import { costLabel } from "@/cashier/api/stockAdapter";
 import { useStock, useStockCategories, useStockMaterials, useStockSeasons, useStockSummary, useStockWarehouses } from "@/cashier/api/useStock";
 import { useBrands } from "@/cashier/api/useCatalogWrite";
-import { INVENTORY_STATUS, arabicCount, fmtInt, fmtMoneyShort } from "@/cashier/lib/format";
+import { INVENTORY_STATUS, arabicCount, fmtInt, fmtMoneyShort, uiDir } from "@/cashier/lib/format";
 import { resolveOpenProduct } from "@/cashier/lib/inventoryGroups";
 import { exportCsv } from "@/cashier/lib/exportCsv";
 import { POS_OVERRIDE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
@@ -54,7 +56,7 @@ const EXPORT_COLUMNS = [
 ];
 
 const BTN =
-  "h-auto gap-3 rounded-[10px] !rounded-2xl border border-border bg-card shadow-card px-4 py-2.5 text-[13px] font-medium !text-foreground !shadow-none transition-[box-shadow,border-color,background] duration-200 hover:!bg-card hover:!text-foreground hover:shadow-[0_4px_12px_rgba(59,58,54,.1)] active:!bg-[#F4F1EC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] border-border hover:border-primary";
+  "h-auto gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-[13px] font-medium !text-foreground transition-colors duration-200 hover:!bg-card hover:!text-foreground hover:border-primary active:!bg-[#F4F1EC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08]";
 const BTN_PRIMARY =
   "h-auto gap-3 rounded-[10px] border !bg-[#A94C08] px-4 py-2.5 text-[13px] font-semibold !text-white shadow-sm transition-all duration-200 hover:!bg-[#8F4006] hover:!text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] border-primary hover:border-[#8F4006]";
 
@@ -143,7 +145,7 @@ export default function InventoryPage() {
             <button
               type="button"
               onClick={toggleGuide}
-              className="inline-flex items-center gap-1 rounded-full border border-border rounded-2xl border border-border bg-card shadow-card px-2.5 py-1 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-primary"
               title="دليل توضيحي لكيفية إدارة المخزون"
             >
               <HelpCircle className="h-3.5 w-3.5 text-primary" />
@@ -155,113 +157,115 @@ export default function InventoryPage() {
             متابعة أرصدة البضاعة المتوفرة لكل مقاس ولون، والتنبيه التلقائي عند نقص الكميات، وسجل الحركات اليومية.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            variant="outline"
-            className={BTN}
-            onClick={() => {
-              exportCsv("المخزون.csv", EXPORT_COLUMNS, rows);
-              toast.success(`تم تصدير ${rows.length} سطر مقاس ولون بنجاح`);
-            }}
-          >
-            <Download className="h-4 w-4" />
-            تصدير ملف CSV
-          </Button>
-          <Button asChild variant="outline" className={BTN}>
-            <Link to="/cashier/inventory/import">
-              <Upload className="h-4 w-4" />
-              استيراد كميات من ملف
-            </Link>
-          </Button>
-          <Button asChild variant="outline" className={BTN}>
-            <Link to="/cashier/inventory/movements">
-              <History className="h-4 w-4" />
-              سجل حركة الأصناف
-            </Link>
-          </Button>
-          <Button
-            variant="outline"
-            className={BTN}
-            disabled={!canMarkdown}
-            title={canMarkdown ? undefined : "اطلب من صاحب المتجر منحك صلاحية تخفيض الموسم"}
-            data-testid={canMarkdown ? undefined : "season-markdown-readonly"}
-            onClick={() => setMarkdownOpen(true)}
-          >
-            <Percent className="h-4 w-4" />
-            تخفيض موسم
-          </Button>
-          <Button asChild variant="outline" className={BTN}>
-            <Link to="/cashier/labels">
-              <Printer className="h-4 w-4" />
-              طباعة الباركود
-            </Link>
-          </Button>
+        <div className="flex flex-wrap items-center gap-2">
           <Button asChild variant="ghost" className={BTN_PRIMARY}>
             <Link to="/cashier/inventory/stocktake">
               <ClipboardList className="h-4 w-4 shrink-0 !text-white" />
               <span className="!text-white font-semibold">بدء جرد فعلي</span>
             </Link>
           </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className={BTN} aria-label="إجراءات المخزون الإضافية">
+                <MoreHorizontal className="h-4 w-4" />
+                المزيد
+                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60" dir={uiDir()}>
+              <DropdownMenuItem className="gap-3" onSelect={() => {
+                exportCsv("المخزون.csv", EXPORT_COLUMNS, rows);
+                toast.success(`تم تصدير ${rows.length} سطر مقاس ولون بنجاح`);
+              }}>
+                <Download className="h-4 w-4" />
+                تصدير ملف CSV
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild className="gap-3">
+                <Link to="/cashier/inventory/import">
+                  <Upload className="h-4 w-4" />
+                  استيراد كميات من ملف
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild className="gap-3">
+                <Link to="/cashier/inventory/movements">
+                  <History className="h-4 w-4" />
+                  سجل حركة الأصناف
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="gap-3"
+                disabled={!canMarkdown}
+                title={canMarkdown ? undefined : "اطلب من صاحب المتجر منحك صلاحية تخفيض الموسم"}
+                data-testid={canMarkdown ? undefined : "season-markdown-readonly"}
+                onSelect={() => setMarkdownOpen(true)}
+              >
+                <Percent className="h-4 w-4" />
+                تخفيض موسم
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild className="gap-3">
+                <Link to="/cashier/labels">
+                  <Printer className="h-4 w-4" />
+                  طباعة الباركود
+                </Link>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
 
       {/* دليل توضيحي مبسط لغير التقنيين (قابل للفتح والإغلاق) */}
       {showGuide && (
-        <div className="rounded-2xl border p-4 shadow-sm border-primary/30 bg-[#FFFBF7] text-foreground">
-          <div className="flex items-center gap-3 font-heading text-[14px] font-bold text-[#8F4006]">
+        <section aria-label="دليل إدارة المخزون" className="rounded-2xl border border-border bg-card p-4 text-foreground">
+          <h2 className="flex items-center gap-2 font-heading text-[14px] font-bold">
             <Info className="h-4 w-4 text-primary" />
-            <span>دليل إدارة المخزون لغير التقنيين:</span>
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-3 text-[12px] leading-relaxed">
-            <div className="rounded-xl border border-[#F2E8DC] p-4 bg-card">
-              <p className="font-bold mb-1 text-foreground">1. مصفوفة المقاسات</p>
-              <p className="text-muted-foreground">
+            دليل إدارة المخزون
+          </h2>
+          <dl className="mt-3 grid gap-4 text-[12px] leading-relaxed sm:grid-cols-3">
+            <div>
+              <dt className="font-bold text-foreground">مصفوفة المقاسات</dt>
+              <dd className="mt-1 text-muted-foreground">
                 تعرض مقاسات وألوان كل موديل جنبًا إلى جنب. إذا نفد مقاس معين، ينبهك النظام فورًا بوجود <b className="text-rose-600">مقاسات ناقصة</b> لطلب مجموعة مقاسات جديدة.
-              </p>
+              </dd>
             </div>
-            <div className="rounded-xl border border-[#F2E8DC] p-4 bg-card">
-              <p className="font-bold mb-1 text-foreground">2. حد إعادة الطلب</p>
-              <p className="text-muted-foreground">
+            <div>
+              <dt className="font-bold text-foreground">حد إعادة الطلب</dt>
+              <dd className="mt-1 text-muted-foreground">
                 هو أقل كمية ترغب في الاحتفاظ بها من المقاس في المتجر. بمجرد أن تصل الكمية لهذا الرقم، يظهر تنبيه <b className="text-amber-600">منخفض</b> لشراء بضاعة قبل النفاد.
-              </p>
+              </dd>
             </div>
-            <div className="rounded-xl border border-[#F2E8DC] p-4 bg-card">
-              <p className="font-bold mb-1 text-foreground">3. الجرد الفعلي</p>
-              <p className="text-muted-foreground">
-                يقارن الأرقام المسجلة في النظام بما هو موجود في المتجر فعليًا. يمكنك فتح الجرد والعدّ أثناء استمرار البيع كالمعتاد دون أي تعطيل للمحل.
-              </p>
+            <div>
+              <dt className="font-bold text-foreground">الجرد الفعلي</dt>
+              <dd className="mt-1 text-muted-foreground">
+                يقارن الأرقام المسجلة في النظام بما هو موجود في المتجر فعليًا. يمكنك فتح الجرد والعدّ أثناء استمرار البيع كالمعتاد دون أي تعطيل للمتجر.
+              </dd>
             </div>
-          </div>
-        </div>
+          </dl>
+        </section>
       )}
 
-      {/* لوحة المؤشرات والإحصائيات بلغة فصحى واضحة وشروحات مبسطة */}
-      <div className="animate-inv-rise grid gap-3 [animation-delay:.1s] sm:grid-cols-2 lg:grid-cols-4">
-        <Stat
-          label={t("inv.piecesAll", "إجمالي القطع المتوفرة في المتجر (الكل)")}
-          value={totals ? fmtInt(totals.pieces) : "…"}
-          hint={t("inv.piecesHint", "المتجر بالكامل — لا يتغير بتصفيات البحث في الأسفل")}
-        />
-        <Stat
-          label={t("inv.costAll", "قيمة المخزون بسعر الشراء (التكلفة، الكل)")}
-          value={totals ? fmtMoneyShort(totals.costValue) : "…"}
-          hint={
-            totals?.unknownCost
-              ? `${arabicCount(totals.unknownCost, { zero: "لا أصناف", one: "صنف واحد", two: "صنفان", few: "أصناف", many: "صنفًا" })} بدون تسجيل سعر التكلفة`
-              : "المبلغ الإجمالي المدفوع لشراء البضاعة"
-          }
-        />
-        <Stat
-          label={t("inv.saleAll", "قيمة البيع الإجمالية المتوقعة (الكل)")}
-          value={totals ? fmtMoneyShort(totals.retailValue) : "…"}
-          hint="الإيراد المتوقع عند بيع كل الكميات الحالية"
-        />
-        <Stat
-          label={t("inv.lowAll", "أصناف قاربت على النفاد (الكل)")}
-          value={totals ? fmtInt(totals.alerts) : "…"}
-          hint={totals ? `${arabicCount(totals.out, { zero: "لا أصناف نفدت", one: "صنف واحد نفد تمامًا", two: "صنفان نفدا تمامًا", few: "أصناف نفدت تمامًا", many: "صنفًا نفد تمامًا" })} • ${arabicCount(totals.low, { zero: "لا أصناف منخفضة", one: "صنف واحد منخفض", two: "صنفان منخفضان", few: "أصناف منخفضة", many: "صنفًا منخفضًا" })}` : ""}
-        />
-      </div>
+      {/* ملخص المخزون: شريط واحد، الرقم الأساسي أكبر، وكل رقم بنطاقه (المتجر بالكامل أو الفرع المختار). */}
+      <section aria-label="ملخص المخزون" className="animate-inv-rise rounded-2xl border border-border bg-card px-4 py-3 [animation-delay:.1s]">
+        <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
+          <div>
+            <p className="text-[12px] font-medium text-muted-foreground">{t("inv.piecesAll", "إجمالي القطع المتوفرة")}</p>
+            <p className="num mt-1 text-[28px] font-semibold leading-none text-foreground">{totals ? fmtInt(totals.pieces) : "…"}</p>
+          </div>
+          <Stat
+            label={t("inv.costAll", "قيمة المخزون بسعر الشراء")}
+            value={totals ? fmtMoneyShort(totals.costValue) : "…"}
+            hint={totals?.unknownCost ? `${arabicCount(totals.unknownCost, { zero: "لا أصناف", one: "صنف واحد", two: "صنفان", few: "أصناف", many: "صنفًا" })} بدون تسجيل سعر التكلفة` : undefined}
+          />
+          <Stat label={t("inv.saleAll", "قيمة البيع المتوقعة")} value={totals ? fmtMoneyShort(totals.retailValue) : "…"} />
+          <Stat
+            label={t("inv.lowAll", "أصناف قاربت على النفاد")}
+            value={totals ? fmtInt(totals.alerts) : "…"}
+            hint={totals ? `${arabicCount(totals.out, { zero: "لا أصناف نفدت", one: "صنف واحد نفد تمامًا", two: "صنفان نفدا تمامًا", few: "أصناف نفدت تمامًا", many: "صنفًا نفد تمامًا" })} • ${arabicCount(totals.low, { zero: "لا أصناف منخفضة", one: "صنف واحد منخفض", two: "صنفان منخفضان", few: "أصناف منخفضة", many: "صنفًا منخفضًا" })}` : undefined}
+          />
+        </div>
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          {warehouse ? "الأرقام للفرع المختار في الفلاتر." : "الأرقام للمتجر بالكامل، ولا تتغير بتصفيات البحث في الأسفل."}
+        </p>
+      </section>
 
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
@@ -275,7 +279,7 @@ export default function InventoryPage() {
           warehouses={warehouses.data ?? []}
         />
         </div>
-        <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border rounded-2xl border border-border bg-card shadow-card p-1 shrink-0 self-start mt-1">
+        <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border bg-card p-1 shrink-0 self-start mt-1">
           <Button
             type="button"
             variant={viewMode === "matrix" ? "default" : "ghost"}
@@ -349,10 +353,10 @@ export default function InventoryPage() {
 
 function Stat({ label, value, hint }) {
   return (
-    <div className="flex flex-col gap-3 rounded-[14px] border p-4 shadow-[0_1px_2px_rgba(59,58,54,.05)] border-border bg-card">
-      <span className="text-[12px] font-medium text-muted-foreground">{label}</span>
-      <span className="num text-[24px] font-semibold leading-none text-foreground">{value}</span>
-      {hint && <span className="text-[11px] leading-relaxed text-muted-foreground">{hint}</span>}
+    <div className="min-w-[120px]">
+      <p className="text-[12px] font-medium text-muted-foreground">{label}</p>
+      <p className="num mt-1 text-[18px] font-semibold leading-none text-foreground">{value}</p>
+      {hint && <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{hint}</p>}
     </div>
   );
 }

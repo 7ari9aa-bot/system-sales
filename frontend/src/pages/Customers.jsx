@@ -198,7 +198,7 @@ export default function Customers() {
       />
 
       {/* Toolbar & Filters */}
-      <div className="rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-4 space-y-4 shadow-2xs">
+      <div className="rounded-2xl border border-border bg-card p-4 space-y-4 shadow-2xs">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           {/* Search */}
           <div className="relative flex-1">
