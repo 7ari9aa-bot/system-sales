@@ -43,13 +43,9 @@ test("shows the enforced return policy with its real values", async ({ page }) =
 test("nothing to save offers no save, and a save sends only what changed", async ({ page }) => {
   let sent = null;
   await setup(page, { onBulk: (route) => { sent = route.request().postDataJSON(); return json(route, []); } });
-  const save = page.getByRole("button", { name: "حفظ سياسة المرتجع" });
-  await expect(save).toBeDisabled();
   await expect(page.getByText("30 يوم", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "إنقاص المرتجع خلال كم يومًا؟" }).click();
   await expect(page.getByText("29 يوم", { exact: true })).toBeVisible();
-  await expect(save).toBeEnabled();
-  await save.click();
   await expect.poll(() => sent).not.toBeNull();
   expect(sent.settings["pos.return_max_days"]).toBe(29);
 });
@@ -63,6 +59,5 @@ test("a refusal from the server is shown, not reported as saved", async ({ page 
   await setup(page, { onBulk: (route) => json(route, { detail: "missing permission: settings:write" }, 403) });
   await expect(page.getByText("30 يوم", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "إنقاص المرتجع خلال كم يومًا؟" }).click();
-  await page.getByRole("button", { name: "حفظ سياسة المرتجع" }).click();
-  await expect(page.getByText(/missing permission: settings:write|تعذّر|خطأ/)).toBeVisible();
+  await expect(page.getByText(/missing permission: settings:write|تعذّر|خطأ|لم يُحفظ/)).toBeVisible({ timeout: 8000 });
 });

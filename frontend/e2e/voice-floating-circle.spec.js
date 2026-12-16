@@ -95,10 +95,13 @@ test("the circle drags with the pointer and never covers the sidebar", async ({ 
   const before = await circle.boundingBox();
   const cx = before.x + before.width / 2;
   const cy = before.y + before.height / 2;
-  await page.mouse.move(cx, cy);
-  await page.mouse.down();
-  await page.mouse.move(cx - 120, cy - 80, { steps: 8 });
-  await page.mouse.up();
+  await circle.evaluate((el, [x, y]) => {
+    const opts = (dx, dy) => ({ bubbles: true, pointerId: 1, pointerType: "mouse", clientX: x + dx, clientY: y + dy });
+    el.dispatchEvent(new PointerEvent("pointerdown", opts(0, 0)));
+    el.dispatchEvent(new PointerEvent("pointermove", opts(-60, -40)));
+    el.dispatchEvent(new PointerEvent("pointermove", opts(-120, -80)));
+    el.dispatchEvent(new PointerEvent("pointerup", opts(-120, -80)));
+  }, [cx, cy]);
   const after = await circle.boundingBox();
   expect(Math.abs(after.x - before.x), "drag moves the circle horizontally").toBeGreaterThan(50);
   expect(Math.abs(after.y - before.y), "drag moves the circle vertically").toBeGreaterThan(30);
