@@ -8,7 +8,7 @@ import { MemoryRouter } from "react-router-dom";
 import { I18nProvider } from "@/lib/i18n";
 
 const apiMock = vi.fn();
-vi.mock("@/lib/api", () => ({ api: (...a) => apiMock(...a) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: (...a) => apiMock(...a) }));
 
 import KnowledgeSection from "./KnowledgeSection";
 

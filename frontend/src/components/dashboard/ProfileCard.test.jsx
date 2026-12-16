@@ -44,7 +44,7 @@ vi.mock("@/hooks/useAvatarUpload", () => ({
     notice: "",
   }),
 }));
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(async (path) => {
     if (path === "/notifications/unread-count") return { count: 3 };
     if (path === "/billing/subscription") {

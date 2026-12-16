@@ -21,7 +21,7 @@ import { useToast } from "@/components/ui/use-toast";
 vi.setConfig({ testTimeout: 15000 });
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
-vi.mock("@/lib/api", () => ({ api: apiMock, apiCached: apiMock }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: apiMock, apiCached: apiMock }));
 
 let streamHandle;
 vi.mock("@/lib/notificationStream", () => ({

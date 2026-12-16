@@ -13,7 +13,7 @@ import { I18nProvider } from "@/lib/i18n";
 import Notifications, { notificationGroup, groupDuplicateNotifications } from "./Notifications";
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
-vi.mock("@/lib/api", () => ({ api: apiMock, apiCached: apiMock, peekCache: () => null }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: apiMock, apiCached: apiMock, peekCache: () => null }));
 
 const now = new Date();
 const iso = (daysAgo) => new Date(now.getTime() - daysAgo * 86_400_000).toISOString();

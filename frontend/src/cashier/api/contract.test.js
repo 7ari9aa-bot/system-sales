@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
 const { sent } = vi.hoisted(() => ({ sent: [] }));
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(async (p, o = {}) => {
     sent.push({ method: (o.method ?? "GET").toUpperCase(), path: p.split("?")[0] });
     // enough shape for shiftState to walk its whole path

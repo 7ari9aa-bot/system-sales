@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FB_LIMITS, facebookPostProblem, publishFacebookPost } from "@/lib/facebookApi";
 import { api } from "@/lib/api";
 
-vi.mock("@/lib/api", () => ({ api: vi.fn(async () => ({ id: "1_2", scheduled: false })) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: vi.fn(async () => ({ id: "1_2", scheduled: false })) }));
 afterEach(() => vi.mocked(api).mockClear());
 
 const pic = (type = "image/png", bytes = 8, name = "p") => new File([new Uint8Array(bytes)], name, { type });

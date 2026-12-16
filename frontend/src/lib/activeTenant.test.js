@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
-vi.mock("@/lib/api", () => ({ getTokens: () => ({ session: true }), api: vi.fn(), publicApi: vi.fn() }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), getTokens: () => ({ session: true }), api: vi.fn(), publicApi: vi.fn() }));
 
 const store = () => {
   const m = new Map();

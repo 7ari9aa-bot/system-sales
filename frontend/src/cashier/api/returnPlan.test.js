@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fingerprint } from "./intentStore";
 import { newIntent, posApi } from "./posApi";
 
-vi.mock("@/lib/api", () => ({ api: vi.fn(async () => ({ ok: true })) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: vi.fn(async () => ({ ok: true })) }));
 import { api } from "@/lib/api";
 import { sendReturn, tableLine, estimateRefund, estimateRefundMinor, returnErrorMessage, returnRequest, returnableLines, setQty, setLineRestock, setLineCondition, conditionSplit, lineRestock, returnSettlementSummary } from "./returnPlan";
 

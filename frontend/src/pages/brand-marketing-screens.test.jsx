@@ -11,7 +11,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const mockApi = vi.fn();
 const mockUseAuth = vi.fn();
-vi.mock("@/lib/api", () => ({ api: (...args) => mockApi(...args) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: (...args) => mockApi(...args) }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: (...args) => mockUseAuth(...args) }));
 
 const { default: BrandMarketingShell } = await import(

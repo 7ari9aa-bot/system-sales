@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 const calls = [];
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(async (path, opts = {}) => {
     calls.push({ path, method: opts.method ?? "GET", body: opts.body });
     if (path === "/warehouses") {

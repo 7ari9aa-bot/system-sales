@@ -24,7 +24,7 @@ const SUBSCRIPTION = {
 };
 
 let roleCode = "owner";
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn((path) => {
     if (path === "/billing/subscription") {
       return Promise.resolve({

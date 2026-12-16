@@ -13,7 +13,7 @@ import { I18nProvider } from "@/lib/i18n";
 import { AuthProvider } from "@/lib/AuthContext";
 import { SettingsSaveFeedbackProvider } from "@/components/settings/redesign/SettingsSaveFeedback";
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(async () => []),
   apiUrl: (path) => `https://api.test${path}`,
   getTokens: () => null,

@@ -11,7 +11,7 @@ import {
 } from "@/lib/facebookApi";
 import { api } from "@/lib/api";
 
-vi.mock("@/lib/api", () => ({ api: vi.fn(async () => ({ id: "9001", scheduled: false })) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: vi.fn(async () => ({ id: "9001", scheduled: false })) }));
 afterEach(() => vi.mocked(api).mockClear());
 
 const MB = 1024 * 1024;

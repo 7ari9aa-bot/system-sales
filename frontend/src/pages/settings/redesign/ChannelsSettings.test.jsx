@@ -46,7 +46,7 @@ vi.mock("@/hooks/useRealData", () => ({
 vi.mock("@/pages/settings/channels/useChannelConnect", () => ({
   useChannelConnect: () => connectState,
 }));
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(() => Promise.resolve(null)),
 }));
 

@@ -27,7 +27,7 @@ import { MemoryRouter } from "react-router-dom";
 import NotificationsSettings, { formatQuietTime, pieceCountLabel, saveNotificationPref } from "./NotificationsSettings";
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
-vi.mock("@/lib/api", () => ({ api: apiMock }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: apiMock }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { id: "u-1" } }) }));
 vi.mock("./useRegistryAutosave", () => ({
   useRegistryAutosave: () => registryState,

@@ -26,7 +26,7 @@ const pinsMock = vi.hoisted(() => ({
   deletePin: vi.fn(async () => ({})),
 }));
 
-vi.mock("@/lib/api", () => ({ api: (...args) => apiMock(...args) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: (...args) => apiMock(...args) }));
 
 vi.mock("@/lib/AuthContext", () => ({
   useAuth: () => ({

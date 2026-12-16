@@ -18,7 +18,7 @@ import ar from "@/lib/i18n/ar";
 import en from "@/lib/i18n/en";
 import SettingsLayout, { accountMenuLabel, formatAccountMenuLine } from "./SettingsLayout";
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(() =>
     Promise.resolve({ status: "trialing", plan: { code: "starter", name: "Starter" } })
   ),

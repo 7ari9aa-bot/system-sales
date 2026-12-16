@@ -31,7 +31,7 @@ import {
 const ARABIC = /[\u0600-\u06FF]/;
 
 const apiMock = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/api", () => ({ api: (...args) => apiMock(...args) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: (...args) => apiMock(...args) }));
 vi.mock("@/lib/AuthContext", () => ({
   useAuth: () => ({
     user: { tenants: [{ id: "tenant-1", name: "Nour Boutique", slug: "nour", role_code: "owner", currency: "EGP" }] },

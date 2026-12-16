@@ -8,7 +8,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api", () => ({ getTokens: () => ({ session: true }) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), getTokens: () => ({ session: true }) }));
 
 const { accountPrimaryName, brandNameOf, emailLocalLabel } = await import("./accountDisplay");
 

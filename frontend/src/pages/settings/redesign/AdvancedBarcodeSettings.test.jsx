@@ -34,7 +34,7 @@ beforeEach(() => {
   };
 });
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(() => Promise.resolve(null)),
 }));
 

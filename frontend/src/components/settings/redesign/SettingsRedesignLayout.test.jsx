@@ -19,7 +19,7 @@ import SettingsRedesignLayout, {
   redesignSectionForPath,
 } from "./SettingsRedesignLayout";
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(() => Promise.resolve({ status: "trialing", plan: { code: "starter", name: "Starter" } })),
 }));
 

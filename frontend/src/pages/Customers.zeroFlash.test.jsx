@@ -12,7 +12,7 @@ import { I18nProvider } from "@/lib/i18n";
 import Customers from "./Customers";
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
-vi.mock("@/lib/api", () => ({ api: apiMock, apiCached: apiMock, peekCache: () => null }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: apiMock, apiCached: apiMock, peekCache: () => null }));
 vi.mock("@/components/customers/CustomerDrawer", () => ({ default: () => null }));
 
 beforeEach(() => {

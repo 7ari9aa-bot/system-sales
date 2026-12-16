@@ -5,7 +5,7 @@ import { fingerprint } from "./intentStore";
 import { setQty, returnableLines } from "./returnPlan";
 import { differenceMinor, exchangeErrorMessage, exchangeRequest, sendExchange, settlementKind, settlementPrompt, settlementSummary } from "./exchangePlan";
 
-vi.mock("@/lib/api", () => ({ api: vi.fn(async () => ({ ok: true })) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: vi.fn(async () => ({ ok: true })) }));
 
 const sale = {
   order: { id: "o1", discount_total: "20.00" },

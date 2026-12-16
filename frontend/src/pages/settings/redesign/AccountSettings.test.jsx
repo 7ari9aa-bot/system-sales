@@ -22,7 +22,7 @@ let refreshUser;
 vi.mock("@/lib/AuthContext", () => ({
   useAuth: () => ({ user, refreshUser, logout: vi.fn() }),
 }));
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(() => Promise.resolve(null)),
 }));
 vi.mock("@/hooks/useAvatarUpload", () => ({
