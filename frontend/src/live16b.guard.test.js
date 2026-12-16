@@ -8,8 +8,9 @@ describe("live16-b inbox/channel defects", () => {
     const provider = read("./pages/inbox/InboxProvider.jsx");
     const switcher = read("./components/inbox/ChannelSwitcher.jsx");
     expect(provider).toContain("statusLoading: true");
-    expect(provider).toContain("locked: false, statusLoading: true");
-    expect(switcher).toContain("disabled={locked}");
+    expect(switcher).toContain("disabled={statusLoading || locked}");
+    expect(switcher).toContain("channel-status-loading");
+    expect(switcher).not.toMatch(/const locked = !ch\.connected;/);
   });
   test("channel stays in URL (webchat refresh/share)", () => {
     expect(read("./pages/inbox/InboxProvider.jsx")).toContain("navigate(inboxPathFor(id, location.search), { replace: true })");

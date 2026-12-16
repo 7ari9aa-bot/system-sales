@@ -426,11 +426,13 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "notifications.digest_mode",  # notifications/digest.py::should_send_immediately
         # Phase 8 wiring — keys read by their consumers but not yet listed.
         "print.invoice_prefix",  # pos/receipt_settings.py::receipt_settings
-        # NOT enforced (no reader): organization.brand_color /
-        # fiscal_year_start_month / default_language (organization_config
-        # has zero callers), print.barcode_format (echoed, never printed),
-        # print.show_logo (no logo upload exists). They render "not active"
-        # in كل الإعدادات instead of selling a dead control.
+        "print.barcode_format",  # pos/receipt_settings.py::receipt_settings
+        "print.show_logo",  # pos/receipt_settings.py::receipt_settings
+        # core/organization_settings.py::organization_config resolves these
+        # (workspace row beats tenant row) for the UI/reports.
+        "organization.brand_color",
+        "organization.default_language",
+        "organization.fiscal_year_start_month",
         # The eight generated `capability.*` keys: the capabilities reader resolves every one
         # through `f"capability.{n}"` (settings/capabilities.py::shop_capabilities), so no
         # literal ever appears in a reader and the guard test used to miss them. Each is an

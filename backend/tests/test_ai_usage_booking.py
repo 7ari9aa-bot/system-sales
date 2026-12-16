@@ -130,11 +130,11 @@ async def test_embed_books_its_spend_into_ai_usage(db, tenant_ctx, monkeypatch):
     await db.flush()
 
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [0.1, 0.2]}]})
+        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [0.1] * 1536}]})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         vectors = await AIGateway().embed(db, tenant_id, texts=["any text"], _client=client)
-    assert vectors == [[0.1, 0.2]]
+    assert vectors == [[0.1] * 1536]
 
     rows = await _usage_rows(db, tenant_id)
     assert len(rows) == 1

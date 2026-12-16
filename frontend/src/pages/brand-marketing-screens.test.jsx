@@ -238,7 +238,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
       return base(path, options);
     });
     render(page("/brand-marketing/brand"));
-    expect(await screen.findByText("جارٍ تحميل…")).toBeTruthy();
+    expect(await screen.findByText("جارٍ التحميل…")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "احفظ كنسخة جديدة" })).toBeNull();
     expect(screen.queryByText("أضف قاعدة للدستور")).toBeNull();
   });
@@ -395,7 +395,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
       throw Object.assign(new Error("forbidden"), { status: 403 });
     });
     render(page("/brand-marketing"));
-    expect(await screen.findByText(/إن كانت الخطة هي السبب/)).toBeTruthy();
+    expect(await screen.findByText(/ليس ضمن خطتك أو لا تسمح به صلاحيتك/)).toBeTruthy();
     expect(screen.getByRole("link", { name: /اطّلع على الخطط/ }).getAttribute("href"))
       .toBe("/settings/plans");
   });

@@ -422,24 +422,24 @@ export default function BrandMarketingChat({
         new Set(current).add(`${card.spec_id}:${card.revision}:${card.spec_hash}`),
       );
       const titles = {
-        approved: "اتعتمد المنشور",
-        rejected: "اترفض المنشور واتوقف",
-        changes_requested: "اتسجل طلب التعديل",
+        approved: "اعُتمد المنشور",
+        rejected: "رُفض المنشور وأُوقف",
+        changes_requested: "سُجّل طلب التعديل",
       };
       if (activeIdRef.current === threadId) {
         appendSystemCard({
           kind: "result",
-          title: titles[decision] || "اتسجل قرارك",
+          title: titles[decision] || "سُجّل قرارك",
           note:
             decision === "approved" && mode === "shadow"
-              ? "الاعتماد اتسجل، والجدولة الفعلية بعد غير مفعَّلة في الوضع التجريبي."
+              ? "سُجّل الاعتماد، والجدولة الفعلية غير مفعَّلة بعد في الوضع التجريبي."
               : null,
         });
       }
       onActivity?.();
     } catch (e) {
       if (activeIdRef.current === threadId)
-        setError(errorAr(e, "القرار ما اتسجلش، حاول مرة أخرى."));
+        setError(errorAr(e, "لم يُسجَّل القرار، حاول مرة أخرى."));
     } finally {
       setCardBusy(false);
     }
@@ -606,9 +606,9 @@ export default function BrandMarketingChat({
             className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
             data-testid="bm-chat-unavailable"
           >
-            <h3 className="text-base font-semibold">المحادثات المحفوظة بعد غير متاحة</h3>
+            <h3 className="text-base font-semibold">المحادثات المحفوظة غير متاحة بعد</h3>
             <p className="max-w-md text-sm leading-6 text-muted-foreground">
-              محادثة التسويق بيتبني الآن — أول ما يفتح هتلاقي محادثاتك محفوظة
+              محادثة التسويق قيد الإنشاء الآن — عند افتتاحها ستجد محادثاتك محفوظة
               هنا ويمكنك العودة إليها في أي وقت. لم يُرسل أو يُنشر شيء.
             </p>
             <button

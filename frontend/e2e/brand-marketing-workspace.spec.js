@@ -329,7 +329,7 @@ test("plan-locked and flag-off screens", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await boot(page, { plan: "starter" });
   await page.goto("/brand-marketing", { waitUntil: "domcontentloaded" });
-  await expect(page.getByText(/مش داخل خطتك الحالية/)).toBeVisible();
+  await expect(page.getByText(/ليس ضمن خطتك الحالية/)).toBeVisible();
   await expect(page.getByTestId("brand-marketing-required-plan")).toHaveText("الأعمال");
   await shot(page, testInfo, "desktop-light-locked");
 });
@@ -338,6 +338,6 @@ test("flag-off honest screen", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await boot(page, { flagOff: true });
   await page.goto("/brand-marketing/library", { waitUntil: "domcontentloaded" });
-  await expect(page.getByText(/لسه ما اتفعّلتش هنا/)).toBeVisible();
+  await expect(page.getByText(/لم تُفعَّل هنا بعد/)).toBeVisible();
   await shot(page, testInfo, "desktop-light-flag-off");
 });

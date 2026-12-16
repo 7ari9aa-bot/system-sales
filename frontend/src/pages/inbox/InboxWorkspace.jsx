@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, X } from "lucide-react";
+import { MessagesSquare, Search, X } from "lucide-react";
 import ChannelSwitcher from "@/components/inbox/ChannelSwitcher";
 import ChannelChat from "@/components/inbox/ChannelChat";
 import ConversationAvatar from "@/components/inbox/ConversationAvatar";
@@ -196,7 +196,7 @@ export default function InboxWorkspace({ embedded = false }) {
               <div role="tablist" aria-label={lang === "ar" ? "مجلدات الرسائل" : "Message folders"} className="flex items-center justify-between gap-1">
                 {instagramFolders.map((folder) => <button key={folder.id} type="button" role="tab" aria-selected={instagramFolder === folder.id} onClick={() => { setInstagramFolder(folder.id); setActiveId(null); }} className={cn("whitespace-nowrap px-2 py-1.5 text-[12px] font-semibold", instagramFolder === folder.id ? "border-b-2 border-[var(--ig-ink)] text-[var(--ig-ink)]" : "border-b-2 border-transparent text-[var(--ig-faint)] hover:text-[var(--ig-ink)]")}>{folder.label}</button>)}
               </div>
-            ) : !isTelegram && <div className={cn("flex gap-1", isWhatsApp && "-mb-3 border-b border-[var(--wa-divider)]")}>
+            ) : !isTelegram && <div className={cn("flex flex-wrap gap-1", isWhatsApp && "-mb-3 border-b border-[var(--wa-divider)]")}>
               {FILTERS.map((item) => (
                 <button
                   key={item.id}
@@ -253,6 +253,7 @@ export default function InboxWorkspace({ embedded = false }) {
               </div>
             ) : visibleConversations.length === 0 ? (
               <div className="py-8 text-center px-4">
+                <MessagesSquare aria-hidden="true" data-testid="inbox-empty-icon" className="mx-auto mb-2 h-5 w-5 text-muted-foreground" />
                 <p className="text-[13px] text-muted-foreground">{t("inbox.noConversations")}</p>
               </div>
             ) : visibleConversations.map((conversation) => (

@@ -165,10 +165,33 @@ def _ctx_for(role_code: str, *, platform_admin: bool = False) -> TenantContext:
 async def _status_for(app, ctx, method: str, path: str, body=None) -> int:  # noqa: ANN001
     app.dependency_overrides[get_tenant_ctx] = lambda: ctx
     app.dependency_overrides[get_db] = _stub_db(ctx.session)
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test", timeout=10) as client:
-        response = await client.request(method, path, json=body)
-    return response.status_code
+    # The application gate (workspace_gate) is a different layer from RBAC:
+    # it reads subscription/installation facts through ctx.session, and the
+    # inert stub answers "no such tenant", so every gated route 403s
+    # tenant_not_operational for EVERY role and the permission question this
+    # harness asks becomes unanswerable. Neutralize the gate for the drive,
+    # the same way _authz_app strips the DB-bound middleware. Routers import
+    # workspace_gate by value, so patch every loaded module holding it.
+    import sys
+
+    from app.modules.applications import dependencies as _gate_deps
+
+    async def _allow_gate(application_key, ctx):  # noqa: ANN001, ANN202
+        return _gate_deps.GateResult(True, "allowed (authz harness)")
+
+    patched = []
+    for module in list(sys.modules.values()):
+        if getattr(module, "workspace_gate", None) is _gate_deps.workspace_gate:
+            module.workspace_gate = _allow_gate  # type: ignore[attr-defined]
+            patched.append(module)
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test", timeout=10) as client:
+            response = await client.request(method, path, json=body)
+        return response.status_code
+    finally:
+        for module in patched:
+            module.workspace_gate = _gate_deps.workspace_gate  # type: ignore[attr-defined]
 
 
 def _stub_db(session):  # noqa: ANN001, ANN201

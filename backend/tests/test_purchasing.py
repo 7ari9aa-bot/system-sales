@@ -127,6 +127,17 @@ async def _po(db, tenant_ctx, supplier, variant, qty=10, cost="100.00", receive=
     )
 
 
+async def _owed(db, tenant_ctx, supplier, amount="1000.00"):
+    """A received order, so the supplier is actually owed money.
+
+    Supplier payments are capped at the outstanding balance (no paying a
+    supplier more than the goods that arrived), so a payment test must
+    first create a real debt.
+    """
+    var = await _variant(db, tenant_ctx)
+    return await _po(db, tenant_ctx, supplier, var, qty=1, cost=amount)
+
+
 async def _on_hand(db, tenant_ctx, variant):
     return await InventoryService.total_on_hand(db, tenant_ctx.tenant_id, variant.id)
 
@@ -479,6 +490,7 @@ async def test_a_cash_supplier_payment_leaves_the_drawer(db, tenant_ctx) -> None
     """§3.1: a supplier paid from the till must show on the drawer, in the same transaction."""
     t = tenant_ctx.tenant_id
     sup = await _supplier(db, tenant_ctx)
+    await _owed(db, tenant_ctx, sup)
     shift = await _shift(db, tenant_ctx)
     before = await _cash_totals(db, tenant_ctx, shift)
     payment = await SupplierPaymentService.create(
@@ -493,6 +505,7 @@ async def test_a_card_supplier_payment_names_no_shift(db, tenant_ctx) -> None:
     """A bank or card payment never came out of the drawer, so it may not claim a shift."""
     t = tenant_ctx.tenant_id
     sup = await _supplier(db, tenant_ctx)
+    await _owed(db, tenant_ctx, sup)
     shift = await _shift(db, tenant_ctx)
     before = await _cash_totals(db, tenant_ctx, shift)
     with pytest.raises(ValidationError, match="only a cash payment"):
@@ -847,6 +860,7 @@ async def test_a_supplier_with_history_cannot_be_deleted_and_the_ledger_cannot_b
 async def test_a_payment_can_be_reversed_only_once(db, tenant_ctx) -> None:
     t = tenant_ctx.tenant_id
     sup = await _supplier(db, tenant_ctx)
+    await _owed(db, tenant_ctx, sup)
     pay = await SupplierPaymentService.create(db, t, supplier_id=sup.id, amount="50", method="card")
     rev = text(
         "insert into supplier_payments (id, tenant_id, supplier_id, amount, method, paid_on, "
@@ -871,6 +885,7 @@ async def test_payment_list_shows_each_payment_and_a_reversal_as_its_own_row(
         db, t, supplier_id=a.id, purchase_order_id=po.id, amount="30", method="card"
     )
     await SupplierPaymentService.create(db, t, supplier_id=a.id, amount="5", method="bank_transfer")
+    await _owed(db, tenant_ctx, b)
     await SupplierPaymentService.create(db, t, supplier_id=b.id, amount="9", method="card")
     assert len(await SupplierPaymentService.list(db, t)) == 3
     assert {p.amount for p in await SupplierPaymentService.list(db, t, supplier_id=a.id)} == {

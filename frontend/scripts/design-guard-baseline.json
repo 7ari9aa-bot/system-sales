@@ -1,5 +1,4 @@
 {
-  "src/App.jsx": 3,
   "src/cashier/components/exchanges/ExchangeActionsBar.jsx": 2,
   "src/cashier/components/exchanges/ExchangeInvoiceSearch.jsx": 1,
   "src/cashier/components/exchanges/exchangeLogColumns.jsx": 2,
@@ -166,7 +165,7 @@
   "src/components/settings/EtaConnectionPanel.jsx": 6,
   "src/components/settings/EtaIdentityPanel.jsx": 6,
   "src/components/settings/EtaReceiptsPanel.jsx": 12,
-  "src/components/settings/redesign/redesign.css": 162,
+  "src/components/settings/redesign/redesign.css": 32,
   "src/components/settings/redesign/SettingsRedesignLayout.jsx": 2,
   "src/components/settings/SettingField.jsx": 2,
   "src/components/ui/chart.jsx": 5,
@@ -196,7 +195,6 @@
   "src/pages/NewApp.jsx": 8,
   "src/pages/OwnerConsole.jsx": 1,
   "src/pages/Register.jsx": 8,
-  "src/pages/settings/redesign/AccountSettings.jsx": 1,
   "src/pages/settings/redesign/PlansSettings.jsx": 7,
   "src/pages/settings/redesign/ReceiptSettings.jsx": 11,
   "src/pages/settings/redesign/RedesignRows.jsx": 1,

@@ -21,6 +21,8 @@ describe('pricing numbers cannot read reversed in Arabic (finding 1)', () => {
     // can never merge into the number run and flip its reading order.
     expect(ar.startsWith('\u2067')).toBe(true)
     expect(ar.endsWith('\u2069')).toBe(true)
+    // Latin numerals are the product rule (ar-EG-u-nu-latn since 0486040a);
+    // the isolate, not the digit set, is what this finding pins.
     expect(ar).toContain('590')
     expect(ar).toContain('ج.م')
     const annual = formatMarketPrice(501.5, 'eg', 'ar')

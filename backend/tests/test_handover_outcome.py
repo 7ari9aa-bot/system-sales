@@ -105,7 +105,10 @@ async def test_the_model_escalation_tool_creates_the_handover(db, tenant_ctx) ->
         .scalars()
         .all()
     )
-    assert {e.payload["event_type"] for e in events} == {"ai.handover.created"}
+    types = [e.payload["event_type"] for e in events]
+    assert types.count("ai.handover.created") == 1
+    # The bell/email notification events ride along by design.
+    assert set(types) <= {"ai.handover.created", "notification.created", "notification.email"}
 
 
 async def test_an_ordinary_question_does_not_hand_over(db, tenant_ctx, monkeypatch) -> None:

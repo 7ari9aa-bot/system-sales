@@ -654,7 +654,7 @@ async def test_a_failing_tenant_created_hook_does_not_fail_google_signup(db, mon
     ).scalar_one_or_none() is not None
     # And the failure was not swallowed silently: it is in the log with
     # the tenant and the hook named.
-    assert any("tenant_created_hook_failed" in record.message for record in caplog.records)
+    assert any("tenant_created_hook_failed" in record.getMessage() for record in caplog.records)
 
 
 # ----------------------- a RETURNING user, in a request that starts with no tenant bound

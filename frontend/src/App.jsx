@@ -1,4 +1,8 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+// Every route chunk retries its import before surfacing a failure:
+// one transient chunk GET used to crash the whole app to the root
+// boundary and auto-reload (see lib/routeResilience).
+import { lazyWithRetry as lazy } from '@/lib/routeResilience';
 import { isMarketingPath, legacyMarketingTarget, DASHBOARD_ROUTE_PREFIXES, AUTH_ROUTE_PREFIXES } from '@/lib/routeKind';
 import { BrowserRouter as Router, Route, Routes, Navigate, useLocation, useParams } from 'react-router-dom';
 const PageNotFound = lazy(() => import('./lib/PageNotFound'));
@@ -456,9 +460,9 @@ function BootFallback() {
     return <AppShellSkeleton variant="auth" />;
   }
   return (
-    <div role="status" aria-label="جارٍ التحميل" className="grid min-h-screen place-items-center bg-[#0A0B0C]">
+    <div role="status" aria-label="جارٍ التحميل" className="grid min-h-screen place-items-center bg-[var(--ds-inverse-canvas)]">
       <div className="flex flex-col items-center gap-3">
-        <div className="h-10 w-10 animate-pulse rounded-full bg-[#4F6B5E]" />
+        <div className="h-10 w-10 animate-pulse rounded-full bg-[var(--teal)]" />
         <div className="h-3 w-40 animate-pulse rounded-full bg-white/20" />
         <div className="h-3 w-28 animate-pulse rounded-full bg-white/10" />
       </div>

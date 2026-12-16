@@ -29,7 +29,9 @@ import subprocess
 import sys
 import uuid
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import unquote, urlsplit, urlunsplit
+
+import pytest
 
 BACKEND = Path(__file__).resolve().parent.parent
 REPO = BACKEND.parent
@@ -80,7 +82,22 @@ async def test_ensure_app_role_script_creates_the_role(admin_url: str) -> None:
     import asyncpg
 
     scratch = f"sales_ci_role_{uuid.uuid4().hex[:12]}"
-    password = "probe-password-123"
+    # Roles are CLUSTER-wide, not per-database: setup_app_role ALTERs the
+    # shared sales_app password even when pointed at a scratch database.
+    # Inventing a probe password here therefore rotated the real credential
+    # and every later DB test in the shard died at setup with
+    # InvalidPasswordError. Reuse the configured app password so the ALTER
+    # is a no-op for the cluster; without one there is no safe way to run
+    # this against a shared cluster.
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    app_url = settings.database_url_app_admin or settings.database_url_app
+    password = os.environ.get("SALES_APP_DB_PASSWORD") or (
+        unquote(urlsplit(app_url).password or "") if app_url else ""
+    )
+    if not password:
+        pytest.skip("no configured sales_app password to reuse safely")
     admin = await asyncpg.connect(_plain_dsn(admin_url), timeout=20)
     try:
         await admin.execute(f'CREATE DATABASE "{scratch}"')

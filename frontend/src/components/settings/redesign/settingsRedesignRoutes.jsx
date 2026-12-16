@@ -25,7 +25,8 @@
  * their checks. The source test in settingsRedesignRoutes.test.jsx parses App.jsx and
  * proves the literal list matches this table exactly — edit both.
  */
-import React, { lazy } from "react";
+import React from "react";
+import { lazyWithRetry as lazy } from "@/lib/routeResilience";
 import { Navigate } from "react-router-dom";
 import SettingsRedesignPlaceholder from "./SettingsRedesignPlaceholder";
 import { SETTINGS_READ } from "@/lib/settingsAccess";

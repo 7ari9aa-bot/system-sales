@@ -168,6 +168,8 @@ async def _paid_order(db: AsyncSession, tenant_id: uuid.UUID):
 
 async def test_create_stages_nothing_when_masters_off(db, tenant_ctx) -> None:
     tenant_id, user_id = tenant_ctx.tenant_id, tenant_ctx.user.id
+    # Masters default ON now; this case is about the OFF state, so set it.
+    await _enable_channels(db, tenant_id, user_id, email_master=False, push_master=False)
     await NotificationService.create(
         db, tenant_id, user_id, kind="order_received", title="t", body="b"
     )

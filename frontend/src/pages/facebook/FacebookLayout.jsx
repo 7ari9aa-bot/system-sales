@@ -8,6 +8,8 @@ import { FB } from "@/components/facebook/fbTheme";
 import { FbBell, FbChannels, FbChart, FbHome, FbLogo, FbMessenger, FbPlus, FbReels } from "@/components/facebook/fbIcons";
 import { cn } from "@/lib/utils";
 import { useFacebookData } from "./useFacebookData";
+import "@/components/inbox/whatsapp/whatsapp-theme.css";
+import "@/components/inbox/channel-theme.css";
 
 function Badge({ count }) {
   if (!count) return null;

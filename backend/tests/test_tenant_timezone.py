@@ -124,16 +124,23 @@ class _StubSession:
     shape for every reader that takes the pair.
     """
 
-    def __init__(self, zone: str | None, currency: str | None = "EGP") -> None:
+    def __init__(
+        self, zone: str | None, currency: str | None = "EGP", country: str | None = None
+    ) -> None:
         self.zone = zone
         self.currency = currency
+        self.country = country
         self.lookups = 0
 
     async def execute(self, statement, _params=None):  # noqa: ANN001
         sql = str(statement)
         assert "tenants" in sql, f"not the tenant-row lookup: {sql[:60]}"
         self.lookups += 1
-        return _StubResult((self.zone, self.currency))
+        # tenant_locale reads (zone, currency, country); tenant_timezone
+        # reads (zone, country). Answer the shape the query asked for.
+        if "currency" in sql:
+            return _StubResult((self.zone, self.currency, self.country))
+        return _StubResult((self.zone, self.country))
 
 
 # ================================================= the order, in one place ==
@@ -755,9 +762,13 @@ async def test_a_tenant_with_its_own_zone_gets_its_own_day_labels(
     assert own_summary["timezone"] == "Africa/Cairo"
     assert own_summary["timezone_source"] == "tenant"
 
-    # A second tenant, no column, the same instant: the deployment still answers.
+    # A second tenant, no column and no country profile, the same instant:
+    # the deployment still answers. (An EG tenant would get Africa/Cairo
+    # from its country profile — that layer is pinned DB-free above.)
     plain = await make_tenant(slug=f"plain-{uuid.uuid4().hex[:10]}", name="No Zone Tenant")
     await bind_tenant(db, plain.id)
+    plain.country_code = "XX"
+    await db.flush()
     await _collected(db, plain.id, amount="70.00", paid_at=paid_at)
 
     other_rows = await analytics_service.daily_revenue_series(

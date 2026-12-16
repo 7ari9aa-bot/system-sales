@@ -10,14 +10,14 @@ from __future__ import annotations
 
 import uuid
 
-from app.modules.customers.meta_scopes import FACEBOOK_PAGE_SCOPES
+from app.modules.customers.meta_scopes import FACEBOOK_MANAGEMENT_SCOPES
 from app.modules.customers.routers.integrations import _integration_output
 from app.modules.platform.integration_verifier import VerifiedChannel
 from app.modules.platform.models import Integration
 from app.modules.platform.service import IntegrationCredentialsService
 from tests.test_customers_http_surface import TENANT, _call
 
-GRANTED = list(FACEBOOK_PAGE_SCOPES)
+GRANTED = FACEBOOK_MANAGEMENT_SCOPES.split(",")
 
 
 def _facebook_row(**connection) -> Integration:

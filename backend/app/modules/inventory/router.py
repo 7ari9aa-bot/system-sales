@@ -49,6 +49,13 @@ router = APIRouter(
 )
 
 
+def _purchasing_service():
+    """The one inventory -> purchasing seam (cost reads/writes live there)."""
+    from app.modules.purchasing import service
+
+    return service
+
+
 def _may_see_cost(ctx: TenantContext) -> bool:
     """Cost/valuation money gate (INV-06): owner money-read or the manager
     inventory-write grant. Frontline staff/cashier hold inventory:read for
@@ -223,7 +230,7 @@ async def record_opening_stock(
     """
     if body.unit_cost is not None:
         _require_cost(ctx)
-        from app.modules.purchasing.service import CostService
+        CostService = _purchasing_service().CostService
 
         await CostService.set_opening(
             ctx.session, ctx.tenant_id, body.variant_id, unit_cost=body.unit_cost
@@ -297,7 +304,7 @@ async def record_opening_stock_batch(
     """
     if any(item.unit_cost is not None for item in body.items):
         _require_cost(ctx)
-        from app.modules.purchasing.service import CostService
+        CostService = _purchasing_service().CostService
 
         seeded: set[uuid.UUID] = set()
         for item in body.items:
@@ -1133,7 +1140,7 @@ async def set_unit_cost(
     cost is always distinguishable from a delivered one. When the variant is already priced the
     answer says so and returns the cost in force instead of silently changing it.
     """
-    from app.modules.purchasing.service import CostService
+    CostService = _purchasing_service().CostService
 
     current = await CostService.get(ctx.session, ctx.tenant_id, body.variant_id)
     if current is not None:
@@ -1167,7 +1174,7 @@ async def cover_missing_costs(
     cost ever recorded for it. Whatever has no evidence comes back by name instead of being
     valued at zero. `apply=false` reports what would change without writing.
     """
-    from app.modules.purchasing.service import CostCoverage
+    CostCoverage = _purchasing_service().CostCoverage
 
     report = await CostCoverage.cover(ctx.session, ctx.tenant_id, apply=apply)
     if apply:

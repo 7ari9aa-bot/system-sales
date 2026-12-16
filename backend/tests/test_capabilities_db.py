@@ -10,10 +10,12 @@ from app.modules.settings.service import SettingsService
 pytestmark = pytest.mark.asyncio
 
 
-async def test_a_new_shop_is_the_plain_shop(db, tenant_ctx) -> None:
+async def test_a_new_shop_is_born_apparel(db, tenant_ctx) -> None:
+    # tenants.application_key defaults to 'apparel' (the live vertical);
+    # with no business.vertical setting the resolver falls back to it.
     out = await shop_capabilities(db, tenant_ctx.tenant_id)
-    assert out["vertical"] == "general"
-    assert not any(out["capabilities"].values())
+    assert out["vertical"] == "apparel"
+    assert out["capabilities"]["variant_matrix"] is True
 
 
 async def test_choosing_a_vertical_switches_on_its_capabilities(db, tenant_ctx) -> None:

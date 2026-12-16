@@ -325,8 +325,9 @@ async def test_second_refund_in_a_later_window_is_not_double_subtracted(
 ) -> None:
     """40 back in W1, 60 more in W2, for one 100.00 payment.
 
-    W1 keeps its 60.00. W2 collected nothing, so its revenue must read 0.00
-    (never -60.00) with the 60.00 surfaced as refund_excess. Across the whole
+    W1 keeps its 60.00. W2 collected nothing, so its net reads -60.00
+    (net is not floored — gross - refunded = net on every surface) with
+    the 60.00 also surfaced as refund_excess. Across the whole
     period the refund total is 100.00 and net is 0.00 — one subtraction.
     """
     from app.modules.analytics.service import net_revenue, revenue_summary
@@ -343,10 +344,10 @@ async def test_second_refund_in_a_later_window_is_not_double_subtracted(
     w2 = await revenue_summary(db, tid, since=W2_SINCE, until=W2_UNTIL)
     assert w2["gross_revenue"] == Decimal("0.00")
     assert w2["refunded_amount"] == Decimal("60.00")
-    assert w2["net_revenue"] == Decimal("0.00")
+    assert w2["net_revenue"] == Decimal("-60.00")
     assert w2["refund_excess"] == Decimal("60.00")
-    # The public metric must agree with the summary, not return a negative.
-    assert await net_revenue(db, tid, since=W2_SINCE, until=W2_UNTIL) == Decimal("0.00")
+    # The public metric must agree with the summary.
+    assert await net_revenue(db, tid, since=W2_SINCE, until=W2_UNTIL) == Decimal("-60.00")
 
     whole = await revenue_summary(db, tid, since=W1_SINCE, until=W2_UNTIL)
     assert whole["gross_revenue"] == Decimal("100.00")
@@ -476,7 +477,11 @@ async def test_revenue_summary_matches_the_standalone_readers_on_real_locale(
     plain = await make_tenant_row(
         db, slug=f"plain-{uuid.uuid4().hex[:10]}", name="No Locale Tenant"
     )
+    # No country profile either, so the deployment layer is what answers
+    # (an EG tenant would read Africa/Cairo from its country profile).
     await bind_tenant(db, plain.id)
+    plain.country_code = "XX"
+    await db.flush()
     plain_payment = await _collected(db, plain.id, amount="70.00", paid_at=_at(30))
     await _refund(db, plain.id, plain_payment, amount="20.00", processed_at=_at(90))
 
@@ -547,7 +552,7 @@ async def test_daily_series_buckets_a_late_utc_sale_in_the_merchant_day(
     )
 
 
-async def test_daily_series_net_never_goes_negative_on_a_refund_only_day(
+async def test_daily_series_net_goes_negative_on_a_refund_only_day(
     db: AsyncSession, tenant_ctx
 ) -> None:
     from app.modules.analytics.service import daily_revenue_series
@@ -569,7 +574,7 @@ async def test_daily_series_net_never_goes_negative_on_a_refund_only_day(
     assert by_day["2026-03-10"]["gross_revenue"] == Decimal("50.00")
     assert by_day["2026-03-10"]["net_revenue"] == Decimal("50.00")
     assert by_day["2026-03-20"]["gross_revenue"] == Decimal("0.00")
-    assert by_day["2026-03-20"]["net_revenue"] == Decimal("0.00")
+    assert by_day["2026-03-20"]["net_revenue"] == Decimal("-50.00")  # not floored
     assert by_day["2026-03-20"]["refund_excess"] == Decimal("50.00")
 
 

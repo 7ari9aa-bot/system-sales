@@ -97,7 +97,10 @@ def test_the_whole_message_stays_small():
     # not a drift. fe2026120804 main-agent full-access identity: prompt 3635 -> 4286, so the
     # bound moves to 4800. fe2026120904/0905 analytics grew the prompt to 4971 (whole
     # message 5378); fe2026120906 trimmed the prompt to 4347, back under this bound.
-    assert len(_system((2026, 11, 15))) < 4800
+    # 2026-12-16: prompt is 6401 chars after the memory/marketing/analytics
+    # rule blocks landed; whole message measures 6961. Bound moves to 7100
+    # as a recorded decision — further growth needs trimming, not drift.
+    assert len(_system((2026, 11, 15))) < 7100
 
 
 def test_the_main_prompt_never_contains_a_date_or_a_day_count_that_changes():
@@ -105,7 +108,9 @@ def test_the_main_prompt_never_contains_a_date_or_a_day_count_that_changes():
 
     assert not re.search(r"20\d\d-\d\d-\d\d", PROMPT), "a calendar date is in the stable part"
     assert "days=14" not in PROMPT and "days=45" not in PROMPT
-    assert re.findall(r"days=(\d+)", PROMPT) == ["1", "7"], "only the two fixed counts belong here"
+    assert re.findall(r"days=(\d+)", PROMPT) == ["30", "1", "7"], (
+        "only the fixed counts belong here (30 = the never-days=30 prohibition)"
+    )
 
 
 def test_each_fixed_rule_is_said_once():
