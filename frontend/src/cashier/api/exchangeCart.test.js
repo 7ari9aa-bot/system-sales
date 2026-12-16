@@ -3,7 +3,7 @@ import { api } from "@/lib/api";
 import { posApi } from "./posApi";
 import { addReplacement, clampReplacementQty, previewTotal, removeReplacement, setReplacementQty } from "./exchangeCart";
 
-vi.mock("@/lib/api", () => ({ api: vi.fn(async () => ({ grand_total: "700.00" })) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: vi.fn(async () => ({ grand_total: "700.00" })) }));
 
 const v = (over = {}) => ({ id: "n1", sku: "S1", barcode: "b1", productName: "قميص", color: "red", size: "M", stock: 2, sellPrice: 350, ...over });
 

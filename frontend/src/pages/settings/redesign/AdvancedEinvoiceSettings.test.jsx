@@ -42,7 +42,7 @@ beforeEach(() => {
   };
 });
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn((path) => {
     if (path === "/taxation/profile") return Promise.resolve({ vat_status: "not_registered" });
     if (path === "/einvoice/devices") return Promise.resolve({ items: [] });

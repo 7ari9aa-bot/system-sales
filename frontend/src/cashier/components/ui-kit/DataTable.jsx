@@ -86,7 +86,7 @@ export default function DataTable({
         <table className={cn("w-full min-w-full border-collapse", minRows > 0 && sorted.length <= minRows && "h-full", tableClassName)}>
           <thead className="sticky top-0 z-10">
             <tr className="bg-muted">
-              <th scope="col" className={cn(HEAD_CELL, "num w-10 text-center")}>م</th>
+              <th scope="col" className={cn(HEAD_CELL, "num w-10 text-center")}>{t("cashier.returns.colIndex", "م")}</th>
               {columns.map((col) => (
                 <th
                   key={col.key}

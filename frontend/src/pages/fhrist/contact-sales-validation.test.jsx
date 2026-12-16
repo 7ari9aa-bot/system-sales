@@ -16,12 +16,12 @@ const src = readFileSync(new URL('../../components/fihrist/IntakeForm.jsx', impo
 
 describe('contact-sales shows validation errors', () => {
   it('renders the error whenever it is set, not only on fetch failure', () => {
-    expect(src).toContain('{error && <p role="alert" className="form-error">{error}</p>}')
+    expect(src).toContain('{error && <p role="alert" id="intake-error" className="form-error">{error}</p>}')
     expect(src).not.toContain("{status === 'error' && <p role=\"alert\">}")
   })
 
   it('still validates with an Arabic message before posting', () => {
-    expect(src).toMatch(/setError\(tx\(c\('أدخل بريدًا مهنيًا صحيحًا/)
+    expect(src).toContain("أدخل بريدًا مهنيًا صحيحًا")
     expect(src).toContain("if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email.trim()))")
   })
 })

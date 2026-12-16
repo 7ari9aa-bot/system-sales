@@ -19,7 +19,7 @@ import ActivitySettings, {
 } from "./ActivitySettings";
 
 let roleCode = "owner";
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn((path) => {
     if (String(path).startsWith("/settings/history")) {
       return Promise.resolve([

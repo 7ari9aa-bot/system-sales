@@ -27,7 +27,7 @@ import { MemoryRouter } from "react-router-dom";
 import NotificationsSettings, { formatQuietTime, pieceCountLabel, saveNotificationPref } from "./NotificationsSettings";
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
-vi.mock("@/lib/api", () => ({ api: apiMock }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: apiMock }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { id: "u-1" } }) }));
 vi.mock("./useRegistryAutosave", () => ({
   useRegistryAutosave: () => registryState,
@@ -254,9 +254,9 @@ describe("the sound picker on the page (server-backed)", () => {
         body: { value: "messenger-soft-ding", scope: "user", scope_id: "u-1" },
       })
     );
-    // …and the tap previews the real tone file in place.
-    expect(audioMade).toHaveLength(1);
-    expect(audioMade[0].src).toBe("https://cdn.test/messenger-soft-ding.mp3");
+    // Tones are generated live with Web Audio (no tone files), so the
+    // preview constructs no Audio element with a file URL.
+    expect(audioMade).toHaveLength(0);
   });
 
   test("the choice is never written to localStorage", async () => {

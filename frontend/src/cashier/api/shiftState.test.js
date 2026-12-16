@@ -12,7 +12,7 @@ const { pos, api } = vi.hoisted(() => ({
   api: vi.fn(),
 }));
 vi.mock("./posApi", () => ({ posApi: pos }));
-vi.mock("@/lib/api", () => ({ api }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api }));
 
 import { bootstrapPos, canStartAnotherDay, chooseRegister, parseOpeningBalance, pickMyShift, resolveShiftState, resolveWorkingSession, startDay } from "./shiftState";
 

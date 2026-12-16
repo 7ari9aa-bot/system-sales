@@ -267,6 +267,16 @@ export default function PurchasesPage() {
         }}
       />
 
+      <LedgerStats variant="strip"
+        loading={orders.isLoading}
+        stats={[
+          { label: t("pur.countShown", "عدد فواتير التوريد المعروضة"), value: fmtInt(summary.count), hint: `${fmtInt(summary.unpaidCount)} فاتورة مستلمة لم تُسدَّد بالكامل` },
+          { label: t("pur.totalShown", "إجمالي المشتريات المعروضة"), value: fmtMoney(summary.total), hint: t("pur.piecesHint", { pieces: fmtInt(summary.pieces), _fallback: "{pieces} قطعة دخلت المحل — حسب الفلاتر الحالية" }) },
+          { label: t("pur.paidShown", "المدفوع للموردين (المعروض)"), value: fmtMoney(summary.paid), hint: t("pur.paidHint", "إجمالي ما سُدَّد من الفواتير المستلمة المعروضة") },
+          { label: t("pur.balanceShown", "المستحق على المحل (المعروض)"), value: fmtMoney(summary.balance), hint: t("pur.balanceHint", "أرصدة لم تُسدد بعد في النتائج المعروضة"), accent: true },
+        ]}
+      />
+
       <DataTable
         className={LEDGER}
         toolbarClassName={LEDGER_TOOLBAR}
@@ -304,15 +314,6 @@ export default function PurchasesPage() {
         footerNote={`${visible.length} فاتورة • إجمالي المستلم ${fmtMoney(summary.total)}`}
       />
 
-      <LedgerStats
-        loading={orders.isLoading}
-        stats={[
-          { label: t("pur.countShown", "عدد فواتير التوريد المعروضة"), value: fmtInt(summary.count), hint: `${fmtInt(summary.unpaidCount)} فاتورة مستلمة لم تُسدَّد بالكامل` },
-          { label: t("pur.totalShown", "إجمالي المشتريات المعروضة"), value: fmtMoney(summary.total), hint: t("pur.piecesHint", { pieces: fmtInt(summary.pieces), _fallback: "{pieces} قطعة دخلت المحل — حسب الفلاتر الحالية" }) },
-          { label: t("pur.paidShown", "المدفوع للموردين (المعروض)"), value: fmtMoney(summary.paid), hint: t("pur.paidHint", "إجمالي ما سُدَّد من الفواتير المستلمة المعروضة") },
-          { label: t("pur.balanceShown", "المستحق على المحل (المعروض)"), value: fmtMoney(summary.balance), hint: t("pur.balanceHint", "أرصدة لم تُسدد بعد في النتائج المعروضة"), accent: true },
-        ]}
-      />
 
       <PurchaseFormDialog
         open={formOpen}

@@ -51,7 +51,7 @@ describe("products catalog transient states", () => {
   it("cached empty page + refetch in flight shows loading, never the false empty state or a zero count", () => {
     state.page = { data: { rows: [], total: 0, hasMore: false }, isLoading: false, isFetching: true };
     const out = html();
-    expect(out).toContain("جاري تحميل المنتجات");
+    expect(out).toContain("جارٍ تحميل المنتجات");
     expect(out).not.toContain("لا توجد منتجات معروضة للبيع بعد");
     expect(out).not.toContain("لا منتجات · يُعرض 0–0");
   });
@@ -59,7 +59,7 @@ describe("products catalog transient states", () => {
   it("first load (no data yet) shows loading and no zero count", () => {
     state.page = { data: undefined, isLoading: true, isFetching: true };
     const out = html();
-    expect(out).toContain("جاري تحميل المنتجات");
+    expect(out).toContain("جارٍ تحميل المنتجات");
     expect(out).not.toContain("لا منتجات · يُعرض 0–0");
   });
 
@@ -74,6 +74,6 @@ describe("products catalog transient states", () => {
     state.page = { data: { rows: [ROW], total: 1, hasMore: false }, isLoading: false, isFetching: true };
     const out = html();
     expect(out).toContain("قميص اختبار");
-    expect(out).not.toContain("جاري تحميل المنتجات");
+    expect(out).not.toContain("جارٍ تحميل المنتجات");
   });
 });

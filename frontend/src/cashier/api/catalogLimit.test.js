@@ -4,7 +4,7 @@ let balanceRows = [];
 let productRows = [];
 let sessionRows = [];
 let stockRows = [];
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(async (path) => {
     if (path.startsWith("/inventory/balances")) {
       const q = new URLSearchParams(path.split("?")[1]);

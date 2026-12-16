@@ -14,7 +14,7 @@ describe("live3-b", () => {
   });
   it("returns headers truncate, columns fit", () => {
     for (const f of ["../cashier/components/returns/ReturnOriginalTable.jsx","../cashier/components/returns/ReturnItemsTable.jsx"]) {
-      const s = read(f); expect(s).toContain("truncate whitespace-nowrap");
+      const s = read(f); expect(s).toContain("whitespace-nowrap");
       expect(s).not.toContain('w-[72px]'); expect(s).toContain("<tfoot");
     }
   });

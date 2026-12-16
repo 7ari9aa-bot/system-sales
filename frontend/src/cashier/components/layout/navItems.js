@@ -6,7 +6,6 @@ import {
   Boxes,
   ClipboardList,
   List,
-  Plus,
   Printer,
   Receipt,
   ReceiptText,
@@ -37,7 +36,6 @@ export const navGroups = [
     titleKey: "nav.products",
     items: [
       { to: "/products", label: "المنتجات", labelKey: "nav.products", icon: Shirt },
-      { to: "/products/new", label: "إضافة منتج", labelKey: "nav.addProduct", icon: Plus },
       { to: "/labels", label: "طباعة باركود", labelKey: "nav.printBarcode", icon: Printer },
     ],
   },
@@ -109,7 +107,7 @@ export function toCashierNav(groups = navGroups, { badge } = {}) {
 
 /**
  * يحدد بدقة إذا كان بند القائمة نشطًا في المسار الحالي.
- * يمنع التضارب بين البنود الرئيسية (مثال: فتح /cashier/products/new ينشّط «إضافة منتج» فقط ولا ينشّط «المنتجات»).
+ * يمنع التضارب بين البنود الرئيسية (مثال: بند أطول مسارًا يفوز على بند يشاركه البادئة). «إضافة منتج» ليست بندًا: زر داخل صفحة المنتجات (P1 2026-12-16).
  */
 export function isNavItemActive(item, pathname, allTopLevelItems = []) {
   if (!item || !pathname) return false;

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nProvider } from "@/lib/i18n";
 import MemorySection, { autoSaveMode, autoSaveValue } from "./MemorySection";
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(async () => ({ notes: [], enabled: false, max_notes: 50, max_chars: 500 })),
   apiUrl: (path) => `https://api.test${path}`,
 }));

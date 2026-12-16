@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: null }) }));
-vi.mock("@/lib/api", () => ({ api: vi.fn(() => Promise.resolve([])), apiCached: vi.fn(() => Promise.resolve([])) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: vi.fn(() => Promise.resolve([])), apiCached: vi.fn(() => Promise.resolve([])) }));
 vi.mock("@/hooks/useUsageSummary", () => ({ default: () => null }));
 import { HELP_ITEMS } from "./Header";
 

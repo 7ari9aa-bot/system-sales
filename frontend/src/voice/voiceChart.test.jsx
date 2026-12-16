@@ -63,7 +63,7 @@ describe("voice screen chart", () => {
     );
     expect(await screen.findByTestId("voice-screen-chart")).toBeTruthy();
     expect(await screen.findByText("المبيعات حسب القناة")).toBeTruthy();
-    expect(screen.getByText("67%")).toBeTruthy();
+    expect(screen.getByText(/67%/)).toBeTruthy();
     // Orb screen furniture is untouched.
     expect(screen.getByTestId("voice-screen-state")).toBeTruthy();
     expect(screen.getByTestId("voice-screen-close")).toBeTruthy();

@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
-vi.mock("@/lib/api", () => ({ publicApi: vi.fn() }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), publicApi: vi.fn() }));
 const lib = await import("./planCatalogue");
 const { publicApi } = await import("@/lib/api");
 beforeEach(() => vi.clearAllMocks());

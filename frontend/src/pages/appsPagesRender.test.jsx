@@ -9,7 +9,7 @@ import { MemoryRouter, Routes, Route } from "react-router-dom";
 import fs from "node:fs";
 import path from "node:path";
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(),
   publicApi: vi.fn(),
   apiUrl: (p) => `https://api.test${p}`,

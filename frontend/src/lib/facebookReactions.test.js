@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { REACTION_KINDS, REACTION_LABEL, fetchReactionBreakdown, topReactions } from "@/lib/facebookApi";
 import { api } from "@/lib/api";
 
-vi.mock("@/lib/api", () => ({ api: vi.fn(async () => ({ id: "1_2", total: 7, kinds: { LIKE: 4, LOVE: 3 } })) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: vi.fn(async () => ({ id: "1_2", total: 7, kinds: { LIKE: 4, LOVE: 3 } })) }));
 
 /** Facebook's summary line: the few most-used kinds as small icons, then the total. */
 describe("topReactions", () => {

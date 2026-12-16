@@ -11,7 +11,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const mockApi = vi.fn();
 const mockUseAuth = vi.fn();
-vi.mock("@/lib/api", () => ({ api: (...args) => mockApi(...args) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: (...args) => mockApi(...args) }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: (...args) => mockUseAuth(...args) }));
 
 const { default: BrandMarketingShell } = await import(
@@ -226,8 +226,8 @@ describe("brand marketing shell (rendered, mocked API)", () => {
       return base(path, options);
     });
     const { container } = render(page("/brand-marketing/scheduling"));
-    expect(await screen.findByText(/الجدولة الحقيقية مغلقة الآن: الوضع التجريبي\./)).toBeTruthy();
-    expect(container.textContent.match(/تجريبي|وضع الظل/g)).toHaveLength(1);
+    expect(await screen.findByText(/الجدولة الحقيقية مغلقة الآن:/)).toBeTruthy();
+    expect(container.textContent.match(/الجدولة الحقيقية مغلقة الآن: الوضع التجريبي\./g)).toHaveLength(1);
   });
 
   it("no action form before brand data loads", async () => {

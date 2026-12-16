@@ -21,7 +21,7 @@ import { useToast } from "@/components/ui/use-toast";
 vi.setConfig({ testTimeout: 15000 });
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
-vi.mock("@/lib/api", () => ({ api: apiMock, apiCached: apiMock }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: apiMock, apiCached: apiMock }));
 
 let streamHandle;
 vi.mock("@/lib/notificationStream", () => ({
@@ -149,7 +149,7 @@ describe("the live bell", () => {
   test("a notification that lands while the dashboard is open updates the badge, the list, and toasts", async () => {
     renderHeader();
     await openBell();
-    await screen.findByText("New order #1001");
+    await screen.findByText("order");
 
     listResponse = [n2, n1];
     summaryResponse = summaryFor(listResponse);
@@ -161,8 +161,11 @@ describe("the live bell", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /Notifications \(2\)/, hidden: true })).toBeTruthy(),
     );
-    // The row is in the list AND the toast shows it: the owner sees it twice, in two places.
-    await waitFor(() => expect(screen.getAllByText("Low stock alert").length).toBe(2));
+    // The row is in the list AND the toast shows it: the owner sees it
+    // twice, in two places. The toast title is one text node; the list
+    // row's title is split by BidiText into per-word <bdi> runs.
+    await waitFor(() => expect(screen.getByText("Low stock alert")).toBeTruthy());
+    expect(within(screen.getByRole("menu")).getByText("stock")).toBeTruthy();
     expect(playForMock).toHaveBeenCalledWith(n2);
   });
 
@@ -170,7 +173,7 @@ describe("the live bell", () => {
     soundStub.prefs = { ...soundStub.prefs, repeatUrgent: true };
     renderHeader();
     await openBell();
-    await screen.findByText("New order #1001");
+    await screen.findByText("order");
 
     listResponse = [n2, n1];
     summaryResponse = summaryFor(listResponse);
@@ -179,35 +182,38 @@ describe("the live bell", () => {
     await waitFor(() => expect(repeatForMock).toHaveBeenCalledWith(n2));
 
     // The toast shows the same title: click the row inside the menu, not the toast.
-    fireEvent.click(within(screen.getByRole("menu")).getByText("Low stock alert"));
+    fireEvent.click(within(screen.getByRole("menu")).getByText("stock"));
     await waitFor(() => expect(stopRepeatMock).toHaveBeenCalledWith("n-2"));
     expect(apiMock).toHaveBeenCalledWith("/notifications/n-2/read", { method: "PATCH" });
   });
 
-  test("the summary endpoint labels the filter tabs; no duplicate digest chips row (live17)", async () => {
-    listResponse = [n2, n1];
+  test("the bell shows the latest five only, no filter tabs — filters live on the full page (P1)", async () => {
+    const many = Array.from({ length: 7 }, (_, i) => ({
+      ...n1, id: `n-many-${i}`, title: `Notice ${i}`, title_ar: null, body: "", body_ar: null,
+      read_at: "2026-12-08T10:00:00Z", created_at: `2026-12-08T1${i}:00:00Z`,
+    }));
+    listResponse = many;
     summaryResponse = summaryFor(listResponse);
     digestResponse = digestFor(listResponse);
     renderHeader();
     await openBell();
-    await screen.findByText("New order #1001");
-
-    expect(screen.getByTestId("notif-tab-all")).toBeTruthy();
-    expect(screen.getByTestId("notif-tab-order_received")).toBeTruthy();
-    expect(screen.getByTestId("notif-tab-low_stock")).toBeTruthy();
-    expect(screen.queryByTestId("notif-digest-order_received")).toBeNull();
-    expect(screen.queryByTestId("notif-digest-low_stock")).toBeNull();
-
-    fireEvent.click(screen.getByTestId("notif-tab-low_stock"));
-    const menu = screen.getByRole("menu");
-    expect(within(menu).queryByText("New order #1001")).toBeNull();
-    expect(within(menu).getByText("Low stock alert")).toBeTruthy();
+    const menu = await screen.findByRole("menu");
+    await within(menu).findAllByText("Notice");
+    // BidiText splits the digit out of the title, so assert on the
+    // menu's whole text: five notices in, the sixth and seventh out.
+    for (let i = 0; i < 5; i += 1) {
+      expect(menu.textContent).toContain(`Notice ${i}`);
+    }
+    expect(menu.textContent).not.toContain("Notice 5");
+    expect(menu.textContent).not.toContain("Notice 6");
+    expect(screen.queryByTestId("notif-tab-all")).toBeNull();
+    expect(screen.getByTestId("notif-view-all")).toBeTruthy();
   });
 
   test("a failed list never shows the server's internal error, and raw kinds read as words", async () => {
     // Live 2026-12-08: badge 4, list dead with "Failed to load notifications.
     // Check the notifications RLS policy or the notifications table schema."
-    // and tabs labelled pos.sale / pos.return / pos.shift.
+    // and raw kind codes (pos.sale / pos.return / pos.shift) as words.
     const kinds = ["pos.sale", "pos.return", "pos.shift", "low_stock"];
     summaryResponse = {
       total: 4,
@@ -235,7 +241,6 @@ describe("the live bell", () => {
     const menu = await screen.findByRole("menu");
     await waitFor(() => expect(within(menu).getAllByText(/could not load/i).length).toBeGreaterThan(0));
     expect(menu.textContent).not.toMatch(/RLS|table schema|pos\.sale|pos\.return|pos\.shift/);
-    expect(within(menu).getByTestId("notif-tab-pos.sale").textContent).toMatch(/till sale/i);
     expect(screen.getByRole("button", { name: /Notifications \(4\)/, hidden: true })).toBeTruthy();
   });
 });

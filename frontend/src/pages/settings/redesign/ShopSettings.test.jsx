@@ -20,7 +20,7 @@ vi.setConfig({ testTimeout: 120000 });
 
 const apiMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/api", () => ({ api: (...args) => apiMock(...args) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: (...args) => apiMock(...args) }));
 
 vi.mock("@/lib/AuthContext", () => ({
   useAuth: () => ({

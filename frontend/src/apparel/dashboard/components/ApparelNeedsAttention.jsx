@@ -61,6 +61,21 @@ export default function ApparelNeedsAttention() {
     if (approvals?.error) approvals.retry();
   };
 
+  // P1 2026-12-16: all-clear is one line, not a full card saying nothing —
+  // but it stays present (live21: a vanishing strip jumped the page).
+  if (items.length === 0 && !loadError && live && approvals != null) {
+    return (
+      <p
+        role="status"
+        data-testid="apparel-needs-attention"
+        className="flex items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-[13px] text-muted-foreground"
+      >
+        <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
+        {isRtl ? "لا موافقات أو رسائل تحتاج قرارك الآن." : "No approvals or messages need your decision."}
+      </p>
+    );
+  }
+
   return (
     <SectionCard
       title={isRtl ? "ما يحتاج إلى انتباه" : "Needs attention"}

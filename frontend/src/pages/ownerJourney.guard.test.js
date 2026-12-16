@@ -75,7 +75,7 @@ describe("setup checklist lands on current pages", () => {
     expect(setup).not.toContain("/settings/channels/whatsapp");
   });
   it("cashier PIN goes straight to staff, not a redirect hop", () => {
-    expect(setup).toContain('to: "/settings/staff"');
+    expect(setup).toContain('to: "/settings/staff/pin"');
     expect(setup).not.toContain("/settings/pos/pos-settings");
   });
 });

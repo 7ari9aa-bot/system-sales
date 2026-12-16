@@ -78,7 +78,11 @@ describe("no dead controls (review team 1)", () => {
     // carries aria-haspopup and Radix owns Escape/close-on-select.
     // It lives in ProfileCard.jsx (Sidebar only mounts the card).
     expect(switcher).toContain("DropdownMenuItem");
-    const card = read("components/dashboard/ProfileCard.jsx");
+    const profile = read("components/dashboard/ProfileCard.jsx");
+    expect(profile.indexOf("<AppSwitcher")).toBeGreaterThan(
+      profile.indexOf("<DropdownMenuContent"),
+    );
+    expect(profile.match(/<AppSwitcher/g)).toHaveLength(1);    const card = read("components/dashboard/ProfileCard.jsx");
     expect(card.indexOf("<AppSwitcher")).toBeGreaterThan(
       card.indexOf("<DropdownMenuContent"),
     );

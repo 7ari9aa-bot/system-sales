@@ -111,6 +111,16 @@ export default function MovementsPage() {
         }}
       />
 
+      <LedgerStats variant="strip"
+        loading={isPending}
+        stats={[
+          { label: "عدد الحركات", value: fmtInt(rows.length), hint: `${fmtInt(totals.docs)} مستندًا مرتبطًا`, accent: true },
+          { label: "إجمالي الداخل", value: fmtInt(totals.in), hint: "توريد ومرتجعات وتحويلات" },
+          { label: "إجمالي الخارج", value: fmtInt(totals.out), hint: "بيع وتحويلات وتسويات" },
+          { label: "صافي الحركة", value: fmtInt(totals.in - totals.out), hint: "الفرق بين الداخل والخارج" },
+        ]}
+      />
+
       <DataTable
         className={LEDGER}
         toolbarClassName={LEDGER_TOOLBAR}
@@ -147,15 +157,6 @@ export default function MovementsPage() {
         }
       />
 
-      <LedgerStats
-        loading={isPending}
-        stats={[
-          { label: "عدد الحركات", value: fmtInt(rows.length), hint: `${fmtInt(totals.docs)} مستندًا مرتبطًا`, accent: true },
-          { label: "إجمالي الداخل", value: fmtInt(totals.in), hint: "توريد ومرتجعات وتحويلات" },
-          { label: "إجمالي الخارج", value: fmtInt(totals.out), hint: "بيع وتحويلات وتسويات" },
-          { label: "صافي الحركة", value: fmtInt(totals.in - totals.out), hint: "الفرق بين الداخل والخارج" },
-        ]}
-      />
     </LedgerPage>
   );
 }

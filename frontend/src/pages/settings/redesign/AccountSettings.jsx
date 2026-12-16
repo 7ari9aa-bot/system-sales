@@ -34,7 +34,7 @@ export async function saveAccountField(apiFn, body) {
   return apiFn("/users/me", { method: "PATCH", body });
 }
 
-/** The account doors, in nav order. Security is its own area (PR 378). */
+/** The account doors, in nav order. Security is its own area (378). */
 export const ACCOUNT_FUNCTION_PAGES = [
   { id: "profile", to: "/settings/account", labelKey: "rd.account.profile.title" },
   { id: "security", to: "/settings/security", labelKey: "rd.account.security.title" },

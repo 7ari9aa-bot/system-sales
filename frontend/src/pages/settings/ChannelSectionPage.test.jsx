@@ -6,7 +6,7 @@ import { I18nProvider } from "@/lib/i18n";
 import ChannelSectionPage from "./ChannelSectionPage";
 import { splitIntegrations } from "@/components/settings/ChannelSectionPanels";
 
-vi.mock("@/lib/api", () => ({ api: vi.fn(() => Promise.resolve([])) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: vi.fn(() => Promise.resolve([])) }));
 vi.mock("@/pages/settings/ChannelDiagnostics", () => ({ default: () => null }));
 
 const ROWS = [

@@ -32,7 +32,7 @@ let access;
 vi.mock("@/lib/AuthContext", () => ({
   useAuth: () => ({ user, refreshUser: vi.fn(() => Promise.resolve()), logout: vi.fn() }),
 }));
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(() => Promise.resolve(null)),
 }));
 vi.mock("@/components/settings/SettingsAccessContext", () => ({

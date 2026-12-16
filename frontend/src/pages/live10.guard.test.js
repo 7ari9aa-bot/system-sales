@@ -40,7 +40,7 @@ describe("live10 search/exchange/inventory defects", () => {
 
   it("inventory: search placeholder not under the icon, plurals agree with the count", () => {
     const filters = read("../cashier/components/inventory/StockFilters.jsx");
-    expect(filters).toContain('placeholder="اسم المنتج أو الكود أو الباركود"');
+    expect(filters).toContain('placeholder="ابحث بالاسم أو اللون أو المقاس أو الكود"');
     expect(filters).toContain("ps-10");
     expect(filters).not.toContain("pe-10");
     for (const p of [

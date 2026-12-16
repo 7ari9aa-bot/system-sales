@@ -11,7 +11,7 @@ import ScopeSelector from "@/components/settings/ScopeSelector";
 import { loadScopeOptions, SCOPES_WITH_PICKER } from "@/components/settings/scopeOptions";
 
 const apiCached = vi.fn();
-vi.mock("@/lib/api", () => ({ apiCached: (...args) => apiCached(...args) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), apiCached: (...args) => apiCached(...args) }));
 
 describe("ScopeSelector", () => {
   beforeEach(() => apiCached.mockReset());

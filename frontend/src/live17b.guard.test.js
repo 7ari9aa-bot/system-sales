@@ -14,7 +14,7 @@ describe("live17-b inbox defects", () => {
   });
   test("disconnected channel is locked in the original rail", () => {
     const sw = read("./components/inbox/ChannelSwitcher.jsx");
-    expect(sw).toContain("disabled={locked}");
+    expect(sw).toContain("disabled={statusLoading || locked}");
     expect(sw).not.toContain("channel-label-");
   });
   test("facebook error banner has retry + dismiss and is honest when posts loaded", () => {
@@ -29,7 +29,7 @@ describe("live17-b inbox defects", () => {
     expect(page).toContain('data-testid="ig-list-skeleton"');
     expect(page).toContain('data-testid="ig-pane-skeleton"');
     expect(page).toContain("<EmptyThread lang={lang} requests={showingRequests} notConnected={igNotConnected} />");
-    expect(page).toContain("ربط ماسنجر أو فيسبوك لوحده مش بيربط إنستجرام");
+    expect(page).toContain("ربط ماسنجر أو فيسبوك وحده لا يربط إنستجرام");
   });
   test("inbox route skeleton is list+chat+rail, not dashboard cards", () => {
     const sk = read("./components/PageSkeletons.jsx");

@@ -53,7 +53,7 @@ describe("the product form honours products:write", () => {
   it("says the form is read-only, by name, when the grant is missing", () => {
     const html = draw({ canWrite: false });
     expect(html).toContain('data-testid="product-form-readonly"');
-    expect(html).toContain("products:write");
+    expect(html).toContain("صلاحية تعديل المنتجات");
   });
 
   it("says nothing about permissions when the grant is there", () => {

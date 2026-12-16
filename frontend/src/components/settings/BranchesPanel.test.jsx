@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/lib/i18n";
 import BranchesPanel from "./BranchesPanel";
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(async (path) => {
     if (path === "/hierarchy/workspaces") return { items: [] };
     if (path === "/users") return [];

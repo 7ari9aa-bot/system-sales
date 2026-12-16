@@ -5,6 +5,8 @@ import {
   DataTable, DsButton, MoneyBar, Notice, PageState, SaveState, SmartCard, StatusBadge,
 } from "./index.jsx";
 import DesignSystem from "@/pages/DesignSystem";
+import { AuthContext } from "@/lib/AuthContext";
+import { MemoryRouter } from "react-router-dom";
 
 const html = (node) => renderToStaticMarkup(node);
 
@@ -49,7 +51,7 @@ describe("shared design components", () => {
     expect(btn).toContain("اختار منتج");
   });
   it("gallery renders every component family on sample data", () => {
-    const out = html(<DesignSystem />);
+    const out = html(<MemoryRouter><AuthContext.Provider value={{ user: { is_platform_admin: true }, authChecked: true }}><DesignSystem /></AuthContext.Provider></MemoryRouter>);
     for (const s of ["نظام تصميم FIHRIST", "كثافة عمل", "جدول بيانات", "اعتمد الاستبدال", "محفوظ"]) {
       expect(out).toContain(s);
     }

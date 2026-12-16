@@ -712,8 +712,10 @@ export function prefetchDashboard() {
   warm(critical);
   if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
     window.requestIdleCallback(() => warm(deferred), { timeout: 3000 });
-  } else if (typeof window !== "undefined") {
+  } else if (typeof window !== "undefined" && typeof window.setTimeout === "function") {
     window.setTimeout(() => warm(deferred), 1200);
+  } else {
+    warm(deferred);
   }
 }
 

@@ -1,4 +1,6 @@
 import React from "react";
+import { Navigate } from "react-router-dom";
+import { useAuth } from "@/lib/AuthContext";
 import {
   DataTable, DsButton, DsField, DsInput, DsSelect, MoneyBar, Notice,
   PageState, ProductDialog, SaveState, SmartCard, StatusBadge,
@@ -7,8 +9,10 @@ import {
 /**
  * Design-system gallery (elevation phase 1): every shared component in
  * its states, on clearly-labelled sample data. This is the screenshot
- * surface for light/dark/mobile acceptance — protected route, no nav
- * entry, nothing here reads or writes shop data.
+ * surface for light/dark/mobile acceptance — platform admins only
+ * (P1 declutter, 2026-12-16: an internal gallery with sample copy must
+ * not be reachable by every signed-in merchant), no nav entry, nothing
+ * here reads or writes shop data.
  */
 const ROWS = [
   { id: 1, product: "قميص قطن — أبيض", size: "L", stock: 24, sold: 9, state: "success", stateLabel: "متوفر" },
@@ -17,6 +21,7 @@ const ROWS = [
 ];
 
 export default function DesignSystem() {
+  const { user, authChecked } = useAuth();
   const [density, setDensity] = React.useState("record");
   const [dialog, setDialog] = React.useState(false);
   const [save, setSave] = React.useState("saved");
@@ -24,6 +29,9 @@ export default function DesignSystem() {
   const [sort, setSort] = React.useState({ key: "sold", dir: "desc" });
   const rows = [...ROWS].sort((a, b) =>
     (sort.dir === "asc" ? 1 : -1) * (a[sort.key] > b[sort.key] ? 1 : -1));
+
+  if (!authChecked) return null;
+  if (!user?.is_platform_admin) return <Navigate to="/dashboard" replace />;
 
   return (
     <main data-density={density} style={{ display: "grid", gap: 24, padding: 24, paddingBottom: 140, maxWidth: 1100, marginInline: "auto" }}>

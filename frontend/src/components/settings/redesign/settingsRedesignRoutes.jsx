@@ -96,9 +96,6 @@ export function redesignSectionForPath(pathname) {
   return null;
 }
 
-/** Lazy, not static: the receipts queue must not pull SettingsSection into the shell chunk. */
-const SettingsSectionLazy = lazy(() => import("@/pages/settings/SettingsSection"));
-
 /** Route → sibling module file (under frontend/src/pages/settings/redesign/). */
 export const REDESIGN_PAGE_MODULES = {
   shop: "ShopSettings",
@@ -113,6 +110,7 @@ export const REDESIGN_PAGE_MODULES = {
   "advanced/einvoice": "AdvancedEinvoiceSettings",
   "advanced/barcode": "AdvancedBarcodeSettings",
   "advanced/billing": "AdvancedBillingSettings",
+  einvoiceReceipts: "EinvoiceReceiptsSettings",
 };
 
 /**
@@ -140,6 +138,8 @@ const REDESIGN_PAGE_LOADERS = {
     import("@/pages/settings/redesign/AdvancedBarcodeSettings.jsx"),
   AdvancedBillingSettings: () =>
     import("@/pages/settings/redesign/AdvancedBillingSettings.jsx"),
+  EinvoiceReceiptsSettings: () =>
+    import("@/pages/settings/redesign/EinvoiceReceiptsSettings.jsx"),
 };
 
 const pageModuleCache = new Map();
@@ -186,6 +186,7 @@ const ROUTE_TO_MODULE_KEY = {
   "/settings/advanced/einvoice": "advanced/einvoice",
   "/settings/advanced/barcode": "advanced/barcode",
   "/settings/advanced/billing": "advanced/billing",
+  "/settings/einvoice/receipts": "einvoiceReceipts",
 };
 
 /**
@@ -236,6 +237,7 @@ export const redesignLazyPages = {
     barcode: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/barcode"]),
     billing: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/billing"]),
   },
+  einvoiceReceipts: redesignLazyPage(REDESIGN_PAGE_MODULES.einvoiceReceipts),
 };
 
 /** Every new route the redesign owns. */
@@ -320,7 +322,7 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/locations", to: "/settings/shop/branches" },
   { from: "/settings/locations/:page", to: "/settings/shop/branches" },
   { from: "/settings/locations/all-branches", to: "/settings/shop/branches" },
-  // Security lives in its own area (PR 378): every old address for it —
+  // Security lives in its own area (378): every old address for it —
   // including this branch's first account/* draft — lands there.
   { from: "/settings/account/security", to: "/settings/security" },
   { from: "/settings/account/devices", to: "/settings/security/devices" },
@@ -437,7 +439,7 @@ export function redesignRouteObjects(pages) {
     // The receipts queue stays alive but unlisted — do not redirect it.
     {
       path: "/settings/einvoice/receipts",
-      element: React.createElement(SettingsSectionLazy, { section: "einvoice", page: "receipts" }),
+      element: page(pages.einvoiceReceipts),
     },
     // Unknown sub-address inside a split area: back to that area's own
     // page (a mistyped /settings/staff/xyz must not dump the owner on

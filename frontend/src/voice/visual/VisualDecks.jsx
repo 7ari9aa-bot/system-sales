@@ -553,23 +553,23 @@ export default function VisualDecks({
   const emptyCopy = {
     products: [
       t("voice.visual.emptyProducts", "لا توجد منتجات بعد"),
-      t("voice.visual.emptyProductsHint", "ضيف أول منتج وهتلاقيه هنا على طول."),
+      t("voice.visual.emptyProductsHint", "أضف أول منتج وستجده هنا مباشرة."),
     ],
     reports: [
       t("voice.visual.emptyReports", "لا توجد مبيعات بعد"),
-      t("voice.visual.emptyReportsHint", "أول ما تبيع، أرقامك هتظهر هنا."),
+      t("voice.visual.emptyReportsHint", "بمجرد أن تبيع، ستظهر أرقامك هنا."),
     ],
     expenses: [
       t("voice.visual.emptyExpenses", "لا توجد مصروفات بعد"),
-      t("voice.visual.emptyExpensesHint", "سجّل أول مصروف وهتلاقيه هنا."),
+      t("voice.visual.emptyExpensesHint", "سجّل أول مصروف وستجده هنا."),
     ],
     suppliers: [
-      t("voice.visual.emptySuppliers", "لا يوجد موردون بعد"),
-      t("voice.visual.emptySuppliersHint", "ضيف أول مورد وهتلاقيه هنا."),
+      t("voice.visual.emptySuppliers", "لا يوجد مورّدون بعد"),
+      t("voice.visual.emptySuppliersHint", "أضف أول مورّد وستجده هنا."),
     ],
     customer_photos: [
       t("voice.visual.emptyCustomerPhotos", "لا توجد صور من العملاء بعد"),
-      t("voice.visual.emptyCustomerPhotosHint", "أول ما عميل يبعت صورة موديل، هتلاقيها هنا."),
+      t("voice.visual.emptyCustomerPhotosHint", "بمجرد أن يرسل عميل صورة نموذج، ستجدها هنا."),
     ],
     photo: [
       t("voice.visual.emptyPhoto", "لم ترفع صورة بعد"),

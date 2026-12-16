@@ -24,7 +24,7 @@ describe("identity section", () => {
 
   it("points at the dialect section on this page (settings v2)", () => {
     const out = html();
-    expect(out).toContain("اللهجة إعداد للمحل كله");
+    expect(out).toContain("اللهجة إعداد للمتجر بأكمله");
     expect(out).toContain('href="#agent-dialect"');
   });
 

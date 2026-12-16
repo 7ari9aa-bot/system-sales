@@ -38,10 +38,10 @@ const APP_SOURCE = fs.readFileSync(path.resolve(__dirname, "../../App.jsx"), "ut
 
 /** The four components that render a section's inner navigation, read as text: the assertion is
  * about WHERE the page list comes from, which only the source can answer. */
+// P1 declutter (2026-12-16): SettingsSection and the Workspace/Team
+// wrappers were deleted with the old settings system — the redesign
+// pages are the only settings screens left. ChannelSectionPage remains.
 const TAB_SOURCES = {
-  SettingsSection: fs.readFileSync(path.resolve(__dirname, "../../pages/settings/SettingsSection.jsx"), "utf8"),
-  WorkspaceSettings: fs.readFileSync(path.resolve(__dirname, "../../pages/settings/WorkspaceSettings.jsx"), "utf8"),
-  TeamSettings: fs.readFileSync(path.resolve(__dirname, "../../pages/settings/TeamSettings.jsx"), "utf8"),
   ChannelSectionPage: fs.readFileSync(path.resolve(__dirname, "../../pages/settings/ChannelSectionPage.jsx"), "utf8"),
 };
 
@@ -145,8 +145,9 @@ describe("settings manifest", () => {
  * The pages, not just the sections.
  *
  * The sidebar was unified first, and the review that followed found the section TABS still had
- * three separate definitions: `SettingsSection`'s own `SECTION_PAGES`, the two hand-built
- * wrappers, and the manifest. The four assertions below are the ones that would have caught it:
+ * three separate definitions (the old section page, two hand-built wrappers, and the
+ * manifest — the first three deleted in the P1 declutter, 2026-12-16). The assertions
+ * below are the ones that would have caught it:
  * every declared page has a label in both languages, every declared page is a route the router
  * serves, every section's landing page is its own first page, and the tab strips are generated
  * from `sectionPages()` rather than from a list kept beside it.
@@ -241,7 +242,6 @@ describe("settings manifest pages", () => {
     // business pages (2026-12-07): the channel editors live in section 12.
     const store = sectionBySlug("store");
     expect(store.pages).not.toContain("channels");
-    expect(TAB_SOURCES.SettingsSection).not.toContain('"store/channels"');
     expect(SETTINGS_PAGE_ROUTES).not.toContain("/settings/store/channels");
   });
 
@@ -273,20 +273,7 @@ describe("settings manifest pages", () => {
     for (const [name, source] of Object.entries(TAB_SOURCES)) {
       expect(source, `${name} must not keep its own page list`).not.toContain("SECTION_PAGES");
     }
-    expect(TAB_SOURCES.SettingsSection).toContain("sectionPages(section)");
-    expect(TAB_SOURCES.WorkspaceSettings).toContain('sectionPages("workspace")');
-    expect(TAB_SOURCES.TeamSettings).toContain('sectionPages("team")');
     expect(TAB_SOURCES.ChannelSectionPage).toContain('section="channels"');
   });
 
-  it("gives the two hand-built wrappers a screen for every page the manifest names", async () => {
-    const workspace = await import("@/pages/settings/WorkspaceSettings");
-    const team = await import("@/pages/settings/TeamSettings");
-    expect([...workspace.WORKSPACE_SECTION_SLUGS].sort()).toEqual(
-      sectionPages("workspace").map((page) => page.slug).sort()
-    );
-    expect([...team.TEAM_SECTION_SLUGS].sort()).toEqual(
-      sectionPages("team").map((page) => page.slug).sort()
-    );
-  });
 });

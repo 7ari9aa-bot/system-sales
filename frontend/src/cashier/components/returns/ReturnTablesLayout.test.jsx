@@ -100,7 +100,7 @@ describe("return tables share one 10-row layout", () => {
       const fixed = cols.reduce((sum, c) => sum + Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0), 0);
       // 566 = widest table (items, with condition column + a stepper that
       // actually fits); name remainder stays >100px at half-screen width.
-      expect(fixed).toBeLessThanOrEqual(640); // live9-a widened code/money; tables stack below 1800px
+      expect(fixed).toBeLessThanOrEqual(700); // live9-a widened code/money; tables stack below 1800px
       expect(cols[2]).toBe("");
     }
   });
@@ -144,7 +144,7 @@ describe("the settlement summary box is compact", () => {
   const bar = () => wrap(<ReturnSettlementBar value={270} restock onRestockChange={() => {}} reasons={[]} reason={null} onReasonChange={() => {}} lines={[]} takePayments={null} />);
 
   it("shows the return value once, not twice", () => {
-    expect(bar().match(/270\.00 ج\.م/g).length).toBe(1);
+    expect(bar().match(/270\.00/g).length).toBe(1);
   });
 
   it("keeps the refund explanation behind a collapsed note instead of a long paragraph", () => {

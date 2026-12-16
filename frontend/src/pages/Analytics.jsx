@@ -13,10 +13,10 @@ import { AnalyticsSkeleton } from "@/components/PageSkeletons";
 
 /**
  * صفحة التحليلات — النموذج التفاعلي المعتمد (2026-12-09) حرفيًا:
- * عنوان + فلتر فترة مضغوط، 6 كروت مؤشرات صغيرة في صف واحد، ثم 9 كروت
+ * عنوان + فلتر فترة مضغوط، شريط ملخص واحد بستة أرقام (P1 2026-12-16، كان 6 كروت مكررة)، ثم 9 كروت
  * كثيفة في شبكة 12 عمود (صافي المبيعات 6، الربح 3، الطلبات 3، والباقي
  * 4×3). كل كارت: رقم رئيسي + أعمدة/أشرطة + صفوف تفصيل + شريط «يعني
- * ايه» + فوتر (الفترة · من كام عملية) + «اسأل عن هذا الرقم». مفيش بانر إجابة
+ * ايه» + فوتر (الفترة · من كام عملية) + «اسأل عن هذا». مفيش بانر إجابة
  * ولا رسم عملاق ولا أقسام متفرقة ولا خلفية دافية — رمادي محايد وكروت
  * بيضاء بحدود زي النموذج. الأرقام من خدمة المقاييس بنفس الأساس الموحّد
  * (صافي بعد المرتجعات)؛ النموذج كان بأرقام أساس قديم، التخطيط بس هو
@@ -330,13 +330,20 @@ function AnalyticsOverview() {
               </button>
             </p>
           ) : null}
-          <div className="grid grid-cols-3 gap-5 lg:grid-cols-12" role="group" aria-label={t("analytics.title")}>
+          {/* نظرة عامة مضغوطة (P1 2026-12-16): الملخص الكامل من أول نظرة
+              في شريط واحد، لا ستة كروت تكرر أرقام الكروت التسعة أسفلها.
+              كل رقم رابط لصفحته التفصيلية كما كان. */}
+          <div
+            data-testid="analytics-summary-strip"
+            className="grid grid-cols-2 divide-border rounded-2xl border border-border bg-card shadow-card sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-x-reverse"
+            role="group" aria-label={t("analytics.title")}
+          >
             {kpis.map((k) => (
               <Link key={k.slug + k.label} to={detailHref(k.slug)}
-                className="flex h-full min-w-0 flex-col rounded-2xl border border-border bg-card px-4 py-3.5 shadow-card hover:bg-muted lg:col-span-2">
+                className="min-w-0 px-4 py-2.5 hover:bg-muted">
                 <small className={cn("block truncate text-[11px]", mutCls)}>{k.label}</small>
-                <b className="mt-1 block min-h-[1.75rem] break-words text-lg leading-tight tabular-nums">{k.value}</b>
-                <span className={cn("mt-auto block pt-1 text-[11px] leading-snug", k.cls || mutCls)}>{k.sub || "\u00a0"}</span>
+                <b className="block truncate text-[17px] font-bold leading-7 tabular-nums">{k.value}</b>
+                <span className={cn("block truncate text-[11px] leading-4", k.cls || mutCls)} title={k.sub || undefined}>{k.sub || "\u00a0"}</span>
               </Link>
             ))}
           </div>

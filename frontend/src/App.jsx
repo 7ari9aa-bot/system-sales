@@ -65,7 +65,6 @@ const ConfirmEmailChange = lazy(() => import('@/pages/ConfirmEmailChange'));
 const ChooseApp = lazy(() => import('@/pages/ChooseApp'));
 const NewApp = lazy(() => import('@/pages/NewApp'));
 const SetupChecklist = lazy(() => import('@/pages/SetupChecklist'));
-const SettingsSection = lazy(() => import('@/pages/settings/SettingsSection'));
 const AgentSettings = lazy(() => import('@/pages/settings/AgentSettings'));
 
 /** الموقع العام (الماركتنج) — عام للزوار، بدون مصادقة.
@@ -297,7 +296,7 @@ const DashboardRoutes = () => (
           <Route path="/settings/locations" element={<Navigate to="/settings/shop/branches" replace />} />
           <Route path="/settings/locations/:page" element={<Navigate to="/settings/shop/branches" replace />} />
           <Route path="/settings/locations/all-branches" element={<Navigate to="/settings/shop/branches" replace />} />
-          {/* Security is its own area (/settings/security/*, PR 378); the old
+          {/* Security is its own area (/settings/security/*, 378); the old
               account security addresses redirect to their pages there. */}
           <Route path="/settings/account/security" element={<Navigate to="/settings/security" replace />} />
           <Route path="/settings/account/devices" element={<Navigate to="/settings/security/devices" replace />} />
@@ -314,7 +313,7 @@ const DashboardRoutes = () => (
           {/* The einvoice receipts queue stays alive but unlisted — do not
               redirect it. It is registered BEFORE the :page redirect so the
               static route wins. */}
-          <Route path="/settings/einvoice/receipts" element={<SettingsSection section="einvoice" page="receipts" />} />
+          <Route path="/settings/einvoice/receipts" element={<redesignLazyPages.einvoiceReceipts />} />
           <Route path="/settings/einvoice/identity" element={<Navigate to="/settings/advanced/einvoice/identity" replace />} />
           <Route path="/settings/einvoice/defaults" element={<Navigate to="/settings/advanced/einvoice/defaults" replace />} />
           <Route path="/settings/einvoice/:page" element={<Navigate to="/settings/advanced/einvoice" replace />} />
