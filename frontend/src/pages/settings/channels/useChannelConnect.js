@@ -50,6 +50,7 @@ export function useChannelConnect({ isAr, reload }) {
   const [whatsappSdkLoading, setWhatsappSdkLoading] = React.useState(true);
   const [whatsappSdkError, setWhatsappSdkError] = React.useState("");
   const whatsappSignupRef = React.useRef(null);
+  const whatsappAbortRef = React.useRef(null);
   const metaPopupRef = React.useRef(null);
   const metaPollTimerRef = React.useRef(null);
   const metaTimeoutRef = React.useRef(null);
@@ -367,11 +368,18 @@ export function useChannelConnect({ isAr, reload }) {
         );
       });
 
+      whatsappAbortRef.current = () => {
+        cleanupSignup();
+        const error = new Error(isAr ? "أُلغي الربط. يمكنك إعادة المحاولة من زر الربط." : "Connect cancelled. You can retry from the connect button.");
+        rejectCode(error);
+        rejectSession(error);
+      };
       let authCode;
       let session;
       try {
         [authCode, session] = await Promise.all([codePromise, sessionPromise]);
       } finally {
+        whatsappAbortRef.current = null;
         cleanupSignup();
       }
       const { wabaId, phoneNumberId } = extractWhatsAppSignupIds(session);
@@ -384,15 +392,19 @@ export function useChannelConnect({ isAr, reload }) {
       }
       // The server independently verifies the number with Meta; this value never
       // overrides that proof (a Business app number still stores as coexistence).
-      const result = await api("/integrations/whatsapp/embedded-signup/complete", {
-        method: "POST",
-        body: {
-          code: authCode,
-          waba_id: wabaId,
-          phone_number_id: phoneNumberId,
-          onboarding_mode: method,
-        },
-      });
+      const result = await withTimeout(
+        api("/integrations/whatsapp/embedded-signup/complete", {
+          method: "POST",
+          body: {
+            code: authCode,
+            waba_id: wabaId,
+            phone_number_id: phoneNumberId,
+            onboarding_mode: method,
+          },
+        }),
+        30_000,
+        isAr ? "استغرق تأكيد الربط من الخادم وقتًا أطول من المتوقع. راجع حالة القناة ثم أعد المحاولة." : "Confirming the connect took too long. Check the channel status, then retry."
+      );
       setNotice(whatsappConnectedNotice(result, isAr));
       setMetaConnecting("");
       await reload().catch(() => {});
@@ -489,7 +501,12 @@ export function useChannelConnect({ isAr, reload }) {
     }
   }
 
+  function cancelWhatsAppConnect() {
+    if (whatsappAbortRef.current) whatsappAbortRef.current();
+  }
+
   return {
+    cancelWhatsAppConnect,
     metaConnecting,
     setMetaConnecting,
     instagramMethod,

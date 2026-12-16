@@ -52,3 +52,24 @@ describe("whatsapp connect offers both journeys via dialog", () => {
     expect(hook).toContain("onboarding_mode: method");
   });
 });
+
+// HAMED live (2026-12-16): WhatsApp connect hung silently on "connecting"
+// with no reply when Meta's window parked. The connect must always offer a
+// way out: cancel/retry in both screens, and a bounded server confirmation.
+describe("whatsapp connect never hangs without a way out", () => {
+  const view = readFileSync(new URL("./ChannelsView.jsx", import.meta.url), "utf8");
+  const redesign = readFileSync(new URL("../redesign/ChannelsSettings.jsx", import.meta.url), "utf8");
+  const hook = readFileSync(new URL("./useChannelConnect.js", import.meta.url), "utf8");
+  it("both screens show cancel/retry while WhatsApp connects", () => {
+    for (const src of [view, redesign]) {
+      expect(src).toContain('data-testid="cancel-whatsapp-connect"');
+      expect(src).toContain("cancelWhatsAppConnect");
+      expect(src).toContain("إلغاء الربط وإعادة المحاولة");
+    }
+  });
+  it("cancel rejects the wait and server confirmation is time-bounded", () => {
+    expect(hook).toContain("whatsappAbortRef");
+    expect(hook).toContain("أُلغي الربط. يمكنك إعادة المحاولة من زر الربط.");
+    expect(hook).toContain('withTimeout(\n        api("/integrations/whatsapp/embedded-signup/complete"');
+  });
+});

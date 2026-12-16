@@ -180,6 +180,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
   });
   const {
     metaConnecting,
+    cancelWhatsAppConnect,
     instagramMethod,
     setInstagramMethod,
     connectingMs,
@@ -576,6 +577,11 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                 <span className="mt-1 block text-[var(--st-warning)]" data-testid="connecting-hint">
                   {connectingHint(connectingMs, metaConnecting, isAr)}
                 </span>
+              )}
+              {metaConnecting === "whatsapp" && (
+                <button type="button" data-testid="cancel-whatsapp-connect" className="mt-2 block font-semibold underline" onClick={cancelWhatsAppConnect}>
+                  {isAr ? "إلغاء الربط وإعادة المحاولة" : "Cancel connect and retry"}
+                </button>
               )}
             </span>
           </span>

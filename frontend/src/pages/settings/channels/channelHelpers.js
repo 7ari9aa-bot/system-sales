@@ -521,7 +521,7 @@ export function whatsappLoginOutcome(response, isAr) {
   if (code) return { code };
   return {
     error: new Error(isAr
-      ? "لم يكتمل الربط في نافذة فيسبوك. إن تتوقّف النافذة عند عبارة «ليس بإمكان التطبيق تأهيل العملاء الآن» فتأكد أن حسابك مسجّل Tester/Admin على تطبيق ميتا (التطبيق يعمل حاليًا في وضع التطوير، فلا يربط إلا حسابات الاختبار) وليس عطلًا هنا. وإن ظهرت «App not active» فالتطبيق غير مفعّل. غير ذلك أعد المحاولة."
+      ? "لم يكتمل الربط في نافذة فيسبوك. إن توقفت النافذة عند عبارة «ليس بإمكان التطبيق تأهيل العملاء الآن» فتأكد أن حسابك مسجّل Tester/Admin على تطبيق ميتا (التطبيق يعمل حاليًا في وضع التطوير، فلا يربط إلا حسابات الاختبار) وليس عطلًا هنا. وإن ظهرت «App not active» فالتطبيق غير مفعّل. غير ذلك أعد المحاولة."
       : "The Facebook window closed before the connect finished. If it stopped on \"can't onboard customers right now\", make sure your account is a Tester/Admin on the Meta app (it currently runs in development mode, so only test accounts can connect). If it said \"App not active\", the app is switched off. Otherwise try again."),
   };
 }
@@ -534,7 +534,7 @@ export const CONNECTING_HINT_AFTER_MS = 45_000;
 export function connectingHint(elapsedMs, channelId, isAr) {
   if (channelId !== "whatsapp" || elapsedMs < CONNECTING_HINT_AFTER_MS) return "";
   return isAr
-    ? "لو تتوقّف نافذة فيسبوك عند رسالة من ميتا مثل «ليس بإمكان التطبيق تأهيل العملاء الآن» فتأكد أن حسابك Tester/Admin على تطبيق ميتا (وضع التطوير: حسابات الاختبار فقط) وليس عطلًا هنا. أغلق النافذة وأعد المحاولة، وإن تكررت تواصل مع الدعم."
+    ? "إذا توقفت نافذة فيسبوك عند رسالة من Meta مثل «ليس بإمكان التطبيق تأهيل العملاء الآن»، فتأكد من تسجيل حسابك مختبِرًا أو مسؤولًا على تطبيق Meta، إذ يعمل التطبيق حاليًا في وضع التطوير ولا يربط إلا حسابات الاختبار. أغلق النافذة ثم أعد المحاولة، أو ألغِ الربط من الزر أدناه."
     : "If the Facebook window stopped on a message from Meta such as \"can't onboard customers right now\", make sure your account is a Tester/Admin on the Meta app (development mode: test accounts only). Close the window and retry; contact support if it repeats.";
 }
 
