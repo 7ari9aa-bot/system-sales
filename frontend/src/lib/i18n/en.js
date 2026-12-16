@@ -3329,6 +3329,7 @@ export default {
   "nav.expenses": "Expenses",
   "nav.reports": "Reports",
   "nav.activityLog": "Activity log",
+  "nav.dataExport": "Export shop data",
   "catalog.writeGate": "Ask the store owner to grant you permission to add and archive products",
   "catalog.archiveGate": "Ask the store owner to grant you permission to archive products.",
   "catalog.variantStock": "{variants} variants · {pieces} pieces",

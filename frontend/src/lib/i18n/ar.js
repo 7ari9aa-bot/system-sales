@@ -3329,6 +3329,7 @@ export default {
   "nav.expenses": "المصروفات",
   "nav.reports": "التقارير",
   "nav.activityLog": "سجل العمليات",
+  "nav.dataExport": "تصدير بيانات المحل",
   "catalog.writeGate": "اطلب من صاحب المتجر أن يفتح لك صلاحية إضافة المنتجات وأرشفتها",
   "catalog.archiveGate": "اطلب من صاحب المتجر أن يفتح لك صلاحية أرشفة المنتجات.",
   "catalog.variantStock": "{variants} تركيبة · {pieces} قطعة",

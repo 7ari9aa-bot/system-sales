@@ -61,7 +61,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
           />
         </div>
         {!archiveView && (
-          <div role="tablist" aria-label={w.tabs} className="flex flex-nowrap items-center gap-3 overflow-x-auto pb-2.5 scrollbar-thin">
+          <div role="tablist" aria-label={w.tabs} className="flex flex-wrap items-center gap-x-3 gap-y-2 pb-2.5">
             {tabs.map((id) => (
               <button
                 key={id}

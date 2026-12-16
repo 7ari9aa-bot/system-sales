@@ -33,7 +33,7 @@ const WORDS = {
  * true when the message was accepted (the dialog then closes). Nothing is sent until every field the
  * template asks for is filled: the send button stays off and each empty field says so.
  */
-export default function TemplatePicker({ open, onClose, loadTemplates, onSend, lang = "ar", fontFamily }) {
+export default function TemplatePicker({ open, onClose, loadTemplates, onSend, lang = "ar", fontFamily, sendError = "" }) {
   const w = WORDS[lang] || WORDS.en;
   const [state, setState] = useState({ status: "idle", items: [] });
   const [query, setQuery] = useState("");
@@ -166,6 +166,8 @@ export default function TemplatePicker({ open, onClose, loadTemplates, onSend, l
                 {shape.footer && <div className="mt-1 text-[12px] text-[color:var(--wa-text-secondary)]">{shape.footer}</div>}
                 {shape.buttons.length > 0 && <div className="mt-2 flex flex-wrap gap-3">{shape.buttons.map((b) => <span key={b.index} className="rounded-full bg-[var(--wa-bg-hover)] px-3 py-1 text-[12.5px]">{b.text}</span>)}</div>}
               </div>
+
+              {sendError && <div role="alert" data-testid="template-send-error" className="text-[13px] text-[color:var(--wa-danger)]">{sendError}</div>}
 
               <button type="button" data-testid="template-send" disabled={busy || (touched && !result?.ok)} onClick={() => void submit()}
                 className="flex w-full items-center justify-center gap-3 rounded-full bg-[var(--wa-green,var(--wa-green))] px-4 py-2.5 text-[14.5px] font-medium text-white disabled:opacity-50">

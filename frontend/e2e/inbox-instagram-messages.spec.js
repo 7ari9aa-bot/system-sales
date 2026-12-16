@@ -135,8 +135,15 @@ test("the composer offers a heart and a voice note, and the heart is sent as a h
   await page.getByText("Sara Ahmed").first().click();
   await expect(page.getByTestId("ig-send-heart")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("ig-send-voice")).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept());
+  let confirmSeen = null;
+  page.once("dialog", async (dialog) => {
+    confirmSeen = { type: dialog.type(), message: dialog.message() };
+    await dialog.accept();
+  });
   await page.getByTestId("ig-send-heart").click();
+  // the heart must actually ask first — a blind accept would hide a missing confirm
+  expect(confirmSeen?.type, "sending a heart must show its confirm dialog").toBe("confirm");
+  expect(confirmSeen?.message).toMatch(/Send a heart to this customer\?|إرسال قلب لهذا العميل؟/);
   await expect.poll(() => sent.at(-1)).toEqual({ instagram_heart: true });
   // it shows at once as the same heart an incoming one draws
   await expect(page.getByTestId("ig-heart")).toHaveCount(2);

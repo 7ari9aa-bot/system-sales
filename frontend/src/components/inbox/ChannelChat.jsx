@@ -91,6 +91,7 @@ export default function ChannelChat({
   onRetryMessages,
   sending = false,
   sendError = "",
+  onDismissSendError,
   pendingDecision = false,
   t,
   onSend,
@@ -149,9 +150,10 @@ export default function ChannelChat({
 
   async function toggleBuyBlock(block) {
     if (!waCustomerId) return;
+    // A purchase block only: messages keep flowing, and the confirm says so.
     const question = block
-      ? (lang === "ar" ? "حظر هذا العميل؟ لن تصله ردود المتجر." : "Block this customer? They will stop receiving store replies.")
-      : (lang === "ar" ? "فك حظر هذا العميل؟" : "Unblock this customer?");
+      ? (lang === "ar" ? "منع هذا العميل من الشراء؟ لا يؤثر ذلك على الرسائل." : "Block purchases for this customer? Messages are not affected.")
+      : (lang === "ar" ? "السماح لهذا العميل بالشراء مجددًا؟" : "Allow purchases for this customer again?");
     if (!window.confirm(question)) return;
     setActionError("");
     try {
@@ -708,6 +710,7 @@ export default function ChannelChat({
           open={templatesOpen}
           lang={lang}
           fontFamily={WHATSAPP_FONT}
+          sendError={sendError}
           onClose={() => setTemplatesOpen(false)}
           loadTemplates={async () => (await api("/message-templates?status=approved&provider=whatsapp"))?.items || []}
           onSend={async (template) => (await onSend?.(conversation.id, "", { template })) !== false}
@@ -834,10 +837,12 @@ export default function ChannelChat({
             </div>
           </div>
         )}
-      {(actionError || sendError) && (
+      {/* One error, one place: while a send dialog is open it shows the
+          refusal itself, so this strip stays out of the way. */}
+      {(actionError || (sendError && !templatesOpen && !interactiveOpen)) && (
         <div role="alert" className="mx-3 mb-2 flex shrink-0 items-start justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive">
           <span>{actionError || sendError}</span>
-          <button type="button" aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} onClick={() => setActionError("")} className="grid h-6 w-6 shrink-0 place-items-center rounded-full hover:bg-[var(--ch-hover-overlay)]"><X className="h-4 w-4" /></button>
+          <button type="button" aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} onClick={() => { setActionError(""); onDismissSendError?.(); }} className="grid h-6 w-6 shrink-0 place-items-center rounded-full hover:bg-[var(--ch-hover-overlay)]"><X className="h-4 w-4" /></button>
         </div>
       )}
 

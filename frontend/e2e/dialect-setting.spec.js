@@ -119,8 +119,16 @@ test("saving the regional settings never touches the assistant's dialect", async
   // writes currency and timezone only, so changing the shop's country cannot rewrite the dialect.
   // The currency now lives on the shop page and saves on change (after its confirm).
   const state = await setup(page, { stored: "msa", currency: "EGP" }, "/settings/shop");
-  page.once("dialog", (dialog) => dialog.accept());
+  let confirmSeen = null;
+  page.once("dialog", async (dialog) => {
+    confirmSeen = { type: dialog.type(), message: dialog.message() };
+    await dialog.accept();
+  });
   await page.locator("#shop-currency").selectOption("SAR");
+  // the currency change must actually warn first — a blind accept would hide its absence
+  expect(confirmSeen?.type, "changing the currency must show its confirm dialog").toBe("confirm");
+  expect(confirmSeen?.message).toContain("Change the shop currency to");
+  expect(confirmSeen?.message).toContain("won't be converted");
   // wait for the WHOLE regional save to finish (its own confirmation), not just its first request:
   // a stray dialect write would come after the currency and timezone writes
   await expect(page.getByRole("status").filter({ hasText: "✓ Saved" }).first()).toBeVisible();

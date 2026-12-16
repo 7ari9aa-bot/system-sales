@@ -12,12 +12,14 @@ const MIN_ROWS = 10;
 const ROW_HEIGHT_PX = 34;
 const SCROLL_MAX_HEIGHT_PX = 32 + MIN_ROWS * ROW_HEIGHT_PX + 32; // header + rows + totals
 // رأس الجدول وصف الإجماليات: نفس الخلفية الداكنة ونفس ارتفاعات التصميم.
-const HCELL = "border border-slate-700 bg-slate-800 px-2 py-1.5 text-[12px] text-slate-50";
-const CELL = "border border-border px-2 py-0.5";
+// Under an 860px container (a 1024 till) columns switch to narrow widths and headers wrap
+// at 10px: the whole table fits with a readable name column, never a sideways scroll.
+const HCELL = "border border-slate-700 bg-slate-800 px-2 py-1.5 text-[12px] text-slate-50 @max-[860px]:px-0.5 @max-[860px]:py-0.5 @max-[860px]:text-[10px] @max-[860px]:leading-tight";
+const CELL = "border border-border px-2 py-0.5 @max-[860px]:px-0.5";
 // إخفاء أسهم حقول الأرقام: الخانات مخصصة لرقم صغير فقط.
 const NO_SPINNER = "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 // أزرار الكمية: هادئة حتى لا تنافس خانة الكتابة المباشرة.
-const QTY_BTN = "h-8 w-8 shrink-0 text-muted-foreground hover:bg-accent hover:text-primary";
+const QTY_BTN = "h-8 w-8 shrink-0 @max-[860px]:h-7 @max-[860px]:w-7 text-muted-foreground hover:bg-accent hover:text-primary";
 
 // خانة الكمية: الكتابة المباشرة هي الأساس، والأزرار مساعدة سريعة.
 function QtyCell({ line, onQty, onQtyStep, onActivate, overStock }) {
@@ -60,7 +62,7 @@ function QtyCell({ line, onQty, onQtyStep, onActivate, overStock }) {
           }
         }}
         className={cn(
-          "num h-8 w-11 rounded-none border border-input bg-background text-center text-[14px] font-bold outline-none focus:border-ring focus:ring-1 focus:ring-ring",
+          "num h-8 w-11 @max-[860px]:h-7 @max-[860px]:w-9 rounded-none border border-input bg-background text-center text-[14px] font-bold outline-none focus:border-ring focus:ring-1 focus:ring-ring",
           NO_SPINNER,
         )}
         aria-label={`كمية ${line.name}`}
@@ -127,23 +129,23 @@ export default function PosInvoiceTable({
           </p>
         </div>
 
-        <div ref={scrollRef} className="overflow-auto scroll-slim" style={{ maxHeight: SCROLL_MAX_HEIGHT_PX }}>
+        <div ref={scrollRef} className="@container overflow-auto scroll-slim" style={{ maxHeight: SCROLL_MAX_HEIGHT_PX }}>
         {/* 656px: a 1024 till minus sidebar (248) and the voice gutter (96) leaves ~658px;
             a wider floor pushed the total column off-screen into a sideways scroll. */}
         <table className="w-full min-w-[656px] table-fixed border-collapse text-[13px]">
           <colgroup>
             {/* الرقم والإجمالي بعرض ثابت حتى لا يُقصّا أبدًا؛ اسم المنتج يأخذ المساحة المتبقية فيتقلص ويتوسع مع فتح/طي القائمة الجانبية */}
-            <col className="w-[40px]" />
+            <col className="w-[36px] @min-[860px]:w-[40px]" />
             {/* الباركود بعرض ثابت يتسع لـ 13 رقمًا (EAN-13) بخط 14px بلا قص؛ النسبة المئوية كانت تقصه تحت 1366 */}
-            <col className="w-[128px]" />
+            <col className="w-[88px] @min-[860px]:w-[128px]" />
             <col />
-            <col className="w-[6%]" />
-            <col className="w-[9%]" />
-            <col className="w-[11%]" />
-            <col className="w-[8%]" />
-            <col className="w-[8%]" />
-            <col className="w-[112px]" />
-            <col className="w-[44px]" />
+            <col className="w-[40px] @min-[860px]:w-[6%]" />
+            <col className="w-[48px] @min-[860px]:w-[9%]" />
+            <col className="w-[100px] @min-[860px]:w-[11%]" />
+            <col className="w-[60px] @min-[860px]:w-[8%]" />
+            <col className="w-[52px] @min-[860px]:w-[8%]" />
+            <col className="w-[104px] @min-[860px]:w-[112px]" />
+            <col className="w-[36px] @min-[860px]:w-[44px]" />
           </colgroup>
 
           <thead className="sticky top-0 z-10">
@@ -276,7 +278,7 @@ export default function PosInvoiceTable({
                         onFocus={() => onActivate(line.lineId)}
                         onChange={(e) => onDiscount(line.lineId, e.target.value)}
                         className={cn(
-                          "num h-7 w-11 rounded-none border border-input bg-background text-center text-[13px] outline-none focus:ring-1 focus:ring-ring",
+                          "num h-7 w-11 @max-[860px]:w-9 rounded-none border border-input bg-background text-center text-[13px] outline-none focus:ring-1 focus:ring-ring",
                           NO_SPINNER,
                         )}
                         aria-label={`نسبة الخصم على ${line.name}`}

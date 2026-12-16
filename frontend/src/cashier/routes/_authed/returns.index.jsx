@@ -239,7 +239,7 @@ function ReturnScreen({ session }) {
       {/* Both tables are one fixed size at the same level with all 10 rows visible; the
           totals/settlement bars sit below them in normal flow and take their space below,
           never squeezing a table (HAMED). Stacked below 2xl, each table keeps its bar. */}
-<div className="grid items-start gap-5 2xl:grid-cols-2">
+<div className="grid items-start gap-5 min-[1800px]:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3">
           <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={totals} readOnly={!session} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnTotalsBar totals={totals} />
@@ -249,7 +249,10 @@ function ReturnScreen({ session }) {
           <ReturnSettlementBar value={totals.value} restock={restock} onRestockChange={(v) => { setRestock(v); setLines((p) => p.map((l) => ({ ...l, restock: null }))); }} reasons={policy?.reasons} reason={reason} onReasonChange={setReason} lines={lines} takePayments={session?.tender?.take_payments ?? null} readOnly={!session} />
         </div>
       </div>
-      <div>
+      {/* contents: the sticky actions bar must stick within the tall page root, not
+          inside this wrapper (a plain wrapper is exactly bar-height, so sticky never
+          engages and the complete button sits below the fold). */}
+      <div className="contents">
         {!session ? (
           <p role="status" className="mb-2 text-center text-xs font-semibold text-amber-700">
             {hasDraft

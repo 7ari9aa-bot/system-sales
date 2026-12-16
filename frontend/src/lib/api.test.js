@@ -385,6 +385,18 @@ describe("api() deploy-restart ride-out (ops alerts 2026-12-11)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
+  it("never retries an application 502 (Meta refused; the instance is up)", async () => {
+    const fetchMock = vi.fn(async () => json(502, {
+      error: { code: "external_provider_error", message: "Instagram said no", retryable: true },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { api } = await load();
+    const err = await api("/social/posts/p1/insights").catch((e) => e);
+    expect(err.status).toBe(502);
+    expect(err.code).toBe("external_provider_error");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("never retries a mutation on 503 (it may have landed)", async () => {
     const fetchMock = vi.fn(async () => json(503, { detail: "down" }));
     vi.stubGlobal("fetch", fetchMock);

@@ -125,8 +125,17 @@ test("removing the picture asks the server and falls back to letters", async ({ 
   const session = await setup(page, { avatarUrl: `${ORIGIN}/api/v1/media/avatar.png` });
   const menu = await openMenu(page);
   await expect(menu.locator("img")).toHaveCount(1);
-  page.once("dialog", (dialog) => dialog.accept());
+  let confirmSeen = null;
+  page.once("dialog", async (dialog) => {
+    confirmSeen = { type: dialog.type(), message: dialog.message() };
+    await dialog.accept();
+  });
   await menu.getByRole("button", { name: /Remove|إزالة/ }).click();
+  // the removal must actually ask first — a silent delete would pass a blind accept
+  expect(confirmSeen, "removing the picture must show its confirm dialog").toEqual({
+    type: "confirm",
+    message: "Remove the account picture?",
+  });
   await expect(menu.getByText("Profile picture removed.")).toBeVisible();
   expect(session.avatarUploads.map((upload) => upload.method)).toEqual(["DELETE"]);
   await expect(menu.locator("img")).toHaveCount(0);

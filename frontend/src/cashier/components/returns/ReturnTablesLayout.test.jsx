@@ -88,19 +88,22 @@ describe("return tables share one 10-row layout", () => {
   });
 
   it("both tables fit their container with a flexible name column, never overflow", () => {
-    // Fixed-pixel columns plus a table min-width: at any narrower container the
-    // table scrolls sideways, so the name column is its full 180px instead of
-    // the squeezed remainder that read «اسم الم…» (finding 12).
+    // Every column carries a narrow container width and a wide one (@min-[860px]):
+    // the narrow set must fit a 1024 till's ~646px table box with a readable name
+    // remainder — no sideways scroll, no name column crushed to «اسم الم…» (finding 12).
     for (const h of [
       wrap(<ReturnOriginalTable invoice={invoice} lines={[line]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />),
       wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />),
     ]) {
       expect(h).not.toMatch(/min-w-\[\d+px\]/);
       const cols = [...h.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
-      const fixed = cols.reduce((sum, c) => sum + Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0), 0);
-      // 566 = widest table (items, with condition column + a stepper that
-      // actually fits); name remainder stays >100px at half-screen width.
-      expect(fixed).toBeLessThanOrEqual(700); // live9-a widened code/money; tables stack below 1800px
+      const narrow = cols.reduce((sum, c) => sum + Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0), 0);
+      // 646px is the table box on a 1024 till (sidebar + voice gutter + padding);
+      // the narrow columns must leave the name column at least 72px there.
+      expect(narrow).toBeLessThanOrEqual(646 - 72);
+      // The wide set only applies from an 860px container, where it must also fit.
+      const wide = cols.reduce((sum, c) => sum + Number(c.match(/@min-\[860px\]:w-\[(\d+)px\]/)?.[1] ?? c.match(/w-\[(\d+)px\]/)?.[1] ?? 0), 0);
+      expect(wide).toBeLessThanOrEqual(860 - 72);
       expect(cols[2]).toBe("");
     }
   });
@@ -115,9 +118,11 @@ describe("return tables share one 10-row layout", () => {
       wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />),
     ]) {
       const cols = [...h.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
-      const px = (c) => Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0);
+      const widths = (c) => [...c.matchAll(/w-\[(\d+)px\]/g)].map((m) => Number(m[1]));
       expect(cols[2]).toBe(""); // اسم المنتج takes the flexible remainder
-      expect(px(cols[3])).toBeGreaterThanOrEqual(52); // المقاس header fits at 11px (live6-a screenshot), not «المقا…»
+      // المقاس header fits at 11px in the wide set (live6-a screenshot), not «المقا…»;
+      // the narrow set wraps it at 10px instead of truncating.
+      expect(Math.max(...widths(cols[3]))).toBeGreaterThanOrEqual(52);
       expect(h).not.toMatch(/min-w-\[\d+px\]/); // fits container, never overflows
     }
   });
@@ -165,9 +170,11 @@ describe("the returns page uses the shared row layout, not a viewport fill", () 
     expect(src).not.toContain("overflow-hidden");
     expect(src).not.toContain("grid-rows-[minmax(0,1fr)");
     const shell = readFileSync(new URL("../../../components/dashboard/DashboardLayout.jsx", import.meta.url), "utf8");
-    // Sell and exchange are the fixed work surfaces; returns deliberately is not one,
-    // so it must stay out of the shell's fixed-height regex.
-    expect(shell).toContain("(pos|exchanges)");
+    // Sell alone is the fixed work surface; returns AND exchanges deliberately are not:
+    // their stacked fixed-size tables overflow a laptop viewport, so the page must scroll
+    // or the complete button is clipped off-screen with no scroll to reach it.
+    expect(shell).toContain("(pos)");
+    expect(shell).not.toContain("(pos|exchanges)");
     expect(shell).not.toContain("(pos|returns");
   });
 
