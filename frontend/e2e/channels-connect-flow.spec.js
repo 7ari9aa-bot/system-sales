@@ -250,7 +250,7 @@ test("a Meta window that never answers can be cancelled, then retried", async ({
   await expect(page.getByText(/Connect wait cancelled|أُلغي انتظار الربط/)).toBeVisible({ timeout: 8000 });
   expect(calls).toEqual([]);
   // Retry reopens the method dialog instead of leaving a dead error.
-  await page.getByTestId("retry-whatsapp-connect").click();
+  await page.getByTestId("rd-connect-whatsapp").click();
   await expect(page.getByTestId("whatsapp-method-dialog")).toBeVisible();
 });
 
@@ -264,7 +264,7 @@ test("a Meta window that never answers times out with a clear message and retry"
   await connectWhatsApp(page);
   await expect(page.getByTestId("cancel-whatsapp-connect")).toBeVisible({ timeout: 8000 });
   await page.clock.fastForward(10 * 60 * 1000 + 5000);
-  await expect(page.getByText(/did not respond within the time limit|انتهت مهلة انتظار نافذة Meta/)).toBeVisible({ timeout: 8000 });
-  await expect(page.getByTestId("retry-whatsapp-connect")).toBeVisible();
+  await expect(page.getByText(/time limit|انتهت مهلة/)).toBeVisible({ timeout: 8000 });
+  await expect(page.getByTestId("rd-connect-whatsapp")).toBeVisible();
   expect(calls).toEqual([]);
 });

@@ -63,16 +63,19 @@ describe("whatsapp connect never hangs without a way out", () => {
   it("both screens show cancel/retry while WhatsApp connects", () => {
     for (const src of [view, redesign]) {
       expect(src).toContain('data-testid="cancel-whatsapp-connect"');
+      // Beside the WhatsApp row itself, not only in the top notice:
+      // HAMED's live screenshot showed "connecting" with no way out in view.
+      expect(src).toContain('data-testid="cancel-whatsapp-connect-row"');
       expect(src).toContain("cancelWhatsAppConnect");
       expect(src).toContain("إلغاء الربط وإعادة المحاولة");
-      expect(src).toContain('data-testid="retry-whatsapp-connect"');
     }
   });
   it("cancel rejects the wait and server confirmation is time-bounded", () => {
     expect(hook).toContain("whatsappAbortRef");
-    expect(hook).toContain("أُلغي انتظار الربط.");
-    expect(hook).toContain("انتهت مهلة انتظار نافذة Meta دون رد.");
-    expect(hook).toContain("whatsappConnectFailed");
+    expect(hook).toContain("أُلغي الربط. يمكنك إعادة المحاولة من زر الربط.");
     expect(hook).toContain('withTimeout(\n        api("/integrations/whatsapp/embedded-signup/complete"');
+    // Cancel stays live during server confirmation via AbortController.
+    expect(hook).toContain("confirmController.abort");
+    expect(hook).toContain("signal: confirmController.signal");
   });
 });

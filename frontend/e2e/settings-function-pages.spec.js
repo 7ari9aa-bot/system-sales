@@ -144,7 +144,7 @@ test("old addresses land on the right function page", async ({ page }) => {
     ["/settings/email", "/settings/security/email"],
     ["/settings/login", "/settings/security/devices"],
     ["/settings/all", "/settings/registry"],
-    ["/settings/advanced/activity", "/settings/shop/history"],
+    ["/settings/advanced/activity", "/settings/activity"],
     ["/settings/locations/all-branches", "/settings/shop/branches"],
     ["/settings/store/working-hours", "/settings/shop/hours"],
   ];

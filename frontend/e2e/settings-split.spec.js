@@ -120,7 +120,7 @@ test("security: its own area; account page only links to it", async ({ page }) =
   await expect(page.getByTestId("rd-password-form")).toHaveCount(0);
 
   await openSettings(page, "/settings/account");
-  await expect(page.getByRole("link", { name: "الأمان", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "الأمان", exact: true }).first()).toBeVisible();
   await expect(page.getByTestId("rd-password-current")).toHaveCount(0);
   await expect(page.getByTestId("rd-devices")).toHaveCount(0);
 });

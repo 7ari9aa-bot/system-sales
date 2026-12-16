@@ -48,7 +48,7 @@ test("the idle circle is visible on dashboard pages and hidden on the login page
 test("tapping the idle circle tries to start a voice session, and the circle survives", async ({
   page,
 }) => {
-  await page.goto("/sales-assistant", { waitUntil: "domcontentloaded" });
+  await page.goto("/sales-assistant", { waitUntil: "networkidle" });
   const circle = page.getByTestId("floating-voice-circle");
   await expect(circle).toBeVisible();
 

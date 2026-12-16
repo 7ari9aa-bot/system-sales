@@ -40,7 +40,6 @@ export default function ChannelsView({ s }) {
     notice,
     metaConnecting,
     cancelWhatsAppConnect,
-    whatsappConnectFailed,
     connectingMs,
     editingId,
     editing,
@@ -91,7 +90,7 @@ export default function ChannelsView({ s }) {
           </SettingsNotice>
         )}
         {error && <SettingsNotice tone="error" className="mb-3">{error}</SettingsNotice>}
-        {formError && !editingId && <SettingsNotice tone="error" className="mb-3">{formError}{whatsappConnectFailed && !metaConnecting && <button type="button" data-testid="retry-whatsapp-connect" className="mt-2 block font-semibold underline" onClick={() => { const c = channels.find((ch) => ch.id === "whatsapp"); if (c) setWhatsappChoice(c); }}>{isAr ? "إعادة المحاولة" : "Retry"}</button>}</SettingsNotice>}
+        {formError && !editingId && <SettingsNotice tone="error" className="mb-3">{formError}</SettingsNotice>}
         {notice && <SettingsNotice tone="success" className="mb-3">{notice}</SettingsNotice>}
         {metaConnecting && <SettingsNotice tone="info" className="mb-3">
           <span className="flex items-start gap-2">
@@ -256,6 +255,7 @@ export default function ChannelsView({ s }) {
                         {/* ═══ Single "ربط" / "Connect" button ═══ */}
                         {hasOneClickConnect(channel) ? (
                           /* Meta OAuth / WhatsApp Embedded Signup — popup flow */
+                          <>
                           <SettingsButton
                             type="button"
                             variant="primary"
@@ -274,6 +274,12 @@ export default function ChannelsView({ s }) {
                               ? t("channels.reconnect")
                               : t("channels.connect")}
                           </SettingsButton>
+                          {channel.id === "whatsapp" && isConnecting && (
+                            <SettingsButton type="button" variant="secondary" size="sm" data-testid="cancel-whatsapp-connect-row" onClick={cancelWhatsAppConnect}>
+                              {isAr ? "إلغاء الربط وإعادة المحاولة" : "Cancel connect and retry"}
+                            </SettingsButton>
+                          )}
+                          </>
                         ) : (
                           /* Manual credential channels (Telegram, Webchat) — opens form */
                           <SettingsButton

@@ -34,7 +34,7 @@ async function setup(page, { onBulk } = {}) {
 }
 test("shows the enforced return policy with its real values", async ({ page }) => {
   await setup(page);
-  await expect(page.getByText("30 يوم")).toBeVisible();
+  await expect(page.getByText("30 يوم", { exact: true })).toBeVisible();
   await expect(page.getByText("المقاس")).toBeVisible();
   await expect(page.getByText("عيب في القطعة")).toBeVisible();
   await expect(page.getByText("إعداد غير مربوط")).toHaveCount(0);
@@ -46,7 +46,7 @@ test("nothing to save offers no save, and a save sends only what changed", async
   const save = page.getByRole("button", { name: "حفظ سياسة المرتجع" });
   await expect(save).toBeDisabled();
   await page.getByRole("button", { name: "إنقاص المرتجع خلال كم يومًا؟" }).click();
-  await expect(page.getByText("29 يوم")).toBeVisible();
+  await expect(page.getByText("29 يوم", { exact: true })).toBeVisible();
   await expect(save).toBeEnabled();
   await save.click();
   await expect.poll(() => sent).not.toBeNull();

@@ -181,7 +181,6 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
   const {
     metaConnecting,
     cancelWhatsAppConnect,
-    whatsappConnectFailed,
     instagramMethod,
     setInstagramMethod,
     connectingMs,
@@ -566,7 +565,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
           </button>
         </SettingsNotice>
       )}
-      {formError && !editingId && <SettingsNotice tone="error">{formError}{whatsappConnectFailed && !metaConnecting && <button type="button" data-testid="retry-whatsapp-connect" className="mt-2 block font-semibold underline" onClick={() => { const c = channels.find((ch) => ch.id === "whatsapp"); if (c) setWhatsappChoice(c); }}>{isAr ? "إعادة المحاولة" : "Retry"}</button>}</SettingsNotice>}
+      {formError && !editingId && <SettingsNotice tone="error">{formError}</SettingsNotice>}
       {notice && <SettingsNotice tone="success">{notice}</SettingsNotice>}
       {metaConnecting && (
         <SettingsNotice tone="info">
@@ -632,6 +631,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                   {t("channels.connect")}
                 </SettingsButton>
               ) : oneClick ? (
+                <>
                 <SettingsButton
                   type="button"
                   variant="primary"
@@ -653,6 +653,12 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                         ? t("channels.reconnect")
                         : t("channels.connect")}
                 </SettingsButton>
+                {channel.id === "whatsapp" && isConnecting && (
+                  <SettingsButton type="button" variant="secondary" size="sm" data-testid="cancel-whatsapp-connect-row" onClick={cancelWhatsAppConnect}>
+                    {isAr ? "إلغاء الربط وإعادة المحاولة" : "Cancel connect and retry"}
+                  </SettingsButton>
+                )}
+                </>
               ) : channel.id === "webchat" && !channel.integrationId && !channel.publicKey ? (
                 <SettingsButton type="button" variant="primary" size="sm" data-testid="rd-connect-webchat" onClick={createWebchat} disabled={saving}>
                   {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LinkIcon className="h-3.5 w-3.5" />}
@@ -718,6 +724,8 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                     )}
                     {terminal ? (
                       <span className="text-[12px] text-muted-foreground">{t("channels.terminal")}</span>
+                    ) : channel.id === "whatsapp" && isConnecting ? (
+                      connectButton
                     ) : hasManage ? (
                       <SettingsButton
                         type="button"
@@ -767,7 +775,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                             {t("channels.disconnect")}
                           </SettingsButton>
                         )}
-                        {connectButton}
+                        {!(channel.id === "whatsapp" && isConnecting) && connectButton}
                       </div>
                     </div>
                   )}
