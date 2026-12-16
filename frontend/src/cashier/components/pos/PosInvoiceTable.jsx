@@ -139,13 +139,16 @@ export default function PosInvoiceTable({
             {/* الباركود بعرض ثابت يتسع لـ 13 رقمًا (EAN-13) بخط 14px بلا قص؛ النسبة المئوية كانت تقصه تحت 1366 */}
             <col className="w-[124px] @min-[860px]:w-[128px]" />
             <col />
-            <col className="w-[38px] @min-[860px]:w-[6%]" />
+            {/* المقاس: 6% at a 1280 till is 54px — narrower than its own 12px header, so it
+                clipped whenever the runner's Arabic font ran a pixel wider. Floor it. */}
+            <col className="w-[46px] @min-[860px]:w-[max(6%,64px)]" />
             <col className="w-[46px] @min-[860px]:w-[9%]" />
             <col className="w-[88px] @min-[860px]:w-[11%]" />
             <col className="w-[56px] @min-[860px]:w-[8%]" />
             <col className="w-[46px] @min-[860px]:w-[8%]" />
             <col className="w-[104px] @min-[860px]:w-[112px]" />
-            <col className="w-[34px] @min-[860px]:w-[44px]" />
+            {/* حذف at 44px left its 12px header 2px of slack — clipped on wider fallback fonts */}
+            <col className="w-[34px] @min-[860px]:w-[56px]" />
           </colgroup>
 
           <thead className="sticky top-0 z-10">
