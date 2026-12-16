@@ -144,7 +144,7 @@ describe("ChannelsSettings (redesign)", () => {
       expect(html).toContain(`data-testid="rd-channel-${id}"`);
     }
     expect(html).toContain("تصل منشورات صفحتك على فيسبوك وتعليقاتها");
-    expect(html).toContain("مش رسائل خاصة");
+    expect(html).toContain("ليست رسائل خاصة");
     expect(html).not.toContain("رسائل صفحتك على فيسبوك توصل هنا");
   });
 

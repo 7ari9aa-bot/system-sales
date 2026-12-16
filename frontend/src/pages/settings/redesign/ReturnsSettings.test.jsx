@@ -109,7 +109,7 @@ describe("ReturnsSettings", () => {
     setupApi();
     renderPage();
     expect(
-      await screen.findByText("0 يعني نفس مهلة المرتجع."),
+      await screen.findByText("تعني القيمة 0 مهلة المرتجع نفسها."),
     ).toBeTruthy();
   });
 
@@ -257,10 +257,10 @@ describe("ReturnsSettings owner-facing Arabic (settings-quality slice C)", () =>
     });
     fireEvent.change(screen.getByLabelText("نسبة الخصم %"), { target: { value: "5" } });
     fireEvent.click(screen.getByText("إضافة خصم"));
-    expect(await screen.findByText(/بقى شغال عند الكاشير/)).toBeTruthy();
+    expect(await screen.findByText(/يعمل عند الكاشير فورًا/)).toBeTruthy();
 
     fireEvent.click(await screen.findByLabelText("إيقاف خصم اختبار"));
-    expect(await screen.findByText(/اتوقف/)).toBeTruthy();
+    expect(await screen.findByText(/أُوقف/)).toBeTruthy();
     expect(container.textContent).not.toContain("بقى شغال عند الكاشير فوراً");
   });
 
