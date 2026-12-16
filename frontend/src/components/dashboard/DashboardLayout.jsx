@@ -11,6 +11,7 @@ import { useI18n, useOptionalT } from "@/lib/i18n";
 import { scheduleIdlePrefetch } from "@/lib/routePrefetch";
 import { RoutePageSkeleton } from "@/components/PageSkeletons";
 import { SalesStatsProvider } from "@/hooks/useSalesStats";
+import { mountRealtimeInvalidation } from "@/lib/realtimeInvalidation";
 
 export default function DashboardLayout() {
   const { pathname } = useLocation();
@@ -54,6 +55,10 @@ export default function DashboardLayout() {
   // Warm the heaviest next routes once the shell has settled (idle only,
   // never on save-data/slow connections — see routePrefetch).
   useEffect(() => { scheduleIdlePrefetch(); }, []);
+  // Live numbers shell-wide: a committed order/sale/message invalidates
+  // the client caches the moment the hub announces it, so open screens
+  // re-read instead of painting pre-change figures until navigation.
+  useEffect(() => mountRealtimeInvalidation(), []);
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
     return localStorage.getItem("fihrist:collapsed") === "1";
