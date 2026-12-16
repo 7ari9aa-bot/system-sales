@@ -162,7 +162,7 @@ test("quick reply buttons go with the text, are capped, and say they are mobile 
   await expect(page.getByRole("button", { name: /^Send$|^إرسال$/ })).toBeDisabled();
   await panel.getByTestId("ig-quick-input").nth(1).fill("No");
   await page.getByRole("button", { name: /^Send$|^إرسال$/ }).click();
-  await expect.poll(() => sent.at(-1)).toEqual({ body: "Pick one", instagram_quick_replies: ["Yes", "No"] });
+  await expect.poll(() => sent.at(-1)).toEqual({ body: "Pick one", quick_replies: ["Yes", "No"] });
   await expect(page.getByTestId("ig-quick-panel")).toHaveCount(0);
   // the buttons we sent show under that message, so the agent can see what the customer was offered
   await expect(page.getByTestId("ig-quick-sent")).toContainText("Yes");

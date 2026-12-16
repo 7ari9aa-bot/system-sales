@@ -102,7 +102,7 @@ test("the feed shows the Page and its real post, with the newest comment under i
 test("the channel strip stays on the far right, and Facebook is its active channel", async ({ page }) => {
   await open(page, makeApi());
   await expect(page.getByText("new shoes")).toBeVisible({ timeout: 15_000 });
-  const strip = page.locator("aside").last();
+  const strip = page.locator("aside").filter({ has: page.getByRole("button", { name: "Facebook" }) }).last();
   const box = await strip.boundingBox();
   expect(box.x + box.width).toBeGreaterThan(1270);
   await expect(strip.getByRole("button", { name: "Facebook" })).toHaveAttribute("aria-pressed", "true");
@@ -135,6 +135,7 @@ test("hiding and deleting a comment, and a private reply, each reach Facebook", 
   const api = makeApi();
   await open(page, api);
   await page.getByRole("button", { name: "Hide" }).first().click();
+  await page.getByRole("button", { name: "View more comments" }).click();
   await expect(page.getByText("Hidden")).toBeVisible();
   await page.getByRole("button", { name: "Unhide" }).click();
   await page.getByRole("button", { name: "Message privately" }).first().click();

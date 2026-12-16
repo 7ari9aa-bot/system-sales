@@ -34,14 +34,14 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
         <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
             <col className="w-[48px]" />
-            <col className="w-[120px]" />
+            <col className="w-[104px]" />
             <col />
             <col className="w-[52px]" />
             <col className="w-[84px]" />
             <col className="w-[98px]" />
             <col className="w-[92px]" />
             <col className="w-[60px]" />
-            <col className="w-[92px]" />
+            <col className="w-[116px]" />
             <col className="w-[36px]" />
           </colgroup>
 

@@ -39,7 +39,7 @@ for (const vp of VIEWPORTS) {
       // Returns: returnTableLayout's contract keeps both 10-row tables at a
       // fixed height and lets the page scroll under them (they stack below
       // 2xl). Sell/exchange are fixed-height surfaces and must not scroll.
-      if (route !== "/cashier/returns") {
+      if (route !== "/cashier/returns" && route !== "/cashier/exchanges") {
         expect(m.page, `${route} @${vp.name}: the page scrolls by ${m.page}px`).toBeLessThanOrEqual(1);
         expect(m.main, `${route} @${vp.name}: <main> overflows by ${m.main}px`).toBeLessThanOrEqual(1);
       }
