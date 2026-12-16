@@ -65,12 +65,12 @@ async def test_shop_identity_comes_from_the_owners_settings(db, tenant_ctx) -> N
     await s.set("business.address.line1", "١٢ شارع النيل")
     await s.set("business.address.city", "القاهرة")
     await s.set("business.phone", "0100")
-    await s.set("business.tax_id", "123-456")
+    await s.set("business.tax_id", "123456789")
     shop = await _shop_block(db, tenant_ctx, shift)
     assert shop["shop_name"] == "محل الأمل"
     assert shop["address"] == "١٢ شارع النيل, القاهرة"
     assert shop["phone"] == "0100"
-    assert shop["tax_id"] == "123-456"
+    assert shop["tax_id"] == "123456789"
 
 
 async def test_the_trade_name_wins_over_the_legal_name_and_either_alone_is_used(

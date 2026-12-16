@@ -119,7 +119,9 @@ async def test_body_limit_413_keeps_cors_headers_for_the_browser() -> None:
         )
 
     assert response.status_code == 413
-    assert response.headers.get("access-control-allow-origin") == "*"
+    # Credentialed CORS echoes the origin instead of "*" (browsers reject
+    # "*" with credentials); the point is the header is present at all.
+    assert response.headers.get("access-control-allow-origin") == "https://app.example.test"
 
 
 # ---------------------------------------------------------------------------
@@ -317,7 +319,9 @@ async def test_request_validation_422_uses_the_contract() -> None:
     error = _envelope(response.json(), retryable=False)
     assert error["code"] == "validation_error"
     # The message has to say WHICH field and WHAT is wrong, not just "invalid".
-    assert "body" in error["message"], error["message"]
+    # The human line is Arabic; the English field name stays in ``detail``.
+    assert "نص الرسالة" in error["message"], error["message"]
+    assert response.json()["detail"][0]["loc"] == ["body", "body"]
     assert error["request_id"]
 
 
@@ -384,7 +388,7 @@ async def test_http_exception_422_from_a_route_uses_the_contract() -> None:
     error = _envelope(response.json(), retryable=False)
     assert error["code"] == "validation_error"
     # الرسالة البشري�� عربية فصيحة، واسم الوسيط الإنجليزي بيفضل زي ما هو (عقد الـAPI).
-    assert "since" in error["message"], error["message"]
+    assert "تاريخ البداية" in error["message"], error["message"]
     assert "الوسيط" in error["message"], error["message"]
     assert error["request_id"] == "req-httpexc"
     assert response.json()["detail"][0]["loc"] == ["query", "since"]

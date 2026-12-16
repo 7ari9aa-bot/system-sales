@@ -30,9 +30,8 @@ VERSIONS = Path(__file__).resolve().parents[1] / "migrations" / "versions"
 # The guard follows the LATEST prompt migration, not the first one: a prompt edit ships as its own
 # migration, so pinning the original here compared today's text with a text production left behind
 # two migrations ago (it went red the moment the Scope paragraph shipped, and stayed red).
-PATH = VERSIONS / "fe2026121602_si_prompt_marketing_colour_period.py"
-PREVIOUS = VERSIONS / "fe2026120907_si_prompt_period_memory.py"
-SUPPLIER = VERSIONS / "fe2026121101_si_prompt_supplier_no_period.py"
+PATH = VERSIONS / "fe2026121604_si_prompt_analytics_contrast.py"
+PREVIOUS = VERSIONS / "fe2026121602_si_prompt_marketing_colour_period.py"
 
 
 def _load(path: Path = PATH):
@@ -56,16 +55,14 @@ class _BindOp:
 
 def test_the_migration_sits_on_the_current_head() -> None:
     module = _load()
-    assert module.revision == "fe2026121602"
-    assert module.down_revision == "fe2026121601"
+    assert module.revision == "fe2026121604"
+    assert module.down_revision == "fe2026121603"
 
 
 def test_the_text_it_replaces_is_exactly_what_the_previous_migration_put_in_production() -> None:
-    # Production canonical = fe2026120907's text with fe2026121101's supplier
-    # sentence inserted at its anchor; nothing else ever moved stored rows.
-    supplier = _load(SUPPLIER)
-    expected = _load(PREVIOUS)._NEW.replace(supplier._ANCHOR, supplier._SENTENCE + supplier._ANCHOR)
-    assert _load()._OLD == expected
+    # Production canonical after fe2026121602 is exactly the text that
+    # migration wrote; fe2026121604 swaps only shops still holding it.
+    assert _load()._OLD == _load(PREVIOUS)._NEW
     assert _load()._OLD != _load()._NEW
 
 
@@ -356,7 +353,8 @@ def test_the_size_is_bounded() -> None:
     recorded that raise, this duplicate bound was left at 3700 and went red). The analytics
     paragraph (fe2026120904/0905) then grew the text to 4971, past the decided bound, so
     fe2026120906 trimmed it back to 4347 instead of raising the bound again.
-    fe2026121602 raises the bound to 6600 (6401 measured): brand-marketing control with its
+    fe2026121602 raises the bound to 6600 (6462 measured after fe2026121604's contrast
+    phrase): brand-marketing control with its
     confirmation boundary, colour/size stock, the period-label rule and this-calendar-month
     are new capabilities the prompt must name, not wording bloat — trimming them out would
     leave tools the model does not know it has. Growing past this is a decision again."""

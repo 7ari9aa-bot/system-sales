@@ -71,6 +71,28 @@ still binds (`decision`), or a snapshot of a moment that has passed (`history`).
 | [CONTRACT_AUDIT.md](CONTRACT_AUDIT.md) | "Defined, then bypassed" audit. | history |
 | [ROADMAP_TO_90.md](ROADMAP_TO_90.md), [PATH_BREAKDOWN.md](PATH_BREAKDOWN.md) | Plan and work-package split. | history |
 
+| [assistant-critical-review.md](assistant-critical-review.md) | Audit / simulation report snapshot. | history |
+| [cashier-audit-gaps.md](cashier-audit-gaps.md) | Audit / simulation report snapshot. | history |
+| [cashier-final-audit.md](cashier-final-audit.md) | Audit / simulation report snapshot. | history |
+| [cashier-final-report.md](cashier-final-report.md) | Audit / simulation report snapshot. | history |
+| [cashier-fixes.md](cashier-fixes.md) | Audit / simulation report snapshot. | history |
+| [cashier-scenarios-run.md](cashier-scenarios-run.md) | Audit / simulation report snapshot. | history |
+| [cashier-scenarios.md](cashier-scenarios.md) | Audit / simulation report snapshot. | history |
+| [cashier-self-critique.md](cashier-self-critique.md) | Audit / simulation report snapshot. | history |
+| [cashier-settings-matrix.md](cashier-settings-matrix.md) | Audit / simulation report snapshot. | history |
+| [cashier-ui-review.md](cashier-ui-review.md) | Audit / simulation report snapshot. | history |
+| [cashier-ux-live.md](cashier-ux-live.md) | Audit / simulation report snapshot. | history |
+| [cashier-verify.md](cashier-verify.md) | Audit / simulation report snapshot. | history |
+| [dashboard-taste-audit-2026-12-16.md](dashboard-taste-audit-2026-12-16.md) | Audit / simulation report snapshot. | history |
+| [messages-fusha-report.md](messages-fusha-report.md) | Audit / simulation report snapshot. | history |
+| [shop-sim-catalog.md](shop-sim-catalog.md) | Audit / simulation report snapshot. | history |
+| [shop-sim-leftovers-report.md](shop-sim-leftovers-report.md) | Audit / simulation report snapshot. | history |
+| [shop-sim-purchasing.md](shop-sim-purchasing.md) | Audit / simulation report snapshot. | history |
+| [shop-sim-selling.md](shop-sim-selling.md) | Audit / simulation report snapshot. | history |
+| [shop-simulation-deploy.md](shop-simulation-deploy.md) | Audit / simulation report snapshot. | history |
+| [shop-simulation-report.md](shop-simulation-report.md) | Audit / simulation report snapshot. | history |
+| [shop-simulation-scenarios.md](shop-simulation-scenarios.md) | Audit / simulation report snapshot. | history |
+
 ## 6. Status reports (snapshots)
 
 Kept for context. They describe a moment, not the current system: [reports/](reports/).

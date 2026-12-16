@@ -125,7 +125,8 @@ def test_both_new_jobs_are_seeded_idempotently_at_worker_start() -> None:
     assert fn is not None
     referenced = {node.id for node in ast.walk(fn) if isinstance(node, ast.Name)}
     assert "RECURRING_JOBS" in referenced
-    assert "on_conflict_do_nothing" in _method_names(fn)
+    # Revive-a-failed-row upsert (live rows untouched via its WHERE).
+    assert "on_conflict_do_update" in _method_names(fn)
     worker_cls = next(
         node
         for node in ast.walk(_WORKER_TREE)

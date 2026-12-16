@@ -124,6 +124,8 @@ async def general_notification(request: Request, session: DbSession) -> dict:
 # writes nothing. The missing piece — a credential-storage endpoint and a way to register
 # a till — is named in docs/settings/center-map.md (section 21), not hidden.
 
+ReadCtx = Annotated[TenantContext, Depends(require_permission("orders:read"))]
+
 router_devices = APIRouter(prefix="/einvoice/devices", tags=["einvoice"])
 
 
@@ -187,7 +189,6 @@ async def list_devices(ctx: ReadCtx):
 
 router_merchant = APIRouter(prefix="/einvoice/receipts", tags=["einvoice"])
 
-ReadCtx = Annotated[TenantContext, Depends(require_permission("orders:read"))]
 
 _STATUS_GROUPS = {
     "accepted": ("reported", "cleared"),
