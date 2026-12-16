@@ -112,7 +112,18 @@ def _extract_cloudflare_image(payload: object, content_type: str, raw: bytes) ->
         result = payload.get("result") if isinstance(payload.get("result"), dict) else payload
         image = result.get("image") if isinstance(result, dict) else None
         if isinstance(image, str) and image:
-            return {"image_base64": image, "media_type": "image/png"}
+            # Workers AI returns base64 JPEG for FLUX; sniff magic bytes
+            # instead of mislabelling every image as PNG.
+            try:
+                head = base64.b64decode(image[:64], validate=False)
+            except Exception:
+                head = b""
+            media_type = "image/png"
+            if head.startswith(b"\xff\xd8\xff"):
+                media_type = "image/jpeg"
+            elif head.startswith(b"RIFF") and head[8:12] == b"WEBP":
+                media_type = "image/webp"
+            return {"image_base64": image, "media_type": media_type}
     raise ValueError("cloudflare flux: provider returned no image")
 
 
@@ -160,7 +171,9 @@ class CloudflareFluxTransport:
                 response = await client.post(
                     url,
                     headers=headers,
-                    json={"prompt": prompt, "steps": 4, "width": width, "height": height},
+                    # Schnell rejects width/height (live 400 code 5006);
+                    # its schema is prompt + steps only.
+                    json={"prompt": prompt, "steps": 4},
                 )
             response.raise_for_status()
         content_type = response.headers.get("content-type", "").split(";")[0].strip()
