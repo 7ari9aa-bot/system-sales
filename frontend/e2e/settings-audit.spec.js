@@ -129,10 +129,10 @@ test("security reads the real two-step state instead of apologising for it", asy
   await expect(page.getByText(/does not expose the existing MFA status/i)).toHaveCount(0);
 
   // set it up end to end: password -> secret -> code -> On
-  await page.getByLabel(/Account password to start setup/i).fill("hunter2hunter2");
+  await page.locator('[data-testid="rd-mfa-enroll"] input[type="password"]').fill("hunter2hunter2");
   await page.getByRole("button", { name: "Set up two-step verification" }).click();
   await expect(page.getByText("JBSWY3DPEHPK3PXP")).toBeVisible();
-  await page.getByLabel(/6-digit verification code/i).fill("123456");
+  await page.locator('input[autocomplete="one-time-code"]').fill("123456");
   await page.getByRole("button", { name: "Confirm and enable" }).click();
 
   await expect(page.getByText("aaaa1111bbbb2222")).toBeVisible();
@@ -150,6 +150,13 @@ test("password reset can be requested and never claims the mail arrived", async 
   await expect(page.getByText(/If an account is associated with that email/)).toBeVisible();
   expect(state.resetRequests).toEqual([{ email: "owner@example.com" }]);
   await expect(page.getByText(/delivered|sent to your inbox/i)).toHaveCount(0);
+  await expect(page.getByTestId("rd-mfa-status")).toContainText("On");
+});
+
+test("password page is its own independent page", async ({ page }) => {
+  await setup(page);
+  await page.goto("/settings/security/password");
+  await expect(page.getByTestId("rd-password-form")).toBeVisible();
 });
 
 test("Arabic: the pages speak Arabic too", async ({ page }) => {

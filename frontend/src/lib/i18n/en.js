@@ -3523,6 +3523,8 @@ export default {
   "rd.shop.hours": "Working hours",
   "rd.shop.legacyHoursTitle": "Your previously written hours:",
   "rd.shop.policies": "Shop policies",
+  "rd.shop.backup": "Export shop data",
+  "rd.shop.backupSub": "One file with the shop's current data, to keep a copy of your records.",
   "rd.shop.branchActive": "Open and selling now",
   "rd.shop.address": "Shop address",
   "rd.shop.branchesDesc": "The shop's branches and each branch's status.",

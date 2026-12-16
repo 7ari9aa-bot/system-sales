@@ -109,6 +109,7 @@ function memoryApi(
       if (/^\/ai\/agents\/[^/]+\/versions$/.test(path))
         return r.fulfill({ json: [] });
       if (path === "/voice/voices") return r.fulfill({ json: [] });
+      if (path.startsWith("/ai/agents/")) return r.fulfill({ json: [] });
       if (!path.startsWith("/ai/owner-memory")) return r.fulfill({ json: [] });
       state.calls.push(`${req.method()} ${path}`);
       if (req.method() !== "GET") state.bodies.push({ path, body: body(r) });
@@ -268,6 +269,7 @@ async function open(page) {
   const panel = page.getByRole("dialog", { name: "ما يتذكّره المساعد عنك" });
   await panel.scrollIntoViewIfNeeded();
   await expect(panel).toBeVisible({ timeout: 15_000 });
+  await expect(panel.getByPlaceholder(/اكتب أمرًا تريد أن يتذكّره المساعد/)).toBeVisible({ timeout: 15_000 });
   return panel;
 }
 
@@ -336,7 +338,7 @@ test("editing a note rewrites it in place", async ({ page }) => {
   await edit.fill("جديدة");
   await panel.getByRole("button", { name: "حفظ التعديل" }).click();
   await expect(panel.getByText("جديدة", { exact: true })).toBeVisible();
-  await expect(panel.getByText("قديمة")).toHaveCount(0);
+  await expect(panel.locator("li p", { hasText: "قديمة" })).toHaveCount(0);
 });
 
 test("deleting one note removes exactly that one, wherever it sits in the list", async ({
@@ -419,9 +421,9 @@ test("switching memory off is sent to the server and disables adding", async ({
   const panel = await open(page);
   // click, not uncheck(): the switch shows the SERVER's state, so it only flips once the server
   // has confirmed. uncheck() would fail by design because it demands an instant change.
-  await panel.getByRole("switch").click();
+  await panel.getByRole("switch", { name: /الذاكرة مفعّلة|الذاكرة معطّلة/ }).click();
   await expect.poll(() => api.enabled).toBe(false);
-  await expect(panel.getByRole("switch")).not.toBeChecked();
+  await expect(panel.getByRole("switch", { name: /الذاكرة مفعّلة|الذاكرة معطّلة/ })).not.toBeChecked();
   await expect(
     panel.getByText("الذاكرة معطّلة", { exact: false }),
   ).toBeVisible();

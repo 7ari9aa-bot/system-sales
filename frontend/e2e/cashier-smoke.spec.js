@@ -40,7 +40,7 @@ async function signIn(page) {
 }
 
 test("every cashier screen renders without runtime errors", async ({ page }) => {
-  test.setTimeout(120_000); // 22 lazy screens in one test: the 30s default is a load race, not a verdict
+  test.setTimeout(180_000); // 21 lazy screens in one walk; 30s default starves the last ones on CI
   await signIn(page);
   const failures = [];
   page.on("pageerror", (e) => failures.push(`pageerror: ${e.message}`));

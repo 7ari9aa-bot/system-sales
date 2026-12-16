@@ -56,11 +56,11 @@ test("the account menu holds only what this product really has", async ({ page }
   await expect(menu.getByText("Hamed Adel")).toBeVisible();
   await expect(menu.getByText("merchant@example.com")).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /All settings|كل الإعدادات/ })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: /Plan & billing/ })).toBeVisible();
   await expect(menu.getByRole("radiogroup", { name: /Theme|المظهر/ })).toBeVisible();
-  await expect(menu.getByRole("radiogroup", { name: /Interface language|لغة الواجهة/i })).toBeVisible();
+  await expect(menu.getByRole("radiogroup", { name: /language|اللغة/i })).toBeVisible();
 
-  // Nothing invented: the plan row is the real billing link; no credits, no fake memory/feedback/updater.
+  await expect(menu.getByRole("menuitem", { name: /Plan & billing/ })).toBeVisible();
+  // Nothing invented: no credits, no fake memory/feedback/updater.
   for (const absent of ["Credits", "Upgrade", "Buy", "Memory", "Feedback", "Updates", "144.64", "v2.4.0"]) {
     await expect(menu.getByText(absent, { exact: false })).toHaveCount(0);
   }
@@ -77,7 +77,7 @@ test("the menu is translated and a stored picture replaces the letters", async (
   await expect(menu.getByText("أحمد عادل")).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /كل الإعدادات/ })).toBeVisible();
   await expect(menu.getByRole("radiogroup", { name: /المظهر/ })).toBeVisible();
-  await expect(menu.getByRole("radiogroup", { name: /لغة الواجهة/ })).toBeVisible();
+  await expect(menu.getByRole("radiogroup", { name: /لغة الواجهة|اللغة/ })).toBeVisible();
   await expect(menu.getByRole("button", { name: /إزالة/ })).toBeVisible();
   await expect(menu.locator("img")).toHaveCount(1);
   await menu.screenshot({ path: testInfo.outputPath("account-menu-ar.png") });
@@ -86,9 +86,8 @@ test("the menu is translated and a stored picture replaces the letters", async (
 test("the avatar is the account's letters until a picture exists", async ({ page }) => {
   await setup(page);
   const menu = await openMenu(page);
-  // no picture: the avatar shows the store brand's initial ("Shop" -> "S")
-  await expect(menu.getByRole("button", { name: /Add profile picture|إضافة صورة شخصية/ })
-    .locator('[aria-hidden="true"]').filter({ hasText: /^S$/ })).toBeVisible();
+  await expect(menu.locator('[aria-hidden="true"]').filter({ hasText: /^S$/ }).first()).toBeVisible();
+  await expect(menu.getByRole("button", { name: /Add profile picture|إضافة صورة شخصية/ })).toBeVisible();
   await expect(menu.locator("img")).toHaveCount(0);
 });
 
@@ -141,6 +140,7 @@ test("removing the picture asks the server and falls back to letters", async ({ 
   await expect(menu.locator("img")).toHaveCount(0);
   await expect(menu.getByRole("button", { name: /Add profile picture|إضافة صورة شخصية/ })
     .locator('[aria-hidden="true"]').filter({ hasText: /^S$/ })).toBeVisible();
+  await expect(menu.locator('[aria-hidden="true"]').filter({ hasText: /^S$/ }).first()).toBeVisible();
 });
 
 test("theme and language live in the menu and change the app", async ({ page }) => {
@@ -152,7 +152,7 @@ test("theme and language live in the menu and change the app", async ({ page }) 
   await expect(menu.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
 
   await menu.getByRole("radio", { name: "Arabic" }).click();
-  await expect(menu.getByRole("menuitem", { name: /كل الإعدادات/ })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /الإعدادات/ })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /تسجيل الخروج/ })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("salesos.lang"))).toBe("ar");
   expect(await page.evaluate(() => localStorage.getItem("salesos.theme"))).toBe("dark");

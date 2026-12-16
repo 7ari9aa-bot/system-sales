@@ -7,8 +7,8 @@
  * chat, in the merchant's chosen dialect) is not UI copy and is not
  * scanned; neither are code comments.
  *
- * BatchProductIntake.jsx is excluded: it is dead code with no importer,
- * slated for deletion in P1, so its copy never reaches a screen.
+ * BatchProductIntake.jsx was deleted in P1 (dead, no importer); P4 keeps a
+ * single product-entry path, so no exclusion remains here.
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
@@ -89,7 +89,7 @@ describe("formal Arabic UI copy (P2 fusha guard)", () => {
       "pages/Analytics.jsx",
       "pages/AnalyticsDetail.jsx",
       "pages/analyticsShared.jsx",
-    ].filter((rel) => !rel.endsWith("BatchProductIntake.jsx"));
+    ];
     const offenders = [];
     for (const rel of files) {
       const code = stripComments(readFileSync(path.join(srcRoot, rel), "utf8"));

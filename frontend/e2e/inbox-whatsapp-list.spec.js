@@ -81,7 +81,7 @@ test("the Unread tab keeps only unread chats", async ({ page }) => {
 
 test("search ignores Arabic spelling variants", async ({ page }) => {
   await boot(page);
-  await page.getByRole("searchbox", { name: /Search conversations|ابحث في المحادثات/ }).fill("احمد");
+  await page.getByRole("searchbox", { name: /Search conversations|بحث/ }).fill("احمد");
   await expect(page.getByTestId("chat-row")).toHaveCount(1);
   await expect(rowFor(page, "أحمد علي")).toBeVisible();
 });
@@ -116,6 +116,10 @@ test("muting always sends the closed value and greys the unread badge", async ({
   await page.getByTestId("mute-always").click();
   await expect.poll(() => calls.length).toBe(1);
   expect(calls[0]).toEqual({ mute: "always" });
+  // the auto-opened chat was read on sight; mark it unread to see the muted badge
+  await rowFor(page, "أحمد علي").getByTestId("row-options").click();
+  await page.getByTestId("act-unread").click();
+  await expect.poll(() => calls.length).toBe(2);
   const badge = rowFor(page, "أحمد علي").getByTestId("unread-badge");
   await expect(badge).toHaveClass(/wa-text-faint/);
   await expect(badge).toHaveCSS("background-color", "rgb(134, 150, 160)");

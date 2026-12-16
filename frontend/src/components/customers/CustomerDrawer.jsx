@@ -15,7 +15,8 @@ import {
   Send,
   Receipt,
   FileText,
-  Sparkles,
+  BadgeCheck,
+  Info,
   Calendar,
   AlertCircle,
   Loader2,
@@ -35,7 +36,7 @@ const EVENT_ICONS = {
   message: MessageCircle,
   task: CheckCircle2,
   note: UserRound,
-  system: Sparkles,
+  system: Info,
 };
 
 // Order statuses arrive from the API as English machine words ("confirmed"); the
@@ -351,7 +352,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                 </h3>
                 {isVip && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                    <Sparkles className="h-3 w-3" /> {isAr ? "عميل مميز" : "Top customer"}
+                    <BadgeCheck className="h-3 w-3" /> {isAr ? "عميل مميز" : "Top customer"}
                   </span>
                 )}
                 {isBlocked ? (

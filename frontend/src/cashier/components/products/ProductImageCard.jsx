@@ -1,6 +1,6 @@
 import { useId, useRef } from "react";
 import { saveButtonState } from "@/cashier/lib/saveOnce";
-import { ChevronLeft, ChevronRight, Download, ImageOff, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, ImageOff, Info, Plus, Trash2, X } from "lucide-react";
 import { MAX_IMAGES_PER_SKU } from "@/cashier/lib/productImageRules";
 import {
   CARD,
@@ -67,7 +67,7 @@ export default function ProductImageCard({
               className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 hover:bg-amber-500/25 transition-colors cursor-help focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-1"
               aria-label="معلومات عن أهمية صور الموديل للذكاء الاصطناعي"
             >
-              <Sparkles className="h-3 w-3" />
+              <Info className="h-3 w-3" />
             </button>
             <div
               id={infoId}
@@ -75,7 +75,7 @@ export default function ProductImageCard({
               className="pointer-events-none absolute bottom-full mb-2 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 w-72 rounded-xl border border-amber-500/30 bg-[#2a2622] p-3 text-xs text-white shadow-xl opacity-0 group-hover/info:opacity-100 group-hover/info:pointer-events-auto group-focus-within/info:opacity-100 group-focus-within/info:pointer-events-auto transition-all duration-200"
             >
               <p className="font-bold text-[12px] text-amber-300 mb-1 flex items-center gap-1">
-                <Sparkles className="h-3.5 w-3.5 text-amber-400" /> لماذا تعد صور الموديلات ضرورية؟
+                <Info className="h-3.5 w-3.5 text-amber-400" /> لماذا تعد صور الموديلات ضرورية؟
               </p>
               <p className="text-[11.5px] leading-relaxed text-zinc-200">
                 يستخدم الذكاء الاصطناعي (AI) صور الموديلات للتعرّف البصري عليها ومطابقتها فورًا عندما يرسل العميل صورة في محادثات واتساب أو إنستجرام، ليخبره بتوفر المقاسات والألوان والأسعار بدقة وسرعة دون انتظار.

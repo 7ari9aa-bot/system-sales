@@ -15,7 +15,7 @@ export async function mockCashierDay(page, { restockDefault = false, lines = LIN
     // or the browser logs a MIME error and keeps reconnecting under every cashier screen.
     if (u.includes("/realtime/stream-token")) return r.fulfill({ json: { stream_token: "e2e" } });
     if (u.includes("/realtime/events")) return r.fulfill({ status: 200, contentType: "text/event-stream", body: 'data: {"error":"e2e"}\n\n' });
-    if (u.includes("/auth/me")) return r.fulfill({ json: { id: "u1", email: "t@e.com", full_name: "T", role: "owner" } });
+    if (u.includes("/auth/me")) return r.fulfill({ json: { id: "u1", email: "t@e.com", full_name: "T", role: "owner", tenants: [{ id: "tenant", name: "Shop", slug: "shop", role_code: "owner" }] } });
     if (/\/pos\/registers$/.test(u.split("?")[0])) return r.fulfill({ json: [{ id: "r1", name: "Main", code: "MAIN", is_active: true }] });
     if (u.includes("/working-session")) return r.fulfill({ json: { started: true, session: { id: "s1", register_id: "r1", status: "OPEN", opening_float: "100.00", opened_at: "2026-10-26T08:00:00Z" } } });
     // The shop's own return choices: with reasons set, the return and exchange bars carry the picker.

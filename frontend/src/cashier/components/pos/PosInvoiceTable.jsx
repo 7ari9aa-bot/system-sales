@@ -206,7 +206,7 @@ export default function PosInvoiceTable({
                           type="button"
                           onClick={() => onBarcodeSubmit()}
                           disabled={!String(barcode ?? "").trim()}
-                          className="h-7 rounded-none bg-primary px-4 text-[13px] font-bold !text-white shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                          className="h-[30px] rounded-none bg-primary px-4 text-[13px] font-bold !text-white shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           إضافة
                         </button>

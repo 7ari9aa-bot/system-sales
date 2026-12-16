@@ -38,6 +38,7 @@ export function createCommentStream({ mint, Source, base }) {
         return;
       }
       if (closed) return;
+      if (!token) { handle.onerror?.(); return; }
       real = new Source(streamUrl(base, token));
       real.onopen = (e) => handle.onopen?.(e);
       real.onmessage = (e) => handle.onmessage?.(e);

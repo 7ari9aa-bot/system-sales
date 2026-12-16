@@ -50,6 +50,7 @@ export function useChannelConnect({ isAr, reload }) {
   const [whatsappSdkLoading, setWhatsappSdkLoading] = React.useState(true);
   const [whatsappSdkError, setWhatsappSdkError] = React.useState("");
   const whatsappSignupRef = React.useRef(null);
+  const whatsappAbortRef = React.useRef(null);
   const metaPopupRef = React.useRef(null);
   const metaPollTimerRef = React.useRef(null);
   const metaTimeoutRef = React.useRef(null);
@@ -367,6 +368,12 @@ export function useChannelConnect({ isAr, reload }) {
         );
       });
 
+      whatsappAbortRef.current = () => {
+        cleanupSignup();
+        const error = new Error(isAr ? "أُلغي الربط. يمكنك إعادة المحاولة من زر الربط." : "Connect cancelled. You can retry from the connect button.");
+        rejectCode(error);
+        rejectSession(error);
+      };
       let authCode;
       let session;
       try {
@@ -384,21 +391,40 @@ export function useChannelConnect({ isAr, reload }) {
       }
       // The server independently verifies the number with Meta; this value never
       // overrides that proof (a Business app number still stores as coexistence).
-      const result = await api("/integrations/whatsapp/embedded-signup/complete", {
-        method: "POST",
-        body: {
-          code: authCode,
-          waba_id: wabaId,
-          phone_number_id: phoneNumberId,
-          onboarding_mode: method,
-        },
-      });
+      // Cancel stays live during server confirmation: aborting stops the
+      // request itself, not just the Meta-window wait.
+      const confirmController = new AbortController();
+      whatsappAbortRef.current = () => confirmController.abort(
+        new Error(isAr ? "أُلغي الربط. يمكنك إعادة المحاولة من زر الربط." : "Connect cancelled. You can retry from the connect button.")
+      );
+      let result;
+      try {
+        result = await withTimeout(
+        api("/integrations/whatsapp/embedded-signup/complete", {
+          method: "POST",
+          signal: confirmController.signal,
+          body: {
+            code: authCode,
+            waba_id: wabaId,
+            phone_number_id: phoneNumberId,
+            onboarding_mode: method,
+          },
+        }),
+        30_000,
+        isAr ? "استغرق تأكيد الربط من الخادم وقتًا أطول من المتوقع. راجع حالة القناة ثم أعد المحاولة." : "Confirming the connect took too long. Check the channel status, then retry."
+        );
+      } finally {
+        whatsappAbortRef.current = null;
+      }
       setNotice(whatsappConnectedNotice(result, isAr));
       setMetaConnecting("");
       await reload().catch(() => {});
     } catch (connectError) {
-      setFormError(friendlyChannelError(connectError?.message, isAr) || (isAr ? "تعذر ربط واتساب." : "Could not connect WhatsApp."));
+      setFormError(connectError?.name === "AbortError" || /أُلغي الربط|Connect cancelled/.test(connectError?.message || "") ? (isAr ? "أُلغي انتظار الربط. راجع حالة القناة قبل إعادة المحاولة." : "Connect wait cancelled. Check the channel status before retrying.") : friendlyChannelError(connectError?.message, isAr) || (isAr ? "تعذر ربط واتساب." : "Could not connect WhatsApp."));
       setMetaConnecting("");
+      // An aborted confirmation may still have completed server-side:
+      // re-read the real channel state instead of trusting the cancel.
+      void reload().catch(() => {});
     }
   }
 
@@ -489,7 +515,12 @@ export function useChannelConnect({ isAr, reload }) {
     }
   }
 
+  function cancelWhatsAppConnect() {
+    if (whatsappAbortRef.current) whatsappAbortRef.current();
+  }
+
   return {
+    cancelWhatsAppConnect,
     metaConnecting,
     setMetaConnecting,
     instagramMethod,

@@ -106,7 +106,7 @@ test("the feed shows the Page and its real post, with the newest comment under i
 test("the channel strip stays on the far right, and Facebook is its active channel", async ({ page }) => {
   await open(page, makeApi());
   await expect(page.getByText("new shoes")).toBeVisible({ timeout: 15_000 });
-  const strip = page.locator("aside").last();
+  const strip = page.locator("aside").filter({ has: page.getByRole("button", { name: "Facebook" }) }).last();
   const box = await strip.boundingBox();
   // far right of the content: the voice circle owns a 96px gutter at the physical right edge
   expect(box.x + box.width).toBeGreaterThan(1280 - 100);
@@ -139,9 +139,10 @@ test("a refused reply is reported and nothing is shown as sent", async ({ page }
 test("hiding and deleting a comment, and a private reply, each reach Facebook", async ({ page }) => {
   const api = makeApi();
   await open(page, api);
-  await page.getByRole("button", { name: "Hide", exact: true }).first().click();
-  await expect(page.getByText("Hidden")).toBeVisible();
-  await page.getByRole("button", { name: "Unhide", exact: true }).click();
+  await page.getByRole("button", { name: "View more comments" }).click();
+  await page.getByTestId("fb-comment-c2").getByRole("button", { name: "Hide" }).click();
+  await expect(page.getByTestId("fb-comment-c2").getByText("Hidden")).toBeVisible();
+  await page.getByRole("button", { name: "Unhide" }).click();
   await page.getByRole("button", { name: "Message privately" }).first().click();
   await page.getByLabel("Private reply").fill("check your DM");
   await page.getByRole("button", { name: "Send" }).click();

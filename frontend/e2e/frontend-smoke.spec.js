@@ -64,7 +64,7 @@ test("login exposes labeled credentials and a working registration link", async 
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: /مرحباً بعودتك|welcome back/i })).toBeVisible();
   await expect(page.getByLabel(/البريد الإلكتروني|email/i)).toBeVisible();
-  await expect(page.getByLabel(/^(كلمة المرور|password)$/i)).toBeVisible();
+  await expect(page.getByLabel(/كلمة المرور|^password$/i)).toBeVisible();
   const registrationLink = page.getByRole("link", { name: /أنشئ واحداً|create one/i });
   const registrationUrl = new URL(await registrationLink.getAttribute("href"), page.url());
   expect(registrationUrl.pathname).toBe("/register");

@@ -34,6 +34,10 @@ describe("review2-b returns/products fixes", () => {
     const src = readFileSync(new URL("../../routes/_authed/returns.index.jsx", import.meta.url), "utf8");
     expect(src).toContain("min-[1800px]:grid-cols-2");
     expect(src).not.toContain("2xl:grid-cols-2");
+  it("returns tables stack until 1800px so columns are not clipped at 1600", () => {
+    const src = readFileSync(new URL("../../routes/_authed/returns.index.jsx", import.meta.url), "utf8");
+    expect(src).toContain("min-[1800px]:grid-cols-2");
+    expect(src).not.toMatch(/(^|[^2])xl:grid-cols-2/);
   });
 
   it("product price keeps currency with the amount and filter selects have a positioned arrow", () => {

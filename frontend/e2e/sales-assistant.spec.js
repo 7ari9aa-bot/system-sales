@@ -83,7 +83,7 @@ const mockSalesChat = (page) => {
 const registerAndStayLoggedIn = async (page) => {
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   const email = `chat-e2e-${suffix}@example.com`;
-  const password = `Chat-e2e-${suffix}!`;
+  const password = `Qw7!zX9#mK2$vL8p-${suffix}`;
   await page.goto("/register");
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(password);

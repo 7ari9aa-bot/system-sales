@@ -277,6 +277,7 @@ test("a socket that drops without a hang-up reopens the same call with a new tic
 });
 
 test("the call screen owns the whole viewport and the page underneath stops scrolling", async ({ page }) => {
+  test.setTimeout(90_000);
   const day = await open(page);
   await startCall(page, day);
 

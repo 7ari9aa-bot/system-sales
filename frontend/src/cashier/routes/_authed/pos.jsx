@@ -154,8 +154,18 @@ function PosScreen({ user, session }) {
     const fromPct = (subtotalNumber * (Number(invoiceDiscountPct) || 0)) / 100;
     const amount = Math.min(room, +(fromPct + (Number(invoiceDiscountAmt) || 0)).toFixed(2));
     sale.setInvoiceDiscount(amount > 0 ? String(amount) : "");
-     
+
   }, [invoiceDiscountPct, invoiceDiscountAmt, subtotalNumber, lineDiscountsTotal]);
+
+  // A fixed amount typed before the quote settled was kept as typed; once the
+  // real room is known, the box itself shows the capped amount, not a number
+  // the sale will silently not apply.
+  useEffect(() => {
+    if (!(subtotalNumber > 0) || sale.quote.loading) return;
+    const pctDiscount = (subtotalNumber * (Number(invoiceDiscountPct) || 0)) / 100;
+    const left = Math.max(0, +(subtotalNumber - lineDiscountsTotal - pctDiscount).toFixed(2));
+    if ((Number(invoiceDiscountAmt) || 0) > left) setInvoiceDiscountAmt(left);
+  }, [invoiceDiscountPct, invoiceDiscountAmt, subtotalNumber, lineDiscountsTotal, sale.quote.loading]);
 
   const finalTotals = {
     pieces: lines.reduce((s, l) => s + l.qty, 0),
@@ -292,6 +302,14 @@ function PosScreen({ user, session }) {
 
   function applyInvoiceAmount(value) {
     const amount = Math.max(0, Number(value) || 0);
+    // Typed before the quote settles, the subtotal is still 0 and clamping
+    // against it would silently zero the cashier's number. Keep what was
+    // typed; the effect above caps what is actually sent once the quote
+    // lands, and the cap note names the applied amount.
+    if (!(subtotalNumber > 0) || sale.quote.loading) {
+      setInvoiceDiscountAmt(amount);
+      return;
+    }
     // A fixed discount can only take what is LEFT: the subtotal minus the lines' own discounts and
     // the invoice percentage. Capping at the bare subtotal let the three add up past the invoice,
     // which the server then refuses, so the sale got stuck instead of the box refusing the number.

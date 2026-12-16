@@ -125,6 +125,12 @@ describe("boot shell", () => {
     // (2026-12-09). updateViaCache:'none' so worker updates are
     // checked against the network, not a stale HTTP cache entry.
     expect(html).toContain("navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'})");
+    // Deploy mid-session reaches the open page (stale shell kept the
+    // pre-fix WhatsApp row live 2026-12-16): worker notifies, page
+    // reloads once, registration re-checks on focus/visibility.
+    expect(sw).toContain("fihrist-shell-updated");
+    expect(html).toContain("fihrist-shell-updated");
+    expect(html).toContain("reg.update()");
     expect(main).not.toContain("serviceWorker.register");
     expect(main).not.toContain("window.addEventListener('load'");
     // The shell cache rule must name the app routes, not only

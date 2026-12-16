@@ -25,14 +25,6 @@ const postFromPopup = () => {
 };
 
 
-// WhatsApp's connect button no longer starts Meta directly: it opens FIHRIST's own
-// method dialog (coexistence vs Cloud API) and the choice routes to Meta. The first
-// Connect on the page is Facebook's, so the WhatsApp button is addressed by test id.
-async function connectWhatsApp(page) {
-  await page.getByTestId("rd-connect-whatsapp").click();
-  await page.getByTestId("whatsapp-choice-coexistence").click();
-}
-
 async function open(page, { sdk, arg }) {
   const calls = [];
   await page.addInitScript(postFromPopup);
@@ -51,6 +43,14 @@ async function open(page, { sdk, arg }) {
   });
   await page.goto("/settings/channels");
   return calls;
+}
+
+// WhatsApp connect is two steps by design: the simple Connect button opens
+// FIHRIST's method dialog, and only the chosen method reaches Meta. The
+// first Connect on the page is Facebook's, so scope to WhatsApp's own button.
+async function connectWhatsApp(page) {
+  await page.getByTestId("rd-connect-whatsapp").click();
+  await page.getByTestId("whatsapp-choice-coexistence").click();
 }
 
 // The SDK stub answers FB.login with a code, and posts Meta's FINISH message before or after it.
@@ -233,4 +233,39 @@ test("a Meta-looking signup message with no source is not trusted", async ({ pag
   await page.waitForTimeout(2000);
   expect(calls).toEqual([]);
   await expect(page.getByText(/WhatsApp number is connected|تم ربط رقم واتساب/)).toHaveCount(0);
+});
+
+
+test("a Meta window that never answers can be cancelled, then retried", async ({ page }) => {
+  // HAMED live: the connect sat on "connecting" with no reply when Meta's
+  // window parked. The owner must always have a way out and a way back in.
+  const calls = await open(page, {
+    sdk: () => {
+      window.FB = { init() {}, login() {} };
+    },
+  });
+  await connectWhatsApp(page);
+  const cancel = page.getByTestId("cancel-whatsapp-connect");
+  await expect(cancel).toBeVisible({ timeout: 8000 });
+  await cancel.click();
+  await expect(page.getByText(/Connect wait cancelled|أُلغي انتظار الربط/)).toBeVisible({ timeout: 8000 });
+  expect(calls).toEqual([]);
+  // Retry reopens the method dialog instead of leaving a dead error.
+  await page.getByTestId("rd-connect-whatsapp").click();
+  await expect(page.getByTestId("whatsapp-method-dialog")).toBeVisible();
+});
+
+test("a Meta window that never answers times out with a clear message and retry", async ({ page }) => {
+  await page.clock.install();
+  const calls = await open(page, {
+    sdk: () => {
+      window.FB = { init() {}, login() {} };
+    },
+  });
+  await connectWhatsApp(page);
+  await expect(page.getByTestId("cancel-whatsapp-connect")).toBeVisible({ timeout: 8000 });
+  await page.clock.fastForward(10 * 60 * 1000 + 5000);
+  await expect(page.getByText(/timed out|انتهت (مهلة|مدة)/)).toBeVisible({ timeout: 8000 });
+  await expect(page.getByTestId("rd-connect-whatsapp")).toBeVisible();
+  expect(calls).toEqual([]);
 });

@@ -185,7 +185,7 @@ test("a failed run shows a readable error and a retry, not a screen that keeps t
         role: "assistant",
         content: "",
         status: "failed",
-        error_code: "provider_unavailable",
+        error_code: "تعذّر إكمال هذا الرد",
       }),
     ],
   });
@@ -213,7 +213,7 @@ test("pressing retry asks the server to run that same message again", async ({ p
         role: "assistant",
         content: "",
         status: "failed",
-        error_code: "provider_unavailable",
+        error_code: "تعذّر إكمال هذا الرد",
       }),
     ],
   });

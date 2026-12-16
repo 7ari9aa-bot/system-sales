@@ -138,7 +138,7 @@ test("loading and load error are not empty; retry recovers", async ({ page }, te
     await gate;
     return route.fulfill({ status: 503, headers: { "retry-after": "0.01" }, json: { detail: "Unavailable" } });
   } });
-  await expect(card(page).getByRole("status")).toContainText("Loading deposit policies");
+  await expect(card(page).getByRole("status").filter({ hasText: "Loading deposit policies" })).toBeVisible();
   await expect(card(page).getByText("Not configured", { exact: true })).toHaveCount(0);
   release();
   await expect(card(page).getByRole("alert")).toContainText("Could not load deposit policies");

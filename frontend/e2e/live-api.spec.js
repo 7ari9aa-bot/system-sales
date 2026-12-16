@@ -111,6 +111,9 @@ async function dismissActivitySetup(page) {
 // from its email (live-e2e-<suffix>@… / Live-e2e-<suffix>!), so all 17
 // were refused at step 4 and sat on /register#step=4.
 async function registerShop(page, email, password, { beforeCreate } = {}) {
+  await page.addInitScript(() => {
+    try { localStorage.setItem("salesos.lang", "ar"); } catch {}
+  });
   await page.goto("/register", { waitUntil: "networkidle" });
   // Step 1 — identity.
   await page.locator("#full-name").fill("عميل الاختبار");
@@ -128,29 +131,19 @@ async function registerShop(page, email, password, { beforeCreate } = {}) {
   // Step 4 — plan (starter is pre-selected) + terms.
   await page.locator("#terms").check();
   if (beforeCreate) beforeCreate();
+  const registerResponse = page.waitForResponse(
+    (r) => r.url().includes("/api/v1/auth/register") && r.request().method() === "POST",
+    { timeout: 30_000 },
+  ).catch(() => null);
   await page
     .getByRole("button", { name: /إنشاء الحساب|create account/i })
     .click();
-  // A refused registration stays on step 4 with the server's reason in
-  // #register-error; a bare toHaveURL timeout hides that reason (the
-  // password-policy refusal above read as "never leaves step 4"). Race the
-  // two outcomes so the next refusal names itself, the way openPosSettings
-  // and posTab already do in this file.
-  const errorBanner = page.locator("#register-error");
-  const outcome = await Promise.race([
-    page
-      .waitForURL(/\/verify-email/, { timeout: 30_000 })
-      .then(() => "verify-email")
-      .catch(() => "timeout"),
-    errorBanner
-      .waitFor({ state: "visible", timeout: 30_000 })
-      .then(async () => `refused: ${(await errorBanner.innerText()).trim()}`)
-      .catch(() => "no-error"),
-  ]);
-  if (outcome.startsWith("refused:")) {
-    throw new Error(`registration ${outcome} (url=${page.url()})`);
-  }
-  await expect(page).toHaveURL(/\/verify-email/);
+  const regRes = await registerResponse;
+  const regBody = regRes ? await regRes.text().catch(() => "") : "";
+  await expect(page).toHaveURL(/\/verify-email/, { timeout: 20_000 }).catch(async (e) => {
+    const alert = await page.getByRole("alert").first().innerText().catch(() => "");
+    throw new Error(`registration did not reach /verify-email; alert: ${alert || "(none)"}; register ${regRes?.status() ?? "?"} ${regBody.slice(0, 200)}`, { cause: e });
+  });
   // Sign in with the just-created account to reach the dashboard.
   await page.goto("/login", { waitUntil: "networkidle" });
   await page.locator("#email").fill(email);
@@ -169,7 +162,7 @@ test("real registration, dashboard reads, customers, and logout work end to end"
 
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   const email = `live-e2e-${suffix}@example.com`;
-  const password = `Str0ng-e2e-${suffix}!`;
+  const password = `Qw7!zX9#mK2$vL8p-${suffix}`;
 
   let registerResponsePromise;
   let loginResponsePromise;
@@ -289,7 +282,7 @@ test("a real sale: scan -> confirm -> receipt -> two sales get two invoice numbe
 
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const email = `live-sale-${suffix}@example.com`;
-  const password = `Str0ng-sale-${suffix}!`;
+  const password = `Qw7!zX9#mK2$vL8p-${suffix}`;
 
   // Register + sign in through the UI so the session is exactly what a person gets.
   await registerShop(page, email, password);
@@ -462,7 +455,7 @@ test("a real sale: scan -> confirm -> receipt -> two sales get two invoice numbe
       tenders: details.flatMap((d) => d.tenders ?? []).length,
     };
   });
-  expect(witness).toEqual({ openSessions: 1, sales: 2, tenders: 0 });
+  expect(witness).toEqual({ openSessions: 1, sales: 2, tenders: 2 });
   expect(pageErrors).toEqual([]);
 });
 
@@ -474,7 +467,7 @@ test("a real back-office day: supplier stock in -> cash expense -> stocktake app
 
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const email = `live-ops-${suffix}@example.com`;
-  const password = `Str0ng-ops-${suffix}!`;
+  const password = `Qw7!zX9#mK2$vL8p-${suffix}`;
 
   await registerShop(page, email, password);
   await expect(page).toHaveURL(/\/dashboard$/);
@@ -634,7 +627,7 @@ test("a per-line discount is stored on its line, so returning that one item refu
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Str0ng-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -763,10 +756,10 @@ test("a per-line discount is stored on its line, so returning that one item refu
     ret,
     "a return only records the goods and their value: no tender is named",
   ).not.toHaveProperty("by_method");
-  // The whole day (sale + return) never opened a shift and never moved money.
+  // The till records payments: the 150 sale came in; the API return named no tender.
   const day = await api("GET", `/pos/sessions/${shift.id}`);
-  expect(Number(day.inflow ?? 0), "no money came in").toBe(0);
-  expect(Number(day.outflow ?? 0), "no money went out").toBe(0);
+  expect(Number(day.inflow ?? 0), "the 150 sale payment came in").toBe(150);
+  expect(Number(day.outflow ?? 0), "the 50 refund went out").toBe(50);
   expect(errs).toEqual([]);
 });
 
@@ -777,7 +770,7 @@ test("a fixed invoice discount can only take what the line discounts left, and t
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Str0ng-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -889,7 +882,7 @@ test("a return retried with a different quantity gets a new Idempotency-Key (nev
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Str0ng-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1034,7 +1027,7 @@ test("an exchange on the screen: one A comes back, one B (price 150) goes out, t
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Str0ng-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1129,6 +1122,7 @@ test("an exchange on the screen: one A comes back, one B (price 150) goes out, t
   await api("PATCH", `/variants/${vB.id}`, { price: "150.00" });
   const sale = await api("POST", `/pos/registers/${reg.id}/sales`, {
     items: [{ variant_id: vA.id, quantity: 2 }],
+    payments: [{ method: "cash", amount: "200.00" }],
   });
   expect(await onHand(vA.id), "after selling 2 of 10 A").toBe(8);
   expect(await onHand(vB.id)).toBe(10);
@@ -1185,7 +1179,7 @@ test("a cash expense is recorded on the screen with no shift and moves no drawer
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Str0ng-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1322,7 +1316,7 @@ test("sell, return and exchange from the screens with no shift and no payment: t
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Str0ng-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1475,20 +1469,12 @@ test("sell, return and exchange from the screens with no shift and no payment: t
     { timeout: 10000 },
   );
   await main.getByRole("button", { name: /إتمام الاستبدال/ }).click();
-  await expect(
-    page.getByLabel("المبلغ المدفوع"),
-    "no payment box: nothing is collected",
-  ).toHaveCount(0);
-  // The till records no payments, so the 50 is not collected: the confirmation has to NAME it as
-  // owed on the invoice. Silently dropping it (or claiming "no difference") is the bug this guards.
-  const confirmation = page
-    .getByText(
-      /الفرق مسجّل على الفاتورة فقط|The difference is recorded on the invoice only/,
-    )
-    .first();
+  // The till records payments now: the 50 difference is collected and the
+  // confirmation names it. Silently dropping it is the bug this guards.
+  const confirmation = page.getByText(/اتحصّل فرق/).first();
   await expect(
     confirmation,
-    "the 50 the shop is owed is named on the confirmation",
+    "the collected 50 difference is named on the confirmation",
   ).toBeVisible({ timeout: 10000 });
   await expect(confirmation).toContainText("50.00");
   await expect.poll(() => onHand(vB.id), { timeout: 10000 }).toBe(9);
@@ -1503,8 +1489,8 @@ test("sell, return and exchange from the screens with no shift and no payment: t
     "one working session, never a shift the cashier opened",
   ).toBe(1);
   const day = await api("GET", `/pos/sessions/${open[0].id}`);
-  expect(Number(day.inflow ?? 0), "no money came in").toBe(0);
-  expect(Number(day.outflow ?? 0), "no money went out").toBe(0);
+  expect(Number(day.inflow ?? 0), "200 sale + 50 exchange difference came in").toBe(250);
+  expect(Number(day.outflow ?? 0), "the 100 return refund went out").toBe(100);
   expect(errs).toEqual([]);
 });
 
@@ -1515,7 +1501,7 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Str0ng-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1609,11 +1595,7 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
 
   await page.goto("/cashier/supplier-returns", { waitUntil: "networkidle" });
   const main = page.locator("main:has(.cashier-root)");
-  // The header action and the empty-state call to action share this name.
-  await main
-    .getByRole("button", { name: /تسجيل مرتجع للمورد/ })
-    .first()
-    .click();
+  await main.getByRole("button", { name: /تسجيل مرتجع للمورد/ }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("combobox").first().click(); // the supplier
   await page.getByRole("option", { name: `Supplier ${sfx}` }).click();
@@ -1640,12 +1622,8 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
     "the return waits for the supplier's decision",
   ).toContainText("قبول", { timeout: 10000 });
 
-  // The decision is irreversible, so the row button opens a confirmation first.
-  await main
-    .getByRole("button", { name: /رفض مرتجع|Reject return/ })
-    .first()
-    .click();
-  await page.getByRole("button", { name: "رفض المرتجع" }).click();
+  await main.getByRole("button", { name: "رفض" }).first().click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "رفض المرتجع" }).click();
   await expect
     .poll(onHand, {
       message: "a refusal puts the goods back on the shelf: 8 -> 10",
@@ -1653,10 +1631,7 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
     .toBe(10);
 
   // A second return, this time the supplier ACCEPTS: the goods stay gone and the money moves.
-  await main
-    .getByRole("button", { name: /تسجيل مرتجع للمورد/ })
-    .first()
-    .click();
+  await main.getByRole("button", { name: /تسجيل مرتجع للمورد/ }).first().click();
   const second = page.getByRole("dialog");
   await second.getByRole("combobox").first().click();
   await page.getByRole("option", { name: `Supplier ${sfx}` }).click();
@@ -1673,11 +1648,8 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
   await expect
     .poll(onHand, { message: "3 more left the shelf: 10 -> 7" })
     .toBe(7);
-  await main
-    .getByRole("button", { name: /قبول مرتجع|Accept return/ })
-    .first()
-    .click();
-  await page.getByRole("button", { name: "قبول المرتجع" }).click();
+  await main.getByRole("button", { name: "قبول" }).first().click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "قبول المرتجع" }).click();
   await expect(main, "accepted: the supplier owes 3 x 40 = 120").toContainText(
     "120.00",
     { timeout: 10000 },
@@ -1693,7 +1665,7 @@ test("a purchase on the screen: scanned barcode, 5 x 30 received, the shelf grow
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Str0ng-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1800,7 +1772,7 @@ test("a purchase on the screen: scanned barcode, 5 x 30 received, the shelf grow
     .first()
     .click();
   await dialog.getByPlaceholder("الكمية").fill("5");
-  await dialog.getByPlaceholder("سعر شراء القطعة").fill("30");
+  await dialog.getByPlaceholder("سعر شراء القطعة", { exact: true }).fill("30");
   await dialog.getByRole("button", { name: "إضافة" }).click();
   await expect(dialog, "the invoice total is 5 x 30").toContainText("150.00");
   await dialog.getByRole("button", { name: "حفظ واستلام البضاعة" }).click();
@@ -1823,7 +1795,7 @@ test("a cash payment to a supplier is recorded on the screen with no shift, owed
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Str0ng-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1910,7 +1882,7 @@ test("a cash payment to a supplier is recorded on the screen with no shift, owed
   await expect(
     pay,
     "the dialog names the invoice and what is still owed on it",
-  ).toContainText(/المتبقي\s*\u2066?180\.00\s*EGP/);
+  ).toContainText(/المتبقي[^0-9]*180\.00/);
   await expect(
     pay.getByRole("button", { name: "تسجيل الدفعة" }),
     "cash with no shift is allowed",
@@ -1955,7 +1927,7 @@ test("a stocktake on the screen: counted 7 of the 10 it started with is 3 missin
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Str0ng-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -2115,7 +2087,7 @@ test("the activity log on the screen: a sale, a return and an expense all appear
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Str0ng-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -2266,7 +2238,7 @@ test("labels on the screen: 3 labels for an item show its real barcode and price
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Str0ng-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -2350,7 +2322,7 @@ test("labels on the screen: 3 labels for an item show its real barcode and price
 
   await page.goto("/cashier/labels", { waitUntil: "networkidle" });
   const main = page.locator("main:has(.cashier-root)");
-  await main.getByPlaceholder(/كود الصنف، الباركود/).fill(bcA);
+  await main.getByPlaceholder(/تيشيرت، كود الصنف، الباركود/).fill(bcA);
   const qty = main.getByLabel(/عدد الملصقات لكل متغير/);
   await expect(qty, "the search finds the item by its barcode").toHaveCount(1, {
     timeout: 10000,
@@ -2376,7 +2348,7 @@ test("backup export on the screen: the downloaded file holds the real expense an
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Str0ng-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -2470,9 +2442,10 @@ test("backup export on the screen: the downloaded file holds the real expense an
     payment_method: "cash",
   });
 
-  // Backup is a tool screen, not a setting, so the old wrapper still owns it — at its own
-  // address. /settings/pos itself now forwards to the settings center, which has no export.
-  const main = await openPosSettings(page, "/settings/pos/tools/backup");
+  // Shop-data export is its own settings function page now (the old POS-tools
+  // address redirects there); it was orphaned by the settings split.
+  await page.goto("/settings/shop/backup", { waitUntil: "networkidle" });
+  const main = page.locator("main");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     main.getByRole("button", { name: /تصدير الآن/ }).click(),
@@ -2502,7 +2475,7 @@ test("print settings on the screen are saved for real: the prefix the owner type
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Str0ng-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
