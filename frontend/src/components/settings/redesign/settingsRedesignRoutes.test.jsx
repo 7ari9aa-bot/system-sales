@@ -180,7 +180,7 @@ describe("sibling pages load lazily and tolerate absence", () => {
         ),
       ),
     );
-    expect(html).toMatch(/مش متاحة دلوقتي/);
+    expect(html).toMatch(/غير متاحة الآن/);
     expect(html).not.toMatch(/قيد التجهيز/);
   });
 

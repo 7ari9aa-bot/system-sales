@@ -261,14 +261,14 @@ describe("one save-confirmation mechanism (finding 6)", () => {
     const error = renderToString(
       <I18nProvider forceLang="ar">
         <SettingsSaveFeedbackProvider
-          initialFeedback={{ kind: "error", message: "ما اتحفظش. جرّب تاني.", seq: 1 }}
+          initialFeedback={{ kind: "error", message: "لم يُحفظ. حاول مرة أخرى.", seq: 1 }}
         >
           <div>page</div>
         </SettingsSaveFeedbackProvider>
       </I18nProvider>,
     );
     expect(error).toContain('role="alert"');
-    expect(error).toContain("ما اتحفظش");
+    expect(error).toContain("لم يُحفظ");
     expect(error).toContain('aria-label="إغلاق"');
   });
 
@@ -282,7 +282,7 @@ describe("one save-confirmation mechanism (finding 6)", () => {
 
   test("save errors are Arabic: server Arabic kept, raw English replaced", () => {
     expect(saveErrorMessage(new Error("الرقم ده مستخدم قبل كده"))).toContain("مستخدم");
-    expect(saveErrorMessage(new Error("500 Internal Server Error"))).toMatch(/ما اتحفظش/);
-    expect(saveErrorMessage(null)).toMatch(/ما اتحفظش/);
+    expect(saveErrorMessage(new Error("500 Internal Server Error"))).toMatch(/لم يُحفظ/);
+    expect(saveErrorMessage(null)).toMatch(/لم يُحفظ/);
   });
 });

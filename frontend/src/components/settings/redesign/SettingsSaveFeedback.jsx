@@ -82,7 +82,7 @@ export function SettingsSaveFeedbackProvider({ children, initialFeedback = null 
           <span>
             {feedback.message ||
               (feedback.kind === "error"
-                ? t("settings.redesign.saveFailed", "ما اتحفظش. جرّب تاني.")
+                ? t("settings.redesign.saveFailed", "لم يُحفظ. حاول مرة أخرى.")
                 : t("settings.redesign.saved", "تم الحفظ"))}
           </span>
           {feedback.kind === "error" && (

@@ -22,36 +22,33 @@ describe("channel setup note keeps technical terms away from owners", () => {
   });
 });
 
-// HAMED (2026-12-16): TWO WhatsApp options side by side — the existing
-// WhatsApp Business app number (coexistence) and the standard Cloud API path
-// for a new/API-only number (cloud_api). Both screens offer the choice, with
-// the note for the chosen path; coexistence stays the default.
-describe("whatsapp connect offers both journeys", () => {
+// HAMED (2026-12-16): uncluttered channels page — one simple WhatsApp
+// connect button opens FIHRIST's own dialog with both options explained in
+// formal Arabic; the choice routes to the correct Meta path. No small
+// inline radios on the page.
+describe("whatsapp connect offers both journeys via dialog", () => {
   const view = readFileSync(new URL("./ChannelsView.jsx", import.meta.url), "utf8");
   const redesign = readFileSync(new URL("../redesign/ChannelsSettings.jsx", import.meta.url), "utf8");
+  const dialog = readFileSync(new URL("./WhatsAppMethodDialog.jsx", import.meta.url), "utf8");
   const hook = readFileSync(new URL("./useChannelConnect.js", import.meta.url), "utf8");
-  it("renders both whatsapp method radios with both notes on both screens", () => {
+  it("both screens open the dialog instead of inline radios", () => {
     for (const src of [view, redesign]) {
-      expect(src).toContain('name="whatsapp-method"');
-      expect(src).toContain('value="coexistence"');
-      expect(src).toContain('value="cloud_api"');
-      expect(src).toContain("channels.whatsapp.methodCoexistence");
-      expect(src).toContain("channels.whatsapp.methodCloudApi");
-      expect(src).toContain("channels.whatsapp.coexistence");
-      expect(src).toContain("channels.whatsapp.cloudApi");
-      expect(src).toContain("setWhatsappMethod");
+      expect(src).toContain("WhatsAppMethodDialog");
+      expect(src).toContain("setWhatsappChoice(channel)");
+      expect(src).not.toContain('name="whatsapp-method"');
     }
   });
-  it("names both paths clearly in Arabic, with the standard path's warning", () => {
-    expect(src).toContain("رقمي الحالي على تطبيق WhatsApp Business (يشتغل هنا وفي التطبيق معًا)");
-    expect(src).toContain("رقم جديد أو رقم مش مسجّل على واتساب (يشتغل من فهرست بس)");
-    expect(src).toContain("الرقم المسجّل على تطبيق واتساب (العادي أو Business) لا يعمل في هذا المسار");
+  it("dialog explains both options and routes each choice", () => {
+    expect(dialog).toContain("channels.whatsapp.methodCoexistence");
+    expect(dialog).toContain("channels.whatsapp.methodCloudApi");
+    expect(dialog).toContain("channels.whatsapp.coexistence");
+    expect(dialog).toContain("channels.whatsapp.cloudApi");
+    expect(dialog).toContain('onChoose("coexistence")');
+    expect(dialog).toContain('onChoose("cloud_api")');
   });
-  it("keeps the chosen method in state, defaulting to coexistence", () => {
+  it("chosen method reaches Meta extras and server onboarding_mode", () => {
     expect(hook).toContain('useState("coexistence")');
-    expect(hook).toContain("setWhatsappMethod");
-    // The choice reaches Meta (extras) and the server (onboarding_mode).
-    expect(hook).toContain("whatsappSignupExtras(whatsappMethod)");
-    expect(hook).toContain("onboarding_mode: whatsappMethod");
+    expect(hook).toContain("whatsappSignupExtras(method)");
+    expect(hook).toContain("onboarding_mode: method");
   });
 });

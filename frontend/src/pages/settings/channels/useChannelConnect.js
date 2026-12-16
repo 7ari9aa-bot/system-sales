@@ -251,7 +251,7 @@ export function useChannelConnect({ isAr, reload }) {
    * number is Cloud API only. The notice says which one happened instead of implying that replies
    * typed in the app are mirrored when they are not.
    */
-  async function connectWhatsApp(channel) {
+  async function connectWhatsApp(channel, method = whatsappMethod) {
     if (metaConnecting) return;
     const prepared = whatsappSignupRef.current;
     if (!prepared) {
@@ -362,7 +362,7 @@ export function useChannelConnect({ isAr, reload }) {
             config_id: configId,
             response_type: "code",
             override_default_response_type: true,
-            extras: whatsappSignupExtras(whatsappMethod),
+            extras: whatsappSignupExtras(method),
           }
         );
       });
@@ -390,7 +390,7 @@ export function useChannelConnect({ isAr, reload }) {
           code: authCode,
           waba_id: wabaId,
           phone_number_id: phoneNumberId,
-          onboarding_mode: whatsappMethod,
+          onboarding_mode: method,
         },
       });
       setNotice(whatsappConnectedNotice(result, isAr));
@@ -469,9 +469,10 @@ export function useChannelConnect({ isAr, reload }) {
   }
 
   /** Unified connect handler — routes to the right flow per channel type. */
-  function handleConnect(channel) {
+  function handleConnect(channel, method) {
     if (channel.id === "whatsapp") {
-      connectWhatsApp(channel);
+      if (method) setWhatsappMethod(method);
+      connectWhatsApp(channel, method);
     } else if (META_OAUTH_CHANNELS.has(channel.id)) {
       if (metaConnecting) return;
       const popup = openCenteredPopup("about:blank", "meta_oauth_popup");

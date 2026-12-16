@@ -95,7 +95,7 @@ describe("ChannelsSettings (redesign)", () => {
     expect(html).toMatch(/متصل|connected/i);
   });
 
-  test("unconnected WhatsApp offers both journeys: existing Business app number and standard Cloud API", () => {
+  test("unconnected WhatsApp: one connect button, no inline method clutter", () => {
     const original = CHANNELS;
     CHANNELS = CHANNELS.map((channel) =>
       channel.id === "whatsapp"
@@ -104,17 +104,9 @@ describe("ChannelsSettings (redesign)", () => {
     );
     try {
       const html = render();
-      expect(html).toContain('data-testid="whatsapp-method"');
-      expect(html).toContain('value="coexistence"');
-      expect(html).toContain('value="cloud_api"');
-      expect(html).toContain("My current WhatsApp Business app number");
-      expect(html).toContain("A new number, or one not registered on WhatsApp");
-      expect(html).toContain('data-testid="whatsapp-coexistence-note"');
-      // Choosing the standard path swaps the note for that path's warning.
-      connectState = baseConnectState({ whatsappMethod: "cloud_api" });
-      const standardHtml = render();
-      expect(standardHtml).toContain('data-testid="whatsapp-cloud-api-note"');
-      expect(standardHtml).toContain("cannot use this path");
+      expect(html).toContain('data-testid="rd-connect-whatsapp"');
+      expect(html).not.toContain('data-testid="whatsapp-method"');
+      expect(html).not.toContain('name="whatsapp-method"');
     } finally {
       CHANNELS = original;
     }
@@ -151,7 +143,7 @@ describe("ChannelsSettings (redesign)", () => {
     for (const id of ["facebook", "messenger", "whatsapp", "instagram", "telegram", "webchat"]) {
       expect(html).toContain(`data-testid="rd-channel-${id}"`);
     }
-    expect(html).toContain("منشورات وتعليقات صفحتك");
+    expect(html).toContain("تصل منشورات صفحتك على فيسبوك وتعليقاتها");
     expect(html).toContain("مش رسائل خاصة");
     expect(html).not.toContain("رسائل صفحتك على فيسبوك توصل هنا");
   });
@@ -162,7 +154,7 @@ describe("ChannelsSettings (redesign)", () => {
     );
     expect(html).toContain('data-testid="rd-connect-webchat"');
     expect(html).toContain('data-testid="rd-webchat-widget-note"');
-    expect(html).toContain("ويدجت التضمين");
+    expect(html).toContain("أداة التضمين الجاهزة");
   });
 
   test("messenger extras + instagram ice-breakers + whatsapp templates/flows are surfaced", () => {
@@ -210,9 +202,9 @@ describe("ChannelsSettings (redesign)", () => {
     );
     // 2 disconnected channels in the fixture -> exactly 2 badges saying it
     // (their status is "disconnected", which reads as needs-attention).
-    expect(html.split("محتاج تدخّل منك").length - 1).toBe(2);
-    expect(html).toContain("رسائل عملاءك على ماسنجر توصل هنا");
-    expect(html).toContain("رسائل عملاءك على إنستجرام توصل هنا");
+    expect(html.split("يحتاج إلى تدخّلك").length - 1).toBe(2);
+    expect(html).toContain("تصل رسائل عملائك على ماسنجر إلى هنا");
+    expect(html).toContain("تصل رسائل عملائك على إنستجرام إلى هنا");
     expect(html).not.toContain("إنستغرام");
   });
 

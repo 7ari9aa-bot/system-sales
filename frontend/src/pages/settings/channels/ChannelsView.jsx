@@ -13,6 +13,7 @@ import SettingsShell, { SettingCard } from "@/components/settings/SettingsShell"
 import { SettingsButton, SettingsNotice, SettingsTextInput, Field } from "@/components/settings/ui";
 import ChannelIcon from "@/components/dashboard/ChannelIcon";
 import WhatsAppSyncCard from "@/components/settings/WhatsAppSyncCard";
+import WhatsAppMethodDialog from "@/pages/settings/channels/WhatsAppMethodDialog";
 import { Badge } from "@/components/dashboard/ui";
 import {
   ATTENTION_STATES,
@@ -47,8 +48,6 @@ export default function ChannelsView({ s }) {
     verifyingId,
     instagramMethod,
     setInstagramMethod,
-    whatsappMethod,
-    setWhatsappMethod,
     statusFor,
     webhookStatusFor,
     hasOneClickConnect,
@@ -62,6 +61,7 @@ export default function ChannelsView({ s }) {
     copiedTarget,
     whatsappSdkLoading,
   } = s;
+  const [whatsappChoice, setWhatsappChoice] = React.useState(null);
 
   return (
     <SettingsShell title={t("channels.title")} subtitle={t("channels.subtitle")}>
@@ -213,51 +213,6 @@ export default function ChannelsView({ s }) {
                           </SettingsButton>
                         )}
 
-                        {/* Two journeys, the merchant's number decides: the existing WhatsApp
-                            Business app number in coexistence, or a new/API-only number on the
-                            standard Cloud API path. The note under the choice says what Meta
-                            does on that path, so the difference is clear before the popup. */}
-                        {channel.id === "whatsapp" && !isConnected && (
-                          <fieldset
-                            className="flex max-w-md flex-col gap-1 text-[11px] text-[var(--st-text-muted)]"
-                            data-testid="whatsapp-method"
-                          >
-                            <legend className="sr-only">{t("channels.whatsapp.method")}</legend>
-                            <label className="flex items-center gap-1.5">
-                              <input
-                                type="radio"
-                                name="whatsapp-method"
-                                value="coexistence"
-                                checked={whatsappMethod === "coexistence"}
-                                onChange={() => setWhatsappMethod("coexistence")}
-                              />
-                              <span className="font-medium">{t("channels.whatsapp.methodCoexistence")}</span>
-                            </label>
-                            <label className="flex items-center gap-1.5">
-                              <input
-                                type="radio"
-                                name="whatsapp-method"
-                                value="cloud_api"
-                                checked={whatsappMethod === "cloud_api"}
-                                onChange={() => setWhatsappMethod("cloud_api")}
-                              />
-                              <span className="font-medium">{t("channels.whatsapp.methodCloudApi")}</span>
-                            </label>
-                            {whatsappMethod === "cloud_api" ? (
-                              <p className="leading-5" data-testid="whatsapp-cloud-api-note">
-                                {t("channels.whatsapp.cloudApi")}
-                              </p>
-                            ) : (
-                              <p className="leading-5" data-testid="whatsapp-coexistence-note">
-                                {t("channels.whatsapp.coexistence")}
-                              </p>
-                            )}
-                          </fieldset>
-                        )}
-
-                        {/* The live half of the link: what Meta is still sending, a reservation it
-                            never answered, and how close the number is to its 20/s cap. Read from
-                            the status endpoint, not from the state captured at link time. */}
                         {channel.id === "whatsapp" && isConnected && (
                           <WhatsAppSyncCard lang={isAr ? "ar" : "en"} />
                         )}
@@ -302,7 +257,7 @@ export default function ChannelsView({ s }) {
                             type="button"
                             variant="primary"
                             size="sm"
-                            onClick={() => handleConnect(channel)}
+                            onClick={() => (channel.id === "whatsapp" && !isConnected ? setWhatsappChoice(channel) : handleConnect(channel))}
                             disabled={saving || Boolean(metaConnecting) || (channel.id === "whatsapp" && whatsappSdkLoading)}
                           >
                             {isConnecting || (channel.id === "whatsapp" && whatsappSdkLoading)
@@ -410,6 +365,15 @@ export default function ChannelsView({ s }) {
           {t("channels.footer")}
         </p>
       </SettingCard>
+
+      {whatsappChoice && (
+        <WhatsAppMethodDialog
+          t={t}
+          isAr={isAr}
+          onCancel={() => setWhatsappChoice(null)}
+          onChoose={(method) => { const c = whatsappChoice; setWhatsappChoice(null); handleConnect(c, method); }}
+        />
+      )}
     </SettingsShell>
   );
 
