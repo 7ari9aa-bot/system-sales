@@ -71,7 +71,7 @@ export function planContextRows(subscription, t, lang) {
   ];
 }
 
-export function AdvancedBillingSettings() {
+export function AdvancedBillingSettings({ embedded = false } = {}) {
   const t = useT();
   const { lang } = useI18n();
   const { access } = useSettingsAccess();
@@ -97,8 +97,8 @@ export function AdvancedBillingSettings() {
 
   const rows = subscription ? planContextRows(subscription, t, lang) : null;
 
-  return (
-    <SettingsShell title={t("rd.billing.title")} subtitle={t("rd.billing.desc")}>
+  const body = (
+    <>
       {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
 
       <SectionRail title={t("rd.billing.plan.title")} desc={t("rd.adv.billingPlanDesc")}>
@@ -135,7 +135,7 @@ export function AdvancedBillingSettings() {
           </p>
         </div>
         <div className="rs-card-foot">
-          <a href="/settings/plans" className="rs-btn rs-btn-primary">{t("billing.upgrade", "ترقية الخطة")}</a>
+          <a href="/settings/plan?tab=compare" className="rs-btn rs-btn-primary">{t("billing.upgrade", "ترقية الخطة")}</a>
         </div>
       </SectionRail>
 
@@ -173,7 +173,11 @@ export function AdvancedBillingSettings() {
           )}
         </div>
       </FoldedSection>
-    </SettingsShell>
+    </>
+  );
+  if (embedded) return body;
+  return (
+    <SettingsShell title={t("rd.billing.title")} subtitle={t("rd.billing.desc")}>{body}</SettingsShell>
   );
 }
 

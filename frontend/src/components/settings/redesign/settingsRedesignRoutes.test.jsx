@@ -35,13 +35,12 @@ const stubPages = {
   channels: Stub("CHANNELS"),
   notifications: Stub("NOTIFICATIONS"),
   account: Stub("ACCOUNT"),
-  advanced: {
-    einvoice: Stub("ADV-EINVOICE"),
-    barcode: Stub("ADV-BARCODE"),
-    billing: Stub("ADV-BILLING"),
-    activity: Stub("ADV-ACTIVITY"),
-    api: Stub("ADV-API"),
-  },
+  plan: Stub("PLAN"),
+  einvoice: Stub("EINVOICE"),
+  barcode: Stub("BARCODE"),
+  approvals: Stub("APPROVALS"),
+  activity: Stub("ACTIVITY"),
+  registry: Stub("REGISTRY"),
 };
 
 const routes = () => redesignRouteObjects(stubPages);
@@ -87,15 +86,14 @@ describe("old → new redirects", () => {
       "/settings/team/members": "/settings/staff",
       "/settings/locations/all-branches": "/settings/shop",
       "/settings/security": "/settings/account",
-      "/settings/billing": "/settings/advanced/billing",
-      "/settings/billing/current-plan": "/settings/advanced/billing",
-      "/settings/einvoice": "/settings/advanced/einvoice",
-      "/settings/einvoice/connection": "/settings/advanced/einvoice",
+      "/settings/billing": "/settings/plan",
+      "/settings/billing/current-plan": "/settings/plan",
+      "/settings/einvoice/connection": "/settings/einvoice",
       "/settings/usage": "/settings/agents",
       "/settings/pos": "/settings/staff",
       "/settings/pos/pos-settings": "/settings/staff",
-      "/settings/pos/registers-and-devices": "/settings/advanced/barcode",
-      "/settings/pos/devices": "/settings/advanced/barcode",
+      "/settings/pos/registers-and-devices": "/settings/barcode",
+      "/settings/pos/devices": "/settings/barcode",
       "/settings/pos/collection-methods": "/settings/receipt",
       "/settings/pos/shifts": "/settings/staff",
       "/settings/pos/cash-movement": "/settings/staff",
@@ -103,7 +101,7 @@ describe("old → new redirects", () => {
       "/settings/pos/print": "/settings/receipt",
       "/settings/pos/shop": "/settings/shop",
       "/settings/pos/policy": "/settings/returns",
-      "/settings/pos/einvoice": "/settings/advanced/einvoice",
+      "/settings/pos/einvoice": "/settings/einvoice",
     };
     for (const [from, to] of Object.entries(expected)) {
       expect(redirectTarget(from), from).toBe(to);
@@ -127,10 +125,10 @@ describe("einvoice receipts queue stays alive, unlisted", () => {
     expect(hit.element.type).not.toBe(Navigate);
   });
 
-  test("other einvoice pages redirect to advanced/einvoice", () => {
-    expect(redirectTarget("/settings/einvoice/identity")).toBe("/settings/advanced/einvoice");
+  test("other einvoice pages redirect to the einvoice page", () => {
+    expect(redirectTarget("/settings/einvoice/identity")).toBe("/settings/einvoice");
     expect(redirectTarget("/settings/einvoice/invoice-defaults")).toBe(
-      "/settings/advanced/einvoice",
+      "/settings/einvoice",
     );
   });
 });
@@ -188,8 +186,8 @@ describe("sibling pages load lazily and tolerate absence", () => {
     for (const key of ["shop", "branch", "staff", "receipt", "returns", "channels", "notifications", "account"]) {
       expect(redesignLazyPages[key], key).toBeTruthy();
     }
-    for (const key of ["einvoice", "barcode", "billing"]) {
-      expect(redesignLazyPages.advanced[key], `advanced/${key}`).toBeTruthy();
+    for (const key of ["plan", "einvoice", "barcode", "approvals", "activity", "registry"]) {
+      expect(redesignLazyPages[key], key).toBeTruthy();
     }
   });
 });
@@ -218,6 +216,12 @@ describe("App.jsx mounts the redesign shell", () => {
       ),
     );
     for (const { from, to } of SETTINGS_REDESIGN_REDIRECTS) {
+      // The plans redirects preserve ?plan=&channel= via PlansRedirect,
+      // so they are not literal Navigate routes.
+      if (from === "/settings/plans" || from === "/settings/billing/plans") {
+        expect(app).toContain(`<Route path="${from}" element={<PlansRedirect />} />`);
+        continue;
+      }
       expect(literal.get(from), `App.jsx is missing the ${from} redirect`).toBe(to);
     }
   });

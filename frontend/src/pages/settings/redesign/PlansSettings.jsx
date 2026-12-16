@@ -53,7 +53,7 @@ export function firstPlanForChannel(plans, channel) {
   return (plans || []).find((plan) => channelIncluded(plan, channel)) || null;
 }
 
-export function PlansSettings() {
+export function PlansSettings({ embedded = false } = {}) {
   const t = useT();
   const { lang } = useI18n();
   const { user } = useAuth();
@@ -93,8 +93,8 @@ export function PlansSettings() {
     document.getElementById("plans-request")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  return (
-    <SettingsShell title={t("plans.title")} subtitle={t("plans.desc")}>
+  const body = (
+    <>
       {error && (
         <SettingsNotice tone="error">
           {t("plans.loadError")}{" "}
@@ -263,7 +263,11 @@ export function PlansSettings() {
           </section>
         </>
       )}
-    </SettingsShell>
+    </>
+  );
+  if (embedded) return body;
+  return (
+    <SettingsShell title={t("plans.title")} subtitle={t("plans.desc")}>{body}</SettingsShell>
   );
 }
 

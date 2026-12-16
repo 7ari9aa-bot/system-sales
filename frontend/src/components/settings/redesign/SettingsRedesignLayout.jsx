@@ -46,7 +46,6 @@ import "./redesign.css";
 import { SettingsAccessProvider, useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import { SETTINGS_READ } from "@/lib/settingsAccess";
 import SettingsRedesignSidebar, {
-  REDESIGN_ADVANCED_ITEMS,
   REDESIGN_NAV_ITEMS,
 } from "./SettingsRedesignSidebar";
 import SettingsSearch, { consumePendingSearchHighlight } from "./SettingsSearch";
@@ -68,10 +67,17 @@ export function redesignSectionForPath(pathname) {
   if (path === "/settings/account") return { personal: true };
   // Advanced + كل الإعدادات are owner-only by design — the guard must say
   // so, not just the sidebar hiding them (direct URL walked in before).
-  if (path === "/settings/advanced/billing") {
+  if (path === "/settings/plan") {
     return { permission: SETTINGS_READ, roles: ["owner", "billing_manager"] };
   }
-  if (path.startsWith("/settings/advanced/") || path === "/settings/einvoice/receipts") {
+  if (
+    path === "/settings/einvoice" ||
+    path === "/settings/barcode" ||
+    path === "/settings/approvals" ||
+    path === "/settings/activity" ||
+    path === "/settings/registry" ||
+    path === "/settings/einvoice/receipts"
+  ) {
     return { permission: SETTINGS_READ, roles: ["owner"] };
   }
   if (
@@ -82,7 +88,8 @@ export function redesignSectionForPath(pathname) {
     path === "/settings/returns" ||
     path === "/settings/channels" ||
     path === "/settings/notifications" ||
-    path === "/settings/agents"
+    path === "/settings/agents" ||
+    path.startsWith("/settings/agents/")
   ) {
     return { permission: SETTINGS_READ };
   }
@@ -92,7 +99,7 @@ export function redesignSectionForPath(pathname) {
 /** The header title for a redesign path: its nav item's label, longest match first. */
 export function redesignTitleForPath(pathname, t) {
   const path = (pathname || "").replace(/\/+$/, "");
-  const items = [...REDESIGN_NAV_ITEMS, ...REDESIGN_ADVANCED_ITEMS].sort(
+  const items = [...REDESIGN_NAV_ITEMS].sort(
     (a, b) => b.to.length - a.to.length,
   );
   for (const item of items) {

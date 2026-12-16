@@ -1,10 +1,11 @@
-/** Agent Settings — ONE stacked page for both agents (fidelity round 4,
- *  prototype exact: no tabs). The store assistant group, then the reply
- *  agent group, each in prototype order (Publish → Identity →
- *  Personality → Voice → Memory → Behaviour → Channels → its own
- *  analytics/customer section → Cost caps), then the tenant-wide blocks
- *  once (Dialect → Knowledge → Recording → Console → Advanced).
- *  #customer-agent / #analytics-agent hashes scroll to their section.
+/** Agent Settings — split into one page per function (P3, 2026-12-16):
+ *  /settings/agents is a plain index; /settings/agents/reply (وكيل الرد
+ *  على العملاء), /settings/agents/assistant (مساعد المتجر) and
+ *  /settings/agents/shared (المعرفة والإعدادات المشتركة) each carry only
+ *  their own sections. Inside a group the order is unchanged
+ *  (Publish → Identity → Personality → Voice → Memory → Behaviour →
+ *  Channels → its own analytics/customer section → Cost caps).
+ *  Old #customer-agent / #analytics-agent hashes land on their page.
  *
  *  Saving is verified, not assumed: after a PATCH the page re-reads the
  *  agent and checks the fields it sent came back. Saving is not
@@ -15,6 +16,7 @@
  */
 
 import React from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { TriangleAlert } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
@@ -147,7 +149,13 @@ function AgentGroup({ groupKey, labelKey, agent, voices, voicesFromServer, canSa
   );
 }
 
-export default function AgentSettings() {
+export const AGENT_PAGES = [
+  { id: "reply", to: "/settings/agents/reply", labelKey: "settings.agents.replyAgent", descKey: "settings.agents.replyDesc" },
+  { id: "assistant", to: "/settings/agents/assistant", labelKey: "settings.agents.storeAssistant", descKey: "settings.agents.assistantDesc" },
+  { id: "shared", to: "/settings/agents/shared", labelKey: "settings.agents.shared", descKey: "settings.agents.sharedDesc" },
+];
+
+export default function AgentSettings({ page = "index" } = {}) {
   const t = useT();
   const [agents, setAgents] = React.useState(null);
   const [loadError, setLoadError] = React.useState("");
@@ -197,9 +205,16 @@ export default function AgentSettings() {
     }
   }, []);
 
+  const navigate = useNavigate();
   React.useEffect(() => {
+    if (page === "index") {
+      // Old deep links into the stacked page land on their function page.
+      if (window.location.hash === "#customer-agent") navigate("/settings/agents/reply", { replace: true });
+      else if (window.location.hash === "#analytics-agent") navigate("/settings/agents/assistant", { replace: true });
+      return;
+    }
     load();
-  }, [load]);
+  }, [load, page, navigate]);
 
   // Deep links scroll to their section once the agents render.
   React.useEffect(() => {
@@ -230,14 +245,35 @@ export default function AgentSettings() {
     return { unstored };
   };
 
+  const pageMeta = AGENT_PAGES.find((entry) => entry.id === page);
   return (
     <div data-testid="agent-settings" className="rs-page w-full">
       <div className="rs-page-head">
-        <h1>{t("settings.redesign.nav.agent")}</h1>
-        <p className="rs-page-subtitle">{t("settings.agents.desc")} {t("rd.agents.savePublishNote", "الحفظ مسودة — النشر هو اللي بيخلي التغيير يشتغل على العملاء.")}</p>
+        <h1>{pageMeta ? t(pageMeta.labelKey) : t("settings.redesign.nav.agent")}</h1>
+        <p className="rs-page-subtitle">
+          {page === "index"
+            ? t("settings.agents.indexDesc")
+            : `${t(pageMeta.descKey)} ${t("rd.agents.savePublishNote")}`}
+        </p>
+        {page !== "index" ? (
+          <p className="rs-page-subtitle">
+            <Link to="/settings/agents" className="font-semibold text-primary underline">
+              {t("settings.redesign.nav.agent")}
+            </Link>
+          </p>
+        ) : null}
       </div>
 
-      {agents === null ? (
+      {page === "index" ? (
+        <div className="rs-section-stack" data-testid="agent-settings-index">
+          {AGENT_PAGES.map((entry) => (
+            <Link key={entry.id} to={entry.to} className="rs-section-card rs-card-pad" style={{ display: "block", textDecoration: "none", color: "inherit" }}>
+              <span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>{t(entry.labelKey)}</span>
+              <span style={{ display: "block", marginTop: 4, fontSize: 13, lineHeight: 1.7, opacity: 0.75 }}>{t(entry.descKey)}</span>
+            </Link>
+          ))}
+        </div>
+      ) : agents === null ? (
         <p role="status" className="break-words px-4 py-8 text-center text-[13px] leading-6 text-muted-foreground">
           {t("settings.agents.loading")}
         </p>
@@ -263,7 +299,7 @@ export default function AgentSettings() {
           {[
             ["assistant", "settings.agents.storeAssistant"],
             ["reply", "settings.agents.replyAgent"],
-          ].map(([key, labelKey]) => {
+          ].filter(([key]) => key === page).map(([key, labelKey]) => {
             const agent = agentByKind(agents ?? [], AGENT_KINDS[key]);
             return (
               <AgentGroup
@@ -281,12 +317,16 @@ export default function AgentSettings() {
             );
           })}
 
-          {/* Tenant-wide, not per-agent: shown once, after both groups. */}
-          <DialectCard />
-          <KnowledgeSection />
-          <RecordingSection onDirtyChange={reportDirty} />
-          <ConsoleSection agents={agents ?? []} onAgentsChange={load} />
-          <AdvancedSection />
+          {/* Tenant-wide, not per-agent: its own page. */}
+          {page === "shared" ? (
+            <>
+              <DialectCard />
+              <KnowledgeSection />
+              <RecordingSection onDirtyChange={reportDirty} />
+              <ConsoleSection agents={agents ?? []} onAgentsChange={load} />
+              <AdvancedSection />
+            </>
+          ) : null}
         </div>
       )}
     </div>

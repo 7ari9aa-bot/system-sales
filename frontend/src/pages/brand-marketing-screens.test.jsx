@@ -308,8 +308,8 @@ describe("brand marketing shell (rendered, mocked API)", () => {
       render(page("/brand-marketing/chat"));
       expect(await screen.findByText(/مش داخل خطتك الحالية/)).toBeTruthy();
       expect(screen.getByTestId("brand-marketing-required-plan").textContent).toBe("الأعمال");
-      expect(screen.getByRole("link", { name: /شوف الخطط/ }).getAttribute("href"))
-        .toBe("/settings/plans");
+      expect(screen.getByRole("link", { name: /عرض الخطط/ }).getAttribute("href"))
+        .toBe("/settings/plan?tab=compare");
       expect(marketingCalls()).toEqual([]);
     },
   );
@@ -396,7 +396,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     });
     render(page("/brand-marketing"));
     expect(await screen.findByText(/مش داخل خطتك أو صلاحيتك/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /شوف الخطط/ }).getAttribute("href"))
-      .toBe("/settings/plans");
+    expect(screen.getByRole("link", { name: /عرض الخطط/ }).getAttribute("href"))
+      .toBe("/settings/plan?tab=compare");
   });
 });

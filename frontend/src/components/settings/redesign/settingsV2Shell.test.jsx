@@ -32,13 +32,15 @@ describe("v2 nav: plan + agent top-level, advanced holds all-settings", () => {
       "/settings/channels",
       "/settings/agents",
       "/settings/notifications",
-      "/settings/advanced/billing",
+      "/settings/plan",
+      "/settings/einvoice",
+      "/settings/barcode",
     ]);
   });
   test("advanced order, billing promoted out", () => {
     expect(REDESIGN_ADVANCED_ITEMS.map((i) => i.to)).toEqual([
-      "/settings/advanced/einvoice",
-      "/settings/advanced/barcode",
+      "/settings/einvoice",
+      "/settings/barcode",
     ]);
   });
   test("sidebar physically left, content direction follows language", () => {
@@ -133,7 +135,7 @@ describe("registry coverage: every enforced key reachable or consciously headles
     const unified = read("pages/settings/UnifiedSettings.jsx");
     expect(unified).toContain("s.grouped");
     expect(unified).toContain("ScopeSelector");
-    expect(read("pages/settings/redesign/SettingsHomeSections.jsx")).toContain("ChangeRequestList");
+    expect(read("pages/settings/redesign/ApprovalsSettings.jsx")).toContain("ChangeRequestList");
     expect(unified).toContain("submitChangeRequest");
     // Reachable = «متقدم» fold on /settings/shop AND rendered here.
     // Every non-headless key is therefore reachable; headless ones are

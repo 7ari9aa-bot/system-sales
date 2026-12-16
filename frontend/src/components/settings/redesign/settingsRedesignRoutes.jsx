@@ -19,7 +19,7 @@
  * proves the literal list matches this table exactly — edit both.
  */
 import React, { lazy } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import SettingsRedesignPlaceholder from "./SettingsRedesignPlaceholder";
 
 /** Lazy, not static: the receipts queue must not pull SettingsSection into the shell chunk. */
@@ -35,9 +35,12 @@ export const REDESIGN_PAGE_MODULES = {
   channels: "ChannelsSettings",
   notifications: "NotificationsSettings",
   account: "AccountSettings",
-  "advanced/einvoice": "AdvancedEinvoiceSettings",
-  "advanced/barcode": "AdvancedBarcodeSettings",
-  "advanced/billing": "AdvancedBillingSettings",
+  plan: "PlanSettings",
+  einvoice: "AdvancedEinvoiceSettings",
+  barcode: "AdvancedBarcodeSettings",
+  approvals: "ApprovalsSettings",
+  activity: "ActivitySettings",
+  registry: "RegistrySettings",
 };
 
 /**
@@ -62,8 +65,12 @@ const REDESIGN_PAGE_LOADERS = {
     import("@/pages/settings/redesign/AdvancedEinvoiceSettings.jsx"),
   AdvancedBarcodeSettings: () =>
     import("@/pages/settings/redesign/AdvancedBarcodeSettings.jsx"),
-  AdvancedBillingSettings: () =>
-    import("@/pages/settings/redesign/AdvancedBillingSettings.jsx"),
+  PlanSettings: () => import("@/pages/settings/redesign/PlanSettings.jsx"),
+  ApprovalsSettings: () =>
+    import("@/pages/settings/redesign/ApprovalsSettings.jsx"),
+  ActivitySettings: () =>
+    import("@/pages/settings/redesign/ActivitySettings.jsx"),
+  RegistrySettings: () => import("@/pages/settings/redesign/RegistrySettings.jsx"),
 };
 
 const pageModuleCache = new Map();
@@ -96,9 +103,12 @@ const ROUTE_TO_MODULE_KEY = {
   "/settings/channels": "channels",
   "/settings/notifications": "notifications",
   "/settings/account": "account",
-  "/settings/advanced/einvoice": "advanced/einvoice",
-  "/settings/advanced/barcode": "advanced/barcode",
-  "/settings/advanced/billing": "advanced/billing",
+  "/settings/plan": "plan",
+  "/settings/einvoice": "einvoice",
+  "/settings/barcode": "barcode",
+  "/settings/approvals": "approvals",
+  "/settings/activity": "activity",
+  "/settings/registry": "registry",
 };
 
 /**
@@ -134,11 +144,12 @@ export const redesignLazyPages = {
   channels: redesignLazyPage(REDESIGN_PAGE_MODULES.channels),
   notifications: redesignLazyPage(REDESIGN_PAGE_MODULES.notifications),
   account: redesignLazyPage(REDESIGN_PAGE_MODULES.account),
-  advanced: {
-    einvoice: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/einvoice"]),
-    barcode: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/barcode"]),
-    billing: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/billing"]),
-  },
+  plan: redesignLazyPage(REDESIGN_PAGE_MODULES.plan),
+  einvoice: redesignLazyPage(REDESIGN_PAGE_MODULES.einvoice),
+  barcode: redesignLazyPage(REDESIGN_PAGE_MODULES.barcode),
+  approvals: redesignLazyPage(REDESIGN_PAGE_MODULES.approvals),
+  activity: redesignLazyPage(REDESIGN_PAGE_MODULES.activity),
+  registry: redesignLazyPage(REDESIGN_PAGE_MODULES.registry),
 };
 
 /** Every new route the redesign owns. */
@@ -152,9 +163,12 @@ export const REDESIGN_ROUTES = [
   "/settings/channels/:channel",
   "/settings/notifications",
   "/settings/account",
-  "/settings/advanced/einvoice",
-  "/settings/advanced/barcode",
-  "/settings/advanced/billing",
+  "/settings/plan",
+  "/settings/einvoice",
+  "/settings/barcode",
+  "/settings/approvals",
+  "/settings/activity",
+  "/settings/registry",
 ];
 
 /**
@@ -170,8 +184,8 @@ export const REDESIGN_ROUTES = [
 export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings", to: "/settings/shop" },
   // Retired pages (2026-12-11): functions live on the main settings page.
-  { from: "/settings/all", to: "/settings/shop#shop-advanced" },
-  { from: "/settings/advanced/activity", to: "/settings/shop#shop-history" },
+  { from: "/settings/all", to: "/settings/registry" },
+  { from: "/settings/advanced/activity", to: "/settings/activity" },
   { from: "/settings/profile", to: "/settings/account" },
   { from: "/settings/workspace", to: "/settings/shop" },
   { from: "/settings/workspace/:section", to: "/settings/shop" },
@@ -185,17 +199,17 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/security", to: "/settings/account" },
   { from: "/settings/email", to: "/settings/account" },
   { from: "/settings/login", to: "/settings/account" },
-  { from: "/settings/billing", to: "/settings/advanced/billing" },
-  { from: "/settings/billing/:page", to: "/settings/advanced/billing" },
-  { from: "/settings/einvoice", to: "/settings/advanced/einvoice" },
-  { from: "/settings/einvoice/:page", to: "/settings/advanced/einvoice" },
+  { from: "/settings/billing", to: "/settings/plan" },
+  { from: "/settings/billing/:page", to: "/settings/plan" },
+  { from: "/settings/advanced/einvoice", to: "/settings/einvoice" },
+  { from: "/settings/einvoice/:page", to: "/settings/einvoice" },
   { from: "/settings/usage", to: "/settings/agents" },
   { from: "/settings/ai", to: "/settings/agents" },
   { from: "/settings/policies", to: "/settings/returns" },
   { from: "/settings/pos", to: "/settings/staff" },
   { from: "/settings/pos/pos-settings", to: "/settings/staff" },
-  { from: "/settings/pos/registers-and-devices", to: "/settings/advanced/barcode" },
-  { from: "/settings/pos/devices", to: "/settings/advanced/barcode" },
+  { from: "/settings/pos/registers-and-devices", to: "/settings/barcode" },
+  { from: "/settings/pos/devices", to: "/settings/barcode" },
   { from: "/settings/pos/collection-methods", to: "/settings/receipt" },
   { from: "/settings/pos/shifts", to: "/settings/staff" },
   { from: "/settings/pos/cash-movement", to: "/settings/staff" },
@@ -203,20 +217,27 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/pos/print", to: "/settings/receipt" },
   { from: "/settings/pos/shop", to: "/settings/shop" },
   { from: "/settings/pos/policy", to: "/settings/returns" },
-  { from: "/settings/pos/einvoice", to: "/settings/advanced/einvoice" },
+  { from: "/settings/pos/einvoice", to: "/settings/einvoice" },
   { from: "/settings/pos/:page", to: "/settings/staff" },
   // Duplicate old surfaces retired: one home per setting (audit F P2-34).
   { from: "/settings/channels/data-sync", to: "/settings/channels" },
   { from: "/settings/channels/external-integrations", to: "/settings/channels" },
   { from: "/settings/channels/connection-health", to: "/settings/channels" },
   { from: "/settings/store/business-policies", to: "/settings/returns" },
+  // P3 (2026-12-16): «متقدمة» is gone; plan/e-invoice/barcode are plain
+  // pages, and the two plan pages merged into /settings/plan.
+  { from: "/settings/advanced/billing", to: "/settings/plan" },
+  { from: "/settings/advanced/barcode", to: "/settings/barcode" },
+  { from: "/settings/plans", to: "/settings/plan?tab=compare" },
+  { from: "/settings/billing/plans", to: "/settings/plan?tab=compare" },
   { from: "/settings/store/:page", to: "/settings/shop" },
 ];
 
 /**
  * The full redesign route objects. `pages` is the page-component map (the lazy pages
  * in App.jsx, stubs in tests): { shop, branch, staff, receipt, returns, channels,
- * notifications, account, advanced: { einvoice, barcode, billing } }.
+ * notifications, account, plan, einvoice, barcode, approvals, activity,
+ * registry }.
  *
  * The einvoice receipts queue is the one exception to the einvoice redirect: it stays
  * alive but unlisted, rendering the old section page. It is registered BEFORE the
@@ -239,9 +260,12 @@ export function redesignRouteObjects(pages) {
     { path: "/settings/channels/:channel", element: page(pages.channels) },
     { path: "/settings/notifications", element: page(pages.notifications) },
     { path: "/settings/account", element: page(pages.account) },
-    { path: "/settings/advanced/einvoice", element: page(pages.advanced.einvoice) },
-    { path: "/settings/advanced/barcode", element: page(pages.advanced.barcode) },
-    { path: "/settings/advanced/billing", element: page(pages.advanced.billing) },
+    { path: "/settings/plan", element: page(pages.plan) },
+    { path: "/settings/einvoice", element: page(pages.einvoice) },
+    { path: "/settings/barcode", element: page(pages.barcode) },
+    { path: "/settings/approvals", element: page(pages.approvals) },
+    { path: "/settings/activity", element: page(pages.activity) },
+    { path: "/settings/registry", element: page(pages.registry) },
     // The receipts queue stays alive but unlisted — do not redirect it.
     {
       path: "/settings/einvoice/receipts",
@@ -251,4 +275,16 @@ export function redesignRouteObjects(pages) {
     // not the global 404 that loses sidebar/search recovery.
     { path: "/settings/*", element: redirect("/settings/shop") },
   ];
+}
+
+/**
+ * /settings/plans → the merged plan page's compare tab, preserving the
+ * ?plan=&channel= context plan locks pass in (a plain Navigate to a
+ * string would drop it).
+ */
+export function PlansRedirect() {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  params.set("tab", "compare");
+  return React.createElement(Navigate, { to: `/settings/plan?${params.toString()}`, replace: true });
 }

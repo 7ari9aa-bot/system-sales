@@ -29,14 +29,14 @@ const REQUIRED = [
   ["/settings/account", "rd-mfa-status"],
   ["/settings/account", "rd-screen-lock"],
   ["/settings/account", "rd-devices"],
-  ["/settings/advanced/einvoice", "rd-einvoice-connect"],
-  ["/settings/advanced/einvoice", "rd-einvoice-vat"],
-  ["/settings/advanced/einvoice", "rd-einvoice-warn_hours"],
-  ["/settings/advanced/barcode", "rd-barcode-auto_generate"],
-  ["/settings/advanced/billing", "rd-billing-plan"],
-  ["/settings/advanced/billing", "rd-billing-invoices"],
-  ["/settings/advanced/billing", "rd-billing-plan-change"],
-  ["/settings/shop", "shop-history"],
+  ["/settings/einvoice", "rd-einvoice-connect"],
+  ["/settings/einvoice", "rd-einvoice-vat"],
+  ["/settings/einvoice", "rd-einvoice-warn_hours"],
+  ["/settings/barcode", "rd-barcode-auto_generate"],
+  ["/settings/plan", "rd-billing-plan"],
+  ["/settings/plan", "rd-billing-invoices"],
+  ["/settings/plan", "rd-billing-plan-change"],
+  ["/settings/activity", "rd-activity-list"],
 ];
 
 describe("channelsSearchEntries", () => {
@@ -85,13 +85,6 @@ describe("channelsSearchEntries", () => {
     }
   });
 
-  test("quick replies are findable and honest (no stored-replies backend yet)", () => {
-    const entry = channelsSearchEntries.find((e) => e.synonyms.includes("ردود سريعة"));
-    expect(entry).toBeTruthy();
-    expect(entry.route).toBe("/settings/channels");
-    expect(entry.controlId).toBe("rd-quick-replies-note");
-    expect(entry.helper).toContain("لسه");
-  });
 
   test("nothing points at a control that does not exist (no fake API-key page)", () => {
     const text = JSON.stringify(channelsSearchEntries).toLowerCase();

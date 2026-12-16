@@ -38,7 +38,7 @@ const renderSidebar = ({ access = OWNER, path = "/settings/shop", ...props } = {
   );
 
 describe("REDESIGN_NAV_ITEMS", () => {
-  test("v2: 8 top-level items — agent + plan promoted out of Advanced", () => {
+  test("P3: explicit items, communication consecutive, no collapsed group", () => {
     expect(REDESIGN_NAV_ITEMS.map((item) => item.to)).toEqual([
       "/settings/shop",
       "/settings/staff",
@@ -47,14 +47,16 @@ describe("REDESIGN_NAV_ITEMS", () => {
       "/settings/channels",
       "/settings/agents",
       "/settings/notifications",
-      "/settings/advanced/billing",
+      "/settings/plan",
+      "/settings/einvoice",
+      "/settings/barcode",
     ]);
   });
 
-  test("Advanced holds einvoice + barcode only (activity/all moved to shop page)", () => {
+  test("owner-only items are einvoice + barcode, as plain nav items", () => {
     expect(REDESIGN_ADVANCED_ITEMS.map((item) => item.to)).toEqual([
-      "/settings/advanced/einvoice",
-      "/settings/advanced/barcode",
+      "/settings/einvoice",
+      "/settings/barcode",
     ]);
   });
 });
@@ -98,7 +100,7 @@ describe("SettingsRedesignSidebar", () => {
     expect(html).not.toContain("ybsbys43@gmail.com");
   });
 
-  test("renders all 8 nav items with their Arabic labels", () => {
+  test("renders all nav items with their Arabic labels", () => {
     const html = renderSidebar();
     for (const label of [
       "المحل والفروع",
@@ -127,44 +129,29 @@ describe("SettingsRedesignSidebar", () => {
     expect(html).toContain("rs-settings-sidebar");
   });
 
-  test("Advanced toggle is present for the owner, collapsed by default", () => {
+  test("no collapsed «متقدمة» group: e-invoice and barcode are plain items for the owner", () => {
     const html = renderSidebar();
-    expect(html).toContain("متقدمة");
-    expect(html).not.toContain("إعدادات متقدمة");
-    // One short line — the old sentence label wrapped and clipped.
-    expect(html).not.toContain("متقدمة: الخطة والفوترة");
-    expect(html).toContain('aria-expanded="false"');
-    // Collapsed: the Advanced items are not in the markup at all.
-    expect(html).not.toContain("الربط البرمجي (للمطوّر)");
-    expect(html).not.toContain("الباركود والأجهزة");
-  });
-
-  test("Advanced items render when opened", () => {
-    const html = renderSidebar({ initialAdvancedOpen: true });
-    expect(html).toContain('aria-expanded="true"');
+    expect(html).not.toContain("متقدمة");
     expect(html).toContain("الفاتورة الإلكترونية");
     expect(html).toContain("الباركود والأجهزة");
-    expect(html).not.toContain("سجل النشاط");
-    expect(html).not.toContain("كل الإعدادات");
-    // No API item: there is no key-issuance backend, so the page was removed
-    // from the product surface entirely (never a placeholder dead end).
-    expect(html).not.toContain("الربط البرمجي");
+    expect(html).toContain("/settings/einvoice");
+    expect(html).toContain("/settings/barcode");
+    expect(html).toContain("/settings/plan");
   });
 
-  test("Advanced is hidden ENTIRELY for a manager — no toggle, no items, no disabled row", () => {
+  test("owner-only items are hidden ENTIRELY for a manager — no disabled row", () => {
     const html = renderSidebar({ access: MANAGER });
     expect(html).not.toContain("متقدمة");
-    // الخطة والفوترة is owner/billing_manager-only like Advanced.
     expect(html).not.toContain("الخطة والفوترة");
     expect(html).not.toContain("الفاتورة الإلكترونية");
-    expect(html).not.toContain("كل الإعدادات");
-    expect(html).not.toContain("الربط البرمجي");
+    expect(html).not.toContain("الباركود والأجهزة");
     expect(html).not.toContain("disabled");
   });
 
-  test("Advanced is hidden entirely for a cashier too", () => {
+  test("owner-only items are hidden entirely for a cashier too", () => {
     const html = renderSidebar({ access: CASHIER });
-    expect(html).not.toContain("متقدمة");
+    expect(html).not.toContain("الفاتورة الإلكترونية");
+    expect(html).not.toContain("الباركود والأجهزة");
   });
 
   test("the top-level items still render for a non-owner (only Advanced is hidden)", () => {

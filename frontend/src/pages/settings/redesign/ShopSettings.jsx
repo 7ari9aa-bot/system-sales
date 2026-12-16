@@ -30,7 +30,7 @@ import { defaultWeek, formatHoursText, parseHoursText, validateWeek } from "./wo
 import { CATALOG_POLICY, INVENTORY_ORDERS, PURCHASING, clusterDefaults, clusterKeys } from "./registryClusters";
 import { FoldedSection, PolicyTextRow, RegistryRows, V2Layout } from "./V2Sections";
 import { LabeledField, PairedFields } from "@/components/settings/redesign/SettingsPrimitives";
-import { PendingApprovalsSection, SettingsHomeFolds, SetupChecklistLink } from "./SettingsHomeSections";
+import { ShopRelatedLinks } from "./SettingsHomeSections";
 import {
   DenseGroup,
   RedesignPage,
@@ -135,7 +135,7 @@ export function ShopSettings() {
         if (!parsed) setLegacyHours(row.content);
         setHoursLoaded(true);
       })
-      .catch((e) => alive && setHoursError(e?.message || t("rd.shop.hoursLoadError", "تعذّر تحميل مواعيد العمل — مش هنحفظ فوقها. حدّث الصفحة وجرّب تاني.")));
+      .catch((e) => alive && setHoursError(e?.message || t("rd.shop.hoursLoadError")));
     return () => {
       alive = false;
     };
@@ -239,7 +239,7 @@ export function ShopSettings() {
 
   async function saveHours() {
     if (Object.values(hoursWeek).every((d) => d.closed) &&
-        !window.confirm(t("rd.shop.hoursAllClosedConfirm", "كل الأيام مغلقة — المحل هيبان مقفول طول الأسبوع. تحفظ كده؟"))) return;
+        !window.confirm(t("rd.shop.hoursAllClosedConfirm", "كل الأيام مغلقة — سيظهر المحل مغلقًا طوال الأسبوع. هل تريد الحفظ؟"))) return;
     const errors = validateWeek(hoursWeek, lang);
     if (errors.length) {
       setHoursError(errors.join(" "));
@@ -259,7 +259,7 @@ export function ShopSettings() {
     } catch {
       // Never the raw provider/API message (it once showed an embedding
       // provider's HTTP 404 to the merchant): one plain Arabic sentence.
-      setHoursError(t("rd.shop.hoursSaveError", "تعذّر حفظ ساعات العمل — جرّب تاني."));
+      setHoursError(t("rd.shop.hoursSaveError"));
     } finally {
       setHoursSaving(false);
     }
@@ -288,11 +288,8 @@ export function ShopSettings() {
         { id: "shop-purchasing", label: t("rd.shop.purchasing") },
         { id: "shop-catalog", label: t("rd.shop.catalog") },
         { id: "shop-policies", label: t("rd.shop.policies") },
-        { id: "shop-history", label: t("rd.shop.history", "السجل") },
-        { id: "shop-advanced", label: t("rd.shop.advanced", "متقدم") },
+        { id: "shop-related", label: t("rd.shop.moreTitle") },
       ]}>
-      <PendingApprovalsSection />
-      <SetupChecklistLink />
       <SavedLine saved={s.saved} error={s.error} />
       {missingProfile.length ? (
         <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900">
@@ -426,7 +423,7 @@ export function ShopSettings() {
         </div>
         <p className="border-t border-border px-4 py-2 text-[12.5px] text-muted-foreground">
           {branches.length > 1
-            ? t("rd.shop.multiBranchOnNote", "الفروع المتعددة شغالة لأن عندك أكتر من فرع — اقفلها بعد حذف الفروع الزيادة.")
+            ? t("rd.shop.multiBranchOnNote", "الفروع المتعددة مفعّلة لأن لديك أكثر من فرع — عطّلها بعد حذف الفروع الزائدة.")
             : t("rd.shop.branchAddNote")}
         </p>
         {branchNotice ? (
@@ -469,7 +466,7 @@ export function ShopSettings() {
           {t("rd.shop.shippingLogoNote")}
         </p>
       </FoldedSection>
-      <SettingsHomeFolds />
+      <ShopRelatedLinks />
       </V2Layout>
     </RedesignPage>
     </div>

@@ -50,7 +50,7 @@ export function channelPlanGate(subscription, channelId, locale = "ar") {
     requiredPlan,
     label: requiredPlan ? planDisplayName(requiredPlan.code, locale) : "",
     color: planColor(requiredPlan?.code),
-    billingUrl: `/settings/plans${requiredPlan?.code ? `?plan=${encodeURIComponent(requiredPlan.code)}&channel=${encodeURIComponent(channelId)}` : ""}`,
+    billingUrl: `/settings/plan?tab=compare${requiredPlan?.code ? `&plan=${encodeURIComponent(requiredPlan.code)}&channel=${encodeURIComponent(channelId)}` : ""}`,
   };
 }
 
@@ -81,6 +81,6 @@ export function applicationPlanGate(subscription, applicationKey, locale = "ar")
     requiredPlan,
     label: requiredPlan ? planDisplayName(requiredPlan.code, locale) : "",
     color: planColor(requiredPlan?.code),
-    billingUrl: "/settings/plans",
+    billingUrl: "/settings/plan?tab=compare",
   };
 }

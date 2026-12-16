@@ -19,11 +19,25 @@ vi.mock("@/lib/api", () => ({
 import AgentSettings from "./AgentSettings";
 
 describe("Agent Settings page", () => {
-  it("renders its loading state without crashing", () => {
+  it("index lists one page per function", () => {
     const out = renderToStaticMarkup(
       <MemoryRouter>
         <I18nProvider forceLang="ar">
           <AgentSettings />
+        </I18nProvider>
+      </MemoryRouter>,
+    );
+    expect(out).toContain('data-testid="agent-settings-index"');
+    expect(out).toContain("/settings/agents/reply");
+    expect(out).toContain("/settings/agents/assistant");
+    expect(out).toContain("/settings/agents/shared");
+  });
+
+  it("a function page renders its loading state without crashing", () => {
+    const out = renderToStaticMarkup(
+      <MemoryRouter>
+        <I18nProvider forceLang="ar">
+          <AgentSettings page="reply" />
         </I18nProvider>
       </MemoryRouter>,
     );

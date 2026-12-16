@@ -85,18 +85,10 @@ export const channelsSearchEntries = [
   {
     id: "rd-channels-greeting",
     label: "رسالة الترحيب",
-    helper: "رسالة الترحيب اللي توصل للعميل أول ما يبعت على ماسنجر",
+    helper: "رسالة الترحيب التي تصل إلى العميل عند أول رسالة على ماسنجر",
     synonyms: ["رسالة الترحيب", "ترحيب", "greeting", "رسالة ترحيبية", "welcome message", "أهلا"],
     route: "/settings/channels",
     controlId: "rd-greeting-text",
-  },
-  {
-    id: "rd-channels-quick-replies",
-    label: "الردود السريعة",
-    helper: "لسه مفيش ردود جاهزة محفوظة — أزرار الرد السريع بتتبعت من المحادثة نفسها",
-    synonyms: ["ردود سريعة", "رد سريع", "quick replies", "quick reply", "ردود جاهزة", "canned replies", "saved replies"],
-    route: "/settings/channels",
-    controlId: "rd-quick-replies-note",
   },
   // ——— Notifications (/settings/notifications) ———
   {
@@ -220,13 +212,13 @@ export const channelsSearchEntries = [
     route: "/settings/account",
     controlId: "rd-account-closure",
   },
-  // ——— Advanced: e-invoice (/settings/advanced/einvoice) ———
+  // ——— Advanced: e-invoice (/settings/einvoice) ———
   {
     id: "rd-einvoice-connect",
     label: "الفاتورة الإلكترونية",
     helper: "ربط المحل بالفاتورة الإلكترونية (مصلحة الضرائب)",
     synonyms: ["فاتورة إلكترونية", "e-invoice", "einvoice", "الفاتورة الالكترونية", "ZATCA", "مصلحة الضرائب", "الضرائب"],
-    route: "/settings/advanced/einvoice",
+    route: "/settings/einvoice",
     controlId: "rd-einvoice-connect",
   },
   {
@@ -234,7 +226,7 @@ export const channelsSearchEntries = [
     label: "مسجّل في الضريبة",
     helper: "هل المحل مسجّل في ضريبة القيمة المضافة",
     synonyms: ["ضريبة", "VAT", "ضريبة القيمة المضافة", "مسجل ضريبيا", "tax", "الرقم الضريبي"],
-    route: "/settings/advanced/einvoice",
+    route: "/settings/einvoice",
     controlId: "rd-einvoice-vat",
   },
   {
@@ -242,7 +234,7 @@ export const channelsSearchEntries = [
     label: "تنبيه قبل انتهاء مهلة تصحيح الإيصال",
     helper: "عدد الساعات اللي تُنبَّه فيها قبل ما مهلة تصحيح الإيصال المرفوض تخلص",
     synonyms: ["مهلة", "تصحيح الإيصال", "warn", "إيصال مرفوض", "تنبيه الإيصالات", "deadline"],
-    route: "/settings/advanced/einvoice",
+    route: "/settings/einvoice",
     controlId: "rd-einvoice-warn_hours",
   },
   {
@@ -250,25 +242,25 @@ export const channelsSearchEntries = [
     label: "إعدادات الإيصالات",
     helper: "السعر شامل الضريبة وطريقة الدفع الافتراضية في الإيصالات",
     synonyms: ["إيصالات", "receipts", "سعر شامل الضريبة", "طريقة الدفع", "payment method", "إعدادات الفاتورة"],
-    route: "/settings/advanced/einvoice",
+    route: "/settings/einvoice",
     controlId: "rd-einvoice-default_payment_method",
   },
-  // ——— Advanced: barcode (/settings/advanced/barcode) ———
+  // ——— Advanced: barcode (/settings/barcode) ———
   {
     id: "rd-barcode-auto-generate",
     label: "توليد الباركود تلقائياً",
     helper: "توليد باركود تلقائي لكل صنف جديد",
     synonyms: ["باركود", "barcode", "توليد باركود", "auto generate barcode", "باركود تلقائي", "صنف جديد"],
-    route: "/settings/advanced/barcode",
+    route: "/settings/barcode",
     controlId: "rd-barcode-auto_generate",
   },
-  // ——— Advanced: billing (/settings/advanced/billing) ———
+  // ——— Advanced: billing (/settings/plan) ———
   {
     id: "rd-billing-plan",
     label: "الخطة الحالية",
     helper: "خطتك الحالية وتاريخ التجديد",
     synonyms: ["الخطة", "plan", "اشتراك", "subscription", "الباقة", "تجديد", "renewal", "الخطة الحالية"],
-    route: "/settings/advanced/billing",
+    route: "/settings/plan",
     controlId: "rd-billing-plan",
   },
   {
@@ -276,7 +268,7 @@ export const channelsSearchEntries = [
     label: "فواتير الاشتراك",
     helper: "فواتير اشتراك فهرست",
     synonyms: ["فواتير", "invoices", "فواتير الاشتراك", "billing invoices", "فاتورة الاشتراك"],
-    route: "/settings/advanced/billing",
+    route: "/settings/plan",
     controlId: "rd-billing-invoices",
   },
   {
@@ -284,17 +276,17 @@ export const channelsSearchEntries = [
     label: "تغيير الخطة",
     helper: "طلب تغيير الخطة أو الإلغاء من فريق المبيعات",
     synonyms: ["تغيير الخطة", "change plan", "إلغاء الاشتراك", "cancel", "ترقية", "upgrade", "تغيير الباقة"],
-    route: "/settings/advanced/billing",
+    route: "/settings/plan",
     controlId: "rd-billing-plan-change",
   },
-  // ——— Advanced: activity (/settings/advanced/activity) ———
+  // ——— Advanced: activity (/settings/activity) ———
   {
     id: "rd-activity",
     label: "سجل النشاط",
-    helper: "مين غيّر إيه في الإعدادات وإمتى",
-    synonyms: ["سجل النشاط", "activity", "سجل", "log", "مين غير", "تاريخ التغييرات", "audit"],
-    route: "/settings/shop",
-    controlId: "shop-history",
+    helper: "من غيّر ماذا في الإعدادات ومتى",
+    synonyms: ["سجل النشاط", "activity", "سجل", "log", "تاريخ التغييرات", "audit"],
+    route: "/settings/activity",
+    controlId: "rd-activity-list",
   },
 ];
 
