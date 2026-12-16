@@ -212,7 +212,7 @@ describe("search lands ON the control (finding 34)", () => {
 });
 
 describe("confession copy + sidebar label (finding 5)", () => {
-  test("Advanced toggle is one short line, not a wrapping sentence", () => {
+  test("no advanced group label in the sidebar", () => {
     const html = renderToString(
       <I18nProvider forceLang="ar">
         <MemoryRouter initialEntries={["/settings/shop"]}>
@@ -223,8 +223,8 @@ describe("confession copy + sidebar label (finding 5)", () => {
         </MemoryRouter>
       </I18nProvider>,
     );
-    expect(html).toContain("متقدمة");
-    expect(html).not.toContain("إعدادات متقدمة");
+    expect(html).not.toContain("متقدمة");
+    expect(html).toContain("الفاتورة الإلكترونية");
   });
 
   test("shell files carry no internal-state confession phrases", () => {

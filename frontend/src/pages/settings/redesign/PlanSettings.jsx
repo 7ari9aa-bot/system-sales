@@ -53,7 +53,15 @@ export function PlanSettings() {
           </button>
         ))}
       </div>
-      {tab === "compare" ? <PlansSettings embedded /> : <AdvancedBillingSettings embedded />}
+      {tab === "compare" ? (
+        <PlansSettings embedded />
+      ) : (
+        <>
+          <AdvancedBillingSettings embedded />
+          <AdvancedBillingSettings embedded page="invoices" />
+          <AdvancedBillingSettings embedded page="renewal" />
+        </>
+      )}
     </SettingsShell>
   );
 }

@@ -6,27 +6,27 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { REDESIGN_ADVANCED_ITEMS } from "@/components/settings/redesign/SettingsRedesignSidebar";
+import { REDESIGN_NAV_ITEMS } from "@/components/settings/redesign/SettingsRedesignSidebar";
 import { SETTINGS_REDESIGN_REDIRECTS, REDESIGN_ROUTES } from "@/components/settings/redesign/settingsRedesignRoutes";
 
 const read = (p) => readFileSync(join(process.cwd(), "src", p), "utf8");
 
 describe("removed settings pages", () => {
   test("sidebar nav has neither old page; function pages exist instead", () => {
-    const tos = REDESIGN_ADVANCED_ITEMS.map((i) => i.to);
+    const tos = REDESIGN_NAV_ITEMS.map((i) => i.to);
     expect(tos).not.toContain("/settings/all");
     expect(tos).not.toContain("/settings/advanced/activity");
     expect(REDESIGN_ROUTES).not.toContain("/settings/advanced/activity");
-    expect(REDESIGN_ROUTES).toContain("/settings/shop/approvals");
-    expect(REDESIGN_ROUTES).toContain("/settings/shop/history");
-    expect(REDESIGN_ROUTES).toContain("/settings/shop/advanced");
+    expect(REDESIGN_ROUTES).toContain("/settings/approvals");
+    expect(REDESIGN_ROUTES).toContain("/settings/activity");
+    expect(REDESIGN_ROUTES).toContain("/settings/registry");
   });
   test("old routes redirect to the independent function pages", () => {
-    expect(SETTINGS_REDESIGN_REDIRECTS).toContainEqual({ from: "/settings/all", to: "/settings/shop/advanced" });
-    expect(SETTINGS_REDESIGN_REDIRECTS).toContainEqual({ from: "/settings/advanced/activity", to: "/settings/shop/history" });
+    expect(SETTINGS_REDESIGN_REDIRECTS).toContainEqual({ from: "/settings/all", to: "/settings/registry" });
+    expect(SETTINGS_REDESIGN_REDIRECTS).toContainEqual({ from: "/settings/advanced/activity", to: "/settings/activity" });
     const app = read("App.jsx");
-    expect(app).toContain('path="/settings/all" element={<Navigate to="/settings/shop/advanced" replace />}');
-    expect(app).toContain('path="/settings/advanced/activity" element={<Navigate to="/settings/shop/history" replace />}');
+    expect(app).toContain('path="/settings/all" element={<Navigate to="/settings/registry" replace />}');
+    expect(app).toContain('path="/settings/advanced/activity" element={<Navigate to="/settings/activity" replace />}');
   });
   test("functions live on their own pages, owner-only, not folded on the shop page", () => {
     const shop = read("pages/settings/redesign/ShopSettings.jsx");

@@ -95,17 +95,16 @@ describe("AdvancedBillingSettings (redesign)", () => {
     expect(html).not.toContain('data-testid="rd-billing-invoices"');
     expect(html).not.toContain('data-testid="rd-billing-policies"');
     expect(html).not.toContain('data-testid="rd-fiscal-month"'); // dead key, removed
-    expect(html).toContain('href="/settings/advanced/billing/invoices"');
-    expect(html).toContain('href="/settings/advanced/billing/renewal"');
+    expect(html).toContain('href="/settings/plan"');
     expect(render("invoices")).toContain('data-testid="rd-billing-invoices"');
     const renewal = render("renewal");
     expect(renewal).toContain("سياسات التجديد");
     expect(renewal).not.toContain('data-testid="rd-billing-invoices"');
   });
 
-  test("plan change lives once, on the plans request page, linked from here", () => {
+  test("plan change lives once, on the merged plan page compare tab", () => {
     const html = render();
-    expect(html).toContain('href="/settings/plans/request"');
+    expect(html).toContain('href="/settings/plan?tab=compare"');
     expect(html).not.toContain('data-testid="rd-billing-plan-change"');
   });
 

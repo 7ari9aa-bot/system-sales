@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 import { renderToString } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import {
-  REDESIGN_ADVANCED_ITEMS,
   REDESIGN_NAV_ITEMS,
 } from "./SettingsRedesignSidebar";
 import { SectionRail, FoldedSection, SettingsEmptyState } from "./SettingsPrimitives";
@@ -32,14 +31,10 @@ describe("v2 nav: plan + agent top-level, advanced holds all-settings", () => {
       "/settings/channels",
       "/settings/agents",
       "/settings/notifications",
+      "/settings/plan",
+      "/settings/einvoice",
+      "/settings/barcode",
       "/settings/security",
-      "/settings/advanced/billing",
-    ]);
-  });
-  test("advanced order, billing promoted out", () => {
-    expect(REDESIGN_ADVANCED_ITEMS.map((i) => i.to)).toEqual([
-      "/settings/advanced/einvoice",
-      "/settings/advanced/barcode",
     ]);
   });
   test("sidebar physically left, content direction follows language", () => {

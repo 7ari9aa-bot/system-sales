@@ -31,14 +31,14 @@ const REQUIRED = [
   ["/settings/security/devices", "rd-devices"],
   ["/settings/security/email", "rd-email-change"],
   ["/settings/account/closure", "rd-account-closure"],
-  ["/settings/advanced/einvoice", "rd-einvoice-connect"],
-  ["/settings/advanced/einvoice", "rd-einvoice-vat"],
-  ["/settings/advanced/einvoice/defaults", "rd-einvoice-warn_hours"],
-  ["/settings/advanced/barcode", "rd-barcode-auto_generate"],
-  ["/settings/advanced/billing", "rd-billing-plan"],
-  ["/settings/advanced/billing/invoices", "rd-billing-invoices"],
-  ["/settings/plans/request", "plans-request"],
-  ["/settings/shop/history", "shop-history"],
+  ["/settings/einvoice", "rd-einvoice-connect"],
+  ["/settings/einvoice", "rd-einvoice-vat"],
+  ["/settings/einvoice/defaults", "rd-einvoice-warn_hours"],
+  ["/settings/barcode", "rd-barcode-auto_generate"],
+  ["/settings/plan", "rd-billing-plan"],
+  ["/settings/plan", "rd-billing-invoices"],
+  ["/settings/plan?tab=compare", "plans-request"],
+  ["/settings/activity", "shop-history"],
 ];
 
 describe("channelsSearchEntries", () => {

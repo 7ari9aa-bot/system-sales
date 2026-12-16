@@ -60,7 +60,7 @@ describe("Sidebar Brand Marketing plan gate", () => {
       mockApi.mockResolvedValue(subscriptionFor(code));
       renderSidebar();
       const link = await screen.findByTestId("sidebar-brand-marketing-locked");
-      expect(link.getAttribute("href")).toBe("/settings/plans?plan=business");
+      expect(link.getAttribute("href")).toBe("/settings/plan?tab=compare&plan=business");
       expect(link.getAttribute("data-plan-locked")).toBe("business");
       expect(screen.getByTestId("sidebar-brand-marketing-plan").textContent)
         .toBe("الأعمال");

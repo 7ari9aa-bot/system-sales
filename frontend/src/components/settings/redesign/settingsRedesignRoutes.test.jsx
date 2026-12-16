@@ -36,13 +36,9 @@ const stubPages = {
   notifications: Stub("NOTIFICATIONS"),
   account: Stub("ACCOUNT"),
   security: Stub("SECURITY"),
-  advanced: {
-    einvoice: Stub("ADV-EINVOICE"),
-    barcode: Stub("ADV-BARCODE"),
-    billing: Stub("ADV-BILLING"),
-    activity: Stub("ADV-ACTIVITY"),
-    api: Stub("ADV-API"),
-  },
+  einvoice: Stub("EINVOICE"),
+  barcode: Stub("BARCODE"),
+  plan: Stub("PLAN"),
 };
 
 const routes = () => redesignRouteObjects(stubPages);
@@ -81,9 +77,9 @@ describe("new routes resolve", () => {
       "/settings/shop/purchasing": "purchasing",
       "/settings/shop/catalog": "catalog",
       "/settings/shop/policies": "policies",
-      "/settings/shop/approvals": "approvals",
-      "/settings/shop/history": "history",
-      "/settings/shop/advanced": "advanced",
+      "/settings/approvals": "approvals",
+      "/settings/activity": "history",
+      "/settings/registry": "advanced",
     };
     for (const [route, page] of Object.entries(shopPages)) {
       expect(matched(route).element.props.page, route).toBe(page);
@@ -131,18 +127,17 @@ describe("old → new redirects", () => {
       "/settings/account/privacy": "/settings/security/privacy",
       "/settings/email": "/settings/security/email",
       "/settings/login": "/settings/security/devices",
-      "/settings/all": "/settings/shop/advanced",
-      "/settings/advanced/activity": "/settings/shop/history",
+      "/settings/all": "/settings/registry",
+      "/settings/advanced/activity": "/settings/activity",
       "/settings/store/working-hours": "/settings/shop/hours",
-      "/settings/billing": "/settings/advanced/billing",
-      "/settings/billing/current-plan": "/settings/advanced/billing",
-      "/settings/einvoice": "/settings/advanced/einvoice",
-      "/settings/einvoice/connection": "/settings/advanced/einvoice",
+      "/settings/billing": "/settings/plan",
+      "/settings/billing/current-plan": "/settings/plan",
+      "/settings/einvoice/connection": "/settings/einvoice",
       "/settings/usage": "/settings/agents",
       "/settings/pos": "/settings/staff",
       "/settings/pos/pos-settings": "/settings/staff",
-      "/settings/pos/registers-and-devices": "/settings/advanced/barcode/devices",
-      "/settings/pos/devices": "/settings/advanced/barcode/devices",
+      "/settings/pos/registers-and-devices": "/settings/barcode/devices",
+      "/settings/pos/devices": "/settings/barcode/devices",
       "/settings/pos/collection-methods": "/settings/receipt/payments",
       "/settings/pos/shifts": "/settings/staff/shift-cash",
       "/settings/pos/cash-movement": "/settings/staff/shift-cash",
@@ -150,7 +145,7 @@ describe("old → new redirects", () => {
       "/settings/pos/print": "/settings/receipt",
       "/settings/pos/shop": "/settings/shop",
       "/settings/pos/policy": "/settings/returns",
-      "/settings/pos/einvoice": "/settings/advanced/einvoice",
+      "/settings/pos/einvoice": "/settings/einvoice",
     };
     for (const [from, to] of Object.entries(expected)) {
       expect(redirectTarget(from), from).toBe(to);
@@ -158,17 +153,17 @@ describe("old → new redirects", () => {
   });
 
   test("legacy billing pages land on their function page", () => {
-    expect(redirectTarget("/settings/billing/invoices")).toBe("/settings/advanced/billing/invoices");
-    expect(redirectTarget("/settings/billing/renewal")).toBe("/settings/advanced/billing/renewal");
+    expect(redirectTarget("/settings/billing/invoices")).toBe("/settings/plan");
+    expect(redirectTarget("/settings/billing/renewal")).toBe("/settings/plan");
   });
 
   test("an unknown sub-address lands on its own area page, not the shop page", () => {
     expect(redirectTarget("/settings/staff/whatever")).toBe("/settings/staff");
     expect(redirectTarget("/settings/receipt/whatever")).toBe("/settings/receipt");
     expect(redirectTarget("/settings/returns/whatever")).toBe("/settings/returns");
-    expect(redirectTarget("/settings/advanced/billing/whatever")).toBe("/settings/advanced/billing");
-    expect(redirectTarget("/settings/advanced/barcode/whatever")).toBe("/settings/advanced/barcode");
-    expect(redirectTarget("/settings/advanced/einvoice/whatever")).toBe("/settings/advanced/einvoice");
+    expect(redirectTarget("/settings/advanced/billing/whatever")).toBe("/settings/plan");
+    expect(redirectTarget("/settings/barcode/whatever")).toBe("/settings/barcode");
+    expect(redirectTarget("/settings/einvoice/whatever")).toBe("/settings/einvoice");
   });
 
   test("a POS sub-route with no clean target falls back to /settings/staff", () => {
@@ -188,12 +183,10 @@ describe("einvoice receipts queue stays alive, unlisted", () => {
     expect(hit.element.type).not.toBe(Navigate);
   });
 
-  test("other einvoice pages redirect to advanced/einvoice", () => {
-    expect(redirectTarget("/settings/einvoice/identity")).toBe("/settings/advanced/einvoice/identity");
-    expect(redirectTarget("/settings/einvoice/defaults")).toBe("/settings/advanced/einvoice/defaults");
-    expect(redirectTarget("/settings/einvoice/invoice-defaults")).toBe(
-      "/settings/advanced/einvoice",
-    );
+  test("einvoice identity/defaults are canonical pages; unknown slugs redirect home", () => {
+    expect(matched("/settings/einvoice/identity").element.type).not.toBe(Navigate);
+    expect(matched("/settings/einvoice/defaults").element.type).not.toBe(Navigate);
+    expect(redirectTarget("/settings/einvoice/invoice-defaults")).toBe("/settings/einvoice");
   });
 });
 
@@ -250,8 +243,8 @@ describe("sibling pages load lazily and tolerate absence", () => {
     for (const key of ["shop", "branch", "staff", "receipt", "returns", "channels", "notifications", "account", "security"]) {
       expect(redesignLazyPages[key], key).toBeTruthy();
     }
-    for (const key of ["einvoice", "barcode", "billing"]) {
-      expect(redesignLazyPages.advanced[key], `advanced/${key}`).toBeTruthy();
+    for (const key of ["einvoice", "barcode", "plan"]) {
+      expect(redesignLazyPages[key], key).toBeTruthy();
     }
   });
 });
@@ -279,6 +272,11 @@ describe("App.jsx mounts the redesign shell", () => {
         (m) => [m[1], m[2]],
       ),
     );
+    // PlansRedirect preserves ?plan=&channel=, so it is not a literal
+    // Navigate; its target is the merged plan page, compare tab.
+    for (const m of app.matchAll(/<Route path="([^"]+)" element=\{<PlansRedirect \/>\} \/>/g)) {
+      literal.set(m[1], "/settings/plan?tab=compare");
+    }
     for (const { from, to } of SETTINGS_REDESIGN_REDIRECTS) {
       expect(literal.get(from), `App.jsx is missing the ${from} redirect`).toBe(to);
     }

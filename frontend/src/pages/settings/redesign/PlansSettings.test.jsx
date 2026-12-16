@@ -28,11 +28,11 @@ describe("plans page helpers", () => {
 });
 
 describe("plans function pages", () => {
-  it("plans, comparison and the change request are separate pages", () => {
+  it("plan functions live on the merged plan page, compare tab", () => {
     expect(PLAN_PAGES.map((item) => item.to)).toEqual([
-      "/settings/plans",
-      "/settings/plans/compare",
-      "/settings/plans/request",
+      "/settings/plan?tab=compare",
+      "/settings/plan?tab=compare",
+      "/settings/plan?tab=compare",
     ]);
   });
 });
