@@ -30,9 +30,9 @@ const STATUS_AR = {
   approved: "معتمد",
   rejected: "مرفوض",
   scheduled: "متجدول",
-  published: "اتنشر",
-  verified: "اتنشر واتأكد",
-  cancelled: "اتلغى",
+  published: "نُشر",
+  verified: "نُشر ومؤكَّد",
+  cancelled: "أُلغي",
   blocked: "متوقف لسبب",
   planned: "مخطط",
   running: "يعملة",
@@ -231,7 +231,7 @@ export function isBrainOffMessage(message) {
 /** System notices are labelled by provenance so a canned state line is
  * never presented as model speech. Null = a real model reply. */
 const NOTICE_AR = {
-  brain_not_configured: "تنبيه من النظام — عقل التسويق غير مفعَّل بعد، طلبك اتسجل بس",
+  brain_not_configured: "تنبيه من النظام — عقل التسويق غير مفعَّل بعد، سُجّل طلبك فقط",
   element_ambiguous: "تنبيه من النظام — تحتاج إلى تحديد العنصر أولًا",
   structured_intent: "نتيجة إجراء من النظام — ليست ردًا من عقل التسويق",
   brain_error: "تنبيه من النظام — لم يكتمل هذا الرد",

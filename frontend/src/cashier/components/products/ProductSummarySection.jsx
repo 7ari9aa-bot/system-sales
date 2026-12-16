@@ -24,7 +24,7 @@ export default function ProductSummarySection({ rows, variantCount }) {
 
       <div className={GRID2}>
         <FormField label="عدد التركيبات">
-          <div className={READONLY}>{count > 0 ? fmtInt(count) : "لسه ما اتولّدتش"}</div>
+          <div className={READONLY}>{count > 0 ? fmtInt(count) : "لم تُولَّد بعد"}</div>
         </FormField>
         <FormField label="إجمالي القطع">
           <div className={READONLY}>

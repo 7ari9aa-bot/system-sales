@@ -127,7 +127,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                           <img key={i} src={img.storage_ref} alt={`صورة المنشور ${i + 1}`}
                             className="h-40 w-auto rounded-xl border border-border object-contain" />
                         ) : (
-                          <p key={i} className="rounded-xl border border-border p-3 text-xs text-muted-foreground">الصورة بعد ما اتصيّرتش</p>
+                          <p key={i} className="rounded-xl border border-border p-3 text-xs text-muted-foreground">الصورة لم تُصيَّر بعد</p>
                         ),
                       )}
                       {(t.images || []).length === 0 ? (
@@ -169,7 +169,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                   <div className="flex flex-wrap items-center gap-2 rounded-xl border border-destructive/50 p-3 text-sm" role="alert">
                     <p>متأكد إنك هترفض المنشور هذا وتوقّفه؟</p>
                     <button type="button" className={btnPrimary} disabled={busy}
-                      onClick={() => decide(post, "rejected")}>أيوه، ارفض ووقّف</button>
+                      onClick={() => decide(post, "rejected")}>نعم، ارفض وأوقف</button>
                     <button type="button" className={btnGhost} onClick={() => setConfirming(null)}>لا، عد</button>
                   </div>
                 ) : null}
@@ -185,7 +185,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                       kind: "spec", id: post.spec_id, label: headline,
                       revision: post.revision, spec_hash: post.spec_hash,
                     })}>
-                    اتكلم عن المنشور هذا
+                    تحدّث عن هذا المنشور
                   </button>
                 </div>
                 {/* Shadow is warned once at the top of the page

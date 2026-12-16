@@ -198,7 +198,7 @@ export default function SuppliersPage() {
         loading={isLoading}
         loadingLabel="جارٍ تحميل الموردين…"
         emptyTitle={loadError ? t("sup.loadError", "تعذّر تحميل الموردين") : rows.length === 0 ? "لا يوجد موردون بعد" : "لا يوجد موردون مطابقون"}
-        emptyDescription={loadError ? "الأرقام مش معروضة عشان التحميل وقف — جرّب إعادة المحاولة فوق." : rows.length === 0 ? "اضغط «إضافة مورد» لتسجيل أول مورد." : "حاول تغيير المدينة أو الحالة أو كلمة البحث."}
+        emptyDescription={loadError ? "الأرقام غير معروضة لأن التحميل توقف — جرّب إعادة المحاولة أعلاه." : rows.length === 0 ? "اضغط «إضافة مورد» لتسجيل أول مورد." : "حاول تغيير المدينة أو الحالة أو كلمة البحث."}
         emptyAction={
           !loadError && rows.length === 0 && canWrite ? (
             <Button className={BTN_PRIMARY} onClick={openAdd}>

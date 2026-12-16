@@ -50,7 +50,7 @@ export default function ReorderSection({ windowDays = null, rows = [], totals = 
       columns={columns}
       rows={list}
       totals={reorderTotalsRow(totals, t)}
-      footnote={localize(t, "cashier.reports.reorderFootnote", "الحد هو حد المحل نفسه (حد المقاس، أو حد المحل العام لو ما اتحددش)، وسرعة البيع صافي القطع اللي خرجت من الرف في الفترة. «اطلب على الأقل» بيرجع الرف لحدّه بس.")}
+      footnote={localize(t, "cashier.reports.reorderFootnote", "الحد هو حد المحل نفسه (حد المقاس، أو حد المحل العام إن لم يُحدَّد)، وسرعة البيع صافي القطع التي خرجت من الرف في الفترة. «اطلب على الأقل» يعيد الرف إلى حدّه فقط.")}
     />
   );
 }

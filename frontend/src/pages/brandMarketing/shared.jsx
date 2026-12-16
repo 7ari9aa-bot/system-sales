@@ -16,8 +16,8 @@ export const cardCls = "space-y-3 rounded-2xl border border-border bg-card p-4";
 export const STATUS_AR = {
   inactive: "غير مفعَّل", activating: "جارٍ التفعيل", active: "يعمل", paused: "متوقف مؤقتًا",
   draft: "مسودة", in_review: "مستني مراجعتك", changes_requested: "مطلوب تعديل",
-  approved: "معتمد", rejected: "مرفوض", scheduled: "متجدول", published: "اتنشر",
-  verified: "اتنشر واتأكد", cancelled: "اتلغى", blocked: "متوقف لسبب",
+  approved: "معتمد", rejected: "مرفوض", scheduled: "متجدول", published: "نُشر",
+  verified: "نُشر ومؤكَّد", cancelled: "أُلغي", blocked: "متوقف لسبب",
   planned: "مخطط", superseded: "نسخة قديمة", running: "يعملة", done: "خلصت",
   stopped: "توقّف", ambiguous: "النتيجة غير مؤكدة", gate_pending: "يُفحص قبل النشر",
   publishing: "يُنشَر الآن", failed: "فشل", expired: "انتهت مدته",

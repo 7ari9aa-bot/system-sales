@@ -172,7 +172,7 @@ export default function LabelsPage() {
           loading={stock.isPending}
           loadingLabel="جارٍ تحميل المنتجات…"
           emptyTitle={stock.error ? t("lbl.loadError", "تعذّر تحميل المنتجات") : products.length === 0 ? t("lbl.empty", "لا توجد منتجات بعد") : "لا توجد منتجات مطابقة"}
-          emptyDescription={stock.error ? t("mov.retryHint", "جرّب إعادة المحاولة فوق.") : stock.isPending ? "" : products.length === 0 ? t("lbl.emptyBody", "أضف منتجات أولًا عشان تطبع ملصقاتها.") : "حاول تغيير التصنيف أو كلمة البحث."}
+          emptyDescription={stock.error ? t("mov.retryHint", "جرّب إعادة المحاولة فوق.") : stock.isPending ? "" : products.length === 0 ? t("lbl.emptyBody", "أضف منتجات أولًا لطباعة ملصقاتها.") : "حاول تغيير التصنيف أو كلمة البحث."}
           toolbar={
             <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
               <Image src={TOOLBAR_IMAGE} alt="رف تيشيرتات مطوي بالمقاسات" className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />

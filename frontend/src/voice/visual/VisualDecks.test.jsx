@@ -325,10 +325,10 @@ describe("VisualDecks", () => {
       expect.arrayContaining(["ok", "low", "out"]),
     );
     expect(focusedCard().querySelector('[data-testid="voice-visual-stock"]').textContent)
-      .toContain("فاضل 18");
+      .toContain("المتبقي 18");
     fireEvent.click(screen.getByTestId("voice-visual-left"));
     expect(focusedCard().querySelector('[data-testid="voice-visual-stock"]').textContent)
-      .toContain("فاضل 4 بس");
+      .toContain("المتبقي 4 فقط");
     fireEvent.click(screen.getByTestId("voice-visual-left"));
     expect(focusedCard().querySelector('[data-testid="voice-visual-stock"]').textContent)
       .toContain("خلص من المخزون");
@@ -462,7 +462,7 @@ describe("VisualDecks", () => {
       target: { files: [file] },
     });
     const alert = await screen.findByTestId("voice-visual-upload-error");
-    expect(alert.textContent).toContain("معرفناش نرفع الصورة");
+    expect(alert.textContent).toContain("تعذّر رفع الصورة");
     expect(screen.queryByTestId("voice-visual-deck")).toBeNull();
   });
 

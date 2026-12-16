@@ -51,7 +51,7 @@ describe("Analytics overview — approved dense prototype", () => {
     // KPI row (prototype): net/prev, orders/AOV, profit/margin-after-returns,
     // returns/%, dead/moving, best channel/share.
     for (const s of ["الفترة السابقة \u2068EGP 0\u2069", "متوسط فاتورة \u2068EGP 225\u2069", "130", "هامش \u206628.9%\u2069 بعد المرتجعات",
-      "110", "\u206619.6%\u2069 من المبيعات", "34,140", "\u20660.9%\u2069 بس بيتحرك", "أفضل قناة", "المحل",
+      "110", "\u206619.6%\u2069 من المبيعات", "34,140", "\u20660.9%\u2069 فقط يتحرك", "أفضل قناة", "المحل",
       "\u2066100%\u2069 من صافي قيمة البضاعة"]) {
       expect(text).toContain(s);
     }
@@ -82,7 +82,7 @@ describe("Analytics overview — approved dense prototype", () => {
     }
     // Sell-through + dead rows + weeks.
     for (const s of ["هودي بيج شتوي", "20%", "قميص كتان أبيض", "سديري شبك رصاصي", "15,400",
-      "+10 أرصدة راكدة", "18,740", "أطول تغطية مخزون", "أكتر من سنة"]) {
+      "+10 أرصدة راكدة", "18,740", "أطول تغطية مخزون", "أكثر من سنة"]) {
       expect(text).toContain(s);
     }
     // Size/colour chips, winner M. Zero-movement chips are hidden (review3-a):
@@ -94,7 +94,7 @@ describe("Analytics overview — approved dense prototype", () => {
       expect(text).not.toContain(s);
     }
     // Best × profitable + busy/team.
-    for (const s of ["بيتباع كتير", "بيكسب كتير", "ربح \u2068EGP 130\u2069", "الكاشير", "2 فاتورة", "الفرع الرئيسي"]) {
+    for (const s of ["يُباع كثيرًا", "يربح كثيرًا", "ربح \u2068EGP 130\u2069", "الكاشير", "2 فاتورة", "الفرع الرئيسي"]) {
       expect(text).toContain(s);
     }
     // Every card: meaning strip + period/n footer + ask link (prefill, no auto-send).
@@ -122,8 +122,8 @@ describe("Analytics overview — approved dense prototype", () => {
     const text = container.textContent;
     expect(text).toContain("▲ \u206618%\u2069 عن الفترة السابقة");
     expect(text).toContain("أعلى قسم هامشًا");
-    expect(text).toContain("المقاس مش مظبوط");
-    expect(text).toContain("القناة الأكبر هي اللي تستاهل");
+    expect(text).toContain("المقاس غير مناسب");
+    expect(text).toContain("القناة الأكبر هي التي تستحق");
     expect([...container.querySelectorAll("section")]).toHaveLength(9);
   });
 
@@ -151,7 +151,7 @@ describe("Analytics overview — approved dense prototype", () => {
       .mockResolvedValue(normalizeAnalyticsResponse(richPayload(), "ar"));
     const { container } = renderPage();
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
-    fireEvent.click(screen.getByText(/إعادة|حاول|Retry/));
+    fireEvent.click(screen.getByRole("button", { name: /إعادة|حاول|Retry/ }));
     await waitFor(() => expect(container.textContent).toContain("184,250"));
   });
 });

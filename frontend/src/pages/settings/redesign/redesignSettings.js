@@ -213,7 +213,7 @@ export function useBulkSettings(keys, defaults = {}) {
         flashSaved();
         return true;
       } catch (e) {
-        setError(e?.message || t("rd.common.saveError", "تعذّر الحفظ — جرّب تاني."));
+        setError(e?.message || t("rd.common.saveError", "تعذّر الحفظ — جرّب مرة أخرى."));
         return false;
       } finally {
         setSaving(false);
@@ -237,7 +237,7 @@ export function useBulkSettings(keys, defaults = {}) {
         flashSaved();
         return true;
       } catch (e) {
-        setError(e?.message || t("rd.common.saveError", "تعذّر الحفظ — جرّب تاني."));
+        setError(e?.message || t("rd.common.saveError", "تعذّر الحفظ — جرّب مرة أخرى."));
         return false;
       } finally {
         setSaving(false);

@@ -15,7 +15,7 @@ export default function ProductEditor({ product }) {
   const navigate = useNavigate();
   const [labels, setLabels] = useState(null);
   const [formKey, setFormKey] = useState(0);
-  // بيانات المحل اللي بتتكرر (موسم/فئة/ماركة/خامة) بتفضل في النموذج بعد الحفظ، فإدخال الموديل اللي بعده
+  // بيانات المحل اللي بتتكرر (موسم/فئة/ماركة/خامة) بتفضل في النموذج بعد الحفظ، فإدخال الموديل التالي
   // ما بيحتاجش يختارها من الأول. اللي بيخص المنتج نفسه بيتفضّى.
   const [seed, setSeed] = useState(null);
   const isEdit = !!product;
@@ -158,7 +158,7 @@ export default function ProductEditor({ product }) {
           toast.success(
             pieces > 0
               ? "تم حفظ المنتج ورصيده الافتتاحي في النظام — وحُفظ الموسم والفئة والماركة للمنتج التالي"
-              : "اتعرّف المنتج من غير كمية. سجّل اللي وصل من المشتريات «وصلت بضاعة».",
+              : "عُرّف المنتج دون كمية. سجّل ما وصل من المشتريات «وصلت بضاعة».",
             created?.product?.id
               ? {
                   action: {
@@ -208,7 +208,7 @@ export default function ProductEditor({ product }) {
 
   function handleCancel() {
     // One misclick used to wipe the whole intake (batch models + photos).
-    if (!window.confirm("إلغاء النموذج؟ كل اللي كتبته هيتمسح ومش هيتحفظ.")) return;
+    if (!window.confirm("إلغاء النموذج؟ كل ما كتبته سيُمسح ولن يُحفظ.")) return;
     if (isEdit) navigate("/cashier/products");
     else setFormKey((k) => k + 1);
   }

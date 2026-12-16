@@ -152,7 +152,7 @@ export default function BrandPage({ enabled }) {
         <label className="block text-sm">القاعدة
           <input className={inputCls} dir="auto" value={entry.text}
             onChange={(e) => setEntry({ ...entry, text: e.target.value })}
-            placeholder="مثلا: ما نعلنش خصم إلا لو موجود فعليًا" />
+            placeholder="مثالًا: لا نعلن خصمًا إلا إن كان موجودًا فعليًا" />
         </label>
         <button type="button" className={btnPrimary} disabled={busy || !entry.text.trim()}
           onClick={() => act(() => api("/marketing/workspace/brand-brain/constitution",

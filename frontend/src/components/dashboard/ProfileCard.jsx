@@ -181,7 +181,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
       onClose?.();
       navigate("/login", { replace: true });
     } catch {
-      setLogoutError(t("settings.layout.signOutFailed", "تعذّر تسجيل الخروج — جرّب تاني."));
+      setLogoutError(t("settings.layout.signOutFailed", "تعذّر تسجيل الخروج — جرّب مرة أخرى."));
     } finally {
       setLoggingOut(false);
     }
