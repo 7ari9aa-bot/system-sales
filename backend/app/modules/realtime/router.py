@@ -276,19 +276,42 @@ def _frame_payload_for(stream_key: str, payload: dict, user_id: str) -> dict | N
     subscribing. So a notification frame reaches only its own user, and
     only as a trigger (``notification_id``/``kind``): the bell re-reads its
     rows through the authenticated API and never trusts frame content.
-    A payload with no user claim fails closed. Other streams (inbox,
-    orders) are tenant-shared surfaces and pass through unchanged.
+    A payload with no user claim fails closed.
+
+    Every other client stream is trigger-only too (``_TRIGGER_FIELDS``):
+    ids and the event type, never bodies, totals, or customer claims.
+    Message payloads hold the customer's words and media URLs and order
+    payloads hold totals — forwarding them tenant-wide meant any member
+    who subscribed received every message body and order total whether
+    or not their role may open that surface. Subscribers re-read through
+    the authenticated API, which applies the real permissions. An
+    unlisted stream fails closed: ``_selected_streams`` and this table
+    must grow together.
     """
-    if stream_key != "notification.events":
-        return payload
-    if str(payload.get("user_id") or "") != str(user_id):
+    if stream_key == "notification.events":
+        if str(payload.get("user_id") or "") != str(user_id):
+            return None
+        frame: dict = {}
+        if payload.get("notification_id") is not None:
+            frame["notification_id"] = payload["notification_id"]
+        if payload.get("kind") is not None:
+            frame["kind"] = payload["kind"]
+        return frame
+    fields = _TRIGGER_FIELDS.get(stream_key)
+    if fields is None:
         return None
-    frame: dict = {}
-    if payload.get("notification_id") is not None:
-        frame["notification_id"] = payload["notification_id"]
-    if payload.get("kind") is not None:
-        frame["kind"] = payload["kind"]
-    return frame
+    return {key: payload[key] for key in fields if payload.get(key) is not None}
+
+
+#: Trigger-only fields per stream: a frame announces THAT something
+#: changed and where to re-read it, never the content itself.
+_TRIGGER_FIELDS: dict[str, tuple[str, ...]] = {
+    "message.events": ("event_type", "conversation_id", "message_id", "channel"),
+    "conversation.events": ("event_type", "conversation_id"),
+    "order.events": ("event_type", "order_id", "status"),
+    "pos_session.events": ("event_type", "session_id", "order_id"),
+    "social_comment.events": ("event_type", "post_id", "comment_id"),
+}
 
 
 def _sse_frame(data: dict, *, event_id: str) -> bytes:
@@ -437,7 +460,11 @@ async def _event_stream(
                     if str(envelope.tenant_id) != tenant_id:
                         continue
 
-                    frame_payload = _frame_payload_for(stream_key, envelope.payload, user_id)
+                    frame_payload = _frame_payload_for(
+                        stream_key,
+                        {**envelope.payload, "event_type": envelope.type},
+                        user_id,
+                    )
                     if frame_payload is None:
                         continue
                     yield _sse_frame(

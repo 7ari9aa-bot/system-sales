@@ -106,6 +106,113 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
   const [isReturnsModalOpen, setIsReturnsModalOpen] = useState(false)
   const [returnReceiptInput, setReturnReceiptInput] = useState('')
 
+  interface ReturnReceiptLine {
+    readonly variant_id: string | null
+    readonly title?: string | null
+    readonly sku?: string | null
+    readonly quantity: number
+    readonly returned_qty?: number
+  }
+  interface ReturnReceipt {
+    readonly id: string
+    readonly number: string
+    readonly order_id: string
+    readonly grand_total?: string | null
+    readonly customer_name?: string | null
+    readonly fully_returned?: boolean
+    readonly lines: readonly ReturnReceiptLine[]
+  }
+  const [returnResults, setReturnResults] = useState<readonly ReturnReceipt[]>([])
+  const [selectedReturnReceipt, setSelectedReturnReceipt] = useState<ReturnReceipt | null>(null)
+  const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({})
+  const [returnRefundMethod, setReturnRefundMethod] = useState('')
+  const [returnBusy, setReturnBusy] = useState(false)
+  const [returnError, setReturnError] = useState<string | null>(null)
+
+  const closeReturns = (): void => {
+    setIsReturnsModalOpen(false)
+    setReturnReceiptInput('')
+    setReturnResults([])
+    setSelectedReturnReceipt(null)
+    setReturnQuantities({})
+    setReturnError(null)
+  }
+
+  const searchReturnReceipts = async (): Promise<void> => {
+    const q = returnReceiptInput.trim()
+    if (q.length < 3) return
+    setReturnBusy(true)
+    setReturnError(null)
+    setSelectedReturnReceipt(null)
+    try {
+      const rows = await platform.http.request<ReturnReceipt[]>(
+        `pos/receipts/search?q=${encodeURIComponent(q)}&limit=20`,
+      )
+      const list = Array.isArray(rows) ? rows : []
+      setReturnResults(list)
+      if (list.length === 0) setReturnError('لا فاتورة بيع مطابقة لهذا البحث.')
+    } catch (e) {
+      setReturnResults([])
+      setReturnError(
+        e instanceof Error && /[\u0600-\u06FF]/.test(e.message)
+          ? e.message.replace(/^HTTP Error \d+:\s*/, '')
+          : 'تعذّر البحث عن الفاتورة على الخادم. تحقق من الاتصال وحاول مجددًا.',
+      )
+    } finally {
+      setReturnBusy(false)
+    }
+  }
+
+  const selectReturnReceipt = (receipt: ReturnReceipt): void => {
+    setSelectedReturnReceipt(receipt)
+    setReturnQuantities({})
+    setReturnError(
+      receipt.fully_returned ? 'هذه الفاتورة مُرتجعة بالكامل، ولا شيء قابلًا للإرجاع منها.' : null,
+    )
+  }
+
+  const submitReturn = async (): Promise<void> => {
+    if (!activeSessionId || !selectedReturnReceipt) return
+    const lines = selectedReturnReceipt.lines
+      .filter((line) => line.variant_id && (returnQuantities[line.variant_id] ?? 0) > 0)
+      .map((line) => ({
+        variant_id: line.variant_id as string,
+        quantity: returnQuantities[line.variant_id as string] as number,
+      }))
+    if (lines.length === 0) return
+    setReturnBusy(true)
+    setReturnError(null)
+    try {
+      const result = await platform.http.request<{ receipt_number?: string; number?: string }>(
+        `pos/sessions/${activeSessionId}/returns`,
+        {
+          method: 'POST',
+          body: {
+            order_id: selectedReturnReceipt.order_id,
+            lines,
+            ...(returnRefundMethod ? { refund_method: returnRefundMethod } : {}),
+          },
+        },
+      )
+      const receiptNumber = result?.receipt_number ?? result?.number
+      setNotice({
+        kind: 'success',
+        text: receiptNumber
+          ? `نُفّذ المرتجع على الخادم. رقم إيصال المرتجع: ${receiptNumber}`
+          : 'نُفّذ المرتجع والاسترداد على الخادم.',
+      })
+      closeReturns()
+    } catch (e) {
+      setReturnError(
+        e instanceof Error && /[\u0600-\u06FF]/.test(e.message)
+          ? `رفض الخادم المرتجع: ${e.message.replace(/^HTTP Error \d+:\s*/, '')}`
+          : 'تعذّر تنفيذ المرتجع على الخادم. لم يُسترد شيء — تحقق من الوردية والفاتورة وحاول مجددًا.',
+      )
+    } finally {
+      setReturnBusy(false)
+    }
+  }
+
   // Initialize Register & Working Session from Backend. Every failure here
   // is surfaced: a till that cannot reach the server must look broken, not
   // stocked and shifted by invention.
@@ -632,8 +739,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
           return
         }
         if (isReturnsModalOpen) {
-          setIsReturnsModalOpen(false)
-          setReturnReceiptInput('')
+          closeReturns()
           e.preventDefault()
           return
         }
@@ -1387,61 +1493,187 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
         </div>
       )}
 
-      {/* Returns & Refunds Modal. Not wired to the backend returns flow yet.
-          It used to "find" invoice REC-2026-4201 for any input and report a
-          185 SAR cash refund that never happened. Until the real lookup and
-          refund endpoints are driven from here, it says so plainly. */}
+      {/* Returns, wired to the server: search the original sale receipt
+          (pos/receipts/search, any shift), pick quantities up to what is
+          still returnable, and settle the refund on the CURRENT open
+          shift (pos/sessions/{id}/returns). It used to "find" invoice
+          REC-2026-4201 for any input and report a refund that never
+          happened; then it was honestly disabled. Now it is real, and a
+          refusal from the server is shown, never dressed as success. */}
       {isReturnsModalOpen && (
         <div className="modal-overlay">
-          <div className="modal-card">
+          <div className="modal-card" style={{ maxWidth: '640px', width: '100%' }}>
             <div className="modal-header">
-              <h3 style={{ margin: 0, fontSize: '1.15rem' }}>استرجاع واستبدال فاتورة</h3>
+              <h3 style={{ margin: 0, fontSize: '1.15rem' }}>مرتجع فاتورة</h3>
               <button
                 type="button"
-                onClick={() => {
-                  setIsReturnsModalOpen(false)
-                  setReturnReceiptInput('')
-                }}
+                onClick={closeReturns}
                 style={{ background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer' }}
               >
                 ✕
               </button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              <div role="note" style={{ background: '#f7ecd4', color: '#92580a', padding: '1rem', borderRadius: 'var(--fh-radius)', fontWeight: 600 }}>
-                المرتجع غير مفعّل في تطبيق سطح المكتب بعد — لا بحث وهمي ولا استرداد مُدّعى.
-                نفّذ المرتجع من واجهة الويب حتى يُربط هنا بفاتورة حقيقية من الخادم.
-              </div>
+              {!activeSessionId && (
+                <div role="note" style={{ background: '#f7ecd4', color: '#92580a', padding: '1rem', borderRadius: 'var(--fh-radius)', fontWeight: 600 }}>
+                  لا وردية مفتوحة على هذه المحطة. افتح وردية أولًا، فالاسترداد يُسوّى على وردية الكاشير الحالية.
+                </div>
+              )}
+              {returnError && (
+                <div role="alert" style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid #ef4444', color: '#991b1b', padding: '0.75rem 1rem', borderRadius: 'var(--fh-radius)' }}>
+                  {returnError}
+                </div>
+              )}
               <div>
                 <label style={{ display: 'block', marginBottom: '0.25rem', fontSize: '0.85rem', fontWeight: 600 }}>
-                  رقم الفاتورة
+                  البحث عن الفاتورة الأصلية
                 </label>
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
                   <input
                     type="text"
                     className="pos-search-input"
-                    placeholder="رقم الفاتورة كما هو مطبوع على الإيصال"
+                    placeholder="رقم الفاتورة أو اسم العميل أو رقم هاتفه (3 أحرف على الأقل)"
                     value={returnReceiptInput}
                     onChange={(e) => setReturnReceiptInput(e.target.value)}
-                    disabled
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void searchReturnReceipts()
+                    }}
+                    style={{ flex: 1 }}
                   />
-                  <button type="button" className="boot__button" style={{ whiteSpace: 'nowrap', opacity: 0.65 }} disabled>
-                    بحث — غير مفعّل
+                  <button
+                    type="button"
+                    className="boot__button"
+                    style={{ whiteSpace: 'nowrap' }}
+                    disabled={returnBusy || returnReceiptInput.trim().length < 3}
+                    onClick={() => void searchReturnReceipts()}
+                  >
+                    {returnBusy ? 'جارٍ البحث…' : 'بحث'}
                   </button>
                 </div>
               </div>
+
+              {returnResults.length > 0 && !selectedReturnReceipt && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '260px', overflowY: 'auto' }}>
+                  {returnResults.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => selectReturnReceipt(r)}
+                      style={{
+                        textAlign: 'right',
+                        padding: '0.75rem 1rem',
+                        border: '1px solid var(--fh-line)',
+                        borderRadius: 'var(--fh-radius)',
+                        background: 'var(--fh-surface)',
+                        cursor: 'pointer',
+                        font: 'inherit',
+                      }}
+                    >
+                      <strong style={{ fontFamily: 'monospace' }}>{r.number}</strong>
+                      {' — '}
+                      {r.customer_name ?? 'عميل نقدي'}
+                      {' — '}
+                      {r.grand_total ? formatShopPrice(r.grand_total, shop) : '—'}
+                      {r.fully_returned ? ' — مُرتجعة بالكامل' : ''}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {selectedReturnReceipt && (
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                    <strong>
+                      فاتورة <span style={{ fontFamily: 'monospace' }}>{selectedReturnReceipt.number}</span>
+                    </strong>
+                    <button
+                      type="button"
+                      className="boot__button"
+                      style={{ background: '#64748b' }}
+                      onClick={() => setSelectedReturnReceipt(null)}
+                    >
+                      بحث آخر
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    {selectedReturnReceipt.lines.map((line, index) => {
+                      const returnable = line.quantity - (line.returned_qty ?? 0)
+                      const key = line.variant_id ?? `line-${index}`
+                      return (
+                        <div
+                          key={key}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '1rem',
+                            padding: '0.6rem 0.75rem',
+                            border: '1px solid var(--fh-line)',
+                            borderRadius: 'var(--fh-radius)',
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontWeight: 600 }}>{line.title ?? line.sku ?? 'صنف'}</div>
+                            <div style={{ fontSize: '0.8rem', color: 'var(--fh-ink-muted)' }}>
+                              بيع {line.quantity} — أُرجع {line.returned_qty ?? 0} — قابل للإرجاع {returnable}
+                            </div>
+                          </div>
+                          <input
+                            type="number"
+                            min={0}
+                            max={returnable}
+                            aria-label={`كمية إرجاع ${line.title ?? ''}`}
+                            className="pos-search-input"
+                            style={{ width: '90px' }}
+                            value={returnQuantities[key] ?? 0}
+                            disabled={returnable <= 0 || !line.variant_id}
+                            onChange={(e) => {
+                              const value = Math.max(
+                                0,
+                                Math.min(returnable, parseInt(e.target.value, 10) || 0),
+                              )
+                              setReturnQuantities((prev) => ({ ...prev, [key]: value }))
+                            }}
+                          />
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <div style={{ marginTop: '1rem' }}>
+                    <label style={{ display: 'block', marginBottom: '0.25rem', fontSize: '0.85rem', fontWeight: 600 }}>
+                      طريقة الاسترداد
+                    </label>
+                    <select
+                      className="pos-search-input"
+                      value={returnRefundMethod}
+                      onChange={(e) => setReturnRefundMethod(e.target.value)}
+                      style={{ width: '100%', boxSizing: 'border-box' }}
+                    >
+                      <option value="">وفق سياسة المتجر (كما دُفعت الفاتورة)</option>
+                      <option value="cash">نقدي</option>
+                      <option value="card">بطاقة</option>
+                      <option value="wallet">محفظة</option>
+                    </select>
+                  </div>
+                </div>
+              )}
             </div>
             <div className="modal-footer">
+              <button type="button" className="boot__button" style={{ background: '#64748b' }} onClick={closeReturns}>
+                إغلاق
+              </button>
               <button
                 type="button"
                 className="boot__button"
-                style={{ background: '#64748b' }}
-                onClick={() => {
-                  setIsReturnsModalOpen(false)
-                  setReturnReceiptInput('')
-                }}
+                disabled={
+                  returnBusy ||
+                  !activeSessionId ||
+                  !selectedReturnReceipt ||
+                  !Object.values(returnQuantities).some((qty) => qty > 0)
+                }
+                onClick={() => void submitReturn()}
               >
-                إغلاق
+                {returnBusy ? 'جارٍ تنفيذ المرتجع…' : 'تنفيذ المرتجع والاسترداد'}
               </button>
             </div>
           </div>

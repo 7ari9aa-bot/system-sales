@@ -15,20 +15,20 @@ const REQUIRED = [
   ["/settings/channels", "rd-channel-messenger"],
   ["/settings/channels", "rd-channel-instagram"],
   ["/settings/channels", "rd-channel-telegram"],
-  ["/settings/channels", "rd-greeting-text"],
-  ["/settings/notifications", "rd-notif-order_received"],
-  ["/settings/notifications", "rd-notif-low_stock"],
-  ["/settings/notifications", "rd-low-stock-threshold"],
-  ["/settings/notifications", "rd-notif-digest"],
-  ["/settings/notifications", "rd-quiet-start"],
-  ["/settings/notifications", "rd-sound-picker"],
+  ["/settings/channels/messenger-profile", "rd-greeting-text"],
+  ["/settings/notifications/events", "rd-notif-order_received"],
+  ["/settings/notifications/events", "rd-notif-low_stock"],
+  ["/settings/notifications/events", "rd-low-stock-threshold"],
+  ["/settings/notifications/events", "rd-notif-digest"],
+  ["/settings/notifications/quiet-hours", "rd-quiet-start"],
+  ["/settings/notifications/sounds", "rd-sound-picker"],
   ["/settings/account", "rd-account-name"],
   ["/settings/account", "rd-account-phone"],
   ["/settings/account", "rd-account-language"],
-  ["/settings/account", "rd-password-new"],
-  ["/settings/account", "rd-mfa-status"],
-  ["/settings/account", "rd-screen-lock"],
-  ["/settings/account", "rd-devices"],
+  ["/settings/security/password", "rd-password-new"],
+  ["/settings/security/two-factor", "rd-mfa-status"],
+  ["/settings/security/screen-lock", "rd-screen-lock"],
+  ["/settings/security/devices", "rd-devices"],
   ["/settings/advanced/einvoice", "rd-einvoice-connect"],
   ["/settings/advanced/einvoice", "rd-einvoice-vat"],
   ["/settings/advanced/einvoice", "rd-einvoice-warn_hours"],
@@ -85,12 +85,9 @@ describe("channelsSearchEntries", () => {
     }
   });
 
-  test("quick replies are findable and honest (no stored-replies backend yet)", () => {
-    const entry = channelsSearchEntries.find((e) => e.synonyms.includes("ردود سريعة"));
-    expect(entry).toBeTruthy();
-    expect(entry.route).toBe("/settings/channels");
-    expect(entry.controlId).toBe("rd-quick-replies-note");
-    expect(entry.helper).toContain("لسه");
+  test("no entry points at the removed note-only quick-replies card", () => {
+    const entry = channelsSearchEntries.find((e) => e.controlId === "rd-quick-replies-note");
+    expect(entry).toBeUndefined();
   });
 
   test("nothing points at a control that does not exist (no fake API-key page)", () => {

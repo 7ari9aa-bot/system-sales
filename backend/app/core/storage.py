@@ -211,6 +211,29 @@ class ObjectStorage:
             self._download, self.signed_url(key), max_bytes
         )
 
+    async def read_product_image(
+        self, url: str, *, tenant_id, max_bytes: int | None = MAX_MEDIA_BYTES
+    ) -> FetchedMedia:
+        """Fetch one gallery image's bytes by its stored ``url`` value.
+
+        The single read path for ``product_images.url``: an ``s3://``
+        key must sit under the owning tenant's ``product-images/``
+        prefix (the same rule ``resolve_product_image_url`` enforces —
+        never read another tenant's object by a crafted gallery row),
+        an external http(s) URL goes through the SSRF-guarded
+        ``fetch``, and anything else is refused instead of guessed.
+        """
+        if url.startswith("s3://"):
+            key = url[len("s3://") :]
+            prefix = f"product-images/{tenant_id}/"
+            filename = key[len(prefix) :] if key.startswith(prefix) else ""
+            if not filename or "/" in filename:
+                raise ValidationError("product image key is outside the tenant image prefix")
+            return await self.read_object(key, max_bytes=max_bytes)
+        if url.startswith(("https://", "http://")):
+            return await self.fetch(url, max_bytes=max_bytes)
+        raise ValidationError("product image url scheme is not fetchable")
+
     MAX_REDIRECTS = 3
 
     async def fetch(self, url: str, *, max_bytes: int | None = MAX_MEDIA_BYTES) -> FetchedMedia:

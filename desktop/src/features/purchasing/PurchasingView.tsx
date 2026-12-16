@@ -1,183 +1,257 @@
-import { useState, type FC } from 'react'
-import { formatSar } from '@/shared/money'
-import { DemoDataNotice } from '@/components/DemoDataNotice'
+import { useCallback, useEffect, useState, type FC } from 'react'
+import type { Platform } from '@/platform'
+import { PageEmpty, PageError, PageLoading, PageNotice } from '@/components/PageState'
+import { serverErrorText } from '@/shared/serverError'
+import { UNKNOWN_SHOP_MONEY, formatShopPrice, loadShopMoney, type ShopMoney } from '@/features/cashier/shopMoney'
+
+/**
+ * Purchasing, wired to the shop: GET suppliers (with the server's own
+ * statement balance), GET purchase-orders, POST suppliers, POST
+ * purchase-orders (line = a real catalog variant from pos/stock, never a
+ * typed name the server cannot stock), POST …/approve, POST …/receive,
+ * POST …/cancel, POST supplier-payments. It used to keep three invented
+ * Saudi suppliers and two orders in local state that evaporated on tab
+ * switch, in SAR for every shop.
+ */
 
 export interface Supplier {
   readonly id: string
   readonly name: string
-  readonly phone: string
-  readonly contactPerson: string
-  balanceSar: string // Outstanding balance owed to supplier
+  readonly phone?: string | null
+  readonly contact_name?: string | null
+  readonly status?: string
+  readonly statement?: { readonly balance?: string } | null
 }
 
-export interface PurchaseOrderItem {
-  readonly productId: string
-  readonly productName: string
+export interface PurchaseOrderLine {
+  readonly variant_id: string
+  readonly product_name?: string | null
   readonly quantity: number
-  readonly unitCost: string
+  readonly unit_cost: string
+  readonly line_total: string
 }
 
 export interface PurchaseOrder {
   readonly id: string
-  readonly poNumber: string
-  readonly supplierId: string
-  readonly supplierName: string
-  readonly orderDate: string
-  readonly totalSar: string
-  status: 'pending' | 'received' | 'paid'
-  readonly items: PurchaseOrderItem[]
+  readonly number: string
+  readonly supplier_id: string
+  readonly order_date: string
+  readonly status: string
+  readonly total: string
+  readonly paid: string
+  readonly balance: string
+  readonly payment_status: string
+  readonly lines: readonly PurchaseOrderLine[]
 }
 
-const INITIAL_SUPPLIERS: Supplier[] = [
-  { id: 's1', name: 'شركة نسيج الجزيرة للأقمشة والملابس', phone: '0501122334', contactPerson: 'سلمان العتيبي', balanceSar: '12400.00' },
-  { id: 's2', name: 'مؤسسة الرياض للأحذية والمصنوعات الجلدية', phone: '0559988776', contactPerson: 'فهد القحطاني', balanceSar: '6800.00' },
-  { id: 's3', name: 'شركة أطياب الشرق للعطور والزيوت', phone: '0543322110', contactPerson: 'بندر الشمري', balanceSar: '0.00' },
-]
+interface StockRow {
+  readonly variant_id?: string
+  readonly id?: string
+  readonly product_title?: string
+  readonly name?: string
+  readonly sku?: string
+}
 
-const INITIAL_PURCHASE_ORDERS: PurchaseOrder[] = [
-  {
-    id: 'po1',
-    poNumber: 'PO-2026-001',
-    supplierId: 's1',
-    supplierName: 'شركة نسيج الجزيرة للأقمشة والملابس',
-    orderDate: '2026-11-18',
-    totalSar: '18500.00',
-    status: 'received',
-    items: [
-      { productId: 'i1', productName: 'قميص أكسفورد كلاسيك أبيض', quantity: 100, unitCost: '90.00' },
-      { productId: 'i3', productName: 'تي شيرت قطن مصري أسود', quantity: 200, unitCost: '45.00' },
-    ],
-  },
-  {
-    id: 'po2',
-    poNumber: 'PO-2026-002',
-    supplierId: 's2',
-    supplierName: 'مؤسسة الرياض للأحذية والمصنوعات الجلدية',
-    orderDate: '2026-11-20',
-    totalSar: '6800.00',
-    status: 'pending',
-    items: [
-      { productId: 'i4', productName: 'حذاء كاجوال جلد بني', quantity: 40, unitCost: '170.00' },
-    ],
-  },
-]
+const STATUS_LABELS: Record<string, string> = {
+  draft: 'مسودة',
+  approved: 'معتمد',
+  sent: 'مرسل إلى المورد',
+  partially_received: 'مستلم جزئيًا',
+  received: 'مستلم',
+  cancelled: 'ملغي',
+}
 
-export const PurchasingView: FC = () => {
+const PAYMENT_STATUS_LABELS: Record<string, string> = {
+  unpaid: 'غير مسدد',
+  partial: 'مسدد جزئيًا',
+  partially_paid: 'مسدد جزئيًا',
+  paid: 'مسدد',
+}
+
+const labelStyle = { display: 'block', marginBottom: '0.25rem', fontSize: '0.85rem', fontWeight: 600 } as const
+const closeButtonStyle = { background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer' } as const
+
+export const PurchasingView: FC<{ readonly platform: Platform }> = ({ platform }) => {
   const [activeTab, setActiveTab] = useState<'orders' | 'suppliers'>('orders')
-  const [orders, setOrders] = useState<PurchaseOrder[]>(INITIAL_PURCHASE_ORDERS)
-  const [suppliers, setSuppliers] = useState<Supplier[]>(INITIAL_SUPPLIERS)
+  const [orders, setOrders] = useState<readonly PurchaseOrder[]>([])
+  const [suppliers, setSuppliers] = useState<readonly Supplier[]>([])
+  const [shop, setShop] = useState<ShopMoney>(UNKNOWN_SHOP_MONEY)
   const [search, setSearch] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
 
-  // Modals
   const [isNewPoOpen, setIsNewPoOpen] = useState(false)
   const [isNewSupplierOpen, setIsNewSupplierOpen] = useState(false)
   const [isPaymentOpen, setIsPaymentOpen] = useState(false)
   const [selectedSupplierForPayment, setSelectedSupplierForPayment] = useState<Supplier | null>(null)
   const [paymentAmount, setPaymentAmount] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'wallet' | 'bank_transfer'>('cash')
 
-  // New PO form state
-  const [newPoSupplierId, setNewPoSupplierId] = useState(suppliers[0]?.id ?? '')
-  const [newPoItemName, setNewPoItemName] = useState('')
+  const [newPoSupplierId, setNewPoSupplierId] = useState('')
+  const [stockRows, setStockRows] = useState<readonly StockRow[]>([])
+  const [newPoVariantId, setNewPoVariantId] = useState('')
   const [newPoItemQty, setNewPoItemQty] = useState(10)
-  const [newPoItemCost, setNewPoItemCost] = useState('50.00')
+  const [newPoItemCost, setNewPoItemCost] = useState('')
 
-  // New Supplier form state
   const [newSupName, setNewSupName] = useState('')
   const [newSupPhone, setNewSupPhone] = useState('')
   const [newSupContact, setNewSupContact] = useState('')
 
-  const handleCreatePo = (): void => {
-    const supplier = suppliers.find((s) => s.id === newPoSupplierId)
-    if (!supplier || !newPoItemName.trim()) return
-
-    const total = (newPoItemQty * parseFloat(newPoItemCost || '0')).toFixed(2)
-    const newPo: PurchaseOrder = {
-      id: `po_${Date.now()}`,
-      poNumber: `PO-2026-00${orders.length + 1}`,
-      supplierId: supplier.id,
-      supplierName: supplier.name,
-      orderDate: new Date().toISOString().split('T')[0] ?? '2026-11-21',
-      totalSar: total,
-      status: 'pending',
-      items: [
-        {
-          productId: `custom_${Date.now()}`,
-          productName: newPoItemName.trim(),
-          quantity: newPoItemQty,
-          unitCost: newPoItemCost,
-        },
-      ],
+  const load = useCallback(async () => {
+    try {
+      const [supplierRows, orderRows] = await Promise.all([
+        platform.http.request<Supplier[]>('suppliers'),
+        platform.http.request<PurchaseOrder[]>('purchase-orders?limit=100'),
+      ])
+      setSuppliers(Array.isArray(supplierRows) ? supplierRows : [])
+      setOrders(Array.isArray(orderRows) ? orderRows : [])
+      setError(null)
+    } catch (e) {
+      setError(serverErrorText(e, 'تعذّر قراءة المشتريات والموردين من الخادم. تحقق من الاتصال ثم أعد المحاولة.'))
+    } finally {
+      setLoading(false)
     }
+  }, [platform.http])
 
-    setOrders((prev) => [newPo, ...prev])
-    setIsNewPoOpen(false)
-    setNewPoItemName('')
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 0)
+    return () => clearTimeout(timer)
+  }, [load])
+
+  useEffect(() => {
+    void loadShopMoney(platform).then(setShop).catch(() => {})
+  }, [platform])
+
+  const supplierName = (id: string): string =>
+    suppliers.find((s) => s.id === id)?.name ?? '—'
+
+  async function run(action: () => Promise<void>, done: string): Promise<boolean> {
+    setBusy(true)
+    setError(null)
+    try {
+      await action()
+      setNotice(done)
+      await load()
+      return true
+    } catch (e) {
+      setError(serverErrorText(e, 'تعذّر تنفيذ العملية على الخادم. لم يُحفظ شيء.'))
+      return false
+    } finally {
+      setBusy(false)
+    }
   }
 
-  const handleCreateSupplier = (): void => {
+  const openNewPo = async (): Promise<void> => {
+    setIsNewPoOpen(true)
+    setNewPoSupplierId((prev) => prev || suppliers[0]?.id || '')
+    try {
+      const rows = await platform.http.request<StockRow[]>('pos/stock')
+      const list = Array.isArray(rows) ? rows : []
+      setStockRows(list)
+      setNewPoVariantId((prev) => prev || String(list[0]?.variant_id ?? list[0]?.id ?? ''))
+    } catch (e) {
+      setError(serverErrorText(e, 'تعذّر قراءة أصناف المخزون لاختيار صنف أمر الشراء.'))
+    }
+  }
+
+  const handleCreatePo = async (): Promise<void> => {
+    if (!newPoSupplierId || !newPoVariantId) return
+    const ok = await run(
+      async () => {
+        await platform.http.request('purchase-orders', {
+          method: 'POST',
+          body: {
+            supplier_id: newPoSupplierId,
+            lines: [
+              {
+                variant_id: newPoVariantId,
+                quantity: String(Math.max(1, newPoItemQty)),
+                unit_cost: newPoItemCost.trim() || '0',
+              },
+            ],
+          },
+        })
+      },
+      'حُفظ أمر الشراء على الخادم.',
+    )
+    if (ok) setIsNewPoOpen(false)
+  }
+
+  const handleCreateSupplier = async (): Promise<void> => {
     if (!newSupName.trim()) return
-    const newSupplier: Supplier = {
-      id: `s_${Date.now()}`,
-      name: newSupName.trim(),
-      phone: newSupPhone.trim() || '05XXXXXXXX',
-      contactPerson: newSupContact.trim() || 'المسؤول التجاري',
-      balanceSar: '0.00',
+    const ok = await run(
+      async () => {
+        await platform.http.request('suppliers', {
+          method: 'POST',
+          body: {
+            name: newSupName.trim(),
+            phone: newSupPhone.trim() || null,
+            contact_name: newSupContact.trim() || null,
+          },
+        })
+      },
+      'حُفظ المورد على الخادم.',
+    )
+    if (ok) {
+      setIsNewSupplierOpen(false)
+      setNewSupName('')
+      setNewSupPhone('')
+      setNewSupContact('')
     }
-    setSuppliers((prev) => [...prev, newSupplier])
-    setIsNewSupplierOpen(false)
-    setNewSupName('')
-    setNewSupPhone('')
-    setNewSupContact('')
   }
 
-  const handleReceiveOrder = (poId: string): void => {
-    setOrders((prev) =>
-      prev.map((o) => {
-        if (o.id === poId) {
-          return { ...o, status: 'received' }
-        }
-        return o
-      }),
+  const handleRecordPayment = async (): Promise<void> => {
+    if (!selectedSupplierForPayment || !paymentAmount.trim()) return
+    const ok = await run(
+      async () => {
+        await platform.http.request('supplier-payments', {
+          method: 'POST',
+          body: {
+            supplier_id: selectedSupplierForPayment.id,
+            amount: paymentAmount.trim(),
+            method: paymentMethod,
+          },
+        })
+      },
+      'سُجّلت الدفعة على الخادم وحُدّث رصيد المورد.',
     )
-  }
-
-  const handleRecordPayment = (): void => {
-    if (!selectedSupplierForPayment || !paymentAmount) return
-    const payVal = parseFloat(paymentAmount)
-    if (isNaN(payVal) || payVal <= 0) return
-
-    setSuppliers((prev) =>
-      prev.map((s) => {
-        if (s.id === selectedSupplierForPayment.id) {
-          const current = parseFloat(s.balanceSar)
-          const nextBal = Math.max(0, current - payVal).toFixed(2)
-          return { ...s, balanceSar: nextBal }
-        }
-        return s
-      }),
-    )
-
-    setIsPaymentOpen(false)
-    setSelectedSupplierForPayment(null)
-    setPaymentAmount('')
+    if (ok) {
+      setIsPaymentOpen(false)
+      setSelectedSupplierForPayment(null)
+      setPaymentAmount('')
+    }
   }
 
   const filteredOrders = orders.filter((o) => {
     const q = search.trim().toLowerCase()
     if (!q) return true
-    return o.poNumber.toLowerCase().includes(q) || o.supplierName.toLowerCase().includes(q)
+    return o.number.toLowerCase().includes(q) || supplierName(o.supplier_id).toLowerCase().includes(q)
   })
 
   const filteredSuppliers = suppliers.filter((s) => {
     const q = search.trim().toLowerCase()
     if (!q) return true
-    return s.name.toLowerCase().includes(q) || s.phone.includes(q) || s.contactPerson.toLowerCase().includes(q)
+    return (
+      s.name.toLowerCase().includes(q) ||
+      (s.phone ?? '').includes(q) ||
+      (s.contact_name ?? '').toLowerCase().includes(q)
+    )
   })
+
+  if (loading && orders.length === 0 && suppliers.length === 0) {
+    return (
+      <div className="workstation__content">
+        <PageLoading label="جارٍ قراءة المشتريات والموردين…" />
+      </div>
+    )
+  }
 
   return (
     <div className="workstation__content">
-      <DemoDataNotice />
-      {/* Header & Sub-Navigation */}
+      {error && <PageError message={error} onRetry={() => { setLoading(true); void load() }} />}
+      {notice && !error && <PageNotice message={notice} />}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
           <button
@@ -186,7 +260,7 @@ export const PurchasingView: FC = () => {
             style={{ background: activeTab === 'orders' ? 'var(--fh-accent)' : 'transparent', color: activeTab === 'orders' ? '#fff' : 'var(--fh-ink)' }}
             onClick={() => setActiveTab('orders')}
           >
-            📋 أوامر الشراء ({orders.length})
+            أوامر الشراء ({orders.length})
           </button>
           <button
             type="button"
@@ -194,179 +268,205 @@ export const PurchasingView: FC = () => {
             style={{ background: activeTab === 'suppliers' ? 'var(--fh-accent)' : 'transparent', color: activeTab === 'suppliers' ? '#fff' : 'var(--fh-ink)' }}
             onClick={() => setActiveTab('suppliers')}
           >
-            🏢 قاعدة الموردين ({suppliers.length})
+            قاعدة الموردين ({suppliers.length})
           </button>
         </div>
-
         <div style={{ display: 'flex', gap: '0.75rem' }}>
-          {activeTab === 'orders' ? (
-            <button
-              type="button"
-              className="boot__button"
-              onClick={() => setIsNewPoOpen(true)}
-            >
-              + إنشاء أمر شراء جديد
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="boot__button"
-              onClick={() => setIsNewSupplierOpen(true)}
-            >
-              + إضافة مورد جديد
-            </button>
-          )}
+          <button type="button" className="boot__button" onClick={() => void openNewPo()}>
+            أمر شراء جديد
+          </button>
+          <button type="button" className="boot__button" onClick={() => setIsNewSupplierOpen(true)}>
+            إضافة مورد
+          </button>
         </div>
       </div>
 
-      {/* Search Input */}
       <div>
         <input
           type="text"
           className="pos-search-input"
-          style={{ maxWidth: '420px' }}
-          placeholder={activeTab === 'orders' ? 'بحث برقم أمر الشراء أو اسم المورد...' : 'بحث في الموردين بالاسم أو رقم الجوال...'}
+          placeholder={activeTab === 'orders' ? 'بحث برقم أمر الشراء أو اسم المورد…' : 'بحث في الموردين بالاسم أو رقم الهاتف…'}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          style={{ width: '100%', boxSizing: 'border-box' }}
         />
       </div>
 
-      {/* Orders View */}
-      {activeTab === 'orders' && (
-        <div className="data-table-container">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>رقم الطلب</th>
-                <th>المورد</th>
-                <th>التاريخ</th>
-                <th>عدد الأصناف</th>
-                <th>إجمالي القيمة</th>
-                <th>حالة الاستلام</th>
-                <th>إجراءات</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredOrders.map((po) => {
-                const totalItems = po.items.reduce((s, i) => s + i.quantity, 0)
-                let statusBadge = 'workstation__badge--online'
-                let statusText = 'تم الاستلام'
-                if (po.status === 'pending') {
-                  statusBadge = 'workstation__badge--shift'
-                  statusText = 'بانتظار الاستلام'
-                } else if (po.status === 'paid') {
-                  statusBadge = 'workstation__badge--online'
-                  statusText = 'مسددة'
-                }
+      {activeTab === 'orders' &&
+        (filteredOrders.length === 0 ? (
+          <PageEmpty message="لا أوامر شراء بعد. أنشئ أول أمر شراء من زر «أمر شراء جديد»." />
+        ) : (
+          <div className="data-table-container">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>رقم الطلب</th>
+                  <th>المورد</th>
+                  <th>التاريخ</th>
+                  <th>عدد الأصناف</th>
+                  <th>إجمالي القيمة</th>
+                  <th>حالة الاستلام</th>
+                  <th>حالة السداد</th>
+                  <th>إجراءات</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredOrders.map((po) => {
+                  const totalItems = po.lines.reduce((sum, line) => sum + line.quantity, 0)
+                  return (
+                    <tr key={po.id}>
+                      <td style={{ fontWeight: 700, fontFamily: 'monospace' }}>{po.number}</td>
+                      <td>{supplierName(po.supplier_id)}</td>
+                      <td style={{ color: 'var(--fh-ink-muted)', fontSize: '0.85rem' }}>{po.order_date}</td>
+                      <td>
+                        {totalItems} قطعة ({po.lines.length} أصناف)
+                      </td>
+                      <td style={{ fontWeight: 600 }}>{formatShopPrice(po.total, shop)}</td>
+                      <td>
+                        <span className="workstation__badge workstation__badge--online">
+                          {STATUS_LABELS[po.status] ?? po.status}
+                        </span>
+                      </td>
+                      <td>{PAYMENT_STATUS_LABELS[po.payment_status] ?? po.payment_status}</td>
+                      <td>
+                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          {po.status === 'draft' && (
+                            <button
+                              type="button"
+                              className="boot__button"
+                              disabled={busy}
+                              onClick={() =>
+                                void run(
+                                  async () => {
+                                    await platform.http.request(`purchase-orders/${po.id}/approve`, { method: 'POST' })
+                                  },
+                                  'اعتُمد أمر الشراء على الخادم.',
+                                )
+                              }
+                            >
+                              اعتماد
+                            </button>
+                          )}
+                          {(po.status === 'approved' || po.status === 'sent' || po.status === 'partially_received') && (
+                            <button
+                              type="button"
+                              className="boot__button"
+                              disabled={busy}
+                              onClick={() =>
+                                void run(
+                                  async () => {
+                                    await platform.http.request(`purchase-orders/${po.id}/receive`, { method: 'POST' })
+                                  },
+                                  'سُجّل استلام البضاعة على الخادم ودخلت المخزون.',
+                                )
+                              }
+                            >
+                              تسجيل الاستلام
+                            </button>
+                          )}
+                          {po.status !== 'received' && po.status !== 'cancelled' && (
+                            <button
+                              type="button"
+                              className="boot__button"
+                              style={{ background: '#64748b' }}
+                              disabled={busy}
+                              onClick={() =>
+                                void run(
+                                  async () => {
+                                    await platform.http.request(`purchase-orders/${po.id}/cancel`, { method: 'POST' })
+                                  },
+                                  'أُلغي أمر الشراء على الخادم.',
+                                )
+                              }
+                            >
+                              إلغاء
+                            </button>
+                          )}
+                          {po.status === 'received' && (
+                            <span style={{ fontSize: '0.85rem', color: '#16a34a' }}>مكتمل</span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ))}
 
-                return (
-                  <tr key={po.id}>
-                    <td style={{ fontWeight: 700, fontFamily: 'monospace' }}>{po.poNumber}</td>
-                    <td>{po.supplierName}</td>
-                    <td style={{ color: 'var(--fh-ink-muted)', fontSize: '0.85rem' }}>{po.orderDate}</td>
-                    <td>{totalItems} قطعة ({po.items.length} أصناف)</td>
-                    <td style={{ fontWeight: 600 }}>{formatSar(po.totalSar)}</td>
-                    <td>
-                      <span className={`workstation__badge ${statusBadge}`}>
-                        {statusText}
-                      </span>
-                    </td>
-                    <td>
-                      {po.status === 'pending' ? (
-                        <button
-                          type="button"
-                          className="boot__button"
-                          style={{ padding: '0.35rem 0.75rem', fontSize: '0.85rem', background: '#0284c7' }}
-                          onClick={() => handleReceiveOrder(po.id)}
-                        >
-                          استلام ومطابقة
-                        </button>
-                      ) : (
-                        <span style={{ fontSize: '0.85rem', color: '#16a34a' }}>✓ مكتمل</span>
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {activeTab === 'suppliers' &&
+        (filteredSuppliers.length === 0 ? (
+          <PageEmpty message="لا موردون بعد. أضف أول مورد من زر «إضافة مورد»." />
+        ) : (
+          <div className="data-table-container">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>اسم الشركة / المورد</th>
+                  <th>رقم الهاتف</th>
+                  <th>مسؤول التواصل</th>
+                  <th>الرصيد المستحق</th>
+                  <th>إجراءات</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredSuppliers.map((s) => {
+                  const balance = s.statement?.balance
+                  const hasDues = balance !== undefined && Number(balance) > 0
+                  return (
+                    <tr key={s.id}>
+                      <td style={{ fontWeight: 600 }}>{s.name}</td>
+                      <td style={{ direction: 'ltr', textAlign: 'right' }}>{s.phone ?? '—'}</td>
+                      <td>{s.contact_name ?? '—'}</td>
+                      <td style={{ fontWeight: 700, color: hasDues ? '#dc2626' : '#16a34a' }}>
+                        {balance === undefined ? '—' : formatShopPrice(balance, shop)}
+                      </td>
+                      <td>
+                        {hasDues ? (
+                          <button
+                            type="button"
+                            className="boot__button"
+                            style={{ padding: '0.35rem 0.75rem', fontSize: '0.85rem', background: '#0f766e' }}
+                            onClick={() => {
+                              setSelectedSupplierForPayment(s)
+                              setPaymentAmount(balance ?? '')
+                              setIsPaymentOpen(true)
+                            }}
+                          >
+                            سداد دفعة
+                          </button>
+                        ) : (
+                          <span style={{ fontSize: '0.85rem', color: 'var(--fh-ink-muted)' }}>لا توجد مستحقات</span>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ))}
 
-      {/* Suppliers View */}
-      {activeTab === 'suppliers' && (
-        <div className="data-table-container">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>اسم الشركة / المورد</th>
-                <th>رقم الهاتف</th>
-                <th>مسؤول التواصل</th>
-                <th>الرصيد المستحق (SAR)</th>
-                <th>إجراءات</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredSuppliers.map((s) => {
-                const hasDues = parseFloat(s.balanceSar) > 0
-                return (
-                  <tr key={s.id}>
-                    <td style={{ fontWeight: 600 }}>{s.name}</td>
-                    <td style={{ direction: 'ltr', textAlign: 'right' }}>{s.phone}</td>
-                    <td>{s.contactPerson}</td>
-                    <td style={{ fontWeight: 700, color: hasDues ? '#dc2626' : '#16a34a' }}>
-                      {formatSar(s.balanceSar)}
-                    </td>
-                    <td>
-                      {hasDues ? (
-                        <button
-                          type="button"
-                          className="boot__button"
-                          style={{ padding: '0.35rem 0.75rem', fontSize: '0.85rem', background: '#0f766e' }}
-                          onClick={() => {
-                            setSelectedSupplierForPayment(s)
-                            setPaymentAmount(s.balanceSar)
-                            setIsPaymentOpen(true)
-                          }}
-                        >
-                          سداد دفعة
-                        </button>
-                      ) : (
-                        <span style={{ fontSize: '0.85rem', color: 'var(--fh-ink-muted)' }}>لا توجد مستحقات</span>
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Modal: New Purchase Order */}
       {isNewPoOpen && (
         <div className="modal-overlay">
           <div className="modal-card">
             <div className="modal-header">
-              <h3 style={{ margin: 0, fontSize: '1.15rem' }}>إنشاء أمر شراء بضاعة (PO)</h3>
-              <button
-                type="button"
-                onClick={() => setIsNewPoOpen(false)}
-                style={{ background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer' }}
-              >
+              <h3 style={{ margin: 0, fontSize: '1.15rem' }}>إنشاء أمر شراء بضاعة</h3>
+              <button type="button" onClick={() => setIsNewPoOpen(false)} style={closeButtonStyle}>
                 ✕
               </button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <div>
-                <label style={{ display: 'block', marginBottom: '0.25rem', fontSize: '0.85rem', fontWeight: 600 }}>
-                  المورد
-                </label>
+                <label style={labelStyle}>المورد</label>
                 <select
                   className="pos-search-input"
                   value={newPoSupplierId}
                   onChange={(e) => setNewPoSupplierId(e.target.value)}
+                  style={{ width: '100%', boxSizing: 'border-box' }}
                 >
+                  {suppliers.length === 0 && <option value="">لا موردون — أضف موردًا أولًا</option>}
                   {suppliers.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
@@ -374,64 +474,70 @@ export const PurchasingView: FC = () => {
                   ))}
                 </select>
               </div>
-
               <div>
-                <label style={{ display: 'block', marginBottom: '0.25rem', fontSize: '0.85rem', fontWeight: 600 }}>
-                  الصنف / البضاعة المطلوبة
-                </label>
-                <input
-                  type="text"
+                <label style={labelStyle}>الصنف من مخزون المتجر</label>
+                <select
                   className="pos-search-input"
-                  placeholder="مثال: قميص أكسفورد كلاسيك أبيض"
-                  value={newPoItemName}
-                  onChange={(e) => setNewPoItemName(e.target.value)}
-                />
+                  value={newPoVariantId}
+                  onChange={(e) => setNewPoVariantId(e.target.value)}
+                  style={{ width: '100%', boxSizing: 'border-box' }}
+                >
+                  {stockRows.length === 0 && <option value="">لا أصناف في المخزون بعد</option>}
+                  {stockRows.map((row) => {
+                    const id = String(row.variant_id ?? row.id ?? '')
+                    return (
+                      <option key={id} value={id}>
+                        {row.product_title ?? row.name ?? id}
+                        {row.sku ? ` — ${row.sku}` : ''}
+                      </option>
+                    )
+                  })}
+                </select>
               </div>
-
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
                 <div>
-                  <label style={{ display: 'block', marginBottom: '0.25rem', fontSize: '0.85rem', fontWeight: 600 }}>
-                    الكمية
-                  </label>
+                  <label style={labelStyle}>الكمية</label>
                   <input
                     type="number"
+                    min={1}
                     className="pos-search-input"
                     value={newPoItemQty}
                     onChange={(e) => setNewPoItemQty(parseInt(e.target.value, 10) || 1)}
+                    style={{ width: '100%', boxSizing: 'border-box' }}
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', marginBottom: '0.25rem', fontSize: '0.85rem', fontWeight: 600 }}>
-                    سعر التكلفة للوحدة (ر.س)
-                  </label>
+                  <label style={labelStyle}>سعر التكلفة للوحدة</label>
                   <input
                     type="text"
+                    inputMode="decimal"
                     className="pos-search-input"
+                    placeholder="0.00"
                     value={newPoItemCost}
                     onChange={(e) => setNewPoItemCost(e.target.value)}
+                    style={{ width: '100%', boxSizing: 'border-box' }}
                   />
                 </div>
               </div>
-
               <div style={{ padding: '0.75rem', background: 'rgba(0,0,0,0.03)', borderRadius: 'var(--fh-radius)' }}>
                 <strong>الإجمالي المقدر: </strong>
-                <span>{formatSar((newPoItemQty * parseFloat(newPoItemCost || '0')).toFixed(2))}</span>
+                <span>
+                  {formatShopPrice(
+                    (newPoItemQty * (Number(newPoItemCost) || 0)).toFixed(2),
+                    shop,
+                  )}
+                </span>
               </div>
             </div>
             <div className="modal-footer">
-              <button
-                type="button"
-                className="boot__button"
-                style={{ background: '#64748b' }}
-                onClick={() => setIsNewPoOpen(false)}
-              >
+              <button type="button" className="boot__button" style={{ background: '#64748b' }} onClick={() => setIsNewPoOpen(false)}>
                 إلغاء
               </button>
               <button
                 type="button"
                 className="boot__button"
-                disabled={!newPoItemName.trim()}
-                onClick={handleCreatePo}
+                disabled={busy || !newPoSupplierId || !newPoVariantId}
+                onClick={() => void handleCreatePo()}
               >
                 حفظ أمر الشراء
               </button>
@@ -440,73 +546,55 @@ export const PurchasingView: FC = () => {
         </div>
       )}
 
-      {/* Modal: New Supplier */}
       {isNewSupplierOpen && (
         <div className="modal-overlay">
           <div className="modal-card">
             <div className="modal-header">
               <h3 style={{ margin: 0, fontSize: '1.15rem' }}>إضافة مورد جديد</h3>
-              <button
-                type="button"
-                onClick={() => setIsNewSupplierOpen(false)}
-                style={{ background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer' }}
-              >
+              <button type="button" onClick={() => setIsNewSupplierOpen(false)} style={closeButtonStyle}>
                 ✕
               </button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <div>
-                <label style={{ display: 'block', marginBottom: '0.25rem', fontSize: '0.85rem', fontWeight: 600 }}>
-                  اسم المورد / المنشأة
-                </label>
+                <label style={labelStyle}>اسم المورد / المنشأة</label>
                 <input
                   type="text"
                   className="pos-search-input"
                   placeholder="مثال: شركة التوزيع الحديثة"
                   value={newSupName}
                   onChange={(e) => setNewSupName(e.target.value)}
+                  style={{ width: '100%', boxSizing: 'border-box' }}
                 />
               </div>
               <div>
-                <label style={{ display: 'block', marginBottom: '0.25rem', fontSize: '0.85rem', fontWeight: 600 }}>
-                  رقم الهاتف
-                </label>
+                <label style={labelStyle}>رقم الهاتف</label>
                 <input
                   type="text"
                   className="pos-search-input"
-                  placeholder="05XXXXXXXX"
+                  placeholder="رقم هاتف المورد"
                   value={newSupPhone}
                   onChange={(e) => setNewSupPhone(e.target.value)}
+                  style={{ width: '100%', boxSizing: 'border-box' }}
                 />
               </div>
               <div>
-                <label style={{ display: 'block', marginBottom: '0.25rem', fontSize: '0.85rem', fontWeight: 600 }}>
-                  مسؤول المبيعات / التواصل
-                </label>
+                <label style={labelStyle}>مسؤول المبيعات / التواصل</label>
                 <input
                   type="text"
                   className="pos-search-input"
                   placeholder="الاسم"
                   value={newSupContact}
                   onChange={(e) => setNewSupContact(e.target.value)}
+                  style={{ width: '100%', boxSizing: 'border-box' }}
                 />
               </div>
             </div>
             <div className="modal-footer">
-              <button
-                type="button"
-                className="boot__button"
-                style={{ background: '#64748b' }}
-                onClick={() => setIsNewSupplierOpen(false)}
-              >
+              <button type="button" className="boot__button" style={{ background: '#64748b' }} onClick={() => setIsNewSupplierOpen(false)}>
                 إلغاء
               </button>
-              <button
-                type="button"
-                className="boot__button"
-                disabled={!newSupName.trim()}
-                onClick={handleCreateSupplier}
-              >
+              <button type="button" className="boot__button" disabled={busy || !newSupName.trim()} onClick={() => void handleCreateSupplier()}>
                 حفظ المورد
               </button>
             </div>
@@ -514,17 +602,12 @@ export const PurchasingView: FC = () => {
         </div>
       )}
 
-      {/* Modal: Record Supplier Payment */}
       {isPaymentOpen && selectedSupplierForPayment && (
         <div className="modal-overlay">
           <div className="modal-card">
             <div className="modal-header">
               <h3 style={{ margin: 0, fontSize: '1.15rem' }}>تسجيل سداد دفعة للمورد</h3>
-              <button
-                type="button"
-                onClick={() => setIsPaymentOpen(false)}
-                style={{ background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer' }}
-              >
+              <button type="button" onClick={() => setIsPaymentOpen(false)} style={closeButtonStyle}>
                 ✕
               </button>
             </div>
@@ -533,34 +616,42 @@ export const PurchasingView: FC = () => {
                 <strong>المورد: </strong> {selectedSupplierForPayment.name}
               </div>
               <div>
-                <strong>الرصيد القائم: </strong> {formatSar(selectedSupplierForPayment.balanceSar)}
+                <strong>الرصيد القائم: </strong>
+                {selectedSupplierForPayment.statement?.balance
+                  ? formatShopPrice(selectedSupplierForPayment.statement.balance, shop)
+                  : '—'}
               </div>
               <div>
-                <label style={{ display: 'block', marginBottom: '0.25rem', fontSize: '0.85rem', fontWeight: 600 }}>
-                  مبلغ الدفعة المسددة (ر.س)
-                </label>
+                <label style={labelStyle}>مبلغ الدفعة المسددة</label>
                 <input
                   type="text"
+                  inputMode="decimal"
                   className="pos-search-input"
                   value={paymentAmount}
                   onChange={(e) => setPaymentAmount(e.target.value)}
+                  style={{ width: '100%', boxSizing: 'border-box' }}
                 />
+              </div>
+              <div>
+                <label style={labelStyle}>طريقة السداد</label>
+                <select
+                  className="pos-search-input"
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value as typeof paymentMethod)}
+                  style={{ width: '100%', boxSizing: 'border-box' }}
+                >
+                  <option value="cash">نقدي</option>
+                  <option value="card">بطاقة</option>
+                  <option value="wallet">محفظة</option>
+                  <option value="bank_transfer">تحويل بنكي</option>
+                </select>
               </div>
             </div>
             <div className="modal-footer">
-              <button
-                type="button"
-                className="boot__button"
-                style={{ background: '#64748b' }}
-                onClick={() => setIsPaymentOpen(false)}
-              >
+              <button type="button" className="boot__button" style={{ background: '#64748b' }} onClick={() => setIsPaymentOpen(false)}>
                 إلغاء
               </button>
-              <button
-                type="button"
-                className="boot__button"
-                onClick={handleRecordPayment}
-              >
+              <button type="button" className="boot__button" disabled={busy || !paymentAmount.trim()} onClick={() => void handleRecordPayment()}>
                 تأكيد السداد وتحديث الحساب
               </button>
             </div>

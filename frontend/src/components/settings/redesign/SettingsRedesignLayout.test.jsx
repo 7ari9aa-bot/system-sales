@@ -68,11 +68,22 @@ describe("redesignSectionForPath", () => {
       "/settings/receipt",
       "/settings/returns",
       "/settings/channels",
-      "/settings/notifications",
+      "/settings/channels/manual-connect",
+      "/settings/notifications/events",
     ]) {
       expect(redesignSectionForPath(path)).toEqual({ permission: "settings:read" });
     }
     expect(redesignSectionForPath("/settings/account")).toEqual({ personal: true });
+    expect(redesignSectionForPath("/settings/security")).toEqual({ personal: true });
+    expect(redesignSectionForPath("/settings/security/password")).toEqual({ personal: true });
+    // Personal notification functions stay open to every member; the
+    // store event keys and tenant security policy do not.
+    for (const path of ["/settings/notifications", "/settings/notifications/delivery", "/settings/notifications/sounds", "/settings/notifications/quiet-hours", "/settings/notifications/test"]) {
+      expect(redesignSectionForPath(path), path).toEqual({ personal: true });
+    }
+    for (const path of ["/settings/security/screen-lock", "/settings/security/policies", "/settings/security/privacy"]) {
+      expect(redesignSectionForPath(path), path).toEqual({ permission: "settings:read", roles: ["owner"] });
+    }
     // v2: agent + كل الإعدادات are nav items, guarded like shop routes.
     expect(redesignSectionForPath("/settings/agents")).toEqual({ permission: "settings:read" });
     expect(redesignSectionForPath("/settings/advanced/activity")).toEqual({ permission: "settings:read", roles: ["owner"] });
@@ -86,6 +97,13 @@ describe("redesignSectionForPath", () => {
   test("the guard denies a cashier the shop sections but not their own account", () => {
     expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/shop"))).toBe(false);
     expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/account"))).toBe(true);
+    expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/security/password"))).toBe(true);
+    expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/notifications/sounds"))).toBe(true);
+    expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/notifications/events"))).toBe(false);
+    expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/channels"))).toBe(false);
+    expect(canSeeSection(MANAGER, redesignSectionForPath("/settings/security/policies"))).toBe(false);
+    expect(canSeeSection(MANAGER, redesignSectionForPath("/settings/security/screen-lock"))).toBe(false);
+    expect(canSeeSection(OWNER, redesignSectionForPath("/settings/security/screen-lock"))).toBe(true);
     expect(canSeeSection(MANAGER, redesignSectionForPath("/settings/shop"))).toBe(true);
   });
 });

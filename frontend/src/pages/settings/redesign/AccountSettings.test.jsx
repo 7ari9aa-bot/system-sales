@@ -1,28 +1,16 @@
 /**
- * Failing-first: the redesign account page (حسابي).
- *
- * Profile data + language + security live HERE, not as a standalone section:
- * name, phone, app language (Arabic/English), password change, 2FA, screen
- * lock minutes, signed-in devices/sign-out, email change, account closure.
- *
- * What must hold:
- * - 2FA is rendered as the backend reports it (TOTP authenticator app +
- *   backup codes). There is NO Pro gate in code and NO SMS provider wired,
- *   so no gate is invented and no phone-code flow is faked.
- * - Screen lock is the real `team.session_timeout_minutes` key (5/10/15/never).
- * - Language is the real app-language switch (localStorage salesos.lang),
- *   NOT the dead `organization.default_language` key.
+ * The redesign account page (حسابي): profile data + app language only.
+ * Security lives in its own area (/settings/security, one function per
+ * page — see SecuritySettings.test.jsx); this page links to it.
+ * Language is the real app-language switch (localStorage salesos.lang),
+ * NOT the dead `organization.default_language` key.
  */
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 import { I18nProvider } from "@/lib/i18n";
-import AccountSettings, {
-  changeAccountPassword,
-  saveAccountField,
-  SCREEN_LOCK_OPTIONS,
-} from "./AccountSettings";
+import AccountSettings, { saveAccountField } from "./AccountSettings";
 
 let registryState;
 vi.mock("./useRegistryAutosave", () => ({
@@ -89,7 +77,7 @@ describe("AccountSettings (redesign)", () => {
     expect(html).toContain('data-testid="rd-account-name"');
     expect(html).toContain('data-testid="rd-account-phone"');
     expect(html).toContain("owner@example.com");
-    expect(html).toMatch(/مالك|Owner/);
+    expect(html).toMatch(/مالك|owner/i);
   });
 
   test("header identity leads with the brand name, same as the sidebar (#17)", () => {
@@ -119,45 +107,24 @@ describe("AccountSettings (redesign)", () => {
     expect(html).toMatch(/الإنجليزية/);
   });
 
-  test("renders password change, 2FA, screen lock and devices", () => {
+  test("security is a link to its own area, not sections crowding this page", () => {
     const html = render();
-    expect(html).toContain('data-testid="rd-password-current"');
-    expect(html).toContain('data-testid="rd-password-new"');
-    expect(html).toContain('data-testid="rd-password-confirm"');
-    expect(html).toContain('data-testid="rd-password-submit"');
-    expect(html).toContain('data-testid="rd-mfa-status"');
-    expect(html).toContain('data-testid="rd-screen-lock"');
-    expect(html).toContain('data-testid="rd-devices"');
+    expect(html).toContain('href="/settings/security"');
+    expect(html).not.toContain('data-testid="rd-password-current"');
+    expect(html).not.toContain('data-testid="rd-mfa-status"');
+    expect(html).not.toContain('data-testid="rd-screen-lock"');
+    expect(html).not.toContain('data-testid="rd-devices"');
+    expect(html).not.toContain('data-testid="rd-email-change"');
   });
 
-  test("2FA shows no Pro gate and no phone-code flow", () => {
+  test("renders sign-out and the account-closure danger zone", () => {
     const html = render();
-    expect(html).not.toMatch(/Pro|احترافي|يتطلب خطة/);
-    expect(html).not.toContain('data-testid="rd-mfa-sms"');
-  });
-
-  test("renders email change and the account-closure danger zone", () => {
-    const html = render();
-    expect(html).toContain('data-testid="rd-email-change"');
+    expect(html).toContain('data-testid="rd-sign-out"');
     expect(html).toContain('data-testid="rd-account-closure"');
   });
 });
 
 describe("account quality guards (2026-12-08 browse)", () => {
-  test("email change is collapsed until opened — no autofilled form on load", () => {
-    const html = render();
-    expect(html).toContain('data-testid="rd-email-change-open"');
-    expect(html).not.toContain('name="new-email"');
-    expect(html).not.toMatch(/مقفل للتعديل من هنا|read-only here/);
-  });
-
-  test("screen lock is a live control, not a dead disabled section", () => {
-    const html = render();
-    const lock = html.match(/<select[^>]*data-testid="rd-screen-lock"[^>]*>/);
-    expect(lock).toBeTruthy();
-    expect(lock[0]).not.toContain("disabled");
-  });
-
   test("phone placeholder reads as an example and save buttons are labelled", () => {
     user = { ...ownerUser, phone: "" };
     const html = render();
@@ -165,17 +132,6 @@ describe("account quality guards (2026-12-08 browse)", () => {
     expect(html).not.toContain('placeholder="+20');
     const phoneSave = html.match(/data-testid="rd-account-phone-save"[\s\S]*?<\/button>/);
     expect(phoneSave[0]).toMatch(/حفظ|Save/);
-  });
-});
-
-describe("screen lock options", () => {
-  test("5/10/15 minutes, and never (0 = no limit, the key's own meaning)", () => {
-    expect(SCREEN_LOCK_OPTIONS).toEqual([
-      { minutes: 5, label: "5" },
-      { minutes: 10, label: "10" },
-      { minutes: 15, label: "15" },
-      { minutes: 0, label: "never" },
-    ]);
   });
 });
 
@@ -189,21 +145,4 @@ describe("account save helpers", () => {
     });
   });
 
-  test("changeAccountPassword posts current + new and refuses a short password", async () => {
-    const api = vi.fn(() => Promise.resolve({}));
-    await changeAccountPassword(api, { current: "old-pass-1", next: "new-pass-123" });
-    expect(api).toHaveBeenCalledWith("/auth/password/change", {
-      method: "POST",
-      body: { current_password: "old-pass-1", new_password: "new-pass-123" },
-    });
-    await expect(
-      changeAccountPassword(api, { current: "old-pass-1", next: "short" })
-    ).rejects.toThrow(/8/);
-    expect(api).toHaveBeenCalledTimes(1);
-  });
-
-  test("a failed screen-lock save is shown, not swallowed (Review Team 3)", () => {
-    registryState = { ...registryState, error: "تعذر حفظ قفل الشاشة" };
-    expect(render()).toContain("تعذر حفظ قفل الشاشة");
-  });
 });
