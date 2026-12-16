@@ -452,6 +452,7 @@ async def test_backfill_rejected_row_is_remembered_and_excluded(monkeypatch):
     """Poison rows at the head of the oldest-first queue are remembered
     after an isolated rejection, so later passes select past them
     instead of re-sending batch+singles and alerting every pass."""
+    alerts = _capture_alerts(monkeypatch)
     tenant_id = uuid.uuid4()
     rows = [_pending_row("poison"), _pending_row("good")]
 
@@ -472,6 +473,7 @@ async def test_backfill_rejected_row_is_remembered_and_excluded(monkeypatch):
             await knowledge.backfill_pending_embeddings(_BackfillSession(lone), tenant_id) == 0
         )
         assert set(knowledge._rejected_row_ids(tenant_id)) == {rows[0].id, lone[0].id}
+        assert len(alerts) == 1  # lone poison alerts once, then is remembered
     finally:
         knowledge._REJECTED_ROWS_LOCAL.clear()
 
