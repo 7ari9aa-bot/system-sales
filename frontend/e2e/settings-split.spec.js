@@ -55,7 +55,7 @@ async function openSettings(page, route) {
     return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(payload(url, r.request().method())) });
   });
   await page.goto(route, { waitUntil: "domcontentloaded" });
-  await page.locator(".rs-section-card").first().waitFor({ state: "visible", timeout: 15000 });
+  await page.locator("main h1").first().waitFor({ state: "visible", timeout: 15000 });
 }
 
 test("channels: list page links to one page per function, nothing else crowds it", async ({ page }) => {

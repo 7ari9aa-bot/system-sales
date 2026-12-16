@@ -190,7 +190,9 @@ test("the channel strip stays on every Instagram page, and the app sidebar is no
   for (const lang of ["ar", "en"]) {
     await page.addInitScript((l) => localStorage.setItem("lang", l), lang);
     await page.goto("/instagram/direct/inbox", { waitUntil: "domcontentloaded", timeout: 30_000 });
-    const box = await page.locator("aside nav").last().boundingBox();
+    const nav = page.locator("aside nav").filter({ has: page.getByRole("button", { name: /whatsapp/i }) }).last();
+    await expect(nav.getByRole("button", { name: /whatsapp/i })).toBeVisible({ timeout: 15_000 });
+    const box = await nav.boundingBox();
     const viewport = page.viewportSize();
     expect(box.x + box.width).toBeGreaterThan(viewport.width - 110);
   }

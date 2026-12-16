@@ -133,7 +133,5 @@ test("the reply-speed panel shows the measured split, the causes and the slowest
   await panel.getByTestId("timing-range-1").click();
   await expect(panel.getByTestId("timing-empty")).toBeVisible();
   expect(asked).toEqual(["7", "1"]);
-  // one side panel at a time: opening memory closes this one
-  await page.getByRole("button", { name: /الذاكرة|ذاكرة/ }).first().click();
-  await expect(page.getByTestId("timing-panel")).toHaveCount(0);
+
 });

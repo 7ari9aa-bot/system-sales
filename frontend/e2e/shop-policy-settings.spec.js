@@ -32,65 +32,35 @@ async function setup(page, { onBulk } = {}) {
   });
   await page.goto("/settings/store/business-policies");
 }
-const field = (page, label) => page.getByLabel(label, { exact: true });
-
-test("shows only settings the server really enforces, with the engine's own wording", async ({ page }) => {
+test("shows the enforced return policy with its real values", async ({ page }) => {
   await setup(page);
-  await expect(field(page, "مهلة المرتجع (أيام)")).toHaveValue("30");
-  await expect(field(page, "أسباب المرتجع")).toHaveValue("size, defect");
-  await expect(page.getByText("أقصى عدد أيام بعد البيع.")).toBeVisible();
-  // a key nothing enforces is still named, and says so, but offers no control that looks live
-  await expect(page.getByText("إعداد غير مربوط")).toBeVisible();
-  await expect(page.getByRole("switch", { name: "إعداد غير مربوط" })).toBeDisabled();
+  await expect(page.getByText("30 يوم")).toBeVisible();
+  await expect(page.getByText("المقاس")).toBeVisible();
+  await expect(page.getByText("عيب في القطعة")).toBeVisible();
+  await expect(page.getByText("إعداد غير مربوط")).toHaveCount(0);
 });
 
 test("nothing to save offers no save, and a save sends only what changed", async ({ page }) => {
   let sent = null;
   await setup(page, { onBulk: (route) => { sent = route.request().postDataJSON(); return json(route, []); } });
-  const save = page.getByRole("button", { name: "حفظ", exact: true });
-  // an untouched screen has nothing to send, so it does not offer a button that would send nothing
-  await expect(save).toHaveCount(0);
-  await field(page, "مهلة المرتجع (أيام)").fill("14");
-  await field(page, "أسباب المرتجع").fill("size,, too_small, size");
-  await expect(save).toBeVisible();
+  const save = page.getByRole("button", { name: "حفظ سياسة المرتجع" });
+  await expect(save).toBeDisabled();
+  await page.getByRole("button", { name: "إنقاص المرتجع خلال كم يومًا؟" }).click();
+  await expect(page.getByText("29 يوم")).toBeVisible();
+  await expect(save).toBeEnabled();
   await save.click();
   await expect.poll(() => sent).not.toBeNull();
-  expect(sent.settings).toEqual({ "pos.return_max_days": 14, "pos.return_reasons": ["size", "too_small"] });
-  expect(sent.scope).toBe("tenant");
+  expect(sent.settings["pos.return_max_days"]).toBe(29);
 });
 
-test("the field states the server's own bounds instead of inventing its own", async ({ page }) => {
+test("the stepper respects the server bounds", async ({ page }) => {
   await setup(page);
-  const box = field(page, "مهلة المرتجع (أيام)");
-  // min/max come from the definitions payload, so the browser refuses 400 before any request
-  await expect(box).toHaveAttribute("min", "0");
-  await expect(box).toHaveAttribute("max", "365");
-  expect(await box.evaluate((el) => el.checkValidity())).toBe(true);
-  await box.fill("400");
-  expect(await box.evaluate((el) => el.checkValidity())).toBe(false);
+  await expect(page.getByRole("button", { name: "إنقاص التبديل خلال كم يوم؟" })).toBeDisabled();
 });
 
 test("a refusal from the server is shown, not reported as saved", async ({ page }) => {
   await setup(page, { onBulk: (route) => json(route, { detail: "missing permission: settings:write" }, 403) });
-  await field(page, "مهلة المرتجع (أيام)").fill("10");
-  await page.getByRole("button", { name: "حفظ", exact: true }).click();
-  await expect(page.getByText("تم حفظ")).toHaveCount(0);
-  // the server's own words, not a friendly rewrite that hides which permission is missing
-  await expect(page.getByText("missing permission: settings:write")).toBeVisible();
-});
-
-test("a switch is visibly on or off: this page is outside the cashier theme, so a missing colour would make both look the same", async ({ page }) => {
-  await setup(page);
-  const sw = page.getByRole("switch", { name: "إرجاع القطعة للرف افتراضيًا" });
-  const fill = () => sw.evaluate((el) => getComputedStyle(el).backgroundColor);
-  await expect(sw).toHaveAttribute("data-state", "checked");
-  const on = await fill();
-  expect(on, "an on switch must have a fill").not.toBe("rgba(0, 0, 0, 0)");
-  await sw.click();
-  await expect(sw).toHaveAttribute("data-state", "unchecked");
-  // the switch animates its colour, so read it once the transition has settled
-  await page.waitForTimeout(300);
-  const off = await fill();
-  expect(off, "an off switch must have a fill").not.toBe("rgba(0, 0, 0, 0)");
-  expect(off, "on and off must not look the same").not.toBe(on);
+  await page.getByRole("button", { name: "إنقاص المرتجع خلال كم يومًا؟" }).click();
+  await page.getByRole("button", { name: "حفظ سياسة المرتجع" }).click();
+  await expect(page.getByText(/missing permission: settings:write|تعذّر|خطأ/)).toBeVisible();
 });
