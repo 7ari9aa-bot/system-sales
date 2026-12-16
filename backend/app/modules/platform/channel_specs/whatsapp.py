@@ -1,9 +1,12 @@
-"""WhatsApp Business App Coexistence — connection verification.
+"""WhatsApp connection verification — ownership first, coexistence only when asked.
 
-The token and phone number id originate from Meta Embedded Signup. Verification reads the
-number back from Graph, checks that the id belongs to the token, and fails closed unless
-Meta confirms the same number is active in both WhatsApp Business app and Cloud API.
-No Cloud API-only number can be connected through this spec.
+The token and phone number id originate from Meta Embedded Signup. Verification always
+reads the number back from Graph and checks that the id belongs to the token. Coexistence
+evidence (active in both the WhatsApp Business app and Cloud API) is required only for the
+coexistence onboarding mode, which is the default and therefore fails closed. A standard
+Cloud API signup passes ``onboarding_mode="cloud_api"`` in config: ownership is still
+proved here, and the signup flow then decides the stored mode from Meta's facts and
+registers the number — this spec must not refuse it before that step can run.
 """
 
 from __future__ import annotations
@@ -55,7 +58,7 @@ def coexistence_evidence(facts: dict[str, Any]) -> bool:
 class WhatsAppConnectionSpec(ConnectionSpec):
     name = "whatsapp"
     display_name = "واتساب"
-    description = "ربط رقم WhatsApp Business الحالي مع FIHRIST عبر Coexistence"
+    description = "ربط واتساب مع FIHRIST: الرقم الحالي عبر Coexistence أو رقم Cloud API"
     credential_fields = [
         FieldSpec(
             key="access_token",
@@ -68,9 +71,14 @@ class WhatsAppConnectionSpec(ConnectionSpec):
         FieldSpec(key="phone_number_id", label="Phone Number ID", placeholder="1234567890"),
     ]
     identity_field = "phone_number_id"
+    # App-level webhook fields (Meta Developer Console, whatsapp_business_account object).
+    # This is separate from the WABA subscription the signup flow performs itself
+    # (POST /{waba_id}/subscribed_apps): Meta delivers a field only when both exist.
     setup_notes = (
         "من Meta Developer Console: على كائن WhatsApp Business Account سجّل Webhook URL "
-        "التالي مع Verify Token من إعدادات الخادم: /webhooks/whatsapp (حقل messages)"
+        "التالي مع Verify Token من إعدادات الخادم: /api/v1/webhooks/whatsapp وفعّل الحقول: "
+        "messages, account_update, phone_number_quality_update, "
+        "message_template_status_update, history, smb_app_state_sync, smb_message_echoes"
     )
 
     async def verify(
@@ -104,7 +112,12 @@ class WhatsAppConnectionSpec(ConnectionSpec):
             raise ValidationError("The WhatsApp phone number ID does not match the token.")
         identity_config: dict[str, str] = {"phone_number_id": identity}
         facts = number_platform_facts(data)
-        if not coexistence_evidence(facts):
+        # Ownership is proved above for every mode. Coexistence evidence is an extra
+        # requirement of the coexistence mode only; the standard Cloud API mode is
+        # settled (and the number registered) by the signup flow after this check.
+        # Anything other than an explicit "cloud_api" stays fail-closed coexistence,
+        # so a stored cloud_api channel can be re-verified but nothing defaults open.
+        if config.get("onboarding_mode") != "cloud_api" and not coexistence_evidence(facts):
             raise ValidationError(
                 "FIHRIST connects existing WhatsApp Business app numbers only. "
                 "Meta did not verify that this number is active in both the Business app "

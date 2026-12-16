@@ -873,11 +873,14 @@ async def whatsapp_signup_complete(
             http, phone_number_id=body.phone_number_id, token=token
         )
         # The SAME verification the manual connect runs: the token must own
-        # the phone number id it claims, or nothing is stored.
+        # the phone number id it claims, or nothing is stored. The requested
+        # mode rides along so a standard Cloud API number is not refused for
+        # lacking coexistence evidence it never claimed; _prepare_number still
+        # decides the STORED mode from Meta's facts and registers Cloud numbers.
         verified = await verify_channel_credentials(
             "whatsapp",
             {"access_token": token},
-            {"phone_number_id": body.phone_number_id},
+            {"phone_number_id": body.phone_number_id, "onboarding_mode": body.onboarding_mode},
             client=http,
         )
         prepared = await _prepare_number(
