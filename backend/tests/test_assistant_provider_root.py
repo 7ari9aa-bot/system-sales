@@ -316,12 +316,14 @@ async def _ask(db, tenant_id, agent_id, question):
     )
 
 
-def _assert_call_controls(model: _ScriptedModel):
-    for call in model.calls:
+def _assert_call_controls(
+    model: _ScriptedModel, calls: list[dict] | None = None, *, min_max_tokens: int = 1024
+):
+    for call in model.calls if calls is None else calls:
         # Every round on the agent's own alias unless the retry chain had
         # to fall back; never a downgraded answer round.
         assert call["alias"] in ("strong", "fallback"), call
-        assert (call.get("max_tokens") or 0) >= 1024, call
+        assert (call.get("max_tokens") or 0) >= min_max_tokens, call
         assert call.get("temperature", 1) <= 0.3, call
 
 
@@ -404,6 +406,39 @@ async def test_provider_truly_down_fails_honestly_no_template(db, tenant_ctx, mo
 # ── Voice = chat: one brain ──────────────────────────────────────────────
 
 
+async def _cancel_post_turn_tasks() -> None:
+    """Cancel the background title/memory tasks a finished turn scheduled.
+
+    They run on their own session after the reply, so left alone the chat
+    turn's extraction lands inside the NEXT carrier's model double and the
+    parity count compares one carrier's brain against the other's brain
+    plus the first carrier's post-turn work. They cannot be awaited here:
+    their writes reference rows this test's transaction has not committed,
+    so they would block on its locks until teardown. Cancelling is the
+    isolation; the brain rounds are asserted separately below.
+    """
+    import asyncio
+
+    from app.modules.ai.chat import turns
+
+    pending = list(turns._TITLE_TASKS) + list(turns._MEMORY_TASKS)
+    for task in pending:
+        task.cancel()
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
+
+
+def _brain_calls(model: _ScriptedModel) -> list[dict]:
+    """The turn's own rounds, without post-turn title/memory extraction."""
+    calls = []
+    for call in model.calls:
+        system = str((call["messages"] or [{}])[0].get("content") or "")
+        if system.startswith("You extract one durable fact") or "short title" in system:
+            continue
+        calls.append(call)
+    return calls
+
+
 async def test_voice_and_chat_reach_the_same_brain(db, tenant_ctx, monkeypatch):
     """Same question via the chat entry and the voice entry: same tools
     offered, same alias/budget, same grounded answer, same stored row
@@ -437,6 +472,7 @@ async def test_voice_and_chat_reach_the_same_brain(db, tenant_ctx, monkeypatch):
         thread,
         AssistantTurnInput(tenant_id=tenant_id, thread_id=thread.id, modality=TEXT),
     )
+    await _cancel_post_turn_tasks()
 
     voice_model = _ScriptedModel()
     monkeypatch.setattr(AIGateway, "chat", voice_model)
@@ -457,27 +493,37 @@ async def test_voice_and_chat_reach_the_same_brain(db, tenant_ctx, monkeypatch):
     )
     await db.flush()
     voice_turn = await run_voice_turn(db, ctx, session_id=session_id, text=question)
+    await _cancel_post_turn_tasks()
 
     assert chat_turn.content == voice_turn.content == _SCRIPT[question][1]
     assert chat_turn.status == voice_turn.status == "completed"
-    # Same brain on both carriers: every call (decision, drill-down,
-    # answer, memory extraction) runs the strong alias, identically.
-    assert [c["alias"] for c in chat_model.calls] == [c["alias"] for c in voice_model.calls]
-    assert chat_model.calls and all(c["alias"] == "strong" for c in chat_model.calls)
-    for model in (chat_model, voice_model):
-        assert model.calls[0]["tools"], "decision round must offer tools"
-        # The owner assistant may drill down (up to four tool rounds), so
-        # the second round still offers tools; what must match across
-        # carriers is the offer itself, checked below.
-        _assert_call_controls(model)
+    # Same brain on both carriers: the decision round and the answer round
+    # run the strong alias on both. Post-turn extraction/title calls are
+    # cancelled above and excluded here — they are not the turn's brain.
+    chat_brain = _brain_calls(chat_model)
+    voice_brain = _brain_calls(voice_model)
+    assert [c["alias"] for c in chat_brain] == ["strong", "strong"]
+    assert [c["alias"] for c in voice_brain] == ["strong", "strong"]
+    assert chat_brain[0]["tools"], "chat decision round must offer tools"
+    _assert_call_controls(chat_model, chat_brain)
+    assert voice_brain[0]["tools"], "voice decision round must offer tools"
+    # Spoken answers cap output at 320 tokens (generation length is heard
+    # as waiting); every other control matches chat.
+    assert [c["max_tokens"] for c in voice_brain] == [320, 320]
+    _assert_call_controls(voice_model, voice_brain, min_max_tokens=320)
+    # Chat may drill down (up to four tool rounds), so its answer round
+    # still offers tools; a spoken turn caps tool rounds at one, so the
+    # voice answer round is text-only. That cap is the interface bound,
+    # not a second brain: the decision offer below is identical.
+    assert not voice_brain[1]["tools"], "voice answer round must not offer tools"
 
     # Same tool schemas offered to both carriers.
-    def tool_names(model):
+    def tool_names(brain):
         return sorted(
-            (t.get("function") or {}).get("name") or t.get("name") for t in model.calls[0]["tools"]
+            (t.get("function") or {}).get("name") or t.get("name") for t in brain[0]["tools"]
         )
 
-    assert tool_names(chat_model) == tool_names(voice_model)
+    assert tool_names(chat_brain) == tool_names(voice_brain)
 
 
 def test_voice_model_delegates_everything_to_the_brain():

@@ -135,7 +135,7 @@ _TWO_SCHEMA_DB = "sales_twoschema_offboard"
 
 def _two_schema_url(base_url: str) -> str:
     """The same server/role as ``base_url``, pointed at the two-schema DB."""
-    return str(make_url(base_url).set(database=_TWO_SCHEMA_DB))
+    return make_url(base_url).set(database=_TWO_SCHEMA_DB).render_as_string(hide_password=False)
 
 
 async def _ensure_scratch_db(admin_url: str) -> None:
