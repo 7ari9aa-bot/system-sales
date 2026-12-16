@@ -35,12 +35,14 @@ const stubPages = {
   channels: Stub("CHANNELS"),
   notifications: Stub("NOTIFICATIONS"),
   account: Stub("ACCOUNT"),
-  plan: Stub("PLAN"),
-  einvoice: Stub("EINVOICE"),
-  barcode: Stub("BARCODE"),
-  approvals: Stub("APPROVALS"),
-  activity: Stub("ACTIVITY"),
-  registry: Stub("REGISTRY"),
+  security: Stub("SECURITY"),
+  advanced: {
+    einvoice: Stub("ADV-EINVOICE"),
+    barcode: Stub("ADV-BARCODE"),
+    billing: Stub("ADV-BILLING"),
+    activity: Stub("ADV-ACTIVITY"),
+    api: Stub("ADV-API"),
+  },
 };
 
 const routes = () => redesignRouteObjects(stubPages);
@@ -70,6 +72,43 @@ describe("new routes resolve", () => {
     expect(redirectTarget("/settings")).toBe("/settings/shop");
   });
 
+  test("shop/account function pages mount with their page prop (one function per page)", () => {
+    const shopPages = {
+      "/settings/shop": "general",
+      "/settings/shop/hours": "hours",
+      "/settings/shop/branches": "branches",
+      "/settings/shop/inventory": "inventory",
+      "/settings/shop/purchasing": "purchasing",
+      "/settings/shop/catalog": "catalog",
+      "/settings/shop/policies": "policies",
+      "/settings/shop/approvals": "approvals",
+      "/settings/shop/history": "history",
+      "/settings/shop/advanced": "advanced",
+    };
+    for (const [route, page] of Object.entries(shopPages)) {
+      expect(matched(route).element.props.page, route).toBe(page);
+    }
+    const accountPages = {
+      "/settings/account": "profile",
+      "/settings/account/closure": "closure",
+    };
+    for (const [route, page] of Object.entries(accountPages)) {
+      expect(matched(route).element.props.page, route).toBe(page);
+    }
+  });
+
+  test("security is its own area; each function route passes its section", () => {
+    expect(matched("/settings/security").element.type).not.toBe(Navigate);
+    expect(matched("/settings/security/password").element.props.section).toBe("password");
+    expect(matched("/settings/channels/manual-connect").element.props.section).toBe("manual");
+    expect(matched("/settings/notifications/sounds").element.props.section).toBe("sounds");
+    // Function slugs are not swallowed by the :channel deep link.
+    expect(matched("/settings/channels/messenger-profile").path).toBe(
+      "/settings/channels/messenger-profile"
+    );
+    expect(matched("/settings/channels/whatsapp").path).toBe("/settings/channels/:channel");
+  });
+
   test("branch detail is a level-3 drill-in under shop", () => {
     const hit = matched("/settings/shop/branches/br-1");
     expect(hit.path).toBe("/settings/shop/branches/:branchId");
@@ -84,28 +123,52 @@ describe("old → new redirects", () => {
       "/settings/workspace": "/settings/shop",
       "/settings/workspace/data": "/settings/shop",
       "/settings/team/members": "/settings/staff",
-      "/settings/locations/all-branches": "/settings/shop",
-      "/settings/security": "/settings/account",
-      "/settings/billing": "/settings/plan",
-      "/settings/billing/current-plan": "/settings/plan",
-      "/settings/einvoice/connection": "/settings/einvoice",
+      "/settings/locations/all-branches": "/settings/shop/branches",
+      "/settings/account/security": "/settings/security",
+      "/settings/account/devices": "/settings/security/devices",
+      "/settings/account/email": "/settings/security/email",
+      "/settings/account/security-policies": "/settings/security/policies",
+      "/settings/account/privacy": "/settings/security/privacy",
+      "/settings/email": "/settings/security/email",
+      "/settings/login": "/settings/security/devices",
+      "/settings/all": "/settings/shop/advanced",
+      "/settings/advanced/activity": "/settings/shop/history",
+      "/settings/store/working-hours": "/settings/shop/hours",
+      "/settings/billing": "/settings/advanced/billing",
+      "/settings/billing/current-plan": "/settings/advanced/billing",
+      "/settings/einvoice": "/settings/advanced/einvoice",
+      "/settings/einvoice/connection": "/settings/advanced/einvoice",
       "/settings/usage": "/settings/agents",
       "/settings/pos": "/settings/staff",
       "/settings/pos/pos-settings": "/settings/staff",
-      "/settings/pos/registers-and-devices": "/settings/barcode",
-      "/settings/pos/devices": "/settings/barcode",
-      "/settings/pos/collection-methods": "/settings/receipt",
-      "/settings/pos/shifts": "/settings/staff",
-      "/settings/pos/cash-movement": "/settings/staff",
+      "/settings/pos/registers-and-devices": "/settings/advanced/barcode/devices",
+      "/settings/pos/devices": "/settings/advanced/barcode/devices",
+      "/settings/pos/collection-methods": "/settings/receipt/payments",
+      "/settings/pos/shifts": "/settings/staff/shift-cash",
+      "/settings/pos/cash-movement": "/settings/staff/shift-cash",
       "/settings/pos/invoices-and-receipts": "/settings/receipt",
       "/settings/pos/print": "/settings/receipt",
       "/settings/pos/shop": "/settings/shop",
       "/settings/pos/policy": "/settings/returns",
-      "/settings/pos/einvoice": "/settings/einvoice",
+      "/settings/pos/einvoice": "/settings/advanced/einvoice",
     };
     for (const [from, to] of Object.entries(expected)) {
       expect(redirectTarget(from), from).toBe(to);
     }
+  });
+
+  test("legacy billing pages land on their function page", () => {
+    expect(redirectTarget("/settings/billing/invoices")).toBe("/settings/advanced/billing/invoices");
+    expect(redirectTarget("/settings/billing/renewal")).toBe("/settings/advanced/billing/renewal");
+  });
+
+  test("an unknown sub-address lands on its own area page, not the shop page", () => {
+    expect(redirectTarget("/settings/staff/whatever")).toBe("/settings/staff");
+    expect(redirectTarget("/settings/receipt/whatever")).toBe("/settings/receipt");
+    expect(redirectTarget("/settings/returns/whatever")).toBe("/settings/returns");
+    expect(redirectTarget("/settings/advanced/billing/whatever")).toBe("/settings/advanced/billing");
+    expect(redirectTarget("/settings/advanced/barcode/whatever")).toBe("/settings/advanced/barcode");
+    expect(redirectTarget("/settings/advanced/einvoice/whatever")).toBe("/settings/advanced/einvoice");
   });
 
   test("a POS sub-route with no clean target falls back to /settings/staff", () => {
@@ -125,10 +188,11 @@ describe("einvoice receipts queue stays alive, unlisted", () => {
     expect(hit.element.type).not.toBe(Navigate);
   });
 
-  test("other einvoice pages redirect to the einvoice page", () => {
-    expect(redirectTarget("/settings/einvoice/identity")).toBe("/settings/einvoice");
+  test("other einvoice pages redirect to advanced/einvoice", () => {
+    expect(redirectTarget("/settings/einvoice/identity")).toBe("/settings/advanced/einvoice/identity");
+    expect(redirectTarget("/settings/einvoice/defaults")).toBe("/settings/advanced/einvoice/defaults");
     expect(redirectTarget("/settings/einvoice/invoice-defaults")).toBe(
-      "/settings/einvoice",
+      "/settings/advanced/einvoice",
     );
   });
 });
@@ -183,11 +247,11 @@ describe("sibling pages load lazily and tolerate absence", () => {
   });
 
   test("the lazy page map covers every new route's page", () => {
-    for (const key of ["shop", "branch", "staff", "receipt", "returns", "channels", "notifications", "account"]) {
+    for (const key of ["shop", "branch", "staff", "receipt", "returns", "channels", "notifications", "account", "security"]) {
       expect(redesignLazyPages[key], key).toBeTruthy();
     }
-    for (const key of ["plan", "einvoice", "barcode", "approvals", "activity", "registry"]) {
-      expect(redesignLazyPages[key], key).toBeTruthy();
+    for (const key of ["einvoice", "barcode", "billing"]) {
+      expect(redesignLazyPages.advanced[key], `advanced/${key}`).toBeTruthy();
     }
   });
 });
@@ -216,12 +280,6 @@ describe("App.jsx mounts the redesign shell", () => {
       ),
     );
     for (const { from, to } of SETTINGS_REDESIGN_REDIRECTS) {
-      // The plans redirects preserve ?plan=&channel= via PlansRedirect,
-      // so they are not literal Navigate routes.
-      if (from === "/settings/plans" || from === "/settings/billing/plans") {
-        expect(app).toContain(`<Route path="${from}" element={<PlansRedirect />} />`);
-        continue;
-      }
       expect(literal.get(from), `App.jsx is missing the ${from} redirect`).toBe(to);
     }
   });

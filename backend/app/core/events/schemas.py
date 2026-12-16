@@ -162,6 +162,8 @@ DOMAIN_EVENT_TYPES: tuple[str, ...] = (
     "marketing.catalog_batch.flush",
     "marketing.catalog_batch.ready",
     "customer.merged",
+    # Conversation assignment: automation worker rings the assignee's bell.
+    "conversation.assigned",
     "journey.run.completed",
     "journey.run.started",
     "message.outbound",

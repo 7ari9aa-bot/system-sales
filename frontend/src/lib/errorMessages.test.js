@@ -130,10 +130,10 @@ describe("auth screens never print the server's own sentence", () => {
     "ResetPassword.jsx",
     "AcceptInvitation.jsx",
     "ConfirmEmailChange.jsx",
-    // Phase 2: the email-change form moved from settings/ChangeEmail.jsx into
-    // settings/SecuritySettings.jsx, which this list does not cover — its 2FA flow
-    // still prints err.message in places, so the page cannot join the list until
-    // that is fixed (out of scope for the merge).
+    // The email-change form lives on the redesign account page now (the
+    // old SecuritySettings page was deleted in the P1 declutter,
+    // 2026-12-16); settings pages are not auth screens and stay off
+    // this list.
   ];
   const read = (name) => fs.readFileSync(path.resolve(__dirname, "../pages", name), "utf8");
 

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { commentOn, mentionHandle, toFacebookComments } from "@/lib/facebookApi";
 import { api } from "@/lib/api";
 
-vi.mock("@/lib/api", () => ({ api: vi.fn(async () => ({ id: "c2" })) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: vi.fn(async () => ({ id: "c2" })) }));
 afterEach(() => vi.mocked(api).mockClear());
 
 /**

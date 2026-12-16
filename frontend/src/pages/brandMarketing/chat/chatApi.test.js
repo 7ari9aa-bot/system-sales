@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockApi = vi.fn();
-vi.mock("@/lib/api", () => ({ api: (...args) => mockApi(...args) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: (...args) => mockApi(...args) }));
 
 const { chatApi } = await import("./chatApi");
 
@@ -71,7 +71,7 @@ describe("brand marketing chat adapter (aligned to backend threads)", () => {
     });
     const result = await chatApi.sendMessage("t1", {
       message: "موافق",
-      context: { kind: "spec", id: "s1", label: "بوست الشتا", revision: 2, spec_hash: "h" },
+      context: { kind: "spec", id: "s1", label: "منشور الشتا", revision: 2, spec_hash: "h" },
       idempotencyKey: "k1",
     });
     const [path, options] = mockApi.mock.calls.at(-1);

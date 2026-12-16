@@ -1,23 +1,23 @@
-/** Agent Settings — split into one page per function (P3, 2026-12-16):
- *  /settings/agents is a plain index; /settings/agents/reply (وكيل الرد
- *  على العملاء), /settings/agents/assistant (مساعد المتجر) and
- *  /settings/agents/shared (المعرفة والإعدادات المشتركة) each carry only
- *  their own sections. Inside a group the order is unchanged
- *  (Publish → Identity → Personality → Voice → Memory → Behaviour →
- *  Channels → its own analytics/customer section → Cost caps).
- *  Old #customer-agent / #analytics-agent hashes land on their page.
+/**
+ * Agent Settings — one function, one page (HAMED 2026-12-16, no clutter):
+ * /settings/agents is the hub; each agent (assistant, reply) and each
+ * tenant-wide function (language, knowledge, recording, console,
+ * advanced) has its own page, so no page stacks both agents and every
+ * shared block. Old stacked-page anchors (#customer-agent,
+ * #analytics-agent, #approvals) redirect to their function's page.
  *
- *  Saving is verified, not assumed: after a PATCH the page re-reads the
- *  agent and checks the fields it sent came back. Saving is not
- *  publishing: the runtime executes the PUBLISHED version, so each
- *  group carries its own Publish bar, disabled while its edits are
- *  unsaved. Dirtiness is reported per agent per section; any dirty
- *  section guards the tab from closing/reloading.
+ * Saving is verified, not assumed: after a PATCH the page re-reads the
+ * agent and checks the fields it sent came back. Saving is not
+ * publishing: the runtime executes the PUBLISHED version, so each
+ * agent page carries its own Publish bar, disabled while its edits are
+ * unsaved. Dirtiness is reported per agent per section; any dirty
+ * section guards the tab from closing/reloading.
  */
 
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { TriangleAlert } from "lucide-react";
+import SettingsSubNav, { guardUnsavedNavigation } from "@/components/settings/redesign/SettingsSubNav";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import {
@@ -149,14 +149,42 @@ function AgentGroup({ groupKey, labelKey, agent, voices, voicesFromServer, canSa
   );
 }
 
+/** The agent area's function pages: one function, one page. */
 export const AGENT_PAGES = [
-  { id: "reply", to: "/settings/agents/reply", labelKey: "settings.agents.replyAgent", descKey: "settings.agents.replyDesc" },
-  { id: "assistant", to: "/settings/agents/assistant", labelKey: "settings.agents.storeAssistant", descKey: "settings.agents.assistantDesc" },
-  { id: "shared", to: "/settings/agents/shared", labelKey: "settings.agents.shared", descKey: "settings.agents.sharedDesc" },
+  { page: "hub", to: "/settings/agents", labelKey: "rd.agents.nav.hub", fallback: "الوكلاء" },
+  { page: "assistant", to: "/settings/agents/assistant", labelKey: "settings.agents.storeAssistant", fallback: "مساعد المتجر" },
+  { page: "reply", to: "/settings/agents/reply", labelKey: "settings.agents.replyAgent", fallback: "وكيل الرد" },
+  { page: "language", to: "/settings/agents/language", labelKey: "rd.agents.nav.language", fallback: "لغة الوكيل ولهجته" },
+  { page: "knowledge", to: "/settings/agents/knowledge", labelKey: "rd.agents.nav.knowledge", fallback: "معرفة الوكيل" },
+  { page: "recording", to: "/settings/agents/recording", labelKey: "rd.agents.nav.recording", fallback: "تسجيل المكالمات" },
+  { page: "console", to: "/settings/agents/console", labelKey: "rd.agents.nav.console", fallback: "التشغيل والموافقات" },
+  { page: "advanced", to: "/settings/agents/advanced", labelKey: "rd.agents.nav.advanced", fallback: "إعدادات متقدمة" },
+  { page: "shared", to: "/settings/agents/shared", labelKey: "settings.agents.shared", fallback: "المعرفة والإعدادات المشتركة" },
 ];
 
-export default function AgentSettings({ page = "index" } = {}) {
+const AGENT_PAGE_DESCS = {
+  hub: ["rd.agents.hubDesc", "اختر الوكيل أو الوظيفة التي تريد إعدادها. لكل وظيفة صفحة مستقلة."],
+  assistant: ["rd.agents.assistantDesc", "مساعدك داخل المتجر: الهوية والشخصية والصوت والذاكرة والسلوك والقنوات وحدود التكلفة."],
+  reply: ["rd.agents.replyDesc", "الوكيل الذي يرد على العملاء: الهوية والشخصية والصوت والذاكرة والسلوك والقنوات وحدود التكلفة."],
+  language: ["rd.agents.languageDesc", "لغة الرد ولهجته للوكيلين معًا."],
+  knowledge: ["rd.agents.knowledgeDesc", "النصوص التي يعتمد عليها الوكيل في ردوده."],
+  recording: ["rd.agents.recordingDesc", "تسجيل المكالمات ومدة الاحتفاظ بها."],
+  console: ["rd.agents.consoleDesc", "تشغيل الوكيلين وإيقافهما، والموافقات المنتظرة، واستهلاك الذكاء الاصطناعي."],
+  advanced: ["rd.agents.advancedDesc", "إعدادات إضافية للوكيلين."],
+  shared: ["settings.agents.sharedDesc", "اللهجة وقاعدة المعرفة وتسجيل المكالمات ووحدة التحكم والإعدادات المتقدمة للوكيلين معًا."],
+};
+
+/** Old stacked-page anchors land on their function's own page. */
+const HASH_PAGES = {
+  "#customer-agent": "/settings/agents/reply#customer-agent",
+  "#analytics-agent": "/settings/agents/assistant#analytics-agent",
+  "#approvals": "/settings/agents/console#approvals",
+};
+
+export default function AgentSettings({ page: pageProp = "hub" }) {
+  const page = pageProp === "index" ? "hub" : pageProp;
   const t = useT();
+  const navigate = useNavigate();
   const [agents, setAgents] = React.useState(null);
   const [loadError, setLoadError] = React.useState("");
   const [voices, setVoices] = React.useState([]);
@@ -205,21 +233,19 @@ export default function AgentSettings({ page = "index" } = {}) {
     }
   }, []);
 
-  const navigate = useNavigate();
   React.useEffect(() => {
-    if (page === "index") {
-      // Old deep links into the stacked page land on their function page.
-      if (window.location.hash === "#customer-agent") navigate("/settings/agents/reply", { replace: true });
-      else if (window.location.hash === "#analytics-agent") navigate("/settings/agents/assistant", { replace: true });
-      return;
-    }
     load();
-  }, [load, page, navigate]);
+  }, [load]);
 
-  // Deep links scroll to their section once the agents render.
+  // Old deep links into the stacked page go to the function's own page;
+  // on that page the anchor scrolls to its section once agents render.
+  React.useEffect(() => {
+    const target = HASH_PAGES[window.location.hash];
+    if (page === "hub" && target) navigate(target, { replace: true });
+  }, [page, navigate]);
   React.useEffect(() => {
     if (agents === null) return;
-    if (!["#analytics-agent", "#customer-agent"].includes(window.location.hash)) return;
+    if (!["#analytics-agent", "#customer-agent", "#approvals"].includes(window.location.hash)) return;
     document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
   }, [agents]);
 
@@ -245,48 +271,50 @@ export default function AgentSettings({ page = "index" } = {}) {
     return { unstored };
   };
 
-  const pageMeta = AGENT_PAGES.find((entry) => entry.id === page);
+  const current = AGENT_PAGES.find((item) => item.page === page) || AGENT_PAGES[0];
+  // Only the agent editors and the console read the agents list. The hub
+  // and the tenant-wide function pages are independent: an agents-load
+  // failure must not blank language/knowledge/recording/advanced.
+  const needsAgents = ["assistant", "reply", "console"].includes(current.page);
+  const [descKey, descFallback] = AGENT_PAGE_DESCS[current.page];
+  const agentFor = (key) => agentByKind(agents ?? [], AGENT_KINDS[key]);
+
   return (
-    <div data-testid="agent-settings" className="rs-page w-full">
+    <div data-testid="agent-settings" data-page={current.page} className="rs-page w-full">
       <div className="rs-page-head">
-        <h1>{pageMeta ? t(pageMeta.labelKey) : t("settings.redesign.nav.agent")}</h1>
+        <h1>{current.page === "hub" ? t("settings.redesign.nav.agent") : t(current.labelKey, current.fallback)}</h1>
         <p className="rs-page-subtitle">
-          {page === "index"
-            ? t("settings.agents.indexDesc")
-            : `${t(pageMeta.descKey)} ${t("rd.agents.savePublishNote")}`}
+          {t(descKey, descFallback)}{" "}
+          {current.page === "assistant" || current.page === "reply"
+            ? t("rd.agents.savePublishNote", "الحفظ مسودة، والنشر وحده يجعل التغيير يعمل لدى العملاء.")
+            : null}
         </p>
-        {page !== "index" ? (
-          <p className="rs-page-subtitle">
-            <Link to="/settings/agents" className="font-semibold text-primary underline">
-              {t("settings.redesign.nav.agent")}
-            </Link>
-          </p>
-        ) : null}
       </div>
 
-      {page === "index" ? (
-        <div className="rs-section-stack" data-testid="agent-settings-index">
-          {AGENT_PAGES.map((entry) => (
-            <Link key={entry.id} to={entry.to} className="rs-section-card rs-card-pad" style={{ display: "block", textDecoration: "none", color: "inherit" }}>
-              <span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>{t(entry.labelKey)}</span>
-              <span style={{ display: "block", marginTop: 4, fontSize: 13, lineHeight: 1.7, opacity: 0.75 }}>{t(entry.descKey)}</span>
-            </Link>
-          ))}
+      {current.page !== "hub" ? (
+        <div className="my-4">
+          <SettingsSubNav
+            current={current.to}
+            onNavigate={(event) => guardUnsavedNavigation(event, anyDirty, t)}
+            items={AGENT_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
+          />
         </div>
-      ) : agents === null ? (
+      ) : null}
+
+      {needsAgents && agents === null ? (
         <p role="status" className="break-words px-4 py-8 text-center text-[13px] leading-6 text-muted-foreground">
           {t("settings.agents.loading")}
         </p>
-      ) : loadError ? (
+      ) : needsAgents && loadError ? (
         <div role="alert" className="rounded-[12px] border border-destructive/30 bg-destructive/10 px-4 py-3 text-[13px] text-destructive">
           {t("settings.agents.loadError")}
           <button type="button" onClick={load} className="ms-3 underline">
-            {t("common.retry", "Retry")}
+            {t("common.retry", "إعادة المحاولة")}
           </button>
         </div>
       ) : (
         <div className="rs-section-stack">
-          {!canSave ? (
+          {!canSave && (current.page === "assistant" || current.page === "reply") ? (
             <div
               data-testid="agent-settings-not-supported"
               className="flex items-start gap-2 rounded-[12px] border border-warning/30 bg-warning/10 px-4 py-3 text-[13px] leading-6 text-warning"
@@ -296,29 +324,58 @@ export default function AgentSettings({ page = "index" } = {}) {
             </div>
           ) : null}
 
-          {[
-            ["assistant", "settings.agents.storeAssistant"],
-            ["reply", "settings.agents.replyAgent"],
-          ].filter(([key]) => key === page).map(([key, labelKey]) => {
-            const agent = agentByKind(agents ?? [], AGENT_KINDS[key]);
-            return (
-              <AgentGroup
-                key={key}
-                groupKey={key}
-                labelKey={labelKey}
-                agent={agent}
-                voices={voices}
-                voicesFromServer={voicesFromServer}
-                canSave={canSave}
-                dirty={agentDirty(agent?.id)}
-                onSaveSection={saveSectionFor}
-                onDirtyChange={reportDirty}
-              />
-            );
-          })}
+          {current.page === "hub" ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {AGENT_PAGES.slice(1).map((item) => {
+                const [itemDescKey, itemDescFallback] = AGENT_PAGE_DESCS[item.page];
+                const agent =
+                  item.page === "assistant" || item.page === "reply" ? agentFor(item.page) : null;
+                return (
+                  <Link
+                    key={item.page}
+                    to={item.to}
+                    data-testid={`agent-hub-${item.page}`}
+                    className="block rounded-[12px] border border-border bg-[var(--st-surface)] px-4 py-4 transition-colors hover:bg-muted/40"
+                  >
+                    <span className="flex items-center gap-2 text-[15px] font-semibold">
+                      {t(item.labelKey, item.fallback)}
+                      {agent?.name ? (
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[12px] font-medium text-muted-foreground">
+                          {agent.name}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="mt-1 block text-[13px] leading-relaxed text-muted-foreground">
+                      {t(itemDescKey, itemDescFallback)}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : null}
 
-          {/* Tenant-wide, not per-agent: its own page. */}
-          {page === "shared" ? (
+          {current.page === "assistant" || current.page === "reply" ? (
+            <AgentGroup
+              groupKey={current.page}
+              labelKey={current.labelKey}
+              agent={agentFor(current.page)}
+              voices={voices}
+              voicesFromServer={voicesFromServer}
+              canSave={canSave}
+              dirty={agentDirty(agentFor(current.page)?.id)}
+              onSaveSection={saveSectionFor}
+              onDirtyChange={reportDirty}
+            />
+          ) : null}
+
+          {current.page === "language" ? <DialectCard /> : null}
+          {current.page === "knowledge" ? <KnowledgeSection /> : null}
+          {current.page === "recording" ? <RecordingSection onDirtyChange={reportDirty} /> : null}
+          {current.page === "console" ? (
+            <ConsoleSection agents={agents ?? []} onAgentsChange={load} />
+          ) : null}
+          {current.page === "advanced" ? <AdvancedSection /> : null}
+          {current.page === "shared" ? (
             <>
               <DialectCard />
               <KnowledgeSection />

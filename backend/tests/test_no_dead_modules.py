@@ -168,6 +168,16 @@ KNOWN_DEAD_MODULES: dict[str, str] = {
         "shopify_adapter (itself dead) and its tests; kept with it so the "
         "feature is not half-deleted. Table source_of_truth_policies exists."
     ),
+    # Brand Marketing activation: the workspace ships in shadow with
+    # publish/autonomy off, so the activation pipeline (bake-off, cost,
+    # stages, takedown) has no live caller yet. Recorded, not deleted,
+    # until activation is wired behind its gate.
+    "app.modules.marketing.activation.bakeoff": "Marketing shadow: activation not wired.",
+    "app.modules.marketing.activation.cost": "Marketing shadow: activation not wired.",
+    "app.modules.marketing.activation.fake_provider": "Marketing shadow: activation not wired.",
+    "app.modules.marketing.activation.shadow": "Marketing shadow: activation not wired.",
+    "app.modules.marketing.activation.stages": "Marketing shadow: activation not wired.",
+    "app.modules.marketing.activation.takedown": "Marketing shadow: activation not wired.",
 }
 
 

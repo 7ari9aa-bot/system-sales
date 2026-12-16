@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fingerprint } from "./intentStore";
 import { newIntent, posApi } from "./posApi";
 
-vi.mock("@/lib/api", () => ({ api: vi.fn(async () => ({ ok: true })) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: vi.fn(async () => ({ ok: true })) }));
 import { api } from "@/lib/api";
 import { sendReturn, tableLine, estimateRefund, estimateRefundMinor, returnErrorMessage, returnRequest, returnableLines, setQty, setLineRestock, setLineCondition, conditionSplit, lineRestock, returnSettlementSummary } from "./returnPlan";
 
@@ -260,7 +260,7 @@ describe("the piece's condition", () => {
 describe("what the server did with the money", () => {
   it("says the amount was refunded and where it came from", () => {
     const text = returnSettlementSummary({ refund_mode: "tender", refunded: "150.00", refund_by_method: { cash: "50.00", card: "100.00" }, refund_uncollected: "0.00" });
-    expect(text).toContain("تم رد \u2066150.00 ج.م\u2069");
+    expect(text).toContain("تم رد \u2066150.00\u00A0\u202Dج.م\u202C\u2069");
     expect(text).toContain("نقدي 50.00");
     expect(text).toContain("النقدي خرج من درج الوردية");
   });
@@ -316,7 +316,7 @@ describe("what the message says about money not yet returned", () => {
       refund_by_method: {},
       awaiting_confirmation: [{ refund_id: "r1", method: "card", amount: "100.00" }],
     });
-    expect(text).toContain("تم رد \u20660.00 ج.م\u2069");
+    expect(text).toContain("تم رد \u20660.00\u00A0\u202Dج.م\u202C\u2069");
     expect(text).toContain("لا تزال تنتظر تأكيد الماكينة");
   });
 
@@ -327,7 +327,7 @@ describe("what the message says about money not yet returned", () => {
       refund_by_method: { cash: "40.00", card: "60.00" },
       awaiting_confirmation: [{ refund_id: "r1", method: "card", amount: "60.00" }],
     });
-    expect(text).toContain("تم رد \u206640.00 ج.م\u2069");
+    expect(text).toContain("تم رد \u206640.00\u00A0\u202Dج.م\u202C\u2069");
     expect(text).toContain("60.00");
   });
 
@@ -359,8 +359,8 @@ describe("returnSettlementSummary — the confirmed money", () => {
     // 50 cash went back, 50 card is still on the terminal: the summary must say 50 returned,
     // not zero. Subtracting the pending slice from `refunded` again showed zero.
     const text = returnSettlementSummary(result());
-    expect(text).toContain("تم رد \u206650.00 ج.م\u2069");
-    expect(text).not.toContain("تم رد \u20660.00 ج.م\u2069");
+    expect(text).toContain("تم رد \u206650.00\u00A0\u202Dج.م\u202C\u2069");
+    expect(text).not.toContain("تم رد \u20660.00\u00A0\u202Dج.م\u202C\u2069");
   });
 
   it("says the money was returned in plain words, never the dialect اترد", () => {
@@ -372,6 +372,6 @@ describe("returnSettlementSummary — the confirmed money", () => {
     const text = returnSettlementSummary(
       result({ refunded: "0.00", refund_by_method: {}, awaiting_confirmation: [{ refund_id: "r1", method: "card", amount: "100.00" }] }),
     );
-    expect(text).toContain("تم رد \u20660.00 ج.م\u2069");
+    expect(text).toContain("تم رد \u20660.00\u00A0\u202Dج.م\u202C\u2069");
   });
 });

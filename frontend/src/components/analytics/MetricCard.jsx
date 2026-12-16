@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 /**
  * كرت مقياس واحد: الإجابة بالكلام الأول، وبعدين الرقم والمقارنة والرسم.
  * كل كرت لازم يبيّن: القيمة، المقارنة، n، التعريف (عند اللمس)، وحداثة
- * البيانات — وحالة "مش كفاية بيانات" بتعلّم صاحب المحل يسجّل إيه.
+ * البيانات — وحالة "بيانات غير كافية" بتعلّم صاحب المحل يسجّل إيه.
  */
 
 export function formatMetricValue(value, unit, lang) {
@@ -44,7 +44,7 @@ function Delta({ comparison, unit, lang, t }) {
       <Icon className="h-3.5 w-3.5" aria-hidden="true" />
       {text}
       <span className="font-normal text-muted-foreground">
-        {comparison.label || t("analytics.vsPrevious", "مقارنة بالفترة اللي فاتت")}
+        {comparison.label || t("analytics.vsPrevious", "مقارنة بالفترة السابقة")}
       </span>
     </span>
   );
@@ -66,12 +66,12 @@ export default function MetricCard({ metric, chart, periodLabel, className }) {
 
   return (
     <section aria-label={title} dir={lang === "ar" ? "rtl" : "ltr"}
-      className={cn("flex min-w-0 flex-col gap-3 rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-3.5 text-start shadow-2xs", className)}>
+      className={cn("flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card shadow-card p-3.5 text-start shadow-card", className)}>
       <header className="flex items-start justify-between gap-3">
         <h3 className="min-w-0 text-[13px] font-semibold text-muted-foreground">{title}</h3>
         {metric.definition ? (
           <button type="button" aria-expanded={showDefinition}
-            aria-label={t("analytics.definition.toggle", "يعني إيه الرقم ده؟")}
+            aria-label={t("analytics.definition.toggle", "ماذا يعني هذا الرقم؟")}
             onClick={() => setShowDefinition((v) => !v)}
             className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-surface hover:text-foreground">
             <Info className="h-4 w-4" />
@@ -88,7 +88,7 @@ export default function MetricCard({ metric, chart, periodLabel, className }) {
       {insufficient ? (
         <div role="status" className="flex flex-1 flex-col justify-center space-y-4">
           <p className="text-[15px] font-bold leading-snug">
-            {metric.insufficient?.reason || t("analytics.insufficient.title", "لسه مفيش بيانات كفاية للرقم ده.")}
+            {metric.insufficient?.reason || t("analytics.insufficient.title", "لا توجد بيانات كافية لهذا الرقم بعد.")}
           </p>
           {metric.secondaryValue != null ? (
             <p className="text-[13px] font-semibold tabular-nums">
@@ -167,7 +167,7 @@ export default function MetricCard({ metric, chart, periodLabel, className }) {
         <Link to={askHref}
           className="ms-auto inline-flex items-center gap-1 font-semibold text-primary hover:underline">
           <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-          {t("analytics.askAbout", "اسأل عن ده")}
+          {t("analytics.askAbout", "اسأل عن هذا الرقم")}
         </Link>
       </footer>
     </section>

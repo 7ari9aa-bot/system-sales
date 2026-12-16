@@ -1,28 +1,26 @@
 /**
  * The per-channel notification sound picker (its own component).
  *
- * Wired to the real sounds now: the tones come from the shipped library
- * (`sounds.json` via `soundAssets.js` — FIHRIST's own synthesised files,
- * one per channel tone), and the choice lives on the SERVER
- * (`notifications.sound.*` registry keys, user scope). The parent reads the
- * keys through `useNotificationSounds` and passes them in as `choices`; a
- * tap previews the real file in place and reports the choice to the parent,
- * which saves the one key at once. There is no localStorage path any more:
- * the old device-local store (`fihrist:notif-sounds`) and the WebAudio
- * oscillator recreations are gone — the integration seam is closed. If the
- * server read fails, the parent passes nothing and each channel falls back
- * to its own default in memory, never to silence.
+ * The tones are FIHRIST's eleven, synthesised live with Web Audio
+ * (`notificationToneSynth.js`) — no audio files, one loudness for all.
+ * The choice lives on the SERVER (`notifications.sound.*` registry keys,
+ * user scope): the parent reads the keys through `useNotificationSounds`
+ * and passes them in as `choices`; a tap previews the tone in place and
+ * reports the choice to the parent, which saves the one key at once.
+ * There is no localStorage path. If the server read fails, the parent
+ * passes nothing and each channel falls back to its own default in
+ * memory, never to silence.
  *
  * The shared quiet chime is preview-only: it is the fallback for events
  * with no source channel, not a choice, so it has a play button and no
- * radio — same as the branch page's shared section.
+ * radio.
  */
 import React from "react";
 import { useI18n, useT } from "@/lib/i18n";
-import { loadSoundLibrary } from "@/lib/soundAssets";
+import { previewSynthTone } from "@/lib/notificationToneSynth";
 import {
+  BUILTIN_TONES,
   SOUND_CHANNELS,
-  playAudio,
   toneIdForChannel,
 } from "@/lib/notificationSounds";
 
@@ -48,24 +46,23 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
   const t = useT();
   const { lang } = useI18n();
   const isAr = lang === "ar";
-  const library = React.useMemo(() => loadSoundLibrary(), []);
   const [playing, setPlaying] = React.useState("");
 
   const tonesByChannel = React.useMemo(() => {
     const map = {};
     for (const channel of [...SOUND_CHANNELS, "shared"]) map[channel] = [];
-    for (const tone of library.tones) {
+    for (const tone of BUILTIN_TONES) {
       if (!map[tone.channel]) map[tone.channel] = [];
       map[tone.channel].push(tone);
     }
     return map;
-  }, [library]);
+  }, []);
 
-  /** Preview one tone file. A preview is an explicit tap: it always plays,
+  /** Preview one tone. A preview is an explicit tap: it always plays,
    * even when the master switch is off — otherwise the choice could never
    * be heard. */
   function play(tone) {
-    playAudio(library.urlForTone(tone));
+    previewSynthTone(tone.id);
     setPlaying(tone.id);
     if (typeof window !== "undefined") {
       window.setTimeout(() => setPlaying(""), 700);
@@ -105,7 +102,7 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
     <div>
       {SOUND_CHANNELS.map((channel) => {
         const tones = tonesByChannel[channel] || [];
-        const current = toneIdForChannel(channel, choices, library.tones);
+        const current = toneIdForChannel(channel, choices, BUILTIN_TONES);
         const currentTone = tones.find((tone) => tone.id === current) || tones[0];
         return (
           <div key={channel} className="rs-row">

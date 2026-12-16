@@ -5,13 +5,14 @@
 import React from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { I18nProvider } from "@/lib/i18n";
 import BlockRenderer from "./BlockRenderer";
 import MessageList from "./MessageList";
 
 afterEach(cleanup);
 
-const wrap = (ui) => render(<I18nProvider forceLang="ar">{ui}</I18nProvider>);
+const wrap = (ui) => render(<MemoryRouter><I18nProvider forceLang="ar">{ui}</I18nProvider></MemoryRouter>);
 
 const lineBlock = {
   type: "chart",
@@ -53,8 +54,8 @@ describe("chart blocks in the assistant transcript", () => {
     );
     expect(await screen.findByText("أفضل المنتجات")).toBeTruthy();
     expect(screen.getByText("القنوات")).toBeTruthy();
-    expect(screen.getByText("60%")).toBeTruthy();
-    expect(screen.getByText("لسه مفيش بيانات للرسم ده.")).toBeTruthy();
+    expect(screen.getByText(/60\s*%/)).toBeTruthy();
+    expect(screen.getByText("لا توجد بيانات لهذا الرسم بعد.")).toBeTruthy();
   });
 
 
@@ -62,24 +63,24 @@ describe("chart blocks in the assistant transcript", () => {
     wrap(
       <BlockRenderer
         blocks={[
-          { type: "kpi", metric: "period_over_period_current_net", label: "صافي مبيعات الفترة دي", value: "450.00", unit: "EGP", window: "30d" },
-          { type: "kpi", metric: "period_over_period_current_orders", label: "عدد طلبات الفترة دي", value: "2", unit: "count", window: "30d" },
+          { type: "kpi", metric: "period_over_period_current_net", label: "صافي مبيعات هذه الفترة", value: "450.00", unit: "EGP", window: "30d" },
+          { type: "kpi", metric: "period_over_period_current_orders", label: "عدد طلبات هذه الفترة", value: "2", unit: "count", window: "30d" },
           {
-            type: "chart", chart_type: "bar", title: "المقارنة بالفترة اللي فاتت",
+            type: "chart", chart_type: "bar", title: "المقارنة بالفترة السابقة",
             subtitle: "آخر 30 يوم مقارنة بالـ30 يوم اللي قبلهم",
             headline: null, headline_unit: "percent", unit: "currency", n: 2,
             points: [
-              { label: "الفترة دي", value: "450.00", share: null },
+              { label: "هذه الفترة", value: "450.00", share: null },
               { label: "الفترة اللي قبلها", value: "0.00", share: null },
             ],
-            warnings: ["عدد الطلبات قليل (الفترة دي 2 واللي قبلها 0)، فالمقارنة دي ما تقولش اتجاه ثابت"],
+            warnings: ["عدد الطلبات قليل (هذه الفترة 2 واللي قبلها 0)، فالمقارنة دي ما تقولش اتجاه ثابت"],
           },
         ]}
       />,
     );
-    expect(await screen.findByText("عدد طلبات الفترة دي")).toBeTruthy();
-    expect(screen.getByText("صافي مبيعات الفترة دي")).toBeTruthy();
-    expect(screen.getAllByText(/450 ج\.م/).length).toBeGreaterThanOrEqual(1);
+    expect(await screen.findByText("عدد طلبات هذه الفترة")).toBeTruthy();
+    expect(screen.getByText("صافي مبيعات هذه الفترة")).toBeTruthy();
+    expect(screen.getAllByText(/450.*ج\.م/).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText("450%")).toBeNull();
     expect(screen.queryByText("0%")).toBeNull();
     expect(screen.getByText(/ما تقولش اتجاه ثابت/)).toBeTruthy();

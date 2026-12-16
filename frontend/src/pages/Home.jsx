@@ -36,7 +36,7 @@ export default function Home() {
   // of the apparel dashboard for a non-apparel account (A38).
   if (isLoadingAuth || !user) {
     return (
-      <div className="space-y-4" role="status" aria-busy="true" aria-label="Loading dashboard">
+      <div className="space-y-4" role="status" aria-busy="true" aria-label="جارٍ تحميل لوحة التحكم">
         <Skeleton className="h-7 w-56" />
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-28" />)}
@@ -53,7 +53,7 @@ export default function Home() {
   // Fallback لأي قطاع مستقبلي
   return (
     <div className="animate-fade-in grid h-full grid-rows-[auto_auto_minmax(0,1fr)] gap-5">
-      <h1 className="sr-only">Dashboard — last 30 days</h1>
+      <h1 className="sr-only">لوحة التحكم — آخر 30 يومًا</h1>
       <BusinessPulse />
       <NeedsAttention />
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">

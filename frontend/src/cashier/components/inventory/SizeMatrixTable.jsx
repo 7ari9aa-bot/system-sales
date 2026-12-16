@@ -116,7 +116,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
               className="text-xs h-8 text-muted-foreground"
               onClick={() => setFilterBrokenOnly(false)}
             >
-              مسح الفلتر وعرض كافة الموديلات
+              مسح التصفية وعرض جميع الموديلات
             </Button>
           )}
           <span className="text-[11px] text-muted-foreground">
@@ -134,8 +134,8 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
             <tr className="border-b border-border bg-muted text-muted-foreground">
               <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-semibold">م</th>
               <th className="h-8 px-2.5 py-0 text-start font-semibold">الموديل والمواصفات</th>
-              <th className="h-8 px-2.5 py-0 text-start font-semibold">اكتمال المقاسات (السيريا)</th>
-              <th className="h-8 px-2.5 py-0 text-start font-semibold">المقاسات والكميات المتوفرة بالمحل</th>
+              <th className="h-8 px-2.5 py-0 text-start font-semibold">اكتمال المقاسات</th>
+              <th className="h-8 px-2.5 py-0 text-start font-semibold">المقاسات والكميات المتوفرة في المتجر</th>
               <th className="h-8 px-2.5 py-0 text-center font-semibold">{matchedOnly ? "قطع المطابق فقط" : "إجمالي القطع"}</th>
               <th className="h-8 px-2.5 py-0 text-end font-semibold">الإجراءات</th>
             </tr>
@@ -145,10 +145,10 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
               <tr>
                 <td colSpan={6} className="h-[34px] px-2.5 py-0 text-center text-muted-foreground">
                   {filterBrokenOnly
-                    ? "جميع الموديلات مكتملة المقاسات حالياً ولا توجد أي سيريا ناقصة!"
+                    ? "جميع الموديلات مكتملة المقاسات حاليًا ولا توجد أي مجموعة مقاسات ناقصة!"
                     : emptyHint
                       ? emptyHint
-                      : "لا توجد موديلات مطابقة لفلاتر المخزون فوق."}
+                      : "لا توجد موديلات مطابقة لتصفيات المخزون في الأعلى."}
                 </td>
               </tr>
             ) : (
@@ -183,7 +183,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                     {m.curveStatus === "balanced" && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-600" title="جميع مقاسات الموديل متوفرة">
                         <CheckCircle2 className="h-3 w-3" />
-                        سيريا مكتملة
+                        مقاسات مكتملة
                       </span>
                     )}
                     {m.curveStatus === "low" && (

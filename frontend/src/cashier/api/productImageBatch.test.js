@@ -4,7 +4,7 @@ const calls = [];
 let failNames = new Set();
 // عدّاد الصور المفتوحة في نفس اللحظة: بيثبت إن الرفع متوازي ومحدود في نفس الوقت.
 const active = { now: 0, peak: 0 };
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(async (path, opts = {}) => {
     calls.push({ path, method: opts.method ?? "GET", body: opts.body });
     active.now += 1;

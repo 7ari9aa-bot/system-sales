@@ -183,7 +183,7 @@ export default function InventoryPage() {
             variant="outline"
             className={BTN}
             disabled={!canMarkdown}
-            title={canMarkdown ? undefined : "اطلب من صاحب المحل يفتح لك صلاحية تخفيض الموسم"}
+            title={canMarkdown ? undefined : "اطلب من صاحب المتجر منحك صلاحية تخفيض الموسم"}
             data-testid={canMarkdown ? undefined : "season-markdown-readonly"}
             onClick={() => setMarkdownOpen(true)}
           >
@@ -214,21 +214,21 @@ export default function InventoryPage() {
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-3 text-[12px] leading-relaxed">
             <div className="rounded-xl border border-[#F2E8DC] p-4 bg-card">
-              <p className="font-bold mb-1 text-foreground">1. مصفوفة المقاسات (السيريا)</p>
+              <p className="font-bold mb-1 text-foreground">1. مصفوفة المقاسات</p>
               <p className="text-muted-foreground">
-                تعرض مقاسات وألوان كل موديل جنباً إلى جنب. إذا نفد مقاس معين، ينبهك النظام فوراً بوجود <b className="text-rose-600">مقاسات ناقصة</b> لتطلب دستة أو سيريا جديدة.
+                تعرض مقاسات وألوان كل موديل جنبًا إلى جنب. إذا نفد مقاس معين، ينبهك النظام فورًا بوجود <b className="text-rose-600">مقاسات ناقصة</b> لطلب مجموعة مقاسات جديدة.
               </p>
             </div>
             <div className="rounded-xl border border-[#F2E8DC] p-4 bg-card">
               <p className="font-bold mb-1 text-foreground">2. حد إعادة الطلب</p>
               <p className="text-muted-foreground">
-                هو أقل كمية ترغب في الاحتفاظ بها من المقاس بالمحل. بمجرد أن تصل الكمية لهذا الرقم، يظهر تنبيه <b className="text-amber-600">منخفض</b> لشراء بضاعة قبل النفاد.
+                هو أقل كمية ترغب في الاحتفاظ بها من المقاس في المتجر. بمجرد أن تصل الكمية لهذا الرقم، يظهر تنبيه <b className="text-amber-600">منخفض</b> لشراء بضاعة قبل النفاد.
               </p>
             </div>
             <div className="rounded-xl border border-[#F2E8DC] p-4 bg-card">
               <p className="font-bold mb-1 text-foreground">3. الجرد الفعلي</p>
               <p className="text-muted-foreground">
-                يقارن الأرقام المسجلة في النظام بما هو موجود في المحل فعلياً. يمكنك فتح الجرد والعدّ أثناء استمرار البيع كالمعتاد دون أي تعطيل للمحل.
+                يقارن الأرقام المسجلة في النظام بما هو موجود في المتجر فعليًا. يمكنك فتح الجرد والعدّ أثناء استمرار البيع كالمعتاد دون أي تعطيل للمحل.
               </p>
             </div>
           </div>
@@ -238,9 +238,9 @@ export default function InventoryPage() {
       {/* لوحة المؤشرات والإحصائيات بلغة فصحى واضحة وشروحات مبسطة */}
       <div className="animate-inv-rise grid gap-3 [animation-delay:.1s] sm:grid-cols-2 lg:grid-cols-4">
         <Stat
-          label={t("inv.piecesAll", "إجمالي القطع المتوفرة بالمحل (الكل)")}
+          label={t("inv.piecesAll", "إجمالي القطع المتوفرة في المتجر (الكل)")}
           value={totals ? fmtInt(totals.pieces) : "…"}
-          hint={t("inv.piecesHint", "كل المحل — لا يتغير بفلاتر البحث تحت")}
+          hint={t("inv.piecesHint", "المتجر بالكامل — لا يتغير بتصفيات البحث في الأسفل")}
         />
         <Stat
           label={t("inv.costAll", "قيمة المخزون بسعر الشراء (التكلفة، الكل)")}
@@ -304,7 +304,7 @@ export default function InventoryPage() {
       {stock.isError ? (
         <div role="alert" className="rounded-2xl border p-4 text-[13px] border-border bg-card text-center">
           <p className="font-semibold text-rose-700">تعذّر تحميل بيانات المخزون</p>
-          <p className="mt-1 text-muted-foreground">لم تُعرض أي أرقام حرصاً على الدقة. يُرجى التحقق من اتصال الإنترنت ثم إعادة المحاولة.</p>
+          <p className="mt-1 text-muted-foreground">لم تُعرض أي أرقام حرصًا على الدقة. يُرجى التحقق من اتصال الإنترنت ثم إعادة المحاولة.</p>
           <Button variant="outline" size="sm" className="mt-3" onClick={() => stock.refetch()}>
             إعادة المحاولة
           </Button>
@@ -313,7 +313,7 @@ export default function InventoryPage() {
         <InventoryGridSkeleton />
       ) : (
         <>
-          <p className="num text-[12px] text-muted-foreground">نتائج الفلاتر: {arabicCount(rows.length, { zero: "لا أصناف ومقاسات معروضة", one: "صنف ومقاس واحد معروض", two: "صنفان ومقاسان معروضان", few: "أصناف ومقاسات معروضة", many: "صنفًا ومقاسًا معروضًا" })} تحت — الأرقام اللي فوق للمحل كله.</p>
+          <p className="num text-[12px] text-muted-foreground">نتائج التصفيات: {arabicCount(rows.length, { zero: "لا أصناف ومقاسات معروضة", one: "صنف ومقاس واحد معروض", two: "صنفان ومقاسان معروضان", few: "أصناف ومقاسات معروضة", many: "صنفًا ومقاسًا معروضًا" })} في الأسفل — الأرقام في الأعلى للمتجر بالكامل.</p>
           {viewMode === "matrix" ? (
         <SizeMatrixTable rows={rows} onOpenModel={setDetailsOf} emptyHint={emptyHint} matchedOnly={matchedOnly} />
       ) : (

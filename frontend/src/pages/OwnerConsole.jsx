@@ -80,7 +80,7 @@ export default function OwnerConsole() {
         setVisitorSummary(summary);
       })
       .catch((err) => {
-        if (alive) setError(err?.message || L("تعذر تحميل كونسول المالك.", "Could not load the owner console."));
+        if (alive) setError(err?.message || L("تعذر تحميل لوحة مالك المنصة.", "Could not load the owner console."));
       })
       .finally(() => alive && setLoading(false));
     return () => {
@@ -139,7 +139,7 @@ export default function OwnerConsole() {
   return (
     <div className="flex w-full flex-col gap-3">
       <PageHeader
-        title={L("كونسول المالك", "Owner console")}
+        title={L("لوحة مالك المنصة", "Owner console")}
         subtitle={L(
           "مركز تحكم كامل في المنصة، القنوات، المستخدمين، والزوار.",
           "Full control over the platform, channels, users, and visitors."
@@ -162,7 +162,7 @@ export default function OwnerConsole() {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-3 rounded-xl border border-border rounded-2xl border border-border bg-card shadow-card p-1.5">
+      <div className="flex flex-wrap gap-3 rounded-2xl border border-border bg-card shadow-card p-1.5">
         {TABS.map((item) => (
           <button
             key={item.id}
@@ -220,6 +220,8 @@ export default function OwnerConsole() {
   );
 }
 
+const STATUS_AR = { ok: "يعمل", healthy: "سليم", up: "يعمل", warning: "تحذير", degraded: "متدهور", error: "خطأ", down: "متوقف", unknown: "غير معروف" };
+
 function OverviewTab({ L, counts, subsystems, channels, visitors }) {
   return (
     <div className="space-y-4">
@@ -229,28 +231,24 @@ function OverviewTab({ L, counts, subsystems, channels, visitors }) {
           value={fmt(counts.tenants)}
           sub={`${fmt(counts.active_tenants)} ${L("نشط", "active")}`}
           accent={{ icon: <Building2 />, bg: "bg-primary/10", color: "text-primary" }}
-          to="/owner"
         />
         <KpiCard
           label={L("المستخدمون", "Users")}
           value={fmt(counts.users)}
-          sub={`${fmt(counts.platform_admins)} ${L("أدمن منصة", "platform admins")}`}
-          accent={{ icon: <Users />, bg: "bg-accent/10", color: "text-accent" }}
-          to="/owner"
+          sub={`${fmt(counts.platform_admins)} ${L("مسؤول منصة", "platform admins")}`}
+          accent={{ icon: <Users />, bg: "bg-muted", color: "text-muted-foreground" }}
         />
         <KpiCard
           label={L("زوار 24 ساعة", "Visitors 24h")}
           value={fmt(counts.visitors_24h)}
           sub={`${fmt(counts.visitor_events_24h)} ${L("حدث", "events")}`}
-          accent={{ icon: <Eye />, bg: "bg-success/10", color: "text-success" }}
-          to="/owner"
+          accent={{ icon: <Eye />, bg: "bg-muted", color: "text-muted-foreground" }}
         />
         <KpiCard
-          label={L("Outbox معلّق", "Pending outbox")}
+          label={L("أحداث معلّقة", "Pending outbox")}
           value={fmt(counts.pending_outbox)}
-          sub={`${fmt(counts.failed_webhooks_24h)} ${L("Webhook فاشل", "failed webhooks")}`}
+          sub={`${fmt(counts.failed_webhooks_24h)} ${L("إشعارات ويب فاشلة", "failed webhooks")}`}
           accent={{ icon: <AlertTriangle />, bg: "bg-warning/15", color: "text-warning" }}
-          to="/owner"
         />
       </div>
 
@@ -266,7 +264,7 @@ function OverviewTab({ L, counts, subsystems, channels, visitors }) {
                     {row.detail && <div className="text-[11.5px] text-muted-foreground">{row.detail}</div>}
                   </div>
                 </div>
-                <Badge tone={TONE[row.status] || "muted"}>{row.status}</Badge>
+                <Badge tone={TONE[row.status] || "muted"}>{L(STATUS_AR[row.status] || row.status, row.status)}</Badge>
               </div>
             ))}
           </div>
@@ -451,9 +449,9 @@ function VisitorsTab({ L, data, summary }) {
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        <KpiCard label={L("إجمالي الأحداث", "Total events")} value={fmt(data?.total)} sub={L("آخر 24 ساعة", "last 24h")} to="/owner" />
-        <KpiCard label={L("زوار فريدون", "Unique visitors")} value={fmt(data?.unique_visitors)} sub={L("آخر 24 ساعة", "last 24h")} to="/owner" />
-        <KpiCard label={L("أكثر صفحة", "Top page")} value={data?.top_paths?.[0]?.path || "—"} sub={fmt(data?.top_paths?.[0]?.count)} to="/owner" />
+        <KpiCard label={L("إجمالي الأحداث", "Total events")} value={fmt(data?.total)} sub={L("آخر 24 ساعة", "last 24h")} />
+        <KpiCard label={L("زوار فريدون", "Unique visitors")} value={fmt(data?.unique_visitors)} sub={L("آخر 24 ساعة", "last 24h")} />
+        <KpiCard label={L("أكثر صفحة", "Top page")} value={data?.top_paths?.[0]?.path || "—"} sub={data?.top_paths?.[0]?.count != null ? `${fmt(data.top_paths[0].count)} ${L("زيارة في آخر 24 ساعة", "visits in the last 24h")}` : L("آخر 24 ساعة", "last 24h")} />
       </div>
       {series.length > 0 && (
         <SectionCard title={L("الحدث بالساعة (24 ساعة)", "Events by hour (24h)")}>
@@ -473,11 +471,11 @@ function VisitorsTab({ L, data, summary }) {
               <span className="font-medium text-foreground">{((summary?.error_rate || 0) * 100).toFixed(1)}%</span>
             </span>
             <span>
-              {L("زمن التحميل p50", "Load p50")}:{" "}
+              {L("زمن التحميل الوسيط (p50)", "Load p50")}:{" "}
               <span className="font-medium text-foreground">{summary?.perf_p50_ms != null ? `${summary.perf_p50_ms} ms` : "—"}</span>
             </span>
             <span>
-              {L("زمن التحميل p95", "Load p95")}:{" "}
+              {L("زمن التحميل عند النسبة 95 (p95)", "Load p95")}:{" "}
               <span className="font-medium text-foreground">{summary?.perf_p95_ms != null ? `${summary.perf_p95_ms} ms` : "—"}</span>
             </span>
           </div>
@@ -550,7 +548,7 @@ function SystemTab({ L, data }) {
       </div>
 
       {alerts.length > 0 && (
-        <SectionCard title={L("تنبيهات نشطة — شوفها قبل العميل", "Active alerts — see them before customers do")}>
+        <SectionCard title={L("تنبيهات نشطة — راجعها قبل العميل", "Active alerts — see them before customers do")}>
           <ul className="space-y-4">
             {alerts.map((alert) => (
               <li key={alert.fingerprint} className="flex items-start gap-3 text-[12.5px]">
@@ -566,7 +564,7 @@ function SystemTab({ L, data }) {
       )}
 
       {probeResults.length > 0 && (
-        <SectionCard title={L("فحص المكوّنات (Synthetic probes)", "Synthetic probes")}>
+        <SectionCard title={L("فحص المكوّنات (فحوص اصطناعية)", "Synthetic probes")}>
           <div className="space-y-4 text-[12.5px]">
             {probeResults.map((result) => (
               <div key={result.url} className="flex items-center justify-between gap-3">
@@ -588,7 +586,7 @@ function SystemTab({ L, data }) {
         </SectionCard>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <SectionCard title={L("طابور الأحداث (Outbox)", "Event backlog (Outbox)")}>
+        <SectionCard title={L("قائمة انتظار الأحداث", "Event backlog (Outbox)")}>
           <dl className="space-y-4 text-[12.5px]">
             <Row label={L("في الانتظار", "Pending")} value={fmt(outbox.pending)} />
             <Row label={L("فاشلة", "Failed")} value={fmt(outbox.failed)} />
@@ -598,20 +596,20 @@ function SystemTab({ L, data }) {
             />
           </dl>
         </SectionCard>
-        <SectionCard title={L("تسليمات الويب هوك", "Webhook deliveries")}>
+        <SectionCard title={L("تسليمات إشعارات الويب", "Webhook deliveries")}>
           <dl className="space-y-4 text-[12.5px]">
             <Row label={L("في الطابور", "Queued")} value={fmt(deliveries.queued)} />
             <Row label={L("فاشلة", "Failed")} value={fmt(deliveries.failed)} />
-            <Row label={L("ماتة", "Dead")} value={fmt(deliveries.dead)} />
+            <Row label={L("منتهية", "Dead")} value={fmt(deliveries.dead)} />
             <Row
               label={L("أقدم صف في الطابور", "Oldest queued")}
               value={age(deliveries.oldest_queued_age_seconds)}
             />
           </dl>
         </SectionCard>
-        <SectionCard title={L("استقبال الويب هوك (24 ساعة)", "Webhook ingress (24h)")}>
+        <SectionCard title={L("استقبال إشعارات الويب (24 ساعة)", "Webhook ingress (24h)")}>
           <dl className="space-y-4 text-[12.5px]">
-            <Row label={L("فاشلة/ماتة", "Failed / dead")} value={fmt(ingress.failed_24h)} />
+            <Row label={L("فاشلة/منتهية", "Failed / dead")} value={fmt(ingress.failed_24h)} />
           </dl>
         </SectionCard>
         <SectionCard title={L("سلوك الزوار (24 ساعة)", "Visitor behavior (24h)")}>

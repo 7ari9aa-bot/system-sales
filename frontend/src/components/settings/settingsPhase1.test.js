@@ -53,11 +53,13 @@ describe("settings phase 1 — dead links and unreachable routes (D8)", () => {
     expect(billing).toContain('to="/settings/usage"');
   });
 
-  it("the change-email page stays served — it is linked from the security page", () => {
+  it("the change-email address stays served — it redirects to the account page", () => {
+    // P1 declutter (2026-12-16): the old SecuritySettings page is deleted;
+    // email change lives on the redesign account page and the old address
+    // redirects there.
     const app = SRC("../../App.jsx");
-    expect(app).toContain('<Route path="/settings/email"');
-    const security = SRC("../../pages/settings/SecuritySettings.jsx");
-    expect(security).toContain("/settings/email");
+    expect(app).toContain('<Route path="/settings/email" element={<Navigate to="/settings/security/email" replace />}');
+    expect(fs.existsSync(path.resolve(__dirname, "../../pages/settings/SecuritySettings.jsx"))).toBe(false);
   });
 });
 
@@ -65,8 +67,6 @@ describe("settings phase 1 — the empty export page is gone (D9)", () => {
   it("no route, panel or link points at data/export any more", () => {
     // The quoted form is the code reference (a PANEL_PAGES entry, a render branch, a route):
     // a prose mention in a comment explaining where a typed address lands is not a link.
-    const section = SRC("../../pages/settings/SettingsSection.jsx");
-    expect(section).not.toContain('"data/export"');
     const app = SRC("../../App.jsx");
     expect(app).not.toContain('"data/export"');
   });

@@ -19,7 +19,7 @@ vi.setConfig({ testTimeout: 120000 });
 
 const apiMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/api", () => ({ api: (...args) => apiMock(...args) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: (...args) => apiMock(...args) }));
 vi.mock("@/lib/AuthContext", () => ({
   useOptionalAuth: () => ({
     user: { tenants: [{ id: "tenant-1", name: "محل النور للملابس" }] },
@@ -58,11 +58,11 @@ afterEach(() => {
   apiMock.mockClear();
 });
 
-function renderPage() {
+function renderPage(page) {
   return render(
     <I18nProvider forceLang="ar">
   <MemoryRouter>
-        <ReceiptSettings />
+        <ReceiptSettings page={page} />
       </MemoryRouter>
     </I18nProvider>,
   );
@@ -78,7 +78,7 @@ describe("ReceiptSettings", () => {
 
   it("switching the rate to 15% re-computes the preview live, before any save", async () => {
     setupApi();
-    renderPage();
+    renderPage("tax");
     await screen.findByText(/شامل ضريبة/);
     fireEvent.change(screen.getByLabelText("نسبة الضريبة"), { target: { value: "15" } });
     expect(await screen.findByText(/91\.30 ج\.م/)).toBeTruthy();
@@ -88,7 +88,7 @@ describe("ReceiptSettings", () => {
 
   it("switching to exclusive prices adds the tax on top", async () => {
     setupApi();
-    renderPage();
+    renderPage("tax");
     await screen.findByText(/شامل ضريبة/);
     fireEvent.click(screen.getByLabelText("السعر المعروض شامل الضريبة؟"));
     expect(await screen.findByText(/ضريبة .*98\.00 ج\.م/)).toBeTruthy();
@@ -97,7 +97,7 @@ describe("ReceiptSettings", () => {
 
   it("0% reads as not VAT-registered", async () => {
     setupApi();
-    renderPage();
+    renderPage("tax");
     await screen.findByText(/شامل ضريبة/);
     fireEvent.change(screen.getByLabelText("نسبة الضريبة"), { target: { value: "0" } });
     expect(await screen.findByText("غير شامل ضريبة (غير مسجل ضريبياً)")).toBeTruthy();
@@ -108,7 +108,7 @@ describe("ReceiptSettings", () => {
     renderPage();
     const footer = await screen.findByLabelText("رسالة أسفل الفاتورة");
     fireEvent.change(footer, { target: { value: "شكراً — المرتجع خلال 30 يوماً" } });
-    expect(await screen.findByText("عندك تغييرات في الفاتورة والضريبة لم تُحفظ.")).toBeTruthy();
+    expect(await screen.findByText("لديك تغييرات في الفاتورة والضريبة لم تُحفظ.")).toBeTruthy();
     fireEvent.click(screen.getByText("حفظ التغييرات"));
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith(
@@ -129,15 +129,15 @@ describe("ReceiptSettings", () => {
     renderPage();
     const footer = await screen.findByLabelText("رسالة أسفل الفاتورة");
     fireEvent.change(footer, { target: { value: "نص جديد لن يُحفظ" } });
-    await screen.findByText("عندك تغييرات في الفاتورة والضريبة لم تُحفظ.");
+    await screen.findByText("لديك تغييرات في الفاتورة والضريبة لم تُحفظ.");
     fireEvent.click(screen.getByText("تجاهل"));
     expect(footer.value).toBe("شكراً لزيارتكم — المرتجع خلال 14 يوماً");
-    expect(screen.queryByText("عندك تغييرات في الفاتورة والضريبة لم تُحفظ.")).toBeNull();
+    expect(screen.queryByText("لديك تغييرات في الفاتورة والضريبة لم تُحفظ.")).toBeNull();
   });
 
   it("enabling the wallet adds it to the payment-methods list on save", async () => {
     setupApi();
-    renderPage();
+    renderPage("payments");
     await screen.findByText(/شامل ضريبة/);
     fireEvent.click(screen.getByLabelText("محفظة إلكترونية"));
     fireEvent.click(await screen.findByText("حفظ التغييرات"));
@@ -183,12 +183,12 @@ describe("ReceiptSettings preview reflects reality (settings-quality slice C)", 
 
   it("never shows «—» for the shop: the tenant brand name stands in, cash is on", async () => {
     setupBareShop();
-    const { container } = renderPage();
-    // Brand name appears in the preview AND the drill-in row.
-    expect((await screen.findAllByText("محل النور للملابس")).length).toBeGreaterThanOrEqual(2);
+    const { container } = renderPage("payments");
+    // Brand name appears in the preview on the payments page too.
+    expect((await screen.findAllByText("محل النور للملابس")).length).toBeGreaterThanOrEqual(1);
     expect(container.textContent).not.toContain("الدفع: —");
-    expect(container.textContent).toContain("الدفع: كاش");
-    expect(screen.getByLabelText("كاش").getAttribute("aria-checked")).toBe("true");
+    expect(container.textContent).toContain("الدفع: نقدًا");
+    expect(screen.getByLabelText("نقدًا").getAttribute("aria-checked")).toBe("true");
     // Prices carry a space and two decimals, like the printed receipt.
     expect(screen.getByText("450.00 ج.م")).toBeTruthy();
     expect(screen.getByText("700.00 ج.م")).toBeTruthy();
@@ -196,11 +196,11 @@ describe("ReceiptSettings preview reflects reality (settings-quality slice C)", 
 
   it("the last payment method cannot be switched off — the till must take something", async () => {
     setupBareShop();
-    renderPage();
+    renderPage("payments");
     await screen.findAllByText("محل النور للملابس");
-    fireEvent.click(screen.getByLabelText("كاش"));
+    fireEvent.click(screen.getByLabelText("نقدًا"));
     expect(await screen.findByText(/طريقة دفع واحدة على الأقل/)).toBeTruthy();
-    expect(screen.getByLabelText("كاش").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByLabelText("نقدًا").getAttribute("aria-checked")).toBe("true");
   });
 
   it("every preview-affecting control updates the preview live", async () => {
@@ -226,7 +226,7 @@ describe("ReceiptSettings preview reflects reality (settings-quality slice C)", 
 
     // Copies + paper width caption.
     fireEvent.change(screen.getByLabelText("عدد النسخ"), { target: { value: "2" } });
-    expect(container.textContent).toContain("نسختين");
+    expect(container.textContent).toContain("نسختان");
     fireEvent.change(screen.getByLabelText("عرض الورق"), { target: { value: "58mm" } });
     expect(container.textContent).toContain("58 مم");
 
@@ -236,17 +236,9 @@ describe("ReceiptSettings preview reflects reality (settings-quality slice C)", 
     });
     expect(preview().textContent).toContain("INV-0001");
 
-    // Tax detail toggle hides the tax line.
-    fireEvent.click(screen.getByLabelText("إظهار مبلغ الضريبة في الفاتورة"));
-    expect(preview().textContent).not.toContain("شامل ضريبة");
-    fireEvent.click(screen.getByLabelText("إظهار مبلغ الضريبة في الفاتورة"));
-    expect(preview().textContent).toContain("شامل ضريبة");
-
-    // Payment methods + sale on account.
-    fireEvent.click(screen.getByLabelText("محفظة إلكترونية"));
-    expect(preview().textContent).toContain("محفظة إلكترونية");
-    fireEvent.click(screen.getByLabelText("البيع بالآجل على حساب العميل"));
-    expect(preview().textContent).toContain("البيع بالآجل");
+    // Tax and payment controls live on their own pages now, not stacked here.
+    expect(screen.queryByLabelText("إظهار مبلغ الضريبة في الفاتورة")).toBeNull();
+    expect(screen.queryByLabelText("محفظة إلكترونية")).toBeNull();
   });
 
   it("the save bar cannot cover the page bottom and its button never wraps", async () => {
@@ -264,10 +256,10 @@ describe("ReceiptSettings preview reflects reality (settings-quality slice C)", 
 describe("ReceiptSettings v2 payment policy (audit)", () => {
   it("take_payments + reference_required_methods stage and save with the group", async () => {
     setupApi();
-    renderPage();
+    renderPage("payments");
     fireEvent.click(await screen.findByLabelText("تسجيل وسائل الدفع عند البيع"));
-    fireEvent.click(screen.getByLabelText("الكارت يحتاج رقماً مرجعياً"));
-    expect(screen.getByTestId("receipt-preview").textContent).toContain("رقم مرجعي");
+    fireEvent.click(screen.getByLabelText("تحتاج البطاقة إلى رقم مرجعي"));
+    expect(screen.getByTestId("receipt-preview").textContent).toContain("رقمًا مرجعيًا");
     fireEvent.click(screen.getByText("حفظ التغييرات"));
     await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: expect.objectContaining({ "pos.take_payments": false, "pos.reference_required_methods": ["card"] }) }) })));
   });

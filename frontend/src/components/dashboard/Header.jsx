@@ -85,8 +85,6 @@ export default function Header({ onMenu, menuOpen = false }) {
   const [unreadCount, setUnreadCount] = useState(null);
   const [notificationError, setNotificationError] = useState("");
   const [updatingNotifications, setUpdatingNotifications] = useState(false);
-  const [summary, setSummary] = useState(null);
-  const [kindFilter, setKindFilter] = useState("all");
   // Rows the bell has already announced. The first load announces nothing —
   // old rows must not toast — and a row is announced once, even if the SSE
   // reload and the quiet look both see it.
@@ -132,9 +130,10 @@ export default function Header({ onMenu, menuOpen = false }) {
   const loadNotifications = useCallback(async ({ quiet = false } = {}) => {
     const seq = ++loadSeqRef.current;
     if (!quiet) setNotificationError("");
-    // ONE counts snapshot: badge and tabs both read /summary. The old
-    // parallel /unread-count read raced it, so badge and tab totals
-    // could disagree within the same open (live 2026-12-11).
+    // The badge count reads /summary (the old parallel /unread-count
+    // read raced it — live 2026-12-11). The dropdown itself is only the
+    // latest five rows plus «عرض الكل» (P1 declutter, 2026-12-16): kind
+    // filter tabs duplicated the full /notifications page.
     const [listResult, summaryResult] = await Promise.allSettled([
       api("/notifications?limit=50"),
       api("/notifications/summary"),
@@ -153,7 +152,6 @@ export default function Header({ onMenu, menuOpen = false }) {
       errors.push(t("notifications.loadError"));
     }
     if (summaryResult.status === "fulfilled") {
-      setSummary(summaryResult.value);
       setUnreadCount(Number(summaryResult.value?.unread) || 0);
     } else {
       errors.push(t("notifications.loadError"));
@@ -189,7 +187,6 @@ export default function Header({ onMenu, menuOpen = false }) {
       const readAt = new Date().toISOString();
       setNotifications((rows) => (rows || []).map((item) => ({ ...item, read_at: item.read_at || readAt })));
       setUnreadCount(0);
-      setSummary((s) => s ? { ...s, unread: 0, by_kind: (s.by_kind || []).map((e) => ({ ...e, unread: 0 })) } : s);
       sounds.stopAllRepeats();
     } catch {
       setNotificationError(t("notifications.updateError"));
@@ -212,8 +209,6 @@ export default function Header({ onMenu, menuOpen = false }) {
           item.id === notification.id ? updated
             : idSet.has(item.id) ? { ...item, read_at: item.read_at || updated.read_at } : item));
         setUnreadCount((count) => count == null ? count : Math.max(0, count - ids.length));
-        setSummary((s) => s ? { ...s, unread: Math.max(0, (s.unread || 0) - ids.length),
-          by_kind: (s.by_kind || []).map((e) => e.kind === notification.kind ? { ...e, unread: Math.max(0, (e.unread || 0) - ids.length) } : e) } : s);
         sounds.stopRepeat(notification.id);
       } catch {
         setNotificationError(t("notifications.updateError"));
@@ -223,9 +218,7 @@ export default function Header({ onMenu, menuOpen = false }) {
     if (target) navigate(target);
   }
 
-  const visibleNotifications = (notifications || []).filter(
-    (n) => kindFilter === "all" || n.kind === kindFilter,
-  );
+  const visibleNotifications = (notifications || []).slice(0, 5);
   // Same grouping as the full page: date bands + exact duplicates
   // collapsed with ×N (shared lib, never a bell-only variant).
   const notificationGroups = groupNotifications(visibleNotifications);
@@ -298,35 +291,6 @@ export default function Header({ onMenu, menuOpen = false }) {
                   <button type="button" onClick={() => void loadNotifications()} className="shrink-0 font-medium underline">
                     {t("common.retry", "Retry")}
                   </button>
-                </div>
-              )}
-              {/* Filter tabs (GET /notifications/summary): one tab per kind, labelled
-                  with its unread count. */}
-              {summary && (summary.by_kind || []).length > 0 && (
-                <div className="mx-2.5 mb-1 flex flex-wrap gap-1" role="tablist" aria-label={t("notifications.title")}>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={kindFilter === "all"}
-                    data-testid="notif-tab-all"
-                    onClick={() => setKindFilter("all")}
-                    className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", kindFilter === "all" ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:bg-surface/70")}
-                  >
-                    {t("notifications.tabs.all")} <bdi dir="ltr">({summary.total})</bdi>{summary.unread > 0 && summary.unread !== summary.total ? <span className="opacity-80"> · {summary.unread} {t("notifications.tabs.unread")}</span> : null}
-                  </button>
-                  {(summary.by_kind || []).map((entry) => (
-                    <button
-                      key={entry.kind}
-                      type="button"
-                      role="tab"
-                      aria-selected={kindFilter === entry.kind}
-                      data-testid={`notif-tab-${entry.kind}`}
-                      onClick={() => setKindFilter(entry.kind)}
-                      className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", kindFilter === entry.kind ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:bg-surface/70")}
-                    >
-                      {kindLabel(entry.kind)} <bdi dir="ltr">({entry.total})</bdi>
-                    </button>
-                  ))}
                 </div>
               )}
               <div className="max-h-80 overflow-y-auto scrollbar-thin">

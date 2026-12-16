@@ -24,7 +24,7 @@ def _allowed() -> dict[str, list[str]]:
     """What a breakdown call can actually run: declared by the registry AND compiled."""
     from app.modules.analytics import compiler as C
 
-    registry, names, _ = T._metric_registry()
+    registry, names, _, _ = T._metric_registry()
     reg = registry() if callable(registry) else registry
     out: dict[str, list[str]] = {}
     for (n, _dimension), statement in sorted(C._BREAKDOWN_STATEMENTS.items()):
@@ -63,7 +63,7 @@ def test_the_listing_follows_the_registry_not_a_typed_copy(monkeypatch):
     monkeypatch.setitem(
         C._BREAKDOWN_STATEMENTS, ("orders_placed", "zzz_dim"), ("select 1", "zzz_dim")
     )
-    registry, _, _ = T._metric_registry()
+    registry, _, _, _ = T._metric_registry()
     reg = registry() if callable(registry) else registry
     monkeypatch.setattr(reg["orders_placed"], "dimensions_allowed", ["zzz_dim"], raising=False)
     # a spec built after the change carries it: nothing is typed in the description

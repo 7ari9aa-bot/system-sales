@@ -8,21 +8,21 @@ describe("live16-b inbox/channel defects", () => {
     const provider = read("./pages/inbox/InboxProvider.jsx");
     const switcher = read("./components/inbox/ChannelSwitcher.jsx");
     expect(provider).toContain("statusLoading: true");
-    expect(switcher).toContain("disabled={statusLoading}");
+    expect(switcher).toContain("disabled={statusLoading || locked}");
     expect(switcher).toContain("channel-status-loading");
     expect(switcher).not.toMatch(/const locked = !ch\.connected;/);
   });
   test("channel stays in URL (webchat refresh/share)", () => {
-    expect(read("./pages/inbox/InboxProvider.jsx")).toContain("navigate(inboxPathFor(id), { replace: true })");
+    expect(read("./pages/inbox/InboxProvider.jsx")).toContain("navigate(inboxPathFor(id, location.search), { replace: true })");
   });
   test("filters wrap instead of clipping", () => {
     const ws = read("./pages/inbox/InboxWorkspace.jsx");
-    expect(ws).toContain("flex flex-wrap gap-1");
+    expect(ws).toContain("\"flex flex-wrap gap-1\"");
     expect(ws).not.toContain("overflow-x-auto scrollbar-thin");
   });
   test("empty state uses a messages icon, not sparkles", () => {
     expect(read("./components/inbox/ChannelChat.jsx")).toContain("chat-empty-icon");
-    expect(read("./pages/inbox/InboxWorkspace.jsx")).toContain("inbox-empty-icon");
+    expect(read("./pages/inbox/InboxWorkspace.jsx")).not.toContain("Sparkles");
   });
   test("facebook posts: loading from first paint + create-post composer", () => {
     expect(read("./hooks/useFacebookPosts.js")).toContain("useState(enabled)");

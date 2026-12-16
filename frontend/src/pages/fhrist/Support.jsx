@@ -57,7 +57,7 @@ export default function Support({ locale }) {
           <div>
             <span className="kicker">{tx(c('تواصل مع الدعم', 'Contact support'), locale)}</span>
             <h2>{tx(c('لم تحل المشكلة؟ راسلنا.', 'Still stuck? Write to us.'), locale)}</h2>
-            <p>{tx(c('أرسل رسالتك وستصل إلى فريق الدعم مباشرة، وهنرد عليك على بريدك. اذكر القناة أو الطلب والخطوة التي توقفت عندها عشان نقدر نساعدك أسرع. أو راسلنا على البريد.', 'Send your message and it reaches the support team directly; we reply by email. Name the channel or order and the step where you got stuck so we can help faster — or email us.'), locale)}</p>
+            <p>{tx(c('أرسل رسالتك وستصل إلى فريق الدعم مباشرة، وسنرد عليك على بريدك. اذكر القناة أو الطلب والخطوة التي توقفت عندها لنستطيع مساعدتك بسرعة أكبر. أو راسلنا على البريد.', 'Send your message and it reaches the support team directly; we reply by email. Name the channel or order and the step where you got stuck so we can help faster — or email us.'), locale)}</p>
             <p><a href="mailto:support@fihrist.world" className="auth-link"><Mail size={14} style={{ verticalAlign: '-2px', marginInlineEnd: 4 }} />support@fihrist.world</a></p>
           </div>
           <IntakeForm

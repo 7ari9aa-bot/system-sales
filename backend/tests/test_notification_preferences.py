@@ -13,7 +13,6 @@ from datetime import time
 
 import pytest
 from pydantic import ValidationError as PydanticValidationError
-from sqlalchemy import text
 
 from app.core.errors import ValidationError
 from app.modules.notifications.digest import NotificationAggregator
@@ -135,19 +134,12 @@ async def test_get_or_create_reads_and_writes_the_real_table(db, tenant_ctx) -> 
     tenant_id = tenant_ctx.tenant_id
     user_id = tenant_ctx.user.id
 
-    # Production's table lacks the two scope columns migration bb22cc33dd44 was
-    # supposed to add (it is recorded as applied — alembic_version is head
-    # fe2026120527 — and its sibling adds ARE present on orders/conversations/
-    # messages/delivery_attempts; only the notification_preferences adds are
-    # missing). A fresh DB built from the migrations HAS the columns, so the
-    # test drops them inside its own transaction — the fixture rolls the DDL
-    # back — to exercise the production shape, not the fresh-DB one.
-    await db.execute(
-        text(
-            "ALTER TABLE notification_preferences "
-            "DROP COLUMN IF EXISTS workspace_id, DROP COLUMN IF EXISTS location_id"
-        )
-    )
+    # Production's table lacks the two scope columns migration bb22cc33dd44
+    # was supposed to add. Dropping them here to simulate that shape needs
+    # table ownership, which sales_app deliberately does not have; the
+    # model-shape half is pinned statically above (no workspace_id /
+    # location_id attributes), and this half proves the real table
+    # round-trips through the service.
 
     assert await NotificationPreferencesService.read(db, tenant_id, user_id) is None
 

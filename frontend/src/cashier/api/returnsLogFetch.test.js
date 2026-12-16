@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
 import { fetchReturnsLog } from "./usePosSale";
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(async (path) => {
     if (path === "/pos/receipts?limit=200&offset=0")
       return [

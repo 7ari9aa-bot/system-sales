@@ -166,11 +166,11 @@ export default function ConfirmEmailChange() {
                 <p className="text-[13px] leading-[1.8]">
                   {confirmedSide === "new"
                     ? tx(
-                        c("تم تأكيد البريد الجديد. دلوقتي أكّد بريدك الحالي بالكود اللي وصله عشان التغيير يتطبّق.", "The new email is confirmed. Now confirm your current email with the code sent to it to apply the change."),
+                        c("تم تأكيد البريد الجديد. الآن أكّد بريدك الحالي بالرمز الذي وصله ليُطبَّق التغيير.", "The new email is confirmed. Now confirm your current email with the code sent to it to apply the change."),
                         locale,
                       )
                     : tx(
-                        c("تم تأكيد بريدك الحالي. دلوقتي أكّد البريد الجديد بالكود اللي وصله عشان التغيير يتطبّق.", "Your current email is confirmed. Now confirm the new email with the code sent to it to apply the change."),
+                        c("تم تأكيد بريدك الحالي. الآن أكّد البريد الجديد بالرمز الذي وصله ليُطبَّق التغيير.", "Your current email is confirmed. Now confirm the new email with the code sent to it to apply the change."),
                         locale,
                       )}
                 </p>
@@ -252,7 +252,7 @@ export default function ConfirmEmailChange() {
                   : cooldown > 0
                     ? tx(c(`أرسل كوداً جديداً بعد ${cooldown} ثانية`, `Resend a new code in ${cooldown} seconds`), locale)
                     : !email.trim()
-                      ? tx(c("اكتب البريد عشان نرسل كوداً جديداً", "Enter the email to resend a code"), locale)
+                      ? tx(c("اكتب البريد لنرسل رمزًا جديدًا", "Enter the email to resend a code"), locale)
                       : tx(c("أرسل كوداً جديداً", "Resend a new code"), locale)}
               </Button>
               <Button asChild variant="outline" className="w-full">

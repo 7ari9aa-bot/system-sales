@@ -40,7 +40,7 @@ describe("brand marketing workspace routing", () => {
   it("legacy redirect preserves the selected context", () => {
     const route = resolveBrandMarketingRoute(
       "/brand-marketing/approval",
-      "?selected_kind=spec&selected_id=s1&selected_label=" + encodeURIComponent("بوست الشتا"),
+      "?selected_kind=spec&selected_id=s1&selected_label=" + encodeURIComponent("منشور الشتا"),
     );
     expect(route.redirect).toContain("/brand-marketing/review?");
     expect(route.redirect).toContain("selected_kind=spec");
@@ -56,8 +56,8 @@ describe("brand marketing workspace routing", () => {
   it("selected-element deep link carries a human context, not an overlay", () => {
     const route = resolveBrandMarketingRoute(
       "/brand-marketing/chat",
-      "?selected_kind=spec&selected_id=s1&selected_label=" + encodeURIComponent("بوست الشتا"),
+      "?selected_kind=spec&selected_id=s1&selected_label=" + encodeURIComponent("منشور الشتا"),
     );
-    expect(route.context).toEqual({ kind: "spec", id: "s1", label: "بوست الشتا" });
+    expect(route.context).toEqual({ kind: "spec", id: "s1", label: "منشور الشتا" });
   });
 });

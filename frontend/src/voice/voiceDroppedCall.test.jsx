@@ -2,7 +2,7 @@
  *
  *  العيب اللي اتقاس على الإنتاج: السوكت كان بيقفل، `streamStateForClose` بترجع CLOSED،
  *  والكومبوزر بيمسح رسالة CLOSED (لأن معناها إن المتصل هو اللي قفل) فالمتصل ما كانش
- *  بيشوف أي نص، والشاشة كانت ترجع للنص الافتراضي «تعذّر بدء المكالمة» — وهي كانت شغالة
+ *  بيشوف أي نص، والشاشة كانت ترجع للنص الافتراضي «تعذّر بدء المكالمة» — وهي كانت يعملة
  *  وسمع فيها رد. الاختبارات دي بتقيس تلات حاجات: الحالة نفسها، ونص الشاشة، والنص اللي
  *  بيوصل للكومبوزر.
  */
@@ -35,8 +35,8 @@ describe("the dropped call tells the caller", () => {
 
   it("is a real sentence with a next step, not an empty string", () => {
     expect(text.trim().length).toBeGreaterThan(15);
-    expect(text).toContain("اتقطعت");
-    expect(text).toContain("اتصال تاني");
+    expect(text).toContain("انقطعت");
+    expect(text).toContain("الاتصال مرة أخرى");
   });
 
   it("does not reuse the refusal or the caller-hangup wording", () => {
@@ -47,7 +47,7 @@ describe("the dropped call tells the caller", () => {
 
   it("reaches the screen instead of the default 'could not start' line", () => {
     const view = screenView({ state: "dropped" });
-    expect(view.text).toContain("اتقطعت");
+    expect(view.text).toContain("انقطعت");
     expect(view.failed).toBe(true);
   });
 });

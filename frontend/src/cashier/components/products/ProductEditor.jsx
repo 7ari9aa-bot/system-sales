@@ -15,7 +15,7 @@ export default function ProductEditor({ product }) {
   const navigate = useNavigate();
   const [labels, setLabels] = useState(null);
   const [formKey, setFormKey] = useState(0);
-  // بيانات المحل اللي بتتكرر (موسم/فئة/ماركة/خامة) بتفضل في النموذج بعد الحفظ، فإدخال الموديل اللي بعده
+  // بيانات المحل اللي بتتكرر (موسم/فئة/ماركة/خامة) بتفضل في النموذج بعد الحفظ، فإدخال الموديل التالي
   // ما بيحتاجش يختارها من الأول. اللي بيخص المنتج نفسه بيتفضّى.
   const [seed, setSeed] = useState(null);
   const isEdit = !!product;
@@ -63,7 +63,7 @@ export default function ProductEditor({ product }) {
 
   async function save(values) {
     if (!canWrite) {
-      toast.error("اطلب من صاحب المحل يفتح لك صلاحية إضافة وتعديل المنتجات.");
+      toast.error("اطلب من صاحب المتجر منحك صلاحية إضافة المنتجات وتعديلها.");
       return;
     }
     try {
@@ -158,7 +158,7 @@ export default function ProductEditor({ product }) {
           toast.success(
             pieces > 0
               ? "تم حفظ المنتج ورصيده الافتتاحي في النظام — وحُفظ الموسم والفئة والماركة للمنتج التالي"
-              : "اتعرّف المنتج من غير كمية. سجّل اللي وصل من المشتريات «وصلت بضاعة».",
+              : "عُرّف المنتج دون كمية. سجّل ما وصل من المشتريات «وصلت بضاعة».",
             created?.product?.id
               ? {
                   action: {
@@ -176,7 +176,7 @@ export default function ProductEditor({ product }) {
           if (failed.length) {
             toast.error(`حُفظ المنتج لكن ${failed.length} توزيع مخزن لم يُسجَّل: ${failed.map((f) => `${f.warehouseName} ${f.quantity}`).join("، ")}. سجّلها من شاشة المخزون.`);
           } else {
-            toast.success(`الرصيد الافتتاحي اتوزّع على ${new Set(split.planned.map((m) => m.warehouseName)).size + 1} مخازن`);
+            toast.success(`وُزّع الرصيد الافتتاحي على ${new Set(split.planned.map((m) => m.warehouseName)).size + 1} مخازن`);
           }
         }
         values.onBatchComplete?.();
@@ -208,7 +208,7 @@ export default function ProductEditor({ product }) {
 
   function handleCancel() {
     // One misclick used to wipe the whole intake (batch models + photos).
-    if (!window.confirm("إلغاء النموذج؟ كل اللي كتبته هيتمسح ومش هيتحفظ.")) return;
+    if (!window.confirm("إلغاء النموذج؟ كل ما كتبته سيُمسح ولن يُحفظ.")) return;
     if (isEdit) navigate("/cashier/products");
     else setFormKey((k) => k + 1);
   }

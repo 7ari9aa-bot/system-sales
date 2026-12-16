@@ -54,16 +54,16 @@ export default function Composer({
       <div className="mx-auto w-full max-w-3xl">
         {mode === "shadow" ? (
           <p className="pb-2 text-center text-xs leading-5 text-muted-foreground" role="note">
-            وضع تجريبي — بنجهّز ونراجع بس، مفيش نشر ولا جدولة فعلية.
+            وضع تجريبي — نجهّز ونراجع فقط، لا نشر ولا جدولة فعلية.
           </p>
         ) : null}
         {brainConfigured === false ? (
           <p
-            className="pb-2 text-center text-xs leading-5 text-amber-700 dark:text-amber-300"
+            className="pb-2 text-center text-xs leading-5 text-warning"
             role="note"
             data-testid="bm-brain-off-composer"
           >
-            عقل التسويق مش مفعّل لسه — رسالتك هتتسجل في المحادثة من غير رد أو تجهيز.
+            عقل التسويق غير مفعّل بعد — ستُسجَّل رسالتك في المحادثة دون رد أو تجهيز.
           </p>
         ) : null}
         <div
@@ -77,12 +77,12 @@ export default function Composer({
                 data-testid="bm-context-chip"
               >
                 <span dir="auto" className="truncate">
-                  بنتكلم عن: {chipLabel}
+                  الحديث عن: {chipLabel}
                 </span>
                 <button
                   type="button"
                   onClick={onClearContext}
-                  aria-label="شيل التحديد واتكلم بشكل عام"
+                  aria-label="إزالة التحديد والحديث بشكل عام"
                   className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:outline-2"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -100,7 +100,7 @@ export default function Composer({
               dir="auto"
               disabled={disabled}
               placeholder="اكتب طلبك للتسويق…"
-              aria-label="رسالة لشات التسويق"
+              aria-label="رسالة إلى محادثة التسويق"
               data-testid="bm-composer-input"
               className="max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-2 py-2.5 text-[15px] leading-6 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60"
             />
@@ -108,7 +108,7 @@ export default function Composer({
               type="button"
               onClick={() => canSend && onSend()}
               disabled={!canSend}
-              aria-label={sending ? "بيتبعت…" : "ابعت"}
+              aria-label={sending ? "جارٍ الإرسال…" : "إرسال"}
               data-testid="bm-composer-send"
               className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-foreground text-background transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-30"
             >

@@ -143,7 +143,9 @@ async def test_the_server_hands_the_gate_only_the_first_and_last_days(monkeypatc
         }
 
     monkeypatch.setattr(si_tools, "_si_data_status", fake)
-    days = await si_agent._recorded_days(_Session(), "t1")
+    days = await si_agent._recorded_days(
+        _Session(), "t1", actor_permissions={"orders:read", "customers:read", "finance:read"}
+    )
     assert days == ["2026-09-10", "2026-09-17"]
     assert not any(ch.isalpha() for d in days for ch in d)
 

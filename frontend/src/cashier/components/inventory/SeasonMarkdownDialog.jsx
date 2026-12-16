@@ -103,7 +103,7 @@ export default function SeasonMarkdownDialog({ open, onOpenChange, seasons = [],
         <DialogHeader>
           <DialogTitle className="font-heading text-base">تخفيض أسعار الموسم</DialogTitle>
           <DialogDescription>
-            اختر الموسم المطلوب ونسبة الخصم، لمراجعة الأسعار قبل وبعد التخفيض. لن يتم تعديل أي سعر فعلياً حتى تضغط على تأكيد.
+            اختر الموسم المطلوب ونسبة الخصم، لمراجعة الأسعار قبل وبعد التخفيض. لن يتم تعديل أي سعر فعليًا حتى تضغط على تأكيد.
           </DialogDescription>
         </DialogHeader>
 
@@ -173,7 +173,7 @@ export default function SeasonMarkdownDialog({ open, onOpenChange, seasons = [],
 
         {shown && shown.rows.length === 0 && (
           <p className="border border-border rounded-2xl border border-border bg-card shadow-card px-3.5 py-6 text-center text-[12px] text-muted-foreground" role="status">
-            لا توجد مقاسات نشطة مسجلة في هذا الموسم بالفلتر المختار.
+            لا توجد مقاسات نشطة مسجلة في هذا الموسم بالتصفية المختارة.
           </p>
         )}
 

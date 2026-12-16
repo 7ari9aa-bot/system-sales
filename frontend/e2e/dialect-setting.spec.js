@@ -144,7 +144,7 @@ test("Arabic: the card, the options and the confirmation are in Arabic", async (
   await page.getByTestId("dialect-select").click();
   await page.getByRole("option", { name: "خليجية", exact: true }).click();
   await page.getByTestId("dialect-save").click();
-  await expect(page.getByTestId("dialect-message")).toHaveText("اتحفظت لهجة المساعد.");
+  await expect(page.getByTestId("dialect-message")).toHaveText("حُفظت لهجة المساعد.");
 });
 
 test("mobile: the dialect card fits without sideways scrolling", async ({ page }) => {

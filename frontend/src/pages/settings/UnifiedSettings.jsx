@@ -96,7 +96,7 @@ export default function UnifiedSettings({ embedded = false } = {}) {
           .some((v) => String(v || "").toLowerCase().includes(q)))]).filter(([, defs]) => defs.length))
     : s.grouped;
   const domains = Object.keys(grouped).sort();
-  const guardDirty = () => !s.dirty || window.confirm(isAr ? "عندك تعديلات لسه ما اتحفظتش — هتضيع لو كمّلت. تكمل؟" : "You have unsaved changes — they will be lost. Continue?");
+  const guardDirty = () => !s.dirty || window.confirm(isAr ? "لديك تعديلات لم تُحفظ بعد — ستضيع إن أكملت. هل تكمل؟" : "You have unsaved changes — they will be lost. Continue?");
 
   // Split dirty keys: approval-required go to change request, rest go to direct save.
   const hasApprovalChanges = s.approvalRequiredKeys.length > 0;
@@ -167,7 +167,7 @@ export default function UnifiedSettings({ embedded = false } = {}) {
     <>
       <div className="flex items-center justify-end gap-2 px-4 pt-3">{actions}</div>
       {/* Scope overrides + segment: tenant / branch / warehouse values. */}
-      <SectionRail title={isAr ? "النطاق" : "Scope"} desc={isAr ? "القيم دي بتتطبق على المحل كله أو فرع أو مخزن بعينه." : "Values apply to the whole shop, one branch, or one warehouse."}>
+      <SectionRail title={isAr ? "النطاق" : "Scope"} desc={isAr ? "تُطبَّق هذه القيم على المتجر كله أو فرع أو مخزن بعينه." : "Values apply to the whole shop, one branch, or one warehouse."}>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <ScopeSelector
           scope={scope}
@@ -199,7 +199,7 @@ export default function UnifiedSettings({ embedded = false } = {}) {
       </div>
       </SectionRail>
       {q && domains.length === 0 && (
-        <SettingsNotice tone="info">{isAr ? "مفيش إعداد مطابق لبحثك." : "No setting matches your search."}</SettingsNotice>
+        <SettingsNotice tone="info">{isAr ? "لا يوجد إعداد مطابق لبحثك." : "No setting matches your search."}</SettingsNotice>
       )}
 
       {/* 409 conflict banner */}

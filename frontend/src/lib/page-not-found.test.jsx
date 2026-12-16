@@ -12,10 +12,10 @@ describe('React 404 keeps the visitor locale and country', () => {
     expect(src).toContain('resolveLocalizedPath(window.location.pathname)')
     expect(src).toMatch(/resolved\.country/)
     expect(src).toMatch(/resolved\.locale/)
-    expect(src).toContain('to={`${prefix}${link.href}`}')
+    expect(src).toContain('to={link.bare ? link.href : `${prefix}${link.href}`}')
     expect(src).toContain('to={homeHref}')
     // No bare hrefs left: neither the 6 popular links nor home.
-    expect(src).not.toContain('to={link.href}')
+    expect(src).not.toContain('to={link.href} ')
     expect(src).not.toContain('to="/"')
   })
 

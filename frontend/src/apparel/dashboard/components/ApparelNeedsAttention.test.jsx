@@ -45,14 +45,14 @@ describe("ApparelNeedsAttention transient states", () => {
     state.approvals = APPROVALS_ZERO;
     const out = html();
     expect(out).toContain("apparel-needs-attention");
-    expect(out).toContain("مفيش موافقات أو رسائل محتاجة قرارك");
+    expect(out).toContain("لا موافقات أو رسائل تحتاج قرارك الآن.");
   });
 
   it("stock shortages alone are not repeated, and the all-clear claims nothing about stock", () => {
     state.live = { ...LIVE_ZERO, lowStock: 8, outOfStock: 2 };
     state.approvals = APPROVALS_ZERO;
     const out = html();
-    expect(out).toContain("مفيش موافقات أو رسائل محتاجة قرارك");
+    expect(out).toContain("لا موافقات أو رسائل تحتاج قرارك الآن.");
     expect(out).not.toContain("8");
   });
 

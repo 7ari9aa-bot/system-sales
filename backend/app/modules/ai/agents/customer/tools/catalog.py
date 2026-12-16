@@ -237,7 +237,7 @@ async def _search_catalog_unified(
         unified_search_enabled,
     )
 
-    if attributes or not unified_search_enabled():
+    if attributes or not unified_search_enabled("customer_agent"):
         return None
     colors: tuple[str, ...] = ()
     sizes: tuple[str, ...] = ()

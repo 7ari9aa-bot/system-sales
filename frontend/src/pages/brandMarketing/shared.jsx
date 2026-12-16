@@ -14,21 +14,21 @@ export const inputCls =
 export const cardCls = "space-y-3 rounded-2xl border border-border bg-card p-4";
 
 export const STATUS_AR = {
-  inactive: "مش مفعّل", activating: "بيتفعّل", active: "شغال", paused: "واقف مؤقتا",
-  draft: "مسودة", in_review: "مستني مراجعتك", changes_requested: "مطلوب تعديل",
-  approved: "معتمد", rejected: "مرفوض", scheduled: "متجدول", published: "اتنشر",
-  verified: "اتنشر واتأكد", cancelled: "اتلغى", blocked: "متوقف لسبب",
-  planned: "مخطط", superseded: "نسخة قديمة", running: "شغالة", done: "خلصت",
-  stopped: "وقفت", ambiguous: "النتيجة مش مؤكدة", gate_pending: "بيتفحص قبل النشر",
-  publishing: "بيتنشر دلوقتي", failed: "فشل", expired: "انتهى وقته",
-  ok: "سليم", unreadable: "مش مقروء", unchecked: "لسه ما اتفحصش",
-  owned: "ملكك", licensed: "مرخّص", unknown: "حقوقه مش مؤكدة",
-  restricted: "مقيد الحقوق", connected: "مربوط", not_connected: "مش مربوط",
+  inactive: "غير مفعّل", activating: "جارٍ التفعيل", active: "يعمل", paused: "متوقف مؤقتًا",
+  draft: "مسودة", in_review: "بانتظار مراجعتك", changes_requested: "مطلوب تعديل",
+  approved: "معتمد", rejected: "مرفوض", scheduled: "مجدول", published: "نُشر",
+  verified: "نُشر وتُحقق منه", cancelled: "أُلغي", blocked: "متوقف لسبب",
+  planned: "مخطط", superseded: "نسخة قديمة", running: "قيد التشغيل", done: "اكتملت",
+  stopped: "توقفت", ambiguous: "النتيجة غير مؤكدة", gate_pending: "يُفحص قبل النشر",
+  publishing: "يُنشر الآن", failed: "فشل", expired: "انتهت مدته",
+  ok: "سليم", unreadable: "غير مقروء", unchecked: "لم يُفحص بعد",
+  owned: "ملكك", licensed: "مرخّص", unknown: "حقوقه غير مؤكدة",
+  restricted: "مقيد الحقوق", connected: "مرتبط", not_connected: "غير مرتبط",
   in_stock: "متاح", low_stock: "كمية قليلة", out_of_stock: "نافد",
-  available: "متاح", unavailable: "مش متاح", shadow_only: "وضع تجريبي بس",
-  planned_not_scheduled_shadow: "موعد مخطط — مش متجدول فعليا",
-  planned_not_scheduled: "موعد مخطط — لسه ما اتجدولش",
-  linked_publish_record: "مربوط بسجل نشر",
+  available: "متاح", unavailable: "غير متاح", shadow_only: "وضع تجريبي فقط",
+  planned_not_scheduled_shadow: "موعد مخطط — غير مجدول فعليًا",
+  planned_not_scheduled: "موعد مخطط — لم يُجدول بعد",
+  linked_publish_record: "مرتبط بسجل نشر",
 };
 export const CHANNEL_AR = {
   facebook: "فيسبوك", instagram: "إنستجرام", messenger: "ماسنجر",
@@ -42,12 +42,12 @@ export const LAYER_AR = {
   offers: "العروض", forbidden: "الممنوعات",
 };
 export const GRANT_AR = {
-  view_status: "يشوف الحالة", view_performance: "يشوف الأداء",
-  open_screen: "يفتح شاشات", explain_provenance: "يشرح المصدر",
-  request_post: "يطلب بوست", request_campaign: "يطلب حملة",
-  request_week: "يطلب خطة أسبوع", request_content: "يطلب محتوى",
-  pause: "يقترح إيقاف", cancel_item: "يقترح إلغاء عنصر",
-  postpone_item: "يقترح تأجيل عنصر",
+  view_status: "عرض الحالة", view_performance: "عرض الأداء",
+  open_screen: "فتح الشاشات", explain_provenance: "شرح المصدر",
+  request_post: "طلب منشور", request_campaign: "طلب حملة",
+  request_week: "طلب خطة أسبوع", request_content: "طلب محتوى",
+  pause: "اقتراح إيقاف", cancel_item: "اقتراح إلغاء عنصر",
+  postpone_item: "اقتراح تأجيل عنصر",
 };
 
 export const ar = (v) => STATUS_AR[v] || "—";
@@ -56,20 +56,20 @@ export const channelAr = (v) => CHANNEL_AR[v] || "قناة";
  * MEDIA_FORMATS: feed/carousel/story); post/reel kept for older rows.
  * Null for unknown values so callers say so instead of guessing. */
 export const FORMAT_AR = {
-  feed: "بوست", post: "بوست", carousel: "كاروسيل", story: "ستوري", reel: "ريل",
+  feed: "منشور", post: "منشور", carousel: "كاروسيل", story: "ستوري", reel: "ريل",
 };
 export const formatAr = (v) => FORMAT_AR[v] || null;
 export const fmtDate = (v) =>
-  v ? new Date(v).toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" }) : "مش متحدد";
+  v ? new Date(v).toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" }) : "غير محدد";
 export const fmtDay = (v) =>
-  v ? new Date(v).toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" }) : "مش متحدد";
+  v ? new Date(v).toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" }) : "غير محدد";
 
 /** Arabic-only error surface: never echo raw English detail. */
-export function errorAr(e, fallback = "العملية ما كملتش، جرّب تاني.") {
-  if (e?.status === 404) return "تسويق البراند مش مفعّل لسه في البيئة دي.";
+export function errorAr(e, fallback = "لم تكتمل العملية، حاول مرة أخرى.") {
+  if (e?.status === 404) return "تسويق البراند غير مفعّل بعد في هذه البيئة.";
   if (e?.status === 403)
-    return "تسويق البراند مش متاح لحسابك الحالي — ممكن يكون مش داخل خطتك أو صلاحيتك ما تسمحش بيه.";
-  if (e?.status === 409) return "الجدولة محتاجة تفعيل كامل، الوضع الحالي تجهيز ومراجعة بس.";
+    return "تسويق البراند غير متاح لحسابك الحالي — ربما غير مشمول في خطتك أو لا تسمح به صلاحيتك.";
+  if (e?.status === 409) return "الجدولة تحتاج تفعيلًا كاملًا، الوضع الحالي تجهيز ومراجعة فقط.";
   const msg = e?.message || "";
   if (msg && /[؀-ۿ]/.test(msg)) return msg;
   return fallback;
@@ -119,8 +119,8 @@ export function Section({ title, children, action }) {
 export function Pill({ children, tone = "muted" }) {
   const tones = {
     muted: "bg-surface text-muted-foreground",
-    warn: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-    ok: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+    warn: "bg-warning/15 text-warning",
+    ok: "bg-emerald-500/15 text-success dark:text-emerald-300",
     bad: "bg-destructive/10 text-destructive",
   };
   return (
@@ -137,10 +137,10 @@ export function Pill({ children, tone = "muted" }) {
 export function ShadowNote({ mode }) {
   if (mode !== "shadow" && mode !== "off") return null;
   return (
-    <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-foreground" role="note">
+    <p className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground" role="note">
       {mode === "shadow"
-        ? "وضع تجريبي — تجهيز ومراجعة بس، مفيش نشر ولا جدولة فعلية."
-        : "تسويق البراند مقفول دلوقتي — مفيش نشر ولا جدولة فعلية."}
+        ? "وضع تجريبي — تجهيز ومراجعة فقط، لا نشر ولا جدولة فعلية."
+        : "تسويق البراند متوقف الآن — لا نشر ولا جدولة فعلية."}
     </p>
   );
 }
@@ -175,7 +175,7 @@ export function useMarketingData(path, { enabled = true } = {}) {
       return result;
     } catch (e) {
       if (seqRef.current !== seq) return null;
-      setError(errorAr(e, "حصلت مشكلة في التحميل، جرّب تاني بعد شوية."));
+      setError(errorAr(e, "حدثت مشكلة في التحميل، حاول مرة أخرى بعد قليل."));
       setState("error");
       return null;
     }
@@ -190,13 +190,13 @@ export function useMarketingData(path, { enabled = true } = {}) {
 
 export function DataState({ state, error, emptyText, emptyCta, onRetry, children }) {
   if (state === "loading")
-    return <p className="py-2 text-sm text-muted-foreground" aria-live="polite">بنحمّل…</p>;
+    return <p className="py-2 text-sm text-muted-foreground" aria-live="polite">جارٍ التحميل…</p>;
   if (state === "error")
     return (
       <div className="flex flex-wrap items-center gap-3 py-2 text-sm" role="alert">
-        <p className="text-destructive">{error || "حصلت مشكلة في التحميل."}</p>
+        <p className="text-destructive">{error || "حدثت مشكلة في التحميل."}</p>
         {onRetry ? (
-          <button type="button" className={btnGhost} onClick={onRetry}>جرّب تاني</button>
+          <button type="button" className={btnGhost} onClick={onRetry}>حاول مرة أخرى</button>
         ) : null}
       </div>
     );

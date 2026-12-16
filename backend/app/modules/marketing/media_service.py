@@ -362,21 +362,14 @@ class MarketingMediaService:
 
     @staticmethod
     async def _fetch_bytes(url: str, *, tenant_id: UUID, storage: Any = None) -> bytes:
+        # The tenant-prefix / SSRF rules live in one place now:
+        # ObjectStorage.read_product_image (shared with the PP-OCR
+        # product shadow sweep, its other caller).
         storage = storage if storage is not None else get_storage()
-        if url.startswith("s3://"):
-            key = url[len("s3://") :]
-            # Same tenant-prefix rule resolve_product_image_url enforces:
-            # never read another tenant's object by a crafted gallery row.
-            prefix = f"product-images/{tenant_id}/"
-            filename = key[len(prefix) :] if key.startswith(prefix) else ""
-            if not filename or "/" in filename:
-                raise ValidationError("product image key is outside the tenant image prefix")
-            fetched = await storage.read_object(key, max_bytes=MAX_IMAGE_BYTES)
-            return fetched.data
-        if url.startswith(("https://", "http://")):
-            fetched = await storage.fetch(url, max_bytes=MAX_IMAGE_BYTES)
-            return fetched.data
-        raise ValidationError("product image url scheme is not fetchable")
+        fetched = await storage.read_product_image(
+            url, tenant_id=tenant_id, max_bytes=MAX_IMAGE_BYTES
+        )
+        return fetched.data
 
     @staticmethod
     async def _upsert(

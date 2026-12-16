@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const apiMock = vi.fn(async () => ({ grant_token: "g-1", expires_in_seconds: 600 }));
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: (...args) => apiMock(...args),
 }));
 

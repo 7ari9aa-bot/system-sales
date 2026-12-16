@@ -91,7 +91,7 @@ export default function ActivitySetupDialog({ open, setup, onClose, onDone }) {
             </div>
             <DialogFooter className="gap-3 sm:justify-between">
               <Button type="button" variant="ghost" onClick={doSkip} disabled={busy}>
-                تخطّي دلوقتي
+                تخطَّ الآن
               </Button>
               <Button type="button" onClick={() => setStep(2)} disabled={!choice || busy}>
                 التالي
@@ -128,7 +128,7 @@ export default function ActivitySetupDialog({ open, setup, onClose, onDone }) {
             )}
             <DialogFooter className="gap-3 sm:justify-between">
               <Button type="button" variant="ghost" onClick={doSkip} disabled={busy}>
-                تخطّي دلوقتي
+                تخطَّ الآن
               </Button>
               <div className="flex gap-3">
                 <Button type="button" variant="outline" onClick={() => setStep(1)} disabled={busy}>

@@ -64,7 +64,7 @@ export default function StockAgeSection({ buckets = [], rows = [], rowsTruncated
         columns={draw(stockAgeBucketColumns(t))}
         rows={buckets ?? []}
         totals={stockAgeBucketTotalsRow(totals, t)}
-        footnote={localize(t, "cashier.reports.ageFootnote", "العمر من أول مرة المقاس دخل المخزن (عمر المقاس على الرف، مش كل قطعة لوحدها)، والمخزون القابل للبيع بس، والقيمة بالتكلفة المتوسطة.")}
+        footnote={localize(t, "cashier.reports.ageFootnote", "العمر من أول مرة دخل فيها المقاس المخزن (عمر المقاس على الرف، لا كل قطعة على حدة)، والمخزون القابل للبيع فقط، والقيمة بالتكلفة المتوسطة.")}
       />
       <ReportTable
         title={localize(t, "cashier.reports.ageOldestTitle", "أقدم المقاسات على الرف")}

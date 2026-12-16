@@ -35,12 +35,15 @@ describe("no dead controls (review team 1)", () => {
     expect(header).toContain("setShortcutsOpen(true)");
     expect(header).toContain("SHORTCUTS.map");
     // Nothing dumps the user on /settings or the account-settings redirect:
-    // "Support page" opens the real support page, "Contact support" mails.
-    // (The settings item itself legitimately goes to /settings.)
+    // "Support page" opens the real support page, "Contact support" lands
+    // on its contact section (id="contact" in pages/fhrist/Support.jsx),
+    // not a bare mailto. (The settings item itself legitimately goes to
+    // /settings.)
     expect(items).not.toContain('id: "docs", to: "/settings"');
     expect(items).not.toContain("/settings/security");
     expect(items).toContain('to: "/support"');
-    expect(items).toContain('href: "mailto:support@fihrist.world"');
+    expect(items).toContain('to: "/support#contact"');
+    expect(items).not.toContain("mailto:");
   });
 
   it("workspace-unavailable notice sends the owner to choose one of their apps", () => {
@@ -73,12 +76,18 @@ describe("no dead controls (review team 1)", () => {
     // The switcher is a section of the profile card now (HAMED,
     // 2026-12-08), rendered as Radix menu items: the profile trigger
     // carries aria-haspopup and Radix owns Escape/close-on-select.
+    // It lives in ProfileCard.jsx (Sidebar only mounts the card).
     expect(switcher).toContain("DropdownMenuItem");
-    const sidebar = read("components/dashboard/Sidebar.jsx");
-    expect(sidebar.indexOf("<AppSwitcher")).toBeGreaterThan(
-      sidebar.indexOf("<DropdownMenuContent"),
+    const profile = read("components/dashboard/ProfileCard.jsx");
+    expect(profile.indexOf("<AppSwitcher")).toBeGreaterThan(
+      profile.indexOf("<DropdownMenuContent"),
     );
-    expect(sidebar.match(/<AppSwitcher/g)).toHaveLength(1);
+    expect(profile.match(/<AppSwitcher/g)).toHaveLength(1);    const card = read("components/dashboard/ProfileCard.jsx");
+    expect(card.indexOf("<AppSwitcher")).toBeGreaterThan(
+      card.indexOf("<DropdownMenuContent"),
+    );
+    expect(card.match(/<AppSwitcher/g)).toHaveLength(1);
+    expect(read("components/dashboard/Sidebar.jsx")).toContain("<ProfileCard");
   });
 
   it("icon-only close buttons carry an accessible name", () => {

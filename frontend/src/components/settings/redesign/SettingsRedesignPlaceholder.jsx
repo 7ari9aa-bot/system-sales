@@ -18,7 +18,7 @@ export default function SettingsRedesignPlaceholder({ title }) {
       <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
         {t(
           "settings.redesign.placeholder.body",
-          "ارجع للإعدادات وجرّب تاني. لو المشكلة استمرت، كلّم الدعم وهنساعدك.",
+          "ارجع إلى الإعدادات وجرّب مرة أخرى. إن استمرت المشكلة، فتواصل مع الدعم وسنساعدك.",
         )}
       </p>
       <Link

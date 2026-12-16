@@ -1,5 +1,5 @@
 {
- "version": "1.2e3b3db861c8",
+ "version": "1.29976b79fd89",
  "generated_by": "backend/scripts/generate_assistant_knowledge.py",
  "sources": [
   "backend/app/modules/settings/registry.py",
@@ -9,8 +9,8 @@
   "backend/scripts/assistant_knowledge_content.py (curated)"
  ],
  "counts": {
-  "chunks": 279,
-  "routes": 144,
+  "chunks": 293,
+  "routes": 211,
   "settings": 140
  },
  "chunks": [
@@ -201,7 +201,8 @@
    "routes": [
     "/cashier/sales",
     "/cashier/sales/:invoiceId",
-    "/orders"
+    "/orders",
+    "/orders/:rest"
    ]
   },
   {
@@ -298,7 +299,7 @@
    "routes": [
     "/cashier/reports",
     "/cashier/activity-log",
-    "/analytics"
+    "/analytics/:metricId?"
    ]
   },
   {
@@ -457,7 +458,16 @@
    "routes": [
     "/settings/shop",
     "/settings/shop/branches/:branchId",
-    "/settings/store/:page"
+    "/settings/store/:page",
+    "/settings/shop/advanced",
+    "/settings/shop/approvals",
+    "/settings/shop/branches",
+    "/settings/shop/catalog",
+    "/settings/shop/history",
+    "/settings/shop/hours",
+    "/settings/shop/inventory",
+    "/settings/shop/policies",
+    "/settings/shop/purchasing"
    ]
   },
   {
@@ -479,7 +489,11 @@
    "routes": [
     "/settings/staff",
     "/settings/members",
-    "/settings/team"
+    "/settings/team",
+    "/settings/staff/permissions",
+    "/settings/staff/pin",
+    "/settings/staff/policy",
+    "/settings/staff/shift-cash"
    ]
   },
   {
@@ -497,7 +511,9 @@
     "ورق"
    ],
    "routes": [
-    "/settings/receipt"
+    "/settings/receipt",
+    "/settings/receipt/payments",
+    "/settings/receipt/tax"
    ]
   },
   {
@@ -516,7 +532,10 @@
    ],
    "routes": [
     "/settings/returns",
-    "/settings/policies"
+    "/settings/policies",
+    "/settings/returns/deposit",
+    "/settings/returns/discounts",
+    "/settings/returns/pricing"
    ]
   },
   {
@@ -539,7 +558,10 @@
     "/settings/channels/:channel",
     "/settings/channels/connection-health",
     "/settings/channels/data-sync",
-    "/settings/channels/external-integrations"
+    "/settings/channels/external-integrations",
+    "/settings/channels/manual-connect",
+    "/settings/channels/messenger-profile",
+    "/settings/channels/whatsapp-templates"
    ]
   },
   {
@@ -559,7 +581,14 @@
    ],
    "routes": [
     "/settings/agents",
-    "/settings/ai"
+    "/settings/ai",
+    "/settings/agents/advanced",
+    "/settings/agents/assistant",
+    "/settings/agents/console",
+    "/settings/agents/knowledge",
+    "/settings/agents/language",
+    "/settings/agents/recording",
+    "/settings/agents/reply"
    ]
   },
   {
@@ -577,7 +606,13 @@
     "صوت واتساب"
    ],
    "routes": [
-    "/settings/notifications"
+    "/settings/notifications",
+    "/settings/notifications/delivery",
+    "/settings/notifications/events",
+    "/settings/notifications/quiet-hours",
+    "/settings/notifications/sounds",
+    "/settings/notifications/test",
+    "/notifications"
    ]
   },
   {
@@ -599,7 +634,12 @@
    "routes": [
     "/settings/advanced/billing",
     "/settings/billing",
-    "/settings/usage"
+    "/settings/usage",
+    "/settings/advanced/billing/invoices",
+    "/settings/advanced/billing/renewal",
+    "/settings/plans",
+    "/settings/plans/compare",
+    "/settings/plans/request"
    ]
   },
   {
@@ -617,7 +657,10 @@
    ],
    "routes": [
     "/settings/advanced/einvoice",
-    "/settings/einvoice/receipts"
+    "/settings/einvoice/receipts",
+    "/settings/advanced/einvoice/defaults",
+    "/settings/advanced/einvoice/identity",
+    "/settings/advanced/einvoice/receipts"
    ]
   },
   {
@@ -633,7 +676,8 @@
     "barcode"
    ],
    "routes": [
-    "/settings/advanced/barcode"
+    "/settings/advanced/barcode",
+    "/settings/advanced/barcode/devices"
    ]
   },
   {
@@ -671,7 +715,15 @@
    "routes": [
     "/settings/account",
     "/settings/profile",
-    "/settings/security"
+    "/settings/security",
+    "/settings/account/closure",
+    "/settings/security/devices",
+    "/settings/security/email",
+    "/settings/security/password",
+    "/settings/security/policies",
+    "/settings/security/privacy",
+    "/settings/security/screen-lock",
+    "/settings/security/two-factor"
    ]
   },
   {
@@ -1431,6 +1483,39 @@
    "routes": [
     "/settings/account",
     "/settings/shop"
+   ]
+  },
+  {
+   "id": "page-brand-marketing",
+   "kind": "page",
+   "title": "تسويق البراند",
+   "body": "مساحة تسويق البراند لمتاجر الملابس: تخطيط محتوى ومراجعة منشورات قبل أي نشر. الميزة في مرحلة تجريبية (shadow) حاليًا: مفيش نشر أو جدولة حقيقية بتتنفذ منها، وأي محتوى بيتراجع من صاحب المحل الأول.",
+   "path": "القائمة الجانبية ← تسويق البراند",
+   "keywords": [
+    "تسويق",
+    "براند",
+    "منشورات",
+    "marketing",
+    "brand"
+   ],
+   "routes": [
+    "/brand-marketing",
+    "/marketing"
+   ]
+  },
+  {
+   "id": "page-design-system",
+   "kind": "page",
+   "title": "نظام التصميم الداخلي",
+   "body": "صفحة داخلية لعرض مكونات واجهة فهرست أثناء التطوير، مش صفحة تشغيل للمحل ومفيهاش بيانات متجر.",
+   "path": "داخلي",
+   "keywords": [
+    "تصميم",
+    "مكونات",
+    "design system"
+   ],
+   "routes": [
+    "/design-system"
    ]
   },
   {
@@ -3299,7 +3384,7 @@
    "id": "setting-notifications.email_enabled",
    "kind": "setting",
    "title": "إشعارات البريد الإلكتروني",
-   "body": "إرسال الإشعارات عبر البريد الإلكتروني بالإضافة للإشعار داخل التطبيق. القيمة الافتراضية: مقفول. تغييره بصلاحية كتابة الإعدادات. تقدر توصله بالبحث عنه باسمه في بحث الإعدادات.",
+   "body": "إرسال الإشعارات عبر البريد الإلكتروني بالإضافة للإشعار داخل التطبيق. القيمة الافتراضية: مفعّل. تغييره بصلاحية كتابة الإعدادات. تقدر توصله بالبحث عنه باسمه في بحث الإعدادات.",
    "path": "الإعدادات ← التنبيهات",
    "keywords": [
     "Email Notifications",
@@ -3751,19 +3836,6 @@
    ]
   },
   {
-   "id": "route-orders-rest",
-   "kind": "page",
-   "title": "صفحة /orders/:rest",
-   "body": "المسار /orders/:rest رابط قديم بيحوّل تلقائيًا إلى /cashier/pos.",
-   "path": "/orders/:rest",
-   "keywords": [
-    "/orders/:rest"
-   ],
-   "routes": [
-    "/orders/:rest"
-   ]
-  },
-  {
    "id": "route-owner",
    "kind": "page",
    "title": "صفحة /owner",
@@ -3774,6 +3846,19 @@
    ],
    "routes": [
     "/owner"
+   ]
+  },
+  {
+   "id": "route-plans",
+   "kind": "page",
+   "title": "صفحة /plans",
+   "body": "المسار /plans رابط قديم بيحوّل تلقائيًا إلى /settings/plans.",
+   "path": "/plans",
+   "keywords": [
+    "/plans"
+   ],
+   "routes": [
+    "/plans"
    ]
   },
   {
@@ -3842,6 +3927,71 @@
    ]
   },
   {
+   "id": "route-settings-account-devices",
+   "kind": "page",
+   "title": "صفحة /settings/account/devices",
+   "body": "المسار /settings/account/devices رابط قديم بيحوّل تلقائيًا إلى /settings/security/devices.",
+   "path": "/settings/account/devices",
+   "keywords": [
+    "/settings/account/devices"
+   ],
+   "routes": [
+    "/settings/account/devices"
+   ]
+  },
+  {
+   "id": "route-settings-account-email",
+   "kind": "page",
+   "title": "صفحة /settings/account/email",
+   "body": "المسار /settings/account/email رابط قديم بيحوّل تلقائيًا إلى /settings/security/email.",
+   "path": "/settings/account/email",
+   "keywords": [
+    "/settings/account/email"
+   ],
+   "routes": [
+    "/settings/account/email"
+   ]
+  },
+  {
+   "id": "route-settings-account-privacy",
+   "kind": "page",
+   "title": "صفحة /settings/account/privacy",
+   "body": "المسار /settings/account/privacy رابط قديم بيحوّل تلقائيًا إلى /settings/security/privacy.",
+   "path": "/settings/account/privacy",
+   "keywords": [
+    "/settings/account/privacy"
+   ],
+   "routes": [
+    "/settings/account/privacy"
+   ]
+  },
+  {
+   "id": "route-settings-account-security",
+   "kind": "page",
+   "title": "صفحة /settings/account/security",
+   "body": "المسار /settings/account/security رابط قديم بيحوّل تلقائيًا إلى /settings/security.",
+   "path": "/settings/account/security",
+   "keywords": [
+    "/settings/account/security"
+   ],
+   "routes": [
+    "/settings/account/security"
+   ]
+  },
+  {
+   "id": "route-settings-account-security-policies",
+   "kind": "page",
+   "title": "صفحة /settings/account/security-policies",
+   "body": "المسار /settings/account/security-policies رابط قديم بيحوّل تلقائيًا إلى /settings/security/policies.",
+   "path": "/settings/account/security-policies",
+   "keywords": [
+    "/settings/account/security-policies"
+   ],
+   "routes": [
+    "/settings/account/security-policies"
+   ]
+  },
+  {
    "id": "route-settings-billing-page",
    "kind": "page",
    "title": "صفحة /settings/billing/:page",
@@ -3852,6 +4002,45 @@
    ],
    "routes": [
     "/settings/billing/:page"
+   ]
+  },
+  {
+   "id": "route-settings-billing-invoices",
+   "kind": "page",
+   "title": "صفحة /settings/billing/invoices",
+   "body": "المسار /settings/billing/invoices رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/billing/invoices.",
+   "path": "/settings/billing/invoices",
+   "keywords": [
+    "/settings/billing/invoices"
+   ],
+   "routes": [
+    "/settings/billing/invoices"
+   ]
+  },
+  {
+   "id": "route-settings-billing-plans",
+   "kind": "page",
+   "title": "صفحة /settings/billing/plans",
+   "body": "المسار /settings/billing/plans رابط قديم بيحوّل تلقائيًا إلى /settings/plans.",
+   "path": "/settings/billing/plans",
+   "keywords": [
+    "/settings/billing/plans"
+   ],
+   "routes": [
+    "/settings/billing/plans"
+   ]
+  },
+  {
+   "id": "route-settings-billing-renewal",
+   "kind": "page",
+   "title": "صفحة /settings/billing/renewal",
+   "body": "المسار /settings/billing/renewal رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/billing/renewal.",
+   "path": "/settings/billing/renewal",
+   "keywords": [
+    "/settings/billing/renewal"
+   ],
+   "routes": [
+    "/settings/billing/renewal"
    ]
   },
   {
@@ -3881,10 +4070,36 @@
    ]
   },
   {
+   "id": "route-settings-einvoice-defaults",
+   "kind": "page",
+   "title": "صفحة /settings/einvoice/defaults",
+   "body": "المسار /settings/einvoice/defaults رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/einvoice/defaults.",
+   "path": "/settings/einvoice/defaults",
+   "keywords": [
+    "/settings/einvoice/defaults"
+   ],
+   "routes": [
+    "/settings/einvoice/defaults"
+   ]
+  },
+  {
+   "id": "route-settings-einvoice-identity",
+   "kind": "page",
+   "title": "صفحة /settings/einvoice/identity",
+   "body": "المسار /settings/einvoice/identity رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/einvoice/identity.",
+   "path": "/settings/einvoice/identity",
+   "keywords": [
+    "/settings/einvoice/identity"
+   ],
+   "routes": [
+    "/settings/einvoice/identity"
+   ]
+  },
+  {
    "id": "route-settings-email",
    "kind": "page",
    "title": "صفحة /settings/email",
-   "body": "المسار /settings/email رابط قديم بيحوّل تلقائيًا إلى /settings/account.",
+   "body": "المسار /settings/email رابط قديم بيحوّل تلقائيًا إلى /settings/security/email.",
    "path": "/settings/email",
    "keywords": [
     "/settings/email"
@@ -3897,7 +4112,7 @@
    "id": "route-settings-locations",
    "kind": "page",
    "title": "صفحة /settings/locations",
-   "body": "المسار /settings/locations رابط قديم بيحوّل تلقائيًا إلى /settings/shop.",
+   "body": "المسار /settings/locations رابط قديم بيحوّل تلقائيًا إلى /settings/shop/branches.",
    "path": "/settings/locations",
    "keywords": [
     "/settings/locations"
@@ -3910,7 +4125,7 @@
    "id": "route-settings-locations-page",
    "kind": "page",
    "title": "صفحة /settings/locations/:page",
-   "body": "المسار /settings/locations/:page رابط قديم بيحوّل تلقائيًا إلى /settings/shop.",
+   "body": "المسار /settings/locations/:page رابط قديم بيحوّل تلقائيًا إلى /settings/shop/branches.",
    "path": "/settings/locations/:page",
    "keywords": [
     "/settings/locations/:page"
@@ -3923,7 +4138,7 @@
    "id": "route-settings-locations-all-branches",
    "kind": "page",
    "title": "صفحة /settings/locations/all-branches",
-   "body": "المسار /settings/locations/all-branches رابط قديم بيحوّل تلقائيًا إلى /settings/shop.",
+   "body": "المسار /settings/locations/all-branches رابط قديم بيحوّل تلقائيًا إلى /settings/shop/branches.",
    "path": "/settings/locations/all-branches",
    "keywords": [
     "/settings/locations/all-branches"
@@ -3936,7 +4151,7 @@
    "id": "route-settings-login",
    "kind": "page",
    "title": "صفحة /settings/login",
-   "body": "المسار /settings/login رابط قديم بيحوّل تلقائيًا إلى /settings/account.",
+   "body": "المسار /settings/login رابط قديم بيحوّل تلقائيًا إلى /settings/security/devices.",
    "path": "/settings/login",
    "keywords": [
     "/settings/login"
@@ -3975,7 +4190,7 @@
    "id": "route-settings-pos-cash-movement",
    "kind": "page",
    "title": "صفحة /settings/pos/cash-movement",
-   "body": "المسار /settings/pos/cash-movement رابط قديم بيحوّل تلقائيًا إلى /settings/staff.",
+   "body": "المسار /settings/pos/cash-movement رابط قديم بيحوّل تلقائيًا إلى /settings/staff/shift-cash.",
    "path": "/settings/pos/cash-movement",
    "keywords": [
     "/settings/pos/cash-movement"
@@ -3988,7 +4203,7 @@
    "id": "route-settings-pos-collection-methods",
    "kind": "page",
    "title": "صفحة /settings/pos/collection-methods",
-   "body": "المسار /settings/pos/collection-methods رابط قديم بيحوّل تلقائيًا إلى /settings/receipt.",
+   "body": "المسار /settings/pos/collection-methods رابط قديم بيحوّل تلقائيًا إلى /settings/receipt/payments.",
    "path": "/settings/pos/collection-methods",
    "keywords": [
     "/settings/pos/collection-methods"
@@ -4001,7 +4216,7 @@
    "id": "route-settings-pos-devices",
    "kind": "page",
    "title": "صفحة /settings/pos/devices",
-   "body": "المسار /settings/pos/devices رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/barcode.",
+   "body": "المسار /settings/pos/devices رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/barcode/devices.",
    "path": "/settings/pos/devices",
    "keywords": [
     "/settings/pos/devices"
@@ -4079,7 +4294,7 @@
    "id": "route-settings-pos-registers-and-devices",
    "kind": "page",
    "title": "صفحة /settings/pos/registers-and-devices",
-   "body": "المسار /settings/pos/registers-and-devices رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/barcode.",
+   "body": "المسار /settings/pos/registers-and-devices رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/barcode/devices.",
    "path": "/settings/pos/registers-and-devices",
    "keywords": [
     "/settings/pos/registers-and-devices"
@@ -4092,7 +4307,7 @@
    "id": "route-settings-pos-shifts",
    "kind": "page",
    "title": "صفحة /settings/pos/shifts",
-   "body": "المسار /settings/pos/shifts رابط قديم بيحوّل تلقائيًا إلى /settings/staff.",
+   "body": "المسار /settings/pos/shifts رابط قديم بيحوّل تلقائيًا إلى /settings/staff/shift-cash.",
    "path": "/settings/pos/shifts",
    "keywords": [
     "/settings/pos/shifts"
@@ -4125,6 +4340,32 @@
    ],
    "routes": [
     "/settings/store"
+   ]
+  },
+  {
+   "id": "route-settings-store-business-policies",
+   "kind": "page",
+   "title": "صفحة /settings/store/business-policies",
+   "body": "المسار /settings/store/business-policies رابط قديم بيحوّل تلقائيًا إلى /settings/returns.",
+   "path": "/settings/store/business-policies",
+   "keywords": [
+    "/settings/store/business-policies"
+   ],
+   "routes": [
+    "/settings/store/business-policies"
+   ]
+  },
+  {
+   "id": "route-settings-store-working-hours",
+   "kind": "page",
+   "title": "صفحة /settings/store/working-hours",
+   "body": "المسار /settings/store/working-hours رابط قديم بيحوّل تلقائيًا إلى /settings/shop/hours.",
+   "path": "/settings/store/working-hours",
+   "keywords": [
+    "/settings/store/working-hours"
+   ],
+   "routes": [
+    "/settings/store/working-hours"
    ]
   },
   {

@@ -17,7 +17,7 @@ import { navGroups, toCashierNav } from "@/cashier/components/layout/navItems";
 
 const ARABIC = /[\u0600-\u06FF]/;
 
-vi.mock("@/lib/api", () => ({ getTokens: () => ({ session: true }) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), getTokens: () => ({ session: true }) }));
 vi.mock("@/lib/AuthContext", () => ({
   useAuth: () => ({
     user: {
@@ -110,7 +110,7 @@ describe("products catalog i18n", () => {
     expect(html).toContain("Products");
     expect(html).toContain("Add product");
     expect(html).toContain("Available for sale");
-    expect(html).toContain("Search by name, item code, or barcode");
+    expect(html).toContain("Search by name, colour, size, or code");
     // priceRangeLabel still appends the shop currency sign in both
     // languages — a known residual, not catalog chrome.
     expect(html.replaceAll("ج.م", "")).not.toMatch(ARABIC);
@@ -144,7 +144,7 @@ describe("direction flips with language", () => {
 
   it("settings sidebar is LTR in English, RTL in Arabic", () => {
     const enHtml = settingsSidebar("en");
-    expect(enHtml).toContain("Shop settings");
+    expect(enHtml).toContain("Settings sections");
     expect(enHtml).not.toContain('dir="rtl"');
     expect(enHtml).toContain('dir="ltr"');
     expect(settingsSidebar("ar")).toContain('dir="rtl"');
@@ -160,7 +160,7 @@ describe("direction flips with language", () => {
     expect(en["settings.redesign.search.placeholder"].length).toBeLessThanOrEqual(42);
     const css = readFileSync(new URL("../../components/settings/redesign/redesign.css", import.meta.url), "utf8");
     const input = css.match(/\.rs-search-input \{[^}]*\}/)[0];
-    expect(input).toContain("padding-inline-start: 42px");
+    expect(input).toContain("padding-inline-start: 34px");
     expect(input).not.toMatch(/padding: 0 42px/);
   });
 });

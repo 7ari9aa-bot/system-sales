@@ -241,7 +241,7 @@ export default function StocktakeTable({ sheet, known = [] }) {
             {scanMsg ? (
               <p role="status" className="text-[11px] font-semibold text-muted-foreground">{scanMsg}</p>
             ) : (
-              <p className="text-[11px] text-muted-foreground">كل مسح ضوئي يزيد العدد بمقدار واحد، ويتم الحفظ تلقائياً وبشكل فوري.</p>
+              <p className="text-[11px] text-muted-foreground">كل مسح ضوئي يزيد العدد بمقدار واحد، ويتم الحفظ تلقائيًا وبشكل فوري.</p>
             )}
           </div>
         )}

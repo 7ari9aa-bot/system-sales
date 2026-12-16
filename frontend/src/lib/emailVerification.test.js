@@ -14,7 +14,7 @@
 // GitHub, Stripe, WhatsApp), 60s resend cooldown, single-use, time-limited.
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(),
   publicApi: vi.fn(),
 }));

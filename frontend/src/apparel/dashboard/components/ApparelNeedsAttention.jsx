@@ -26,9 +26,9 @@ export default function ApparelNeedsAttention() {
       type: "approval",
       tone: "primary",
       title: isRtl ? `${pending} موافقة بانتظار مراجعتك` : `${pending} approvals waiting`,
-      detail: isRtl ? "إجراءات معلقة محتاجة قرارك قبل ما تتنفذ" : "Pending actions need your decision before they run",
+      detail: isRtl ? "إجراءات معلّقة تحتاج إلى قرارك قبل أن تُنفَّذ" : "Pending actions need your decision before they run",
       action: isRtl ? "مراجعة الموافقات" : "Review approvals",
-      to: "/settings/agents#approvals",
+      to: "/settings/agents/console#approvals",
     });
   }
 
@@ -39,14 +39,14 @@ export default function ApparelNeedsAttention() {
       type: "inbox",
       tone: "primary",
       title: isRtl ? `${unread} رسائل غير مقروءة` : `${unread} unread messages`,
-      detail: isRtl ? "افتح المحادثات عشان تقرا وترد" : "Open the inbox to read and reply",
+      detail: isRtl ? "افتح المحادثات لقراءتها والرد عليها" : "Open the inbox to read and reply",
       action: isRtl ? "فتح صندوق المحادثات" : "Open inbox",
       to: "/inbox",
     });
   }
 
   const toneRing = {
-    primary: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+    primary: "bg-primary/10 text-primary",
   };
 
   // Stock shortages are NOT repeated here: the inventory card directly
@@ -61,9 +61,24 @@ export default function ApparelNeedsAttention() {
     if (approvals?.error) approvals.retry();
   };
 
+  // P1 2026-12-16: all-clear is one line, not a full card saying nothing —
+  // but it stays present (live21: a vanishing strip jumped the page).
+  if (items.length === 0 && !loadError && live && approvals != null) {
+    return (
+      <p
+        role="status"
+        data-testid="apparel-needs-attention"
+        className="flex items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-[13px] text-muted-foreground"
+      >
+        <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
+        {isRtl ? "لا موافقات أو رسائل تحتاج قرارك الآن." : "No approvals or messages need your decision."}
+      </p>
+    );
+  }
+
   return (
     <SectionCard
-      title={isRtl ? "ما يحتاج انتباه في متجر الملابس" : "Apparel Store Action Items"}
+      title={isRtl ? "ما يحتاج إلى انتباه" : "Needs attention"}
       testid="apparel-needs-attention"
     >
       {items.length === 0 && !loadError && (!live || approvals == null) ? (
@@ -82,8 +97,8 @@ export default function ApparelNeedsAttention() {
         <div role="status" className="flex min-h-12 items-center gap-3 rounded-xl bg-success/5 px-3 py-2.5">
           <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
           <div className="min-w-0">
-            <p className="text-[13px] font-semibold">{isRtl ? "مفيش موافقات أو رسائل محتاجة قرارك" : "No approvals or messages need your decision"}</p>
-            <p className="text-[12px] text-muted-foreground">{isRtl ? "أي موافقة معلقة أو رسالة غير مقروءة هتظهر هنا." : "Pending approvals and unread messages will appear here."}</p>
+            <p className="text-[13px] font-semibold">{isRtl ? "لا توجد موافقات أو رسائل تحتاج إلى قرارك" : "No approvals or messages need your decision"}</p>
+            <p className="text-[12px] text-muted-foreground">{isRtl ? "ستظهر هنا أي موافقة معلّقة أو رسالة غير مقروءة." : "Pending approvals and unread messages will appear here."}</p>
           </div>
         </div>
       ) : loadError && items.length === 0 ? (
@@ -108,7 +123,7 @@ export default function ApparelNeedsAttention() {
                     <p className="text-[11px] text-muted-foreground leading-snug">{item.detail}</p>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400 group-hover:underline shrink-0">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary group-hover:underline shrink-0">
                   <span>{item.action}</span>
                   {isRtl ? <ArrowLeft className="w-3 h-3" /> : <ArrowRight className="w-3 h-3" />}
                 </span>

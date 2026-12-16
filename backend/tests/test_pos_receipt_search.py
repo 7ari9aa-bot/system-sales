@@ -142,7 +142,8 @@ async def test_list_rows_carry_the_sales_log_facts_without_a_detail_read(db, ten
     assert Decimal(sale["grand_total"]) == Decimal("75.00")
     assert sale["pieces"] == 3
     assert sale["customer_name"]
-    assert sale["payment_methods"] == ["cash"]
+    # Record-only sale (pos_sell stand-in): no payment line exists.
+    assert sale["payment_methods"] == []
     assert sale["fully_returned"] is False
     assert len(sale["lines"]) == 1
     assert sale["lines"][0]["quantity"] == 3

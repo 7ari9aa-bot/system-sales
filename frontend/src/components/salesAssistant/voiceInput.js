@@ -37,7 +37,7 @@ function tidy(text) {
   return (text ?? "").replace(/\s+/g, " ").trim();
 }
 
-/** الجزء الجديد من الكلام، لو اللي قبل كده اتقال فعلًا. */
+/** الجزء الجديد من الكلام، لو اللي أقدم من ذلك اتقال فعلًا. */
 function spokenSince(spoken, consumed) {
   if (!consumed) return spoken;
   return spoken.startsWith(consumed) ? spoken.slice(consumed.length) : spoken;

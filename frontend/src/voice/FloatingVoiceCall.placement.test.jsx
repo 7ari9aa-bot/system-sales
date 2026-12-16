@@ -157,7 +157,7 @@ describe("floating panel placement — live call at the right edge", () => {
     mockVoice.callState = "live";
     mockVoice.elapsedSeconds = 27;
     renderWidget();
-    expect(circleScreenX()).toBe(956);
+    expect(circleScreenX()).toBe(948);
   });
 });
 
@@ -186,7 +186,7 @@ describe("floating panel placement — saved position at the left edge (docks ri
     mockVoice.callState = "live";
     mockVoice.elapsedSeconds = 27;
     renderWidget();
-    expect(circleScreenX()).toBe(944);
+    expect(circleScreenX()).toBe(948);
   });
 });
 
@@ -202,15 +202,15 @@ describe("floatingWidgetPlacement — pure geometry", () => {
 
   it("opens the panel left at the right edge, circle unmoved", () => {
     const p = at({ x: 972, y: 600 }, 1024, 768, true);
-    expect(p).toEqual({ left: 712, top: null, bottom: 124, width: 288, circleAtRight: true, opensDown: false });
+    expect(p).toEqual({ left: 704, top: null, bottom: 124, width: 288, circleAtRight: true, opensDown: false });
     expect(p.left + p.width).toBeLessThanOrEqual(1024);
-    expect(circleX(p)).toBe(956);
+    expect(circleX(p)).toBe(948);
   });
 
   it("opens the panel right at the left edge, circle unmoved", () => {
     const p = at({ x: 8, y: 600 }, 1024, 768, true);
-    expect(p).toEqual({ left: 16, top: null, bottom: 124, width: 288, circleAtRight: false, opensDown: false });
-    expect(circleX(p)).toBe(16);
+    expect(p).toEqual({ left: 24, top: null, bottom: 124, width: 288, circleAtRight: false, opensDown: false });
+    expect(circleX(p)).toBe(24);
   });
 
   it("opens the panel right in the middle, where it fits", () => {
@@ -224,18 +224,18 @@ describe("floatingWidgetPlacement — pure geometry", () => {
     const p = at({ x: 308, y: 600 }, 360, 640, true);
     expect(p.left).toBeGreaterThanOrEqual(0);
     expect(p.left + p.width).toBeLessThanOrEqual(360);
-    expect(circleX(p)).toBe(292);
+    expect(circleX(p)).toBe(284);
   });
 
   it("clamps a stale saved position from a wider window", () => {
     const p = at({ x: 1500, y: 100 }, 1024, 768, true);
     expect(p.left + p.width).toBeLessThanOrEqual(1024);
-    expect(circleX(p)).toBe(956);
+    expect(circleX(p)).toBe(948);
   });
 
   it("idle is the clamped circle alone — no panel width, no bottom anchor", () => {
     const p = at({ x: 972, y: 600 }, 1024, 768, false);
-    expect(p).toEqual({ left: 956, top: 600, bottom: null, width: 44, circleAtRight: false, opensDown: false });
+    expect(p).toEqual({ left: 948, top: 600, bottom: null, width: 44, circleAtRight: false, opensDown: false });
   });
 
   it("the circle never moves between wide and idle for the same position", () => {
@@ -258,7 +258,7 @@ describe("floating panel placement — status cards are 288px too", () => {
     expect(style.width).toBe(PANEL_WIDTH);
     expect(style.left).toBeGreaterThanOrEqual(0);
     expect(style.left + style.width).toBeLessThanOrEqual(1024);
-    expect(circleScreenX()).toBe(956);
+    expect(circleScreenX()).toBe(948);
   });
 
   it("keeps the panel inside a narrow phone viewport", () => {
@@ -273,7 +273,7 @@ describe("floating panel placement — status cards are 288px too", () => {
     expect(style.width).toBe(PANEL_WIDTH);
     expect(style.left).toBeGreaterThanOrEqual(0);
     expect(style.left + style.width).toBeLessThanOrEqual(360);
-    expect(circleScreenX()).toBe(292);
+    expect(circleScreenX()).toBe(284);
   });
 });
 describe("floating panel placement — hide badge never under the scrollbar (live defect, 2026-12-07)", () => {
@@ -291,7 +291,7 @@ describe("floating panel placement — hide badge never under the scrollbar (liv
       wide: false,
     });
     expect(p.left + CIRCLE_SIZE + 8).toBeLessThanOrEqual(1024 - 16);
-    expect(p.left).toBe(956);
+    expect(p.left).toBe(948);
   });
 
   it("keeps the badge inside the visible width when a classic scrollbar takes space (render)", () => {
@@ -313,7 +313,7 @@ describe("floating panel placement — hide badge never under the scrollbar (liv
       mockVoice.calling = false;
       renderWidget();
       // visible width 1009: max x = 1009 - 44 (circle) - 16 (margin) - 8 (badge)
-      expect(wrapperPx().left).toBe(941);
+      expect(wrapperPx().left).toBe(933);
     } finally {
       Object.defineProperty(document.documentElement, "clientWidth", {
         configurable: true,
@@ -423,22 +423,22 @@ describe("floating panel placement — idle circle never half-clipped", () => {
     renderWidget();
     const idleCircleX = circleScreenX();
 
-    expect(liveCircleX).toBe(956);
-    expect(idleCircleX).toBe(956);
+    expect(liveCircleX).toBe(948);
+    expect(idleCircleX).toBe(948);
     expect(liveCircleX).toBe(idleCircleX);
   });
 
   it("re-clamps the saved position when the viewport narrows (resize)", () => {
     // Saved at the right edge of a wide window, then the window narrows.
     setViewport(1600, 900);
-    setSavedPosition({ x: 1532, y: 600 });
+    setSavedPosition({ x: 1524, y: 600 });
     mockVoice.calling = false;
     renderWidget();
-    expect(wrapperPx().left).toBe(1532);
+    expect(wrapperPx().left).toBe(1524);
     setViewport(1024, 768);
     act(() => {
       window.dispatchEvent(new window.Event("resize"));
     });
-    expect(wrapperPx().left).toBe(956);
+    expect(wrapperPx().left).toBe(948);
   });
 });

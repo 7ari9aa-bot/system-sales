@@ -10,7 +10,7 @@ import { I18nProvider } from "@/lib/i18n";
 
 const mockApi = vi.fn();
 const mockUseAuth = vi.fn();
-vi.mock("@/lib/api", () => ({ api: (...args) => mockApi(...args) }));
+vi.mock("@/lib/api", () => ({ api: (...args) => mockApi(...args), getWorkspaceScope: () => ({}) }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: (...args) => mockUseAuth(...args) }));
 vi.mock("@/components/dashboard/ProfileCard", () => ({ default: () => null }));
 vi.mock("@/hooks/useSidebarBadges", () => ({
@@ -60,7 +60,7 @@ describe("Sidebar Brand Marketing plan gate", () => {
       mockApi.mockResolvedValue(subscriptionFor(code));
       renderSidebar();
       const link = await screen.findByTestId("sidebar-brand-marketing-locked");
-      expect(link.getAttribute("href")).toBe("/settings/plan?tab=compare");
+      expect(link.getAttribute("href")).toBe("/settings/plans?plan=business");
       expect(link.getAttribute("data-plan-locked")).toBe("business");
       expect(screen.getByTestId("sidebar-brand-marketing-plan").textContent)
         .toBe("الأعمال");

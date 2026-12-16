@@ -129,12 +129,19 @@ _FUSHA_AT = {
     "اتبع",
     "اتركها",
     "اتمنى",
+    "اتُّخذ",
+    "اتُّخذت",
 }
 # نفي عامي: «ما … ش» — الفصحى «لم …» أو «ما …».
 _NEG = re.compile(rf"(?<!{_WORD})ما\s*{_WORD}{{2,}}ش(?!{_WORD})")
 
 # نصوص عامة (تسويق/مقالات) مش شاشة يقرأها صاحب المحل أو الموظف، ومستثناة بقرار مكتوب.
-_UI_EXCLUDED_DIRS = ("frontend/src/lib/blog/",)
+# وsettingsSearchIndex فيه كلمات توقف لبحث الإعدادات: كلمات يكتبها صاحب المحل في بحثه
+# («عايز أغيّر الباسورد») لا نصوص معروضة له؛ تحويلها لفصحى يكسر مطابقة بحثه بالعامية.
+_UI_EXCLUDED_DIRS = (
+    "frontend/src/lib/blog/",
+    "frontend/src/components/settings/redesign/settingsSearchIndex.js",
+)
 
 # مسارات الـAPI اللي رسائلها بتوصل للمستخدم في الشاشات.
 _API_MODULES = ("pos", "inventory", "customers", "expenses", "settings", "reports", "products")
@@ -229,7 +236,7 @@ def test_every_owner_facing_message_is_fusha(source: str) -> None:
 def test_the_guard_can_actually_see_the_messages() -> None:
     """حارس بيدور في الفراغ بيفضل أخضر مهما كتبت: لازم يشوف رسائل فعلية."""
     backend = _backend_messages()
-    assert "refusal.creative" in backend
+    assert any(k.startswith("memory_api.") for k in backend)
     assert "budget" in backend
     ui = _ui_messages()
     assert len(ui) > 2000, f"الواجهة اتقريت ناقصة: {len(ui)}"

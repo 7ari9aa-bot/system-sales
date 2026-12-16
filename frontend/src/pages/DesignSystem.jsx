@@ -1,4 +1,6 @@
 import React from "react";
+import { Navigate } from "react-router-dom";
+import { useAuth } from "@/lib/AuthContext";
 import {
   DataTable, DsButton, DsField, DsInput, DsSelect, MoneyBar, Notice,
   PageState, ProductDialog, SaveState, SmartCard, StatusBadge,
@@ -7,8 +9,10 @@ import {
 /**
  * Design-system gallery (elevation phase 1): every shared component in
  * its states, on clearly-labelled sample data. This is the screenshot
- * surface for light/dark/mobile acceptance — protected route, no nav
- * entry, nothing here reads or writes shop data.
+ * surface for light/dark/mobile acceptance — platform admins only
+ * (P1 declutter, 2026-12-16: an internal gallery with sample copy must
+ * not be reachable by every signed-in merchant), no nav entry, nothing
+ * here reads or writes shop data.
  */
 const ROWS = [
   { id: 1, product: "قميص قطن — أبيض", size: "L", stock: 24, sold: 9, state: "success", stateLabel: "متوفر" },
@@ -17,6 +21,7 @@ const ROWS = [
 ];
 
 export default function DesignSystem() {
+  const { user, authChecked } = useAuth();
   const [density, setDensity] = React.useState("record");
   const [dialog, setDialog] = React.useState(false);
   const [save, setSave] = React.useState("saved");
@@ -24,6 +29,9 @@ export default function DesignSystem() {
   const [sort, setSort] = React.useState({ key: "sold", dir: "desc" });
   const rows = [...ROWS].sort((a, b) =>
     (sort.dir === "asc" ? 1 : -1) * (a[sort.key] > b[sort.key] ? 1 : -1));
+
+  if (!authChecked) return null;
+  if (!user?.is_platform_admin) return <Navigate to="/dashboard" replace />;
 
   return (
     <main data-density={density} style={{ display: "grid", gap: 24, padding: 24, paddingBottom: 140, maxWidth: 1100, marginInline: "auto" }}>
@@ -48,7 +56,7 @@ export default function DesignSystem() {
           period="آخر 30 يوم" source="من المخزون"
           action={{ label: "اعمل تخفيض", onClick: () => {} }} />
         <SmartCard title="هامش الربح (مثال)"
-          insufficient="البيانات لسه قليلة لحساب هامش موثوق — محتاجين مبيعات أكتر بتكلفة مسجلة." />
+          insufficient="البيانات قليلة بعد لحساب هامش موثوق — نحتاج إلى مبيعات أكثر بتكلفة مسجلة." />
       </section>
 
       <section aria-label="جدول بيانات" className="ds-card" style={{ display: "grid", gap: 16 }}>
@@ -78,28 +86,28 @@ export default function DesignSystem() {
 
       <section aria-label="حالات صفحة" style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))" }}>
         <div className="ds-card"><PageState kind="loading" title="بيتحمل" /></div>
-        <div className="ds-card"><PageState kind="empty-first" title="لسه مفيش منتجات"
-          body="ضيف أول منتج عشان يظهر هنا ويتباع من الكاشير والقنوات."
+        <div className="ds-card"><PageState kind="empty-first" title="لا توجد منتجات بعد"
+          body="أضف أول منتج ليظهر هنا ويُباع من نقطة البيع والقنوات."
           action={{ label: "ضيف منتج", onClick: () => {} }} /></div>
-        <div className="ds-card"><PageState kind="empty-filtered" title="مفيش نتائج للفلاتر دي"
+        <div className="ds-card"><PageState kind="empty-filtered" title="لا توجد نتائج لعوامل التصفية هذه"
           body="جرّب توسّع الفترة أو تمسح الفلاتر."
           action={{ label: "امسح الفلاتر", onClick: () => {} }} /></div>
         <div className="ds-card"><PageState kind="error" title="معرفناش نجيب البيانات"
-          body="بياناتك سليمة، المشكلة في الاتصال. جرّب تاني."
-          action={{ label: "حاول تاني", onClick: () => {} }} /></div>
+          body="بياناتك سليمة، المشكلة في الاتصال. جرّب مرة أخرى."
+          action={{ label: "حاول مرة أخرى", onClick: () => {} }} /></div>
       </section>
 
       <section aria-label="تنبيهات وحفظ" style={{ display: "grid", gap: 16 }}>
-        <Notice tone="info" title="واتساب لسه مش مربوط">اربط رقمك الحالي عشان الرسائل توصل هنا.</Notice>
+        <Notice tone="info" title="واتساب غير مربوط بعد">اربط رقمك الحالي لتصل الرسائل إلى هنا.</Notice>
         <Notice tone="warning" title="المخزون قارب يخلص في 3 مقاسات">راجع النواقص قبل ما تخلص.</Notice>
-        <Notice tone="danger" title="فشل الحفظ">آخر تغيير ما اتحفظش — راجع الاتصال وحاول تاني.</Notice>
-        <Notice tone="success" title="اتحفظ">إعدادات المحل اتحدثت.</Notice>
+        <Notice tone="danger" title="فشل الحفظ">آخر تغيير لم يُحفظ — راجع الاتصال وحاول مرة أخرى.</Notice>
+        <Notice tone="success" title="حُفظ">حُدّثت إعدادات المحل.</Notice>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
           {["saved", "saving", "dirty", "error"].map((s) => (
-            <SaveState key={s} state={s} labels={{ saved: "محفوظ", saving: "بيتحفظ…", dirty: "فيه تغييرات مش محفوظة", error: "خطأ في الحفظ" }} />
+            <SaveState key={s} state={s} labels={{ saved: "محفوظ", saving: "جارٍ الحفظ…", dirty: "توجد تغييرات غير محفوظة", error: "خطأ في الحفظ" }} />
           ))}
           <DsButton variant="secondary" onClick={() => setSave(save === "saved" ? "dirty" : "saved")}>بدّل حالة الحفظ</DsButton>
-          <SaveState state={save} labels={{ saved: "محفوظ", saving: "بيتحفظ…", dirty: "فيه تغييرات مش محفوظة", error: "خطأ في الحفظ" }} />
+          <SaveState state={save} labels={{ saved: "محفوظ", saving: "جارٍ الحفظ…", dirty: "توجد تغييرات غير محفوظة", error: "خطأ في الحفظ" }} />
         </div>
       </section>
 
@@ -113,7 +121,7 @@ export default function DesignSystem() {
           <DsButton disabledReason="اختار منتج الأول">اطبع الملصق</DsButton>
         </div>
         <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))" }}>
-          <DsField label="اسم المنتج" htmlFor="ds-name" hint="زي ما العميل هيشوفه">
+          <DsField label="اسم المنتج" htmlFor="ds-name" hint="كما سيراه العميل">
             <DsInput id="ds-name" placeholder="قميص قطن" />
           </DsField>
           <DsField label="المقاس" htmlFor="ds-size" error="اختار مقاس">
@@ -126,12 +134,12 @@ export default function DesignSystem() {
 
       <MoneyBar label="الفرق المستحق (مثال)" value="350 ج.م"
         difference="العميل يدفع 350 ج.م زيادة"
-        note="تقدير: الفرق بيتحسب من سعر القطعة البديلة ناقص قيمة المرتجع، وبيتأكد عند الاعتماد."
+        note="تقدير: يُحسب الفرق من سعر القطعة البديلة ناقص قيمة المرتجع، ويُؤكَّد عند الاعتماد."
         confirmLabel="اعتمد الاستبدال" onConfirm={() => {}} />
 
       <ProductDialog open={dialog} danger
         title="تفصل قناة واتساب؟"
-        body="الرسائل الجديدة مش هتوصل هنا، والمحادثات القديمة هتفضل موجودة. تقدر تربط تاني في أي وقت."
+        body="لن تصل الرسائل الجديدة إلى هنا، وستبقى المحادثات القديمة موجودة. يمكنك الربط مرة أخرى في أي وقت."
         confirmLabel="افصل القناة" cancelLabel="خليها مربوطة"
         onConfirm={() => setDialog(false)} onCancel={() => setDialog(false)} />
     </main>

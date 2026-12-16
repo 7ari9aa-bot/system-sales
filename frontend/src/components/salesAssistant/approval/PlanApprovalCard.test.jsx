@@ -78,19 +78,19 @@ describe("PlanApprovalCard states (mock data, flag OFF in prod)", () => {
 
   it("pending L4: grouped summary, exceptions, hash, expiry, task waiting, screen-only", () => {
     const out = html({ data: normalizePlanApproval(payload()) });
-    expect(out).toContain("خطة محتاجة موافقتك");
-    expect(out).toContain("المهمة واقفة ومستنية قرارك");
-    expect(out).toContain("فلوس أو إجراء خارج المتجر");
-    expect(out).toContain("مش هينفع يتراجع عنه");
+    expect(out).toContain("خطة تحتاج موافقتك");
+    expect(out).toContain("المهمة متوقفة بانتظار قرارك");
+    expect(out).toContain("أموال أو إجراء خارج المتجر");
+    expect(out).toContain("لا يمكن التراجع عنه");
     expect(out).toContain("منتج من غير مخزون هيتخطى");
     expect(out).toContain("01234567…cdef");
-    expect(out).toContain("الموافقة متاحة 10 دقيقة كمان");
-    expect(out).toContain("وافق على الخطة");
-    expect(out).toContain("ارفض الخطة");
-    expect(out).toContain("الموافقة من الشاشة بس");
+    expect(out).toContain("الموافقة متاحة 10 دقيقة أخرى");
+    expect(out).toContain("الموافقة على الخطة");
+    expect(out).toContain("رفض الخطة");
+    expect(out).toContain("الموافقة من الشاشة فقط");
     expect(out).toContain("820"); // grouped total, minor units converted
     expect(out).toContain("الفرع"); // stored scope branch rendered
-    expect(out).toContain("التنفيذ لسه مش شغال"); // executed:false honesty
+    expect(out).toContain("التنفيذ لم يعمل بعد"); // executed:false honesty
   });
 
   it("expired pending shows no approve/reject buttons", () => {
@@ -99,38 +99,38 @@ describe("PlanApprovalCard states (mock data, flag OFF in prod)", () => {
       now: Date.parse("2026-12-12T00:11:00Z"),
     });
     expect(out).toContain("انتهت مدة الموافقة");
-    expect(out).not.toContain("وافق على الخطة");
-    expect(out).not.toContain("ارفض الخطة");
+    expect(out).not.toContain("الموافقة على الخطة");
+    expect(out).not.toContain("رفض الخطة");
   });
 
   it("decided, superseded and reapproval states are terminal text, no buttons", () => {
     for (const [status, text] of [
-      ["approved", "وافقت على الخطة دي"],
-      ["rejected", "رفضت الخطة دي"],
-      ["superseded", "اتبدلت بخطة أحدث"],
+      ["approved", "وافقت على هذه الخطة"],
+      ["rejected", "رفضت هذه الخطة"],
+      ["superseded", "استُبدلت هذه الخطة بخطة أحدث"],
       ["reapproval_required", "موافقة جديدة"],
     ]) {
       const out = html({ data: normalizePlanApproval(payload({ card: { status, decidable: false } })) });
       expect(out).toContain(text);
-      expect(out).not.toContain("وافق على الخطة");
+      expect(out).not.toContain("الموافقة على الخطة");
     }
   });
 
   it("server decidable=false / is_expired offers no buttons", () => {
     const notDecidable = html({ data: normalizePlanApproval(payload({ card: { decidable: false } })) });
-    expect(notDecidable).toContain("ما بقتش قابلة للقرار");
-    expect(notDecidable).not.toContain("وافق على الخطة");
+    expect(notDecidable).toContain("لم تعد هذه الخطة قابلة للقرار");
+    expect(notDecidable).not.toContain("الموافقة على الخطة");
     const expired = html({ data: normalizePlanApproval(payload({ card: { is_expired: true, decidable: false } })) });
     expect(expired).toContain("انتهت مدة الموافقة");
-    expect(expired).not.toContain("وافق على الخطة");
+    expect(expired).not.toContain("الموافقة على الخطة");
   });
 
   it("loading, empty and invalid/error states never offer approval", () => {
-    expect(html({ loading: true })).toContain("بنحمّل الخطة");
-    expect(html({ data: null })).toContain("مفيش خطة مستنية موافقتك");
+    expect(html({ loading: true })).toContain("جارٍ تحميل الخطة");
+    expect(html({ data: null })).toContain("لا توجد خطة بانتظار موافقتك");
     const bad = html({ data: null, error: new Error("boom"), onRetry: vi.fn() });
-    expect(bad).toContain("مش قادرين نعرض الخطة دي بأمان");
-    expect(bad).toContain("حاول تاني");
-    expect(bad).not.toContain("وافق على الخطة");
+    expect(bad).toContain("لا نستطيع عرض هذه الخطة بأمان");
+    expect(bad).toContain("حاول مرة أخرى");
+    expect(bad).not.toContain("الموافقة على الخطة");
   });
 });

@@ -268,8 +268,49 @@ async def test_ingest_dedupe_scope_includes_tenant(monkeypatch) -> None:
     )
 
     assert result is None
-    assert captured["scope"] == f"webhook:webchat:{tenant_id}"
+    # Tenant AND customer identity: a provider id is only unique within its
+    # account/chat/visitor, so tenant alone let one customer's message
+    # dedupe away another's.
+    assert captured["scope"] == f"webhook:webchat:{tenant_id}:webchat:visitor-1"
     assert captured["key"] == "client-msg-1"
+
+
+async def test_ingest_dedupe_scope_fits_the_column(monkeypatch) -> None:
+    """The scope outgrew varchar(63): a WhatsApp scope is ~74 chars and an
+    email customer_ref makes it ~311, so every such ingest died on
+    StringDataRightTruncation and rolled back its whole webhook batch.
+    The column (fe2026121601) must hold the longest scope ingest builds."""
+    from app.modules.platform.models import IdempotencyKey
+
+    captured: dict[str, str] = {}
+
+    async def fake_already_processed(session, scope, key):
+        captured["scope"] = scope
+        return True
+
+    monkeypatch.setattr(IngestService, "already_processed", staticmethod(fake_already_processed))
+    # Longest realistic customer_ref: a 254-char email address.
+    message = InboundMessage(
+        channel="email",
+        channel_message_id="msg-1",
+        customer_ref="a" * 242 + "@example.com",
+        body="hello",
+    )
+
+    class _Session:
+        async def execute(self, *_a, **_k):
+            return None
+
+    await IngestService.ingest(
+        _Session(),
+        tenant_id=uuid.uuid4(),
+        message=message,
+        idempotency_scope="webhook:email",
+    )
+
+    column_length = IdempotencyKey.__table__.c.scope.type.length
+    assert len(captured["scope"]) > 63  # the old column could not hold it
+    assert len(captured["scope"]) <= column_length
 
 
 async def test_webchat_list_messages_requires_token(monkeypatch) -> None:

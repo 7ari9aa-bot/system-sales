@@ -102,7 +102,7 @@ export function costWarning(totals, rows = [], t) {
   const pieces = Math.max(fromTotals, fromRows);
   if (totals?.costIsComplete !== false && pieces === 0) return null;
   if (pieces > 0) {
-    return localize(t, "cashier.reports.costWarning", "ربح أعلى من الحقيقة: {n} قطعة اتباعت من غير تكلفة شراء مسجّلة، فتكلفتها محسوبة صفر. سجّل فواتير الشراء وهيتصحّح الرقم.", { n: fmtInt(pieces) });
+    return localize(t, "cashier.reports.costWarning", "ربح أعلى من الحقيقة: {n} قطعة بيعت دون تكلفة شراء مسجّلة، فتكلفتها محسوبة صفرًا. سجّل فواتير الشراء وسيُصحَّح الرقم.", { n: fmtInt(pieces) });
   }
   return localize(t, "cashier.reports.costWarningSome", "ربح أعلى من الحقيقة: ليست كل القطع المباعة لها تكلفة شراء مسجّلة. سجّل فواتير الشراء وسيُصحَّح الرقم.");
 }
@@ -120,7 +120,7 @@ export function returnCostNotice(totals, t) {
   const gone = Math.max(0, pieces - shelved);
   const byState = CONDITION_WORDS(totals?.returnedByCondition, t);
   const baseText = localize(t, "cashier.reports.returnCostNotice", "تكلفة المرتجعات مقدّرة: {n} قطعة رجعت، وتكلفتها محسوبة بمتوسط تكلفة البيع، لأن المخزن لا يسجّل تكلفة على المرتجع.", { n: fmtInt(pieces) });
-  return baseText + (gone > 0 ? localize(t, "cashier.reports.returnCostSplit", " منها {shelved} رجعت للمخزن (رجّعت تكلفتها) و{gone} اتشالت (تكلفتها فضلت على المحل).", { shelved: fmtInt(shelved), gone: fmtInt(gone) }) : "") + (byState ? localize(t, "cashier.reports.returnConditions", " الحالات: {states}.", { states: byState }) : "");
+  return baseText + (gone > 0 ? localize(t, "cashier.reports.returnCostSplit", " منها {shelved} عادت إلى المخزن (وأُعيدت تكلفتها) و{gone} أُزيلت (وبقيت تكلفتها على المحل).", { shelved: fmtInt(shelved), gone: fmtInt(gone) }) : "") + (byState ? localize(t, "cashier.reports.returnConditions", " الحالات: {states}.", { states: byState }) : "");
 }
 
 /** "sellable 2، damaged 1" in the shop's words, for the note under the table. */

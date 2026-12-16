@@ -68,7 +68,7 @@ describe("floating voice circle — live panel (b, e, g)", () => {
     // single timer, not its own clock (the old 00:00-vs-00:14 desync).
     mockVoice.liveSince = Date.now() - 14_000;
     mockVoice.transcript = [
-      { role: "user", text: "كام قميص اتباع النهاردة؟" },
+      { role: "user", text: "كام قميص اتباع اليوم؟" },
       { role: "assistant", text: "اتباع 12 قميص." },
     ];
     mockVoice.interim = { role: "user", text: "كام…" };
@@ -77,7 +77,7 @@ describe("floating voice circle — live panel (b, e, g)", () => {
     expect(out).toContain('data-testid="floating-voice-panel"');
     expect(out).toContain("01:05");
     expect(out).not.toContain("00:14");
-    expect(out).toContain("كام قميص اتباع النهاردة؟");
+    expect(out).toContain("كام قميص اتباع اليوم؟");
     expect(out).toContain("اتباع 12 قميص.");
     expect(out).toContain("كام…");
     expect(out).toContain('data-testid="floating-voice-mute"');

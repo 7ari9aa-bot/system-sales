@@ -95,9 +95,9 @@ describe("Phase 10 approval card — Phase 9 capabilities (mock, flag OFF)", () 
     expect(out).toContain("تعديل بيانات منتج");
     expect(out).toContain("منتج · اسم المنتج");
     expect(out).toContain("منتج · الموسم");
-    expect(out).toContain("من غير تغيير فعلي");
+    expect(out).toContain("دون تغيير فعلي");
     expect(out).not.toContain("change(s) on product");
-    expect(out).toContain("وافق على الخطة");
+    expect(out).toContain("الموافقة على الخطة");
   });
 
   it("product.plan_variant_add: colour/size/sku/price operands, duplicate exception in Arabic", () => {
@@ -122,8 +122,8 @@ describe("Phase 10 approval card — Phase 9 capabilities (mock, flag OFF)", () 
     const out = html(data);
     expect(out).toContain("إضافة لون ومقاس لمنتج");
     expect(out).toContain("متغير منتج (لون ومقاس) · إضافة متغير");
-    expect(out).toContain("المتغير ده موجود أصلًا");
-    expect(out).toContain("كود المنتج مستخدم أصلًا");
+    expect(out).toContain("هذا المتغير موجود بالفعل");
+    expect(out).toContain("كود المنتج مستخدم بالفعل");
     expect(out).toContain("450"); // grouped money, minor units converted
     // Money is bidi-isolated by formatCurrency (ج.م in the Arabic UI,
     // EGP in this en-default test env; either way never bare digits).
@@ -147,8 +147,8 @@ describe("Phase 10 approval card — Phase 9 capabilities (mock, flag OFF)", () 
     const out = html(data);
     expect(out).toContain("مسودة طلب شراء");
     expect(out).toContain("بند طلب شراء · الكمية المقترحة للشراء");
-    expect(out).toContain("من غير مورّد");
-    expect(out).toContain("بيغطوا الاحتياج");
+    expect(out).toContain("دون مورّد");
+    expect(out).toContain("يغطيان الاحتياج");
     expect(out).toContain("13,500"); // total amount
     expect(out).not.toContain("purchase draft:");
   });
@@ -170,7 +170,7 @@ describe("Phase 10 approval card — Phase 9 capabilities (mock, flag OFF)", () 
     expect(out).toContain("رصيد المخزون · الكمية في المخزون");
     expect(out).toContain("سبب التسوية");
     expect(out).toContain("تالف");
-    expect(out).toContain("المخزون هيقل");
+    expect(out).toContain("سينقص المخزون");
     expect(out).toContain("المحجوز للفحص");
     expect(highImpactReasons(data)).toContain("stock_down");
   });
@@ -199,8 +199,8 @@ describe("Phase 10 approval card — Phase 9 capabilities (mock, flag OFF)", () 
     expect(out).toContain("استيراد منتجات من ملف");
     expect(out).toContain("ورقة استيراد · الصفوف الجاهزة");
     expect(out).toContain("صفوف جاهزة للاستيراد");
-    expect(out).toContain("صف معزول محتاج مراجعة");
-    expect(out).toContain("ربط الأعمدة لسه مش مؤكد");
+    expect(out).toContain("صف معزول يحتاج مراجعة");
+    expect(out).toContain("ربط الأعمدة لم يُؤكَّد بعد");
     expect(out).not.toContain("product import:");
   });
 

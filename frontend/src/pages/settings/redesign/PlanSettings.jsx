@@ -1,7 +1,7 @@
 /**
  * Plan & billing — ONE page (P3, 2026-12-16): «خطتي والفواتير» and
  * «مقارنة الخطط» were two pages with two names for one function
- * (/settings/advanced/billing + /settings/plans). They are now two
+ * (/settings/plan + /settings/plans). They are now two
  * tabs of /settings/plan; both old addresses redirect here, and the
  * compare tab keeps the ?plan=&channel= context plan locks pass in.
  * The tab lives in the URL (?tab=compare) so links land on the right

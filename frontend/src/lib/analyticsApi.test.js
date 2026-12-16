@@ -47,7 +47,7 @@ describe("normalizeCardsResponse", () => {
   it("sparse shop (2 invoices, returns 110): every real number shows, none hidden", () => {
     // Mirrors the live Ybsbys43 payload shape: net 450, gross 560,
     // returns 110, 2 invoices — all 7 cards carried real values yet the
-    // page showed «لسه مفيش بيانات كفاية» because it read `cards` (dict)
+    // page showed «لا توجد بيانات كافية» because it read `cards` (dict)
     // instead of `items`.
     const item = (id, value, unit, extra = {}) => ({
       id, value, unit, n: 2, coverage: null, definition: "تعريف",

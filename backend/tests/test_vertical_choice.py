@@ -202,7 +202,7 @@ async def test_the_route_lists_the_choices_and_the_current_one(db, tenant_ctx) -
     assert r.status_code == 200, r.text
     body = r.json()
     assert set(body["choices"]) == {"general", "apparel"}
-    assert body["current"] == "general"
+    assert body["current"] == "apparel"  # born apparel (application_key default)
 
 
 async def test_the_route_chooses_apparel_and_plants_the_tree(db, tenant_ctx) -> None:

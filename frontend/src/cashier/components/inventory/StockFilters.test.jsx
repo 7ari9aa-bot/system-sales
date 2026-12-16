@@ -163,8 +163,8 @@ describe("changing a filter", () => {
       StockFilters({ values: { ...empty, size: "M", color: "أحمر" }, onChange: (v) => seen.push(v), categories, brands, seasons, materials })
         .props.children,
     );
-    const size = nodes.find((n) => n.props?.placeholder?.startsWith("مثلاً M"));
-    const color = nodes.find((n) => n.props?.placeholder?.startsWith("مثلاً أحمر"));
+    const size = nodes.find((n) => n.props?.placeholder?.startsWith("مثلًا M"));
+    const color = nodes.find((n) => n.props?.placeholder?.startsWith("مثلًا أحمر"));
     expect(size.props.value).toBe("M");
     expect(color.props.value).toBe("أحمر");
     size.props.onChange({ target: { value: "L" } });

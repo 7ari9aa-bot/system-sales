@@ -125,6 +125,7 @@ async def bind_tenant(
     *,
     workspace_id: UUID | str | None = None,
     location_id: UUID | str | None = None,
+    user_id: UUID | str | None = None,
 ) -> None:
     """Bind the tenant for RLS policies on the current transaction.
 
@@ -139,21 +140,24 @@ async def bind_tenant(
     round; omitting them leaves any previously bound scope untouched — use
     bind_scope() when the scope must be cleared as well.
     """
-    tenant = _guc_value(tenant_id)
-    await session.execute(
-        text("SELECT set_config(:guc, :tenant_id, true)"),
-        {"guc": TENANT_GUC, "tenant_id": tenant},
-    )
+    # One statement, one round trip: this runs on every authenticated
+    # request, and each extra set_config was a sequential DB hop before
+    # any data query could start (perf round 2026-12-16). Only the GUCs
+    # the caller named are set — omitting a scope id leaves any
+    # previously bound scope untouched, exactly as before. The fragments
+    # are fixed strings; every value still travels as a bind parameter.
+    parts = ["set_config(:tenant_guc, :tenant_id, true)"]
+    params: dict[str, str | None] = {"tenant_guc": TENANT_GUC, "tenant_id": _guc_value(tenant_id)}
     if workspace_id is not None:
-        await session.execute(
-            text("SELECT set_config(:guc, :value, true)"),
-            {"guc": WORKSPACE_GUC, "value": _guc_value(workspace_id)},
-        )
+        parts.append("set_config(:workspace_guc, :workspace_id, true)")
+        params |= {"workspace_guc": WORKSPACE_GUC, "workspace_id": _guc_value(workspace_id)}
     if location_id is not None:
-        await session.execute(
-            text("SELECT set_config(:guc, :value, true)"),
-            {"guc": LOCATION_GUC, "value": _guc_value(location_id)},
-        )
+        parts.append("set_config(:location_guc, :location_id, true)")
+        params |= {"location_guc": LOCATION_GUC, "location_id": _guc_value(location_id)}
+    if user_id is not None:
+        parts.append("set_config('app.user_id', :user_id, true)")
+        params |= {"user_id": _guc_value(user_id)}
+    await session.execute(text(f"SELECT {', '.join(parts)}"), params)
 
 
 async def bind_scope(
@@ -167,11 +171,17 @@ async def bind_scope(
     scope an earlier bind in the same transaction left behind. Values are
     validated the same way bind_tenant validates them.
     """
+    # Both GUCs in one statement (see bind_tenant): two sequential
+    # round trips here taxed every authenticated request.
     await session.execute(
-        text("SELECT set_config(:guc, :value, true)"),
-        {"guc": WORKSPACE_GUC, "value": None if workspace_id is None else _guc_value(workspace_id)},
-    )
-    await session.execute(
-        text("SELECT set_config(:guc, :value, true)"),
-        {"guc": LOCATION_GUC, "value": None if location_id is None else _guc_value(location_id)},
+        text(
+            "SELECT set_config(:workspace_guc, :workspace_id, true), "
+            "set_config(:location_guc, :location_id, true)"
+        ),
+        {
+            "workspace_guc": WORKSPACE_GUC,
+            "workspace_id": None if workspace_id is None else _guc_value(workspace_id),
+            "location_guc": LOCATION_GUC,
+            "location_id": None if location_id is None else _guc_value(location_id),
+        },
     )

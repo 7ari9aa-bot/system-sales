@@ -13,7 +13,7 @@ const html = (props) => renderToStaticMarkup(<StockDistribution rows={rows} ware
 describe("stock distribution section", () => {
   it("shows one input per other warehouse with the split in the shop's words", () => {
     const out = html();
-    expect(out).toContain("توزيع الرصيد على مخازن تانية");
+    expect(out).toContain("توزيع الرصيد على مخازن أخرى");
     expect(out).toContain("المخزن");
     expect(out).toContain("المحل 10 · المخزن 30");
     expect(out).toContain('value="30"');

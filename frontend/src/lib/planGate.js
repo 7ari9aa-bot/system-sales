@@ -81,6 +81,6 @@ export function applicationPlanGate(subscription, applicationKey, locale = "ar")
     requiredPlan,
     label: requiredPlan ? planDisplayName(requiredPlan.code, locale) : "",
     color: planColor(requiredPlan?.code),
-    billingUrl: "/settings/plan?tab=compare",
+    billingUrl: `/settings/plan?tab=compare${requiredPlan?.code ? `&plan=${encodeURIComponent(requiredPlan.code)}` : ""}`,
   };
 }

@@ -184,7 +184,7 @@ export function StartDay({ register, onStart, pending, error }) {
       {/* Reading never needs an open drawer: past sales, returns and exchanges are all
           readable from their logs without starting the day (and without creating data). */}
       <p className="text-xs text-muted-foreground">
-        {t("cashier.gate.notSellingNow", "مش عايز تبيع دلوقتي؟")}{" "}
+        {t("cashier.gate.notSellingNow", "لا تريد البيع الآن؟")}{" "}
         <Link className="font-semibold text-primary underline" to="/cashier/sales">{t("cashier.gate.salesLog", "سجل المبيعات")}</Link>
         {" • "}
         <Link className="font-semibold text-primary underline" to="/cashier/returns/log">{t("cashier.returns.log.title", "سجل المرتجعات")}</Link>

@@ -11,8 +11,10 @@ import { isMarketingPath } from '@/lib/routeKind'
 import '@/index.css'
 import '@/design/tokens.css'
 import '@/components/ds/ds.css'
-import '@/components/inbox/whatsapp/whatsapp-theme.css'
-import '@/components/inbox/channel-theme.css'
+// Channel replica palettes (whatsapp-theme/channel-theme) are NOT
+// imported here: they only paint inbox/instagram/facebook surfaces,
+// so they ride those lazy route chunks instead of taxing every
+// page's entry CSS. Content unchanged — loading location only.
 
 // الحارس: أي خطأ جافاسكريبت أو promise مرفوض بيتصطاد ويظهر في الشارة
 // بدل ما يضيع صامت في الكونسول.

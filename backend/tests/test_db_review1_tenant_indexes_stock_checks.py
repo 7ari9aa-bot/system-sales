@@ -53,15 +53,17 @@ async def test_tenant_indexes_exist_in_the_live_database(db: AsyncSession) -> No
         await db.execute(
             text(
                 "SELECT indexname FROM pg_indexes WHERE indexname IN "
-                "('ix_security_events_tenant_id', 'ix_security_notices_tenant_id', "
-                "'ix_webhook_events_tenant_id')"
+                "('ix_security_events_tenant_created', 'ix_security_notices_tenant_id', "
+                "'ix_webhook_events_tenant_received')"
             )
         )
     ).scalars()
+    # fe2026120802 replaced the single-column tenant indexes on
+    # security_events/webhook_events with tenant-leading composites.
     assert set(rows) == {
-        "ix_security_events_tenant_id",
+        "ix_security_events_tenant_created",
         "ix_security_notices_tenant_id",
-        "ix_webhook_events_tenant_id",
+        "ix_webhook_events_tenant_received",
     }
 
 
@@ -72,6 +74,6 @@ def test_provision_preserves_two_schema_search_path() -> None:
     resolution for every apparel table)."""
     source = (MIGRATION.parent.parent.parent / "scripts" / "provision.py").read_text()
     assert "apparel, platform, public, extensions" in source
-    # The clobbering form may only remain behind the no-apparel branch.
-    assert source.count('search_path = "$user", public, extensions') == 1
+    # The clobbering form is gone entirely.
+    assert 'search_path = "$user", public, extensions' not in source
     assert "GRANT USAGE ON SCHEMA apparel" in source

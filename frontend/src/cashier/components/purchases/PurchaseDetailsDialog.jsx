@@ -143,13 +143,13 @@ export default function PurchaseDetailsDialog({
 
         {order.note && <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{order.note}</p>}
         {!order.supplierId && arrived && (
-          <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">البضاعة دي وصلت من غير مورد مسجل: الكمية والتكلفة متسجلين، ومفيش مستحق لحد.</p>
+          <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">هذه البضاعة وصلت دون مورد مسجل: الكمية والتكلفة مسجلتان، ولا مستحق لأحد.</p>
         )}
 
         {openOrder && remainingItems.length > 0 && onPartialConfirm && (
           <div className="rounded-xl border border-border p-3">
-            <p className="mb-1 text-xs font-bold text-muted-foreground">استلام جزئي — اللي وصل فعلًا</p>
-            <p className="mb-2 text-[11px] text-muted-foreground">السليم يدخل المخزن ومتوسط التكلفة. التالف يقفل من الطلب من غير ما يدخل مخزن ولا مستحق. اللي ما تكتبوش يفضل مفتوح للشحنة الجاية.</p>
+            <p className="mb-1 text-xs font-bold text-muted-foreground">استلام جزئي — ما وصل فعلًا</p>
+            <p className="mb-2 text-[11px] text-muted-foreground">السليم يدخل المخزن ومتوسط التكلفة. التالف يُغلق من الطلب دون أن يدخل مخزنًا أو مستحقًا. ما لا تكتبه يبقى مفتوحًا للشحنة التالية.</p>
             <div className="overflow-x-auto scroll-slim">
               <table className="w-full min-w-[520px] text-sm">
                 <thead>
@@ -223,7 +223,7 @@ export default function PurchaseDetailsDialog({
 
         {draftReceipts.length > 0 && (
           <div className="rounded-xl border border-border p-3">
-            <p className="mb-2 text-xs font-bold text-muted-foreground">مسودات استلام لسه ما اتأكدتش</p>
+            <p className="mb-2 text-xs font-bold text-muted-foreground">مسودات استلام لم تُؤكَّد بعد</p>
             <ul className="space-y-2">
               {draftReceipts.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -270,7 +270,7 @@ export default function PurchaseDetailsDialog({
         title={confirming === "receive" ? t("pur.confirmReceiveTitle", { number: order.number, _fallback: "استلام بضاعة الفاتورة {number}؟" }) : t("pur.confirmCancelTitle", { number: order.number, _fallback: "إلغاء الفاتورة {number}؟" })}
         description={
           confirming === "receive"
-            ? t("pur.confirmReceiveBody", "البضاعة هتدخل المخزن وتدخل تكلفتها في متوسط تكلفة الأصناف. الاستلام لا يمكن التراجع عنه — أي إرجاع بعد كده بيكون بمرتجع مورد.")
+            ? t("pur.confirmReceiveBody", "ستدخل البضاعة المخزن وتدخل تكلفتها في متوسط تكلفة الأصناف. الاستلام لا يمكن التراجع عنه — أي إرجاع بعد ذلك يكون بمرتجع مورد.")
             : t("pur.confirmCancelBody", "الفاتورة المسودة هتتلغي ومش هتدخل أي بضاعة أو تكلفة. الإلغاء لا يمكن التراجع عنه.")
         }
         confirmLabel={confirming === "receive" ? "استلام البضاعة" : "إلغاء الفاتورة"}

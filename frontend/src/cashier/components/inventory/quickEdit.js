@@ -70,13 +70,13 @@ export function planQuickEdit(variants, draft) {
 
     if (row.price !== undefined) {
       const next = parsePrice(row.price);
-      if (next === null) errors.push({ variantId: v.id, field: "price", message: `${label}: السعر لازم رقم أكبر من صفر` });
+      if (next === null) errors.push({ variantId: v.id, field: "price", message: `${label}: يجب أن يكون السعر رقمًا أكبر من صفر` });
       else if (Math.abs(next - Number(v.sellPrice ?? v.price ?? 0)) >= 0.005) priceChanges.push({ variantId: v.id, price: next });
     }
 
     if (row.stock !== undefined) {
       const next = parseStock(row.stock);
-      if (next === null) errors.push({ variantId: v.id, field: "stock", message: `${label}: الرصيد لازم عدد صحيح 0 أو أكثر` });
+      if (next === null) errors.push({ variantId: v.id, field: "stock", message: `${label}: يجب أن يكون الرصيد عددًا صحيحًا 0 أو أكثر` });
       else {
         const move = stockMove(v.stock, next);
         if (move) stockMoves.push({ variantId: v.id, ...move });

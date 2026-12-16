@@ -87,7 +87,7 @@ const CHANNEL_LABELS = {
   instagram: { ar: "إنستجرام", en: "Instagram" },
   facebook: { ar: "فيسبوك", en: "Facebook" },
   telegram: { ar: "تيليجرام", en: "Telegram" },
-  webchat: { ar: "شات الموقع", en: "Web chat" },
+  webchat: { ar: "محادثة الموقع", en: "Web chat" },
 };
 
 // Arabic count grammar, same rules the pricing page applies (B4):

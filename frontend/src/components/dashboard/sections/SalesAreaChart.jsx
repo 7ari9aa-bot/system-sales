@@ -37,7 +37,7 @@ export function chartTickInterval(length) {
 }
 
 export default function SalesAreaChart({ data, gradientId, tooltip, primary = false, isRtl = false }) {
-  const color = primary ? "hsl(var(--primary))" : "#2563eb";
+  const color = "hsl(var(--primary))";
   return (
     <ResponsiveContainer width="100%" height="100%">
       <AreaChart data={data} margin={{ top: 8, right: 16, left: 16, bottom: 0 }}>

@@ -11,9 +11,9 @@ const BLOCKER_AR = {
   // the trial mode twice (plus the schedule note) was the repeated
   // warning. They collapse to one phrase via the dedupe below.
   workspace_shadow: "الوضع التجريبي",
-  workspace_off: "مساحة التسويق مش مفعّلة",
+  workspace_off: "مساحة التسويق غير مفعّلة",
   publish_gate_shadow: "الوضع التجريبي",
-  publish_gate_off: "بوابة النشر مقفولة",
+  publish_gate_off: "بوابة النشر مغلقة",
 };
 
 /**
@@ -60,9 +60,9 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
   return (
     <Page
       title="الجدولة"
-      subtitle="المواعيد المخططة وسجلات النشر — الموعد المخطط مش جدولة فعلية لحد ما تتفعّل."
+      subtitle="المواعيد المخططة وسجلات النشر — الموعد المخطط ليس جدولة فعلية حتى يُفعَّل."
       actions={
-        <div className="flex gap-1" role="group" aria-label="فلتر القناة">
+        <div className="flex gap-1" role="group" aria-label="تصفية القناة">
           {[["", "الكل"], ["facebook", "فيسبوك"], ["instagram", "إنستجرام"]].map(([value, label]) => (
             <button key={value || "all"} type="button" aria-pressed={channel === value}
               disabled={sched.state === "loading"}
@@ -77,17 +77,17 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
 
       <DataState state={sched.state} error={sched.error} onRetry={sched.reload}
-        emptyText="لسه مفيش مواعيد مخططة ولا سجلات نشر. جهّز خطة الأسبوع من تحت أو اطلب بوست من الشات."
-        emptyCta={<Link className={btnGhost} to="/brand-marketing/chat">افتح الشات</Link>}>
+        emptyText="لا توجد مواعيد مخططة ولا سجلات نشر بعد. جهّز خطة الأسبوع من الأسفل أو اطلب منشورًا من المحادثة."
+        emptyCta={<Link className={btnGhost} to="/brand-marketing/chat">فتح المحادثة</Link>}>
         {data ? (
           <>
             {!data.can_schedule_real ? (
-              <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="note">
+              <p className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm" role="note">
                 {(data.schedule_blockers || []).length
-                  ? `الجدولة الحقيقية مقفولة دلوقتي: ${[...new Set(
+                  ? `الجدولة الحقيقية مغلقة الآن: ${[...new Set(
                       data.schedule_blockers.map((b) => BLOCKER_AR[b] || "سبب غير معروف"),
                     )].join("، ")}.`
-                  : data.schedule_note || "الجدولة الحقيقية مقفولة دلوقتي."}
+                  : data.schedule_note || "الجدولة الحقيقية مغلقة الآن."}
               </p>
             ) : null}
 
@@ -97,7 +97,7 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
                   {data.conflicts.map((c, i) => (
                     <li key={i}>
                       {fmtDate(c.scheduled_at_local || c.scheduled_at)} — {channelAr(c.channel)}:{" "}
-                      <bdi>{c.item_count}</bdi> عناصر في نفس الموعد.
+                      <bdi>{c.item_count}</bdi> عناصر في الموعد نفسه.
                     </li>
                   ))}
                 </ul>
@@ -106,7 +106,7 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
 
             <Section title="المواعيد المخططة">
               {items.length === 0 ? (
-                <EmptyLine>مفيش مواعيد في الفترة دي.</EmptyLine>
+                <EmptyLine>لا توجد مواعيد في هذه الفترة.</EmptyLine>
               ) : (
                 <div className="space-y-3">
                   {[...byDay.entries()].map(([day, rows]) => (
@@ -133,11 +133,11 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
             </Section>
 
             {(awaiting.approved_specs || []).length > 0 || (awaiting.items || []).length > 0 ? (
-              <Section title="معتمد ومستني جدولة">
+              <Section title="معتمد وبانتظار الجدولة">
                 <p className="text-sm text-muted-foreground">
-                  <bdi>{(awaiting.approved_specs || []).length}</bdi> بوست معتمد
+                  <bdi>{(awaiting.approved_specs || []).length}</bdi> منشور معتمد
                   {(awaiting.items_total ?? 0) > 0 ? <> و<bdi>{awaiting.items_total}</bdi> عنصر خطة</> : null}{" "}
-                  مستنيين جدولة فعلية.{" "}
+                  بانتظار جدولة فعلية.{" "}
                   <Link className="underline" to="/brand-marketing/review">افتح مراجعة المحتوى</Link>
                 </p>
               </Section>
@@ -158,8 +158,8 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
                   ))}
                 </ul>
                 {(data.publish_records || []).some((r) => r.status === "ambiguous") ? (
-                  <p className="text-sm text-amber-700 dark:text-amber-300" role="alert">
-                    فيه نشر نتيجته مش مؤكدة: ما تعيدش النشر، استنى التحقق من المنصة الأول.
+                  <p className="text-sm text-warning" role="alert">
+                    يوجد نشر نتيجته غير مؤكدة: لا تُعد النشر، وانتظر التحقق من المنصة أولًا.
                   </p>
                 ) : null}
               </Section>
@@ -176,22 +176,22 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
         title="خطة الأسبوع"
         action={
           <button type="button" className={btnPrimary} disabled={busy || !profile}
-            title={!profile ? "فعّل التسويق الأول من نظرة عامة" : undefined}
+            title={!profile ? "فعّل التسويق أولًا من النظرة العامة" : undefined}
             onClick={() => act(() => api("/marketing/workspace/week-plan", { method: "POST" }))}>
             جهّز خطة الأسبوع
           </button>
         }
       >
         {!plan ? (
-          <EmptyLine>لسه مفيش خطة أسبوع. جهّزها وهنرتب منتجاتك الجاهزة على أيام الأسبوع للمراجعة.</EmptyLine>
+          <EmptyLine>لا توجد خطة أسبوع بعد. جهّزها وهنرتب منتجاتك الجاهزة على أيام الأسبوع للمراجعة.</EmptyLine>
         ) : (
           <div className={cardCls}>
             <p className="text-sm text-muted-foreground">
               أسبوع يبدأ {fmtDay(plan.week_start)} — الحالة: {ar(plan.status)}
             </p>
             {plan.items.length === 0 ? (
-              <EmptyLine cta={<Link className={btnGhost} to="/cashier/products/new">ضيف منتج جاهز</Link>}>
-                الخطة فاضية عشان مفيش منتجات جاهزة للتسويق لسه، ومش هنوافق على خطة فاضية.
+              <EmptyLine cta={<Link className={btnGhost} to="/cashier/products/new">إضافة منتج جاهز</Link>}>
+                الخطة فارغة لعدم وجود منتجات جاهزة للتسويق بعد، ولن نوافق على خطة فارغة.
               </EmptyLine>
             ) : (
               <ul className="space-y-2">
@@ -206,12 +206,12 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
                           className="h-16 w-16 shrink-0 rounded-xl border border-border object-cover" />
                       ) : (
                         <span className="grid h-16 w-16 shrink-0 place-items-center rounded-xl border border-dashed border-border px-1 text-center text-[11px] text-muted-foreground">
-                          مفيش صورة
+                          لا توجد صورة
                         </span>
                       )}
                       <div className="min-w-0 flex-1 space-y-1">
                         <p className="font-medium text-foreground" dir="auto">
-                          {p.headline || p.product_title || "عنصر من غير معاينة"}
+                          {p.headline || p.product_title || "عنصر دون معاينة"}
                         </p>
                         {p.caption ? (
                           <p className="whitespace-pre-line text-muted-foreground" dir="auto">{p.caption}</p>
@@ -226,12 +226,12 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
                       </div>
                       <Pill>{ar(item.status)}</Pill>
                     </div>
-                    {!item.account_id ? <span className="text-muted-foreground">مفيش حساب مربوط</span> : null}
+                    {!item.account_id ? <span className="text-muted-foreground">لا يوجد حساب مرتبط</span> : null}
                     {item.note ? <span className="text-muted-foreground" dir="auto">{item.note}</span> : null}
                     {plan.status === "in_review" && item.status === "planned" && !hasPreview ? (
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="text-muted-foreground">
-                          معاينة العنصر مش متاحة، فمش هنوافق عليه من هنا.
+                          معاينة العنصر غير متاحة، فلن نوافق عليه من هنا.
                         </span>
                         <Link className={btnGhost} to="/brand-marketing/review">
                           افتح مراجعة المحتوى
@@ -266,7 +266,7 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
                     method: "POST",
                     body: { decision: "approved", item_decisions: itemDecisions },
                   }))}>
-                  ابعت قرارات العناصر
+                  إرسال قرارات العناصر
                 </button>
                 {confirmRejectPlan ? (
                   <>
@@ -277,9 +277,9 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
                           method: "POST", body: { decision: "rejected" },
                         }));
                       }}>
-                      أيوه، ارفض الخطة كلها
+                      نعم، ارفض الخطة كلها
                     </button>
-                    <button type="button" className={btnGhost} onClick={() => setConfirmRejectPlan(false)}>لأ، ارجع</button>
+                    <button type="button" className={btnGhost} onClick={() => setConfirmRejectPlan(false)}>لا، عودة</button>
                   </>
                 ) : (
                   <button type="button" className={btnGhost} disabled={busy}
@@ -288,7 +288,7 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
               </div>
             ) : null}
             <p className="text-xs text-muted-foreground">
-              موافقة الخطة مش موافقة نشر: كل بوست بيعدي على معاينته وموافقتك لوحده.
+              موافقة الخطة ليست موافقة نشر: كل منشور يمر على معاينته وموافقتك منفردًا.
             </p>
           </div>
         )}

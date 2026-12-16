@@ -144,6 +144,21 @@ export default function ShiftsPage() {
         }}
       />
 
+      <LedgerStats variant="strip"
+        stats={[
+          {
+            label: "اليوم الجاري",
+            value: statsUnknown ? "—" : summary.open ? summary.open.employee : "لا توجد",
+            hint: summary.open
+              ? `بدأ ${fmtTime(summary.open.date)} برصيد ${fmtMoney(summary.open.openingCash)}${summary.othersOpen ? ` • و${fmtInt(summary.othersOpen)} درج مفتوح آخر` : ""}`
+              : "ابدأ اليوم لبدء البيع",
+          },
+          { label: "الرصيد الدفتري لنهاية اليوم", value: statsUnknown ? "—" : fmtMoneyOrDash(summary.open?.closingBalance), hint: "البداية + الفواتير (كل طرق الدفع) − المرتجعات؛ بلا مصروفات أو حركات يدوية", accent: true },
+          { label: "إجمالي المبيعات قبل المرتجعات (كل الورديات)", value: statsUnknown ? "—" : fmtMoney(summary.salesTotal), hint: statsUnknown ? "جارٍ التحميل…" : [`${fmtInt(summary.closedCount)} يوم مغلق`, coverageNote(summary)].filter(Boolean).join(" • ") },
+          { label: "إجمالي المرتجعات (كل الورديات)", value: statsUnknown ? "—" : fmtMoney(summary.returnsTotal), hint: ["فواتير الإرجاع", coverageNote(summary)].filter(Boolean).join(" • ") },
+        ]}
+      />
+
       <DataTable
         className={LEDGER}
         toolbarClassName={LEDGER_TOOLBAR}
@@ -165,20 +180,6 @@ export default function ShiftsPage() {
         }
       />
 
-      <LedgerStats
-        stats={[
-          {
-            label: "اليوم الجاري",
-            value: statsUnknown ? "—" : summary.open ? summary.open.employee : "لا توجد",
-            hint: summary.open
-              ? `بدأ ${fmtTime(summary.open.date)} برصيد ${fmtMoney(summary.open.openingCash)}${summary.othersOpen ? ` • و${fmtInt(summary.othersOpen)} درج مفتوح آخر` : ""}`
-              : "ابدأ اليوم لبدء البيع",
-          },
-          { label: "الرصيد الدفتري لنهاية اليوم", value: statsUnknown ? "—" : fmtMoneyOrDash(summary.open?.closingBalance), hint: "البداية + الفواتير (كل طرق الدفع) − المرتجعات؛ بلا مصروفات أو حركات يدوية", accent: true },
-          { label: "إجمالي المبيعات قبل المرتجعات (كل الورديات)", value: statsUnknown ? "—" : fmtMoney(summary.salesTotal), hint: statsUnknown ? "جارٍ التحميل…" : [`${fmtInt(summary.closedCount)} يوم مغلق`, coverageNote(summary)].filter(Boolean).join(" • ") },
-          { label: "إجمالي المرتجعات (كل الورديات)", value: statsUnknown ? "—" : fmtMoney(summary.returnsTotal), hint: ["فواتير الإرجاع", coverageNote(summary)].filter(Boolean).join(" • ") },
-        ]}
-      />
 
       <div className="mt-4">
         <VaultPanel />

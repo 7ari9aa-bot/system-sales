@@ -151,11 +151,11 @@ export function formatMarketPrice(amount, marketSlug, locale = 'ar') {
     }).format(num);
 
     const symbol = locale === 'ar' ? market.symbolAr : market.symbolEn;
-    // Bidi-isolate the whole price (RLI/LRI..PDI): Arabic-Indic digits are
-    // weak-directional, so without isolation neighbouring Arabic text
-    // (e.g. شهرياً in the LTR app shell) merges into the number run and
-    // ٥٩٠ reads back as ٠٩٥. The isolate keeps amount+symbol one unit in
-    // every surrounding direction.
+    // Bidi-isolate the whole price (RLI/LRI..PDI): without isolation
+    // neighbouring Arabic text (e.g. شهرياً in the LTR app shell) merges
+    // into the number run and the price reads back reversed. The isolate
+    // keeps amount+symbol one unit in every surrounding direction.
+    // Digits are Latin by product rule (localeAr is *-u-nu-latn).
     return locale === 'ar'
       ? `\u2067${formatted} ${symbol}\u2069`
       : `\u2066${symbol} ${formatted}\u2069`;

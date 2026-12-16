@@ -69,6 +69,13 @@ async def _shop_stock(db: AsyncSession, tenant_id: uuid.UUID):
     return wh, variant
 
 
+async def _fefo_on(db: AsyncSession, tid) -> None:
+    """Turn FEFO on for a shop allowed to use it (pharmacy/general, not apparel)."""
+    s = SettingsService(db, tid)
+    await s.set("business.vertical", "pharmacy")
+    await s.set("capability.fefo_picking", True)
+
+
 async def _left(db: AsyncSession, variant_id: uuid.UUID) -> dict[str, int]:
     """{lot_code: units still in that batch}."""
     rows = (
@@ -99,7 +106,7 @@ async def test_a_shop_that_picks_fefo_sells_the_soonest_expiring_batch_first(
     db: AsyncSession, tenant_ctx
 ) -> None:
     tid = tenant_ctx.tenant_id
-    await SettingsService(db, tid).set("capability.fefo_picking", True)
+    await _fefo_on(db, tid)
     wh, variant = await _shop_stock(db, tid)
 
     await _paid_order(db, tid, wh, variant, qty=3)
@@ -122,9 +129,8 @@ async def test_turning_it_off_again_returns_to_oldest_received_first(
     db: AsyncSession, tenant_ctx
 ) -> None:
     tid = tenant_ctx.tenant_id
-    s = SettingsService(db, tid)
-    await s.set("capability.fefo_picking", True)
-    await s.set("capability.fefo_picking", False)
+    await _fefo_on(db, tid)
+    await SettingsService(db, tid).set("capability.fefo_picking", False)
     wh, variant = await _shop_stock(db, tid)
 
     await _paid_order(db, tid, wh, variant, qty=3)
@@ -134,7 +140,7 @@ async def test_turning_it_off_again_returns_to_oldest_received_first(
 
 async def test_fefo_never_sells_a_batch_that_has_expired(db: AsyncSession, tenant_ctx) -> None:
     tid = tenant_ctx.tenant_id
-    await SettingsService(db, tid).set("capability.fefo_picking", True)
+    await _fefo_on(db, tid)
     wh, variant = await _shop_stock(db, tid)
     expired = InventoryLot(
         tenant_id=tid, variant_id=variant.id, lot_code="EXPIRED", expires_at=NOW - timedelta(days=1)
@@ -162,7 +168,7 @@ async def test_fefo_never_sells_a_batch_that_has_expired(db: AsyncSession, tenan
 
 async def test_a_direct_sale_follows_the_same_rule(db: AsyncSession, tenant_ctx) -> None:
     tid = tenant_ctx.tenant_id
-    await SettingsService(db, tid).set("capability.fefo_picking", True)
+    await _fefo_on(db, tid)
     wh, variant = await _shop_stock(db, tid)
 
     await ValuationService.record_sale(
@@ -175,11 +181,11 @@ async def test_a_direct_sale_follows_the_same_rule(db: AsyncSession, tenant_ctx)
 async def test_the_order_is_the_shops_answer_not_the_verticals_name(
     db: AsyncSession, tenant_ctx
 ) -> None:
-    """A pharmacy that switches it off sells FIFO; a clothes shop that switches it on sells FEFO."""
+    """The shop's switch decides, within the verticals allowed to use FEFO."""
     tid = tenant_ctx.tenant_id
     s = SettingsService(db, tid)
     assert await consumption_order(db, tid) == "fifo"
-    await s.set("capability.fefo_picking", True)
+    await _fefo_on(db, tid)
     assert await consumption_order(db, tid) == "fefo"
     await s.set("capability.fefo_picking", False)
     assert await consumption_order(db, tid) == "fifo"
@@ -189,7 +195,7 @@ async def test_an_explicit_order_still_wins_over_the_shops_switch(
     db: AsyncSession, tenant_ctx
 ) -> None:
     tid = tenant_ctx.tenant_id
-    await SettingsService(db, tid).set("capability.fefo_picking", True)
+    await _fefo_on(db, tid)
     wh, variant = await _shop_stock(db, tid)
 
     res = await ValuationService.consume_fifo(
@@ -219,7 +225,7 @@ async def test_a_transfer_ships_the_soonest_expiring_batch_first_when_fefo_is_on
     db: AsyncSession, tenant_ctx
 ) -> None:
     tid = tenant_ctx.tenant_id
-    await SettingsService(db, tid).set("capability.fefo_picking", True)
+    await _fefo_on(db, tid)
     wh, variant = await _shop_stock(db, tid)
 
     await _ship_three(db, tid, wh, variant)
@@ -245,6 +251,9 @@ async def test_a_sale_follows_the_workspace_it_is_made_in(db: AsyncSession, tena
     clothes = Workspace(tenant_id=tid, name="c", slug=f"c-{uuid.uuid4().hex[:6]}")
     db.add_all([pharmacy, clothes])
     await db.flush()
+    await SettingsService(db, tid).set(
+        "business.vertical", "pharmacy", scope="workspace", scope_id=pharmacy.id
+    )
     await SettingsService(db, tid).set(
         "capability.fefo_picking", True, scope="workspace", scope_id=pharmacy.id
     )

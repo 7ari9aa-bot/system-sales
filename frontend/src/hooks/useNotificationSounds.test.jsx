@@ -11,7 +11,7 @@ import { describe, expect, test, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
-vi.mock("@/lib/api", () => ({ api: apiMock }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: apiMock }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { id: "u-1" } }) }));
 
 let settingsState;
@@ -19,27 +19,16 @@ vi.mock("@/components/settings/useSettings", () => ({
   useSettings: () => settingsState,
 }));
 
-const FAKE_TONES = [
-  { id: "whatsapp-bubble", channel: "whatsapp", name_ar: "فقاعة", name_en: "Bubble", default: true, file: "whatsapp-bubble.mp3", duration_s: 0.5, licence: "", source: "" },
-  { id: "whatsapp-note", channel: "whatsapp", name_ar: "نغمة", name_en: "Note", default: false, file: "whatsapp-note.mp3", duration_s: 0.7, licence: "", source: "" },
-  { id: "messenger-ding", channel: "messenger", name_ar: "رنة", name_en: "Ding", default: true, file: "messenger-ding.mp3", duration_s: 0.6, licence: "", source: "" },
-  { id: "instagram-ping", channel: "instagram", name_ar: "رنين", name_en: "Ping", default: true, file: "instagram-ping.mp3", duration_s: 0.5, licence: "", source: "" },
-  { id: "shared-quiet-chime", channel: "shared", name_ar: "رنين هادئ", name_en: "Quiet chime", default: false, file: "shared-quiet-chime.mp3", duration_s: 0.8, licence: "", source: "" },
-];
-vi.mock("@/lib/soundAssets", () => ({
-  loadSoundLibrary: () => ({
-    tones: FAKE_TONES,
-    urlForTone: (tone) => `https://cdn.test/${tone.id}.mp3`,
-  }),
+const { playSynthToneMock, previewSynthToneMock } = vi.hoisted(() => ({
+  playSynthToneMock: vi.fn(() => true),
+  previewSynthToneMock: vi.fn(() => true),
+}));
+vi.mock("@/lib/notificationToneSynth", () => ({
+  playSynthTone: playSynthToneMock,
+  previewSynthTone: previewSynthToneMock,
 }));
 
 import { useNotificationSounds } from "@/hooks/useNotificationSounds";
-
-let audioMade;
-class FakeAudio {
-  constructor(src) { this.src = src; audioMade.push(this); }
-  play() { this.played = true; return Promise.resolve(); }
-}
 
 const QUIET_OFF = { channels: [], quiet_hours: { start: "22:00", end: "07:00", active_now: false }, timezone: "Africa/Cairo", workspace: {} };
 const QUIET_ON = { ...QUIET_OFF, quiet_hours: { start: "22:00", end: "07:00", active_now: true } };
@@ -60,8 +49,8 @@ function baseSettings(values) {
 }
 
 beforeEach(() => {
-  audioMade = [];
-  globalThis.Audio = FakeAudio;
+  playSynthToneMock.mockClear();
+  previewSynthToneMock.mockClear();
   apiMock.mockReset();
   apiMock.mockImplementation(async (path) => {
     if (path === "/users/me/notification-preferences") return QUIET_OFF;
@@ -77,7 +66,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  delete globalThis.Audio;
   vi.useRealTimers();
 });
 
@@ -91,16 +79,15 @@ describe("useNotificationSounds", () => {
     let played;
     act(() => { played = result.current.playFor(waMessage); });
     expect(played).toBe(true);
-    expect(audioMade).toHaveLength(1);
-    expect(audioMade[0].src).toBe("https://cdn.test/whatsapp-bubble.mp3");
-    expect(audioMade[0].played).toBe(true);
+    expect(playSynthToneMock).toHaveBeenCalledTimes(1);
+    expect(playSynthToneMock).toHaveBeenCalledWith("whatsapp-bubble");
   });
 
   test("a channel-less event plays the shared quiet chime", async () => {
     const { result } = renderHook(() => useNotificationSounds());
     await waitFor(() => expect(result.current.loading).toBe(false));
     act(() => { result.current.playFor(order); });
-    expect(audioMade[0].src).toBe("https://cdn.test/shared-quiet-chime.mp3");
+    expect(playSynthToneMock).toHaveBeenCalledWith("shared-quiet-chime");
   });
 
   test("a turned-off master switch plays nothing", async () => {
@@ -110,7 +97,7 @@ describe("useNotificationSounds", () => {
     let played;
     act(() => { played = result.current.playFor(waMessage); });
     expect(played).toBe(false);
-    expect(audioMade).toHaveLength(0);
+    expect(playSynthToneMock).not.toHaveBeenCalled();
   });
 
   test("quiet hours suppress the sound even when the row arrives", async () => {
@@ -123,7 +110,7 @@ describe("useNotificationSounds", () => {
     let played;
     act(() => { played = result.current.playFor(waMessage); });
     expect(played).toBe(false);
-    expect(audioMade).toHaveLength(0);
+    expect(playSynthToneMock).not.toHaveBeenCalled();
   });
 
   test("preview plays the tone even when the master switch is off", async () => {
@@ -131,8 +118,8 @@ describe("useNotificationSounds", () => {
     const { result } = renderHook(() => useNotificationSounds());
     await waitFor(() => expect(result.current.loading).toBe(false));
     act(() => { result.current.preview("messenger-ding"); });
-    expect(audioMade).toHaveLength(1);
-    expect(audioMade[0].src).toBe("https://cdn.test/messenger-ding.mp3");
+    expect(previewSynthToneMock).toHaveBeenCalledTimes(1);
+    expect(previewSynthToneMock).toHaveBeenCalledWith("messenger-ding");
   });
 
   test("saving a sound writes the single registry key at user scope", async () => {
@@ -157,14 +144,14 @@ describe("useNotificationSounds", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     vi.useFakeTimers();
     act(() => { result.current.playFor(order); });
-    expect(audioMade).toHaveLength(1);
+    expect(playSynthToneMock).toHaveBeenCalledTimes(1);
     act(() => { result.current.repeatFor(order); });
     for (let i = 0; i < 5; i += 1) {
       act(() => { vi.advanceTimersByTime(60_000); });
     }
-    expect(audioMade).toHaveLength(6); // the arrival + 5 repeats
+    expect(playSynthToneMock).toHaveBeenCalledTimes(6); // the arrival + 5 repeats
     act(() => { vi.advanceTimersByTime(60_000); });
-    expect(audioMade).toHaveLength(6); // the bound holds: no sixth repeat
+    expect(playSynthToneMock).toHaveBeenCalledTimes(6); // the bound holds: no sixth repeat
     act(() => { result.current.stopRepeat(order.id); });
     expect(result.current.repeatPendingCount()).toBe(0);
   });
@@ -179,9 +166,9 @@ describe("useNotificationSounds", () => {
     vi.useFakeTimers();
     act(() => { result.current.repeatFor(order); });
     act(() => { vi.advanceTimersByTime(60_000); });
-    expect(audioMade).toHaveLength(1);
+    expect(playSynthToneMock).toHaveBeenCalledTimes(1);
     act(() => { result.current.stopRepeat(order.id); });
     act(() => { vi.advanceTimersByTime(120_000); });
-    expect(audioMade).toHaveLength(1);
+    expect(playSynthToneMock).toHaveBeenCalledTimes(1);
   });
 });

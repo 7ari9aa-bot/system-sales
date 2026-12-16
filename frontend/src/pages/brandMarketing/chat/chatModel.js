@@ -11,8 +11,8 @@
 export const MAX_MESSAGE_LENGTH = 4000;
 
 const KIND_AR = {
-  spec: "بوست",
-  post: "بوست",
+  spec: "منشور",
+  post: "منشور",
   campaign: "حملة",
   product: "منتج",
   week_plan: "خطة أسبوع",
@@ -25,32 +25,32 @@ const KIND_AR = {
 
 const STATUS_AR = {
   draft: "مسودة",
-  in_review: "مستني مراجعتك",
+  in_review: "بانتظار مراجعتك",
   changes_requested: "مطلوب تعديل",
   approved: "معتمد",
   rejected: "مرفوض",
-  scheduled: "متجدول",
-  published: "اتنشر",
-  verified: "اتنشر واتأكد",
-  cancelled: "اتلغى",
+  scheduled: "مجدول",
+  published: "نُشر",
+  verified: "نُشر وتُحقق منه",
+  cancelled: "أُلغي",
   blocked: "متوقف لسبب",
   planned: "مخطط",
-  running: "شغالة",
-  done: "خلصت",
-  stopped: "وقفت",
-  connected: "مربوط",
-  not_connected: "مش مربوط",
+  running: "قيد التشغيل",
+  done: "اكتملت",
+  stopped: "توقفت",
+  connected: "مرتبط",
+  not_connected: "غير مرتبط",
   in_stock: "متاح",
   low_stock: "كمية قليلة",
   out_of_stock: "نافد",
-  active: "شغال",
-  paused: "واقف مؤقتا",
-  inactive: "مش مفعّل",
-  ambiguous: "النتيجة مش مؤكدة",
-  gate_pending: "بيتفحص قبل النشر",
-  publishing: "بيتنشر دلوقتي",
+  active: "يعمل",
+  paused: "متوقف مؤقتًا",
+  inactive: "غير مفعّل",
+  ambiguous: "النتيجة غير مؤكدة",
+  gate_pending: "يُفحص قبل النشر",
+  publishing: "يُنشر الآن",
   failed: "فشل",
-  expired: "انتهى وقته",
+  expired: "انتهت مدته",
   superseded: "نسخة قديمة",
 };
 
@@ -68,13 +68,13 @@ const CHANNEL_AR = {
 export const channelAr = (value) => CHANNEL_AR[value] || null;
 
 /** Arabic-only error surface: never echo raw English detail to the merchant. */
-export function errorAr(error, fallback = "العملية ما كملتش، جرّب تاني.") {
+export function errorAr(error, fallback = "لم تكتمل العملية، حاول مرة أخرى.") {
   if (error?.status === 404 || error?.status === 501)
-    return "تسويق البراند مش مفعّل لسه في البيئة دي.";
+    return "تسويق البراند غير مفعّل بعد في هذه البيئة.";
   if (error?.status === 403)
-    return "تسويق البراند مش متاح لحسابك الحالي — ممكن يكون مش داخل خطتك أو صلاحيتك ما تسمحش بيه.";
+    return "تسويق البراند غير متاح لحسابك الحالي — ربما غير مشمول في خطتك أو لا تسمح به صلاحيتك.";
   if (error?.status === 409)
-    return "الجدولة محتاجة تفعيل كامل، الوضع الحالي تجهيز ومراجعة بس.";
+    return "الجدولة تحتاج تفعيلًا كاملًا، الوضع الحالي تجهيز ومراجعة فقط.";
   const message = error?.message || "";
   // Envelope message is Arabic when the backend wrote one; anything
   // Latin-heavy is a raw detail we refuse to show the merchant.
@@ -174,16 +174,16 @@ export function mergeMessages(current, incoming) {
   return next;
 }
 
-/** Recents grouping for the sidebar list: اليوم / امبارح / قبل كده.
+/** Recents grouping for the sidebar list: اليوم / أمس / أقدم من ذلك.
  * `now` is injectable so tests are deterministic. */
 export function groupRecents(threads, now = new Date()) {
   const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const today = startOfDay(now);
   const yesterday = today - 24 * 60 * 60 * 1000;
   const groups = [
-    { id: "today", label: "النهارده", threads: [] },
-    { id: "yesterday", label: "امبارح", threads: [] },
-    { id: "older", label: "قبل كده", threads: [] },
+    { id: "today", label: "اليوم", threads: [] },
+    { id: "yesterday", label: "أمس", threads: [] },
+    { id: "older", label: "قبل ذلك", threads: [] },
   ];
   for (const thread of threads) {
     const at = thread.updated_at ? new Date(thread.updated_at).getTime() : NaN;
@@ -202,7 +202,7 @@ export function threadTitle(thread) {
 
 /**
  * Human label for the structured context chip. The merchant sees what the
- * conversation is about («البوست: تشكيلة الشتا») — never a raw kind or id.
+ * conversation is about («المنشور: تشكيلة الشتا») — never a raw kind or id.
  * The label is display-only; only {kind, id, revision, spec_hash} is sent.
  */
 export function contextLabel(context) {
@@ -231,10 +231,10 @@ export function isBrainOffMessage(message) {
 /** System notices are labelled by provenance so a canned state line is
  * never presented as model speech. Null = a real model reply. */
 const NOTICE_AR = {
-  brain_not_configured: "تنبيه من النظام — عقل التسويق مش مفعّل لسه، طلبك اتسجل بس",
-  element_ambiguous: "تنبيه من النظام — محتاج تحدد العنصر الأول",
-  structured_intent: "نتيجة إجراء من النظام — مش رد من عقل التسويق",
-  brain_error: "تنبيه من النظام — الرد ده ما كملش",
+  brain_not_configured: "تنبيه من النظام — عقل التسويق غير مفعّل بعد، سُجّل طلبك فقط",
+  element_ambiguous: "تنبيه من النظام — يلزم تحديد العنصر أولًا",
+  structured_intent: "نتيجة إجراء من النظام — ليست ردًا من عقل التسويق",
+  brain_error: "تنبيه من النظام — لم يكتمل هذا الرد",
 };
 export function systemNoticeLabel(message) {
   if (!message || message.role === "merchant") return null;
@@ -249,9 +249,9 @@ export function formatTime(value) {
 }
 
 export function formatDayTime(value) {
-  if (!value) return "مش متحدد";
+  if (!value) return "غير محدد";
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "مش متحدد";
+  if (Number.isNaN(date.getTime())) return "غير محدد";
   return date.toLocaleString("ar-EG", {
     weekday: "long",
     day: "numeric",

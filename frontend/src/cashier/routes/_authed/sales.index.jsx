@@ -116,7 +116,7 @@ export default function SalesLogPage() {
         intentsRef.current.take("void", { sessionId, orderId, reason }),
       );
       intentsRef.current.done("void");
-      toast.success(`اتلغت الفاتورة ${voidInvoice?.number ?? ""} — مستند الإلغاء ${res?.void_receipt_number ?? ""}`.trim());
+      toast.success(`أُلغيت الفاتورة ${voidInvoice?.number ?? ""} — مستند الإلغاء ${res?.void_receipt_number ?? ""}`.trim());
       setPendingRefunds((prev) => mergePendingRefunds(prev, res?.awaiting_confirmation));
       setManualReversals(res?.terminal_only ?? []);
       setVoidInvoice(null);
@@ -379,7 +379,7 @@ export default function SalesLogPage() {
         loading={salesQuery.isLoading || shiftsQuery.isLoading}
         loadingLabel="جارٍ تحميل الفواتير…"
         onRowClick={openInvoice}
-        emptyTitle={shifts.length === 0 ? "لسه مفيش ورديات" : "لا توجد فواتير مطابقة للفلاتر"}
+        emptyTitle={shifts.length === 0 ? "لا توجد ورديات بعد" : "لا توجد فواتير مطابقة للفلاتر"}
         emptyDescription={shifts.length === 0 ? "أول ما يتفتح يوم وتتباع أول فاتورة، هتظهر هنا." : "عدّل الفترة أو امسح الفلاتر لعرض كل الفواتير."}
         emptyAction={
           // No shifts yet is first use, not a filter problem: clearing

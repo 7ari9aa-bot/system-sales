@@ -24,8 +24,8 @@ describe("live5b", () => {
     expect(page).toContain('state === "unread" ? entry.unread : entry.total');
     expect(page).toContain("7 * 86400");
     const header = read("../components/dashboard/Header.jsx");
-    expect(header).toContain("({summary.total})");
-    expect(header).toContain("({entry.total})");
+    expect(header).toContain("slice(0, 5)");
+    expect(header).not.toContain("kindFilter");
     expect(read("../lib/i18n/ar.js")).toContain("آخر 7 أيام");
   });
 });

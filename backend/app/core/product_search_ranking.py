@@ -85,7 +85,13 @@ from functools import lru_cache
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.sql import SYNONYM_GROUPS, arabic_regex, arabic_skeleton, normalize_digits
+from app.core.sql import (
+    SYNONYM_GROUPS,
+    arabic_regex,
+    arabic_skeleton,
+    like_pattern,
+    normalize_digits,
+)
 
 # --- Arabic-aware tokenisation -------------------------------------------------
 # Same folding family as app.core.sql.arabic_regex (hamza/ة/ى/ؤ/چ variants,
@@ -1092,7 +1098,7 @@ def _attribute_arm(
         binds[f"attr_code{i}"] = code
         # Partial-code recall («ERO» for HERO-M): contains, served by the
         # lower(sku)/identifier trigram indexes in fe2026121211.
-        binds[f"attr_code_like{i}"] = f"%{code}%" if len(code) >= 3 else ""
+        binds[f"attr_code_like{i}"] = like_pattern(code) if len(code) >= 3 else ""
         for attr_field in ("material", "season"):
             arms.append(
                 f"(SELECT p.id FROM products p WHERE p.tenant_id = :t{arm_filter_sql} "
@@ -1120,7 +1126,7 @@ def _attribute_arm(
                 "WHERE av.tenant_id = :t AND av.is_active "
                 f"AND (lower(coalesce(av.sku, '')) LIKE :attr_code{i} || '%' "
                 f"OR (:attr_code_like{i} <> '' "
-                f"AND lower(coalesce(av.sku, '')) LIKE :attr_code_like{i}))"
+                f"AND lower(coalesce(av.sku, '')) LIKE :attr_code_like{i} ESCAPE '\\'))"
                 f"{arm_filter_sql} LIMIT :arm_limit)"
             )
             arms.append(
@@ -1131,7 +1137,7 @@ def _attribute_arm(
                 "WHERE pi.tenant_id = :t "
                 "AND pi.type IN ('ean', 'gtin', 'upc', 'barcode') "
                 f"AND (pi.value LIKE :attr_code{i} || '%' "
-                f"OR (:attr_code_like{i} <> '' AND pi.value LIKE :attr_code_like{i}))"
+                f"OR (:attr_code_like{i} <> '' AND pi.value LIKE :attr_code_like{i} ESCAPE '\\'))"
                 f"{arm_filter_sql} LIMIT :arm_limit)"
             )
     return "SELECT id FROM (" + " UNION ".join(arms) + ") attr_union LIMIT :attr_limit"

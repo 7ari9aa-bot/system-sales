@@ -15,28 +15,30 @@ const REQUIRED = [
   ["/settings/channels", "rd-channel-messenger"],
   ["/settings/channels", "rd-channel-instagram"],
   ["/settings/channels", "rd-channel-telegram"],
-  ["/settings/channels", "rd-greeting-text"],
-  ["/settings/notifications", "rd-notif-order_received"],
-  ["/settings/notifications", "rd-notif-low_stock"],
-  ["/settings/notifications", "rd-low-stock-threshold"],
-  ["/settings/notifications", "rd-notif-digest"],
-  ["/settings/notifications", "rd-quiet-start"],
-  ["/settings/notifications", "rd-sound-picker"],
+  ["/settings/channels/messenger-profile", "rd-greeting-text"],
+  ["/settings/notifications/events", "rd-notif-order_received"],
+  ["/settings/notifications/events", "rd-notif-low_stock"],
+  ["/settings/notifications/events", "rd-low-stock-threshold"],
+  ["/settings/notifications/events", "rd-notif-digest"],
+  ["/settings/notifications/quiet-hours", "rd-quiet-start"],
+  ["/settings/notifications/sounds", "rd-sound-picker"],
   ["/settings/account", "rd-account-name"],
   ["/settings/account", "rd-account-phone"],
   ["/settings/account", "rd-account-language"],
-  ["/settings/account", "rd-password-new"],
-  ["/settings/account", "rd-mfa-status"],
-  ["/settings/account", "rd-screen-lock"],
-  ["/settings/account", "rd-devices"],
-  ["/settings/einvoice", "rd-einvoice-connect"],
-  ["/settings/einvoice", "rd-einvoice-vat"],
-  ["/settings/einvoice", "rd-einvoice-warn_hours"],
-  ["/settings/barcode", "rd-barcode-auto_generate"],
-  ["/settings/plan", "rd-billing-plan"],
-  ["/settings/plan", "rd-billing-invoices"],
-  ["/settings/plan", "rd-billing-plan-change"],
-  ["/settings/activity", "rd-activity-list"],
+  ["/settings/security/password", "rd-password-new"],
+  ["/settings/security/two-factor", "rd-mfa-status"],
+  ["/settings/security/screen-lock", "rd-screen-lock"],
+  ["/settings/security/devices", "rd-devices"],
+  ["/settings/security/email", "rd-email-change"],
+  ["/settings/account/closure", "rd-account-closure"],
+  ["/settings/advanced/einvoice", "rd-einvoice-connect"],
+  ["/settings/advanced/einvoice", "rd-einvoice-vat"],
+  ["/settings/advanced/einvoice/defaults", "rd-einvoice-warn_hours"],
+  ["/settings/advanced/barcode", "rd-barcode-auto_generate"],
+  ["/settings/advanced/billing", "rd-billing-plan"],
+  ["/settings/advanced/billing/invoices", "rd-billing-invoices"],
+  ["/settings/plans/request", "plans-request"],
+  ["/settings/shop/history", "shop-history"],
 ];
 
 describe("channelsSearchEntries", () => {
@@ -85,6 +87,10 @@ describe("channelsSearchEntries", () => {
     }
   });
 
+  test("no entry points at the removed note-only quick-replies card", () => {
+    const entry = channelsSearchEntries.find((e) => e.controlId === "rd-quick-replies-note");
+    expect(entry).toBeUndefined();
+  });
 
   test("nothing points at a control that does not exist (no fake API-key page)", () => {
     const text = JSON.stringify(channelsSearchEntries).toLowerCase();

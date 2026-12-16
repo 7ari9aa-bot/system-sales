@@ -135,7 +135,7 @@ export default function IntakeForm({
       <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="contact-intake" />
       {error && <p role="alert" id="intake-error" className="form-error">{error}</p>}
       {turnstileEnabled() && !captchaToken && !sending && (
-        <p className="form-hint">{tx(c('أكمل التحقق الأمني عشان زر الإرسال يتفعّل.', 'Complete the security check to enable sending.'), locale)}</p>
+        <p className="form-hint">{tx(c('أكمل التحقق الأمني ليتفعّل زر الإرسال.', 'Complete the security check to enable sending.'), locale)}</p>
       )}
       <button className="btn btn-primary" type="submit" disabled={sending || (turnstileEnabled() && !captchaToken)}>
         {sending ? tx(c('جارٍ الإرسال…', 'Sending…'), locale) : (<>{tx(submitLabel, locale)}<ArrowRight size={16} /></>)}

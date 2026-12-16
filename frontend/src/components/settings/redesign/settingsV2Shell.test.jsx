@@ -32,15 +32,14 @@ describe("v2 nav: plan + agent top-level, advanced holds all-settings", () => {
       "/settings/channels",
       "/settings/agents",
       "/settings/notifications",
-      "/settings/plan",
-      "/settings/einvoice",
-      "/settings/barcode",
+      "/settings/security",
+      "/settings/advanced/billing",
     ]);
   });
   test("advanced order, billing promoted out", () => {
     expect(REDESIGN_ADVANCED_ITEMS.map((i) => i.to)).toEqual([
-      "/settings/einvoice",
-      "/settings/barcode",
+      "/settings/advanced/einvoice",
+      "/settings/advanced/barcode",
     ]);
   });
   test("sidebar physically left, content direction follows language", () => {
@@ -86,8 +85,8 @@ describe("v2 layout system", () => {
     );
     expect(folded).toContain('aria-expanded="false"');
     expect(folded).not.toContain("secret-panel");
-    const empty = renderToString(<SettingsEmptyState title="لسه مفيش حاجة" desc="ابدأ من هنا" />);
-    expect(empty).toContain("لسه مفيش حاجة");
+    const empty = renderToString(<SettingsEmptyState title="لا يوجد حاجة" desc="ابدأ من هنا" />);
+    expect(empty).toContain("لا يوجد حاجة");
   });
   test("compact search, no giant sticky header", () => {
     const layout = read("components/settings/redesign/SettingsRedesignLayout.jsx");
@@ -135,7 +134,7 @@ describe("registry coverage: every enforced key reachable or consciously headles
     const unified = read("pages/settings/UnifiedSettings.jsx");
     expect(unified).toContain("s.grouped");
     expect(unified).toContain("ScopeSelector");
-    expect(read("pages/settings/redesign/ApprovalsSettings.jsx")).toContain("ChangeRequestList");
+    expect(read("pages/settings/redesign/SettingsHomeSections.jsx")).toContain("ChangeRequestList");
     expect(unified).toContain("submitChangeRequest");
     // Reachable = «متقدم» fold on /settings/shop AND rendered here.
     // Every non-headless key is therefore reachable; headless ones are
@@ -151,7 +150,7 @@ describe("registry coverage: every enforced key reachable or consciously headles
   });
 
   test("slice-A clusters have designed homes", () => {
-    const account = read("pages/settings/redesign/AccountSettings.jsx");
+    const account = read("pages/settings/redesign/SecuritySettings.jsx");
     for (const k of [
       "security.require_strong_passwords",
       "security.audit_retention_days",

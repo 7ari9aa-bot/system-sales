@@ -213,7 +213,7 @@ export default function AnalyticsDetail() {
             // 30–59 is shown as a memo, explicitly outside the headline
             // total, so the bridge parts visibly sum to it (E-35).
             ...((e.ageing_bands || []).filter((b) => b.band === "30_59" && b.units > 0)
-              .map((b) => [`${t("analytics.module.ageing.30_59", b.band)} · ${t("analytics.module.ageingNotCounted", "مش محسوب في الإجمالي")}`, fmtMoney(b.value_at_cost)]))],
+              .map((b) => [`${t("analytics.module.ageing.30_59", b.band)} · ${t("analytics.module.ageingNotCounted", "غير محسوب في الإجمالي")}`, fmtMoney(b.value_at_cost)]))],
           headlineSub: t("analytics.module.pieces", { n: fmtCount(e.n) }),
           chart: { points: (e.ageing_bands || []).map((b) => ({
               label: t(`analytics.module.ageing.${b.band}`, b.band), value: b.value_at_cost, orders: b.units })),

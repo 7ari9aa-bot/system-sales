@@ -156,7 +156,7 @@ export function PeriodBar({ period, custom, setPeriod, data, askHref, bare = fal
           <Link to={askHref}
             className="ms-auto inline-flex items-center gap-3 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-2 text-[12.5px] font-semibold text-primary hover:underline">
             <MessageCircle className="h-4 w-4" aria-hidden="true" />
-            {t("analytics.detail.ask", "اسأل المساعد عن الرقم ده")}
+            {t("analytics.detail.ask", "اسأل المساعد عن هذا الرقم")}
           </Link>
         ) : null}
       </div>
