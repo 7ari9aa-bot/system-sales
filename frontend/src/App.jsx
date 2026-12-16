@@ -1,4 +1,8 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+// Every route chunk retries its import before surfacing a failure:
+// one transient chunk GET used to crash the whole app to the root
+// boundary and auto-reload (see lib/routeResilience).
+import { lazyWithRetry as lazy } from '@/lib/routeResilience';
 import { isMarketingPath, legacyMarketingTarget, DASHBOARD_ROUTE_PREFIXES, AUTH_ROUTE_PREFIXES } from '@/lib/routeKind';
 import { BrowserRouter as Router, Route, Routes, Navigate, useLocation, useParams } from 'react-router-dom';
 const PageNotFound = lazy(() => import('./lib/PageNotFound'));
