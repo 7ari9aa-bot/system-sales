@@ -234,7 +234,7 @@ const FRAGMENT_BREADCRUMBS = {
   "/settings/einvoice/defaults": "الإعدادات / الفاتورة الإلكترونية / الإعدادات الافتراضية",
   "/settings/einvoice/receipts": "الإعدادات / الفاتورة الإلكترونية / قائمة الإيصالات",
   "/settings/barcode/devices": "الإعدادات / الباركود والأجهزة / أجهزة الكاشير",
-  "/settings/plan?tab=compare": "الإعدادات / الخطة والفوترة / مقارنة الخطط",
+  "/settings/plan?tab=compare": "الإعدادات / الخطط / مقارنة الخطط",
   
 };
 
@@ -522,8 +522,8 @@ const BREADCRUMB_KEYS = {
   "الإعدادات / الأمان": "rd.search.crumb.security",
   "الإعدادات / الأمان / سياسات أمان المحل": "rd.search.crumb.securityPolicies",
   "الإعدادات / الخطة والفوترة": "rd.search.crumb.billing",
-  "الإعدادات / متقدمة / الفاتورة الإلكترونية": "rd.search.crumb.einvoice",
-  "الإعدادات / متقدمة / الباركود والأجهزة": "rd.search.crumb.barcode",
+  "الإعدادات / الفاتورة الإلكترونية": "rd.search.crumb.einvoice",
+  "الإعدادات / الباركود والأجهزة": "rd.search.crumb.barcode",
   "الإعدادات / متقدمة / سجل النشاط": "rd.search.crumb.activity",
   "الإعدادات / الوكيل": "rd.search.crumb.agents",
   "الإعدادات / الوكيل / اللهجة": "rd.search.crumb.agentDialect",
