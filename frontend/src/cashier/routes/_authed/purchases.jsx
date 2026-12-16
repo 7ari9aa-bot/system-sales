@@ -120,7 +120,7 @@ export default function PurchasesPage() {
           toast.success(
             payload.receive_now
               ? `وصلت البضاعة: فاتورة التوريد ${order.number} بقيمة ${fmtMoney(order.total)} دخلت المخزن`
-              : `اتحفظت مسودة طلب ${order.number} بقيمة ${fmtMoney(order.total)} — مفيش كمية اتحركت لحد ما تأكد الاستلام`,
+              : `حُفظت مسودة طلب ${order.number} بقيمة ${fmtMoney(order.total)} — لم تتحرك أي كمية حتى تؤكد الاستلام`,
           );
         },
       },
@@ -135,7 +135,7 @@ export default function PurchasesPage() {
     if (!canWrite) return refuseWrite();
     createReceipt.mutate(
       { slot: `gr-draft:${order.id}`, orderId: order.id, payload },
-      { onSuccess: (r) => toast.success(`اتحفظت مسودة استلام ${r.number} — الكمية لسه ما دخلتش المخزن`) },
+      { onSuccess: (r) => toast.success(`حُفظت مسودة استلام ${r.number} — الكمية لم تدخل المخزن بعد`) },
     );
   }
 
@@ -159,7 +159,7 @@ export default function PurchasesPage() {
     if (!canWrite) return refuseWrite();
     cancelReceipt.mutate(
       { slot: `gr-cancel:${receipt.id}`, receiptId: receipt.id },
-      { onSuccess: () => toast.success(`اتلغت مسودة الاستلام ${receipt.number}`) },
+      { onSuccess: () => toast.success(`أُلغيت مسودة الاستلام ${receipt.number}`) },
     );
   }
 
@@ -287,7 +287,7 @@ export default function PurchasesPage() {
         loading={orders.isLoading}
         loadingLabel="جارٍ تحميل فواتير التوريد…"
         emptyTitle={orders.error ? "تعذّر تحميل الفواتير" : rows.length === 0 ? "لا توجد فواتير توريد بعد" : "لا توجد فواتير توريد مطابقة"}
-        emptyDescription={orders.error ? "الأرقام مش معروضة عشان التحميل وقف — جرّب إعادة المحاولة فوق." : rows.length === 0 ? "سجّل أول توريد ليدخل المخزن ويُحتسب في تكلفة الأصناف." : "حاول تغيير المورد أو حالة الاستلام أو الدفع."}
+        emptyDescription={orders.error ? "الأرقام غير معروضة لأن التحميل توقف — جرّب إعادة المحاولة أعلاه." : rows.length === 0 ? "سجّل أول توريد ليدخل المخزن ويُحتسب في تكلفة الأصناف." : "حاول تغيير المورد أو حالة الاستلام أو الدفع."}
         emptyAction={
           !orders.error && rows.length === 0 && canWrite ? (
           <Button

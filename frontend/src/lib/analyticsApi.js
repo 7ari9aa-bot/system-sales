@@ -89,7 +89,7 @@ const CHANNEL_LABELS = {
   telegram: { ar: "تيليجرام", en: "Telegram" },
   webchat: { ar: "شات الموقع", en: "Web chat" },
   email: { ar: "البريد", en: "Email" },
-  unrecorded: { ar: "قناة مش مسجلة", en: "Channel not recorded" },
+  unrecorded: { ar: "قناة غير مسجلة", en: "Channel not recorded" },
 };
 
 export function normalizeMetric(raw, lang = "ar") {

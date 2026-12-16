@@ -71,7 +71,7 @@ export default function BrandMarketingChat({
   // response) replays the same thread instead of piling up duplicates.
   const pendingCreateRef = React.useRef(null);
 
-  // A new selection handed in by the shell (e.g. «اتكلم عن المنشور هذا»)
+  // A new selection handed in by the shell (e.g. «تحدّث عن هذا المنشور»)
   // replaces the chip; clearing/selecting inside the chat updates local
   // state and notifies the shell, which may then re-render with its own.
   const contextPropKey = contextProp ? `${contextProp.kind}:${contextProp.id}` : "";

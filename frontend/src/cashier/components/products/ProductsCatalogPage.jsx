@@ -279,7 +279,7 @@ export default function ProductsCatalogPage() {
                   <X className="h-4 w-4" />
                 </button>
               )}
-              <span className="mt-1 block text-[11px] text-muted-foreground">{t("catalog.searchHint", "البحث بيشتغل وانت بتكتب — أو دوس Enter للبحث فورًا")}</span>
+              <span className="mt-1 block text-[11px] text-muted-foreground">{t("catalog.searchHint", "يعمل البحث أثناء الكتابة — أو اضغط Enter للبحث فورًا")}</span>
             </div>
             <select value={filters.status} onChange={(e) => patch({ status: e.target.value })} className={SELECT} aria-label={t("catalog.status", "الحالة")}>
               {STATUS_ORDER.map((value) => (
@@ -358,8 +358,8 @@ export default function ProductsCatalogPage() {
                     </p>
                     <p className="max-w-[420px] text-[13px] text-muted-foreground">
                       {filtered
-                        ? t("catalog.emptyFilteredBody", "جرّب كلمة بحث تانية، أو امسح البحث والفلاتر عشان ترجع للعرض الافتراضي.")
-                        : t("catalog.emptyBody", "ابدأ بإضافة منتج واحد، أو استورد ملف Excel يحتوي على منتجاتك كلها. لو عندك منتجات مسودة أو مؤرشفة، اعرض كل الحالات عشان تشوفها.")}
+                        ? t("catalog.emptyFilteredBody", "جرّب كلمة بحث أخرى، أو امسح البحث والمرشحات للعودة إلى العرض الافتراضي.")
+                        : t("catalog.emptyBody", "ابدأ بإضافة منتج واحد، أو استورد ملف Excel يحتوي على منتجاتك كلها. إن كانت لديك منتجات مسودة أو مؤرشفة، فاعرض كل الحالات لرؤيتها.")}
                     </p>
                     <div className="flex flex-wrap justify-center gap-3">
                       <Link to={addHref} data-testid="catalog-add-product-empty" className={PRIMARY}><Plus className="h-4 w-4" /> {t("products.add", "إضافة منتج")}</Link>

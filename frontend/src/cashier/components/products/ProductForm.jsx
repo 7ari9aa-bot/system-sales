@@ -948,7 +948,7 @@ export default function ProductForm({
     <>
       <ProductEditorHero
         title={isEdit ? `تعديل المنتج: ${product.name}` : "إضافة منتج"}
-        subtitle="منتج جديد = تعريف بس: الاسم والصورة وسعر البيع والألوان × المقاسات، وصفر كمية مسموح. الكميات بتتسجل من المشتريات «وصلت بضاعة»، وأي رصيد افتتاحي هنا بيبقى حركة مسجلة."
+        subtitle="منتج جديد = تعريف فقط: الاسم والصورة وسعر البيع والألوان × المقاسات، وصفر كمية مسموح. الكميات تُسجَّل من المشتريات «وصلت بضاعة»، وأي رصيد افتتاحي هنا يصبح حركة مسجلة."
         sku={product?.sku}
         canPrint={effectiveRows.length > 0}
         onPrintLabels={() => onPrintLabels?.(effectiveRows)}
@@ -1428,7 +1428,7 @@ export default function ProductForm({
             ? `الموديلات من ${pendingModelsCount + 1} إلى ${models.length} فيها بيانات مدخلة وهتتمسح من المسودة. متأكد؟`
             : ""
         }
-        confirmLabel="أيوه، قلّل وامسح"
+        confirmLabel="نعم، قلّل وامسح"
         tone="danger"
         onConfirm={() => {
           const count = pendingModelsCount;

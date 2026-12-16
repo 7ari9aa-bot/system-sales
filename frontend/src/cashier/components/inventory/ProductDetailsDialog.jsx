@@ -76,7 +76,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
           </DialogDescription>
           {product.matchedOnly && (
             <span className="w-fit max-w-full rounded-2xl bg-[#fff1e6] px-2.5 py-1 text-[10.5px] font-bold leading-relaxed text-[#B45309]">
-              المطابق للبحث فقط — الأرقام تحت للمطابق، مش للموديل كله
+              المطابق للبحث فقط — الأرقام أدناه للمطابق، لا للموديل كله
             </span>
           )}
           <div className="flex flex-wrap items-center gap-3">

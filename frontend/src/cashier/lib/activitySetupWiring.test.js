@@ -37,7 +37,7 @@ describe("the dialog never traps anyone", () => {
     expect(dialog).toMatch(/onOpenChange=\{\(next\) => \{ if \(!next\) \(step === 3 \? onDone\?\.\(\) : doSkip\(\)\); \}\}/);
   });
   it("the skip button is on both asking steps", () => {
-    expect(dialog.match(/تخطّي دلوقتي/g)?.length).toBe(2);
+    expect(dialog.match(/تخطَّ الآن/g)?.length).toBe(2);
   });
   it("even a failed skip closes it, so a broken server never keeps it on screen", () => {
     expect(dialog).toMatch(/onSuccess: \(\) => onClose\?\.\(\), onError: \(\) => onClose\?\.\(\)/);
@@ -94,7 +94,7 @@ describe("reopening from settings", () => {
     expect(reopen).toMatch(/if \(!canReopen\(raw\)\) return null;/);
   });
   it("tells the owner their own settings are safe", () => {
-    expect(reopen).toMatch(/مش هيغيّر أي إعداد انت ظبطته/);
+    expect(reopen).toMatch(/لن يغيّر أي إعداد ضبطته/);
   });
 });
 
@@ -109,7 +109,7 @@ describe("signup", () => {
     expect(register).not.toMatch(/disabled=\{[^}]*(shopName|terms)/);
     // The country still defaults to EG (a ?country= link may override it);
     // it now lives in the shop-data state instead of its own useState.
-    expect(register).toContain("country: COUNTRIES.some((k) => k.code === countryFromUrl)");
+    expect(register).toMatch(/country: COUNTRIES\.some\(\(k\) => k\.code === countryFromUrl\)\s*\?\s*countryFromUrl\s*:\s*draft\.shopData\?\.country \|\| "EG"/);
     expect(register).toMatch(/useState\(false\)/);
   });
   it("offers only the served markets", () => {

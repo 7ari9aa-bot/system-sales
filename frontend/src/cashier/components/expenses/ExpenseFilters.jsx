@@ -63,7 +63,7 @@ export default function ExpenseFilters({ term, onTerm, category, onCategory, pay
           <div className="flex items-center gap-3">
             <Input type="date" lang="ar-EG" value={to} onChange={(e) => onTo?.(e.target.value)} className={`${FIELD} num`} aria-label={t("exp.toDateLabel", "المصروفات إلى تاريخ")} />
             <Button type="button" variant="outline" size="sm" className="min-h-9 shrink-0 text-xs" onClick={thisMonth}>
-              {t("exp.thisMonth", "الشهر ده")}
+              {t("exp.thisMonth", "هذا الشهر")}
             </Button>
           </div>
         </div>

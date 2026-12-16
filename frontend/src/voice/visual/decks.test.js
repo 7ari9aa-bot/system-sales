@@ -39,7 +39,7 @@ describe("productCards", () => {
 
   it("stock is available pieces across variants; price is the cheapest active variant", () => {
     const [dress] = productCards(products, balances);
-    expect(dress.sub).toBe("فاضل 100");
+    expect(dress.sub).toBe("المتبقي 100");
     expect(dress.value).toBe("\u2068399.50 ج.م\u2069");
     expect(dress.imageUrl).toBe("https://img.example/dress.jpg");
   });
@@ -92,7 +92,7 @@ describe("productCards", () => {
   it("a product with no variants or image says so instead of faking a price", () => {
     const [, blouse] = productCards(products, balances);
     expect(blouse.value).toBe("—");
-    expect(blouse.sub).toBe("فاضل 0");
+    expect(blouse.sub).toBe("المتبقي 0");
     expect(blouse.imageUrl).toBeNull();
   });
 });
@@ -249,7 +249,7 @@ describe("loadDeck", () => {
     const cards = await loadDeck("products", { apiFn });
     expect(apiFn).toHaveBeenCalledWith("/products?limit=100&offset=0");
     expect(apiFn).toHaveBeenCalledWith("/inventory/balances?limit=500&offset=0");
-    expect(cards[0].sub).toBe("فاضل 5");
+    expect(cards[0].sub).toBe("المتبقي 5");
   });
 
   it("reports asks for the last 30 days ending today", async () => {

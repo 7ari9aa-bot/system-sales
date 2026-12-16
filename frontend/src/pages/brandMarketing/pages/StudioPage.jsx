@@ -19,8 +19,8 @@ export default function StudioPage({ workspace, enabled }) {
       actions={<Link className={btnGhost} to="/brand-marketing/review">مراجعة المحتوى</Link>}
     >
       <p className="text-sm text-muted-foreground">
-        السعر والتوفر بييجوا من الكتالوج وقت التجهيز والموافقة والنشر، فلو اتغيروا
-        المنشور بيرجع لمراجعتك. منشورات مستنية مراجعتك: <bdi>{workspace?.queue_count ?? 0}</bdi>
+        يأتي السعر والتوفر من الكتالوج وقت التجهيز والموافقة والنشر، فإن تغيّرا
+        عاد المنشور إلى مراجعتك. منشورات تنتظر مراجعتك: <bdi>{workspace?.queue_count ?? 0}</bdi>
       </p>
       <DataState
         state={lib.state === "ready" && rendered.length === 0 ? "empty" : lib.state}

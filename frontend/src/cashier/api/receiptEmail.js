@@ -28,7 +28,7 @@ export async function submitReceiptEmail(send, receiptId, email) {
   if (!validReceiptEmail(email)) return { ok: false, message: "اكتب عنوان إيميل واحد صحيح." };
   try {
     await send(receiptId, String(email).trim());
-    return { ok: true, message: "اتبعت الإيصال للإيميل." };
+    return { ok: true, message: "أُرسل الإيصال إلى البريد الإلكتروني." };
   } catch (err) {
     return { ok: false, message: receiptEmailProblem(err) };
   }

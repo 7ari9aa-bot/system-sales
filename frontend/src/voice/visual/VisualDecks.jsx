@@ -133,11 +133,11 @@ export default function VisualDecks({
 
   const labels = React.useMemo(
     () => ({
-      stockLeft: t("voice.visual.stockLeft", "فاضل {count}"),
-      stockLow: t("voice.visual.stockLow", "فاضل {count} بس"),
+      stockLeft: t("voice.visual.stockLeft", "المتبقي {count}"),
+      stockLow: t("voice.visual.stockLow", "المتبقي {count} فقط"),
       stockOut: t("voice.visual.stockOut", "خلص من المخزون"),
-      salesToday: t("voice.visual.salesToday", "مبيعات النهاردة"),
-      today: t("voice.visual.today", "النهاردة"),
+      salesToday: t("voice.visual.salesToday", "مبيعات اليوم"),
+      today: t("voice.visual.today", "اليوم"),
       sales30: t("voice.visual.sales30", "المبيعات"),
       invoices30: t("voice.visual.invoices30", "الفواتير"),
       returns30: t("voice.visual.returns30", "المرتجعات"),
@@ -665,9 +665,9 @@ export default function VisualDecks({
             className={`w-44 rounded-2xl px-3 py-2.5 text-xs text-white/90 ${GLASS}`}
           >
             <span className="font-semibold text-white">
-              {t("voice.visual.uploadError", "معرفناش نرفع الصورة.")}
+              {t("voice.visual.uploadError", "تعذّر رفع الصورة.")}
             </span>{" "}
-            {t("voice.visual.uploadErrorHint", "جرّب صورة أصغر، أو دوس «صورة من عندي» تاني.")}
+            {t("voice.visual.uploadErrorHint", "جرّب صورة أصغر، أو اضغط «صورة من عندي» مرة أخرى.")}
           </div>
         ) : null}
         <button
@@ -778,15 +778,15 @@ export default function VisualDecks({
                   ? stateCard(
                       "voice-visual-error",
                       <TriangleAlert className="h-5 w-5" aria-hidden />,
-                      t("voice.visual.error", "معرفناش نجيب البيانات."),
-                      t("voice.visual.errorHint", "دوس إعادة المحاولة، أو اسأل المساعد بصوتك."),
+                      t("voice.visual.error", "تعذّر جلب البيانات."),
+                      t("voice.visual.errorHint", "اضغط إعادة المحاولة، أو اسأل المساعد بصوتك."),
                       <button
                         type="button"
                         data-testid="voice-visual-retry"
                         onClick={() => ensureDeck(openDeck, { force: true })}
                         className={`mt-1 rounded-full px-4 py-1.5 text-xs font-semibold text-white ${GLASS} ${GLASS_HOVER}`}
                       >
-                        {t("common.retry", "حاول تاني")}
+                        {t("common.retry", "حاول مرة أخرى")}
                       </button>,
                     )
                   : cards.length === 0
@@ -794,11 +794,11 @@ export default function VisualDecks({
                         const Icon = DECK_ICONS[openDeck];
                         const [title, hint] = query
                           ? [
-                              t("voice.visual.noMatch", "مفيش حاجة مطابقة لبحثك."),
+                              t("voice.visual.noMatch", "لا يوجد ما يطابق بحثك."),
                               t("voice.visual.noMatchHint", "جرّب كلمة تانية أو امسح البحث."),
                             ]
                           : (emptyCopy[openDeck] ?? [
-                              t("voice.visual.empty", "مفيش حاجة هنا لسه."),
+                              t("voice.visual.empty", "لا يوجد شيء هنا بعد."),
                               null,
                             ]);
                         return stateCard(
@@ -1064,7 +1064,7 @@ export default function VisualDecks({
                   <button
                     type="button"
                     data-testid="voice-visual-left"
-                    aria-label={t("voice.visual.previous", "اللي قبله")}
+                    aria-label={t("voice.visual.previous", "السابق")}
                     onClick={goLeft}
                     className={`absolute left-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-white/90 sm:-translate-x-[calc(100%+8px)] ${GLASS} ${GLASS_HOVER}`}
                   >
@@ -1073,7 +1073,7 @@ export default function VisualDecks({
                   <button
                     type="button"
                     data-testid="voice-visual-right"
-                    aria-label={t("voice.visual.next", "اللي بعده")}
+                    aria-label={t("voice.visual.next", "التالي")}
                     onClick={goRight}
                     className={`absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-white/90 sm:translate-x-[calc(100%+8px)] ${GLASS} ${GLASS_HOVER}`}
                   >

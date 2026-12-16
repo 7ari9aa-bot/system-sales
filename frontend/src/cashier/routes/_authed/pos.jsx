@@ -453,7 +453,7 @@ function PosScreen({ user, session }) {
       setDialog("receipt");
       toast.success(`تم إتمام البيع ${r.number} بمبلغ ${fmtMoney(r.total)}`);
       if (r.customerNotice === "name_duplicate_created") {
-        toast.warning("تم البيع وتسجيل العميل بالاسم، لكن فيه أكثر من عميل بنفس الاسم — اختار العميل من القائمة المرة الجاية عشان الفاتورة تروح لملفه.", { duration: 9000 });
+        toast.warning("تم البيع وتسجيل العميل بالاسم، لكن يوجد أكثر من عميل بالاسم نفسه — اختر العميل من القائمة في المرة التالية لتذهب الفاتورة إلى ملفه.", { duration: 9000 });
       }
       if (r.customerNotice === "phone_not_recorded") {
         // Sold, but the number could not be attached: the customer will not find this invoice from a chat.

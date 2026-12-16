@@ -96,7 +96,7 @@ export function richPayload() {
     return_rate: envelope("return_rate", "pct", "7.4", 900, {
       returned_units: 66, units_rate_pct: "7.3", gross: "199000.00", refunded: "14750.00",
       by_reason: [
-        { reason: "المقاس مش مظبوط", units: 38, refund: "8200.00" },
+        { reason: "المقاس غير مناسب", units: 38, refund: "8200.00" },
         { reason: "غيّر رأيه", units: 18, refund: "3900.00" },
         { reason: "عيب في الخامة", units: 10, refund: "2650.00" },
       ],

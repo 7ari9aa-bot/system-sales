@@ -210,7 +210,7 @@ export default function SupplierReturnsPage() {
         loading={returns.isLoading}
         loadingLabel="جارٍ تحميل مرتجعات الموردين…"
         emptyTitle={returns.error ? t("sret.loadError", "تعذّر تحميل المرتجعات") : records.length === 0 ? "لا توجد مرتجعات للموردين بعد" : "لا توجد مرتجعات مطابقة"}
-        emptyDescription={returns.error ? "الأرقام مش معروضة عشان التحميل وقف — جرّب إعادة المحاولة فوق." : "سجّل مرتجعًا جديدًا، أو غيّر الفلاتر."}
+        emptyDescription={returns.error ? "الأرقام غير معروضة لأن التحميل توقف — جرّب إعادة المحاولة أعلاه." : "سجّل مرتجعًا جديدًا، أو غيّر الفلاتر."}
         emptyAction={
           !returns.error && records.length === 0 && canWrite ? (
             <Button className={BTN_PRIMARY} onClick={() => setDialogOpen(true)}>

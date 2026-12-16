@@ -95,7 +95,7 @@ function DecisionActions({ card, busy, onDecide, decided }) {
                 />
               ) : (
                 <p key={i} className="rounded-xl border border-border p-3 text-xs text-muted-foreground">
-                  الصورة بعد ما اتصيّرتش
+                  الصورة لم تُصيَّر بعد
                 </p>
               ),
             )}
@@ -192,7 +192,7 @@ function DecisionActions({ card, busy, onDecide, decided }) {
               disabled={busy || closed}
               onClick={() => onDecide?.(card, "rejected")}
             >
-              أيوه، ارفض ووقّف
+              نعم، ارفض وأوقف
             </button>
             <button type="button" className={btnGhost} disabled={busy || closed} onClick={() => setPending(null)}>
               لا، عد
@@ -216,7 +216,7 @@ function DecisionActions({ card, busy, onDecide, decided }) {
       )}
       {closed ? (
         <p className="text-xs font-medium text-muted-foreground" data-testid="bm-decision-closed">
-          القرار على النسخة هذه اتسجل واتقفل — الكارت هذا ليس هيتنفذ تاني.
+          سُجّل القرار على هذه النسخة وأُغلق — هذه البطاقة لن تُنفَّذ مرة أخرى.
         </p>
       ) : null}
       <p className="text-xs leading-5 text-muted-foreground">

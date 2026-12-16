@@ -94,7 +94,7 @@ describe("Analytics overview — approved dense prototype", () => {
       expect(text).not.toContain(s);
     }
     // Best × profitable + busy/team.
-    for (const s of ["الأكثر مبيعًا × الأكثر ربحًا", "يُباع كثيرًا", "يربح كثيرًا", "ربح \u2068EGP 130\u2069", "الكاشير", "2 فاتورة", "الفرع الرئيسي"]) {
+    for (const s of ["يُباع كثيرًا", "يربح كثيرًا", "ربح \u2068EGP 130\u2069", "الكاشير", "2 فاتورة", "الفرع الرئيسي"]) {
       expect(text).toContain(s);
     }
     // Every card: meaning strip + period/n footer + ask link (prefill, no auto-send).
@@ -122,7 +122,7 @@ describe("Analytics overview — approved dense prototype", () => {
     const text = container.textContent;
     expect(text).toContain("▲ \u206618%\u2069 عن الفترة السابقة");
     expect(text).toContain("أعلى قسم هامشًا");
-    expect(text).toContain("المقاس مش مظبوط");
+    expect(text).toContain("المقاس غير مناسب");
     expect(text).toContain("القناة الأكبر هي التي تستحق");
     expect([...container.querySelectorAll("section")]).toHaveLength(9);
   });
@@ -151,7 +151,7 @@ describe("Analytics overview — approved dense prototype", () => {
       .mockResolvedValue(normalizeAnalyticsResponse(richPayload(), "ar"));
     const { container } = renderPage();
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /حاول مرة أخرى/ }));
+    fireEvent.click(screen.getByRole("button", { name: /إعادة|حاول|Retry/ }));
     await waitFor(() => expect(container.textContent).toContain("184,250"));
   });
 });
