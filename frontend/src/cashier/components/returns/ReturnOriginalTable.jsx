@@ -38,14 +38,14 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
       <div className="shrink-0 overflow-auto scroll-slim" style={{ height: RETURN_TABLE_SCROLL_HEIGHT_PX }}>
         <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
-            <col className="w-[32px]" />
+            <col className="w-[40px]" />
             <col className="w-[120px]" />
             <col />
             <col className="w-[52px]" />
             <col className="w-[84px]" />
             <col className="w-[44px]" />
             <col className="w-[92px]" />
-            <col className="w-[92px]" />
+            <col className="w-[112px]" />
             <col className="w-[100px]" />
           </colgroup>
 

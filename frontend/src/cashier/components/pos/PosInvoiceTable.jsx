@@ -128,7 +128,9 @@ export default function PosInvoiceTable({
         </div>
 
         <div ref={scrollRef} className="overflow-auto scroll-slim" style={{ maxHeight: SCROLL_MAX_HEIGHT_PX }}>
-        <table className="w-full min-w-[720px] table-fixed border-collapse text-[13px]">
+        {/* 656px: a 1024 till minus sidebar (248) and the voice gutter (96) leaves ~658px;
+            a wider floor pushed the total column off-screen into a sideways scroll. */}
+        <table className="w-full min-w-[656px] table-fixed border-collapse text-[13px]">
           <colgroup>
             {/* الرقم والإجمالي بعرض ثابت حتى لا يُقصّا أبدًا؛ اسم المنتج يأخذ المساحة المتبقية فيتقلص ويتوسع مع فتح/طي القائمة الجانبية */}
             <col className="w-[40px]" />
@@ -184,7 +186,7 @@ export default function PosInvoiceTable({
                           autoCorrect="off"
                           autoCapitalize="off"
                           spellCheck={false}
-                          className="num h-7 w-full rounded-none border border-input bg-background px-1 text-center text-[14px] font-semibold outline-none focus:ring-1 focus:ring-ring"
+                          className="num h-[30px] w-full rounded-none border border-input bg-background px-1 text-center text-[14px] font-semibold outline-none focus:ring-1 focus:ring-ring"
                           aria-label="باركود المنتج"
                         />
                       ) : (

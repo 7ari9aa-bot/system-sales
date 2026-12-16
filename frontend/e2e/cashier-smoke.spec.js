@@ -11,9 +11,15 @@ const SCREENS = [
 ];
 
 async function signIn(page) {
-  await page.context().addCookies([{ name: "csrf_token", value: "test", url: "http://127.0.0.1:4173" }]);
+  await page.context().addCookies([{ name: "csrf_token", value: "test", url: new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin }]);
   await page.route("**/api/v1/**", (route) => {
     const url = route.request().url();
+    // The shell's realtime hub opens an EventSource; answering it with JSON makes the browser
+    // log a MIME-type console error on every screen, which is the mock's fault, not the app's.
+    if (url.includes("/realtime/stream-token")) return route.fulfill({ json: { stream_token: "e2e" } });
+    if (url.includes("/realtime/events")) {
+      return route.fulfill({ status: 200, contentType: "text/event-stream", body: 'data: {"error":"e2e"}\n\n' });
+    }
     if (url.includes("/auth/me")) {
       return route.fulfill({ json: { id: "u1", email: "t@example.com", full_name: "Tester", role: "owner" } });
     }
@@ -34,6 +40,7 @@ async function signIn(page) {
 }
 
 test("every cashier screen renders without runtime errors", async ({ page }) => {
+  test.setTimeout(120_000); // 21 lazy screens in one test: the 30s default is a load race, not a verdict
   await signIn(page);
   const failures = [];
   page.on("pageerror", (e) => failures.push(`pageerror: ${e.message}`));
@@ -99,8 +106,8 @@ test("cashier lives inside the main dashboard: one sidebar, cashier screens reac
   await expect(page.locator("aside")).toHaveCount(1);
   const aside = page.locator("aside").first();
   await expect(aside).toContainText("Inbox");            // بند من النظام الأساسي
-  await expect(aside).toContainText("سجل المبيعات");     // شاشة كاشير في نفس القائمة
-  await aside.getByRole("link", { name: "سجل المبيعات" }).click();
+  await expect(aside).toContainText(/سجل المبيعات|Sales log/); // شاشة كاشير في نفس القائمة
+  await aside.getByRole("link", { name: /سجل المبيعات|Sales log/ }).click();
   await expect(page).toHaveURL(/\/cashier\/sales$/);
   await expect(page.locator("aside")).toHaveCount(1);
   await aside.getByRole("link", { name: "Home" }).click(); // الرجوع للداشبورد الأساسي

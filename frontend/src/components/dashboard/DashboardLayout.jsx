@@ -25,12 +25,12 @@ export default function DashboardLayout() {
   // Brand Marketing is the same full-height workspace shape: internal
   // sidebar + chat/pages scroll on their own, edge to edge.
   const isBrandMarketing = pathname === "/brand-marketing" || pathname.startsWith("/brand-marketing/");
-  // The till screen (sell) is a fixed-height work surface: the page itself
-  // never scrolls, only the tables inside it do. They get the same full-viewport shell as the inbox.
+  // The till screens (sell and exchange) are fixed-height work surfaces: the page itself
+  // never scrolls, only the tables inside them do. They get the same full-viewport shell as the inbox.
   // Returns and exchanges are deliberately NOT one: its two tables are one fixed size with all 10 rows
   // visible, and the totals below them flow below in normal page flow (HAMED) — the page
   // scrolls rather than a table shrinking and hiding rows in its own scroll.
-  const isCashierWorkSurface = /^\/cashier\/(pos)\/?$/.test(pathname);
+  const isCashierWorkSurface = /^\/cashier\/(pos|exchanges)\/?$/.test(pathname);
   const isReturns = /^\/cashier\/(returns|exchanges)\/?$/.test(pathname);
   const isFullHeight = isInbox || isAssistant || isBrandMarketing || isCashierWorkSurface;
   const [sidebarOpen, setSidebarOpen] = useState(false);

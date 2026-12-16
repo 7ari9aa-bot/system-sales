@@ -18,6 +18,8 @@ async function open(page, { first, second, refresh }) {
     const u = new URL(route.request().url());
     const send = (d, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(d) });
     const p = u.pathname.replace("/api/v1", "");
+    if (p === "/realtime/stream-token") return send({ stream_token: "e2e" });
+    if (p === "/realtime/events") return route.fulfill({ status: 200, contentType: "text/event-stream", body: 'data: {"error":"e2e"}\n\n' });
     if (p === "/auth/me") return send({ id: "u", email: "owner@shop.com", full_name: "Owner", is_platform_admin: false, tenants: [{ id: "t", name: "T", role: "owner" }] });
     if (p === "/channels/status") return send([{ provider: "instagram", connected: true, enabled_for_me: true, locked: false, lifecycle: "connected", webhook_status: "active", account_name: "shop" }]);
     if (p === "/inbox") { calls.inbox += 1; return send({ items: u.searchParams.get("archived") === "true" ? [] : [calls.refresh > 0 ? second : first], next_cursor: null }); }
@@ -55,9 +57,13 @@ test("with no real name yet, the @handle is shown instead of the number", async 
 test("a refusal is tried once, shows the number honestly, and does not loop", async ({ page }) => {
   const calls = await open(page, { first: rowFor(), second: rowFor(), refresh: (send) => send({ updated: false }) });
   await expect(page.getByText("17841400000000001").first()).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => calls.refresh).toBe(1);
+  // no reload storm: nothing was learned, so the list is not re-read again
+  // (the first load reads every channel, active and archived — that is not a storm)
+  const settled = calls.inbox;
   await page.waitForTimeout(1200);
   expect(calls.refresh).toBe(1);
-  expect(calls.inbox).toBeLessThanOrEqual(2); // no reload storm: nothing was learned
+  expect(calls.inbox).toBe(settled);
 });
 
 test("a failing profile call never breaks the list", async ({ page }) => {

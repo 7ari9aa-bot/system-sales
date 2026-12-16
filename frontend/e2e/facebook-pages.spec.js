@@ -25,6 +25,10 @@ function makeApi({ failNext = {} } = {}) {
       if (state.failNext[key]) { delete state.failNext[key]; return false; }
       return true;
     };
+    // The shell + comment push open EventSources; answer as a stream, not JSON, or the
+    // browser aborts and reconnects in a storm that reloads the feed under the test.
+    if (p === "/realtime/stream-token") return send({ stream_token: "e2e" });
+    if (p === "/realtime/events") return route.fulfill({ status: 200, contentType: "text/event-stream", body: 'data: {"error":"e2e"}\n\n' });
     if (p === "/auth/me") return send({ id: "u", email: "o@shop.com", full_name: "O", is_platform_admin: false, tenants: [{ id: "t", name: "T", role: "owner" }] });
     if (p === "/channels/status") return send([
       { provider: "facebook", connected: true, enabled_for_me: true, locked: false, lifecycle: "connected", webhook_status: "active" },
@@ -104,7 +108,8 @@ test("the channel strip stays on the far right, and Facebook is its active chann
   await expect(page.getByText("new shoes")).toBeVisible({ timeout: 15_000 });
   const strip = page.locator("aside").last();
   const box = await strip.boundingBox();
-  expect(box.x + box.width).toBeGreaterThan(1270);
+  // far right of the content: the voice circle owns a 96px gutter at the physical right edge
+  expect(box.x + box.width).toBeGreaterThan(1280 - 100);
   await expect(strip.getByRole("button", { name: "Facebook" })).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -134,13 +139,13 @@ test("a refused reply is reported and nothing is shown as sent", async ({ page }
 test("hiding and deleting a comment, and a private reply, each reach Facebook", async ({ page }) => {
   const api = makeApi();
   await open(page, api);
-  await page.getByRole("button", { name: "Hide" }).first().click();
+  await page.getByRole("button", { name: "Hide", exact: true }).first().click();
   await expect(page.getByText("Hidden")).toBeVisible();
-  await page.getByRole("button", { name: "Unhide" }).click();
+  await page.getByRole("button", { name: "Unhide", exact: true }).click();
   await page.getByRole("button", { name: "Message privately" }).first().click();
   await page.getByLabel("Private reply").fill("check your DM");
   await page.getByRole("button", { name: "Send" }).click();
-  await page.getByRole("button", { name: "Delete" }).first().click();
+  await page.getByRole("button", { name: "Delete", exact: true }).first().click();
   await expect.poll(() => api.calls.map((c) => c.key)).toEqual(expect.arrayContaining(["hide", "private-reply", "delete-comment"]));
 });
 

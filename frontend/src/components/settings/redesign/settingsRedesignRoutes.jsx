@@ -370,6 +370,7 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/pos/shop", to: "/settings/shop" },
   { from: "/settings/pos/policy", to: "/settings/returns" },
   { from: "/settings/pos/einvoice", to: "/settings/einvoice" },
+  { from: "/settings/pos/tools/backup", to: "/cashier/tools/backup" },
   { from: "/settings/pos/:page", to: "/settings/staff" },
   // Duplicate old surfaces retired: one home per setting (audit F P2-34).
   { from: "/settings/channels/data-sync", to: "/settings/channels" },

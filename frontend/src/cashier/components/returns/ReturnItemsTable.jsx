@@ -33,7 +33,7 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
       <div className="shrink-0 overflow-auto scroll-slim" style={{ height: RETURN_TABLE_SCROLL_HEIGHT_PX }}>
         <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
-            <col className="w-[32px]" />
+            <col className="w-[40px]" />
             <col className="w-[120px]" />
             <col />
             <col className="w-[52px]" />
@@ -41,7 +41,7 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
             <col className="w-[98px]" />
             <col className="w-[92px]" />
             <col className="w-[60px]" />
-            <col className="w-[92px]" />
+            <col className="w-[112px]" />
             <col className="w-[36px]" />
           </colgroup>
 

@@ -55,12 +55,13 @@ test("the account menu holds only what this product really has", async ({ page }
   const menu = await openMenu(page);
   await expect(menu.getByText("Hamed Adel")).toBeVisible();
   await expect(menu.getByText("merchant@example.com")).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: /Settings|الإعدادات/ })).toBeVisible();
-  await expect(menu.getByRole("group", { name: /Theme|المظهر/ })).toBeVisible();
-  await expect(menu.getByRole("group", { name: /language|اللغة/i })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /All settings|كل الإعدادات/ })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /Plan & billing/ })).toBeVisible();
+  await expect(menu.getByRole("radiogroup", { name: /Theme|المظهر/ })).toBeVisible();
+  await expect(menu.getByRole("radiogroup", { name: /Interface language|لغة الواجهة/i })).toBeVisible();
 
-  // Nothing invented: no plan, no credits, no fake memory/feedback/updater.
-  for (const absent of ["Plan", "Credits", "Upgrade", "Buy", "Memory", "Feedback", "Updates", "144.64", "v2.4.0"]) {
+  // Nothing invented: the plan row is the real billing link; no credits, no fake memory/feedback/updater.
+  for (const absent of ["Credits", "Upgrade", "Buy", "Memory", "Feedback", "Updates", "144.64", "v2.4.0"]) {
     await expect(menu.getByText(absent, { exact: false })).toHaveCount(0);
   }
   await menu.screenshot({ path: testInfo.outputPath("account-menu-en.png") });
@@ -74,10 +75,10 @@ test("the menu is translated and a stored picture replaces the letters", async (
   });
   const menu = await openMenu(page);
   await expect(menu.getByText("أحمد عادل")).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: /الإعدادات/ })).toBeVisible();
-  await expect(menu.getByRole("group", { name: /المظهر/ })).toBeVisible();
-  await expect(menu.getByRole("group", { name: /لغة الواجهة|اللغة/ })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: /إزالة/ })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /كل الإعدادات/ })).toBeVisible();
+  await expect(menu.getByRole("radiogroup", { name: /المظهر/ })).toBeVisible();
+  await expect(menu.getByRole("radiogroup", { name: /لغة الواجهة/ })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /إزالة/ })).toBeVisible();
   await expect(menu.locator("img")).toHaveCount(1);
   await menu.screenshot({ path: testInfo.outputPath("account-menu-ar.png") });
 });
@@ -85,8 +86,9 @@ test("the menu is translated and a stored picture replaces the letters", async (
 test("the avatar is the account's letters until a picture exists", async ({ page }) => {
   await setup(page);
   const menu = await openMenu(page);
-  await expect(menu.locator('[aria-hidden="true"]').filter({ hasText: "HA" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: /Add profile picture|إضافة صورة شخصية/ })).toBeVisible();
+  // no picture: the avatar shows the store brand's initial ("Shop" -> "S")
+  await expect(menu.getByRole("button", { name: /Add profile picture|إضافة صورة شخصية/ })
+    .locator('[aria-hidden="true"]').filter({ hasText: /^S$/ })).toBeVisible();
   await expect(menu.locator("img")).toHaveCount(0);
 });
 
@@ -99,7 +101,7 @@ test("uploading a picture sends the bytes and repaints the avatar", async ({ pag
   expect(session.avatarUploads[0].method).toBe("PUT");
   expect(session.avatarUploads[0].contentType).toBe("image/png");
   await expect(menu.locator("img")).toHaveCount(1);
-  await expect(menu.getByRole("menuitem", { name: /Remove|إزالة/ })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /Remove|إزالة/ })).toBeVisible();
 });
 
 test("a picture that is not one is refused before it leaves the browser", async ({ page }) => {
@@ -123,23 +125,25 @@ test("removing the picture asks the server and falls back to letters", async ({ 
   const session = await setup(page, { avatarUrl: `${ORIGIN}/api/v1/media/avatar.png` });
   const menu = await openMenu(page);
   await expect(menu.locator("img")).toHaveCount(1);
-  await menu.getByRole("menuitem", { name: /Remove|إزالة/ }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await menu.getByRole("button", { name: /Remove|إزالة/ }).click();
   await expect(menu.getByText("Profile picture removed.")).toBeVisible();
   expect(session.avatarUploads.map((upload) => upload.method)).toEqual(["DELETE"]);
   await expect(menu.locator("img")).toHaveCount(0);
-  await expect(menu.locator('[aria-hidden="true"]').filter({ hasText: "HA" })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /Add profile picture|إضافة صورة شخصية/ })
+    .locator('[aria-hidden="true"]').filter({ hasText: /^S$/ })).toBeVisible();
 });
 
 test("theme and language live in the menu and change the app", async ({ page }) => {
   await setup(page);
   const menu = await openMenu(page);
   await expect(page.locator("html")).not.toHaveClass(/(^|\s)dark(\s|$)/);
-  await menu.getByRole("menuitemradio", { name: "Dark" }).click();
+  await menu.getByRole("radio", { name: "Dark" }).click();
   await expect(page.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
-  await expect(menu.getByRole("menuitemradio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
+  await expect(menu.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
 
-  await menu.getByRole("menuitemradio", { name: "Arabic" }).click();
-  await expect(menu.getByRole("menuitem", { name: /الإعدادات/ })).toBeVisible();
+  await menu.getByRole("radio", { name: "Arabic" }).click();
+  await expect(menu.getByRole("menuitem", { name: /كل الإعدادات/ })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /تسجيل الخروج/ })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("salesos.lang"))).toBe("ar");
   expect(await page.evaluate(() => localStorage.getItem("salesos.theme"))).toBe("dark");
@@ -161,7 +165,7 @@ test("mobile: the account menu opens from the drawer and fits a phone", async ({
   await expect(trigger).toBeVisible();
   await trigger.click();
   const menu = page.getByRole("menu").first();
-  await expect(menu.getByRole("group", { name: /المظهر/ })).toBeVisible();
+  await expect(menu.getByRole("radiogroup", { name: /المظهر/ })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /تسجيل الخروج/ })).toBeVisible();
   const widths = await page.evaluate(() => [
     document.documentElement.scrollWidth,

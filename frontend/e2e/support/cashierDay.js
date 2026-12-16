@@ -4,9 +4,13 @@ const buildReceipt = ({ lines, customerName }) => ({ receipt: { id: "inv-1", num
 // A started cashier day with one 30-line sale, so the real sell / return / exchange screens render (not the "till not set up" card).
 export async function mockCashierDay(page, { restockDefault = false, lines = LINES, customerName = null } = {}) {
   const RECEIPT = buildReceipt({ lines, customerName });
-  await page.context().addCookies([{ name: "csrf_token", value: "test", url: "http://127.0.0.1:4173" }]);
+  await page.context().addCookies([{ name: "csrf_token", value: "test", url: new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin }]);
   await page.route("**/api/v1/**", (r) => {
     const u = r.request().url();
+    // The shell's realtime hub opens an EventSource; answer it as a stream, not JSON,
+    // or the browser logs a MIME error and keeps reconnecting under every cashier screen.
+    if (u.includes("/realtime/stream-token")) return r.fulfill({ json: { stream_token: "e2e" } });
+    if (u.includes("/realtime/events")) return r.fulfill({ status: 200, contentType: "text/event-stream", body: 'data: {"error":"e2e"}\n\n' });
     if (u.includes("/auth/me")) return r.fulfill({ json: { id: "u1", email: "t@e.com", full_name: "T", role: "owner" } });
     if (/\/pos\/registers$/.test(u.split("?")[0])) return r.fulfill({ json: [{ id: "r1", name: "Main", code: "MAIN", is_active: true }] });
     if (u.includes("/working-session")) return r.fulfill({ json: { started: true, session: { id: "s1", register_id: "r1", status: "OPEN", opening_float: "100.00", opened_at: "2026-10-26T08:00:00Z" } } });

@@ -14,13 +14,13 @@ const EFFECTIVE = {
 };
 const json = (route, data, status = 200) => route.fulfill({ status, json: data });
 
-async function setup(page, { onBulk } = {}) {
+async function setup(page, { onBulk, effective } = {}) {
   await page.context().addCookies([{ name: "csrf_token", value: "ui-test", url: new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin }]);
   await page.addInitScript((l) => localStorage.setItem("salesos.lang", l), "ar");
   await page.route("**/api/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/v1/auth/me") return json(route, { id: "u", email: "t@e.com", full_name: "T", is_active: true, tenants: [{ id: "tenant", name: "Shop", role_code: "owner" }] });
-    if (path === "/api/v1/settings/effective") return json(route, EFFECTIVE);
+    if (path === "/api/v1/settings/effective") return json(route, { ...EFFECTIVE, ...effective });
     if (path === "/api/v1/settings/bulk") return onBulk ? onBulk(route) : json(route, []);
     if (path === "/api/v1/ai/store-policies") return json(route, { items: [] });
     return json(route, []);
@@ -59,6 +59,32 @@ test("the stepper stops at the server's own bounds instead of inventing its own"
   // exchange window sits at its 0 bound ("same as the return window"):
   // decreasing further is refused by the control itself
   await expect(page.getByRole("button", { name: "إنقاص التبديل خلال كم يوم؟" })).toBeDisabled();
+});
+
+test("the return window stops at its 365-day upper bound", async ({ page }) => {
+  const sent = [];
+  await setup(page, {
+    effective: { "pos.return_max_days": eff("pos.return_max_days", 365) },
+    onBulk: (route) => { sent.push(route.request().postDataJSON()); return json(route, []); },
+  });
+  await expect(page.locator("#return-days")).toContainText("365");
+  // at the bound the increase control itself refuses — no 366 is offered
+  // and nothing is sent for the server to reject
+  await expect(page.getByRole("button", { name: "زيادة المرتجع خلال كم يومًا؟" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "إنقاص المرتجع خلال كم يومًا؟" })).toBeEnabled();
+  expect(sent).toEqual([]);
+});
+
+test("deleting a return reason is pressed and saved, not just shown", async ({ page }) => {
+  const sent = [];
+  await setup(page, { onBulk: (route) => { sent.push(route.request().postDataJSON()); return json(route, []); } });
+  await expect(page.getByRole("button", { name: "حذف سبب المقاس" })).toBeVisible();
+  await page.getByRole("button", { name: "حذف سبب المقاس" }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toEqual({ scope: "tenant", settings: { "pos.return_reasons": ["defect"] } });
+  await expect(page.getByRole("button", { name: "حذف سبب المقاس" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "حذف سبب عيب في القطعة" })).toBeVisible();
+  await expect(page.getByText("✓ تم الحفظ")).toBeVisible();
 });
 
 test("a refusal from the server is shown, not reported as saved", async ({ page }) => {

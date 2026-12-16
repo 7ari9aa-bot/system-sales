@@ -30,6 +30,7 @@ const Page17 = lazy(() => import("./routes/_authed/sales.index.jsx"));
 const Page19 = lazy(() => import("./routes/_authed/shifts.jsx"));
 const Page20 = lazy(() => import("./routes/_authed/supplier-returns.jsx"));
 const Page21 = lazy(() => import("./routes/_authed/suppliers.jsx"));
+const PageBackup = lazy(() => import("./routes/_authed/tools.backup.jsx"));
 
 // شاشات العمل (بيع / استبدال): ارتفاعها ارتفاع الشاشة والصفحة لا تتمرّر، الجداول فقط تتمرّر داخليًا.
 // المرتجع برّه: جدولاه ثابتا المقاس و١٠ صفوفهما ظاهرة كلها، والحسابات تحتهما تأخذ مساحتها
@@ -93,6 +94,7 @@ export default function CashierApp() {
         <Route path="shifts" element={<Page19 />} />
         <Route path="supplier-returns" element={<Page20 />} />
         <Route path="suppliers" element={<Page21 />} />
+        <Route path="tools/backup" element={<PageBackup />} />
         <Route path="*" element={<Navigate to="/cashier/pos" replace />} />
       </Route>
     </Routes>

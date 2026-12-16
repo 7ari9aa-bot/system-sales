@@ -165,8 +165,10 @@ describe("the returns page uses the shared row layout, not a viewport fill", () 
     expect(src).not.toContain("overflow-hidden");
     expect(src).not.toContain("grid-rows-[minmax(0,1fr)");
     const shell = readFileSync(new URL("../../../components/dashboard/DashboardLayout.jsx", import.meta.url), "utf8");
-    expect(shell).toContain("(pos)");
-    expect(shell).not.toContain("(pos|exchanges)");
+    // Sell and exchange are the fixed work surfaces; returns deliberately is not one,
+    // so it must stay out of the shell's fixed-height regex.
+    expect(shell).toContain("(pos|exchanges)");
+    expect(shell).not.toContain("(pos|returns");
   });
 
   it("the page carries the invoice's real customer name, never a hardcoded cash customer", () => {

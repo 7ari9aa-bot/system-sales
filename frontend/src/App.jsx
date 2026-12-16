@@ -341,6 +341,9 @@ const DashboardRoutes = () => (
           <Route path="/settings/pos/shop" element={<Navigate to="/settings/shop" replace />} />
           <Route path="/settings/pos/policy" element={<Navigate to="/settings/returns" replace />} />
           <Route path="/settings/pos/einvoice" element={<Navigate to="/settings/einvoice" replace />} />
+          {/* Data export is a tool screen in the cashier, not a setting: its old
+              address lands on the tool itself instead of the staff fallback. */}
+          <Route path="/settings/pos/tools/backup" element={<Navigate to="/cashier/tools/backup" replace />} />
           <Route path="/settings/pos/:page" element={<Navigate to="/settings/staff" replace />} />
           {/* Section 12's cross-channel pages must be registered BEFORE :channel, or the
               parameter route swallows them and reports "no channel with this name". */}

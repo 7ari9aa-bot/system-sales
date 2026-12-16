@@ -62,6 +62,26 @@ async function openPosSettings(page, path = "/settings/pos") {
   return root;
 }
 
+/** Pin the till to record-only: no payment lines, no money moves.
+ *
+ * pos.take_payments now defaults ON (settings map D24): a fresh shop records
+ * how the customer paid, and a sale with no payment line is refused. The
+ * specs below that assert "no tender / no money moved" are about the
+ * record-only mode itself, so they choose it explicitly — both switches,
+ * because an apparel shop that skipped setup also needs the explicit
+ * allow_record_only_sales yes before the till will sell without collecting.
+ * Specs where the sale is only setup instead send a real payment line.
+ */
+async function recordOnlyTill(api) {
+  await api("POST", "/settings/bulk", {
+    scope: "tenant",
+    settings: {
+      "pos.take_payments": false,
+      "pos.allow_record_only_sales": true,
+    },
+  });
+}
+
 async function dismissActivitySetup(page) {
   const dialog = page.getByTestId("activity-setup");
   // The dialog is FETCHED after the shell paints, so at the instant the dashboard URL settles it
@@ -305,6 +325,15 @@ test("a real sale: scan -> confirm -> receipt -> two sales get two invoice numbe
         return text ? JSON.parse(text) : null;
       };
       const wh = await call("POST", "/warehouses/ensure-default");
+      // Record-only on purpose (see recordOnlyTill): this spec asserts the
+      // dialog asks for no payment and neither sale carries a tender.
+      await call("POST", "/settings/bulk", {
+        scope: "tenant",
+        settings: {
+          "pos.take_payments": false,
+          "pos.allow_record_only_sales": true,
+        },
+      });
       const product = await call("POST", "/products", {
         title: `Live item ${sfx}`,
         slug: `live-item-${sfx}`,
@@ -669,6 +698,7 @@ test("a per-line discount is stored on its line, so returning that one item refu
     bcB = `630${sfx}2`;
   await mk("A", bcA);
   await mk("B", bcB);
+  await recordOnlyTill(api); // the day below asserts no money moved at all
   const profile = await api("POST", "/pos/profiles", {
     name: "Main",
     code: "MAIN",
@@ -943,6 +973,7 @@ test("a return retried with a different quantity gets a new Idempotency-Key (nev
 
   const sale = await api("POST", `/pos/registers/${reg.id}/sales`, {
     items: [{ variant_id: vA.id, quantity: 3 }],
+    payments: [{ method: "cash", amount: "300.00" }],
   });
   await page.goto("/cashier/returns", { waitUntil: "networkidle" });
   const main = page.locator("main:has(.cashier-root)");
@@ -963,24 +994,26 @@ test("a return retried with a different quantity gets a new Idempotency-Key (nev
   await search.press("Enter");
   await expect(main).toContainText(`ItemA ${sfx}`);
   await main
-    .getByRole("button", { name: /^إرجاع Item/ })
+    .getByRole("button", { name: /^(إرجاع|Return) Item/ })
     .first()
     .click();
-  const plus = main.getByRole("button", { name: /^زيادة كمية/ }).first();
+  const plus = main
+    .getByRole("button", { name: /^(زيادة كمية|Increase quantity)/ })
+    .first();
   await plus.click();
   await plus.click(); // return all 3
   await main
-    .getByRole("button", { name: /اعتماد المرتجع/ })
+    .getByRole("button", { name: /اعتماد المرتجع|Approve return/ })
     .first()
     .click();
   await expect.poll(() => seen.length).toBe(1); // the network dropped this one
   // the cashier lowers the quantity and tries again
   await main
-    .getByRole("button", { name: /^تقليل كمية/ })
+    .getByRole("button", { name: /^(تقليل كمية|Decrease quantity)/ })
     .first()
     .click();
   await main
-    .getByRole("button", { name: /اعتماد المرتجع/ })
+    .getByRole("button", { name: /اعتماد المرتجع|Approve return/ })
     .first()
     .click();
   await expect.poll(() => seen.length).toBe(2);
@@ -1091,6 +1124,7 @@ test("an exchange on the screen: one A comes back, one B (price 150) goes out, t
     const row = rows.find((r) => r.variant_id === variantId);
     return row ? Number(row.on_hand ?? row.quantity) : 0;
   };
+  await recordOnlyTill(api); // the 50 difference is shown, never collected
   // B costs 150 (A is 100). Sell two A (200) so there is something to exchange.
   await api("PATCH", `/variants/${vB.id}`, { price: "150.00" });
   const sale = await api("POST", `/pos/registers/${reg.id}/sales`, {
@@ -1101,12 +1135,14 @@ test("an exchange on the screen: one A comes back, one B (price 150) goes out, t
 
   await page.goto("/cashier/exchanges", { waitUntil: "networkidle" });
   const main = page.locator("main:has(.cashier-root)");
-  const search = page.getByLabel("بحث عن الفاتورة الأصلية");
+  const search = page.getByLabel(
+    /بحث عن الفاتورة الأصلية|Search for the original invoice/,
+  );
   await search.fill(sale.invoice_number ?? sale.receipt_number ?? "");
   await search.press("Enter");
   await expect(main).toContainText(`ItemA ${sfx}`, { timeout: 10000 });
   await main
-    .getByRole("button", { name: /^إرجاع Item/ })
+    .getByRole("button", { name: /^(إرجاع|Return) Item/ })
     .first()
     .click(); // one A comes back (starts at 1)
   const repl = page.getByLabel("بحث عن المنتج البديل");
@@ -1226,7 +1262,7 @@ test("a cash expense is recorded on the screen with no shift and moves no drawer
   await expect(
     page.getByRole("dialog"),
     "the cashier is told a cash expense is recorded even with no shift",
-  ).toContainText("المصروف بيتسجّل على حساب خارج الدرج");
+  ).toContainText("يُسجَّل المصروف على حساب خارج الدرج");
   await expect(
     page.getByRole("dialog").getByRole("button", { name: /تسجيل المصروف/ }),
     "cash with no shift is allowed",
@@ -1240,9 +1276,9 @@ test("a cash expense is recorded on the screen with no shift and moves no drawer
   expect(mine.payment_method).toBe("cash");
   expect(mine.session_id, "no shift: it is a record only").toBeNull();
 
-  // 2. Starting the day later changes nothing about expenses: with the day open, a new expense is
-  //    STILL only a record. The drawer figure is the opening balance plus the day's sales, so it
-  //    stays 500 before and after (the earlier 200 and the new 25 never reach it).
+  // 2. With the day open the dialog defaults to the drawer's cash, so the same expense DOES
+  //    leave that drawer: a pay_out row on its ledger. The book closing balance (opening +
+  //    invoices) is a different figure and stays 500; the drawer ledger is the witness here.
   const shift = (
     await api("POST", `/pos/registers/${reg.id}/open-day`, {
       opening_float: "500.00",
@@ -1263,8 +1299,19 @@ test("a cash expense is recorded on the screen with no shift and moves no drawer
   preview = await api("GET", `/pos/sessions/${shift.id}/close-preview`);
   expect(
     Number(preview.closing_balance),
-    "with the day open the 25 still does not leave the drawer",
+    "the book balance is invoices only: still the opening 500",
   ).toBe(500);
+  const bags = after.find((r) => r.description === `Bags ${sfx}`);
+  expect(bags.session_id, "the expense names the open drawer").toBe(shift.id);
+  const movements = await api(
+    "GET",
+    `/pos/sessions/${shift.id}/cash-movements`,
+  );
+  const paidOut = (Array.isArray(movements) ? movements : []).filter(
+    (m) => m.reason === "pay_out",
+  );
+  expect(paidOut.length, "one drawer pay-out: the 25 expense").toBe(1);
+  expect(Number(paidOut[0].amount)).toBe(25);
   expect(errs).toEqual([]);
 });
 
@@ -1352,6 +1399,7 @@ test("sell, return and exchange from the screens with no shift and no payment: t
     warehouse_id: wh.id,
     profile_id: profile.id,
   });
+  await recordOnlyTill(api); // no payment is taken anywhere below
   // The day is started with its opening balance; no shift is opened and no payment is taken.
   await api("POST", `/pos/registers/${till.id}/open-day`, {
     opening_float: "0.00",
@@ -1397,23 +1445,25 @@ test("sell, return and exchange from the screens with no shift and no payment: t
   await search.press("Enter");
   await expect(main).toContainText(`ItemA ${sfx}`, { timeout: 10000 });
   await main
-    .getByRole("button", { name: /^إرجاع Item/ })
+    .getByRole("button", { name: /^(إرجاع|Return) Item/ })
     .first()
     .click();
   await main
-    .getByRole("button", { name: /اعتماد المرتجع/ })
+    .getByRole("button", { name: /اعتماد المرتجع|Approve return/ })
     .first()
     .click();
   await expect.poll(() => onHand(vA.id), { timeout: 10000 }).toBe(9);
 
   // 3. EXCHANGE one A for one B (B costs 150): the 50 difference is shown, never asked for.
   await page.goto("/cashier/exchanges", { waitUntil: "networkidle" });
-  const find = page.getByLabel("بحث عن الفاتورة الأصلية");
+  const find = page.getByLabel(
+    /بحث عن الفاتورة الأصلية|Search for the original invoice/,
+  );
   await find.fill(invoiceNo);
   await find.press("Enter");
   await expect(main).toContainText(`ItemA ${sfx}`, { timeout: 10000 });
   await main
-    .getByRole("button", { name: /^إرجاع Item/ })
+    .getByRole("button", { name: /^(إرجاع|Return) Item/ })
     .first()
     .click();
   const repl = page.getByLabel("بحث عن المنتج البديل");
@@ -1555,7 +1605,11 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
 
   await page.goto("/cashier/supplier-returns", { waitUntil: "networkidle" });
   const main = page.locator("main:has(.cashier-root)");
-  await main.getByRole("button", { name: /تسجيل مرتجع للمورد/ }).click();
+  // The header action and the empty-state call to action share this name.
+  await main
+    .getByRole("button", { name: /تسجيل مرتجع للمورد/ })
+    .first()
+    .click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("combobox").first().click(); // the supplier
   await page.getByRole("option", { name: `Supplier ${sfx}` }).click();
@@ -1582,7 +1636,12 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
     "the return waits for the supplier's decision",
   ).toContainText("قبول", { timeout: 10000 });
 
-  await main.getByRole("button", { name: "رفض" }).first().click();
+  // The decision is irreversible, so the row button opens a confirmation first.
+  await main
+    .getByRole("button", { name: /رفض مرتجع|Reject return/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "رفض المرتجع" }).click();
   await expect
     .poll(onHand, {
       message: "a refusal puts the goods back on the shelf: 8 -> 10",
@@ -1590,7 +1649,10 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
     .toBe(10);
 
   // A second return, this time the supplier ACCEPTS: the goods stay gone and the money moves.
-  await main.getByRole("button", { name: /تسجيل مرتجع للمورد/ }).click();
+  await main
+    .getByRole("button", { name: /تسجيل مرتجع للمورد/ })
+    .first()
+    .click();
   const second = page.getByRole("dialog");
   await second.getByRole("combobox").first().click();
   await page.getByRole("option", { name: `Supplier ${sfx}` }).click();
@@ -1607,7 +1669,11 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
   await expect
     .poll(onHand, { message: "3 more left the shelf: 10 -> 7" })
     .toBe(7);
-  await main.getByRole("button", { name: "قبول" }).first().click();
+  await main
+    .getByRole("button", { name: /قبول مرتجع|Accept return/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "قبول المرتجع" }).click();
   await expect(main, "accepted: the supplier owes 3 x 40 = 120").toContainText(
     "120.00",
     { timeout: 10000 },
@@ -1730,7 +1796,7 @@ test("a purchase on the screen: scanned barcode, 5 x 30 received, the shelf grow
     .first()
     .click();
   await dialog.getByPlaceholder("الكمية").fill("5");
-  await dialog.getByPlaceholder("سعر الشراء").fill("30");
+  await dialog.getByPlaceholder("سعر شراء القطعة").fill("30");
   await dialog.getByRole("button", { name: "إضافة" }).click();
   await expect(dialog, "the invoice total is 5 x 30").toContainText("150.00");
   await dialog.getByRole("button", { name: "حفظ واستلام البضاعة" }).click();
@@ -1840,7 +1906,7 @@ test("a cash payment to a supplier is recorded on the screen with no shift, owed
   await expect(
     pay,
     "the dialog names the invoice and what is still owed on it",
-  ).toContainText("المتبقي 180.00");
+  ).toContainText(/المتبقي\s*\u2066?180\.00\s*EGP/);
   await expect(
     pay.getByRole("button", { name: "تسجيل الدفعة" }),
     "cash with no shift is allowed",
@@ -1978,7 +2044,7 @@ test("a stocktake on the screen: counted 7 of the 10 it started with is 3 missin
 
   await page.goto("/cashier/inventory/stocktake", { waitUntil: "networkidle" });
   const main = page.locator("main:has(.cashier-root)");
-  await main.getByRole("button", { name: "بدء جرد جديد" }).click();
+  await main.getByRole("button", { name: "بدء جرد فعلي جديد" }).click();
   await expect(
     main.getByText(`ItemA ${sfx}`).first(),
     "the count sheet lists the item",
@@ -2025,6 +2091,7 @@ test("a stocktake on the screen: counted 7 of the 10 it started with is 3 missin
   // the shelf ends at 6 — never at the counted 7, which would erase the sale.
   await api("POST", `/pos/registers/${reg.id}/sales`, {
     items: [{ variant_id: vA.id, quantity: 1 }],
+    payments: [{ method: "cash", amount: "100.00" }],
   });
   expect(await onHand(), "the sale took one off the shelf").toBe(9);
   await main.getByRole("button", { name: /اعتماد التسوية/ }).click();
@@ -2128,6 +2195,7 @@ test("the activity log on the screen: a sale, a return and an expense all appear
 
   const sale = await api("POST", `/pos/registers/${reg.id}/sales`, {
     items: [{ variant_id: vA.id, quantity: 2 }],
+    payments: [{ method: "cash", amount: "200.00" }],
   });
   await api("POST", `/pos/sessions/${shift.id}/returns`, {
     order_id: sale.order_id ?? sale.order.id,
@@ -2153,11 +2221,11 @@ test("the activity log on the screen: a sale, a return and an expense all appear
     "the expense is in the timeline",
   ).toBeVisible({ timeout: 10000 });
   await expect(
-    main.getByText("فاتورة بيع").first(),
+    main.getByText(/فاتورة بيع|Sale invoice/).first(),
     "the sale invoice is in the timeline",
   ).toBeVisible();
   await expect(
-    main.getByText("مرتجع عميل").first(),
+    main.getByText(/مرتجع عميل|Customer return/).first(),
     "the return is in the timeline",
   ).toBeVisible();
 
@@ -2165,15 +2233,15 @@ test("the activity log on the screen: a sale, a return and an expense all appear
   await main.getByPlaceholder(/POS-RET/).fill(note);
   await expect(main.getByText(note).first()).toBeVisible();
   await expect(
-    main.getByText("مرتجع عميل"),
+    main.getByText(/مرتجع عميل|Customer return/),
     "search hides the return",
   ).toHaveCount(0, { timeout: 10000 });
   await main.getByPlaceholder(/POS-RET/).fill("");
 
   // the type filter: only customer returns
   await main.getByRole("combobox").first().click();
-  await page.getByRole("option", { name: "مرتجع عميل" }).click();
-  await expect(main.getByText("مرتجع عميل").first()).toBeVisible({
+  await page.getByRole("option", { name: /مرتجع عميل|Customer return/ }).click();
+  await expect(main.getByText(/مرتجع عميل|Customer return/).first()).toBeVisible({
     timeout: 10000,
   });
   await expect(
@@ -2181,7 +2249,7 @@ test("the activity log on the screen: a sale, a return and an expense all appear
     "the return filter hides the expense",
   ).toHaveCount(0, { timeout: 10000 });
   await expect(
-    main.getByText("فاتورة بيع"),
+    main.getByText(/فاتورة بيع|Sale invoice/),
     "the return filter hides the sale invoice",
   ).toHaveCount(0);
   expect(errs).toEqual([]);
@@ -2278,7 +2346,7 @@ test("labels on the screen: 3 labels for an item show its real barcode and price
 
   await page.goto("/cashier/labels", { waitUntil: "networkidle" });
   const main = page.locator("main:has(.cashier-root)");
-  await main.getByPlaceholder(/SKU-0001/).fill(bcA);
+  await main.getByPlaceholder(/كود الصنف، الباركود/).fill(bcA);
   const qty = main.getByLabel(/عدد الملصقات لكل متغير/);
   await expect(qty, "the search finds the item by its barcode").toHaveCount(1, {
     timeout: 10000,
@@ -2524,16 +2592,20 @@ test("print settings on the screen are saved for real: the prefix the owner type
   // The center's fields take their accessible name from the registry label, and the label follows
   // the UI language — this suite's tenant renders English, where the wrapper it replaced showed
   // Arabic. Accept both, and never a bare "prefix" (it would also match a neighbouring key).
-  const prefix = main.getByLabel(/بادئة رقم الفاتورة|Invoice Number Prefix/);
+  const prefix = main.getByLabel(/بادئة رقم الفاتورة|Invoice number prefix/i);
   await expect(
     prefix,
     "the prefix the receipt prints is on the screen",
-  ).toHaveValue("INV");
+  ).toHaveValue("POS"); // the registry default is what receipts have always printed
   await prefix.fill("LIVE");
   // The whole center follows the tenant's UI language, and this suite's tenant renders English:
-  // the button is "Save" and the notice "Saved", where the wrapper it replaced said Arabic.
-  await main.getByRole("button", { name: /^(حفظ|Save)$/ }).click();
-  await expect(main.getByText(/تم الحفظ|تم حفظ|^Saved$/)).toBeVisible({ timeout: 20_000 });
+  // the save bar's button is "Save changes". The confirmation is the shared save-feedback pill.
+  await main
+    .getByRole("button", { name: /^(حفظ التغييرات|Save changes)$/ })
+    .click();
+  await expect(page.getByTestId("settings-save-feedback")).toBeVisible({
+    timeout: 20_000,
+  });
   // /settings/effective answers a MAP keyed by setting key, each value a resolved setting.
   const stored = await api("GET", "/settings/effective?domain=print");
   expect(

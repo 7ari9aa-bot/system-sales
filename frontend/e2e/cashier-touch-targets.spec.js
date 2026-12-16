@@ -17,11 +17,13 @@ for (const route of SCREENS) {
     await page.setViewportSize({ width: 1024, height: 700 });
     await mockCashierDay(page);
     await page.goto(route, { waitUntil: "networkidle" });
+    // networkidle can settle before the lazy screen chunk paints its filter panel
+    await expect(page.getByRole("button", { name: /فلاتر البحث|Search filters/ }).first()).toBeVisible({ timeout: 8000 });
     const sizes = await page.evaluate(() =>
       [...document.querySelectorAll(".cashier-root button")]
         // the panel's own controls: its toggle and its header reset button. (The reset button in an
         // empty-table state is a separate, secondary `Button size="sm"` used all over the cashier.)
-        .filter((b) => b.closest("[data-state]") && (/فلاتر البحث/.test(b.textContent) || (/مسح الفلاتر/.test(b.textContent) && b.closest(".card-soft"))))
+        .filter((b) => b.closest("[data-state]") && (/فلاتر البحث|Search filters/.test(b.textContent) || (/مسح الفلاتر|Clear filters/.test(b.textContent) && b.closest(".card-soft"))))
         .map((b) => { const r = b.getBoundingClientRect(); return { name: b.textContent.trim().slice(0, 14), h: Math.round(r.height), w: Math.round(r.width) }; }),
     );
     expect(sizes.length, `${route}: no filter panel button found, so this screen is not being checked`).toBeGreaterThan(0);
@@ -33,7 +35,7 @@ test("the filter toggle still opens and closes the panel", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 700 });
   await mockCashierDay(page);
   await page.goto("/cashier/inventory", { waitUntil: "networkidle" });
-  const toggle = page.getByRole("button", { name: /فلاتر البحث/ }).first();
+  const toggle = page.getByRole("button", { name: /فلاتر البحث|Search filters/ }).first();
   await expect(toggle).toHaveAttribute("data-state", "open");
   await toggle.click();
   await expect(toggle).toHaveAttribute("data-state", "closed");
