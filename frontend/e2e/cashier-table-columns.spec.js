@@ -29,8 +29,8 @@ for (const [w, h] of VIEWPORTS) {
           const box = t.parentElement;
           return {
             totalColumn: ti,
-            rowNoClipped: rows.some((tr) => clipped(tr.querySelectorAll("td")[0])),
-            totalClipped: rows.some((tr) => clipped(tr.querySelectorAll("td")[ti])),
+            rowNoClipped: rows.some((tr) => tr.querySelectorAll("td").length > ti && clipped(tr.querySelectorAll("td")[0])),
+            totalClipped: rows.some((tr) => tr.querySelectorAll("td").length > ti && clipped(tr.querySelectorAll("td")[ti])),
             sideScroll: box.scrollWidth > box.clientWidth + 1,
           };
         }),

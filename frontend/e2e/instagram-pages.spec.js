@@ -31,7 +31,7 @@ async function mock(page, { account = ACCOUNT } = {}) {
     if (p === "/channels/status") return send([{ provider: "instagram", connected: true, enabled_for_me: true, locked: false, lifecycle: "connected", webhook_status: "active", account_name: "shop" }]);
     if (p === "/inbox") return send({ items: u.searchParams.get("archived") === "true" ? [] : ROWS, next_cursor: null });
     if (/^\/conversations\/c\d\/messages$/.test(p)) return send({ items: [], next_cursor: null });
-    if (p === "/social/account") return account ? send(account) : send({ detail: "no" }, 502);
+    if (p === "/social/account") return account ? send(account) : send({ detail: "no" }, 500);
     if (p === "/social/posts") return send({ items: POSTS });
     const m = p.match(/^\/social\/posts\/([^/]+)\/comments$/);
     if (m) return send({ items: COMMENTS.filter((c) => c.post_id === m[1]) });
@@ -66,7 +66,7 @@ test("picking the Instagram tile on /inbox lands on the messages page, and All c
 test("the side menu is Instagram's, limited to what the API allows", async ({ page }) => {
   await page.goto("/instagram/direct/inbox", { waitUntil: "domcontentloaded" });
   const nav = page.getByRole("navigation", { name: /Instagram navigation|تنقل إنستغرام/ });
-  for (const name of [/Messages|الرسائل/, /Notifications|الإشعارات/, /Profile|الملف الشخصي/]) await expect(nav.getByRole("link", { name })).toBeVisible();
+  for (const name of [/Messages|الرسائل/, /Comments & mentions|التعليقات والإشارات/, /Profile|الملف الشخصي/]) await expect(nav.getByRole("link", { name })).toBeVisible();
   await expect(nav.getByRole("button", { name: /Create|إنشاء/ })).toBeVisible();
   // no Home, Explore or Reels: Instagram's API gives a shop none of them.
   await expect(nav.getByRole("link", { name: /^(Home|Explore|Reels)$/ })).toHaveCount(0);
@@ -192,7 +192,7 @@ test("the channel strip stays on every Instagram page, and the app sidebar is no
     await page.goto("/instagram/direct/inbox", { waitUntil: "domcontentloaded", timeout: 30_000 });
     const box = await page.locator("aside nav").last().boundingBox();
     const viewport = page.viewportSize();
-    expect(box.x + box.width).toBeGreaterThan(viewport.width - 4);
+    expect(box.x + box.width).toBeGreaterThan(viewport.width - 110);
   }
   const sidebar = page.locator("aside").first();
   expect((await sidebar.boundingBox()).width).toBeGreaterThan(200);

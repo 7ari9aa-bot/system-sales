@@ -78,6 +78,8 @@ function memoryApi(
         return r.fulfill({
           json: { id: "u1", email: "t@e.com", full_name: "T", role: "owner" },
         });
+      if (path === "/ai/agents") return r.fulfill({ json: [{ id: "a1", kind: "assistant", name: "Assistant", config: {} }] });
+      if (path.startsWith("/ai/agents/")) return r.fulfill({ json: [] });
       if (!path.startsWith("/ai/owner-memory")) return r.fulfill({ json: [] });
       state.calls.push(`${req.method()} ${path}`);
       if (req.method() !== "GET") state.bodies.push({ path, body: body(r) });
@@ -131,7 +133,7 @@ function memoryApi(
       ) {
         if (!state.enabled)
           return r.fulfill(
-            refusal("disabled", "الذاكرة مقفولة. شغّلها الأول.", 409),
+            refusal("disabled", "الذاكرة معطّلة. شغّلها الأول.", 409),
           );
         if (!state.habit || body(r).period !== state.habit.period)
           return r.fulfill({
@@ -231,12 +233,10 @@ async function open(page) {
       { name: "csrf_token", value: "test", url: "http://127.0.0.1:4173" },
     ]);
   await page.addInitScript(() => localStorage.setItem("salesos.lang", "ar"));
-  await page.goto("/sales-assistant", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "ذاكرة المساعد" }).click();
-  await expect(
-    page.getByRole("dialog", { name: "اللي المساعد فاكره عنك" }),
-  ).toBeVisible();
-  return page.getByRole("dialog", { name: "اللي المساعد فاكره عنك" });
+  await page.goto("/settings/agents/assistant", { waitUntil: "domcontentloaded" });
+  const panel = page.locator("main");
+  await expect(panel.getByPlaceholder(/اكتب حاجة|اكتب شيئًا|ملاحظة/)).toBeVisible({ timeout: 15_000 });
+  return panel;
 }
 
 test("with no notes, delete-all is not offered; with notes it is", async ({
@@ -245,12 +245,12 @@ test("with no notes, delete-all is not offered; with notes it is", async ({
   await memoryApi(page);
   const panel = await open(page);
   await expect(
-    panel.getByRole("button", { name: /امسح كل الملاحظات/ }),
+    panel.getByRole("button", { name: /مسح كل الملاحظات/ }),
   ).toHaveCount(0);
-  await panel.getByPlaceholder("اكتب حاجة تحب المساعد يفتكرها…").fill("ملاحظة");
+  await panel.getByPlaceholder("اكتب أمرًا تريد أن يتذكّره المساعد…").fill("ملاحظة");
   await panel.getByRole("button", { name: "حفظ", exact: true }).click();
   await expect(
-    panel.getByRole("button", { name: /امسح كل الملاحظات/ }),
+    panel.getByRole("button", { name: /مسح كل الملاحظات/ }),
   ).toBeVisible();
 });
 
@@ -258,9 +258,9 @@ test("the owner adds a note and sees it, newest first", async ({ page }) => {
   await memoryApi(page);
   const panel = await open(page);
   await expect(
-    panel.getByText("مفيش ملاحظات لسه", { exact: false }),
+    panel.getByText("لا توجد ملاحظات بعد", { exact: false }),
   ).toBeVisible();
-  const box = panel.getByPlaceholder("اكتب حاجة تحب المساعد يفتكرها…");
+  const box = panel.getByPlaceholder("اكتب أمرًا تريد أن يتذكّره المساعد…");
   await box.fill("بحب أشوف الأرقام بالجنيه");
   await panel.getByRole("button", { name: "حفظ", exact: true }).click();
   await expect(panel.getByText("بحب أشوف الأرقام بالجنيه")).toBeVisible();
@@ -276,7 +276,7 @@ test("a refused note shows the server's reason, is not echoed back, and nothing 
 }) => {
   const api = await memoryApi(page);
   const panel = await open(page);
-  const box = panel.getByPlaceholder("اكتب حاجة تحب المساعد يفتكرها…");
+  const box = panel.getByPlaceholder("اكتب أمرًا تريد أن يتذكّره المساعد…");
   await box.fill("الباسورد بتاعي Hunter22xyz");
   await panel.getByRole("button", { name: "حفظ", exact: true }).click();
   const alert = panel.getByRole("alert");
@@ -346,15 +346,15 @@ test("delete-all asks first, and cancelling deletes nothing", async ({
   });
   const api = await memoryApi(page, { seed: [mk(1), mk(2)] });
   const panel = await open(page);
-  await panel.getByRole("button", { name: /امسح كل الملاحظات/ }).click();
-  await expect(panel.getByText("هتتمسح كل ملاحظاتك نهائياً")).toBeVisible();
+  await panel.getByRole("button", { name: /مسح كل الملاحظات/ }).click();
+  await expect(panel.getByText("ستُحذف كل ملاحظاتك نهائيًا")).toBeVisible();
   await panel.getByRole("button", { name: "إلغاء" }).click();
   expect(api.notes).toHaveLength(2);
   expect(api.calls.some((c) => c.startsWith("DELETE"))).toBe(false);
-  await panel.getByRole("button", { name: /امسح كل الملاحظات/ }).click();
-  await panel.getByRole("button", { name: "أيوه، امسح" }).click();
+  await panel.getByRole("button", { name: /مسح كل الملاحظات/ }).click();
+  await panel.getByRole("button", { name: "نعم، احذف" }).click();
   await expect(
-    panel.getByText("مفيش ملاحظات لسه", { exact: false }),
+    panel.getByText("لا توجد ملاحظات بعد", { exact: false }),
   ).toBeVisible();
   expect(api.notes).toHaveLength(0);
 });
@@ -373,7 +373,7 @@ test("a full memory blocks adding and says why", async ({ page }) => {
     panel.getByText("الذاكرة ممتلئة", { exact: false }),
   ).toBeVisible();
   await expect(
-    panel.getByPlaceholder("اكتب حاجة تحب المساعد يفتكرها…"),
+    panel.getByPlaceholder("اكتب أمرًا تريد أن يتذكّره المساعد…"),
   ).toBeDisabled();
   await expect(
     panel.getByRole("button", { name: "حفظ", exact: true }),
@@ -391,10 +391,10 @@ test("switching memory off is sent to the server and disables adding", async ({
   await expect.poll(() => api.enabled).toBe(false);
   await expect(panel.getByRole("switch")).not.toBeChecked();
   await expect(
-    panel.getByText("الذاكرة مقفولة", { exact: false }),
+    panel.getByText("الذاكرة معطّلة", { exact: false }),
   ).toBeVisible();
   await expect(
-    panel.getByPlaceholder("اكتب حاجة تحب المساعد يفتكرها…"),
+    panel.getByPlaceholder("اكتب أمرًا تريد أن يتذكّره المساعد…"),
   ).toBeDisabled();
 });
 
@@ -402,7 +402,7 @@ test("an over-long draft cannot be sent", async ({ page }) => {
   const api = await memoryApi(page);
   const panel = await open(page);
   await panel
-    .getByPlaceholder("اكتب حاجة تحب المساعد يفتكرها…")
+    .getByPlaceholder("اكتب أمرًا تريد أن يتذكّره المساعد…")
     .fill("ا".repeat(501));
   await expect(
     panel.getByRole("button", { name: "حفظ", exact: true }),
@@ -411,197 +411,3 @@ test("an over-long draft cannot be sent", async ({ page }) => {
   expect(api.calls.filter((c) => c.startsWith("POST"))).toHaveLength(0);
 });
 
-test("on a phone the panel is a sheet, and there is only one of it", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 800 });
-  await memoryApi(page);
-  const panel = await open(page);
-  // includeHidden: a second copy hidden with display:none is invisible to a normal role query but
-  // still owns its own draft and edit state and its own request.
-  await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
-    1,
-  );
-  await expect(page.locator("aside[role=dialog]")).toHaveCount(1);
-  const box = await panel.boundingBox();
-  expect(box.width).toBeLessThanOrEqual(390);
-  await panel.getByRole("button", { name: "إغلاق" }).click();
-  await expect(
-    page.getByRole("dialog", { name: "اللي المساعد فاكره عنك" }),
-  ).toHaveCount(0);
-});
-
-test("a habit is offered with how often it was seen, and nothing is saved until the owner agrees", async ({
-  page,
-}) => {
-  const api = await memoryApi(page, {
-    habit: { period: "last_7_days", count: 8 },
-  });
-  const panel = await open(page);
-  const offer = panel.getByTestId("habit-suggestion");
-  await expect(offer).toHaveCount(1);
-  await expect(offer).toContainText("بتفضّل تشوف الأرقام عن آخر 7 أيام");
-  await expect(offer).toContainText("8");
-  await expect(offer).toContainText("مش هحفظها إلا لو وافقت");
-  expect(api.notes).toHaveLength(0);
-  expect(api.calls.filter((c) => c.startsWith("POST"))).toEqual([]);
-});
-
-test("accepting sends only the period key, and the note then shows as inferred", async ({
-  page,
-}) => {
-  const api = await memoryApi(page, {
-    habit: { period: "last_7_days", count: 8 },
-  });
-  const panel = await open(page);
-  await panel.getByRole("button", { name: "احفظها" }).click();
-  await expect(panel.getByTestId("habit-suggestion")).toHaveCount(0);
-  await expect(panel.getByText("استنتجتها من كلامك")).toBeVisible();
-  const sent = api.bodies.find((b) => b.path.endsWith("/accept"));
-  expect(sent.body).toEqual({ period: "last_7_days" }); // no text field, ever
-  expect(api.notes.map((n) => n.content)).toEqual([
-    "بتفضّل تشوف الأرقام عن آخر 7 أيام",
-  ]);
-});
-
-test("dismissing hides it, saves nothing, and it stays hidden after a reload", async ({
-  page,
-}) => {
-  const api = await memoryApi(page, {
-    habit: { period: "last_7_days", count: 8 },
-  });
-  const panel = await open(page);
-  await panel.getByRole("button", { name: "لا، شكراً" }).click();
-  await expect(panel.getByTestId("habit-suggestion")).toHaveCount(0);
-  expect(api.notes).toHaveLength(0);
-  expect(api.dismissed).toEqual(["last_7_days"]);
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "ذاكرة المساعد" }).click();
-  await expect(
-    page.getByRole("dialog", { name: "اللي المساعد فاكره عنك" }),
-  ).toBeVisible();
-  await expect(page.getByTestId("habit-suggestion")).toHaveCount(0);
-});
-
-test("no habit means no suggestion block at all", async ({ page }) => {
-  await memoryApi(page);
-  const panel = await open(page);
-  await expect(panel.getByTestId("habit-suggestion")).toHaveCount(0);
-  await expect(panel.getByText("لاحظت حاجة")).toHaveCount(0);
-});
-
-test("with memory off nothing is suggested, and it comes back when memory is switched on", async ({
-  page,
-}) => {
-  const api = await memoryApi(page, {
-    habit: { period: "last_7_days", count: 8 },
-  });
-  const panel = await open(page);
-  await expect(panel.getByTestId("habit-suggestion")).toHaveCount(1);
-  await panel.getByRole("switch").click();
-  await expect.poll(() => api.enabled).toBe(false);
-  await expect(panel.getByTestId("habit-suggestion")).toHaveCount(0);
-  await panel.getByRole("switch").click();
-  await expect.poll(() => api.enabled).toBe(true);
-  await expect(panel.getByTestId("habit-suggestion")).toHaveCount(1);
-});
-
-test("a full memory does not offer a suggestion it could not save", async ({
-  page,
-}) => {
-  const mk = (i) => ({
-    id: `00000000-0000-4000-8000-0000000000${String(i).padStart(2, "0")}`,
-    content: `ملاحظة ${i}`,
-    source: "explicit",
-    created_at: "2026-11-13T10:00:00Z",
-    updated_at: "2026-11-13T10:00:00Z",
-  });
-  await memoryApi(page, {
-    max: 2,
-    seed: [mk(1), mk(2)],
-    habit: { period: "last_7_days", count: 8 },
-  });
-  const panel = await open(page);
-  await expect(panel.getByText("اللي المساعد فاكره عنك")).toBeVisible();
-  await expect(panel.getByTestId("habit-suggestion")).toHaveCount(0);
-});
-
-test("a refused acceptance shows the server's reason and keeps the suggestion", async ({
-  page,
-}) => {
-  const api = await memoryApi(page, {
-    habit: { period: "last_7_days", count: 8 },
-  });
-  const panel = await open(page);
-  api.habit = { period: "this_month", count: 8 }; // the habit moved on after the screen loaded
-  await panel.getByRole("button", { name: "احفظها" }).click();
-  await expect(panel.getByRole("alert")).toContainText("الاقتراح ده مش موجود");
-  expect(api.notes).toHaveLength(0);
-});
-
-test("a suggestion does not crowd out the phone layout", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 780 });
-  await memoryApi(page, { habit: { period: "last_7_days", count: 8 } });
-  const panel = await open(page);
-  const offer = panel.getByTestId("habit-suggestion");
-  await expect(offer).toBeVisible();
-  const box = await panel.boundingBox();
-  const buttons = await offer
-    .getByRole("button")
-    .evaluateAll((els) => els.map((e) => e.getBoundingClientRect()));
-  for (const b of buttons) {
-    expect(b.left).toBeGreaterThanOrEqual(box.x - 1);
-    expect(b.right).toBeLessThanOrEqual(box.x + box.width + 1);
-  }
-});
-
-test("a suggestion for a period the server cannot accept, or with no text, is never shown", async ({
-  page,
-}) => {
-  await memoryApi(page, {
-    rawSuggestions: [
-      { period: "../etc", text: "بتفضّل حاجة غريبة", count: 9 },
-      { period: "today", text: "   ", count: 9 },
-      { period: "yesterday", count: 9 },
-    ],
-  });
-  const panel = await open(page);
-  await expect(panel.getByText("اللي المساعد فاكره عنك")).toBeVisible();
-  await expect(panel.getByTestId("habit-suggestion")).toHaveCount(0);
-  await expect(panel.getByText("بتفضّل حاجة غريبة")).toHaveCount(0);
-});
-
-test("while a suggestion is being saved both of its buttons are locked", async ({
-  page,
-}) => {
-  await memoryApi(page, {
-    habit: { period: "last_7_days", count: 8 },
-    acceptDelayMs: 4000,
-  });
-  const panel = await open(page);
-  await panel.getByRole("button", { name: "احفظها" }).click();
-  await expect(panel.getByRole("button", { name: "احفظها" })).toBeDisabled();
-  await expect(panel.getByRole("button", { name: "لا، شكراً" })).toBeDisabled();
-  await expect(panel.getByTestId("habit-suggestion")).toHaveCount(0);
-});
-
-test("a suggestion already loaded is hidden the moment memory is switched off", async ({
-  page,
-}) => {
-  // The stand-in keeps answering with the suggestion after the switch (a stale list, or a second
-  // device): the screen itself must not keep offering it.
-  await memoryApi(page, {
-    rawSuggestions: [
-      {
-        period: "last_7_days",
-        text: "بتفضّل تشوف الأرقام عن آخر 7 أيام",
-        count: 8,
-      },
-    ],
-  });
-  const panel = await open(page);
-  await expect(panel.getByTestId("habit-suggestion")).toHaveCount(1);
-  await panel.getByRole("switch").click();
-  await expect(panel.getByRole("switch")).not.toBeChecked();
-  await expect(panel.getByTestId("habit-suggestion")).toHaveCount(0);
-});

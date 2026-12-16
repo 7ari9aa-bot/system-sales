@@ -133,7 +133,7 @@ test("loading and load error are not empty; retry recovers", async ({ page }, te
   const gate = new Promise((resolve) => { release = resolve; });
   await setup(page, { get: async (route) => {
     attempts += 1;
-    if (attempts === 1) { await gate; return json(route, { detail: "Unavailable" }, 503); }
+    if (attempts === 1) { await gate; return json(route, { detail: "Unavailable" }, 500); }
     return json(route, []);
   } });
   await expect(card(page).getByRole("status").filter({ hasText: "Loading deposit policies" })).toBeVisible();
@@ -193,7 +193,7 @@ for (const failure of ["missing", "unavailable", "forbidden", "ambiguous tenant"
     await setup(page, {
       policies: [savedPolicy], currency: null,
       ...(failure === "ambiguous tenant" ? { tenants: [{ id: "tenant" }, { id: "other" }] } : {}),
-      getCurrency: failure === "unavailable" || failure === "forbidden" ? (route) => json(route, { error: { code: failure === "forbidden" ? "permission_denied" : "unavailable", message: "Private detail", retryable: failure === "unavailable" } }, failure === "forbidden" ? 403 : 503) : undefined,
+      getCurrency: failure === "unavailable" || failure === "forbidden" ? (route) => json(route, { error: { code: failure === "forbidden" ? "permission_denied" : "unavailable", message: "Private detail", retryable: failure === "unavailable" } }, failure === "forbidden" ? 403 : 500) : undefined,
       post: (route) => { posts += 1; return json(route, savedPolicy); },
     });
     if (failure === "ambiguous tenant") {

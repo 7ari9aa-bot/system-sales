@@ -45,7 +45,7 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
             <col className="w-[84px]" />
             <col className="w-[44px]" />
             <col className="w-[92px]" />
-            <col className="w-[116px]" />
+            <col className="w-[110px]" />
             <col className="w-[100px]" />
           </colgroup>
 

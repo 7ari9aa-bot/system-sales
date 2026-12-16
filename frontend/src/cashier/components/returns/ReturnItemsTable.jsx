@@ -38,10 +38,10 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
             <col />
             <col className="w-[52px]" />
             <col className="w-[84px]" />
-            <col className="w-[98px]" />
+            <col className="w-[86px]" />
             <col className="w-[92px]" />
-            <col className="w-[60px]" />
-            <col className="w-[116px]" />
+            <col className="w-[54px]" />
+            <col className="w-[110px]" />
             <col className="w-[36px]" />
           </colgroup>
 
