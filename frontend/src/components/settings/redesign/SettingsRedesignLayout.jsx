@@ -48,7 +48,6 @@ import "@/components/settings/ui/tokens.css";
 import "./redesign.css";
 import { SettingsAccessProvider, useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import SettingsRedesignSidebar, {
-  REDESIGN_ADVANCED_ITEMS,
   REDESIGN_NAV_ITEMS,
 } from "./SettingsRedesignSidebar";
 import SettingsSearch, { consumePendingSearchHighlight } from "./SettingsSearch";
@@ -62,7 +61,7 @@ export { redesignSectionForPath };
 /** The header title for a redesign path: its nav item's label, longest match first. */
 export function redesignTitleForPath(pathname, t) {
   const path = (pathname || "").replace(/\/+$/, "");
-  const items = [...REDESIGN_NAV_ITEMS, ...REDESIGN_ADVANCED_ITEMS].sort(
+  const items = [...REDESIGN_NAV_ITEMS].sort(
     (a, b) => b.to.length - a.to.length,
   );
   for (const item of items) {
