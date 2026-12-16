@@ -107,17 +107,21 @@ def test_prompt_migration_is_canonical_only_and_matches_the_prompt() -> None:
         return module
 
     # The canonical chain is unbroken: each swap replaces exactly what the
-    # previous one wrote (0904 analytics, 0905 analytics-first, 0906 trim).
+    # previous one wrote (0904 analytics, 0905 analytics-first, 0906 trim,
+    # then 1602 marketing/colour/period, then 1604 the analytics contrast
+    # phrase this branch adds on top of it).
     m0904 = _load("fe2026120904_si_analytics_tool_prompt")
     m0905 = _load("fe2026120905_si_prompt_analytics_first")
     m0906 = _load("fe2026120906_si_prompt_trimmed_no_tool_names")
-    module = _load("fe2026121602_si_prompt_memory_marketing")
-    path = versions / "fe2026121602_si_prompt_memory_marketing.py"
+    m1602 = _load("fe2026121602_si_prompt_marketing_colour_period")
+    module = _load("fe2026121604_si_prompt_analytics_contrast")
+    path = versions / "fe2026121604_si_prompt_analytics_contrast.py"
     assert m0905.down_revision == "fe2026120904"
     assert m0905._OLD == m0904._NEW
     assert m0906.down_revision == "fe2026120905"
     assert m0906._OLD == m0905._NEW
-    assert module._OLD == m0906._NEW
+    assert module.down_revision == "fe2026121603"
+    assert module._OLD == m1602._NEW
     assert module._NEW == SI_SYSTEM_PROMPT
     assert module._OLD != module._NEW
     # Canonical-only: the swap is conditioned on holding the old text, so

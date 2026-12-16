@@ -297,7 +297,7 @@ export default function BrandMarketingShell() {
               {marketingGate.label}
             </span>{" "}
             فأعلى. رقِّ الخطة من صفحة الخطط وستُفتح مساحة التسويق من
-            الرابط ده، من غير ما بيانات متجرك تتأثر.
+            هذا الرابط، دون أن تتأثر بيانات متجرك.
           </p>
           <div className="flex flex-wrap gap-2">
             <Link className={btnPrimary} to={marketingGate.billingUrl}>اطّلع على الخطط</Link>
@@ -313,7 +313,7 @@ export default function BrandMarketingShell() {
         <div className="space-y-3 rounded-2xl border border-border bg-card p-4" role="alert">
           <p className="font-semibold">تعذّر التأكد من خطة متجرك الآن.</p>
           <p className="text-sm opacity-80">
-            لم نفتح مساحة التسويق ولم نطلب بياناتها حتى نتأكد، لأن
+            لم نفتح مساحة التسويق ولم نطلب بياناتها حتى نتأكد، حتى
             لا نقول لك معلومة خاطئة عن خطتك.
           </p>
           <div className="flex flex-wrap gap-2">
@@ -543,9 +543,9 @@ export default function BrandMarketingShell() {
     default:
       content = (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center" data-testid="bm-not-found">
-          <h1 className="text-lg font-bold text-foreground">الصفحة هذه ليس موجودة</h1>
+          <h1 className="text-lg font-bold text-foreground">404 — الصفحة غير موجودة</h1>
           <p className="max-w-md text-sm text-muted-foreground">
-            الرابط هذا ليس من صفحات تسويق البراند. عد إلى المحادثة أو اختر قسمًا من القائمة.
+            هذا الرابط ليس من صفحات تسويق البراند. عد إلى المحادثة أو اختر قسمًا من القائمة.
           </p>
           <Link className={btnPrimary} to="/brand-marketing/chat">عد إلى المحادثة</Link>
         </div>

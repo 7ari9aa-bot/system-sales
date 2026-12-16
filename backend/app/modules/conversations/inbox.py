@@ -65,6 +65,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import InvalidCursorError
+from app.core.sql import like_pattern
 
 # How much of the last message a list row carries. Truncated in SQL, at the
 # place the row is read, so a 4 kB reply cannot ride the inbox page (§110 "No
@@ -172,8 +173,7 @@ class InboxQuery:
             # escaped so "%" cannot widen the search.
             term = search.strip()
             digits = "".join(ch for ch in term if ch.isdigit())
-            escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            params["search_pattern"] = f"%{escaped}%"
+            params["search_pattern"] = like_pattern(term)
             clauses = [
                 "cust.name ILIKE :search_pattern ESCAPE '\\'",
                 "cust.phone ILIKE :search_pattern ESCAPE '\\'",
@@ -186,10 +186,10 @@ class InboxQuery:
                 " AND sm.body ILIKE :search_pattern ESCAPE '\\')",
             ]
             if digits:
-                params["search_digits"] = f"%{digits}%"
+                params["search_digits"] = like_pattern(digits)
                 clauses.append(
                     "regexp_replace(COALESCE(cust.phone, ''), '[^0-9]', '', 'g')"
-                    " LIKE :search_digits"
+                    " LIKE :search_digits ESCAPE '\\'"
                 )
             where.append("(" + " OR ".join(clauses) + ")")
         if unassigned:

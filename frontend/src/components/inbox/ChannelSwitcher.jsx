@@ -1,5 +1,5 @@
 import React from "react";
-import { MessageCircle, Instagram, MessagesSquare, MessageSquare, Send, Facebook, Lock } from "lucide-react";
+import { MessageCircle, Instagram, MessagesSquare, MessageSquare, Send, Facebook, Loader2, Lock } from "lucide-react";
 import { CHANNELS } from "@/lib/channels";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -15,17 +15,20 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
         const Icon = ICONS[ch.icon] || MessageCircle;
         const isWhatsAppChannel = ch.id === "whatsapp";
         const isActive = active === ch.id;
-        const locked = !ch.connected;
+        // Status still loading is unknown, never disconnected: no lock,
+        // no click until the answer lands (provider marks statusLoading).
+        const statusLoading = Boolean(ch.statusLoading);
+        const locked = !statusLoading && !ch.connected;
         const unread = Number(unreadByChannel[ch.id]) || 0;
         return (
           <button
             key={ch.id}
             type="button"
-            onClick={() => !locked && onSelect(ch.id)}
-            disabled={locked}
+            onClick={() => !locked && !statusLoading && onSelect(ch.id)}
+            disabled={statusLoading || locked}
             aria-pressed={isActive}
-            aria-label={locked ? t("inbox.lockedChannel", { name: ch.name }) : ch.name}
-            title={locked ? t("inbox.lockedChannel", { name: ch.name }) : ch.name}
+            aria-label={statusLoading ? `${ch.name} — ${t("common.loading")}` : locked ? t("inbox.lockedChannel", { name: ch.name }) : ch.name}
+            title={statusLoading ? `${ch.name} — ${t("common.loading")}` : locked ? t("inbox.lockedChannel", { name: ch.name }) : ch.name}
             className={cn(
               "group relative grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
               locked
@@ -42,6 +45,7 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
             ) : (
               <Icon className={cn("h-[18px] w-[18px]", locked && "opacity-50")} />
             )}
+            {statusLoading && <Loader2 aria-hidden="true" data-testid="channel-status-loading" className="absolute bottom-1 right-1 h-2.5 w-2.5 animate-spin rounded-full bg-background p-px opacity-75" />}
             {locked && <Lock aria-hidden="true" className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full bg-background p-px opacity-75" />}
             {unread > 0 && (
               <span aria-label={`${unread} unread`} className="absolute -right-0.5 -top-0.5 min-w-[17px] rounded-full bg-[var(--tg-accent)] px-1 text-center text-[9px] font-semibold leading-[17px] tabular-nums text-white shadow-sm">

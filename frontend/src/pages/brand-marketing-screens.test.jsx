@@ -238,9 +238,9 @@ describe("brand marketing shell (rendered, mocked API)", () => {
       return base(path, options);
     });
     render(page("/brand-marketing/brand"));
-    expect(await screen.findByText("بنحمّل…")).toBeTruthy();
+    expect(await screen.findByText("جارٍ التحميل…")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "احفظ كنسخة جديدة" })).toBeNull();
-    expect(screen.queryByText("ضيف قاعدة للدستور")).toBeNull();
+    expect(screen.queryByText("أضف قاعدة للدستور")).toBeNull();
   });
 
   it("insights empty state keeps sections and the experiment form", async () => {
@@ -269,7 +269,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     unmount();
     render(page("/brand-marketing/campaigns"));
     expect(await screen.findByRole("heading", { name: "الحملات" })).toBeTruthy();
-    expect(await screen.findByText(/لا يوجد حملات/)).toBeTruthy();
+    expect(await screen.findByText(/لا توجد حملات/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /ابدأ|وقّف الحملة|انشر/ })).toBeNull();
   });
 
@@ -295,8 +295,8 @@ describe("brand marketing shell (rendered, mocked API)", () => {
   it("activeApp null fires no marketing API call and offers shop choice", async () => {
     authAs(null);
     render(page("/brand-marketing/library"));
-    expect(await screen.findByText(/اختار المحل الأول/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /اختار المحل/ }).getAttribute("href"))
+    expect(await screen.findByText(/اختر المتجر أولًا/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /اختر المتجر/ }).getAttribute("href"))
       .toBe(`/choose-app?returnTo=${encodeURIComponent("/brand-marketing/library")}`);
     expect(mockApi).not.toHaveBeenCalled();
   });
@@ -308,7 +308,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
       render(page("/brand-marketing/chat"));
       expect(await screen.findByText(/ليس ضمن خطتك الحالية/)).toBeTruthy();
       expect(screen.getByTestId("brand-marketing-required-plan").textContent).toBe("الأعمال");
-      expect(screen.getByRole("link", { name: /اعرض الخطط/ }).getAttribute("href"))
+      expect(screen.getByRole("link", { name: /اطّلع على الخطط/ }).getAttribute("href"))
         .toBe("/settings/plans?plan=business");
       expect(marketingCalls()).toEqual([]);
     },
@@ -318,7 +318,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     mockBackend({ flagOff: true });
     render(page("/brand-marketing/library"));
     expect(await screen.findByText(/لم تُفعَّل هنا بعد/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /ارجع للوحة التحكم/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /عد إلى لوحة التحكم/ })).toBeTruthy();
     expect(screen.queryByTestId("bm-shell")).toBeNull();
   });
 
@@ -396,7 +396,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     });
     render(page("/brand-marketing"));
     expect(await screen.findByText(/ليس ضمن خطتك أو لا تسمح به صلاحيتك/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /شوف الخطط/ }).getAttribute("href"))
+    expect(screen.getByRole("link", { name: /اطّلع على الخطط/ }).getAttribute("href"))
       .toBe("/settings/plans");
   });
 });

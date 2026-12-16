@@ -854,14 +854,16 @@ class AuthService:
     async def _plan_summary_for_tenant(session, tenant_id: uuid.UUID) -> dict:
         """The live subscription's plan/price, as the "+ new app" screen shows it.
 
-        Read with parameter-bound SQL, not by importing billing's models:
-        billing's own vocabulary (which subscription states count as live)
-        is re-stated here as the same status set ``get_subscription`` uses,
+        Read with parameter-bound SQL; which subscription states count
+        as live is billing's vocabulary, imported lazily from its owner
+        (a module-scope import would cycle) and bound as a parameter,
         and the price prefers the country-specific monthly row, falling back
         to the plan's own price. A tenant with no subscription (provision
         never ran) still answers — starter, price zero — because
         registration is deliberately tolerant of a missing plan.
         """
+        from app.modules.billing.models import LIVE_SUBSCRIPTION_STATUSES
+
         sub = (
             await session.execute(
                 sa.text(
@@ -871,10 +873,10 @@ class AuthService:
                     "JOIN plans p ON p.id = s.plan_id "
                     "JOIN tenants t ON t.id = s.tenant_id "
                     "WHERE s.tenant_id = :tid "
-                    "AND s.status IN ('trialing', 'active', 'past_due') "
+                    "AND s.status = ANY(:live_statuses) "
                     "ORDER BY s.created_at DESC LIMIT 1"
                 ),
-                {"tid": tenant_id},
+                {"tid": tenant_id, "live_statuses": list(LIVE_SUBSCRIPTION_STATUSES)},
             )
         ).first()
         if sub is None:

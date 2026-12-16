@@ -70,9 +70,9 @@ export const channelAr = (value) => CHANNEL_AR[value] || null;
 /** Arabic-only error surface: never echo raw English detail to the merchant. */
 export function errorAr(error, fallback = "العملية لم تكتمل، حاول مرة أخرى.") {
   if (error?.status === 404 || error?.status === 501)
-    return "تسويق البراند غير مفعَّل بعد في البيئة هذه.";
+    return "تسويق البراند غير مفعَّل بعد في هذه البيئة.";
   if (error?.status === 403)
-    return "تسويق البراند غير متاح لحسابك الحالي — ممكن يكون ليس ضمن خطتك أو صلاحيتك ما تسمحش بيه.";
+    return "تسويق البراند غير متاح لحسابك الحالي — فهو ليس ضمن خطتك أو لا تسمح به صلاحيتك.";
   if (error?.status === 409)
     return "الجدولة تحتاج إلى تفعيل كامل، والوضع الحالي تجهيز ومراجعة فقط.";
   const message = error?.message || "";

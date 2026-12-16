@@ -13,7 +13,7 @@ const BLOCKER_AR = {
   workspace_shadow: "الوضع التجريبي",
   workspace_off: "مساحة التسويق غير مفعَّلة",
   publish_gate_shadow: "الوضع التجريبي",
-  publish_gate_off: "بوابة النشر مقفولة",
+  publish_gate_off: "بوابة النشر مغلقة",
 };
 
 /**
@@ -84,7 +84,7 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
             {!data.can_schedule_real ? (
               <p className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm" role="note">
                 {(data.schedule_blockers || []).length
-                  ? `الجدولة الحقيقية مقفولة الآن: ${[...new Set(
+                  ? `الجدولة الحقيقية مغلقة الآن: ${[...new Set(
                       data.schedule_blockers.map((b) => BLOCKER_AR[b] || "سبب غير معروف"),
                     )].join("، ")}.`
                   : data.schedule_note || "الجدولة الحقيقية مغلقة الآن."}

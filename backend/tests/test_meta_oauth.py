@@ -22,6 +22,11 @@ from app.core.secrets import decrypt_credentials_dict
 from app.core.security import create_oauth_state_token, decode_token
 from app.main import create_app
 from app.modules.customers import meta_oauth
+from app.modules.customers.meta_scopes import (
+    FACEBOOK_SCOPES,
+    INSTAGRAM_REQUIRED_SCOPES,
+    MESSENGER_SCOPES,
+)
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from app.modules.platform.models import Integration
 
@@ -32,20 +37,17 @@ PAGE_ID = "100948385744201"
 PAGE_TOKEN = "page-access-token-value"
 IG_ID = "17841400000000001"
 LONG_LIVED_TOKEN = "long-lived-user-token"
-ALL_FACEBOOK_PERMISSIONS = [
-    "pages_show_list",
-    "pages_read_engagement",
-    "pages_manage_metadata",
-    "pages_messaging",
-    "instagram_basic",
-    "instagram_manage_messages",
-    "instagram_manage_comments",
-    "instagram_content_publish",
-    "pages_manage_posts",
-    "pages_manage_engagement",
-    "pages_read_user_content",
-    "read_insights",
-]
+# Derived from the scope constants the dialog actually asks for, never a hand
+# copy: the hand copy drifted when pages_read_engagement/pages_manage_metadata
+# joined the base grant, and every callback then refused its own fixture.
+ALL_FACEBOOK_PERMISSIONS = FACEBOOK_SCOPES.split(",")
+# What /me/permissions answers when the owner ticked everything, whichever
+# channel is connecting: each channel's required grant, unioned.
+ALL_GRANTED_PERMISSIONS = sorted(
+    set(ALL_FACEBOOK_PERMISSIONS)
+    | set(MESSENGER_SCOPES.split(","))
+    | set(INSTAGRAM_REQUIRED_SCOPES)
+)
 
 
 def _fake_settings(*, config_id: str = "", redirect_uri: str = REDIRECT_URI, api_base: str = ""):
@@ -121,7 +123,7 @@ def _graph_handler(
                 return httpx.Response(
                     200, json={"error": {"message": "Session has expired", "code": 190}}
                 )
-            names = ALL_FACEBOOK_PERMISSIONS if granted is None else granted
+            names = ALL_GRANTED_PERMISSIONS if granted is None else granted
             return httpx.Response(
                 200, json={"data": [{"permission": n, "status": "granted"} for n in names]}
             )
@@ -266,7 +268,11 @@ async def test_start_fails_loudly_when_unconfigured(db, tenant_ctx, monkeypatch)
     ) as c:
         response = await c.get("/api/v1/integrations/meta/oauth/start?provider=messenger")
     assert response.status_code == 400
-    assert "META_APP_ID" in response.json()["error"]["message"]
+    # Loud in the log (which names META_APP_ID for the operator), plain فصحى
+    # for the merchant: an env var name is not something a shop owner can act on.
+    message = response.json()["error"]["message"]
+    assert "META_APP_ID" not in message
+    assert "غير متاح" in message
 
 
 async def test_start_derives_the_redirect_uri_from_the_api_base_url(db, tenant_ctx, monkeypatch):
@@ -742,6 +748,9 @@ def sa_select_integration():
 async def _facebook_callback(db, tenant_ctx, monkeypatch, **graph):
     _config_patch(monkeypatch)
     calls: list[str] = []
+    # The Facebook dialog asks for the Facebook grant only, so that is what
+    # /me/permissions answers with unless a test unticks something.
+    graph.setdefault("granted", ALL_FACEBOOK_PERMISSIONS)
     _patch_graph(monkeypatch, _graph_handler(calls, **graph))
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
@@ -793,9 +802,11 @@ async def test_facebook_connect_is_refused_when_the_permissions_cannot_be_read(
 async def test_messenger_connect_does_not_need_the_page_permissions(
     db, tenant_ctx, app_sessions_on_test_connection, monkeypatch
 ):
-    # A chat-only store grants no posting rights and must still connect.
+    # A chat-only store grants no posting rights and must still connect: the
+    # Messenger grant (base Page scopes + pages_messaging) and nothing of the
+    # Facebook page-management set.
     _config_patch(monkeypatch)
-    _patch_graph(monkeypatch, _graph_handler([], granted=["pages_messaging"]))
+    _patch_graph(monkeypatch, _graph_handler([], granted=MESSENGER_SCOPES.split(",")))
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
         {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger", "nonce": "test-nonce"},

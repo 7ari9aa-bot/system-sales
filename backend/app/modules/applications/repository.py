@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.application_entitlements import register_application_entitlements_provider
@@ -33,46 +33,32 @@ async def entitled(
     An item with no workspace covers the account; one with a workspace covers
     only that business, which is how two shops end up with different products.
     """
-    live = Subscription.tenant_id == tenant_id, Subscription.status.in_(LIVE)
+    live = [Subscription.tenant_id == tenant_id, Subscription.status.in_(LIVE)]
     if workspace_id is not None:
         # A subscription can be pinned to one business. Reading every live row of the
         # account let a plan sold to one shop hand its applications to its neighbour,
         # which is the exact leak the workspace boundary exists to stop.
-        live += (
-            or_(Subscription.workspace_id.is_(None), Subscription.workspace_id == workspace_id),
+        live.append(
+            or_(Subscription.workspace_id.is_(None), Subscription.workspace_id == workspace_id)
         )
-    subs = (await session.execute(select(Subscription.id, Subscription.plan_id).where(*live))).all()
-    if not subs:
-        return frozenset()
-    ids = [row[0] for row in subs]
-    plans = [row[1] for row in subs if row[1]]
-    keys: set[str] = set()
-    if plans:
-        keys |= set(
-            (
-                await session.execute(
-                    select(PlanApplicationInclusion.application_key).where(
-                        PlanApplicationInclusion.plan_id.in_(plans)
-                    )
-                )
-            )
-            .scalars()
-            .all()
-        )
-    scope = SubscriptionItem.workspace_id.is_(None)
+    item_scope = SubscriptionItem.workspace_id.is_(None)
     if workspace_id is not None:
-        scope = or_(scope, SubscriptionItem.workspace_id == workspace_id)
-    keys |= set(
-        (
-            await session.execute(
-                select(SubscriptionItem.application_key).where(
-                    SubscriptionItem.subscription_id.in_(ids), scope
-                )
-            )
-        )
-        .scalars()
-        .all()
+        item_scope = or_(item_scope, SubscriptionItem.workspace_id == workspace_id)
+    # Plan inclusions and bought items in ONE union query: this gate runs
+    # on every analytics/dashboard request, and the three sequential
+    # reads (subscriptions, inclusions, items) were pure latency on an
+    # account with no data at all.
+    plan_keys = (
+        select(PlanApplicationInclusion.application_key)
+        .join(Subscription, Subscription.plan_id == PlanApplicationInclusion.plan_id)
+        .where(*live)
     )
+    item_keys = (
+        select(SubscriptionItem.application_key)
+        .join(Subscription, Subscription.id == SubscriptionItem.subscription_id)
+        .where(*live, item_scope)
+    )
+    keys = (await session.execute(union(plan_keys, item_keys))).scalars().all()
     return frozenset(keys)
 
 
@@ -152,6 +138,7 @@ async def gather_facts(
     tenant_id: uuid.UUID,
     workspace_id: uuid.UUID | None,
     application_key: str,
+    lifecycle_state: str | None = None,
 ) -> AccessFacts:
     """The facts one gate needs.
 
@@ -159,7 +146,14 @@ async def gather_facts(
     to be left at their optimistic defaults (account operational, workspace active,
     industry, enabled capabilities). A gate whose facts never arrive is not a gate.
     """
-    operational = await tenant_operational(session, tenant_id=tenant_id)
+    # The request context already read the lifecycle state to admit the
+    # request; re-reading the same row here taxed every gated request.
+    # Callers without a context (tenant_gate) pass nothing and pay the read.
+    operational = (
+        lifecycle_state in TENANT_OPERATIONAL_STATES
+        if lifecycle_state is not None
+        else await tenant_operational(session, tenant_id=tenant_id)
+    )
     active = (
         await workspace_active(session, tenant_id=tenant_id, workspace_id=workspace_id)
         if workspace_id is not None

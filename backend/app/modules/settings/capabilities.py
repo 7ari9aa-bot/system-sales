@@ -220,15 +220,18 @@ async def shop_capabilities(
     resolved = None
     if workspace_id is not None:
         try:
+            # Read-only: the history ids resolve_many loads by default
+            # exist for a WRITE's optimistic concurrency; the gate and
+            # every other reader here never use them.
             resolved = await service.resolve_many(
-                keys, scope=Scope.WORKSPACE, scope_id=workspace_id
+                keys, scope=Scope.WORKSPACE, scope_id=workspace_id, with_history=False
             )
         except UnknownScopeError:
             # The workspace went away between the request being admitted and this read. A sale
             # must not fail over a setting, so it reads the account's own answer instead.
             resolved = None
     if resolved is None:
-        resolved = await service.resolve_many(keys)
+        resolved = await service.resolve_many(keys, with_history=False)
     vertical = resolved["business.vertical"].value
     if resolved["business.vertical"].is_default:
         # No business.vertical row anywhere: the registry default

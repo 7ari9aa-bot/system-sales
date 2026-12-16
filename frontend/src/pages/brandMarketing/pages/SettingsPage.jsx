@@ -62,11 +62,11 @@ export default function SettingsPage({ workspace, enabled }) {
             <Section title="صلاحيات المساعد">
               <div className={cardCls}>
                 <p className="text-sm text-muted-foreground">
-                  اسحب أي صلاحية والمساعد هيترفض فورا ويتسجل الرفض. الموافقة
+                  اسحب أي صلاحية وسيُرفض طلب المساعد فورًا ويُسجَّل الرفض. الموافقة
                   والنشر والجدولة وترقية الاستقلالية غير قابلة للمنح أصلًا.
                 </p>
                 {(data.grants || []).length === 0 ? (
-                  <EmptyLine>لا يوجد صلاحيات مساعد مسجلة.</EmptyLine>
+                  <EmptyLine>لا توجد صلاحيات مساعد مسجلة.</EmptyLine>
                 ) : null}
                 {(data.grants || []).map(({ capability, granted }) => (
                   <div key={capability} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3 text-sm">
@@ -76,7 +76,7 @@ export default function SettingsPage({ workspace, enabled }) {
                       onClick={() => act(() => api(
                         "/marketing/workspace/accounts/assistant-grants",
                         { method: "POST", body: { capability, granted: !granted } }))}>
-                      {granted ? "مسموحة — اسحبها" : "مسحوبة — رجّعها"}
+                      {granted ? "مسموحة — اسحبها" : "مسحوبة — أعد منحها"}
                     </button>
                   </div>
                 ))}
@@ -127,8 +127,8 @@ export default function SettingsPage({ workspace, enabled }) {
                 ) : null}
                 {autonomyLocked ? (
                   <p className="text-sm text-muted-foreground" role="note">
-                    تغيير الاستقلالية مقفول الآن — المستوى محفوظ كتفضيل وبعد
-                    ليس له تنفيذ فعلي، وكل منشور يمر بـ موافقتك.
+                    تغيير الاستقلالية مغلق الآن — المستوى محفوظ كتفضيل وليس له
+                    تنفيذ فعلي بعد، وكل منشور يمر بموافقتك.
                   </p>
                 ) : stepUp !== null ? (
                   <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm" role="alert">
