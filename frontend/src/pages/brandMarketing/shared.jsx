@@ -66,9 +66,9 @@ export const fmtDay = (v) =>
 
 /** Arabic-only error surface: never echo raw English detail. */
 export function errorAr(e, fallback = "العملية لم تكتمل، حاول مرة أخرى.") {
-  if (e?.status === 404) return "تسويق البراند غير مفعَّل بعد في البيئة هذه.";
+  if (e?.status === 404) return "تسويق البراند غير مفعَّل بعد في هذه البيئة.";
   if (e?.status === 403)
-    return "تسويق البراند غير متاح لحسابك الحالي — ممكن يكون ليس ضمن خطتك أو صلاحيتك ما تسمحش بيه.";
+    return "تسويق البراند غير متاح لحسابك الحالي — فهو ليس ضمن خطتك أو لا تسمح به صلاحيتك.";
   if (e?.status === 409) return "الجدولة تحتاج إلى تفعيل كامل، والوضع الحالي تجهيز ومراجعة فقط.";
   const msg = e?.message || "";
   if (msg && /[؀-ۿ]/.test(msg)) return msg;
@@ -190,7 +190,7 @@ export function useMarketingData(path, { enabled = true } = {}) {
 
 export function DataState({ state, error, emptyText, emptyCta, onRetry, children }) {
   if (state === "loading")
-    return <p className="py-2 text-sm text-muted-foreground" aria-live="polite">جارٍ تحميل…</p>;
+    return <p className="py-2 text-sm text-muted-foreground" aria-live="polite">جارٍ التحميل…</p>;
   if (state === "error")
     return (
       <div className="flex flex-wrap items-center gap-3 py-2 text-sm" role="alert">
