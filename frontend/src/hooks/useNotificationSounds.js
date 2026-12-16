@@ -2,35 +2,33 @@
  * Notification sounds — the one source of truth the bell and the picker share.
  *
  * Reads the person's sound preferences (registry keys `notifications.sound.*`,
- * user scope — the choice is the person's, not the store's), the manifest
- * library (`soundAssets.js`), and the person's quiet hours; plays a
- * notification's channel tone on arrival; previews a tone in place; saves a
- * choice immediately, one registry key at a time, like the page's other
- * personal switches.
+ * user scope — the choice is the person's, not the store's) and the person's
+ * quiet hours; plays a notification's channel tone on arrival; previews a
+ * tone in place; saves a choice immediately, one registry key at a time,
+ * like the page's other personal switches.
  *
- * The sound files may not be bundled yet (the sound worker lands them): the
- * library falls back to the built-in tone table, and a tone with no bundled
- * file simply has no URL — preview and playback stay silent rather than
- * throwing, so the picker works before the files exist.
+ * There are no sound files: every tone is synthesised live with Web Audio
+ * (`notificationToneSynth.js`) — loudness-normalised, throttled so a burst
+ * of arrivals rings once, and gentler under reduced motion.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import { useSettings } from "@/components/settings/useSettings";
-import { loadSoundLibrary } from "@/lib/soundAssets";
+import { playSynthTone, previewSynthTone } from "@/lib/notificationToneSynth";
 import {
+  BUILTIN_TONES,
   SOUND_CHANNELS,
   SOUND_KEYS,
   URGENT_KINDS,
   createUrgentRepeater,
   inQuietHours,
-  playAudio,
   prefsFromValues,
   resolveTone,
   shouldPlaySound,
 } from "@/lib/notificationSounds";
 
-export function useNotificationSounds({ AudioCtor } = {}) {
+export function useNotificationSounds() {
   const { user } = useAuth();
   // User scope, the caller's own id: a user setting can only be changed by its user.
   const settings = useSettings({ domain: "notifications", scope: "user", scopeId: user?.id ?? null });
@@ -56,7 +54,6 @@ export function useNotificationSounds({ AudioCtor } = {}) {
     };
   }, []);
 
-  const library = useMemo(() => loadSoundLibrary(), []);
   const prefs = useMemo(() => prefsFromValues(settings.values), [settings.values]);
   const quietNow = useMemo(() => {
     if (typeof quiet.active_now === "boolean") return quiet.active_now;
@@ -66,26 +63,25 @@ export function useNotificationSounds({ AudioCtor } = {}) {
   const tonesByChannel = useMemo(() => {
     const map = {};
     for (const channel of [...SOUND_CHANNELS, "shared"]) map[channel] = [];
-    for (const tone of library.tones) {
+    for (const tone of BUILTIN_TONES) {
       if (!map[tone.channel]) map[tone.channel] = [];
       map[tone.channel].push(tone);
     }
     return map;
-  }, [library]);
+  }, []);
 
   function preview(toneId) {
-    const tone = library.tones.find((t) => t.id === toneId);
-    if (!tone) return false;
+    if (!BUILTIN_TONES.some((t) => t.id === toneId)) return false;
     // A preview is an explicit tap: it always plays, even when the master
     // switch is off — otherwise the choice could never be heard.
-    return playAudio(library.urlForTone(tone), { AudioCtor });
+    return previewSynthTone(toneId);
   }
 
   function playFor(notification) {
-    const tone = resolveTone(notification, prefs, library.tones);
+    const tone = resolveTone(notification, prefs, BUILTIN_TONES);
     if (!tone) return false;
     if (!shouldPlaySound({ enabled: prefs.enabled, quietNow })) return false;
-    return playAudio(library.urlForTone(tone), { AudioCtor });
+    return playSynthTone(tone.id);
   }
 
   // The repeater replays the stored row's tone; it is created once, and reads
@@ -152,9 +148,8 @@ export function useNotificationSounds({ AudioCtor } = {}) {
   }
 
   return {
-    tones: library.tones,
+    tones: BUILTIN_TONES,
     tonesByChannel,
-    urlForTone: library.urlForTone,
     prefs,
     loading: settings.loading,
     saving: soundSaving,

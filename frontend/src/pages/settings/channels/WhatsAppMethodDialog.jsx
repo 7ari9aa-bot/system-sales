@@ -17,7 +17,7 @@ export default function WhatsAppMethodDialog({ t, isAr, onChoose, onCancel }) {
       data-testid="whatsapp-method-dialog"
     >
       <div
-        className="w-full max-w-lg rounded-2xl bg-[var(--st-surface,#fff)] p-6 shadow-xl"
+        className="w-full max-w-lg rounded-2xl bg-[var(--st-surface)] p-6 shadow-xl"
         style={{ direction: isAr ? "rtl" : "ltr" }}
       >
         <h2 className="text-[16px] font-semibold">{t("channels.whatsapp.method")}</h2>
