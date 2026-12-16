@@ -1,20 +1,15 @@
 import { expect, test } from "@playwright/test";
 
-// UI contract: only HTTP transport is mocked. The tab is drawn from the settings engine's own
-// definitions, so what it shows and what it sends are checked against that contract.
-const def = (o) => ({ domain: "pos", enforced: true, scopes: ["tenant", "branch"], default: 30, min_value: 0, max_value: 365, label_ar: "", description_ar: "", ...o });
-const DEFS = [
-  def({ key: "pos.return_max_days", type: "number", label_ar: "مهلة المرتجع (أيام)", description_ar: "أقصى عدد أيام بعد البيع." }),
-  def({ key: "pos.exchange_max_days", type: "number", default: 0, label_ar: "مهلة الاستبدال (أيام)" }),
-  def({ key: "pos.return_restock_default", type: "bool", default: true, label_ar: "إرجاع القطعة للرف افتراضيًا" }),
-  def({ key: "pos.return_reasons", type: "list", scopes: ["tenant"], default: ["size", "defect"], label_ar: "أسباب المرتجع" }),
-  def({ key: "pos.not_wired_yet", type: "bool", enforced: false, label_ar: "إعداد غير مربوط" }),
-];
+// UI contract: only HTTP transport is mocked. The return/exchange policy
+// keys live on their own page (/settings/returns) since the settings split,
+// as hand-built rows that autosave one key at a time through
+// POST /settings/bulk — there is no engine-drawn tab and no Save button.
 const eff = (key, value) => ({ key, value, scope: "tenant", is_default: false, is_inherited: false });
 const EFFECTIVE = {
   "pos.return_max_days": eff("pos.return_max_days", 30),
   "pos.exchange_max_days": eff("pos.exchange_max_days", 0),
   "pos.return_restock_default": eff("pos.return_restock_default", true),
+  "pos.refund_cash_only": eff("pos.refund_cash_only", false),
   "pos.return_reasons": eff("pos.return_reasons", ["size", "defect"]),
 };
 const json = (route, data, status = 200) => route.fulfill({ status, json: data });
@@ -25,63 +20,59 @@ async function setup(page, { onBulk } = {}) {
   await page.route("**/api/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/v1/auth/me") return json(route, { id: "u", email: "t@e.com", full_name: "T", is_active: true, tenants: [{ id: "tenant", name: "Shop", role_code: "owner" }] });
-    if (path === "/api/v1/settings/definitions") return json(route, DEFS);
     if (path === "/api/v1/settings/effective") return json(route, EFFECTIVE);
     if (path === "/api/v1/settings/bulk") return onBulk ? onBulk(route) : json(route, []);
+    if (path === "/api/v1/ai/store-policies") return json(route, { items: [] });
     return json(route, []);
   });
-  await page.goto("/settings/store/business-policies");
+  await page.goto("/settings/returns");
 }
-const field = (page, label) => page.getByLabel(label, { exact: true });
 
-test("shows only settings the server really enforces, with the engine's own wording", async ({ page }) => {
+test("shows the enforced return settings with the page's own wording", async ({ page }) => {
   await setup(page);
-  await expect(field(page, "مهلة المرتجع (أيام)")).toHaveValue("30");
-  await expect(field(page, "أسباب المرتجع")).toHaveValue("size, defect");
-  await expect(page.getByText("أقصى عدد أيام بعد البيع.")).toBeVisible();
-  // a key nothing enforces is still named, and says so, but offers no control that looks live
-  await expect(page.getByText("إعداد غير مربوط")).toBeVisible();
-  await expect(page.getByRole("switch", { name: "إعداد غير مربوط" })).toBeDisabled();
+  await expect(page.locator("#return-days")).toContainText("30");
+  await expect(page.getByText("بعد هذه المدة يُرفض المرتجع عند الكاشير")).toBeVisible();
+  await expect(page.getByRole("button", { name: "حذف سبب المقاس" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "حذف سبب عيب في القطعة" })).toBeVisible();
+  // a key nothing enforces is not parked on the page as a dead control
+  await expect(page.getByText("إعداد غير مربوط")).toHaveCount(0);
 });
 
-test("nothing to save offers no save, and a save sends only what changed", async ({ page }) => {
-  let sent = null;
-  await setup(page, { onBulk: (route) => { sent = route.request().postDataJSON(); return json(route, []); } });
-  const save = page.getByRole("button", { name: "حفظ", exact: true });
-  // an untouched screen has nothing to send, so it does not offer a button that would send nothing
-  await expect(save).toHaveCount(0);
-  await field(page, "مهلة المرتجع (أيام)").fill("14");
-  await field(page, "أسباب المرتجع").fill("size,, too_small, size");
-  await expect(save).toBeVisible();
-  await save.click();
-  await expect.poll(() => sent).not.toBeNull();
-  expect(sent.settings).toEqual({ "pos.return_max_days": 14, "pos.return_reasons": ["size", "too_small"] });
-  expect(sent.scope).toBe("tenant");
+test("each change autosaves only its own key; nothing offers a save button", async ({ page }) => {
+  const sent = [];
+  await setup(page, { onBulk: (route) => { sent.push(route.request().postDataJSON()); return json(route, []); } });
+  await expect(page.locator("#return-days")).toContainText("30");
+  await expect(page.getByRole("button", { name: "حفظ", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "إنقاص المرتجع خلال كم يومًا؟" }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toEqual({ scope: "tenant", settings: { "pos.return_max_days": 29 } });
+  await expect(page.getByText("✓ تم الحفظ")).toBeVisible();
 });
 
-test("the field states the server's own bounds instead of inventing its own", async ({ page }) => {
+test("the stepper stops at the server's own bounds instead of inventing its own", async ({ page }) => {
   await setup(page);
-  const box = field(page, "مهلة المرتجع (أيام)");
-  // min/max come from the definitions payload, so the browser refuses 400 before any request
-  await expect(box).toHaveAttribute("min", "0");
-  await expect(box).toHaveAttribute("max", "365");
-  expect(await box.evaluate((el) => el.checkValidity())).toBe(true);
-  await box.fill("400");
-  expect(await box.evaluate((el) => el.checkValidity())).toBe(false);
+  const dec = page.getByRole("button", { name: "إنقاص المرتجع خلال كم يومًا؟" });
+  const inc = page.getByRole("button", { name: "زيادة المرتجع خلال كم يومًا؟" });
+  await expect(page.locator("#return-days")).toContainText("30");
+  await expect(dec).toBeEnabled();
+  await expect(inc).toBeEnabled();
+  // exchange window sits at its 0 bound ("same as the return window"):
+  // decreasing further is refused by the control itself
+  await expect(page.getByRole("button", { name: "إنقاص التبديل خلال كم يوم؟" })).toBeDisabled();
 });
 
 test("a refusal from the server is shown, not reported as saved", async ({ page }) => {
   await setup(page, { onBulk: (route) => json(route, { detail: "missing permission: settings:write" }, 403) });
-  await field(page, "مهلة المرتجع (أيام)").fill("10");
-  await page.getByRole("button", { name: "حفظ", exact: true }).click();
-  await expect(page.getByText("تم حفظ")).toHaveCount(0);
+  await expect(page.locator("#return-days")).toContainText("30");
+  await page.getByRole("button", { name: "إنقاص المرتجع خلال كم يومًا؟" }).click();
+  await expect(page.getByText("تم الحفظ")).toHaveCount(0);
   // the server's own words, not a friendly rewrite that hides which permission is missing
-  await expect(page.getByText("missing permission: settings:write")).toBeVisible();
+  await expect(page.locator("main").getByRole("alert").filter({ hasText: "missing permission: settings:write" })).toBeVisible();
 });
 
 test("a switch is visibly on or off: this page is outside the cashier theme, so a missing colour would make both look the same", async ({ page }) => {
   await setup(page);
-  const sw = page.getByRole("switch", { name: "إرجاع القطعة للرف افتراضيًا" });
+  const sw = page.getByRole("switch", { name: "القطعة المرتجعة ترجع للرف افتراضياً" });
   const fill = () => sw.evaluate((el) => getComputedStyle(el).backgroundColor);
   await expect(sw).toHaveAttribute("data-state", "checked");
   const on = await fill();

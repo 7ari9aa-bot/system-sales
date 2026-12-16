@@ -85,6 +85,11 @@ async function dismissActivitySetup(page) {
 // This helper is the ONE copy of that walk; the specs used to each fill a
 // single-page form that no longer exists, and all 17 timed out on #phone
 // (step 3) before any of them reached the behaviour they test.
+// The passwords below must NOT contain the email's local part: the server's
+// password policy refuses a password built from the account's own email
+// (password_policy.check), and every spec here once derived its password
+// from its email (live-e2e-<suffix>@… / Live-e2e-<suffix>!), so all 17
+// were refused at step 4 and sat on /register#step=4.
 async function registerShop(page, email, password, { beforeCreate } = {}) {
   await page.goto("/register", { waitUntil: "networkidle" });
   // Step 1 — identity.
@@ -106,6 +111,25 @@ async function registerShop(page, email, password, { beforeCreate } = {}) {
   await page
     .getByRole("button", { name: /إنشاء الحساب|create account/i })
     .click();
+  // A refused registration stays on step 4 with the server's reason in
+  // #register-error; a bare toHaveURL timeout hides that reason (the
+  // password-policy refusal above read as "never leaves step 4"). Race the
+  // two outcomes so the next refusal names itself, the way openPosSettings
+  // and posTab already do in this file.
+  const errorBanner = page.locator("#register-error");
+  const outcome = await Promise.race([
+    page
+      .waitForURL(/\/verify-email/, { timeout: 30_000 })
+      .then(() => "verify-email")
+      .catch(() => "timeout"),
+    errorBanner
+      .waitFor({ state: "visible", timeout: 30_000 })
+      .then(async () => `refused: ${(await errorBanner.innerText()).trim()}`)
+      .catch(() => "no-error"),
+  ]);
+  if (outcome.startsWith("refused:")) {
+    throw new Error(`registration ${outcome} (url=${page.url()})`);
+  }
   await expect(page).toHaveURL(/\/verify-email/);
   // Sign in with the just-created account to reach the dashboard.
   await page.goto("/login", { waitUntil: "networkidle" });
@@ -125,7 +149,7 @@ test("real registration, dashboard reads, customers, and logout work end to end"
 
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   const email = `live-e2e-${suffix}@example.com`;
-  const password = `Live-e2e-${suffix}!`;
+  const password = `Str0ng-e2e-${suffix}!`;
 
   let registerResponsePromise;
   let loginResponsePromise;
@@ -245,7 +269,7 @@ test("a real sale: scan -> confirm -> receipt -> two sales get two invoice numbe
 
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const email = `live-sale-${suffix}@example.com`;
-  const password = `Live-sale-${suffix}!`;
+  const password = `Str0ng-sale-${suffix}!`;
 
   // Register + sign in through the UI so the session is exactly what a person gets.
   await registerShop(page, email, password);
@@ -421,7 +445,7 @@ test("a real back-office day: supplier stock in -> cash expense -> stocktake app
 
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const email = `live-ops-${suffix}@example.com`;
-  const password = `Live-ops-${suffix}!`;
+  const password = `Str0ng-ops-${suffix}!`;
 
   await registerShop(page, email, password);
   await expect(page).toHaveURL(/\/dashboard$/);
@@ -581,7 +605,7 @@ test("a per-line discount is stored on its line, so returning that one item refu
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Str0ng-${sfx}-pass!`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -723,7 +747,7 @@ test("a fixed invoice discount can only take what the line discounts left, and t
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Str0ng-${sfx}-pass!`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -835,7 +859,7 @@ test("a return retried with a different quantity gets a new Idempotency-Key (nev
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Str0ng-${sfx}-pass!`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -977,7 +1001,7 @@ test("an exchange on the screen: one A comes back, one B (price 150) goes out, t
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Str0ng-${sfx}-pass!`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1125,7 +1149,7 @@ test("a cash expense is recorded on the screen with no shift and moves no drawer
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Str0ng-${sfx}-pass!`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1251,7 +1275,7 @@ test("sell, return and exchange from the screens with no shift and no payment: t
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Str0ng-${sfx}-pass!`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1437,7 +1461,7 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Str0ng-${sfx}-pass!`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1599,7 +1623,7 @@ test("a purchase on the screen: scanned barcode, 5 x 30 received, the shelf grow
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Str0ng-${sfx}-pass!`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1729,7 +1753,7 @@ test("a cash payment to a supplier is recorded on the screen with no shift, owed
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Str0ng-${sfx}-pass!`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1861,7 +1885,7 @@ test("a stocktake on the screen: counted 7 of the 10 it started with is 3 missin
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Str0ng-${sfx}-pass!`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -2020,7 +2044,7 @@ test("the activity log on the screen: a sale, a return and an expense all appear
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Str0ng-${sfx}-pass!`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -2170,7 +2194,7 @@ test("labels on the screen: 3 labels for an item show its real barcode and price
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Str0ng-${sfx}-pass!`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -2280,7 +2304,7 @@ test("backup export on the screen: the downloaded file holds the real expense an
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Str0ng-${sfx}-pass!`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -2406,7 +2430,7 @@ test("print settings on the screen are saved for real: the prefix the owner type
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Str0ng-${sfx}-pass!`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);

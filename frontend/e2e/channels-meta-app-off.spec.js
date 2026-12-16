@@ -19,13 +19,11 @@ async function openAndConnect(page) {
   });
   await page.goto("/settings/channels");
   // The Facebook SDK path belongs to WhatsApp alone. Pressing the first Connect on the page
-  // pressed whichever channel now leads the list, and its popup reported a different error
-  // ("The server returned no authorize URL"), so this test never reached the message it guards.
-  await page
-    .getByTestId("channel-whatsapp")
-    .getByRole("button", { name: /^(Connect|ربط)$/ })
-    .first()
-    .click();
+  // pressed whichever channel now leads the list (Facebook), and its popup reported a
+  // different error, so this test never reached the message it guards. WhatsApp's button
+  // opens FIHRIST's method dialog first; coexistence is the existing-number path.
+  await page.getByTestId("rd-connect-whatsapp").click();
+  await page.getByTestId("whatsapp-choice-coexistence").click();
   return page.getByText(/App not active/).first();
 }
 
@@ -33,6 +31,6 @@ test("a Facebook window that closes without a code names the likely cause: the M
   const alert = await openAndConnect(page);
   await expect(alert).toBeVisible({ timeout: 8000 });
   // The wording moved when the WhatsApp connect started explaining Meta-side refusals (12b58b82).
-  await expect(alert).toContainText(/window closed before the connect finished/i);
-  await expect(alert).toContainText(/the app is switched off/i);
+  await expect(alert).toContainText(/window closed before the connect finished|لم يكتمل الربط في نافذة فيسبوك/i);
+  await expect(alert).toContainText(/the app is switched off|التطبيق غير مفعّل/i);
 });

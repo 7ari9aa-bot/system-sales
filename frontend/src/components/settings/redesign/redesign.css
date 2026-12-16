@@ -536,7 +536,7 @@
     border-inline-start: 0; border-bottom: 1px solid var(--st-border);
   }
   .rs-sidebar-inner { padding: 12px 14px; }
-  .rs-sidebar-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; overflow: visible; }
+  .rs-sidebar-nav { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; overflow: visible; }
   .rs-adv-items { grid-column: 1 / -1; }
   .rs-side-foot { margin-top: 10px; }
   .rs-settings-mainwrap { order: 2; padding: 20px; width: 100%; }
