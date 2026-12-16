@@ -314,7 +314,7 @@ export default function Customers() {
                 <div className="flex gap-3 ps-[46px]">
                   <button type="button" onClick={() => setSelected(customer)} className="min-h-9 rounded-lg border border-border px-3 text-[12px] font-semibold">{isAr ? "سجل العميل" : "Customer record"}</button>
                   {wa && (
-                    <a href={wa} target="_blank" rel="noreferrer" aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`} className="grid h-9 w-9 place-items-center rounded-lg bg-success/10 text-success"><MessageCircle className="h-4 w-4" /></a>
+                    <a href={wa} target="_blank" rel="noreferrer" aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`} className="grid h-9 w-9 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"><MessageCircle className="h-4 w-4" /></a>
                   )}
                   <button type="button" onClick={() => navigate(`/inbox?customer=${customer.id}`)} aria-label={isAr ? `محادثات ${customer.name}` : `${customer.name} conversations`} className="grid h-9 w-9 place-items-center rounded-lg bg-primary/10 text-primary"><Inbox className="h-4 w-4" /></button>
                 </div>
@@ -431,7 +431,7 @@ export default function Customers() {
                             rel="noreferrer"
                             title={isAr ? "محادثة واتساب" : "WhatsApp Chat"}
                             aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`}
-                            className="h-10 w-10 rounded-lg bg-success/10 hover:bg-success/20 text-success grid place-items-center transition-colors"
+                            className="h-10 w-10 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 grid place-items-center transition-colors"
                           >
                             <MessageCircle className="h-4 w-4" />
                           </a>
@@ -464,7 +464,7 @@ export default function Customers() {
             {metrics?.total === 0 && !query && filterSegment === "all" ? (
               <>
                 <div className="text-[14px] font-semibold text-foreground">
-                  {isAr ? "لسه مفيش عملاء مسجلين" : "No customers yet"}
+                  {isAr ? "لا يوجد عملاء مسجلون بعد" : "No customers yet"}
                 </div>
                 <p className="text-[12px] text-muted-foreground">
                   {isAr ? "أضف أول عميل، أو هيظهر هنا تلقائياً أول ما يشتري من الكاشير أو يبعت رسالة." : "Add your first customer, or they will appear here after a purchase or a message."}

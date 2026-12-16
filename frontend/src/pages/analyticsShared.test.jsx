@@ -32,7 +32,7 @@ describe("PeriodBar custom validation", () => {
         </I18nProvider>
       </MemoryRouter>,
     );
-    expect(screen.getByRole("button", { name: "اعرض" }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "عرض" }).disabled).toBe(true);
     expect(screen.getByRole("alert").textContent).toContain("قبل تاريخ النهاية");
   });
 
@@ -46,7 +46,7 @@ describe("PeriodBar custom validation", () => {
         </I18nProvider>
       </MemoryRouter>,
     );
-    const apply = screen.getByRole("button", { name: "اعرض" });
+    const apply = screen.getByRole("button", { name: "عرض" });
     expect(apply.disabled).toBe(false);
     fireEvent.click(apply);
     expect(setPeriod).toHaveBeenCalledWith("custom", { since: "2026-12-01", until: "2026-12-02" });
