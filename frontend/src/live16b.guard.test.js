@@ -17,7 +17,7 @@ describe("live16-b inbox/channel defects", () => {
   });
   test("filters wrap instead of clipping", () => {
     const ws = read("./pages/inbox/InboxWorkspace.jsx");
-    expect(ws).toContain("\"flex gap-1\"");
+    expect(ws).toContain("\"flex flex-wrap gap-1\"");
     expect(ws).not.toContain("overflow-x-auto scrollbar-thin");
   });
   test("empty state uses a messages icon, not sparkles", () => {

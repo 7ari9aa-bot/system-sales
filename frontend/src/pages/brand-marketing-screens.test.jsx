@@ -226,8 +226,8 @@ describe("brand marketing shell (rendered, mocked API)", () => {
       return base(path, options);
     });
     const { container } = render(page("/brand-marketing/scheduling"));
-    expect(await screen.findByText(/الجدولة الحقيقية مقفولة الآن:/)).toBeTruthy();
-    expect(container.textContent.match(/الجدولة الحقيقية مقفولة الآن: الوضع التجريبي\./g)).toHaveLength(1);
+    expect(await screen.findByText(/الجدولة الحقيقية مغلقة الآن:/)).toBeTruthy();
+    expect(container.textContent.match(/الجدولة الحقيقية مغلقة الآن: الوضع التجريبي\./g)).toHaveLength(1);
   });
 
   it("no action form before brand data loads", async () => {
@@ -253,7 +253,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
   it("settings: grants toggle, autonomy honestly locked in shadow", async () => {
     render(page("/brand-marketing/settings"));
     expect(await screen.findByRole("heading", { name: "إعدادات التسويق" })).toBeTruthy();
-    expect(await screen.findByText(/تغيير الاستقلالية مقفول الآن/)).toBeTruthy();
+    expect(await screen.findByText(/تغيير الاستقلالية مغلق الآن/)).toBeTruthy();
     expect(screen.queryByText(/رقّي الاستقلالية/)).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: /مسموحة — اسحبها/ }));
     await waitFor(() =>
@@ -279,7 +279,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     unmount();
     render(page("/brand-marketing/nope"));
     expect(await screen.findByTestId("bm-not-found")).toBeTruthy();
-    expect(screen.getByText("الصفحة هذه ليس موجودة")).toBeTruthy();
+    expect(screen.getByText("404 — الصفحة غير موجودة")).toBeTruthy();
   });
 
   it.each(["library", "brand", "insights", "accounts", "studio", "review", "settings", "campaigns", "channels", "scheduling", "overview", "chat"])(
