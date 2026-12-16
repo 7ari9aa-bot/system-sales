@@ -131,6 +131,22 @@ class QuotaTracker:
         if cost is not None:
             self._cost[key] = self._cost.get(key, Decimal("0")) + cost
 
+    def reserve(self, spec: ModelSpec, tenant_id: uuid.UUID) -> None:
+        """Count one call before the provider is hit.
+
+        A failed call (401, timeout, off-contract reply) still consumed
+        provider budget/attempts, so it must count against the daily
+        ceiling instead of letting retries run unbounded.
+        """
+        self.check(spec, tenant_id)
+        key = self._key(spec, tenant_id)
+        self._calls[key] = self._calls.get(key, 0) + 1
+
+    def record_cost(self, spec: ModelSpec, tenant_id: uuid.UUID, cost: Decimal | None) -> None:
+        if cost is not None:
+            key = self._key(spec, tenant_id)
+            self._cost[key] = self._cost.get(key, Decimal("0")) + cost
+
 
 def _untrusted_block(items: tuple[UntrustedContent, ...]) -> str:
     parts = [
@@ -180,7 +196,7 @@ class _BaseAdapter:
         if not registry.role_enabled(self.role, self._env):
             raise ModelDisabledError(f"{self.role}: flag {self.spec.flag_env} is off")
         if check_quota:
-            self._quota.check(self.spec, context.tenant_id)
+            self._quota.reserve(self.spec, context.tenant_id)
 
     def _provenance(
         self,
@@ -192,7 +208,8 @@ class _BaseAdapter:
         started,
     ) -> Provenance:
         cost = self.spec.price.estimate(usage)
-        self._quota.record(self.spec, context.tenant_id, cost)
+        # The call itself was reserved in _gate; only settle its cost.
+        self._quota.record_cost(self.spec, context.tenant_id, cost)
         return Provenance(
             role=self.role,
             provider=self.spec.provider,
@@ -241,7 +258,7 @@ class BrainAdapter(_BaseAdapter):
             }
         ]
         # Bounded thread history as real conversation turns, so follow-ups
-        # ("خليه أقصر", "نفس اللي فات") resolve against what was said.
+        # ("اجعله أقصر", "مثل السابق") resolve against what was said.
         for turn in request.history:
             messages.append(
                 {

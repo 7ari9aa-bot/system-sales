@@ -47,7 +47,7 @@ from app.modules.marketing.workspace_models import (
 )
 
 AUTONOMY_LEVELS = {
-    0: {"code": "A0", "label_ar": "موافقة على كل بوست قبل أي خطوة"},
+    0: {"code": "A0", "label_ar": "موافقة على كل منشور قبل أي خطوة"},
     1: {"code": "A1", "label_ar": "تجهيز وجدولة مقترحة، والموافقة منك"},
     2: {"code": "A2", "label_ar": "جدولة داخل حدود وافقت عليها، مع إيقاف فوري"},
     3: {"code": "A3", "label_ar": "تشغيل واسع داخل الدستور، ومراجعة دورية منك"},
@@ -897,7 +897,7 @@ async def insights(
         trust = []
         refused = None
         experiments = []
-        notes.append("سجل الثقة والتجارب مش مربوطين بقناة أو حملة، فمش معروضين تحت الفلتر ده.")
+        notes.append("سجل الثقة والتجارب غير مرتبطين بقناة أو حملة، فلا يظهران تحت هذا المرشح.")
 
     if channel is not None:
         cost = {
@@ -907,7 +907,7 @@ async def insights(
             "unpriced_calls": None,
             "total_cost_usd": None,
             "cost_per_accepted_post_usd": None,
-            "note": "تكلفة الموديل مش مربوطة بقناة، فمش هنعرض رقم منسوب بالغلط.",
+            "note": "تكلفة النموذج غير مرتبطة بقناة، فلن نعرض رقمًا منسوبًا خطأ.",
         }
     else:
         approval_where = [
@@ -964,7 +964,7 @@ async def insights(
         else:
             cost_per_accepted = None
             cost_note = (
-                "لسه مفيش بوستات مقبولة أو تكلفة موديل مسجلة بسعر معروف، فمش هنعرض رقم مخترع."
+                "لا توجد بعد منشورات مقبولة أو تكلفة نموذج مسجلة بسعر معروف، فلن نعرض رقمًا مخترعًا."
             )
         cost = {
             "accepted_posts": accepted,
@@ -1009,11 +1009,11 @@ async def insights(
             "impressions": None,
             "engagement": None,
             "clicks": None,
-            "note": "أداء المنصة لسه ما اتقاسش؛ مفيش أرقام وصول أو تفاعل معروضة.",
+            "note": "أداء المنصة لم يُقَس بعد؛ لا أرقام وصول أو تفاعل معروضة.",
         },
         "scope_note": (
             "أرقام النشر والخطة والتكلفة من سجلات التسويق نفسها، "
-            "مش مبيعات منسوبة ولا أداء منصة لسه ما اتقاسش."
+            "ليست مبيعات منسوبة ولا أداء منصة لم يُقَس بعد."
         ),
         "empty": not counts and not item_counts and not experiments and not trust,
     }
@@ -1223,10 +1223,9 @@ async def accounts(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
                 "link_route": "/settings/channels",
                 "assistant_can_link": False,
                 "publish_note": (
-                    "النشر بيعدي على موافقتك وبوابة النشر قبل أي إرسال."
+                    "النشر يمر بموافقتك وبوابة النشر قبل أي إرسال."
                     if can_publish_now
-                    else "النشر مش متاح دلوقتي؛ التحضير والمراجعة شغالين، "
-                    "والربط من إعدادات القنوات."
+                    else "النشر غير متاح الآن؛ التحضير والمراجعة عاملان، والربط من إعدادات القنوات."
                 ),
             }
         )
@@ -1243,11 +1242,11 @@ async def accounts(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             "levels": [{"level": n, **AUTONOMY_LEVELS[n]} for n in sorted(AUTONOMY_LEVELS)],
             "effective": False,
             "inert_reason_ar": (
-                "المستوى ده محفوظ كتفضيل ولسه مالوش تنفيذ فعلي؛ كل بوست بيعدي على موافقتك."
+                "هذا المستوى محفوظ كتفضيل وليس له بعد تنفيذ فعلي؛ كل منشور يمر بموافقتك."
             ),
             "upgrade_rule": (
-                "الترقية من الشاشة دي بس، خطوة واحدة في المرة وبتأكيد صريح. "
-                "المساعد ما يقدرش يرقّي نفسه أبدا."
+                "الترقية من هذه الشاشة فقط، خطوة واحدة في المرة وبتأكيد صريح. "
+                "المساعد لا يستطيع ترقية نفسه أبدًا."
             ),
         },
         "assistant_grants": await assistant_grants(session, tenant_id),

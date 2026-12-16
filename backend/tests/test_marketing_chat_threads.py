@@ -290,7 +290,12 @@ async def test_history_reaches_brain_bounded_and_in_order(session):
     history = brain.requests[1].history
     assert [(t.role, t.text) for t in history] == [
         ("merchant", "أول رسالة عن الفستان"),
-        ("assistant", "عنوان من العقل\nنص من العقل\nاطلبي"),
+        (
+            "assistant",
+            "عنوان من العقل\nنص من العقل\nاطلبي\n\n"
+            "حالة المراجعة: هذه مسودة غير مراجعة: لم تكتمل مراجعة الناقد، "
+            "ولن تُنشر ولن تُجدول.",
+        ),
     ]
     # First turn had no history; current message is goal, not history.
     assert brain.requests[0].history == ()

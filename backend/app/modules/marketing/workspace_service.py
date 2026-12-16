@@ -367,7 +367,7 @@ async def build_week_plan(
                 # Each day at 10:00 store-local (DST-safe), as UTC.
                 scheduled_at=(local_tomorrow + timedelta(days=index)).astimezone(UTC),
                 status="planned",
-                note=None if product.get("image_id") else "المنتج محتاج صورة كويسة قبل النشر",
+                note=None if product.get("image_id") else "المنتج يحتاج إلى صورة جيدة قبل النشر",
             )
         )
     await session.flush()
@@ -906,13 +906,13 @@ async def _control_read(session, tenant_id, action, target_ref, detail, now) -> 
         profile = await get_profile(session, tenant_id)
         alerts: list[dict] = []
         if profile is None:
-            alerts.append({"kind": "not_activated", "detail": "التسويق لسه مش مفعّل"})
+            alerts.append({"kind": "not_activated", "detail": "التسويق غير مفعَّل بعد"})
         elif profile.status == "paused":
             alerts.append({"kind": "paused", "detail": "التسويق متوقف مؤقتا"})
         elif (profile.profile or {}).get("no_page_connected"):
-            alerts.append({"kind": "no_page", "detail": "مفيش صفحة مربوطة للنشر"})
+            alerts.append({"kind": "no_page", "detail": "لا توجد صفحة مرتبطة للنشر"})
         elif (profile.profile or {}).get("empty_catalog"):
-            alerts.append({"kind": "empty_catalog", "detail": "مفيش منتجات جاهزة للتسويق"})
+            alerts.append({"kind": "empty_catalog", "detail": "لا توجد منتجات جاهزة للتسويق"})
         blocked = list(
             (
                 await session.execute(
@@ -933,7 +933,7 @@ async def _control_read(session, tenant_id, action, target_ref, detail, now) -> 
                 {
                     "kind": "awaiting_review",
                     "count": data["queue_count"],
-                    "detail": "بوستات مستنية مراجعة وموافقة التاجر على الشاشة",
+                    "detail": "منشورات تنتظر مراجعة التاجر وموافقته على الشاشة",
                 }
             )
         return {"alerts": alerts}
@@ -997,7 +997,7 @@ async def _control_execute(session, tenant_id, actor_id, action, target_ref, det
                 "channel": detail.get("channel"),
                 "product_id": detail.get("product_id"),
             },
-            "note": "طلب المحتوى اتسجل وهيتحضر للمراجعة، من غير نشر",
+            "note": "سُجّل طلب المحتوى وسيُحضَّر للمراجعة، دون نشر",
         }
     if action == "request_edit":
         row = await _spec(session, tenant_id, target_ref)
@@ -1020,7 +1020,7 @@ async def _control_execute(session, tenant_id, actor_id, action, target_ref, det
             "post": _spec_out(row),
             "approval_dropped": was_approved,
             "edit_note": str(detail.get("note") or "")[:500],
-            "note": "طلب التعديل اتسجل والبوست رجع للمراجعة، من غير نشر",
+            "note": "سُجّل طلب التعديل وعاد المنشور إلى المراجعة، دون نشر",
         }
     if action == "prepare_takedown":
         row = None
@@ -1040,7 +1040,7 @@ async def _control_execute(session, tenant_id, actor_id, action, target_ref, det
             "executed": False,
             "screen_confirmation_required": True,
             "target": _item_out(item) if item else _spec_out(row),
-            "note": "إزالة المنشور اتجهزت ومستنية تأكيد التاجر على الشاشة",
+            "note": "جُهّزت إزالة المنشور وتنتظر تأكيد التاجر على الشاشة",
         }
     if action == "prepare_resume":
         profile = await get_profile(session, tenant_id)
@@ -1051,7 +1051,7 @@ async def _control_execute(session, tenant_id, actor_id, action, target_ref, det
             "executed": False,
             "screen_confirmation_required": True,
             "status": profile.status,
-            "note": "استئناف التسويق اتجهز ومستني تأكيد التاجر على الشاشة",
+            "note": "جُهّز استئناف التسويق وينتظر تأكيد التاجر على الشاشة",
         }
     # Confirmed item/post state changes (single or bulk targets).
     targets = detail.get("targets") or ([target_ref] if target_ref else [])
@@ -1462,9 +1462,9 @@ async def chat(
             tenant_id=tenant_id,
             role="assistant",
             body=(
-                "عقل التسويق مش مفعّل لسه في البيئة دي، فمش هقدر أجهز محتوى "
-                "دلوقتي. أول ما يتفعّل هجهز الأفكار والبوستات للمراجعة، "
-                "والنشر دايما بعد موافقتك."
+                "عقل التسويق غير مفعَّل بعد في هذه البيئة، فلا أستطيع تجهيز محتوى "
+                "الآن. عند تفعيله سأجهّز الأفكار والمنشورات للمراجعة، "
+                "والنشر دائمًا بعد موافقتك."
             ),
             provenance={"model": None, "reason": "brain_not_configured"},
         )

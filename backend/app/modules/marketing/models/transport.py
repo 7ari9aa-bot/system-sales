@@ -65,14 +65,21 @@ class GatewayChatTransport:
         self._timeout = timeout
 
     async def complete(self, *, model_id: str, messages: list[dict], max_tokens: int) -> ChatReply:
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
-            response = await client.post(
-                f"{self._base_url}/chat/completions",
-                headers={"Authorization": f"Bearer {self._api_key}"},
-                json={"model": model_id, "messages": messages, "max_tokens": max_tokens},
-            )
-            response.raise_for_status()
-            payload = response.json()
+        try:
+            async with httpx.AsyncClient(timeout=self._timeout) as client:
+                response = await client.post(
+                    f"{self._base_url}/chat/completions",
+                    headers={"Authorization": f"Bearer {self._api_key}"},
+                    json={"model": model_id, "messages": messages, "max_tokens": max_tokens},
+                )
+                response.raise_for_status()
+                payload = response.json()
+        except httpx.HTTPStatusError as exc:
+            # Status only: the body may echo request details and the key
+            # must never travel into logs or merchant-facing errors.
+            raise AdapterError(f"chat provider returned HTTP {exc.response.status_code}") from exc
+        except httpx.HTTPError as exc:
+            raise AdapterError(f"chat provider unreachable ({type(exc).__name__})") from exc
         text = payload["choices"][0]["message"]["content"]
         usage = payload.get("usage") or {}
         return ChatReply(
@@ -183,7 +190,12 @@ class CloudflareFluxTransport:
                     # its schema is prompt + steps only.
                     json={"prompt": prompt, "steps": 4},
                 )
-            response.raise_for_status()
+            try:
+                response.raise_for_status()
+            except httpx.HTTPStatusError as exc:
+                raise AdapterError(
+                    f"cloudflare flux: provider returned HTTP {exc.response.status_code}"
+                ) from exc
         content_type = response.headers.get("content-type", "").split(";")[0].strip()
         parsed = None
         if content_type == "application/json":
