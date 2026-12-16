@@ -124,9 +124,9 @@ export default function DashboardLayout() {
               downloads, instead of the root full-screen fallback. */}
           {/* A page crash stays inside the content area: the shell
               (sidebar/header/session) survives, retry is in place, and
-              navigating away remounts the boundary via the pathname key.
+              navigating away clears it via resetKey, without remounting the page.
               Before, one page throw replaced the whole app. */}
-          <RouteErrorBoundary key={pathname}>
+          <RouteErrorBoundary resetKey={pathname}>
           <Suspense fallback={isFullHeight ? <RouteSkeleton pathname={pathname} /> : (
             <div className="w-full">
               <RouteSkeleton pathname={pathname} />

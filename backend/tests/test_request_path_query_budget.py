@@ -114,7 +114,7 @@ async def test_membership_row_non_member_and_missing_tenant() -> None:
 
 @pytest.mark.asyncio
 async def test_entitled_is_one_union_query() -> None:
-    session = _CountingSession([[("retail.core",), ("ai.assistant",)]])
+    session = _CountingSession([("retail.core",), ("ai.assistant",)])
     keys = await repository.entitled(session, tenant_id=uuid.uuid4(), workspace_id=uuid.uuid4())
     assert len(session.statements) == 1
     assert "UNION" in session.statements[0][0].upper()

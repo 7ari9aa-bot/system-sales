@@ -93,19 +93,26 @@ self.addEventListener("fetch", (event) => {
           // alive until the copy lands, so the deploy-heal guarantee
           // is unchanged.
           const copy = response.clone();
-          event.waitUntil(
-            cache
-              .put(request, copy)
-              .then(() => cache.keys())
-              .then((keys) =>
-                keys.length > ASSET_LIMIT
-                  ? Promise.all(
-                      keys.slice(0, keys.length - ASSET_LIMIT).map((k) => cache.delete(k)),
-                    )
-                  : undefined,
-              )
-              .catch(() => {}),
-          );
+          const caching = cache
+            .put(request, copy)
+            .then(() => cache.keys())
+            .then((keys) =>
+              keys.length > ASSET_LIMIT
+                ? Promise.all(
+                    keys.slice(0, keys.length - ASSET_LIMIT).map((k) => cache.delete(k)),
+                  )
+                : undefined,
+            )
+            .catch(() => {});
+          // Guarded: if waitUntil ever refuses (event no longer
+          // active), the chunk response must still be served — a
+          // cache bookkeeping failure is never a page failure.
+          try {
+            event.waitUntil(caching);
+          } catch {
+            // Response below is unaffected; the asset simply is not
+            // runtime-cached this time.
+          }
         }
         return response;
       }),

@@ -151,8 +151,9 @@ export function SettingsRedesignLayoutBody() {
                 </Link>
               </div>
             ) : (
-              <RouteErrorBoundary key={pathname}>
+              <RouteErrorBoundary resetKey={pathname}>
                 <Suspense
+                  key={pathname}
                   fallback={<SettingsPageSkeleton title={redesignTitleForPath(pathname, t)} />}
                 >
                   <Outlet />

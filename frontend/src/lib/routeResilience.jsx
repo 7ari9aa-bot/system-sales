@@ -24,8 +24,14 @@ import { guardianReport } from "@/lib/guardian";
 export const CHUNK_RETRY_DELAYS_MS = [400, 1200];
 
 export function isChunkError(error) {
+  // "module script" covers Safari's "Importing a module script failed"
+  // AND the deploy case where a purged chunk URL answers with the SPA
+  // shell: "Failed to load module script: ... MIME type of text/html".
+  // Without it that error was treated as a render error, so the
+  // boundary's retry re-rendered the cached lazy rejection forever
+  // instead of reloading into a fresh shell.
   const msg = String(error?.message || error || "");
-  return /chunk|dynamically imported module|importing a module script failed/i.test(msg);
+  return /chunk|dynamically imported module|module script/i.test(msg);
 }
 
 /** Import with retry: resolves on the first success, rejects only
@@ -52,23 +58,32 @@ export function lazyWithRetry(loader) {
 }
 
 /**
- * Per-route error boundary. Keyed by pathname by the caller: a crash
- * on one page shows an in-shell recovery card (sidebar/header stay
- * mounted and usable), "retry" re-renders the page in place for
- * render errors, and a chunk error that survived the import retries
- * reloads once — React.lazy caches the rejection, so only a fresh
- * shell can name a loadable chunk. Navigating to another route
- * remounts the boundary (new key), so a crashed page never traps the
- * rest of the app.
+ * Per-route error boundary. The caller passes the pathname as
+ * resetKey: a crash on one page shows an in-shell recovery card
+ * (sidebar/header stay mounted and usable), "retry" re-renders the
+ * page in place for render errors, and a chunk error that survived
+ * the import retries reloads once — React.lazy caches the rejection,
+ * so only a fresh shell can name a loadable chunk. Navigating away
+ * clears the error via resetKey WITHOUT remounting the subtree:
+ * keying the boundary by pathname (the first version) unmounted and
+ * remounted the whole page on every navigation, discarding page
+ * state and scroll — the opposite of this round's purpose.
  */
 export class RouteErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { error: null };
+    this.state = { error: null, resetKey: props.resetKey };
   }
 
   static getDerivedStateFromError(error) {
     return { error };
+  }
+
+  static getDerivedStateFromProps(props, state) {
+    if (props.resetKey !== state.resetKey) {
+      return { error: null, resetKey: props.resetKey };
+    }
+    return null;
   }
 
   componentDidCatch(error, info) {

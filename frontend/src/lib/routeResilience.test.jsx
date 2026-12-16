@@ -42,6 +42,16 @@ describe("isChunkError", () => {
     expect(isChunkError(chunkError())).toBe(true);
     expect(isChunkError(new Error("Importing a module script failed"))).toBe(true);
     expect(isChunkError(new Error("Loading chunk 42 failed"))).toBe(true);
+    // Purged chunk URL answered with the SPA shell (deploy mid-session):
+    // must count as a chunk error so retry reloads into a fresh shell
+    // instead of re-rendering the cached lazy rejection forever.
+    expect(
+      isChunkError(
+        new Error(
+          "Failed to load module script: Expected a JavaScript module script but the server responded with a MIME type of text/html",
+        ),
+      ),
+    ).toBe(true);
     expect(isChunkError(new Error("cannot read properties of undefined"))).toBe(false);
   });
 });
@@ -62,6 +72,25 @@ describe("RouteErrorBoundary", () => {
     const html = renderToString(boundary.render());
     expect(html).toContain("إعادة المحاولة");
     expect(html).not.toContain("page");
+  });
+
+  it("navigation clears the error via resetKey without remounting", () => {
+    const error = new Error("render boom");
+    // Same route: error stays. New route: cleared, children render —
+    // and because this is a prop change, not a key change, React does
+    // not unmount/remount the page subtree on every navigation.
+    expect(
+      RouteErrorBoundary.getDerivedStateFromProps(
+        { resetKey: "/customers" },
+        { error, resetKey: "/customers" },
+      ),
+    ).toBeNull();
+    expect(
+      RouteErrorBoundary.getDerivedStateFromProps(
+        { resetKey: "/orders" },
+        { error, resetKey: "/customers" },
+      ),
+    ).toEqual({ error: null, resetKey: "/orders" });
   });
 
   it("retry clears a render error in place", () => {
