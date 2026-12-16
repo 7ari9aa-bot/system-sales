@@ -71,6 +71,36 @@ describe("new routes resolve", () => {
     expect(redirectTarget("/settings")).toBe("/settings/shop");
   });
 
+  test("shop/account function pages mount with their page prop (one function per page)", () => {
+    const shopPages = {
+      "/settings/shop": "general",
+      "/settings/shop/hours": "hours",
+      "/settings/shop/branches": "branches",
+      "/settings/shop/inventory": "inventory",
+      "/settings/shop/purchasing": "purchasing",
+      "/settings/shop/catalog": "catalog",
+      "/settings/shop/policies": "policies",
+      "/settings/shop/approvals": "approvals",
+      "/settings/shop/history": "history",
+      "/settings/shop/advanced": "advanced",
+    };
+    for (const [route, page] of Object.entries(shopPages)) {
+      expect(matched(route).element.props.page, route).toBe(page);
+    }
+    const accountPages = {
+      "/settings/account": "profile",
+      "/settings/account/security": "security",
+      "/settings/account/devices": "devices",
+      "/settings/account/email": "email",
+      "/settings/account/security-policies": "security-policies",
+      "/settings/account/privacy": "privacy",
+      "/settings/account/closure": "closure",
+    };
+    for (const [route, page] of Object.entries(accountPages)) {
+      expect(matched(route).element.props.page, route).toBe(page);
+    }
+  });
+
   test("branch detail is a level-3 drill-in under shop", () => {
     const hit = matched("/settings/shop/branches/br-1");
     expect(hit.path).toBe("/settings/shop/branches/:branchId");
@@ -85,8 +115,13 @@ describe("old → new redirects", () => {
       "/settings/workspace": "/settings/shop",
       "/settings/workspace/data": "/settings/shop",
       "/settings/team/members": "/settings/staff",
-      "/settings/locations/all-branches": "/settings/shop",
-      "/settings/security": "/settings/account",
+      "/settings/locations/all-branches": "/settings/shop/branches",
+      "/settings/security": "/settings/account/security",
+      "/settings/email": "/settings/account/email",
+      "/settings/login": "/settings/account/security",
+      "/settings/all": "/settings/shop/advanced",
+      "/settings/advanced/activity": "/settings/shop/history",
+      "/settings/store/working-hours": "/settings/shop/hours",
       "/settings/billing": "/settings/advanced/billing",
       "/settings/billing/current-plan": "/settings/advanced/billing",
       "/settings/einvoice": "/settings/advanced/einvoice",

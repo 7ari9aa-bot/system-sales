@@ -147,7 +147,7 @@ export const channelsSearchEntries = [
     route: "/settings/notifications",
     controlId: "rd-notif-digest",
   },
-  // ——— Account (/settings/account) ———
+  // ——— Account function pages (/settings/account/*) ———
   {
     id: "rd-account-name",
     label: "الاسم",
@@ -167,17 +167,17 @@ export const channelsSearchEntries = [
   {
     id: "rd-account-language",
     label: "لغة التطبيق",
-    helper: "عربي ولا إنجليزي",
+    helper: "العربية أو الإنجليزية",
     synonyms: ["لغة", "language", "عربي", "إنجليزي", "english", "arabic", "لغة التطبيق"],
     route: "/settings/account",
     controlId: "rd-account-language",
   },
   {
     id: "rd-account-password",
-    label: "تغيير كلمة السر",
-    helper: "تغيير كلمة سر الحساب",
+    label: "تغيير كلمة المرور",
+    helper: "تغيير كلمة مرور الحساب",
     synonyms: ["كلمة السر", "password", "باسورد", "تغيير الباسورد", "change password", "كلمة المرور"],
-    route: "/settings/account",
+    route: "/settings/account/security",
     controlId: "rd-password-new",
   },
   {
@@ -185,7 +185,7 @@ export const channelsSearchEntries = [
     label: "التحقق بخطوتين",
     helper: "تفعيل التحقق بخطوتين من تطبيق المصادقة",
     synonyms: ["تحقق بخطوتين", "2fa", "two factor", "مصادقة", "authenticator", "رمز التحقق", "أمان", "security"],
-    route: "/settings/account",
+    route: "/settings/account/security",
     controlId: "rd-mfa-status",
   },
   {
@@ -193,15 +193,15 @@ export const channelsSearchEntries = [
     label: "قفل الشاشة",
     helper: "قفل الشاشة تلقائياً بعد دقائق من عدم الاستخدام",
     synonyms: ["قفل الشاشة", "screen lock", "قفل تلقائي", "auto lock", "timeout", "مهلة الجلسة"],
-    route: "/settings/account",
+    route: "/settings/account/security",
     controlId: "rd-screen-lock",
   },
   {
     id: "rd-account-sessions",
     label: "الأجهزة المسجّلة",
-    helper: "الأجهزة اللي داخل منها حسابك وتسجيل الخروج منها",
+    helper: "الأجهزة التي سجّلت الدخول منها إلى حسابك، وتسجيل الخروج منها",
     synonyms: ["أجهزة", "devices", "جلسات", "sessions", "تسجيل الخروج", "sign out", "الأجهزة المسجلة"],
-    route: "/settings/account",
+    route: "/settings/account/devices",
     controlId: "rd-devices",
   },
   {
@@ -209,7 +209,7 @@ export const channelsSearchEntries = [
     label: "تغيير البريد الإلكتروني",
     helper: "تغيير البريد الإلكتروني للحساب",
     synonyms: ["بريد", "email", "إيميل", "تغيير الإيميل", "change email"],
-    route: "/settings/account",
+    route: "/settings/account/email",
     controlId: "rd-email-change",
   },
   {
@@ -217,7 +217,7 @@ export const channelsSearchEntries = [
     label: "إغلاق الحساب",
     helper: "طلب إغلاق الحساب وحذف بياناته",
     synonyms: ["إغلاق الحساب", "حذف الحساب", "close account", "delete account", "قفل الحساب"],
-    route: "/settings/account",
+    route: "/settings/account/closure",
     controlId: "rd-account-closure",
   },
   // ——— Advanced: e-invoice (/settings/advanced/einvoice) ———
@@ -287,13 +287,13 @@ export const channelsSearchEntries = [
     route: "/settings/advanced/billing",
     controlId: "rd-billing-plan-change",
   },
-  // ——— Advanced: activity (/settings/advanced/activity) ———
+  // ——— Shop history (/settings/shop/history) ———
   {
     id: "rd-activity",
     label: "سجل النشاط",
-    helper: "مين غيّر إيه في الإعدادات وإمتى",
+    helper: "من غيّر ماذا في الإعدادات، ومتى",
     synonyms: ["سجل النشاط", "activity", "سجل", "log", "مين غير", "تاريخ التغييرات", "audit"],
-    route: "/settings/shop",
+    route: "/settings/shop/history",
     controlId: "shop-history",
   },
 ];

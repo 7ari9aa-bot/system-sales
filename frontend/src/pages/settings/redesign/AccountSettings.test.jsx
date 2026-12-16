@@ -1,9 +1,10 @@
 /**
  * Failing-first: the redesign account page (حسابي).
  *
- * Profile data + language + security live HERE, not as a standalone section:
- * name, phone, app language (Arabic/English), password change, 2FA, screen
- * lock minutes, signed-in devices/sign-out, email change, account closure.
+ * Independent function pages (2026-12-16): profile (name, phone, app
+ * language, sign-out), security (password change, 2FA, screen lock),
+ * devices, email change, owner policies/privacy, account closure — each
+ * page renders its own function only.
  *
  * What must hold:
  * - 2FA is rendered as the backend reports it (TOTP authenticator app +
@@ -74,11 +75,11 @@ beforeEach(() => {
   };
 });
 
-const render = () =>
+const render = (page = "profile") =>
   renderToStaticMarkup(
     <MemoryRouter>
       <I18nProvider>
-        <AccountSettings />
+        <AccountSettings page={page} />
       </I18nProvider>
     </MemoryRouter>
   );
@@ -89,7 +90,7 @@ describe("AccountSettings (redesign)", () => {
     expect(html).toContain('data-testid="rd-account-name"');
     expect(html).toContain('data-testid="rd-account-phone"');
     expect(html).toContain("owner@example.com");
-    expect(html).toMatch(/مالك|Owner/);
+    expect(html).toMatch(/مالك|owner/i);
   });
 
   test("header identity leads with the brand name, same as the sidebar (#17)", () => {
@@ -119,40 +120,51 @@ describe("AccountSettings (redesign)", () => {
     expect(html).toMatch(/الإنجليزية/);
   });
 
-  test("renders password change, 2FA, screen lock and devices", () => {
-    const html = render();
+  test("security page renders password change, 2FA and screen lock — and nothing else", () => {
+    const html = render("security");
     expect(html).toContain('data-testid="rd-password-current"');
     expect(html).toContain('data-testid="rd-password-new"');
     expect(html).toContain('data-testid="rd-password-confirm"');
     expect(html).toContain('data-testid="rd-password-submit"');
     expect(html).toContain('data-testid="rd-mfa-status"');
     expect(html).toContain('data-testid="rd-screen-lock"');
+    // One function per page: devices and profile do not crowd security.
+    expect(html).not.toContain('data-testid="rd-devices"');
+    expect(html).not.toContain('data-testid="rd-account-name"');
+  });
+
+  test("devices page renders signed-in devices only", () => {
+    const html = render("devices");
     expect(html).toContain('data-testid="rd-devices"');
+    expect(html).not.toContain('data-testid="rd-password-current"');
   });
 
   test("2FA shows no Pro gate and no phone-code flow", () => {
-    const html = render();
+    const html = render("security");
     expect(html).not.toMatch(/Pro|احترافي|يتطلب خطة/);
     expect(html).not.toContain('data-testid="rd-mfa-sms"');
   });
 
-  test("renders email change and the account-closure danger zone", () => {
-    const html = render();
-    expect(html).toContain('data-testid="rd-email-change"');
-    expect(html).toContain('data-testid="rd-account-closure"');
+  test("email change and account closure are separate pages", () => {
+    const email = render("email");
+    expect(email).toContain('data-testid="rd-email-change"');
+    expect(email).not.toContain('data-testid="rd-account-closure"');
+    const closure = render("closure");
+    expect(closure).toContain('data-testid="rd-account-closure"');
+    expect(closure).not.toContain('data-testid="rd-email-change"');
   });
 });
 
 describe("account quality guards (2026-12-08 browse)", () => {
   test("email change is collapsed until opened — no autofilled form on load", () => {
-    const html = render();
+    const html = render("email");
     expect(html).toContain('data-testid="rd-email-change-open"');
     expect(html).not.toContain('name="new-email"');
     expect(html).not.toMatch(/مقفل للتعديل من هنا|read-only here/);
   });
 
   test("screen lock is a live control, not a dead disabled section", () => {
-    const html = render();
+    const html = render("security");
     const lock = html.match(/<select[^>]*data-testid="rd-screen-lock"[^>]*>/);
     expect(lock).toBeTruthy();
     expect(lock[0]).not.toContain("disabled");
@@ -204,6 +216,6 @@ describe("account save helpers", () => {
 
   test("a failed screen-lock save is shown, not swallowed (Review Team 3)", () => {
     registryState = { ...registryState, error: "تعذر حفظ قفل الشاشة" };
-    expect(render()).toContain("تعذر حفظ قفل الشاشة");
+    expect(render("security")).toContain("تعذر حفظ قفل الشاشة");
   });
 });

@@ -114,7 +114,7 @@ export function BranchSettings() {
             {t("common.retry", "حاول تاني")}
           </button>
         ) : null}
-        <Link to="/settings/shop" className="text-[13px] font-semibold text-primary underline">
+        <Link to="/settings/shop/branches" className="text-[13px] font-semibold text-primary underline">
           {t("rd.branch.back")}
         </Link>
       </RedesignPage>
@@ -162,7 +162,7 @@ export function BranchSettings() {
         { id: "branch-hours", label: t("rd.branch.hours") },
         { id: "branch-danger", label: t("rd.branch.danger") },
       ]}>
-      <Link to="/settings/shop" className="rs-page-message block text-[13px] font-semibold text-primary">
+      <Link to="/settings/shop/branches" className="rs-page-message block text-[13px] font-semibold text-primary">
         {t("rd.branch.backArrow")}
       </Link>
       <SavedLine saved={saved} error={error} />

@@ -25,10 +25,10 @@ const REQUIRED = [
   ["/settings/account", "rd-account-name"],
   ["/settings/account", "rd-account-phone"],
   ["/settings/account", "rd-account-language"],
-  ["/settings/account", "rd-password-new"],
-  ["/settings/account", "rd-mfa-status"],
-  ["/settings/account", "rd-screen-lock"],
-  ["/settings/account", "rd-devices"],
+  ["/settings/account/security", "rd-password-new"],
+  ["/settings/account/security", "rd-mfa-status"],
+  ["/settings/account/security", "rd-screen-lock"],
+  ["/settings/account/devices", "rd-devices"],
   ["/settings/advanced/einvoice", "rd-einvoice-connect"],
   ["/settings/advanced/einvoice", "rd-einvoice-vat"],
   ["/settings/advanced/einvoice", "rd-einvoice-warn_hours"],
@@ -36,7 +36,7 @@ const REQUIRED = [
   ["/settings/advanced/billing", "rd-billing-plan"],
   ["/settings/advanced/billing", "rd-billing-invoices"],
   ["/settings/advanced/billing", "rd-billing-plan-change"],
-  ["/settings/shop", "shop-history"],
+  ["/settings/shop/history", "shop-history"],
 ];
 
 describe("channelsSearchEntries", () => {

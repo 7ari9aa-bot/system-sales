@@ -2,6 +2,11 @@
  * The redesign route tree under /settings — new routes, old→new redirects, and the
  * one stay (/settings/agents lives in App.jsx, unchanged).
  *
+ * Shop and account are independent function pages (HAMED, 2026-12-16):
+ * /settings/shop/<function> and /settings/account/<function>, each route
+ * mounting the same lazy page component with its `page` prop, so a page
+ * shows one function only and loads only its own data.
+ *
  * Each page is loaded through a VARIABLE dynamic import with a .catch to the
  * placeholder, so a failed chunk load degrades instead of crashing the shell.
  * The catch must never be what normally renders: REDESIGN_PAGE_MODULES below
@@ -90,12 +95,27 @@ export function loadRedesignPageModule(fileName) {
 /** Route → page-module key, for preloading by the address the owner taps. */
 const ROUTE_TO_MODULE_KEY = {
   "/settings/shop": "shop",
+  "/settings/shop/hours": "shop",
+  "/settings/shop/branches": "shop",
+  "/settings/shop/inventory": "shop",
+  "/settings/shop/purchasing": "shop",
+  "/settings/shop/catalog": "shop",
+  "/settings/shop/policies": "shop",
+  "/settings/shop/approvals": "shop",
+  "/settings/shop/history": "shop",
+  "/settings/shop/advanced": "shop",
   "/settings/staff": "staff",
   "/settings/receipt": "receipt",
   "/settings/returns": "returns",
   "/settings/channels": "channels",
   "/settings/notifications": "notifications",
   "/settings/account": "account",
+  "/settings/account/security": "account",
+  "/settings/account/devices": "account",
+  "/settings/account/email": "account",
+  "/settings/account/security-policies": "account",
+  "/settings/account/privacy": "account",
+  "/settings/account/closure": "account",
   "/settings/advanced/einvoice": "advanced/einvoice",
   "/settings/advanced/barcode": "advanced/barcode",
   "/settings/advanced/billing": "advanced/billing",
@@ -144,7 +164,16 @@ export const redesignLazyPages = {
 /** Every new route the redesign owns. */
 export const REDESIGN_ROUTES = [
   "/settings/shop",
+  "/settings/shop/hours",
+  "/settings/shop/branches",
   "/settings/shop/branches/:branchId",
+  "/settings/shop/inventory",
+  "/settings/shop/purchasing",
+  "/settings/shop/catalog",
+  "/settings/shop/policies",
+  "/settings/shop/approvals",
+  "/settings/shop/history",
+  "/settings/shop/advanced",
   "/settings/staff",
   "/settings/receipt",
   "/settings/returns",
@@ -152,6 +181,12 @@ export const REDESIGN_ROUTES = [
   "/settings/channels/:channel",
   "/settings/notifications",
   "/settings/account",
+  "/settings/account/security",
+  "/settings/account/devices",
+  "/settings/account/email",
+  "/settings/account/security-policies",
+  "/settings/account/privacy",
+  "/settings/account/closure",
   "/settings/advanced/einvoice",
   "/settings/advanced/barcode",
   "/settings/advanced/billing",
@@ -169,9 +204,9 @@ export const REDESIGN_ROUTES = [
  */
 export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings", to: "/settings/shop" },
-  // Retired pages (2026-12-11): functions live on the main settings page.
-  { from: "/settings/all", to: "/settings/shop#shop-advanced" },
-  { from: "/settings/advanced/activity", to: "/settings/shop#shop-history" },
+  // Retired addresses land on the independent function pages (2026-12-16).
+  { from: "/settings/all", to: "/settings/shop/advanced" },
+  { from: "/settings/advanced/activity", to: "/settings/shop/history" },
   { from: "/settings/profile", to: "/settings/account" },
   { from: "/settings/workspace", to: "/settings/shop" },
   { from: "/settings/workspace/:section", to: "/settings/shop" },
@@ -179,12 +214,12 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/team/:section", to: "/settings/staff" },
   { from: "/settings/team/members", to: "/settings/staff" },
   { from: "/settings/members", to: "/settings/staff" },
-  { from: "/settings/locations", to: "/settings/shop" },
-  { from: "/settings/locations/:page", to: "/settings/shop" },
-  { from: "/settings/locations/all-branches", to: "/settings/shop" },
-  { from: "/settings/security", to: "/settings/account" },
-  { from: "/settings/email", to: "/settings/account" },
-  { from: "/settings/login", to: "/settings/account" },
+  { from: "/settings/locations", to: "/settings/shop/branches" },
+  { from: "/settings/locations/:page", to: "/settings/shop/branches" },
+  { from: "/settings/locations/all-branches", to: "/settings/shop/branches" },
+  { from: "/settings/security", to: "/settings/account/security" },
+  { from: "/settings/email", to: "/settings/account/email" },
+  { from: "/settings/login", to: "/settings/account/security" },
   { from: "/settings/billing", to: "/settings/advanced/billing" },
   { from: "/settings/billing/:page", to: "/settings/advanced/billing" },
   { from: "/settings/einvoice", to: "/settings/advanced/einvoice" },
@@ -210,6 +245,7 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/channels/external-integrations", to: "/settings/channels" },
   { from: "/settings/channels/connection-health", to: "/settings/channels" },
   { from: "/settings/store/business-policies", to: "/settings/returns" },
+  { from: "/settings/store/working-hours", to: "/settings/shop/hours" },
   { from: "/settings/store/:page", to: "/settings/shop" },
 ];
 
@@ -223,22 +259,37 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
  * :page redirect so static-beats-param ranking serves it.
  */
 export function redesignRouteObjects(pages) {
-  const page = (component) => React.createElement(component);
+  const page = (component, props) => React.createElement(component, props);
   const redirect = (to) => React.createElement(Navigate, { to, replace: true });
   return [
     ...SETTINGS_REDESIGN_REDIRECTS.map(({ from, to }) => ({
       path: from,
       element: redirect(to),
     })),
-    { path: "/settings/shop", element: page(pages.shop) },
+    { path: "/settings/shop", element: page(pages.shop, { page: "general" }) },
+    { path: "/settings/shop/hours", element: page(pages.shop, { page: "hours" }) },
+    { path: "/settings/shop/branches", element: page(pages.shop, { page: "branches" }) },
     { path: "/settings/shop/branches/:branchId", element: page(pages.branch) },
+    { path: "/settings/shop/inventory", element: page(pages.shop, { page: "inventory" }) },
+    { path: "/settings/shop/purchasing", element: page(pages.shop, { page: "purchasing" }) },
+    { path: "/settings/shop/catalog", element: page(pages.shop, { page: "catalog" }) },
+    { path: "/settings/shop/policies", element: page(pages.shop, { page: "policies" }) },
+    { path: "/settings/shop/approvals", element: page(pages.shop, { page: "approvals" }) },
+    { path: "/settings/shop/history", element: page(pages.shop, { page: "history" }) },
+    { path: "/settings/shop/advanced", element: page(pages.shop, { page: "advanced" }) },
     { path: "/settings/staff", element: page(pages.staff) },
     { path: "/settings/receipt", element: page(pages.receipt) },
     { path: "/settings/returns", element: page(pages.returns) },
     { path: "/settings/channels", element: page(pages.channels) },
     { path: "/settings/channels/:channel", element: page(pages.channels) },
     { path: "/settings/notifications", element: page(pages.notifications) },
-    { path: "/settings/account", element: page(pages.account) },
+    { path: "/settings/account", element: page(pages.account, { page: "profile" }) },
+    { path: "/settings/account/security", element: page(pages.account, { page: "security" }) },
+    { path: "/settings/account/devices", element: page(pages.account, { page: "devices" }) },
+    { path: "/settings/account/email", element: page(pages.account, { page: "email" }) },
+    { path: "/settings/account/security-policies", element: page(pages.account, { page: "security-policies" }) },
+    { path: "/settings/account/privacy", element: page(pages.account, { page: "privacy" }) },
+    { path: "/settings/account/closure", element: page(pages.account, { page: "closure" }) },
     { path: "/settings/advanced/einvoice", element: page(pages.advanced.einvoice) },
     { path: "/settings/advanced/barcode", element: page(pages.advanced.barcode) },
     { path: "/settings/advanced/billing", element: page(pages.advanced.billing) },

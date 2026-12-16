@@ -1,10 +1,18 @@
 /**
- * Account (حسابي) — redesign.
+ * Account (حسابي) — independent function pages under /settings/account.
  *
- * Profile data + language + security live HERE, not as a standalone
- * section: name, phone, app language, password change, two-step
- * verification, screen lock, signed-in devices, email change, account
- * closure.
+ * HAMED (2026-12-16): every function gets its own page, no crowding.
+ * The old single page stacked profile + security + owner policies +
+ * privacy + devices + email change + sign-out + closure. Now:
+ * - profile           /settings/account                    بياناتي واللغة والخروج
+ * - security          /settings/account/security           كلمة المرور والتحقق وقفل الشاشة
+ * - devices           /settings/account/devices            الأجهزة المسجلة
+ * - email             /settings/account/email              تغيير البريد الإلكتروني
+ * - security-policies /settings/account/security-policies  سياسات أمان المحل (owner)
+ * - privacy           /settings/account/privacy            خصوصية العملاء (owner)
+ * - closure           /settings/account/closure            إغلاق الحساب
+ * Each page loads only its own data (devices/closure/screen-lock fetches
+ * are gated to their page).
  *
  * Honesty notes:
  * - Two-step verification is what the backend has: a TOTP authenticator
@@ -45,7 +53,8 @@ import SignedInDevicesCard from "@/components/settings/SignedInDevicesCard";
 import { Badge } from "@/components/dashboard/ui";
 import { SettingsButton, SettingsTextInput, SettingsNotice, Field } from "@/components/settings/ui";
 import { useRegistryAutosave } from "./useRegistryAutosave";
-import { SectionRail, FoldedSection } from "@/components/settings/redesign/SettingsPrimitives";
+import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
+import { SettingsFunctionNav } from "./SettingsFunctionNav";
 import ApprovalPolicySection from "@/components/settings/redesign/ApprovalPolicySection";
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 
@@ -67,7 +76,7 @@ export async function saveAccountField(apiFn, body) {
  * rule, checked here so a short password never leaves the screen. */
 export async function changeAccountPassword(apiFn, { current, next, tooShortMessage }) {
   if (!next || next.length < 8) {
-    throw new Error(tooShortMessage || "كلمة السر لازم تكون 8 حروف أو أرقام على الأقل");
+    throw new Error(tooShortMessage || "يجب أن تتكون كلمة المرور من 8 أحرف أو أرقام على الأقل");
   }
   await apiFn("/auth/password/change", {
     method: "POST",
@@ -75,14 +84,25 @@ export async function changeAccountPassword(apiFn, { current, next, tooShortMess
   });
 }
 
-export function AccountSettings() {
+/** The account function pages, in nav order. Owner-only pages are marked. */
+export const ACCOUNT_FUNCTION_PAGES = [
+  { id: "profile", to: "/settings/account", labelKey: "rd.account.profile.title" },
+  { id: "security", to: "/settings/account/security", labelKey: "rd.account.security.title" },
+  { id: "devices", to: "/settings/account/devices", labelKey: "rd.account.devices.title" },
+  { id: "email", to: "/settings/account/email", labelKey: "rd.account.emailChange.title" },
+  { id: "security-policies", to: "/settings/account/security-policies", labelKey: "rd.account.securityPolicies.title", ownerOnly: true },
+  { id: "privacy", to: "/settings/account/privacy", labelKey: "rd.account.privacy.title", ownerOnly: true },
+  { id: "closure", to: "/settings/account/closure", labelKey: "rd.account.closure.title" },
+];
+
+export function AccountSettings({ page = "profile" }) {
   const t = useT();
   const { lang, setLang } = useI18n();
   const { user, refreshUser, logout } = useAuth();
   const navigate = useNavigate();
   const tenant = activeTenant(user);
   const avatar = useAvatarUpload();
-  const lock = useRegistryAutosave(["team.session_timeout_minutes"]);
+  const lock = useRegistryAutosave(page === "security" ? ["team.session_timeout_minutes"] : []);
   const { access } = useSettingsAccess();
   const isOwner = access?.roleCode === "owner";
 
@@ -151,7 +171,7 @@ export function AccountSettings() {
     }
   }, [t]);
 
-  React.useEffect(() => { void loadDevices(); }, [loadDevices]);
+  React.useEffect(() => { if (page === "devices") void loadDevices(); }, [loadDevices, page]);
 
   const loadClosure = React.useCallback(async () => {
     try {
@@ -161,7 +181,7 @@ export function AccountSettings() {
     }
   }, [t]);
 
-  React.useEffect(() => { void loadClosure(); }, [loadClosure]);
+  React.useEffect(() => { if (page === "closure") void loadClosure(); }, [loadClosure, page]);
 
   const storedName = user?.full_name || "";
   const nameChanged = name.trim() !== "" && name.trim() !== storedName.trim();
@@ -187,7 +207,7 @@ export function AccountSettings() {
   async function saveContact(field) {
     if (savingField) return;
     if (field === "phone" && phone.trim() && !/^[+0-9][0-9\s-]{6,19}$/.test(phone.trim())) {
-      setFieldError(t("rd.account.phone.invalid", "اكتب رقم تليفون صحيح."));
+      setFieldError(t("rd.account.phone.invalid", "اكتب رقم هاتف صحيحًا."));
       return;
     }
     const body = field === "phone" ? { phone: phone.trim() } : {};
@@ -309,7 +329,7 @@ export function AccountSettings() {
 
   async function revokeOtherDevices() {
     if (devicesBusy) return;
-    if (!window.confirm(t("rd.account.devices.revokeOthersConfirm", "هتسجّل خروج كل الأجهزة التانية. تكمل؟"))) return;
+    if (!window.confirm(t("rd.account.devices.revokeOthersConfirm", "ستسجّل خروج جميع الأجهزة الأخرى. هل تريد المتابعة؟"))) return;
     setDevicesBusy(true);
     setDevicesError("");
     setDevicesNotice("");
@@ -326,7 +346,7 @@ export function AccountSettings() {
 
   async function revokeEveryDevice() {
     if (devicesBusy) return;
-    if (!window.confirm(t("rd.account.devices.revokeAllConfirm", "هتسجّل خروج كل الأجهزة بما فيها الجهاز ده. تكمل؟"))) return;
+    if (!window.confirm(t("rd.account.devices.revokeAllConfirm", "ستسجّل خروج جميع الأجهزة بما فيها هذا الجهاز. هل تريد المتابعة؟"))) return;
     setDevicesBusy(true);
     setDevicesError("");
     setDevicesNotice("");
@@ -350,7 +370,7 @@ export function AccountSettings() {
       await logout();
       navigate("/login", { replace: true });
     } catch {
-      setSignOutError(t("settings.layout.signOutFailed", "تعذّر تسجيل الخروج — جرّب تاني."));
+      setSignOutError(t("settings.layout.signOutFailed", "تعذّر تسجيل الخروج — حاول مرة أخرى."));
       setSigningOut(false);
     }
   }
@@ -405,9 +425,28 @@ export function AccountSettings() {
   const roleLabel = tenant?.role_code ? t(`workspace.role.${tenant.role_code}`, tenant.role_code) : "—";
   const lockValue = Number(lock.values["team.session_timeout_minutes"] ?? 0);
 
+  const pageTitles = {
+    profile: [t("rd.account.profile.title"), t("rd.account.profile.desc")],
+    security: [t("rd.account.security.title"), t("rd.account.security.desc")],
+    devices: [t("rd.account.devices.title"), t("rd.account.devices.desc")],
+    email: [t("rd.account.emailChange.title"), t("rd.account.emailChange.desc")],
+    "security-policies": [t("rd.account.securityPolicies.title"), t("rd.account.securityPolicies.desc")],
+    privacy: [t("rd.account.privacy.title"), t("rd.account.privacy.desc")],
+    closure: [t("rd.account.closure.title"), t("rd.account.closure.desc")],
+  };
+  const [pageTitle, pageDesc] = pageTitles[page] || pageTitles.profile;
+  const navItems = ACCOUNT_FUNCTION_PAGES.filter((item) => !item.ownerOnly || isOwner);
+
   return (
-    <SettingsShell title={t("rd.account.title")} subtitle={t("rd.account.desc")}>
+    <SettingsShell title={pageTitle} subtitle={pageDesc}>
+      <SettingsFunctionNav
+        items={navItems}
+        current={page}
+        labelKey="rd.account.nav.label"
+      />
       <div className="rs-section-stack">
+        {page === "profile" && (
+          <>
         <SectionRail title={t("rd.account.profile.title")} desc={t("rd.account.profile.desc")}>
         <div className="flex flex-col gap-3 px-4 pb-3 pt-3 sm:flex-row sm:items-center">
           <AccountAvatar user={user} size="lg" />
@@ -432,7 +471,7 @@ export function AccountSettings() {
                 size="sm"
                 className="text-destructive hover:text-destructive"
                 disabled={avatar.busy}
-                onClick={() => { if (window.confirm(t("rd.account.avatar.removeConfirm", "تشيل صورة الحساب؟"))) void avatar.remove(); }}
+                onClick={() => { if (window.confirm(t("rd.account.avatar.removeConfirm", "هل تريد إزالة صورة الحساب؟"))) void avatar.remove(); }}
               >
                 <Trash2 className="h-4 w-4" />
                 {t("account.avatar.remove")}
@@ -544,13 +583,21 @@ export function AccountSettings() {
         </SettingRow>
 
         </SectionRail>
-        <div className="rs-sec-banner">
-          <ShieldCheck aria-hidden="true" />
-          <div>
-            <p className="text-[14px] font-semibold">{t("rd.account.security.title")}</p>
-            <p className="text-[12.5px] text-muted-foreground">{t("rd.account.security.desc")}</p>
-          </div>
+        <SectionRail title={t("rd.account.signOut.title", "تسجيل الخروج")} desc={t("rd.account.signOut.desc", "الخروج من حسابك على هذا الجهاز فقط.")}>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-testid="rd-sign-out">
+          <p className="min-w-0 flex-1 text-[12.5px] leading-relaxed text-muted-foreground">
+            {t("rd.account.signOut.body", "ستعود إلى شاشة الدخول، وبيانات المحل والجلسات الأخرى كما هي.")}
+          </p>
+          <SettingsButton type="button" variant="secondary" size="sm" disabled={signingOut} onClick={() => void signOut()}>
+            {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
+            {t(signingOut ? "settings.layout.signingOut" : "settings.layout.signOut", "تسجيل الخروج")}
+          </SettingsButton>
+          {signOutError ? <SettingsNotice tone="error">{signOutError}</SettingsNotice> : null}
         </div>
+        </SectionRail>
+          </>
+        )}
+        {page === "security" && (
         <SectionRail title={t("rd.account.security.title")} desc={t("rd.account.security.desc")}>
         <div>
           <form onSubmit={submitPassword} data-testid="rd-password-form">
@@ -606,7 +653,7 @@ export function AccountSettings() {
                 <div className="font-medium">{t("security.twoStep.addKey")}</div>
                 <div className="mt-2 break-all font-mono text-[12px]" dir="ltr">{secret.secret}</div>
                 <SettingsButton type="button" variant="secondary" size="sm" className="mt-2" onClick={() => void navigator.clipboard?.writeText(secret.secret)}>
-                  {t("rd.account.mfa.copySecret", "انسخ المفتاح")}
+                  {t("rd.account.mfa.copySecret", "نسخ المفتاح")}
                 </SettingsButton>
                 <a className="mt-2 inline-block break-all text-primary underline" href={secret.otpauth_url}>{t("security.twoStep.openLink")}</a>
               </div>
@@ -631,17 +678,17 @@ export function AccountSettings() {
                   </div>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <SettingsButton type="button" variant="secondary" size="sm" onClick={() => void navigator.clipboard?.writeText(backupCodes.join("\n"))}>
-                      {t("rd.account.mfa.copyCodes", "انسخ الأكواد")}
+                      {t("rd.account.mfa.copyCodes", "نسخ الرموز")}
                     </SettingsButton>
                     <SettingsButton type="button" variant="secondary" size="sm" onClick={() => {
                       const url = URL.createObjectURL(new Blob([backupCodes.join("\n")], { type: "text/plain" }));
                       const a = document.createElement("a"); a.href = url; a.download = "fihrist-backup-codes.txt"; a.click();
                       URL.revokeObjectURL(url);
                     }}>
-                      {t("rd.account.mfa.downloadCodes", "نزّل الأكواد")}
+                      {t("rd.account.mfa.downloadCodes", "تنزيل الرموز")}
                     </SettingsButton>
                   </div>
-                  <p className="mt-2 text-[12px] text-muted-foreground">{t("rd.account.mfa.saveCodesNote", "احفظ الأكواد دي في مكان آمن — مش هتظهر تاني.")}</p>
+                  <p className="mt-2 text-[12px] text-muted-foreground">{t("rd.account.mfa.saveCodesNote", "احفظ هذه الرموز في مكان آمن — لن تظهر مرة أخرى.")}</p>
                 </>
               ) : <p className="text-[12px] text-muted-foreground">{t("security.twoStep.noRecoveryCodes")}</p>}
               <SettingsButton type="button" variant="secondary" size="sm" onClick={() => { setMode("disable"); setUseBackupCode(false); setMfaError(""); }} className="mt-3">
@@ -717,9 +764,9 @@ export function AccountSettings() {
           )}
         </div>
         </SectionRail>
-
-        {isOwner && (
-          <FoldedSection title={t("rd.account.securityPolicies.title")} desc={t("rd.account.securityPolicies.desc")}>
+        )}
+        {page === "security-policies" && isOwner && (
+          <SectionRail title={t("rd.account.securityPolicies.title")} desc={t("rd.account.securityPolicies.desc")}>
             <ApprovalPolicySection
               testId="rd-security-policies"
               fields={[
@@ -728,15 +775,14 @@ export function AccountSettings() {
                 { key: "security.ip_allowlist", type: "list", default: [], label: t("rd.account.policy.ipAllowlist"), desc: t("rd.account.policy.ipAllowlist.desc") },
               ]}
             />
-          </FoldedSection>
+          </SectionRail>
         )}
-
-        {isOwner && (
-          <FoldedSection title={t("rd.account.privacy.title")} desc={t("rd.account.privacy.desc")}>
+        {page === "privacy" && isOwner && (
+          <SectionRail title={t("rd.account.privacy.title")} desc={t("rd.account.privacy.desc")}>
             <CustomerPrivacySummary />
-          </FoldedSection>
+          </SectionRail>
         )}
-
+        {page === "devices" && (
         <SectionRail title={t("rd.account.devices.title")} desc={t("rd.account.devices.desc")} bare>
         <div data-testid="rd-devices">
           <SignedInDevicesCard
@@ -750,7 +796,8 @@ export function AccountSettings() {
           />
         </div>
         </SectionRail>
-
+        )}
+        {page === "email" && (
         <SectionRail title={t("rd.account.emailChange.title")} desc={t("rd.account.emailChange.desc")}>
         <div className="px-4 py-3" data-testid="rd-email-change">
           {emailSentTo ? (
@@ -762,11 +809,11 @@ export function AccountSettings() {
               <div className="mt-2 flex flex-wrap gap-3">
                 <button type="button" className="font-medium text-primary hover:underline"
                   onClick={() => { setNewEmail(emailSentTo); setEmailSentTo(""); setEmailFormOpen(true); }}>
-                  {t("rd.account.emailChange.resend", "ابعت الكود تاني")}
+                  {t("rd.account.emailChange.resend", "أعد إرسال الرمز")}
                 </button>
                 <button type="button" className="text-muted-foreground hover:underline"
                   onClick={() => { setEmailSentTo(""); setNewEmail(""); setEmailFormOpen(false); }}>
-                  {t("rd.account.emailChange.cancel", "إلغاء تغيير الإيميل")}
+                  {t("rd.account.emailChange.cancel", "إلغاء تغيير البريد الإلكتروني")}
                 </button>
               </div>
             </div>
@@ -798,20 +845,8 @@ export function AccountSettings() {
           )}
         </div>
         </SectionRail>
-
-        <SectionRail title={t("rd.account.signOut.title", "تسجيل الخروج")} desc={t("rd.account.signOut.desc", "الخروج من حسابك على الجهاز ده بس.")}>
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-testid="rd-sign-out">
-          <p className="min-w-0 flex-1 text-[12.5px] leading-relaxed text-muted-foreground">
-            {t("rd.account.signOut.body", "هترجع لشاشة الدخول، وبيانات المحل والجلسات التانية زي ما هي.")}
-          </p>
-          <SettingsButton type="button" variant="secondary" size="sm" disabled={signingOut} onClick={() => void signOut()}>
-            {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
-            {t(signingOut ? "settings.layout.signingOut" : "settings.layout.signOut", "تسجيل الخروج")}
-          </SettingsButton>
-          {signOutError ? <SettingsNotice tone="error">{signOutError}</SettingsNotice> : null}
-        </div>
-        </SectionRail>
-
+        )}
+        {page === "closure" && (
         <SectionRail title={t("rd.account.closure.title")} desc={t("rd.account.closure.desc")}>
         <div data-testid="rd-account-closure">
           <AccountClosureCard
@@ -825,6 +860,7 @@ export function AccountSettings() {
           />
         </div>
         </SectionRail>
+        )}
       </div>
     </SettingsShell>
   );

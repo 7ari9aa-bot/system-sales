@@ -15,8 +15,11 @@
  *   read still leaves the screens usable with the server's own 403s deciding;
  * - cashiers never see the shop sections (the redesign routes answer as a virtual
  *   { permission: "settings:read" } section — see redesignSectionForPath);
- * - /settings/account stays personal: any signed-in member may change their own
- *   password, as the old layout documented;
+ * - /settings/account and its function pages stay personal: any signed-in
+ *   member may change their own password, as the old layout documented —
+ *   except the owner-only security-policies/privacy pages, and the shop's
+ *   owner-only approvals/history/advanced pages, which the guard refuses
+ *   by direct address too, not just by hiding their nav links;
  * - the scope badge under the sidebar search (null for the new routes, which have no manifest
  *   section — ScopeBadge renders nothing then).
  *
@@ -60,12 +63,25 @@ import { preloadAllRedesignRoutes } from "./settingsRedesignRoutes";
  * The new routes are not manifest sections, so sectionByPath answers null for them —
  * and null used to mean "open to anyone", which would let a cashier type
  * /settings/shop and walk in. Every shop route answers as a settings:read section
- * instead; /settings/account is personal (any member, like the old profile page);
+ * instead; /settings/account/* is personal (any member, like the old profile
+ * page) except its owner-only pages;
  * agents/all/anything else stays null and keeps its old behaviour.
  */
 export function redesignSectionForPath(pathname) {
   const path = (pathname || "").replace(/\/+$/, "");
-  if (path === "/settings/account") return { personal: true };
+  // Owner-only function pages (2026-12-16 split): direct address included.
+  if (
+    path === "/settings/account/security-policies" ||
+    path === "/settings/account/privacy" ||
+    path === "/settings/shop/approvals" ||
+    path === "/settings/shop/history" ||
+    path === "/settings/shop/advanced"
+  ) {
+    return { permission: SETTINGS_READ, roles: ["owner"] };
+  }
+  if (path === "/settings/account" || path.startsWith("/settings/account/")) {
+    return { personal: true };
+  }
   // Advanced + كل الإعدادات are owner-only by design — the guard must say
   // so, not just the sidebar hiding them (direct URL walked in before).
   if (path === "/settings/advanced/billing") {
@@ -98,7 +114,9 @@ export function redesignTitleForPath(pathname, t) {
   for (const item of items) {
     if (path === item.to || path.startsWith(`${item.to}/`)) return t(item.labelKey);
   }
-  if (path === "/settings/account") return t("settings.redesign.nav.account", "حسابي");
+  if (path === "/settings/account" || path.startsWith("/settings/account/")) {
+    return t("settings.redesign.nav.account", "حسابي");
+  }
   if (path === "/settings/agents") return t("settings.redesign.nav.agent", "الوكيل");
   return t("settings.title", "الإعدادات");
 }

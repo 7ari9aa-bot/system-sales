@@ -188,7 +188,7 @@ export default function ApprovalPolicySection({ fields, testId }) {
         </SettingsButton>
         <p className="text-[12.5px] text-muted-foreground">
           {t("rd.approval.sensitiveNote", "دي سياسات حساسة: التغيير بيتنفّذ بعد اعتماده من")}{" "}
-          <Link to="/settings/shop#shop-approvals" className="font-medium text-primary hover:underline">
+          <Link to="/settings/shop/approvals" className="font-medium text-primary hover:underline">
             {t("rd.approval.allSettings", "الإعدادات الرئيسية")}
           </Link>
           .

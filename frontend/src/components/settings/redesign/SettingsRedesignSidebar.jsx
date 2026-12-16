@@ -6,8 +6,9 @@
  * Sign-out is NOT on the sidebar face (B2B, HAMED 2026-12-10): it
  * lives in the account page the profile chip opens, like the
  * dashboard profile menu.
- * «كل الإعدادات»/«سجل النشاط» are not pages any more (2026-12-11):
- * approvals/history/registry editor live on /settings/shop.
+ * Approvals/history/registry editor are their own shop function pages
+ * (/settings/shop/approvals|history|advanced, 2026-12-16), reached from
+ * the shop page's function nav — the sidebar stays one item per area.
  *
  * Advanced is OWNER-ONLY: hidden entirely for non-owners. Plan is
  * top-level for owner + billing_manager, mirroring the route guard.
@@ -167,8 +168,8 @@ export default function SettingsRedesignSidebar({
             to="/settings/account"
             {...preloadProps("/settings/account")}
             onClick={() => onNavigate?.()}
-            aria-current={pathname === "/settings/account" ? "page" : undefined}
-            className={cn("rs-sidebar-profile", pathname === "/settings/account" && "on")}
+            aria-current={pathname === "/settings/account" || pathname.startsWith("/settings/account/") ? "page" : undefined}
+            className={cn("rs-sidebar-profile", (pathname === "/settings/account" || pathname.startsWith("/settings/account/")) && "on")}
           >
             <span className="rs-avatar" aria-hidden="true">{initial}</span>
             <span className="min-w-0 flex-1 text-start">

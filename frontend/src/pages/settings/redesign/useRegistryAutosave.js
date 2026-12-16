@@ -70,7 +70,7 @@ export function saveErrorMessage(err, lang = "ar") {
   if (message && (lang === "en" ? !arabic : arabic)) return message;
   return lang === "en"
     ? "It didn't save. Try again, and if the problem continues, contact support."
-    : "لم يُحفظ. حاول مرة أخرى.� ولو استمرت المشكلة كلّم الدعم.";
+    : "لم يُحفظ. حاول مرة أخرى، وإذا استمرت المشكلة فتواصل مع الدعم.";
 }
 
 export function useRegistryAutosave(keys) {

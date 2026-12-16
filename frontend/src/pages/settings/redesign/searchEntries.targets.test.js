@@ -29,13 +29,28 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** Route → the page source that must carry the entry's control. */
 const ROUTE_FILES = {
   "/settings/shop": ["ShopSettings.jsx", "registryClusters.js", "V2Sections.jsx"],
+  "/settings/shop/hours": ["ShopSettings.jsx"],
+  "/settings/shop/branches": ["ShopSettings.jsx"],
   "/settings/shop/branches/:branchId": ["BranchSettings.jsx"],
+  "/settings/shop/inventory": ["ShopSettings.jsx", "registryClusters.js"],
+  "/settings/shop/purchasing": ["ShopSettings.jsx", "registryClusters.js"],
+  "/settings/shop/catalog": ["ShopSettings.jsx", "registryClusters.js"],
+  "/settings/shop/policies": ["ShopSettings.jsx", "V2Sections.jsx"],
+  "/settings/shop/approvals": ["SettingsHomeSections.jsx"],
+  "/settings/shop/history": ["SettingsHomeSections.jsx"],
+  "/settings/shop/advanced": ["SettingsHomeSections.jsx"],
   "/settings/staff": ["StaffSettings.jsx", "registryClusters.js"],
   "/settings/receipt": ["ReceiptSettings.jsx"],
   "/settings/returns": ["ReturnsSettings.jsx", "registryClusters.js"],
   "/settings/channels": ["ChannelsSettings.jsx"],
   "/settings/notifications": ["NotificationsSettings.jsx"],
   "/settings/account": ["AccountSettings.jsx"],
+  "/settings/account/security": ["AccountSettings.jsx"],
+  "/settings/account/devices": ["AccountSettings.jsx"],
+  "/settings/account/email": ["AccountSettings.jsx"],
+  "/settings/account/security-policies": ["AccountSettings.jsx"],
+  "/settings/account/privacy": ["AccountSettings.jsx"],
+  "/settings/account/closure": ["AccountSettings.jsx"],
   "/settings/advanced/billing": ["AdvancedBillingSettings.jsx"],
   "/settings/advanced/einvoice": ["AdvancedEinvoiceSettings.jsx"],
   "/settings/advanced/barcode": ["AdvancedBarcodeSettings.jsx"],
@@ -111,13 +126,28 @@ describe("search entries resolve to real controls", () => {
   test("every entry route loads its real page module, never the placeholder", async () => {
     const routeToModuleKey = {
       "/settings/shop": "shop",
+      "/settings/shop/hours": "shop",
+      "/settings/shop/branches": "shop",
       "/settings/shop/branches/:branchId": "branch",
+      "/settings/shop/inventory": "shop",
+      "/settings/shop/purchasing": "shop",
+      "/settings/shop/catalog": "shop",
+      "/settings/shop/policies": "shop",
+      "/settings/shop/approvals": "shop",
+      "/settings/shop/history": "shop",
+      "/settings/shop/advanced": "shop",
       "/settings/staff": "staff",
       "/settings/receipt": "receipt",
       "/settings/returns": "returns",
       "/settings/channels": "channels",
       "/settings/notifications": "notifications",
       "/settings/account": "account",
+      "/settings/account/security": "account",
+      "/settings/account/devices": "account",
+      "/settings/account/email": "account",
+      "/settings/account/security-policies": "account",
+      "/settings/account/privacy": "account",
+      "/settings/account/closure": "account",
       "/settings/advanced/billing": "advanced/billing",
       "/settings/advanced/einvoice": "advanced/einvoice",
       "/settings/advanced/barcode": "advanced/barcode",
@@ -145,7 +175,7 @@ describe("search entries resolve to real controls", () => {
         SettingsRedesignPlaceholder,
       );
     });
-    expect(checked.size).toBe(Object.keys(routeToModuleKey).length);
+    expect(checked.size).toBe(new Set(Object.values(routeToModuleKey)).size);
   }, 60000);
 
   test("«ضريبة» lands on the receipt page tax control; «مقاس» on the product screen", () => {

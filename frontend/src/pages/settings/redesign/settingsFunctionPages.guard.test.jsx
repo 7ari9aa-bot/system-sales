@@ -1,0 +1,89 @@
+/**
+ * Guard (HAMED, 2026-12-16): shop/general/account settings are independent
+ * function pages with no crowding, formal Arabic only.
+ *
+ * - Every shop/account function has its own route and nav entry; owner-only
+ *   functions are marked as such.
+ * - The shop page no longer stacks folded sections (inventory/purchasing/
+ *   catalog/policies/approvals/history/advanced were folds on one page).
+ * - The account page no longer stacks every section on one page.
+ * - No dialect fallback copy survives in the shop/account page sources:
+ *   product UI text is formal Arabic (فصحى) only.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, test } from "vitest";
+import { SHOP_FUNCTION_PAGES } from "./ShopSettings";
+import { ACCOUNT_FUNCTION_PAGES } from "./AccountSettings";
+
+const here = path.dirname(new URL(import.meta.url).pathname);
+const read = (name) => fs.readFileSync(path.join(here, name), "utf8");
+
+describe("shop function pages", () => {
+  test("each function has its own independent route", () => {
+    expect(SHOP_FUNCTION_PAGES.map((p) => p.to)).toEqual([
+      "/settings/shop",
+      "/settings/shop/hours",
+      "/settings/shop/branches",
+      "/settings/shop/inventory",
+      "/settings/shop/purchasing",
+      "/settings/shop/catalog",
+      "/settings/shop/policies",
+      "/settings/shop/approvals",
+      "/settings/shop/history",
+      "/settings/shop/advanced",
+    ]);
+    const ownerOnly = SHOP_FUNCTION_PAGES.filter((p) => p.ownerOnly).map((p) => p.id);
+    expect(ownerOnly).toEqual(["approvals", "history", "advanced"]);
+  });
+
+  test("no folded sections crowd the shop page any more", () => {
+    const shop = read("ShopSettings.jsx");
+    expect(shop).not.toContain("FoldedSection");
+    expect(shop).not.toContain("SettingsHomeFolds");
+    expect(shop).not.toContain("PendingApprovalsSection");
+  });
+});
+
+describe("account function pages", () => {
+  test("each function has its own independent route", () => {
+    expect(ACCOUNT_FUNCTION_PAGES.map((p) => p.to)).toEqual([
+      "/settings/account",
+      "/settings/account/security",
+      "/settings/account/devices",
+      "/settings/account/email",
+      "/settings/account/security-policies",
+      "/settings/account/privacy",
+      "/settings/account/closure",
+    ]);
+    const ownerOnly = ACCOUNT_FUNCTION_PAGES.filter((p) => p.ownerOnly).map((p) => p.id);
+    expect(ownerOnly).toEqual(["security-policies", "privacy"]);
+  });
+
+  test("no folded sections crowd the account page any more", () => {
+    const account = read("AccountSettings.jsx");
+    expect(account).not.toContain("FoldedSection");
+  });
+});
+
+describe("formal Arabic only in shop/account page copy", () => {
+  const DIALECT = [
+    "مش هنحفظ", "جرّب تاني", "حاول تاني", "شغالة", "اقفلها", "تشيل صورة",
+    "ابعت الكود", "نزّل الأكواد", "الأكواد دي", "مش هتظهر", "الجهاز ده",
+    "هترجع لشاشة", "زي ما هي", "مين غيّر", "طلبات مستنية", "مش هتتنفذ",
+    "كلمة السر لازم", "رقم تليفون صحيح", "الأجهزة التانية", "هيبان مقفول",
+    "تحفظ كده", "كلّم الدعم", "عشان ما نمسحش",
+  ];
+  test.each([
+    "ShopSettings.jsx",
+    "AccountSettings.jsx",
+    "SettingsHomeSections.jsx",
+    "SettingsFunctionNav.jsx",
+    "workingHours.js",
+  ])("%s carries no dialect fallback copy", (file) => {
+    const src = read(file);
+    for (const phrase of DIALECT) {
+      expect(src, `${file} still says «${phrase}»`).not.toContain(phrase);
+    }
+  });
+});
