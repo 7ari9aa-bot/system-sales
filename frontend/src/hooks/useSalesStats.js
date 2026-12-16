@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { OVERVIEW_PATH, apiCached, isWorkspaceUnavailableError, peekCache, subscribeCache } from "@/lib/api";
 import { setRegionalConfig } from "@/lib/regional";
+import { subscribeRealtime } from "@/lib/realtimeHub";
 
 /** نافذة سابقة بنفس الطول، محسوبة من `since`/`until` اللي رجّعهم السيرفر نفسه —
  *  فالمقارنة بتبقى بين نافذتين متطابقتي الطول ومن نفس المرجع الزمني، مش تقدير
@@ -161,6 +162,32 @@ function useSalesStatsInternal(enabled = true) {
     const unsubscribe = subscribeCache(prevPath, (d) => alive && setPrevious({ path: prevPath, data: d }));
     return () => { alive = false; unsubscribe(); };
   }, [prevPath, enabled]);
+
+  // Live numbers: these reads used to run once on mount, so an open
+  // dashboard froze until navigation — a sale on another till, a new
+  // order, or a customer message never moved a single figure. The hub
+  // announces the committed change; re-reading both keys with ttlMs:0
+  // lands fresh values in the shared cache, and the subscribeCache
+  // listeners above repaint every mounted card from that one read.
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const refresh = () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      apiCached("/analytics/dashboard", { ttlMs: 0 }).catch(() => {});
+      apiCached(path, { ttlMs: 0 }).catch(() => {});
+    };
+    const unsubscribe = subscribeRealtime(
+      ["order.events", "pos_session.events", "message.events", "conversation.events"],
+      refresh,
+      { onReconnect: refresh },
+    );
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      unsubscribe();
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [enabled, path]);
 
   return useMemo(() => {
     if (workspaceUnavailable) {

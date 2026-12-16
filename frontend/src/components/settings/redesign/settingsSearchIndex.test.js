@@ -126,7 +126,7 @@ describe("searchSettingsEntries", () => {
     expect(
       searchSettingsEntries(settingsSearchEntries, "ولاء").map((e) => e.id),
     ).not.toContain("loyalty-points");
-    expect(searchSettingsEntries(settingsSearchEntries, "فرع")[0].route).toBe("/settings/shop");
+    expect(searchSettingsEntries(settingsSearchEntries, "فرع")[0].route).toBe("/settings/shop/branches");
     expect(searchSettingsEntries(settingsSearchEntries, "واتساب")[0].route).toBe(
       "/settings/channels",
     );
@@ -201,7 +201,7 @@ describe("owner phrasing: dialect, typos, wrapped questions (review team 1)", ()
   test("a wrapped question still lands: عايز أغيّر الباسورد / ازاي اغير الضريبة", () => {
     expect(
       searchSettingsEntries(settingsSearchEntries, "عايز أغيّر الباسورد").map((e) => e.route),
-    ).toContain("/settings/account");
+    ).toContain("/settings/security/password");
     expect(searchSettingsEntries(settingsSearchEntries, "ازاي اغير الضريبة")[0].route).toBe(
       "/settings/receipt/tax",
     );

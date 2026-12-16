@@ -10,6 +10,7 @@ export const LoginView: FC<{
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const handleSubmit = (e: FormEvent): void => {
@@ -118,7 +119,7 @@ export const LoginView: FC<{
             </label>
             <input
               id="password"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               required
               className="pos-search-input"
               placeholder="••••••••"
@@ -127,6 +128,14 @@ export const LoginView: FC<{
               disabled={isLoading}
               style={{ width: '100%', boxSizing: 'border-box', direction: 'ltr', textAlign: 'right' }}
             />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-pressed={showPassword}
+              style={{ background: 'none', border: 'none', color: 'var(--fh-accent)', fontSize: '0.8rem', cursor: 'pointer', padding: '0.25rem 0' }}
+            >
+              {showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+            </button>
           </div>
 
           <button
@@ -142,7 +151,7 @@ export const LoginView: FC<{
               marginTop: '0.5rem',
             }}
           >
-            {isLoading ? 'جاري التحقق...' : 'دخول إلى المحطة'}
+            {isLoading ? 'جارٍ التحقق…' : 'دخول إلى المحطة'}
           </button>
         </form>
 

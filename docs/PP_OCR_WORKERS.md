@@ -1,8 +1,8 @@
 # PP-OCR inside system-workers / PP-OCR داخل system-workers
 
-Status: **built, flag OFF, not merged/deployed by this document.** Enabling
-is a separate operator decision after the measurements below are re-checked
-on the production container.
+Status: **merged; the unit and its first caller both default OFF.**
+Enabling either flag is a separate operator decision after the
+measurements below are re-checked on the production container.
 
 ## What it is
 
@@ -110,8 +110,21 @@ child RSS. These are honest simulations, not a Northflank live check.
 
 In-process only: `app.workers.ocr.get_ocr_service()` (registered by
 `app.workers.run` when the flag is on) → `await service.submit(image_bytes)`
-→ `OcrEvidence`. There is deliberately **no stream pool, producer, result
-persistence, or HTTP endpoint yet** — wiring a producer (which images, whose
-tenant, where evidence lands) is the next product decision, and inventing
-one here would have added a DB claim connection per event against the
-workers pool invariant for no caller.
+→ `OcrEvidence`. There is deliberately **no stream pool, result
+persistence, or HTTP endpoint yet** — where evidence lands for
+search/marketing is the next product decision.
+
+First production caller (shadow): the scheduler's
+`pp_ocr.product_shadow` global sweeper (every 15 minutes,
+`app/workers/ocr/product_shadow.py`) reads the newest sellable product
+image per active tenant inside a 20-minute recency window, fetches bytes
+through `ObjectStorage.read_product_image` (SSRF-guarded,
+tenant-prefix-checked), and submits them to the service. Behind a second
+flag, `PP_OCR_PRODUCT_SHADOW_ENABLED` (default off; needs
+`PP_OCR_ENABLED` too — either off and the sweep returns before touching
+DB/storage/engine). Shadow means metrics only: line count, mean
+confidence, elapsed, and cache hit reach the log; recognised text is
+neither persisted nor logged, and no store fact can change. Bounded per
+pass (4 images, rotating tenant order, 30 s per-image wait, 60 s pass
+budget) so the sequential global sweepers behind it — the 5-second
+auth-email ones — are never starved; every failure is a counted skip.

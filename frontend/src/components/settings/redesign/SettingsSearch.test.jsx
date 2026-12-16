@@ -18,6 +18,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, test, vi } from "vitest";
 import { I18nProvider } from "@/lib/i18n";
 import SettingsSearch, {
+  filterSearchEntriesByAccess,
   selectSearchEntry,
   queueSearchHighlight,
   applySearchHighlight,
@@ -25,6 +26,7 @@ import SettingsSearch, {
   SEARCH_HIGHLIGHT_KEY,
 } from "./SettingsSearch";
 import { settingsSearchEntries } from "./settingsSearchIndex";
+import { canSeeSection } from "@/lib/settingsAccess";
 
 const ENTRIES = [
   {
@@ -84,6 +86,27 @@ describe("SettingsSearch rendering", () => {
     const html = renderSearch();
     expect(html).not.toContain("لا توجد نتائج مطابقة");
     expect(html).not.toContain("data-closest");
+  });
+});
+
+describe("filterSearchEntriesByAccess", () => {
+  test("search never offers a page the guard will deny", () => {
+    const cashier = { roleCode: "cashier", permissions: new Set() };
+    const routes = filterSearchEntriesByAccess(settingsSearchEntries, (section) =>
+      canSeeSection(cashier, section),
+    ).map((entry) => entry.route);
+    expect(routes).toContain("/settings/security/password");
+    expect(routes).toContain("/settings/notifications/sounds");
+    expect(routes).not.toContain("/settings/security/policies");
+    expect(routes).not.toContain("/settings/security/screen-lock");
+    expect(routes).not.toContain("/settings/security/privacy");
+    expect(routes).not.toContain("/settings/channels");
+    expect(routes).not.toContain("/settings/notifications/events");
+  });
+
+  test("unknown access is not a denial", () => {
+    const entries = [{ id: "x", route: "/settings/channels" }];
+    expect(filterSearchEntriesByAccess(entries, () => null)).toEqual(entries);
   });
 });
 

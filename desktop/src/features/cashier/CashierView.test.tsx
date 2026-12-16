@@ -258,13 +258,15 @@ describe('<CashierView> POS Cashier Workstation', () => {
     expect(openCashDrawer).not.toHaveBeenCalled()
   })
 
-  it('returns modal is honestly disabled instead of finding a fake invoice', async () => {
+  it('returns modal searches the server instead of finding a fake invoice', async () => {
     setup()
     await ready()
     fireEvent.click(screen.getByText(/↩ مرتجع/))
-    expect(screen.getByText(/المرتجع غير مفعّل في تطبيق سطح المكتب بعد/)).toBeTruthy()
+    expect(screen.getByText('مرتجع فاتورة')).toBeTruthy()
+    expect(screen.getByPlaceholderText(/رقم الفاتورة أو اسم العميل/)).toBeTruthy()
     expect(screen.queryByText(/REC-2026-4201/)).toBeNull()
-    fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByText(/المرتجع غير مفعّل/)).toBeNull()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByText('مرتجع فاتورة')).toBeNull()
   })
 })

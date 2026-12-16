@@ -77,11 +77,11 @@ beforeEach(() => {
   connectState = baseConnectState();
 });
 
-const render = () =>
+const render = (section) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <I18nProvider>
-        <ChannelsSettings />
+        <ChannelsSettings section={section} />
       </I18nProvider>
     </MemoryRouter>
   );
@@ -121,16 +121,11 @@ describe("ChannelsSettings (redesign)", () => {
     expect(html).toContain('data-testid="rd-connect-telegram"');
   });
 
-  test("manual Meta credentials live in one folded advanced section, not in the rows", () => {
-    const html = render();
+  test("manual Meta credentials live on their own page, not in the channel rows", () => {
+    const html = render("manual");
     expect(html).toContain('data-testid="rd-manual-meta"');
-    // One folded row (title once), not a rail + details card; the form
-    // stays mounted hidden so search landing can find its controls.
-    expect(html).toContain("rs-folded-section");
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).not.toContain("<details");
-    expect(html).toContain("hidden");
-    // Default manual channel is Facebook: its two fields, inside the fold.
+    expect(html).not.toContain('data-testid="rd-channels-card"');
+    // Default manual channel is Facebook: its two fields.
     expect(html).toContain('name="page_id"');
     expect(html).toContain('name="page_access_token"');
     expect(html).toContain('data-testid="rd-manual-channel"');
@@ -144,7 +139,7 @@ describe("ChannelsSettings (redesign)", () => {
       expect(html).toContain(`data-testid="rd-channel-${id}"`);
     }
     expect(html).toContain("تصل منشورات صفحتك على فيسبوك وتعليقاتها");
-    expect(html).toContain("مش رسائل خاصة");
+    expect(html).toContain("ليست رسائل خاصة");
     expect(html).not.toContain("رسائل صفحتك على فيسبوك توصل هنا");
   });
 
@@ -157,14 +152,27 @@ describe("ChannelsSettings (redesign)", () => {
     expect(html).toContain("أداة التضمين الجاهزة");
   });
 
-  test("messenger extras + instagram ice-breakers + whatsapp templates/flows are surfaced", () => {
-    const html = render();
-    expect(html).toContain('data-testid="rd-messenger-extras"');
-    expect(html).toContain('data-testid="rd-ms-get-started"');
-    expect(html).toContain('data-testid="rd-ms-ice-breakers"');
-    expect(html).toContain('data-testid="rd-ms-menu"');
-    expect(html).toContain('href="/instagram/settings"');
-    expect(html).toContain('data-testid="rd-wa-templates-flows"');
+  test("each channel function has its own page; the list page only links to them", () => {
+    const list = render();
+    expect(list).toContain('data-testid="rd-channels-functions"');
+    expect(list).toContain('href="/settings/channels/messenger-profile"');
+    expect(list).toContain('href="/settings/channels/whatsapp-templates"');
+    expect(list).toContain('href="/instagram/settings"');
+    expect(list).toContain('href="/settings/channels/manual-connect"');
+    expect(list).not.toContain('data-testid="rd-messenger-extras"');
+    expect(list).not.toContain('data-testid="rd-wa-templates-flows"');
+    expect(list).not.toContain('data-testid="rd-manual-meta"');
+
+    const messenger = render("messenger");
+    expect(messenger).toContain('data-testid="rd-messenger-extras"');
+    expect(messenger).toContain('data-testid="rd-ms-get-started"');
+    expect(messenger).toContain('data-testid="rd-ms-ice-breakers"');
+    expect(messenger).toContain('data-testid="rd-ms-menu"');
+    expect(messenger).not.toContain('data-testid="rd-channels-card"');
+
+    const templates = render("whatsapp-templates");
+    expect(templates).toContain('data-testid="rd-wa-templates-flows"');
+    expect(templates).not.toContain('data-testid="rd-messenger-extras"');
   });
 
   test("the live Telegram token form opens from the Telegram row (and only its field)", () => {
@@ -179,7 +187,7 @@ describe("ChannelsSettings (redesign)", () => {
   });
 
   test("the Messenger greeting section is present (the only real greeting)", () => {
-    const html = render();
+    const html = render("messenger");
     expect(html).toContain('data-testid="rd-greeting-text"');
     // Autosaves on blur (quiet "✓ تم الحفظ") — no save button for a
     // low-stakes text field, per the second research §4.5.
@@ -208,17 +216,16 @@ describe("ChannelsSettings (redesign)", () => {
     expect(html).not.toContain("إنستغرام");
   });
 
-  test("quick replies are explained honestly, not faked as a control", () => {
+  test("no note-only quick-replies card crowds the channels page", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter><I18nProvider forceLang="ar"><ChannelsSettings /></I18nProvider></MemoryRouter>
     );
-    expect(html).toContain('data-testid="rd-quick-replies-note"');
-    expect(html).toContain("الردود السريعة");
+    expect(html).not.toContain('data-testid="rd-quick-replies-note"');
     expect(html).not.toContain('data-testid="rd-quick-add"');
   });
 
   test("greeting placeholder is visually distinct from real content", () => {
-    const html = render();
+    const html = render("messenger");
     expect(html).toContain("placeholder:italic");
     expect(html).toContain("0/160");
   });

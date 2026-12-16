@@ -35,6 +35,7 @@ const stubPages = {
   channels: Stub("CHANNELS"),
   notifications: Stub("NOTIFICATIONS"),
   account: Stub("ACCOUNT"),
+  security: Stub("SECURITY"),
   advanced: {
     einvoice: Stub("ADV-EINVOICE"),
     barcode: Stub("ADV-BARCODE"),
@@ -71,6 +72,43 @@ describe("new routes resolve", () => {
     expect(redirectTarget("/settings")).toBe("/settings/shop");
   });
 
+  test("shop/account function pages mount with their page prop (one function per page)", () => {
+    const shopPages = {
+      "/settings/shop": "general",
+      "/settings/shop/hours": "hours",
+      "/settings/shop/branches": "branches",
+      "/settings/shop/inventory": "inventory",
+      "/settings/shop/purchasing": "purchasing",
+      "/settings/shop/catalog": "catalog",
+      "/settings/shop/policies": "policies",
+      "/settings/shop/approvals": "approvals",
+      "/settings/shop/history": "history",
+      "/settings/shop/advanced": "advanced",
+    };
+    for (const [route, page] of Object.entries(shopPages)) {
+      expect(matched(route).element.props.page, route).toBe(page);
+    }
+    const accountPages = {
+      "/settings/account": "profile",
+      "/settings/account/closure": "closure",
+    };
+    for (const [route, page] of Object.entries(accountPages)) {
+      expect(matched(route).element.props.page, route).toBe(page);
+    }
+  });
+
+  test("security is its own area; each function route passes its section", () => {
+    expect(matched("/settings/security").element.type).not.toBe(Navigate);
+    expect(matched("/settings/security/password").element.props.section).toBe("password");
+    expect(matched("/settings/channels/manual-connect").element.props.section).toBe("manual");
+    expect(matched("/settings/notifications/sounds").element.props.section).toBe("sounds");
+    // Function slugs are not swallowed by the :channel deep link.
+    expect(matched("/settings/channels/messenger-profile").path).toBe(
+      "/settings/channels/messenger-profile"
+    );
+    expect(matched("/settings/channels/whatsapp").path).toBe("/settings/channels/:channel");
+  });
+
   test("branch detail is a level-3 drill-in under shop", () => {
     const hit = matched("/settings/shop/branches/br-1");
     expect(hit.path).toBe("/settings/shop/branches/:branchId");
@@ -85,8 +123,17 @@ describe("old → new redirects", () => {
       "/settings/workspace": "/settings/shop",
       "/settings/workspace/data": "/settings/shop",
       "/settings/team/members": "/settings/staff",
-      "/settings/locations/all-branches": "/settings/shop",
-      "/settings/security": "/settings/account",
+      "/settings/locations/all-branches": "/settings/shop/branches",
+      "/settings/account/security": "/settings/security",
+      "/settings/account/devices": "/settings/security/devices",
+      "/settings/account/email": "/settings/security/email",
+      "/settings/account/security-policies": "/settings/security/policies",
+      "/settings/account/privacy": "/settings/security/privacy",
+      "/settings/email": "/settings/security/email",
+      "/settings/login": "/settings/security/devices",
+      "/settings/all": "/settings/shop/advanced",
+      "/settings/advanced/activity": "/settings/shop/history",
+      "/settings/store/working-hours": "/settings/shop/hours",
       "/settings/billing": "/settings/advanced/billing",
       "/settings/billing/current-plan": "/settings/advanced/billing",
       "/settings/einvoice": "/settings/advanced/einvoice",
@@ -200,7 +247,7 @@ describe("sibling pages load lazily and tolerate absence", () => {
   });
 
   test("the lazy page map covers every new route's page", () => {
-    for (const key of ["shop", "branch", "staff", "receipt", "returns", "channels", "notifications", "account"]) {
+    for (const key of ["shop", "branch", "staff", "receipt", "returns", "channels", "notifications", "account", "security"]) {
       expect(redesignLazyPages[key], key).toBeTruthy();
     }
     for (const key of ["einvoice", "barcode", "billing"]) {
