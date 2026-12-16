@@ -54,16 +54,25 @@ from app.modules.catalog.services.exact_attributes import ExactAttributeQuery
 logger = logging.getLogger(__name__)
 
 
+# Single-entry parse cache: staged_surfaces() runs on every gated
+# search (gate + unified call), and an unknown entry must log ONCE per
+# distinct raw value, not once per search forever.
+_STAGED_SURFACES_CACHE: tuple[str, frozenset[Surface]] | None = None
+
+
 def staged_surfaces() -> frozenset[Surface]:
     """Surfaces allowed to leave legacy when a search flag is on.
 
     Parsed from PRODUCT_SEARCH_SURFACES (default global_search only).
-    Unknown names are logged and ignored — a typo stages less, never
-    more, and never 500s search.
+    Unknown names are logged (once per distinct value) and ignored — a
+    typo stages less, never more, and never 500s search.
     """
+    global _STAGED_SURFACES_CACHE
     from app.core.config import get_settings
 
     raw = str(getattr(get_settings(), "product_search_surfaces", "global_search") or "")
+    if _STAGED_SURFACES_CACHE is not None and _STAGED_SURFACES_CACHE[0] == raw:
+        return _STAGED_SURFACES_CACHE[1]
     surfaces: set[Surface] = set()
     for name in raw.split(","):
         name = name.strip().lower()
@@ -73,27 +82,30 @@ def staged_surfaces() -> frozenset[Surface]:
             surfaces.add(Surface(name))
         except ValueError:
             logger.error("PRODUCT_SEARCH_SURFACES entry %r is not a surface; ignoring it", name)
-    return frozenset(surfaces)
+    parsed = frozenset(surfaces)
+    _STAGED_SURFACES_CACHE = (raw, parsed)
+    return parsed
 
 
-def current_mode(surface: Surface | str | None = None) -> SearchMode:
+def current_mode(surface: Surface | str) -> SearchMode:
     """Mode from settings, fail-safe closed on a misspelled BM25 value.
 
     A surface outside the staged allowlist is LEGACY regardless of the
-    flags; ``surface=None`` is the flag-only mode (tests/diagnostics).
-    Call sites may pass the surface name as a string so they need no new
-    import edge just to ask the gate.
+    flags. The surface is REQUIRED: a caller that forgets it must fail
+    loudly at the call site, not silently bypass the staging allowlist
+    and move every surface at once — the exact failure the allowlist
+    exists to prevent. Call sites may pass the surface name as a string
+    so they need no new import edge just to ask the gate.
     """
     from app.core.config import get_settings
 
-    if surface is not None:
-        try:
-            surface = Surface(surface)
-        except ValueError:
-            logger.error("unknown product search surface %r; staying legacy", surface)
-            return SearchMode.LEGACY
-        if surface not in staged_surfaces():
-            return SearchMode.LEGACY
+    try:
+        surface = Surface(surface)
+    except ValueError:
+        logger.error("unknown product search surface %r; staying legacy", surface)
+        return SearchMode.LEGACY
+    if surface not in staged_surfaces():
+        return SearchMode.LEGACY
     settings = get_settings()
     try:
         return resolve_mode(
@@ -108,7 +120,7 @@ def current_mode(surface: Surface | str | None = None) -> SearchMode:
         return SearchMode.LEGACY
 
 
-def unified_search_enabled(surface: Surface | str | None = None) -> bool:
+def unified_search_enabled(surface: Surface | str) -> bool:
     """True when this surface should route through the contract at all."""
     return current_mode(surface) is not SearchMode.LEGACY
 

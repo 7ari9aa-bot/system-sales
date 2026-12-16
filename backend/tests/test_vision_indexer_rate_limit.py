@@ -361,6 +361,9 @@ async def test_streak_redis_ttl_set_once_and_partial_failure_falls_back(monkeypa
             self.store[key] = self.store.get(key, 0) + 1
             return self.store[key]
 
+        async def ttl(self, key):
+            return 86_400 if key in self.store else -2
+
         async def expire(self, key, ttl):
             self.expire_calls.append((key, ttl))
             if self.fail_expire:
@@ -403,3 +406,218 @@ def test_local_failure_cache_eviction(monkeypatch):
     assert "expired" not in cache and len(cache) == 3
     # Soonest-expiring (b@90) is the eviction victim among live entries.
     assert set(cache) == {"a", "c", "d"}
+
+
+async def test_streak_immortal_redis_key_ttl_is_repaired(monkeypatch):
+    """INCR landed, EXPIRE and cleanup DELETE both failed earlier: the
+    key has no TTL. The next failure must repair the TTL instead of
+    counting across an unbounded window forever."""
+    from app.modules.ai.agents.customer.vision import indexer
+
+    settings = _streak_settings()
+    image_id, url = uuid.uuid4(), "https://example.test/dead.png"
+    key = indexer._permanent_failure_key(settings, "1", image_id, url) + ":streak"
+
+    class ImmortalRedis:
+        def __init__(self):
+            self.store = {key: 1}  # pre-existing counter, no TTL
+            self.expire_calls = []
+
+        async def incr(self, k):
+            self.store[k] = self.store.get(k, 0) + 1
+            return self.store[k]
+
+        async def ttl(self, k):
+            return -1 if k in self.store and not self.expire_calls else 86_400
+
+        async def expire(self, k, ttl):
+            self.expire_calls.append((k, ttl))
+
+        async def delete(self, *keys):
+            for k in keys:
+                self.store.pop(k, None)
+
+    redis = ImmortalRedis()
+    monkeypatch.setattr("app.core.redis.get_redis_or_none", lambda: redis, raising=False)
+    indexer._PERMANENT_FAILURE_STREAKS_LOCAL.clear()
+    indexer._PERMANENT_FAILURE_STREAK_CLEARED_LOCAL.clear()
+    assert not await indexer._record_permanent_failure(settings, "1", image_id, url, 400)
+    assert redis.expire_calls == [(key, indexer._PERMANENT_FAILURE_TTL_SECONDS)]
+
+
+async def test_streak_clear_failure_orphan_never_counts_after_success(monkeypatch):
+    """Two 400s, a success whose Redis delete fails, one more 400 must
+    NOT bench the image: the orphaned pre-success counter is deleted or
+    ignored, never incremented to the streak threshold."""
+    from app.modules.ai.agents.customer.vision import indexer
+
+    settings = _streak_settings()
+    image_id, url = uuid.uuid4(), "https://example.test/flaky.png"
+
+    class FlakyDeleteRedis:
+        def __init__(self):
+            self.store = {}
+            self.fail_delete = False
+
+        async def incr(self, k):
+            self.store[k] = self.store.get(k, 0) + 1
+            return self.store[k]
+
+        async def ttl(self, k):
+            return 86_400 if k in self.store else -2
+
+        async def expire(self, k, ttl):
+            pass
+
+        async def delete(self, *keys):
+            if self.fail_delete:
+                raise RuntimeError("redis down on clear")
+            for k in keys:
+                self.store.pop(k, None)
+
+    redis = FlakyDeleteRedis()
+    monkeypatch.setattr("app.core.redis.get_redis_or_none", lambda: redis, raising=False)
+    indexer._PERMANENT_FAILURE_STREAKS_LOCAL.clear()
+    indexer._PERMANENT_FAILURE_STREAK_CLEARED_LOCAL.clear()
+    assert not await indexer._record_permanent_failure(settings, "1", image_id, url, 400)
+    assert not await indexer._record_permanent_failure(settings, "1", image_id, url, 400)
+    redis.fail_delete = True
+    await indexer._clear_permanent_failure_streaks(settings, "1", [(image_id, url)])
+    # Delete still failing: the post-success failure counts locally from
+    # 1, it does not increment the orphaned Redis counter to 3.
+    assert not await indexer._record_permanent_failure(settings, "1", image_id, url, 400)
+    assert list(redis.store.values()) == [2]  # orphan untouched
+    assert next(iter(indexer._PERMANENT_FAILURE_STREAKS_LOCAL.values()))[0] == 1
+    indexer._PERMANENT_FAILURE_STREAKS_LOCAL.clear()
+    indexer._PERMANENT_FAILURE_STREAK_CLEARED_LOCAL.clear()
+
+
+async def test_remembered_dead_survives_redis_outage(monkeypatch):
+    """Remembering populates the local union even when Redis succeeds,
+    so a later Redis outage does not resurrect the dead image."""
+    from app.modules.ai.agents.customer.vision import indexer
+
+    settings = _streak_settings()
+    image_id, url = uuid.uuid4(), "https://example.test/dead.png"
+
+    class PipeRedis:
+        def __init__(self):
+            self.store = {}
+
+        def pipeline(self):
+            outer = self
+
+            class _Pipe:
+                def set(self, k, v, ex=None):
+                    outer.store[k] = v
+
+                async def execute(self):
+                    return [True]
+
+            return _Pipe()
+
+        async def mget(self, keys):
+            return [self.store.get(k) for k in keys]
+
+    redis = PipeRedis()
+    monkeypatch.setattr("app.core.redis.get_redis_or_none", lambda: redis, raising=False)
+    indexer._PERMANENT_FAILURES_LOCAL.clear()
+    await indexer._remember_permanent_failures(settings, "1", [(image_id, url)])
+    # Redis now down: the local union still benches the image.
+    monkeypatch.setattr("app.core.redis.get_redis_or_none", lambda: None, raising=False)
+    known = await indexer._known_permanent_failures(settings, "1", [(image_id, url)])
+    assert known == {image_id}
+    indexer._PERMANENT_FAILURES_LOCAL.clear()
+
+
+async def test_index_pages_past_known_dead_head(monkeypatch):
+    """More known-dead rows than one fetch window sorting first must not
+    starve the tenant: the pass pages past the dead head (bounded) and
+    indexes the live images behind it."""
+    from types import SimpleNamespace
+
+    from app.modules.ai.agents.customer.vision import indexer
+
+    settings = SimpleNamespace(
+        ai_embedding_vision_base_url="https://vision.test",
+        ai_embedding_vision_api_key="k",
+        ai_embedding_vision_provider="jina",
+        ai_embedding_vision_model="jina-clip-v2",
+        ai_embedding_vision_dimensions=768,
+        ai_embedding_vision_index_batch_size=2,
+        ai_embedding_vision_index_estimated_tokens_per_image=16_384,
+        ai_embedding_vision_index_tokens_per_minute=80_000,
+        ai_embedding_vision_index_max_attempts=3,
+        ai_embedding_vision_index_circuit_cooldown_seconds=60.0,
+    )
+    monkeypatch.setattr(indexer, "get_settings", lambda: settings)
+    monkeypatch.setattr(indexer, "sellable_product_statuses", lambda: {"active"})
+    monkeypatch.setattr(
+        indexer,
+        "get_storage",
+        lambda: SimpleNamespace(resolve_product_image_url=lambda url, tenant_id: url),
+    )
+    monkeypatch.setattr("app.core.redis.get_redis_or_none", lambda: None, raising=False)
+
+    rows = [
+        SimpleNamespace(
+            image_id=uuid.uuid4(),
+            url=f"https://cdn.test/{i}.png",
+            alt=None,
+            product_id=uuid.uuid4(),
+        )
+        for i in range(25)
+    ]
+    # limit=2 -> fetch window 20; the first 20 are known-dead.
+    import time as _time
+
+    indexer._PERMANENT_FAILURES_LOCAL.clear()
+    for row in rows[:20]:
+        key = indexer._permanent_failure_key(settings, indexer.MODEL_VERSION, row.image_id, row.url)
+        indexer._PERMANENT_FAILURES_LOCAL[key] = _time.monotonic() + 3600
+
+    class _Result:
+        def __init__(self, page):
+            self._page = page
+
+        def all(self):
+            return list(self._page)
+
+    class _Session:
+        async def execute(self, stmt, params=None):
+            if params and "row_limit" in params:
+                start = 0
+                if params["after_id"] is not None:
+                    start = next(
+                        i + 1 for i, r in enumerate(rows) if str(r.image_id) == params["after_id"]
+                    )
+                return _Result(rows[start : start + params["row_limit"]])
+            return _Result([])  # upsert
+
+        async def flush(self):
+            pass
+
+    class _Provider:
+        async def embed(self, *, contents, **kwargs):
+            return [[0.0] * 768 for _ in contents]
+
+    clock = _FakeClock()
+    try:
+        stats = await index_product_images(
+            _Session(),
+            uuid.uuid4(),
+            batch_size=2,
+            only_missing=True,
+            limit=2,
+            skip_permanent_failures=True,
+            _provider=_Provider(),
+            _limiter=_bucket(clock),
+            _circuit=VisionIndexCircuit(clock=clock),
+            _sleep=clock.sleep,
+            _clock=clock,
+            _jitter=lambda: 0.0,
+        )
+    finally:
+        indexer._PERMANENT_FAILURES_LOCAL.clear()
+    assert stats["skipped_permanent"] == 20
+    assert stats["indexed"] == 2

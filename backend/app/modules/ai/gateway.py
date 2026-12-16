@@ -673,6 +673,37 @@ class AIGateway:
         # raises ValidationError, and a reservation taken first would leak
         # (nothing settles it on that path) on every policy/knowledge write.
         config = await resolve_model_config(session, tenant_id, "embedding")
+        # Stored vectors are Vector(1536); a configured dimensions other
+        # than 1536 (AI_EMBEDDING_DIMENSIONS or a tenant row's config)
+        # can only produce un-storable vectors. Refuse HERE — before the
+        # budget reservation, the egress evaluation, and any provider
+        # spend — so a misconfigured deployment does not book a
+        # reservation + error ModelCall per tenant on every backfill
+        # pass. Writes land pending with this reason named, instead of
+        # failing at flush.
+        configured_dimensions = (config.get("extra") or {}).get("dimensions")
+        if isinstance(configured_dimensions, bool) or (
+            isinstance(configured_dimensions, float) and not configured_dimensions.is_integer()
+        ):
+            raise ValidationError(
+                f"embedding dimensions={configured_dimensions!r} is not a whole number; "
+                f"set AI_EMBEDDING_DIMENSIONS={TEXT_EMBEDDING_DIMENSIONS} or remove it"
+            )
+        try:
+            configured_dimensions = (
+                int(configured_dimensions) if configured_dimensions is not None else None
+            )
+        except (TypeError, ValueError):
+            raise ValidationError(
+                f"embedding dimensions={configured_dimensions!r} is not a number; "
+                f"set AI_EMBEDDING_DIMENSIONS={TEXT_EMBEDDING_DIMENSIONS} or remove it"
+            ) from None
+        if configured_dimensions not in (None, 0, TEXT_EMBEDDING_DIMENSIONS):
+            raise ValidationError(
+                f"embedding dimensions={configured_dimensions} does not match the "
+                f"stored {TEXT_EMBEDDING_DIMENSIONS}-dim columns; set "
+                f"AI_EMBEDDING_DIMENSIONS={TEXT_EMBEDDING_DIMENSIONS} or remove it"
+            )
         # §42: embeddings spend budget like chat — reserve up front so the cap
         # holds under concurrency, then settle after the call.
         estimated_tokens = sum(len(t) for t in texts) // 4
@@ -722,27 +753,6 @@ class AIGateway:
                 raise ValidationError(
                     f"AI embedding provider blocked by data-egress policy: {egress_decision.reason}"
                 )
-            # Stored vectors are Vector(1536); a configured dimensions
-            # other than 1536 (AI_EMBEDDING_DIMENSIONS or a tenant row's
-            # config) can only produce un-storable vectors. Refuse before
-            # spending provider quota — writes land pending with this
-            # reason named, instead of failing at flush.
-            configured_dimensions = (config.get("extra") or {}).get("dimensions")
-            try:
-                configured_dimensions = (
-                    int(configured_dimensions) if configured_dimensions is not None else None
-                )
-            except (TypeError, ValueError):
-                raise ValidationError(
-                    f"embedding dimensions={configured_dimensions!r} is not a number; "
-                    f"set AI_EMBEDDING_DIMENSIONS={TEXT_EMBEDDING_DIMENSIONS} or remove it"
-                ) from None
-            if configured_dimensions not in (None, 0, TEXT_EMBEDDING_DIMENSIONS):
-                raise ValidationError(
-                    f"embedding dimensions={configured_dimensions} does not match the "
-                    f"stored {TEXT_EMBEDDING_DIMENSIONS}-dim columns; set "
-                    f"AI_EMBEDDING_DIMENSIONS={TEXT_EMBEDDING_DIMENSIONS} or remove it"
-                )
             # §47: embeddings spend the per-endpoint breaker for THEIR endpoint
             # (see _provider_breaker). Wrapping only `chat` left a dead
             # provider reachable through the embedding path — it would be
@@ -758,7 +768,11 @@ class AIGateway:
                 _client=_client,
             )
             return vectors
-        except Exception:
+        except BaseException:
+            # CancelledError too: a deadline-cancelled call (the backfill
+            # sweep's hard pass budget) must book ZERO like any failed
+            # call, not the full estimate as if it had succeeded. The
+            # finally bookkeeping below still runs to settle the hold.
             status = "error"
             raise
         finally:

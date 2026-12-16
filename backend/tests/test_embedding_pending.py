@@ -420,3 +420,130 @@ async def test_sweep_unconfigured_probe_is_cached(monkeypatch):
     # database_url_admin does not exist on the stub: reaching the admin
     # engine would raise AttributeError, so a clean 0 proves no touch.
     assert await knowledge.sweep_pending_embeddings() == 0
+
+
+async def test_backfill_interleaves_knowledge_and_memory(monkeypatch):
+    """A knowledge backlog larger than the limit must not starve
+    memories forever: the batch interleaves oldest-first per kind."""
+    from app.modules.ai.models import Memory
+
+    knowledge_rows = [_pending_row("k1"), _pending_row("k2")]
+    memory_rows = [
+        Memory(
+            id=uuid.uuid4(), tenant_id=uuid.uuid4(), kind="fact", content="m1", status="active"
+        ),
+        Memory(
+            id=uuid.uuid4(), tenant_id=uuid.uuid4(), kind="fact", content="m2", status="active"
+        ),
+    ]
+    seen = []
+
+    async def embed(session, tenant_id, texts):
+        seen.append(list(texts))
+        return [[0.01] * 1536 for _ in texts]
+
+    monkeypatch.setattr(knowledge, "_embed", embed)
+    session = _BackfillSession(knowledge_rows, memory_rows)
+    assert await knowledge.backfill_pending_embeddings(session, uuid.uuid4(), limit=3) == 3
+    assert seen == [["k1", "m1", "k2"]]
+
+
+async def test_backfill_rejected_row_is_remembered_and_excluded(monkeypatch):
+    """Poison rows at the head of the oldest-first queue are remembered
+    after an isolated rejection, so later passes select past them
+    instead of re-sending batch+singles and alerting every pass."""
+    tenant_id = uuid.uuid4()
+    rows = [_pending_row("poison"), _pending_row("good")]
+
+    async def embed(session, tid, texts):
+        if len(texts) > 1 or texts == ["poison"]:
+            raise ExternalProviderError(
+                "embedding failed with HTTP 400", details={"status_code": 400}
+            )
+        return [[0.01] * 1536 for _ in texts]
+
+    monkeypatch.setattr(knowledge, "_embed", embed)
+    try:
+        assert await knowledge.backfill_pending_embeddings(_BackfillSession(rows), tenant_id) == 1
+        assert knowledge._rejected_row_ids(tenant_id) == [rows[0].id]
+        # A lone poison row is remembered too (no per-pass call+alert).
+        lone = [_pending_row("poison")]
+        assert (
+            await knowledge.backfill_pending_embeddings(_BackfillSession(lone), tenant_id) == 0
+        )
+        assert set(knowledge._rejected_row_ids(tenant_id)) == {rows[0].id, lone[0].id}
+    finally:
+        knowledge._REJECTED_ROWS_LOCAL.clear()
+
+
+async def test_backfill_deadline_is_hard(monkeypatch):
+    """The pass deadline bounds each provider call itself (transport
+    timeout is 120s): a hung batch returns at the deadline, rows stay
+    pending, and the sequential scheduler is not blocked past budget."""
+    import asyncio
+    import time as _time
+
+    rows = [_pending_row("slow")]
+
+    async def embed(session, tenant_id, texts):
+        await asyncio.sleep(30)
+        return [[0.01] * 1536 for _ in texts]
+
+    monkeypatch.setattr(knowledge, "_embed", embed)
+    started = _time.monotonic()
+    indexed = await knowledge.backfill_pending_embeddings(
+        _BackfillSession(rows), uuid.uuid4(), deadline=_time.monotonic() + 0.05
+    )
+    assert indexed == 0
+    assert _time.monotonic() - started < 5
+    assert rows[0].status == "pending"
+
+
+async def test_sweep_admin_failure_backs_off_to_interval(monkeypatch):
+    """The scheduler retries a raising sweeper in 60s; an admin-phase
+    failure must be caught and backed off, not raise every minute."""
+    settings = _EmbeddingSettings()
+    settings.database_url_admin = "postgresql+asyncpg://invalid.invalid/db"
+    monkeypatch.setattr(knowledge, "_sweep_retry_after_at", None)
+    monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
+
+    def boom(url):
+        raise RuntimeError("admin connection refused")
+
+    monkeypatch.setattr("sqlalchemy.ext.asyncio.create_async_engine", boom)
+    assert await knowledge.sweep_pending_embeddings() == 0
+    assert knowledge._sweep_retry_after_at is not None
+
+    def must_not_be_called(url):  # backoff: no second admin attempt
+        raise AssertionError("admin engine touched during backoff")
+
+    monkeypatch.setattr("sqlalchemy.ext.asyncio.create_async_engine", must_not_be_called)
+    assert await knowledge.sweep_pending_embeddings() == 0
+
+
+async def test_gateway_dimensions_refused_before_budget_reservation(monkeypatch):
+    """Wrong configured dimensions refuse before reserve/egress/provider:
+    no reservation or error ModelCall booked per tenant per pass."""
+    settings = _EmbeddingSettings()
+    settings.ai_embedding_dimensions = 1024
+    tenant_id = _use_settings(monkeypatch, settings)
+
+    async def must_not_reserve(*args, **kwargs):
+        raise AssertionError("budget reserved for a refused dimensions config")
+
+    monkeypatch.setattr(ai_gateway, "reserve_budget", must_not_reserve)
+    with pytest.raises(ValidationError, match="dimensions=1024"):
+        await ai_gateway.AIGateway().embed(_NoRowSession(), tenant_id, texts=["hi"])
+
+
+async def test_embed_empty_texts_never_calls_provider():
+    """An empty batch returns [] instead of POSTing empty input and
+    failing the width guard on the empty vector set."""
+    vectors = await EmbeddingProvider().embed(
+        base_url="https://8.8.8.8/v1",
+        api_key="k",
+        model="embed-test",
+        texts=[],
+        expected_dimensions=1536,
+    )
+    assert vectors == []

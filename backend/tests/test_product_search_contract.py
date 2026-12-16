@@ -411,3 +411,26 @@ def test_staged_surfaces_default_global_search_only(monkeypatch):
     get_settings.cache_clear()
     assert current_mode(Surface.GLOBAL_SEARCH) is SearchMode.LEGACY
     get_settings.cache_clear()
+
+
+def test_staged_surfaces_unknown_entry_logs_once_and_surface_is_required(monkeypatch, caplog):
+    """An unknown PRODUCT_SEARCH_SURFACES entry logs once per distinct
+    value (not once per search), and the gate cannot be asked without a
+    surface — forgetting it must not bypass the staging allowlist."""
+    import logging
+
+    from app.core.config import get_settings
+    from app.modules.catalog.services import product_search
+    from app.modules.catalog.services.product_search import current_mode, staged_surfaces
+
+    monkeypatch.setenv("PRODUCT_SEARCH_SURFACES", "global_search,bogus-entry")
+    get_settings.cache_clear()
+    monkeypatch.setattr(product_search, "_STAGED_SURFACES_CACHE", None)
+    with caplog.at_level(logging.ERROR, logger="app.modules.catalog.services.product_search"):
+        staged_surfaces()
+        staged_surfaces()
+        staged_surfaces()
+    assert caplog.text.count("bogus-entry") == 1
+    with pytest.raises(TypeError):
+        current_mode()  # type: ignore[call-arg]
+    get_settings.cache_clear()

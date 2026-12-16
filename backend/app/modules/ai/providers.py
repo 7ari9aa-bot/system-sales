@@ -958,6 +958,12 @@ class EmbeddingProvider:
     ) -> list[list[float]]:
         # S6 egress guard — embeddings carry customer text too.
         url = f"{assert_provider_base_url(base_url).rstrip('/')}/embeddings"
+        if not texts:
+            # No input, no provider call: an empty batch used to POST an
+            # empty input and then fail the width guard on the empty
+            # vector set (dims == set() != {expected}) as a malformed
+            # provider response.
+            return []
         payload: dict = {"model": model, "input": texts}
         if dimensions is not None:
             payload["dimensions"] = dimensions
