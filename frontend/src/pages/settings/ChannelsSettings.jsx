@@ -57,6 +57,7 @@ export default function ChannelsSettings() {
   const unknownChannel = Boolean(channelId) && !loading && allChannels.length > 0 && channels.length === 0;
   const {
     metaConnecting,
+    cancelWhatsAppConnect,
     instagramMethod,
     setInstagramMethod,
     whatsappMethod,
@@ -243,6 +244,7 @@ export default function ChannelsSettings() {
         formError,
         notice,
         metaConnecting,
+        cancelWhatsAppConnect,
         connectingMs,
         editingId,
         editing,

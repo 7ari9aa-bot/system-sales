@@ -39,6 +39,7 @@ export default function ChannelsView({ s }) {
     formError,
     notice,
     metaConnecting,
+    cancelWhatsAppConnect,
     connectingMs,
     editingId,
     editing,
@@ -95,7 +96,8 @@ export default function ChannelsView({ s }) {
           <span className="flex items-start gap-2">
             <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" />
             <span>{t("channels.metaConnecting", { channel: t(`channel.${metaConnecting}`) })}
-              {connectingHint(connectingMs, metaConnecting, isAr) && <span className="mt-1 block text-[var(--st-warning)]" data-testid="connecting-hint">{connectingHint(connectingMs, metaConnecting, isAr)}</span>}</span>
+              {connectingHint(connectingMs, metaConnecting, isAr) && <span className="mt-1 block text-[var(--st-warning)]" data-testid="connecting-hint">{connectingHint(connectingMs, metaConnecting, isAr)}</span>}
+              {metaConnecting === "whatsapp" && <button type="button" data-testid="cancel-whatsapp-connect" className="mt-2 block font-semibold underline" onClick={cancelWhatsAppConnect}>{isAr ? "إلغاء الربط وإعادة المحاولة" : "Cancel connect and retry"}</button>}</span>
           </span>
         </SettingsNotice>}
 
