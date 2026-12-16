@@ -39,7 +39,8 @@ describe("dashboard links land inside the dashboard", () => {
 describe("help menu does what its labels say", () => {
   const header = read("components/dashboard/Header.jsx");
   test("support reaches support, not a settings page", () => {
-    expect(header).toContain("mailto:support@fihrist.world");
+    expect(header).toContain('to: "/support#contact"');
+    expect(header).not.toContain("mailto:support@fihrist.world");
     expect(header).not.toContain('to: "/settings/security"');
   });
   test("no two help items share a React key target", () => {
