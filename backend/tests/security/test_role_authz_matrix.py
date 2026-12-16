@@ -179,9 +179,10 @@ async def _status_for(app, ctx, method: str, path: str, body=None) -> int:  # no
     async def _allow_gate(application_key, ctx):  # noqa: ANN001, ANN202
         return _gate_deps.GateResult(True, "allowed (authz harness)")
 
+    original_gate = _gate_deps.workspace_gate
     patched = []
     for module in list(sys.modules.values()):
-        if getattr(module, "workspace_gate", None) is _gate_deps.workspace_gate:
+        if getattr(module, "workspace_gate", None) is original_gate:
             module.workspace_gate = _allow_gate  # type: ignore[attr-defined]
             patched.append(module)
     try:
@@ -190,8 +191,11 @@ async def _status_for(app, ctx, method: str, path: str, body=None) -> int:  # no
             response = await client.request(method, path, json=body)
         return response.status_code
     finally:
+        # Restore the captured original: the dependencies module itself is
+        # in `patched`, so reading _gate_deps.workspace_gate here would
+        # "restore" the allow-gate and leak it into every later test.
         for module in patched:
-            module.workspace_gate = _gate_deps.workspace_gate  # type: ignore[attr-defined]
+            module.workspace_gate = original_gate  # type: ignore[attr-defined]
 
 
 def _stub_db(session):  # noqa: ANN001, ANN201

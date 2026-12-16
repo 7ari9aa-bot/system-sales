@@ -87,6 +87,21 @@ def _strip_dollar_quoted(sql: str) -> str:
     out: list[str] = []
     i = 0
     while i < len(sql):
+        if sql[i] == "'":
+            # A single-quoted literal ('' is an escaped quote): a prompt
+            # stored by a data migration may contain semicolons that are
+            # text, not statement separators.
+            i += 1
+            while i < len(sql):
+                if sql[i] == "'":
+                    if sql[i + 1 : i + 2] == "'":
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+            out.append("''")
+            continue
         match = _DOLLAR_TAG.match(sql, i)
         if match:
             tag = match.group(0)

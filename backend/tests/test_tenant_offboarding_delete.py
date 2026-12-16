@@ -11,10 +11,15 @@ DB-backed: they skip silently without DATABASE_URL_APP_ADMIN.
 
 from __future__ import annotations
 
+import os
+import pathlib
+import subprocess
+import sys
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, timedelta
 
+import asyncpg
 import pytest
 import sqlalchemy as sa
 from sqlalchemy import select, text
@@ -133,6 +138,75 @@ def _two_schema_url(base_url: str) -> str:
     return str(make_url(base_url).set(database=_TWO_SCHEMA_DB))
 
 
+async def _ensure_scratch_db(admin_url: str) -> None:
+    """Create + migrate + provision the scratch DB when it is absent.
+
+    Nothing else creates it: CI provisions only the suite database, so
+    connecting straight to the scratch name died at setup (Postgres
+    reports a missing database as a password failure) and REQUIRE_DB
+    turned the fixture's skip into an error. Building it here keeps
+    the two-schema tests real everywhere the suite database exists.
+    Idempotent: an already-migrated scratch DB is left as it is.
+    """
+    root_url = make_url(admin_url).set(database="postgres").render_as_string(hide_password=False)
+    engine = create_async_engine(
+        root_url, connect_args={"statement_cache_size": 0}, isolation_level="AUTOCOMMIT"
+    )
+    try:
+        async with engine.connect() as conn:
+            exists = (
+                await conn.execute(
+                    text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": _TWO_SCHEMA_DB}
+                )
+            ).scalar_one_or_none()
+            if not exists:
+                await conn.execute(text(f'CREATE DATABASE "{_TWO_SCHEMA_DB}"'))
+    finally:
+        await engine.dispose()
+
+    scratch_url = _two_schema_url(admin_url)
+    engine = create_async_engine(scratch_url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            migrated = (
+                await conn.execute(text("SELECT to_regclass('public.tenants')"))
+            ).scalar_one()
+    finally:
+        await engine.dispose()
+    if migrated:
+        return
+
+    env = dict(os.environ)
+    env["DATABASE_URL_ADMIN"] = scratch_url
+    env["ENVIRONMENT"] = "local"
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=pathlib.Path(__file__).resolve().parent.parent,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"scratch DB migration failed:\n{result.stdout}\n{result.stderr}")
+
+    # Seed + RLS/grants exactly as provision.py does for the suite DB,
+    # minus the app-role password rotation and the .env rewrite (the
+    # role is cluster-wide and already provisioned).
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
+    import provision as _provision  # noqa: PLC0415
+
+    dsn = scratch_url.replace("postgresql+asyncpg://", "postgresql://")
+    conn = await asyncpg.connect(dsn, timeout=20)
+    try:
+        await _provision.seed(conn)
+        _schemas, table_schema = await _provision._live_layout(conn)
+        for stmt in _provision._rls_statements(table_schema):
+            await conn.execute(stmt)
+    finally:
+        await conn.close()
+
+
 @pytest.fixture
 async def _two_schema_layout():
     """Build the production layout on the dedicated scratch DB (as admin).
@@ -146,9 +220,10 @@ async def _two_schema_layout():
     them; the test sessions themselves still run as sales_app (RLS on).
     """
     settings = get_settings()
-    admin_url = settings.database_url_admin
+    admin_url = os.environ.get("DATABASE_URL_ADMIN") or settings.database_url_admin
     if not admin_url:
         pytest.skip("no admin database URL configured (DATABASE_URL_ADMIN)")
+    await _ensure_scratch_db(admin_url)
     engine = create_async_engine(
         _two_schema_url(admin_url), connect_args={"statement_cache_size": 0}
     )
@@ -207,6 +282,15 @@ async def _two_schema_layout():
                     """
                 )
             )
+            # information_schema only lists tables the app role can touch;
+            # grants made while the tables lived in public do not all
+            # follow the move, so re-grant in the production layout.
+            await conn.execute(
+                text("GRANT ALL ON ALL TABLES IN SCHEMA apparel, public TO sales_app")
+            )
+            await conn.execute(
+                text("GRANT ALL ON ALL SEQUENCES IN SCHEMA apparel, public TO sales_app")
+            )
             await conn.commit()
         # Self-check: every census table is in apparel now.
         async with engine.connect() as conn:
@@ -223,7 +307,8 @@ async def _two_schema_layout():
             assert moved == len(APPAREL_TABLES), (
                 f"two-schema layout incomplete: {moved}/{len(APPAREL_TABLES)} tables in apparel"
             )
-    except (sa.exc.DBAPIError, OSError) as exc:
+    # asyncpg connect errors arrive unwrapped, not as DBAPIError.
+    except (sa.exc.DBAPIError, asyncpg.PostgresError, OSError) as exc:
         pytest.skip(f"two-schema scratch DB not available: {exc}")
     finally:
         await engine.dispose()

@@ -168,5 +168,5 @@ async def test_exchange_and_connect_mirrors_the_expiry_as_iso(db, tenant_ctx, mo
     expires_at = stored["_meta"]["expires_at"]
     assert expires_at is not None
     datetime.fromisoformat(expires_at)  # ISO, not raw seconds
-    assert stored["_meta"]["refreshable"] is False  # no source token: never swept
+    assert stored["_meta"]["refreshable"] is True  # ig_refresh_token sweep renews it
     assert row.config["_connection"]["token_expires_at"] == expires_at

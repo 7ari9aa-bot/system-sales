@@ -37,6 +37,9 @@ class _DigestSession:
             def scalar_one_or_none(self):
                 return "UTC"  # the timezone lookup
 
+            def first(self):
+                return ("UTC", "UTC", None)  # person_timezone row
+
         return _Result()
 
     async def flush(self):

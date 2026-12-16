@@ -460,8 +460,11 @@ async def test_voice_and_chat_reach_the_same_brain(db, tenant_ctx, monkeypatch):
 
     assert chat_turn.content == voice_turn.content == _SCRIPT[question][1]
     assert chat_turn.status == voice_turn.status == "completed"
+    # Same brain on both carriers: every call (decision, drill-down,
+    # answer, memory extraction) runs the strong alias, identically.
+    assert [c["alias"] for c in chat_model.calls] == [c["alias"] for c in voice_model.calls]
+    assert chat_model.calls and all(c["alias"] == "strong" for c in chat_model.calls)
     for model in (chat_model, voice_model):
-        assert [c["alias"] for c in model.calls] == ["strong", "strong"]
         assert model.calls[0]["tools"], "decision round must offer tools"
         # The owner assistant may drill down (up to four tool rounds), so
         # the second round still offers tools; what must match across
