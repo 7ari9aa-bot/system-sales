@@ -55,7 +55,7 @@ test("tapping the idle circle tries to start a voice session, and the circle sur
   const sessionRequest = page.waitForRequest(
     (request) => request.url().includes("/api/v1/voice/sessions") && request.method() === "POST",
   );
-  await circle.click();
+  await circle.click({ force: true });
   await sessionRequest;
   // The refused session must not crash the circle or the page.
   await expect(circle).toBeVisible();

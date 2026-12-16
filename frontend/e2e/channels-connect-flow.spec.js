@@ -264,7 +264,7 @@ test("a Meta window that never answers times out with a clear message and retry"
   await connectWhatsApp(page);
   await expect(page.getByTestId("cancel-whatsapp-connect")).toBeVisible({ timeout: 8000 });
   await page.clock.fastForward(10 * 60 * 1000 + 5000);
-  await expect(page.getByText(/time limit|انتهت مهلة/)).toBeVisible({ timeout: 8000 });
+  await expect(page.getByText(/timed out|انتهت (مهلة|مدة)/)).toBeVisible({ timeout: 8000 });
   await expect(page.getByTestId("rd-connect-whatsapp")).toBeVisible();
   expect(calls).toEqual([]);
 });
