@@ -34,7 +34,7 @@ describe("knowledge section (settings v2)", () => {
   it("lists knowledge items and states the honest limits", async () => {
     renderSection();
     await waitFor(() => expect(screen.getByText("مواعيد التوصيل")).toBeTruthy());
-    expect(screen.getByText(/المنتجات والأسعار والمخزون تُقرأ مباشرة/)).toBeTruthy();
+    expect(screen.getByText(/تُقرأ المنتجات والأسعار والمخزون مباشرة/)).toBeTruthy();
     expect(screen.getByText(/ساعات رد مخصصة غير متاحة بعد/)).toBeTruthy();
     const policies = screen.getByText(/سياسات المحل/).closest("a");
     expect(policies?.getAttribute("href")).toBe("/settings/returns");

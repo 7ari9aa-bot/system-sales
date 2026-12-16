@@ -144,7 +144,7 @@ describe("direction flips with language", () => {
 
   it("settings sidebar is LTR in English, RTL in Arabic", () => {
     const enHtml = settingsSidebar("en");
-    expect(enHtml).toContain("Shop &amp; branches");
+    expect(enHtml).toContain("Settings sections");
     expect(enHtml).not.toContain('dir="rtl"');
     expect(enHtml).toContain('dir="ltr"');
     expect(settingsSidebar("ar")).toContain('dir="rtl"');

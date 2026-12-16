@@ -130,7 +130,7 @@ export default function ProductsCatalogPage() {
   const setStatus = useSetProductStatus();
   const access = usePermissions();
   const canWrite = mayWrite(access, PRODUCTS_WRITE);
-  const writeTitle = canWrite ? undefined : "اطلب من صاحب المحل يفتح لك صلاحية إضافة وأرشفة المنتجات";
+  const writeTitle = canWrite ? undefined : t("catalog.writeGate", "اطلب من صاحب المتجر أن يفتح لك صلاحية إضافة المنتجات وأرشفتها");
 
   const rows = products.data?.rows ?? [];
   const total = products.data?.total ?? 0;
@@ -184,7 +184,7 @@ export default function ProductsCatalogPage() {
 
   async function changeStatus(row, status) {
     if (!canWrite) {
-      toast.error("اطلب من صاحب المحل يفتح لك صلاحية أرشفة المنتجات.");
+      toast.error(t("catalog.archiveGate", "اطلب من صاحب المتجر أن يفتح لك صلاحية أرشفة المنتجات."));
       return;
     }
     if (confirming !== row.id) {
@@ -210,7 +210,7 @@ export default function ProductsCatalogPage() {
   return (
     <div className="-mx-2 -my-2 px-4 py-3 sm:-mx-3 bg-muted text-foreground">
       <div className="flex w-full flex-col gap-3">
-        <PageHero image={HERO_IMAGE} imageAlt="رف ملابس في المحل" title={t("products.title", "المنتجات")} description={countsPending ? t("catalog.loading", "جاري تحميل المنتجات…") : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })} · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}>
+        <PageHero image={HERO_IMAGE} imageAlt="رف ملابس في المحل" title={t("products.title", "المنتجات")} description={countsPending ? t("catalog.loading", "جارٍ تحميل المنتجات…") : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })} · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}>
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center rounded-xl border p-1 shadow-xs border-border bg-card">
               <button
@@ -335,7 +335,7 @@ export default function ProductsCatalogPage() {
               </button>
             </div>
           ) : pagePending ? (
-            <div className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-4 xl:grid-cols-5" role="status" aria-label={t("catalog.loading", "جاري تحميل المنتجات…")}>
+            <div className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-4 xl:grid-cols-5" role="status" aria-label={t("catalog.loading", "جارٍ تحميل المنتجات…")}>
               {Array.from({ length: 10 }).map((_, i) => (
                 <div key={i} aria-hidden="true" className="overflow-hidden rounded-2xl border border-border">
                   <div className="aspect-[4/3] animate-pulse bg-muted" />
@@ -354,7 +354,7 @@ export default function ProductsCatalogPage() {
                 return (
                   <>
                     <p className="text-[15px] font-semibold text-foreground">
-                      {filtered ? t("catalog.emptyFiltered", "لا يوجد منتج مطابق للبحث والفلاتر") : t("catalog.empty", "لسه مفيش منتجات معروضة للبيع")}
+                      {filtered ? t("catalog.emptyFiltered", "لا يوجد منتج مطابق للبحث والفلاتر") : t("catalog.empty", "لا توجد منتجات معروضة للبيع بعد")}
                     </p>
                     <p className="max-w-[420px] text-[13px] text-muted-foreground">
                       {filtered
@@ -507,7 +507,7 @@ export default function ProductsCatalogPage() {
               <table className="w-full min-w-[900px] border-collapse">
                 <thead className="sticky top-0 z-10 border-b border-border bg-background">
                   <tr>
-                    <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center text-[12px] font-semibold text-[#8a8277]">م</th>
+                    <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center text-[12px] font-semibold text-[#8a8277]">{t("cashier.returns.colIndex", "م")}</th>
                     <th className={TH}>{t("catalog.colProduct", "المنتج")}</th>
                     <th className={TH}>{t("catalog.category", "التصنيف")}</th>
                     <th className={TH}>{t("catalog.brand", "الماركة")}</th>
@@ -599,7 +599,7 @@ export default function ProductsCatalogPage() {
                 <p className="text-[13px] text-[#8a8277]">
                   {isFiltered
                     ? t("catalog.emptyFiltered", "لا يوجد منتج مطابق للبحث والفلاتر")
-                    : t("catalog.empty", "لسه مفيش منتجات معروضة للبيع")}
+                    : t("catalog.empty", "لا توجد منتجات معروضة للبيع بعد")}
                 </p>
                 <Link to={addHref} data-testid="catalog-add-product-empty" className={PRIMARY}><Plus className="h-4 w-4" /> {t("products.add", "إضافة منتج")}</Link>
                 {isFiltered ? (

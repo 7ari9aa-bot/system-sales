@@ -10,3 +10,7 @@
 import { loadDictionary } from "@/lib/i18n";
 
 await Promise.all([loadDictionary("en"), loadDictionary("ar")]);
+
+if (typeof globalThis.ResizeObserver === "undefined") {
+  globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+}
