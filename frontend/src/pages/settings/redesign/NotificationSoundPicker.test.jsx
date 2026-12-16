@@ -3,9 +3,9 @@
  * Failing-first: the redesign notification sound picker, wired to the real
  * sounds + the server.
  *
- * The picker renders the shipped tone library (sounds.json via soundAssets):
- * one group per channel — WhatsApp, Messenger, Instagram — each with its
- * tones and its ★ default pre-selected (Bubble / Ding / Ping). The shared
+ * The picker renders the eleven built-in tones: one group per channel —
+ * WhatsApp, Messenger, Instagram — each with its tones and its ★ default
+ * pre-selected (Bubble / Ding / Ping). The shared
  * quiet chime is preview-only: it is the fallback for channel-less events,
  * not a choice, so it has a play button and no radio.
  *
@@ -15,8 +15,8 @@
  * localStorage path any more: if the server read fails, the parent passes
  * nothing and the picker falls back to the channel defaults in memory.
  *
- * Preview plays the real tone FILE (an <audio> element via playAudio), never
- * a WebAudio oscillator: the old oscillator table is gone with the seam.
+ * Preview synthesises the tone live with Web Audio
+ * (`notificationToneSynth.js`): no audio files ship.
  */
 import React from "react";
 import { describe, expect, test, vi, beforeEach, afterEach } from "vitest";
@@ -24,35 +24,18 @@ import { cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { I18nProvider } from "@/lib/i18n";
 import NotificationSoundPicker, { testNotificationContent } from "./NotificationSoundPicker";
 
-const FAKE_TONES = [
-  { id: "whatsapp-bubble", channel: "whatsapp", name_ar: "فقاعة", name_en: "Bubble", default: true, file: "whatsapp-bubble.mp3", duration_s: 0.5, licence: "", source: "" },
-  { id: "whatsapp-note", channel: "whatsapp", name_ar: "نغمة", name_en: "Note", default: false, file: "whatsapp-note.mp3", duration_s: 0.7, licence: "", source: "" },
-  { id: "messenger-ding", channel: "messenger", name_ar: "رنة", name_en: "Ding", default: true, file: "messenger-ding.mp3", duration_s: 0.6, licence: "", source: "" },
-  { id: "messenger-soft-ding", channel: "messenger", name_ar: "رنة هادئة", name_en: "Soft ding", default: false, file: "messenger-soft-ding.mp3", duration_s: 0.4, licence: "", source: "" },
-  { id: "instagram-ping", channel: "instagram", name_ar: "رنين", name_en: "Ping", default: true, file: "instagram-ping.mp3", duration_s: 0.5, licence: "", source: "" },
-  { id: "instagram-soft-pop", channel: "instagram", name_ar: "نقرة هادئة", name_en: "Soft pop", default: false, file: "instagram-soft-pop.mp3", duration_s: 0.4, licence: "", source: "" },
-  { id: "shared-quiet-chime", channel: "shared", name_ar: "رنين هادئ", name_en: "Quiet chime", default: false, file: "shared-quiet-chime.mp3", duration_s: 0.8, licence: "", source: "" },
-];
-vi.mock("@/lib/soundAssets", () => ({
-  loadSoundLibrary: () => ({
-    tones: FAKE_TONES,
-    urlForTone: (tone) => `https://cdn.test/${tone.id}.mp3`,
-  }),
+const { previewSynthToneMock } = vi.hoisted(() => ({
+  previewSynthToneMock: vi.fn(() => true),
+}));
+vi.mock("@/lib/notificationToneSynth", () => ({
+  previewSynthTone: previewSynthToneMock,
 }));
 
-let audioMade;
-class FakeAudio {
-  constructor(src) { this.src = src; audioMade.push(this); }
-  play() { this.played = true; return Promise.resolve(); }
-}
-
 beforeEach(() => {
-  audioMade = [];
-  globalThis.Audio = FakeAudio;
+  previewSynthToneMock.mockClear();
 });
 
 afterEach(() => {
-  delete globalThis.Audio;
   cleanup();
 });
 
@@ -66,7 +49,13 @@ const renderPicker = (props = {}) =>
 describe("the real tone library, grouped by channel", () => {
   test("the three channel groups render with their shipped tones", () => {
     renderPicker();
-    for (const tone of FAKE_TONES.filter((t) => t.channel !== "shared")) {
+    for (const tone of [
+      ["whatsapp", "whatsapp-bubble"], ["whatsapp", "whatsapp-note"],
+      ["whatsapp", "whatsapp-tritone-cousin"], ["whatsapp", "whatsapp-rebound"],
+      ["whatsapp", "whatsapp-popcorn"], ["whatsapp", "whatsapp-chord"],
+      ["messenger", "messenger-ding"], ["messenger", "messenger-soft-ding"],
+      ["instagram", "instagram-ping"], ["instagram", "instagram-soft-pop"],
+    ].map(([channel, id]) => ({ channel, id }))) {
       expect(screen.getByTestId(`sound-choice-${tone.channel}-${tone.id}`)).toBeTruthy();
     }
     // One play button per channel row, for the currently chosen tone.
@@ -107,21 +96,20 @@ describe("the real tone library, grouped by channel", () => {
   });
 });
 
-describe("preview plays the real tone file", () => {
-  test("the play button plays the tone's file URL, not an oscillator", () => {
+describe("preview synthesises the tone", () => {
+  test("the play button previews the chosen tone by id", () => {
     renderPicker({ choices: { whatsapp: "whatsapp-note" } });
     fireEvent.click(screen.getByTestId("sound-play-whatsapp-note"));
-    expect(audioMade).toHaveLength(1);
-    expect(audioMade[0].src).toBe("https://cdn.test/whatsapp-note.mp3");
-    expect(audioMade[0].played).toBe(true);
+    expect(previewSynthToneMock).toHaveBeenCalledTimes(1);
+    expect(previewSynthToneMock).toHaveBeenCalledWith("whatsapp-note");
   });
 
   test("choosing a tone previews it and reports the choice to the parent (which saves it)", () => {
     const onChoiceChange = vi.fn();
     renderPicker({ onChoiceChange });
     fireEvent.change(screen.getByTestId("sound-choice-whatsapp"), { target: { value: "whatsapp-note" } });
-    expect(audioMade).toHaveLength(1);
-    expect(audioMade[0].src).toBe("https://cdn.test/whatsapp-note.mp3");
+    expect(previewSynthToneMock).toHaveBeenCalledTimes(1);
+    expect(previewSynthToneMock).toHaveBeenCalledWith("whatsapp-note");
     expect(onChoiceChange).toHaveBeenCalledWith("whatsapp", "whatsapp-note");
     // The picker itself writes nothing anywhere: no localStorage, no fetch.
     expect(window.localStorage.getItem("fihrist:notif-sounds")).toBeNull();
@@ -133,8 +121,8 @@ describe("preview plays the real tone file", () => {
     const play = screen.getByTestId("sound-play-shared-quiet-chime");
     expect(play).toBeTruthy();
     fireEvent.click(play);
-    expect(audioMade).toHaveLength(1);
-    expect(audioMade[0].src).toBe("https://cdn.test/shared-quiet-chime.mp3");
+    expect(previewSynthToneMock).toHaveBeenCalledTimes(1);
+    expect(previewSynthToneMock).toHaveBeenCalledWith("shared-quiet-chime");
     expect(onChoiceChange).not.toHaveBeenCalled();
     expect(screen.queryByTestId("sound-choice-shared")).toBeNull();
   });

@@ -160,7 +160,7 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
         setError(null)
       } catch {
         setItems([])
-        setError('تعذّر قراءة المخزون من السيرفر. تأكد من الاتصال أو من إعداد العنوان.')
+        setError('تعذّر قراءة المخزون من الخادم. تحقق من الاتصال أو من إعداد العنوان.')
       } finally {
         setLoading(false)
       }
@@ -209,9 +209,9 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
   }, [items])
 
   async function postMovement(target: StockItem, kind: 'in' | 'out' | 'adjust', quantity: number, reason: string): Promise<void> {
-    if (!warehouseId) throw new Error('مفيش مخزن نشط. أضف مخزن من الإعدادات الأول.')
+    if (!warehouseId) throw new Error('لا يوجد مخزن نشط. أضف مخزنًا من الإعدادات أولًا.')
     if (kind === 'adjust' && quantity < 0) throw new Error('الرصيد المطلق لا يكون سالبًا.')
-    if (kind !== 'adjust' && quantity < 1) throw new Error('الكمية لازم تكون 1 على الأقل.')
+    if (kind !== 'adjust' && quantity < 1) throw new Error('يجب أن تكون الكمية 1 على الأقل.')
     await platform.http.request('inventory/movements', {
       method: 'POST',
       body: {
@@ -231,7 +231,7 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
     try {
       const target = direction === 'adjust' ? adjustmentQty : Math.abs(adjustmentQty)
       await postMovement(selectedItem, direction, target, adjustmentReason)
-      const label = direction === 'adjust' ? `الرصيد بقى ${target}` : direction === 'in' ? `دخل ${target}` : `خرج ${target}`
+      const label = direction === 'adjust' ? `أصبح الرصيد ${target}` : direction === 'in' ? `دخل ${target}` : `خرج ${target}`
       setNotice(`${selectedItem.name}: ${label} قطعة — محفوظ في المخزن`)
       setSelectedItem(null)
       setAdjustmentQty(0)
@@ -246,7 +246,7 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
   async function createOne(line: { title: string; price: string; sku: string; barcode: string; stock: number; unitCost: string }): Promise<void> {
     const price = Number(line.price)
     if (!line.title.trim()) throw new Error('المنتج بلا اسم')
-    if (!Number.isFinite(price) || price <= 0) throw new Error('سعر البيع لازم يكون رقم أكبر من صفر')
+    if (!Number.isFinite(price) || price <= 0) throw new Error('يجب أن يكون سعر البيع رقمًا أكبر من صفر')
     const sku = line.sku.trim() || `SKU-${Date.now().toString().slice(-6)}`
     const variant: Record<string, unknown> = {
       sku,
@@ -299,7 +299,7 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
     setError(null)
     try {
       const rows = parseCsv(await file.text())
-      if (rows.length === 0) throw new Error('الملف مفيش فيه صفوف صالحة (لازم سطر عناوين + صف بيانات)')
+      if (rows.length === 0) throw new Error('لا يحتوي الملف على صفوف صالحة (يلزم سطر عناوين وصف بيانات واحد على الأقل)')
       const failed: string[] = []
       let done = 0
       for (const row of rows) {
@@ -496,7 +496,7 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
             {!loading && items.length === 0 && (
               <tr>
                 <td colSpan={9} style={{ textAlign: 'center', color: 'var(--fh-ink-muted)', padding: '1.5rem' }}>
-                  مفيش أصناف مطابقة. أضف منتج أو غيّر البحث.
+                  لا أصناف مطابقة. أضف منتجًا أو غيّر البحث.
                 </td>
               </tr>
             )}

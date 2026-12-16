@@ -6,7 +6,8 @@
  * has its own tones and its own default; events with no source channel use the
  * one shared quiet chime. Nothing here touches the network or the DOM, so it
  * is tested with no browser: the hook (`useNotificationSounds`) owns the
- * settings read, the manifest, and the Audio element.
+ * settings read, and `notificationToneSynth.js` owns the sound itself —
+ * every tone is synthesised live with Web Audio, no audio files ship.
  *
  * The registry keys are the contract with the backend worker — these exact
  * names, registered with user scope so the choice is the person's, not the
@@ -50,25 +51,25 @@ export const REPEAT_INTERVAL_MS = 60_000;
 export const REPEAT_MAX = 5;
 
 /**
- * The eleven tones from the channel-sounds research (§7): each channel's
- * signature default plus its most recognisable alternates, plus one shared
- * quiet chime. This table is the FALLBACK — the shipped `sounds.json`
- * manifest (see `soundAssets.js`) is the truth when it exists, and this
- * table is what the picker and the bell use until the sound files land.
- * The `file` names are the fixed contract with the sound worker.
+ * The eleven tones: each channel's signature default plus its most
+ * recognisable alternates, plus one shared quiet chime. Ids are the
+ * contract with the backend registry and with saved preferences — they do
+ * not change. There are no files and no manifest: each id's sound is a
+ * synthesis recipe in `notificationToneSynth.js`, loudness-normalised so
+ * picking a tone never also picks a volume. Names are formal Arabic.
  */
 export const BUILTIN_TONES = Object.freeze([
-  { id: "whatsapp-bubble", channel: "whatsapp", name_ar: "فقاعة", name_en: "Bubble", default: true, file: "whatsapp-bubble.mp3", duration_s: 0.5, licence: "", source: "" },
-  { id: "whatsapp-note", channel: "whatsapp", name_ar: "نغمة", name_en: "Note", default: false, file: "whatsapp-note.mp3", duration_s: 0.7, licence: "", source: "" },
-  { id: "whatsapp-tritone-cousin", channel: "whatsapp", name_ar: "ثلاث نغمات", name_en: "Tri-tone cousin", default: false, file: "whatsapp-tritone-cousin.mp3", duration_s: 0.8, licence: "", source: "" },
-  { id: "whatsapp-rebound", channel: "whatsapp", name_ar: "ارتداد", name_en: "Rebound", default: false, file: "whatsapp-rebound.mp3", duration_s: 0.6, licence: "", source: "" },
-  { id: "whatsapp-popcorn", channel: "whatsapp", name_ar: "فرقعة", name_en: "Popcorn", default: false, file: "whatsapp-popcorn.mp3", duration_s: 0.4, licence: "", source: "" },
-  { id: "whatsapp-chord", channel: "whatsapp", name_ar: "وتر", name_en: "Chord", default: false, file: "whatsapp-chord.mp3", duration_s: 0.6, licence: "", source: "" },
-  { id: "messenger-ding", channel: "messenger", name_ar: "رنة", name_en: "Ding", default: true, file: "messenger-ding.mp3", duration_s: 0.6, licence: "", source: "" },
-  { id: "messenger-soft-ding", channel: "messenger", name_ar: "رنة هادئة", name_en: "Soft ding", default: false, file: "messenger-soft-ding.mp3", duration_s: 0.4, licence: "", source: "" },
-  { id: "instagram-ping", channel: "instagram", name_ar: "رنين", name_en: "Ping", default: true, file: "instagram-ping.mp3", duration_s: 0.5, licence: "", source: "" },
-  { id: "instagram-soft-pop", channel: "instagram", name_ar: "نقرة هادئة", name_en: "Soft pop", default: false, file: "instagram-soft-pop.mp3", duration_s: 0.4, licence: "", source: "" },
-  { id: "shared-quiet-chime", channel: "shared", name_ar: "رنين هادئ", name_en: "Quiet chime", default: false, file: "shared-quiet-chime.mp3", duration_s: 0.8, licence: "", source: "" },
+  { id: "whatsapp-bubble", channel: "whatsapp", name_ar: "فقاعة", name_en: "Bubble", default: true, duration_s: 0.5 },
+  { id: "whatsapp-note", channel: "whatsapp", name_ar: "نغمة", name_en: "Note", default: false, duration_s: 0.7 },
+  { id: "whatsapp-tritone-cousin", channel: "whatsapp", name_ar: "ثلاث رنّات", name_en: "Tri-chime", default: false, duration_s: 0.85 },
+  { id: "whatsapp-rebound", channel: "whatsapp", name_ar: "ارتداد", name_en: "Rebound", default: false, duration_s: 0.8 },
+  { id: "whatsapp-popcorn", channel: "whatsapp", name_ar: "فرقعة", name_en: "Popcorn", default: false, duration_s: 0.35 },
+  { id: "whatsapp-chord", channel: "whatsapp", name_ar: "وتر", name_en: "Chord", default: false, duration_s: 0.6 },
+  { id: "messenger-ding", channel: "messenger", name_ar: "رنّة", name_en: "Ding", default: true, duration_s: 0.65 },
+  { id: "messenger-soft-ding", channel: "messenger", name_ar: "رنّة هادئة", name_en: "Soft ding", default: false, duration_s: 0.45 },
+  { id: "instagram-ping", channel: "instagram", name_ar: "رنين", name_en: "Ping", default: true, duration_s: 0.55 },
+  { id: "instagram-soft-pop", channel: "instagram", name_ar: "نقرة هادئة", name_en: "Soft pop", default: false, duration_s: 0.4 },
+  { id: "shared-quiet-chime", channel: "shared", name_ar: "رنين هادئ", name_en: "Quiet chime", default: false, duration_s: 0.8 },
 ]);
 
 /**
@@ -163,25 +164,6 @@ export function inQuietHours(start, end, now = new Date()) {
 /** Sound plays only when the master switch is on and it is not quiet hours. */
 export function shouldPlaySound({ enabled, quietNow }) {
   return Boolean(enabled) && !quietNow;
-}
-
-/**
- * Play one tone file. Returns true when a play was attempted; false when there
- * is nothing to play with. A browser that refuses (no user gesture yet) fails
- * async — that rejection is swallowed, never thrown, so a blocked sound can
- * never break the bell.
- */
-export function playAudio(url, { AudioCtor } = {}) {
-  const Ctor = AudioCtor || globalThis.Audio;
-  if (!url || typeof Ctor !== "function") return false;
-  try {
-    const audio = new Ctor(url);
-    const result = audio.play?.();
-    if (result && typeof result.catch === "function") result.catch(() => {});
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /**

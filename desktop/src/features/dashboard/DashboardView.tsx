@@ -1,81 +1,221 @@
-import type { FC } from 'react'
-import { formatSar } from '@/shared/money'
-import { DemoDataNotice } from '@/components/DemoDataNotice'
+import { useCallback, useEffect, useState, type FC } from 'react'
+import type { Platform } from '@/platform'
+import { PageEmpty, PageError, PageLoading } from '@/components/PageState'
+import { serverErrorText } from '@/shared/serverError'
+import { UNKNOWN_SHOP_MONEY, formatShopPrice, loadShopMoney, type ShopMoney } from '@/features/cashier/shopMoney'
 
-export const DashboardView: FC = () => {
+/**
+ * The workstation dashboard, wired to the shop: KPI cards from
+ * GET analytics/dashboard (the same read model the web dashboard uses,
+ * 30-day window, tenant timezone and currency) and the latest till
+ * receipts from GET pos/receipts. It used to render invented numbers —
+ * 4,850 SAR, 38 invoices, a cashier who does not exist — for every shop.
+ */
+
+interface DashboardData {
+  readonly orders?: {
+    readonly currency?: string
+    readonly net_revenue?: string
+    readonly orders_count?: number
+    readonly net_aov?: string
+  }
+  readonly conversations?: { readonly open?: number; readonly unread?: number }
+  readonly customers?: number
+  readonly products_active?: number
+  readonly low_stock_count?: number
+  readonly out_of_stock_count?: number
+}
+
+interface ReceiptRow {
+  readonly id: string
+  readonly number?: string
+  readonly kind?: string
+  readonly issued_at?: string
+  readonly grand_total?: string | null
+  readonly customer_name?: string | null
+  readonly payment_methods?: readonly string[]
+  readonly order_status?: string | null
+}
+
+const PAYMENT_LABELS: Record<string, string> = {
+  cash: 'نقدي',
+  card: 'بطاقة',
+  wallet: 'محفظة',
+  bank_transfer: 'تحويل بنكي',
+  split: 'مجزأ',
+}
+
+const cardStyle = {
+  padding: '1.25rem',
+  border: '1px solid var(--fh-line)',
+  borderRadius: 'var(--fh-radius)',
+  background: 'var(--fh-surface)',
+} as const
+
+export const DashboardView: FC<{ readonly platform: Platform }> = ({ platform }) => {
+  const [data, setData] = useState<DashboardData | null>(null)
+  const [receipts, setReceipts] = useState<readonly ReceiptRow[]>([])
+  const [shop, setShop] = useState<ShopMoney>(UNKNOWN_SHOP_MONEY)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      const [dashResult, rowsResult] = await Promise.allSettled([
+        platform.http.request<DashboardData>('analytics/dashboard'),
+        platform.http.request<ReceiptRow[]>('pos/receipts?limit=8'),
+      ])
+      if (dashResult.status === 'rejected') throw dashResult.reason
+      setData(dashResult.value ?? {})
+      setReceipts(
+        rowsResult.status === 'fulfilled' && Array.isArray(rowsResult.value) ? rowsResult.value : [],
+      )
+      setError(null)
+    } catch (e) {
+      setError(serverErrorText(e, 'تعذّر قراءة مؤشرات المتجر من الخادم. تحقق من الاتصال ثم أعد المحاولة.'))
+    } finally {
+      setLoading(false)
+    }
+  }, [platform.http])
+
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 0)
+    return () => clearTimeout(timer)
+  }, [load])
+
+  useEffect(() => {
+    void loadShopMoney(platform).then(setShop).catch(() => {})
+  }, [platform])
+
+  if (loading && !data) {
+    return (
+      <div className="workstation__content">
+        <PageLoading label="جارٍ قراءة مؤشرات المتجر…" />
+      </div>
+    )
+  }
+  if (error && !data) {
+    return (
+      <div className="workstation__content">
+        <PageError message={error} onRetry={() => { setLoading(true); void load() }} />
+      </div>
+    )
+  }
+
+  const orders = data?.orders ?? {}
+  const money: ShopMoney = orders.currency
+    ? { ...shop, currency: orders.currency.toUpperCase() }
+    : shop
+  const lowStock = data?.low_stock_count ?? 0
+  const outOfStock = data?.out_of_stock_count ?? 0
+  const unread = data?.conversations?.unread ?? 0
+  const openConversations = data?.conversations?.open ?? 0
+
   return (
     <div className="workstation__content">
-      <DemoDataNotice />
+      {error && <PageError message={error} onRetry={() => { setLoading(true); void load() }} />}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
-        <div style={{ padding: '1.25rem', border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', background: 'var(--fh-surface)' }}>
-          <div style={{ color: 'var(--fh-ink-muted)', fontSize: '0.875rem' }}>مبيعات اليوم</div>
+        <div style={cardStyle}>
+          <div style={{ color: 'var(--fh-ink-muted)', fontSize: '0.875rem' }}>صافي المبيعات (آخر 30 يومًا)</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--fh-accent)', marginTop: '0.5rem' }}>
-            {formatSar('4850.00')}
+            {formatShopPrice(orders.net_revenue ?? '0.00', money)}
           </div>
-          <div style={{ fontSize: '0.8rem', color: '#137333', marginTop: '0.25rem' }}>+12% عن الأمس</div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--fh-ink-muted)', marginTop: '0.25rem' }}>
+            متوسط الطلب: {formatShopPrice(orders.net_aov ?? '0.00', money)}
+          </div>
         </div>
 
-        <div style={{ padding: '1.25rem', border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', background: 'var(--fh-surface)' }}>
-          <div style={{ color: 'var(--fh-ink-muted)', fontSize: '0.875rem' }}>عدد الفواتير</div>
-          <div style={{ fontSize: '1.75rem', fontWeight: 700, marginTop: '0.5rem' }}>38 فاتورة</div>
-          <div style={{ fontSize: '0.8rem', color: 'var(--fh-ink-muted)', marginTop: '0.25rem' }}>متوسط السلة: {formatSar('127.63')}</div>
+        <div style={cardStyle}>
+          <div style={{ color: 'var(--fh-ink-muted)', fontSize: '0.875rem' }}>عدد الطلبات (آخر 30 يومًا)</div>
+          <div style={{ fontSize: '1.75rem', fontWeight: 700, marginTop: '0.5rem' }}>
+            {orders.orders_count ?? 0} طلب
+          </div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--fh-ink-muted)', marginTop: '0.25rem' }}>
+            العملاء: {data?.customers ?? 0} — المنتجات النشطة: {data?.products_active ?? 0}
+          </div>
         </div>
 
-        <div style={{ padding: '1.25rem', border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', background: 'var(--fh-surface)' }}>
+        <div style={cardStyle}>
           <div style={{ color: 'var(--fh-ink-muted)', fontSize: '0.875rem' }}>تنبيهات المخزون</div>
-          <div style={{ fontSize: '1.75rem', fontWeight: 700, color: '#dc2626', marginTop: '0.5rem' }}>4 منتجات</div>
-          <div style={{ fontSize: '0.8rem', color: '#dc2626', marginTop: '0.25rem' }}>تحت حد إعادة الطلب</div>
+          <div
+            style={{
+              fontSize: '1.75rem',
+              fontWeight: 700,
+              color: lowStock + outOfStock > 0 ? '#dc2626' : 'var(--fh-accent)',
+              marginTop: '0.5rem',
+            }}
+          >
+            {lowStock + outOfStock} صنف
+          </div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--fh-ink-muted)', marginTop: '0.25rem' }}>
+            منخفض: {lowStock} — نفد: {outOfStock}
+          </div>
         </div>
 
-        <div style={{ padding: '1.25rem', border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', background: 'var(--fh-surface)' }}>
-          <div style={{ color: 'var(--fh-ink-muted)', fontSize: '0.875rem' }}>الوردية الحالية</div>
-          <div style={{ fontSize: '1.75rem', fontWeight: 700, color: '#0284c7', marginTop: '0.5rem' }}>مفتوحة</div>
-          <div style={{ fontSize: '0.8rem', color: 'var(--fh-ink-muted)', marginTop: '0.25rem' }}>الكاشير: أحمد سالم (درج رقم 1)</div>
+        <div style={cardStyle}>
+          <div style={{ color: 'var(--fh-ink-muted)', fontSize: '0.875rem' }}>المحادثات</div>
+          <div style={{ fontSize: '1.75rem', fontWeight: 700, color: '#0284c7', marginTop: '0.5rem' }}>
+            {unread} غير مقروءة
+          </div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--fh-ink-muted)', marginTop: '0.25rem' }}>
+            محادثات مفتوحة: {openConversations}
+          </div>
         </div>
       </div>
 
       <div style={{ marginTop: '1rem', border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', padding: '1.25rem', background: 'var(--fh-surface)' }}>
-        <h3 style={{ margin: '0 0 1rem 0', fontSize: '1.1rem' }}>أحدث فواتير الكاشير اليوم</h3>
-        <div className="data-table-container">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>رقم الفاتورة</th>
-                <th>الوقت</th>
-                <th>العميل</th>
-                <th>طريقة الدفع</th>
-                <th>الإجمالي</th>
-                <th>الحالة</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td style={{ direction: 'ltr', textAlign: 'right' }}>#POS-2026-0042</td>
-                <td>14:32</td>
-                <td>عميل نقدي</td>
-                <td>مدى / شبكة</td>
-                <td style={{ fontWeight: 600 }}>{formatSar('145.00')}</td>
-                <td><span className="workstation__badge workstation__badge--online">مكتملة</span></td>
-              </tr>
-              <tr>
-                <td style={{ direction: 'ltr', textAlign: 'right' }}>#POS-2026-0041</td>
-                <td>14:15</td>
-                <td>سارة الشمري</td>
-                <td>نقدي</td>
-                <td style={{ fontWeight: 600 }}>{formatSar('280.50')}</td>
-                <td><span className="workstation__badge workstation__badge--online">مكتملة</span></td>
-              </tr>
-              <tr>
-                <td style={{ direction: 'ltr', textAlign: 'right' }}>#POS-2026-0040</td>
-                <td>13:50</td>
-                <td>عميل نقدي</td>
-                <td>Apple Pay</td>
-                <td style={{ fontWeight: 600 }}>{formatSar('89.00')}</td>
-                <td><span className="workstation__badge workstation__badge--online">مكتملة</span></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <h3 style={{ margin: '0 0 1rem 0', fontSize: '1.1rem' }}>أحدث فواتير الكاشير</h3>
+        {receipts.length === 0 ? (
+          <PageEmpty message="لا فواتير بعد. ستظهر هنا فواتير الكاشير فور إصدارها." />
+        ) : (
+          <div className="data-table-container">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>رقم الفاتورة</th>
+                  <th>الوقت</th>
+                  <th>العميل</th>
+                  <th>طريقة الدفع</th>
+                  <th>الإجمالي</th>
+                  <th>الحالة</th>
+                </tr>
+              </thead>
+              <tbody>
+                {receipts.map((r) => (
+                  <tr key={r.id}>
+                    <td style={{ direction: 'ltr', textAlign: 'right' }}>{r.number ?? '—'}</td>
+                    <td>
+                      {r.issued_at
+                        ? new Date(r.issued_at).toLocaleString('ar-EG', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : '—'}
+                    </td>
+                    <td>{r.customer_name ?? 'عميل نقدي'}</td>
+                    <td>
+                      {(r.payment_methods ?? []).map((m) => PAYMENT_LABELS[m] ?? m).join(' + ') || '—'}
+                    </td>
+                    <td style={{ fontWeight: 600 }}>
+                      {r.grand_total ? formatShopPrice(r.grand_total, money) : '—'}
+                    </td>
+                    <td>
+                      <span className="workstation__badge workstation__badge--online">
+                        {r.order_status === 'cancelled'
+                          ? 'ملغاة'
+                          : r.kind === 'return'
+                            ? 'مرتجع'
+                            : 'مكتملة'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   )
