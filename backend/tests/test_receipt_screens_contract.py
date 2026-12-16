@@ -86,7 +86,7 @@ async def test_what_the_screen_saves_is_what_the_receipt_prints(db, tenant_ctx) 
             "business.address.line1": "٥ شارع التحرير",
             "business.address.city": "الجيزة",
             "business.phone": "0122",
-            "business.tax_id": "999-111",
+            "business.tax_id": "999111222",
             "print.paper_width": "58mm",
             "print.copies": 2,
             "print.show_logo": True,
@@ -100,7 +100,7 @@ async def test_what_the_screen_saves_is_what_the_receipt_prints(db, tenant_ctx) 
     assert shop["shop_name"] == "محل النور"
     assert shop["address"] == "٥ شارع التحرير, الجيزة"
     assert shop["phone"] == "0122"
-    assert shop["tax_id"] == "999-111"
+    assert shop["tax_id"] == "999111222"
     assert shop["paper_mm"] == 58
     assert shop["copies"] == 2
     assert shop["show_logo"] is True

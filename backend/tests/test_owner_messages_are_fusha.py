@@ -236,7 +236,7 @@ def test_every_owner_facing_message_is_fusha(source: str) -> None:
 def test_the_guard_can_actually_see_the_messages() -> None:
     """حارس بيدور في الفراغ بيفضل أخضر مهما كتبت: لازم يشوف رسائل فعلية."""
     backend = _backend_messages()
-    assert "refusal.creative" in backend
+    assert any(k.startswith("memory_api.") for k in backend)
     assert "budget" in backend
     ui = _ui_messages()
     assert len(ui) > 2000, f"الواجهة اتقريت ناقصة: {len(ui)}"

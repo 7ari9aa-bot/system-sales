@@ -158,7 +158,7 @@ class TenantService:
                 raise ConflictError("invitation already pending for this email")
         member = (
             await session.execute(
-                select(TenantUser.id)
+                select(TenantUser.user_id)
                 .join(User, User.id == TenantUser.user_id)
                 .where(TenantUser.tenant_id == tenant_id, User.email == email)
             )

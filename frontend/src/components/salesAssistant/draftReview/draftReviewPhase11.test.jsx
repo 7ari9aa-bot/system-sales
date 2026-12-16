@@ -178,7 +178,7 @@ describe("Phase 11 draft review — card", () => {
     expect(text).toContain("450");
     // Money is bidi-isolated by formatCurrency (EGP here, ج.م in ar locale).
     expect(text).toMatch(/\u2068(EGP|ج\.م) 450\u2069/);
-    expect(text).toContain("من غير مورّد");
+    expect(text).toContain("دون مورّد");
     expect(text).toContain("تجاهل المسودة");
     expect(text).not.toContain("machine summary");
     // Review is not approval: no approve/reject/apply vocabulary at all.
@@ -227,7 +227,7 @@ describe("Phase 11 draft review — card", () => {
     const { container } = wrap(
       <DraftReviewCard data={data} now={NOW} onDismiss={vi.fn()} onReview={onReview} />,
     );
-    expect(container.textContent).toContain("ما اتراجعتش تاني");
+    expect(container.textContent).toContain("ولم تُراجع منذ ذلك الحين");
     fireEvent.click(screen.getByRole("button", { name: /علّمت إني راجعتها/ }));
     await waitFor(() => expect(screen.getByText("راجعتها")).toBeTruthy());
     expect(onReview).toHaveBeenCalledTimes(1);
@@ -240,9 +240,9 @@ describe("Phase 11 draft review — card", () => {
     wrap(<DraftReviewCard data={data} now={NOW} onDismiss={onDismiss} />);
     fireEvent.click(screen.getByRole("button", { name: /تجاهل المسودة/ }));
     expect(onDismiss).not.toHaveBeenCalled();
-    expect(screen.getByText(/تتجاهل المسودة دي/)).toBeTruthy();
+    expect(screen.getByText(/هل تتجاهل هذه المسودة؟/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /نعم، تجاهلها/ }));
-    await waitFor(() => expect(screen.getByText(/تجاهلت المسودة دي/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/تجاهلت هذه المسودة/)).toBeTruthy());
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
@@ -260,9 +260,9 @@ describe("Phase 11 draft review — card", () => {
 
   it("terminal states render without a dismiss button", () => {
     for (const [status, label] of [
-      ["dismissed", "تجاهلت المسودة دي"],
-      ["expired", "انتهت مدة المسودة دي"],
-      ["superseded", "اتبدلت بمسودة أحدث"],
+      ["dismissed", "تجاهلت هذه المسودة"],
+      ["expired", "انتهت مدة هذه المسودة"],
+      ["superseded", "استُبدلت هذه المسودة بمسودة أحدث"],
     ]) {
       const raw = purchase();
       raw.status = status;
@@ -286,7 +286,7 @@ describe("Phase 11 draft review — card", () => {
     expect(deriveDraftState(expired, NOW)).toBe("expired");
     const drifted = normalizeDraftReview({ ...purchase(), drift_detected: true, drift_checked: true });
     const { container } = wrap(<DraftReviewCard data={drifted} now={NOW} onDismiss={vi.fn()} />);
-    expect(container.textContent).toContain("القيمة اتغيرت من وقت التجهيز");
+    expect(container.textContent).toContain("تغيّرت القيمة منذ التجهيز");
     expect(container.textContent).toContain("جُهّزت");
   });
 
@@ -430,10 +430,10 @@ describe("Phase 12 drift recheck — card labels", () => {
       <DraftReviewCard data={data} now={NOW} onFetchDetail={onFetchDetail} />,
     );
     expect(onFetchDetail).not.toHaveBeenCalled();
-    expect(container.textContent).toContain("ما اتراجعتش تاني");
+    expect(container.textContent).toContain("ولم تُراجع منذ ذلك الحين");
     fireEvent.click(screen.getByRole("button", { name: /شوف كل البنود/ }));
     await waitFor(() =>
-      expect(container.textContent).toContain("القيمة اتغيرت من وقت التجهيز"),
+      expect(container.textContent).toContain("تغيّرت القيمة منذ التجهيز"),
     );
     expect(onFetchDetail).toHaveBeenCalledTimes(1);
     expect(onFetchDetail).toHaveBeenCalledWith("plan-11");

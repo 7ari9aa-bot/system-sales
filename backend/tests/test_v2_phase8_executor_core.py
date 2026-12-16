@@ -53,7 +53,9 @@ from app.modules.ai.kernel.policy import CallerContext
 from app.modules.ai.kernel.unknown import ProbeOutcome
 from app.modules.ai.tasks.service import AssistantTaskService, StepOutcomeUnknown
 
-NOW = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
+# advance_task checks approval expiry against the real clock, so the
+# fixture clock must be real too (a fixed date rots into 'expired').
+NOW = datetime.now(UTC)
 TENANT = str(uuid.uuid4())
 WORKSPACE = str(uuid.uuid4())
 TASK = str(uuid.uuid4())

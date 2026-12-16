@@ -130,7 +130,11 @@ RATIO_FIELDS = frozenset({"budget_roas", "spend_roas", "weight", "conversion_rat
 #: forbid the count arm — an absurd contract. It is checked by the rule that
 #: actually matters instead: the money rule must survive inside the union, which
 #: means one arm is a string carrying the money pattern.
-POLYMORPHIC_MONEY = frozenset({("MetricValueOut", "value")})
+POLYMORPHIC_MONEY = frozenset({("MetricValueOut", "value"), ("MetricEnvelopeOut", "value")})
+# MetricEnvelopeOut.value is money (Decimal string), pct (one-decimal
+# string) or count (int) depending on unit — no single money pattern fits,
+# so its string arm is checked for presence, not pattern.
+POLYMORPHIC_NO_PATTERN = frozenset({("MetricEnvelopeOut", "value")})
 #: Fields that are NAMED like money but are not money. A setting's value is whatever JSON the
 #: key's type says: a flag, a count, a percentage, a list of payment methods, text. Which one is
 #: published beside it (``definition.type``), and the one setting that is an amount

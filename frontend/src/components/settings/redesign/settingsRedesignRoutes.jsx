@@ -6,7 +6,7 @@
  * /settings/shop/<function> and /settings/account/<function>, each route
  * mounting the same lazy page component with its `page` prop, so a page
  * shows one function only and loads only its own data. Security is its
- * own area (/settings/security/*, PR #378) — account keeps profile and
+ * own area (/settings/security/*, PR 378) — account keeps profile and
  * closure only, and the old account security addresses redirect there.
  *
  * Each page is loaded through a VARIABLE dynamic import with a .catch to the
@@ -25,7 +25,8 @@
  * their checks. The source test in settingsRedesignRoutes.test.jsx parses App.jsx and
  * proves the literal list matches this table exactly — edit both.
  */
-import React, { lazy } from "react";
+import React from "react";
+import { lazyWithRetry as lazy } from "@/lib/routeResilience";
 import { Navigate } from "react-router-dom";
 import SettingsRedesignPlaceholder from "./SettingsRedesignPlaceholder";
 import { SETTINGS_READ } from "@/lib/settingsAccess";
@@ -319,7 +320,7 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/locations", to: "/settings/shop/branches" },
   { from: "/settings/locations/:page", to: "/settings/shop/branches" },
   { from: "/settings/locations/all-branches", to: "/settings/shop/branches" },
-  // Security lives in its own area (#378): every old address for it —
+  // Security lives in its own area (PR 378): every old address for it —
   // including this branch's first account/* draft — lands there.
   { from: "/settings/account/security", to: "/settings/security" },
   { from: "/settings/account/devices", to: "/settings/security/devices" },

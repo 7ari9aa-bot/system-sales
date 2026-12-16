@@ -27,15 +27,18 @@ from app.modules.identity.service import AuthService, EmailChangeService
 
 @pytest.fixture(autouse=True)
 async def _code_redis(monkeypatch):
-    """Fresh Redis client per test loop (same harness artifact as
-    test_email_verification_code)."""
-    import os
+    """One fakeredis per test, pointed at the service like production's.
 
-    import redis.asyncio as aioredis
+    Same harness as test_email_verification_code: the CI backend shards run
+    a Redis service but export no REDIS_URL, so reading os.environ here
+    errored every test in this file at setup (KeyError: 'REDIS_URL'), and a
+    real shared Redis would leak lockout/code keys between tests and runs.
+    """
+    from fakeredis.aioredis import FakeRedis
 
     from app.modules.identity import service as identity_service
 
-    client = aioredis.from_url(os.environ["REDIS_URL"], decode_responses=True)
+    client = FakeRedis(decode_responses=True)
     monkeypatch.setattr(identity_service, "get_redis_or_none", lambda: client)
     yield client
     await client.aclose()

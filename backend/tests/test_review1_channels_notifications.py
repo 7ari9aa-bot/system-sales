@@ -150,8 +150,10 @@ def test_notification_frame_is_user_scoped_and_trigger_only() -> None:
     assert frame == {"notification_id": "n-1", "kind": "order_received"}
     # A frame with no user claim fails closed.
     assert _frame_payload_for("notification.events", {"body": "x"}, owner) is None
-    # Other streams pass through untouched (inbox consumers need payloads).
-    assert _frame_payload_for("message.events", payload, owner) is payload
+    # Other streams are trigger-only too: ids + event type, never bodies.
+    assert _frame_payload_for("message.events", payload, owner) == {
+        "event_type": "notification.email"
+    }
 
 
 def test_sse_stream_allowlist() -> None:

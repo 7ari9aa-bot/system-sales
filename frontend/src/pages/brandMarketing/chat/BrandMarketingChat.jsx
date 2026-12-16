@@ -606,9 +606,9 @@ export default function BrandMarketingChat({
             className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
             data-testid="bm-chat-unavailable"
           >
-            <h3 className="text-base font-semibold">المحادثات المحفوظة بعد غير متاحة</h3>
+            <h3 className="text-base font-semibold">المحادثات المحفوظة غير متاحة بعد</h3>
             <p className="max-w-md text-sm leading-6 text-muted-foreground">
-              محادثة التسويق بيتبني الآن — أول ما يفتح هتلاقي محادثاتك محفوظة
+              محادثة التسويق قيد الإنشاء الآن — عند افتتاحها ستجد محادثاتك محفوظة
               هنا ويمكنك العودة إليها في أي وقت. لم يُرسل أو يُنشر شيء.
             </p>
             <button

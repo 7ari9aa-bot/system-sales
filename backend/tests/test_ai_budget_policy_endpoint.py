@@ -384,7 +384,8 @@ async def test_disabling_gating_reopens_every_model(db, tenant_ctx, monkeypatch)
     view = await update_model_gating(db, tenant_id, gating_enabled=False)
 
     assert view["gating_enabled"] is False
-    assert all(row["allowed"] for row in view["models"])
+    # Unconfigured aliases report allowed=None; every configured one reopens.
+    assert all(row["allowed"] for row in view["models"] if row["configured"])
 
 
 async def test_model_gating_rejects_unknown_alias(db, tenant_ctx):

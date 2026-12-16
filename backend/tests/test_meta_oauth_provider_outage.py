@@ -83,10 +83,12 @@ async def _callback(db, tenant_ctx, monkeypatch, *, step: str, broken: httpx.Res
     _patch_graph(monkeypatch, _graph(broken_step=step, broken=broken))
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger"},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger", "nonce": "test-nonce"},
     )
     async with AsyncClient(
-        transport=ASGITransport(app=_app(db, tenant_ctx)), base_url="http://test"
+        transport=ASGITransport(app=_app(db, tenant_ctx)),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
     ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
