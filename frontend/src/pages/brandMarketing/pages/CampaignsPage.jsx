@@ -23,12 +23,12 @@ export default function CampaignsPage({ enabled, campaignId }) {
     const campaign = detail.data?.campaign || {};
     return (
       <Page
-        title={campaign.title_ar || (detail.state === "loading" ? "بنحمّل الحملة…" : "حملة")}
-        subtitle="قراءة بس — القرارات من مراجعة المحتوى والجدولة."
+        title={campaign.title_ar || (detail.state === "loading" ? "جارٍ تحميل الحملة…" : "حملة")}
+        subtitle="للقراءة فقط — القرارات من مراجعة المحتوى والجدولة."
         actions={<Link className={btnGhost} to="/brand-marketing/campaigns">كل الحملات</Link>}
       >
         <DataState state={detail.state} error={detail.error} onRetry={detail.reload}
-          emptyText="الحملة دي مش موجودة أو فاضية.">
+          emptyText="هذه الحملة غير موجودة أو فارغة.">
           {detail.data ? (
             <>
               <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -47,7 +47,7 @@ export default function CampaignsPage({ enabled, campaignId }) {
               ) : null}
               <Section title="عناصر الحملة">
                 {(detail.data.items || []).length === 0 ? (
-                  <EmptyLine>مفيش عناصر في الحملة دي.</EmptyLine>
+                  <EmptyLine>لا توجد عناصر في الحملة هذه.</EmptyLine>
                 ) : (
                   <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
                     {detail.data.items.map((item) => (
@@ -63,12 +63,12 @@ export default function CampaignsPage({ enabled, campaignId }) {
               </Section>
               <Section title="المحتوى">
                 {(detail.data.content || []).length === 0 ? (
-                  <EmptyLine>لسه مفيش محتوى مربوط بالحملة دي.</EmptyLine>
+                  <EmptyLine>لا يوجد محتوى مربوط بالحملة هذه.</EmptyLine>
                 ) : (
                   <ul className="space-y-1 text-sm text-foreground">
                     {detail.data.content.map((row, i) => (
                       <li key={i} className="flex flex-wrap items-center gap-2">
-                        <span>بوست — نسخة <bdi>{row.revision}</bdi></span>
+                        <span>منشور — نسخة <bdi>{row.revision}</bdi></span>
                         <Pill>{ar(row.status)}</Pill>
                         <span className="text-muted-foreground">{fmtDate(row.updated_at)}</span>
                       </li>
@@ -102,7 +102,7 @@ export default function CampaignsPage({ enabled, campaignId }) {
   return (
     <Page
       title="الحملات"
-      subtitle="تجميع قراءة بس لخطط الأسبوع ومحتواها — مفيش تشغيل أو إيقاف من هنا."
+      subtitle="تجميع للقراءة فقط لخطط الأسبوع ومحتواها — لا تشغيل أو إيقاف من هنا."
       actions={
         <div className="flex gap-1" role="group" aria-label="فلتر القناة">
           {[["", "الكل"], ["facebook", "فيسبوك"], ["instagram", "إنستجرام"]].map(([value, label]) => (
@@ -122,7 +122,7 @@ export default function CampaignsPage({ enabled, campaignId }) {
         state={list.state === "ready" && campaigns.length === 0 && !(ungrouped.total > 0) ? "empty" : list.state}
         error={list.error}
         onRetry={list.reload}
-        emptyText="لسه مفيش حملات. أول خطة أسبوع هتظهر هنا كحملة للقراءة."
+        emptyText="لا توجد حملات بعد. ستظهر أول خطة أسبوع هنا كحملة للقراءة."
         emptyCta={<Link className={btnGhost} to="/brand-marketing/scheduling">جهّز خطة أسبوع</Link>}
       >
         <div className="space-y-3">
@@ -151,7 +151,7 @@ export default function CampaignsPage({ enabled, campaignId }) {
           ))}
           {ungrouped.total > 0 ? (
             <p className="text-sm text-muted-foreground">
-              {ungrouped.note || "محتوى مش مربوط بأي خطة أسبوع."}{" "}
+              {ungrouped.note || "محتوى غير مربوط بأي خطة أسبوع."}{" "}
               (<bdi>{ungrouped.total}</bdi>)
             </p>
           ) : null}

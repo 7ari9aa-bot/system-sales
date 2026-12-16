@@ -34,7 +34,7 @@ export const shopStaffSearchEntries = [
   {
     id: "shop-address",
     label: "عنوان المحل",
-    helper: "عنوان المحل الذي يظهر في الفاتورة.",
+    helper: "عنوان المتجر الذي يظهر في الفاتورة.",
     synonyms: ["عنوان المحل", "عنوان المتجر", "address", "عنوان"],
     route: "/settings/shop",
     controlId: "shop-address",
@@ -42,7 +42,7 @@ export const shopStaffSearchEntries = [
   {
     id: "shop-currency",
     label: "العملة: جنيه مصري / ريال سعودي",
-    helper: "حُدّدت من بلد المحل الذي اخترته في البداية، ويمكنك تغييرها.",
+    helper: "حُدّدت من بلد المتجر الذي اخترته في البداية، ويمكنك تغييرها.",
     synonyms: ["العملة", "عملة", "جنيه", "ريال", "جنيه مصري", "ريال سعودي", "currency", "EGP", "SAR"],
     route: "/settings/shop",
     controlId: "shop-currency",
@@ -50,7 +50,7 @@ export const shopStaffSearchEntries = [
   {
     id: "shop-hours",
     label: "ساعات العمل",
-    helper: "مواعيد فتح المحل وإغلاقه — تُستخدم في رسالة «خارج أوقات العمل».",
+    helper: "متى يفتح المتجر ويغلق؟ تُستخدم في رسالة «خارج أوقات العمل».",
     synonyms: ["ساعات العمل", "مواعيد العمل", "اوقات العمل", "أوقات العمل", "الفتح", "الإغلاق", "opening hours", "hours"],
     route: "/settings/shop/hours",
     controlId: "shop-hours",
@@ -58,7 +58,7 @@ export const shopStaffSearchEntries = [
   {
     id: "shop-branches",
     label: "الفروع",
-    helper: "فروع محلك — اختر فرعًا لتعديل بياناته وساعات عمله.",
+    helper: "فروع متجرك — اضغط على فرع لتعديل بياناته وساعاته.",
     synonyms: ["فرع", "فروع", "محل ثاني", "branch", "branches"],
     route: "/settings/shop/branches",
     controlId: "shop-branches",
@@ -75,7 +75,7 @@ export const shopStaffSearchEntries = [
   {
     id: "branch-name",
     label: "اسم الفرع",
-    helper: "اختر الفرع من القائمة لتعديل اسمه.",
+    helper: "اختر الفرع من القائمة لتعدّل اسمه.",
     synonyms: ["اسم الفرع", "branch name"],
     route: "/settings/shop/branches",
     controlId: "shop-branches",
@@ -83,7 +83,7 @@ export const shopStaffSearchEntries = [
   {
     id: "branch-hours",
     label: "ساعات عمل الفرع",
-    helper: "اختر الفرع من القائمة لتعديل مواعيده — أو ليتبع ساعات المحل.",
+    helper: "اختر الفرع من القائمة لتعدّل مواعيده — أو ليتبع ساعات المتجر.",
     synonyms: ["ساعات الفرع", "مواعيد الفرع", "branch hours"],
     route: "/settings/shop/branches",
     controlId: "shop-branches",
@@ -91,16 +91,16 @@ export const shopStaffSearchEntries = [
   {
     id: "branch-active",
     label: "الفرع يعمل ويبيع الآن",
-    helper: "اختر الفرع من القائمة لإيقافه أو إعادة تشغيله. الفرع المتوقف لا يظهر للكاشير ولا للعملاء.",
-    synonyms: ["إيقاف الفرع", "قفل الفرع", "حذف الفرع", "فرع شغال", "deactivate branch", "close branch", "delete branch"],
-    route: "/settings/shop/branches",
+    helper: "اختر الفرع من القائمة لتوقّفه أو تعيده. الموقوف لا يظهر لأمين الصندوق ولا للعملاء.",
+    synonyms: ["إيقاف الفرع", "قفل الفرع", "حذف الفرع", "فرع يعمل", "deactivate branch", "close branch", "delete branch"],
+    route: "/settings/shop",
     controlId: "shop-branches",
   },
   // ---- Staff (/settings/staff) ----
   {
     id: "staff-list",
     label: "الموظفون",
-    helper: "الموظفون الذين يبيعون في متجرك.",
+    helper: "الموظفون الذين يبيعون في متجرك (أمناء الصندوق).",
     synonyms: ["كاشير", "كاشيرون", "موظف", "موظفون", "موظفين", "cashier", "staff", "employee"],
     route: "/settings/staff",
     controlId: "staff-list",
@@ -108,7 +108,7 @@ export const shopStaffSearchEntries = [
   {
     id: "staff-invite",
     label: "دعوة موظف جديد",
-    helper: "تُرسل الدعوة إلى البريد بالدور الذي تختاره، ويقبلها الموظف ليدخل.",
+    helper: "تُرسل الدعوة بالبريد بالدور الذي تختاره، ويقبلها الموظف ويدخل.",
     synonyms: ["إضافة كاشير", "كاشير جديد", "دعوة كاشير", "add cashier", "invite cashier"],
     route: "/settings/staff",
     controlId: "staff-invite",
@@ -116,22 +116,22 @@ export const shopStaffSearchEntries = [
   {
     id: "staff-pin",
     label: "الرقم السري للمالك",
-    helper: "رقمك الخاص (4–8 أرقام) للموافقة على الخصم الكبير أو المرتجع. لا تشاركه مع الكاشير.",
+    helper: "رقمك أنت (4–8 أرقام) — توافق به على الخصم الكبير أو المرتجع. لا تشاركه مع أمين الصندوق.",
     synonyms: ["رقم سري", "الرقم السري", "PIN", "باسورد", "كلمة سر", "كلمة السر", "pin", "password", "رقم الكاشير"],
     route: "/settings/staff/pin",
     controlId: "staff-pin",
   },
   {
     id: "staff-permissions",
-    label: "ماذا يستطيع الكاشير أن يفعل؟",
-    helper: "يستطيع الكاشير البيع وتحصيل المبلغ دائمًا. اختر ما يستطيع فعله أيضًا.",
+    label: "ماذا يستطيع أمين الصندوق أن يفعل؟",
+    helper: "أمين الصندوق يستطيع البيع وتحصيل الأموال دائمًا. اختر ما يستطيع فعله أيضًا.",
     synonyms: ["صلاحيات الكاشير", "صلاحيات", "إذن الكاشير", "ماذا يستطيع الكاشير", "permissions", "cashier permissions"],
     route: "/settings/staff/permissions",
     controlId: "staff-permissions",
   },
   {
     id: "staff-max-discount",
-    label: "أقصى خصم يستطيع الكاشير منحه",
+    label: "أقصى خصم يستطيع أمين الصندوق منحه",
     helper: "الخصم الأكبر من الحد يحتاج الرقم السري للمالك.",
     synonyms: ["خصم الكاشير", "حد الخصم", "أقصى خصم", "max discount"],
     route: "/settings/staff/permissions",
@@ -149,7 +149,7 @@ export const shopStaffSearchEntries = [
   {
     id: "receipt-content",
     label: "ماذا يظهر في الفاتورة؟",
-    helper: "يظهر اسم المتجر ورقم الهاتف أعلى الفاتورة، وترى أثر التغيير فورًا.",
+    helper: "اسم المحل ورقم الهاتف يظهران أعلى الفاتورة. جرّب التغيير وسترى الفاتورة فوراً.",
     synonyms: ["فاتورة", "فاتوره", "إيصال", "وصل", "receipt", "bill", "الفاتورة"],
     route: "/settings/receipt",
     controlId: "receipt-header",
@@ -157,7 +157,7 @@ export const shopStaffSearchEntries = [
   {
     id: "receipt-footer",
     label: "رسالة أسفل الفاتورة",
-    helper: "السطر الذي يظهر في نهاية الفاتورة، مثل سياسة المرتجعات.",
+    helper: "السطر الذي يظهر في آخر الفاتورة — مثلًا سياسة المرتجع.",
     synonyms: ["رسالة الفاتورة", "ذيل الفاتورة", "شكراً", "footer", "receipt footer"],
     route: "/settings/receipt",
     controlId: "receipt-footer",
@@ -165,7 +165,7 @@ export const shopStaffSearchEntries = [
   {
     id: "receipt-tax-inclusive",
     label: "السعر المعروض شامل الضريبة؟",
-    helper: "الأفضل «نعم»، فيكون السعر الذي يراه العميل هو ما يدفعه.",
+    helper: "الأفضل «نعم» — السعر الذي يراه العميل هو الذي سيدفعه.",
     synonyms: ["شامل الضريبة", "سعر شامل", "tax inclusive", "including tax"],
     route: "/settings/receipt/tax",
     controlId: "receipt-tax-inclusive",
@@ -189,7 +189,7 @@ export const shopStaffSearchEntries = [
   {
     id: "receipt-payments",
     label: "طرق الدفع التي تقبلها",
-    helper: "نقدًا أو بالبطاقة أو بالمحفظة الإلكترونية.",
+    helper: "كاش / كارت / محفظة إلكترونية.",
     synonyms: ["طرق الدفع", "الدفع", "كاش", "كارت", "محفظة", "فيزا", "payment", "cash", "card", "wallet"],
     route: "/settings/receipt/payments",
     controlId: "receipt-payments",
@@ -197,8 +197,8 @@ export const shopStaffSearchEntries = [
   // ---- Returns & discounts (/settings/returns) ----
   {
     id: "return-days",
-    label: "المرتجع خلال كم يومًا؟",
-    helper: "بعد هذه المدة يُرفض المرتجع عند الكاشير.",
+    label: "المرتجع خلال كم يوم؟",
+    helper: "بعد هذه المدة يُرفض المرتجع عند نقطة البيع.",
     synonyms: ["مرتجع", "إرجاع", "استرجاع", "المرتجع", "return", "refund", "فلوس راجعة"],
     route: "/settings/returns",
     controlId: "return-days",
@@ -214,7 +214,7 @@ export const shopStaffSearchEntries = [
   {
     id: "return-reasons",
     label: "أسباب المرتجع",
-    helper: "يختار الكاشير منها عند المرتجع.",
+    helper: "يختار أمين الصندوق منها عند المرتجع.",
     synonyms: ["أسباب المرتجع", "سبب المرتجع", "return reasons"],
     route: "/settings/returns",
     controlId: "return-reasons",
@@ -230,7 +230,7 @@ export const shopStaffSearchEntries = [
   {
     id: "discount-add",
     label: "إضافة خصم",
-    helper: "يعمل الخصم فورًا عند الكاشير بمجرد إضافته.",
+    helper: "يعمل الخصم فورًا عند نقطة البيع عندما تضيفه.",
     synonyms: ["إضافة خصم", "خصم جديد", "اعمل خصم", "add discount", "new discount"],
     route: "/settings/returns/discounts",
     controlId: "discount-add",

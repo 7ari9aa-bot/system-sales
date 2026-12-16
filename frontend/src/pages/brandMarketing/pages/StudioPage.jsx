@@ -15,19 +15,19 @@ export default function StudioPage({ workspace, enabled }) {
   return (
     <Page
       title="الاستوديو"
-      subtitle="صورة المنتج الحقيقية مقفولة زي ما هي، والخلفية بس هي اللي ممكن تتولد."
+      subtitle="صورة المنتج الحقيقية ثابتة كما هي، والخلفية فقط هي التي يمكن توليدها."
       actions={<Link className={btnGhost} to="/brand-marketing/review">مراجعة المحتوى</Link>}
     >
       <p className="text-sm text-muted-foreground">
         السعر والتوفر بييجوا من الكتالوج وقت التجهيز والموافقة والنشر، فلو اتغيروا
-        البوست بيرجع لمراجعتك. بوستات مستنية مراجعتك: <bdi>{workspace?.queue_count ?? 0}</bdi>
+        المنشور بيرجع لمراجعتك. منشورات مستنية مراجعتك: <bdi>{workspace?.queue_count ?? 0}</bdi>
       </p>
       <DataState
         state={lib.state === "ready" && rendered.length === 0 ? "empty" : lib.state}
         error={lib.error}
         onRetry={lib.reload}
-        emptyText="لسه مفيش صور مصيّرة من الاستوديو. أول ما يتجهز بوست هتظهر صوره هنا."
-        emptyCta={<Link className={btnGhost} to="/brand-marketing/chat">اطلب بوست من الشات</Link>}
+        emptyText="لا توجد صور مُنتجة من الاستوديو بعد. بمجرد تجهيز منشور ستظهر صوره هنا."
+        emptyCta={<Link className={btnGhost} to="/brand-marketing/chat">اطلب منشور من المحادثة</Link>}
       >
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {rendered.map((a) => (
@@ -37,7 +37,7 @@ export default function StudioPage({ workspace, enabled }) {
                   className="h-32 w-full rounded-xl border border-border object-cover" />
               ) : (
                 <p className="grid h-32 place-items-center rounded-xl border border-dashed border-border text-sm text-muted-foreground">
-                  الصورة لسه من غير مرجع تخزين
+                  الصورة بعد من غير مرجع تخزين
                 </p>
               )}
               <p className="text-sm text-foreground" dir="auto">{a.title || "صورة مصيّرة"}</p>

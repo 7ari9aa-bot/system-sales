@@ -34,23 +34,23 @@ export default function OverviewPage({ workspace, enabled, reloadWorkspace, onAc
     <Page
       title="نظرة عامة"
       subtitle={profile
-        ? `${profile.store_name || "محلك"} — الحالة: ${ar(profile.status)}`
-        : "لسه ما اتفعّلش"}
+        ? `${profile.store_name || "متجرك"} — الحالة: ${ar(profile.status)}`
+        : "لم يُفعَّل بعد"}
       actions={
         !profile || profile.status === "inactive" ? (
           <button type="button" className={btnPrimary} disabled={busy}
             onClick={() => act("/marketing/workspace/activate")}>
-            {busy ? "بنجهز…" : "فعّل التسويق"}
+            {busy ? "جارٍ التجهيز…" : "فعّل التسويق"}
           </button>
         ) : profile.status === "paused" ? (
           <button type="button" className={btnGhost} disabled={busy}
             onClick={() => act("/marketing/workspace/resume")}>
-            {busy ? "بنجهز…" : "كمّل التسويق"}
+            {busy ? "جارٍ التجهيز…" : "أكمل التسويق"}
           </button>
         ) : (
           <button type="button" className={btnGhost} disabled={busy}
             onClick={() => act("/marketing/workspace/pause")}>
-            {busy ? "بنجهز…" : "وقّف مؤقتا"}
+            {busy ? "جارٍ التجهيز…" : "وقّف مؤقتًا"}
           </button>
         )
       }
@@ -60,22 +60,22 @@ export default function OverviewPage({ workspace, enabled, reloadWorkspace, onAc
 
       {readiness.empty_catalog ? (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card p-3 text-sm">
-          <p className="min-w-0 flex-1">الكتالوج فاضي لسه، فمش هنخترع منتجات. ضيف منتجات بصور وأسعار وهنجهز الأفكار والبوستات للمراجعة.</p>
-          <Link className={btnPrimary} to="/cashier/products/new">ضيف منتج</Link>
+          <p className="min-w-0 flex-1">الكتالوج فاضي بعد، فلن نخترع منتجات. أضف منتجات بصور وأسعار وسنجهّز الأفكار والمنشورات للمراجعة.</p>
+          <Link className={btnPrimary} to="/cashier/products/new">أضف منتج</Link>
         </div>
       ) : null}
       {readiness.no_page_connected ? (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card p-3 text-sm">
-          <p className="min-w-0 flex-1">مفيش صفحة مربوطة لسه. هنجهز المحتوى للمراجعة، والنشر هيستنى ربط الصفحة وموافقتك.</p>
+          <p className="min-w-0 flex-1">لا توجد صفحة مربوطة بعد. سنجهّز المحتوى للمراجعة، والنشر سينتظر ربط الصفحة وموافقتك.</p>
           <Link className={btnPrimary} to="/settings/channels">اربط صفحة</Link>
         </div>
       ) : null}
 
-      <Section title="النهارده">
+      <Section title="اليوم">
         <ul className="divide-y divide-border rounded-2xl border border-border bg-card text-sm">
           <li className="flex flex-wrap items-center gap-2 px-3 py-2.5">
             <span className="min-w-0 flex-1">
-              بوستات مستنية موافقتك: <bdi>{workspace?.queue_count ?? 0}</bdi>
+              منشورات مستنية موافقتك: <bdi>{workspace?.queue_count ?? 0}</bdi>
             </span>
             <Link className="underline" to="/brand-marketing/review">مراجعة المحتوى</Link>
           </li>
@@ -83,21 +83,21 @@ export default function OverviewPage({ workspace, enabled, reloadWorkspace, onAc
             <span className="min-w-0 flex-1">
               {plan
                 ? <>خطة أسبوع {fmtDay(plan.week_start)} — {ar(plan.status)} — <bdi>{plan.items?.length ?? 0}</bdi> عنصر</>
-                : "لسه مفيش خطة أسبوع"}
+                : "لا توجد خطة أسبوع بعد"}
             </span>
             <Link className="underline" to="/brand-marketing/scheduling">الجدولة</Link>
           </li>
           <li className="flex flex-wrap items-center gap-2 px-3 py-2.5">
             <span className="min-w-0 flex-1">
-              حالة التسويق: <Pill>{profile ? ar(profile.status) : "مش مفعّل"}</Pill>
+              حالة التسويق: <Pill>{profile ? ar(profile.status) : "غير مفعَّل"}</Pill>
             </span>
-            <Link className="underline" to="/brand-marketing/chat">افتح الشات</Link>
+            <Link className="underline" to="/brand-marketing/chat">افتح المحادثة</Link>
           </li>
         </ul>
       </Section>
 
       {!profile ? (
-        <EmptyLine>فعّل التسويق من فوق عشان نبدأ نجهز المحتوى للمراجعة.</EmptyLine>
+        <EmptyLine>فعّل التسويق من الأعلى لنبدأ تجهيز المحتوى للمراجعة.</EmptyLine>
       ) : null}
     </Page>
   );

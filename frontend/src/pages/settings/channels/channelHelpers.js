@@ -164,7 +164,7 @@ export function isInternalConfigError(detail) {
 
 export function channelUnavailableError(isAr) {
   return isAr
-    ? "ربط القناة غير متاح حاليًا — دي مش مشكلة في حسابك. حاول مرة أخرى لاحقًا، وإن تكررت تواصل مع الدعم."
+    ? "ربط القناة غير متاح حاليًا — ليست هذه مشكلة في حسابك. حاول مرة أخرى لاحقًا، وإن تكررت فتواصل مع الدعم."
     : "Channel connection is not available right now — this is not your account. Try again later, and contact support if it repeats.";
 }
 
@@ -180,7 +180,7 @@ export function friendlyChannelError(raw, isAr) {
   if (isInternalConfigError(detail)) return channelUnavailableError(isAr);
   if (/is not connected|not connected|no .* integration/i.test(detail)) {
     return isAr
-      ? "القناة دي مش مربوطة لسه — اربطها الأول من الزر اللي فوق، وبعدين ارجع عدّل هنا."
+      ? "هذه القناة غير مربوطة بعد — اربطها أولًا من الزر أعلاه، ثم عد وعدّل هنا."
       : "This channel is not connected yet — connect it first, then come back to edit this.";
   }
   if (/\b190\b|token.*expir|expir.*token|session has expired/i.test(detail)) {
@@ -283,7 +283,7 @@ export function friendlyMetaError(raw, isAr) {
   if (isInternalConfigError(detail)) return channelUnavailableError(isAr);
   if (/invalid platform app/i.test(detail)) {
     return isAr
-      ? "إعداد تطبيق Meta عندنا غير مكتمل لهذه القناة (منتج/صلاحيات إنستجرام أو بيانات التطبيق). دي مش مشكلة في حسابك — أعد المحاولة لاحقًا، وإن تكررت تواصل مع الدعم واذكر اسم القناة."
+      ? "إعداد تطبيق Meta عندنا غير مكتمل لهذه القناة (منتج/صلاحيات إنستجرام أو بيانات التطبيق). ليست هذه مشكلة في حسابك — أعد المحاولة لاحقًا، وإن تكررت تواصل مع الدعم واذكر اسم القناة."
       : "Our Meta app setup is incomplete for this channel (Instagram product/permissions or app credentials). This is not your account — retry later, and if it repeats contact support naming the channel.";
   }
   if (detail.includes("plan does not include") || detail.includes("لا تشمل قناة")) {
@@ -521,7 +521,7 @@ export function whatsappLoginOutcome(response, isAr) {
   if (code) return { code };
   return {
     error: new Error(isAr
-      ? "لم يكتمل الربط في نافذة فيسبوك. إن توقفت النافذة عند عبارة «ليس بإمكان التطبيق تأهيل العملاء الآن» فتأكد أن حسابك مسجّل Tester/Admin على تطبيق ميتا (التطبيق يعمل حاليًا في وضع التطوير، فلا يربط إلا حسابات الاختبار) وليس عطلًا هنا. وإن ظهرت «App not active» فالتطبيق غير مفعّل. غير ذلك أعد المحاولة."
+      ? "لم يكتمل الربط في نافذة فيسبوك. إن تتوقّف النافذة عند عبارة «ليس بإمكان التطبيق تأهيل العملاء الآن» فتأكد أن حسابك مسجّل Tester/Admin على تطبيق ميتا (التطبيق يعمل حاليًا في وضع التطوير، فلا يربط إلا حسابات الاختبار) وليس عطلًا هنا. وإن ظهرت «App not active» فالتطبيق غير مفعّل. غير ذلك أعد المحاولة."
       : "The Facebook window closed before the connect finished. If it stopped on \"can't onboard customers right now\", make sure your account is a Tester/Admin on the Meta app (it currently runs in development mode, so only test accounts can connect). If it said \"App not active\", the app is switched off. Otherwise try again."),
   };
 }
@@ -534,7 +534,7 @@ export const CONNECTING_HINT_AFTER_MS = 45_000;
 export function connectingHint(elapsedMs, channelId, isAr) {
   if (channelId !== "whatsapp" || elapsedMs < CONNECTING_HINT_AFTER_MS) return "";
   return isAr
-    ? "لو توقفت نافذة فيسبوك عند رسالة من ميتا مثل «ليس بإمكان التطبيق تأهيل العملاء الآن» فتأكد أن حسابك Tester/Admin على تطبيق ميتا (وضع التطوير: حسابات الاختبار فقط) وليس عطلًا هنا. أغلق النافذة وأعد المحاولة، وإن تكررت تواصل مع الدعم."
+    ? "لو تتوقّف نافذة فيسبوك عند رسالة من ميتا مثل «ليس بإمكان التطبيق تأهيل العملاء الآن» فتأكد أن حسابك Tester/Admin على تطبيق ميتا (وضع التطوير: حسابات الاختبار فقط) وليس عطلًا هنا. أغلق النافذة وأعد المحاولة، وإن تكررت تواصل مع الدعم."
     : "If the Facebook window stopped on a message from Meta such as \"can't onboard customers right now\", make sure your account is a Tester/Admin on the Meta app (development mode: test accounts only). Close the window and retry; contact support if it repeats.";
 }
 

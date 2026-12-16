@@ -43,7 +43,7 @@ export default function InsightsPage({ enabled }) {
   return (
     <Page
       title="الرؤى"
-      subtitle="أرقام من سجلات التسويق الحقيقية — اللي لسه ما اتقاسش مش هنخترعه."
+      subtitle="أرقام من سجلات التسويق الحقيقية — ما لم يُقَس بعد لن نخترعه."
       actions={
         <div className="flex gap-1" role="group" aria-label="فلتر القناة">
           {[["", "الكل"], ["facebook", "فيسبوك"], ["instagram", "إنستجرام"]].map(([value, label]) => (
@@ -66,7 +66,7 @@ export default function InsightsPage({ enabled }) {
       <DataState
         state={insights.state === "empty" && data ? "ready" : insights.state}
         error={insights.error} onRetry={insights.reload}
-        emptyText="لسه مفيش بيانات أداء. أول ما يتنشر بوست أو تتسجل تجربة هتظهر الأرقام هنا.">
+        emptyText="لا توجد بيانات أداء بعد. بمجرد نشر منشور أو تسجيل تجربة ستظهر الأرقام هنا.">
         {data ? (
           <>
             <Section title="الأداء">
@@ -74,15 +74,15 @@ export default function InsightsPage({ enabled }) {
                 <p className="text-sm text-foreground">
                   اتنشر: <bdi>{data.published_or_verified ?? 0}</bdi> —
                   متجدول: <bdi>{data.scheduled ?? 0}</bdi> —
-                  نتيجة مش مؤكدة: <bdi>{data.ambiguous ?? 0}</bdi>
+                  نتيجة غير مؤكدة: <bdi>{data.ambiguous ?? 0}</bdi>
                 </p>
                 <p className="text-sm text-muted-foreground">
                   {Object.entries(data.publish_counts || {})
-                    .map(([k, v]) => `${ar(k)}: ${v}`).join(" — ") || "لسه مفيش سجلات نشر"}
+                    .map(([k, v]) => `${ar(k)}: ${v}`).join(" — ") || "لا توجد سجلات نشر بعد"}
                 </p>
                 {(data.ambiguous || 0) > 0 ? (
-                  <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-2 text-sm" role="alert">
-                    فيه نشر نتيجته مش مؤكدة: ما تعيدش النشر، استنى التحقق من المنصة الأول.
+                  <p className="rounded-xl border border-warning/40 bg-warning/10 p-2 text-sm" role="alert">
+                    فيه نشر نتيجته غير مؤكدة: لا تعيد النشر، انتظر التحقق من المنصة الأول.
                   </p>
                 ) : null}
                 {data.scope_note ? <p className="text-xs text-muted-foreground">{data.scope_note}</p> : null}
@@ -91,7 +91,7 @@ export default function InsightsPage({ enabled }) {
 
             <Section title="أحدث النشر">
               {(data.recent_publishes || []).length === 0 ? (
-                <EmptyLine>لسه مفيش نشر مجدول أو منشور.</EmptyLine>
+                <EmptyLine>لا يوجد نشر بعد مجدول أو منشور.</EmptyLine>
               ) : (
                 <ul className="space-y-2">
                   {data.recent_publishes.map((r) => (
@@ -113,22 +113,22 @@ export default function InsightsPage({ enabled }) {
               )}
             </Section>
 
-            <Section title="تكلفة البوست المقبول">
+            <Section title="تكلفة المنشور المقبول">
               {cost.cost_per_accepted_post_usd ? (
                 <p className="text-sm text-foreground">
-                  <bdi>{cost.cost_per_accepted_post_usd}</bdi> دولار للبوست المقبول
-                  (إجمالي <bdi>{cost.total_cost_usd}</bdi> على <bdi>{cost.accepted_posts}</bdi> بوست مقبول
-                  {cost.unpriced_calls ? <>، وفيه <bdi>{cost.unpriced_calls}</bdi> نداء سعره مش معروف ومش محسوب</> : null})
+                  <bdi>{cost.cost_per_accepted_post_usd}</bdi> دولار للمنشور المقبول
+                  (إجمالي <bdi>{cost.total_cost_usd}</bdi> على <bdi>{cost.accepted_posts}</bdi> منشور مقبول
+                  {cost.unpriced_calls ? <>، وفيه <bdi>{cost.unpriced_calls}</bdi> نداء سعره غير معروف وغير محسوب</> : null})
                 </p>
               ) : (
-                <EmptyLine>{cost.note || "لسه مفيش بيانات تكلفة كافية."}</EmptyLine>
+                <EmptyLine>{cost.note || "لا توجد بيانات تكلفة كافية بعد."}</EmptyLine>
               )}
             </Section>
 
             <Section title="التجارب">
               <div className={cardCls}>
                 {(data.experiments || []).length === 0 ? (
-                  <EmptyLine>لسه مفيش تجارب مسجلة.</EmptyLine>
+                  <EmptyLine>لا يوجد تجارب مسجلة.</EmptyLine>
                 ) : (
                   <ul className="space-y-2">
                     {data.experiments.map((e) => (
@@ -175,15 +175,15 @@ export default function InsightsPage({ enabled }) {
 
             <Section title="سجل الثقة">
               <p className="text-sm text-foreground">
-                محاولات مرفوضة: <bdi>{data.refused_actions ?? "مش معروف"}</bdi>
+                محاولات مرفوضة: <bdi>{data.refused_actions ?? "غير معروف"}</bdi>
               </p>
               {(data.trust_ledger || []).length === 0 ? (
-                <EmptyLine>لسه مفيش أفعال مسجلة.</EmptyLine>
+                <EmptyLine>لا يوجد أفعال مسجلة.</EmptyLine>
               ) : (
                 <ul className="space-y-1 text-sm text-foreground">
                   {data.trust_ledger.map((t, i) => (
                     <li key={i}>
-                      {t.actor_kind === "merchant" ? "إنت" : t.actor_kind === "assistant" ? "المساعد" : "النظام"}
+                      {t.actor_kind === "merchant" ? "أنت" : t.actor_kind === "assistant" ? "المساعد" : "النظام"}
                       {" — "}{ACTION_AR[t.action] || "إجراء مسجل"}
                       {" — "}{t.allowed ? "اتنفذ/اتسجل" : "اترفض"}
                       {" "}<span className="text-muted-foreground">({fmtDate(t.created_at)})</span>

@@ -8,7 +8,7 @@ const MISSING_AR = {
 };
 // Backend media_format values (feed/carousel/story); post/reel legacy.
 const FORMAT_AR = {
-  feed: "بوست", post: "بوست", carousel: "كاروسيل", story: "ستوري", reel: "ريل",
+  feed: "منشور", post: "منشور", carousel: "كاروسيل", story: "ستوري", reel: "ريل",
 };
 
 /**
@@ -29,7 +29,7 @@ function CardShell({ label, children, tone }) {
     tone === "decision"
       ? "border-foreground/40"
       : tone === "confirm"
-        ? "border-amber-600/50"
+        ? "border-warning/50"
         : "border-border";
   return (
     <article
@@ -78,10 +78,10 @@ function DecisionActions({ card, busy, onDecide, decided }) {
             {target.account_connected ? (
               <span dir="auto">{target.account_name || "حساب مربوط"}</span>
             ) : (
-              "مش مربوط"
+              "غير مربوط"
             )}
             {target.media_format
-              ? <> — {FORMAT_AR[target.media_format] || "شكل المحتوى مش معروف"}</>
+              ? <> — {FORMAT_AR[target.media_format] || "شكل المحتوى غير معروف"}</>
               : null}
           </p>
           <div className="flex flex-wrap gap-2">
@@ -90,18 +90,18 @@ function DecisionActions({ card, busy, onDecide, decided }) {
                 <img
                   key={i}
                   src={img.storage_ref}
-                  alt={`صورة البوست ${i + 1}`}
+                  alt={`صورة المنشور ${i + 1}`}
                   className="h-36 w-auto rounded-xl border border-border object-contain"
                 />
               ) : (
                 <p key={i} className="rounded-xl border border-border p-3 text-xs text-muted-foreground">
-                  الصورة لسه ما اتصيّرتش
+                  الصورة بعد ما اتصيّرتش
                 </p>
               ),
             )}
             {(target.images || []).length === 0 ? (
               <p className="rounded-xl border border-border p-3 text-xs text-muted-foreground">
-                لسه مفيش صورة مصيّرة للبوست ده
+                لا يوجد صورة مصيّرة للمنشور هذا
               </p>
             ) : null}
           </div>
@@ -120,7 +120,7 @@ function DecisionActions({ card, busy, onDecide, decided }) {
         ) : null}
         <div>
           <dt className="text-muted-foreground">السعر</dt>
-          <dd><bdi>{preview.price ?? "مش معروف"}</bdi> {preview.currency || ""}</dd>
+          <dd><bdi>{preview.price ?? "غير معروف"}</bdi> {preview.currency || ""}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">المخزون</dt>
@@ -135,14 +135,14 @@ function DecisionActions({ card, busy, onDecide, decided }) {
         </div>
         <div>
           <dt className="text-muted-foreground">الموعد المقترح</dt>
-          <dd>{preview.scheduled_at ? formatDayTime(preview.scheduled_at) : "مش متحدد"}</dd>
+          <dd>{preview.scheduled_at ? formatDayTime(preview.scheduled_at) : "غير محدد"}</dd>
         </div>
         {preview.cta ? (
           <div><dt className="text-muted-foreground">دعوة الإجراء</dt><dd dir="auto">{preview.cta}</dd></div>
         ) : null}
       </dl>
       {(preview.missing || []).length ? (
-        <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-2">
+        <p className="rounded-xl border border-warning/40 bg-warning/10 p-2">
           ناقص قبل النشر:{" "}
           {preview.missing.map((m) => MISSING_AR[m] || "عنصر ناقص").join("، ")}.
         </p>
@@ -157,7 +157,7 @@ function DecisionActions({ card, busy, onDecide, decided }) {
       {pending === "changes_requested" ? (
         <div className="space-y-2 pt-1">
           <label className="block text-xs font-medium text-muted-foreground" htmlFor="bm-decision-reason">
-            ايه اللي يتعدل؟
+            ايه الذي يتعدل؟
           </label>
           <textarea
             id="bm-decision-reason"
@@ -184,7 +184,7 @@ function DecisionActions({ card, busy, onDecide, decided }) {
         </div>
       ) : pending === "rejected" ? (
         <div className="space-y-2 pt-1" role="alert">
-          <p className="leading-6">متأكد إنك هترفض البوست ده وتوقّفه؟</p>
+          <p className="leading-6">متأكد إنك هترفض المنشور هذا وتوقّفه؟</p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -195,7 +195,7 @@ function DecisionActions({ card, busy, onDecide, decided }) {
               أيوه، ارفض ووقّف
             </button>
             <button type="button" className={btnGhost} disabled={busy || closed} onClick={() => setPending(null)}>
-              لأ، ارجع
+              لا، عد
             </button>
           </div>
         </div>
@@ -216,11 +216,11 @@ function DecisionActions({ card, busy, onDecide, decided }) {
       )}
       {closed ? (
         <p className="text-xs font-medium text-muted-foreground" data-testid="bm-decision-closed">
-          القرار على النسخة دي اتسجل واتقفل — الكارت ده مش هيتنفذ تاني.
+          القرار على النسخة هذه اتسجل واتقفل — الكارت هذا ليس هيتنفذ تاني.
         </p>
       ) : null}
       <p className="text-xs leading-5 text-muted-foreground">
-        الموافقة من الكارت ده بس ومرتبطة بالنسخة المعروضة دي بالظبط — كتابة «موافق» في الشات ما بتوافقش على حاجة.
+        الموافقة من هذه البطاقة فقط ومرتبطة بالنسخة المعروضة هذه تمامًا — كتابة «موافق» في المحادثة لا توافق على شيء.
       </p>
     </CardShell>
   );
@@ -264,7 +264,7 @@ export default function DecisionCard({
           <p className="text-xs leading-5 text-muted-foreground">
             {card.note ? `${card.note} ` : ""}
             {card.expires_at
-              ? `التأكيد ده بينتهي ${formatDayTime(card.expires_at)}، وبعدها لازم يتعمل من جديد.`
+              ? `ينتهي هذا التأكيد ${formatDayTime(card.expires_at)}، وبعدها يجب إنشاؤه من جديد.`
               : null}
           </p>
         ) : null}
@@ -322,7 +322,7 @@ export default function DecisionCard({
           <p className="leading-6">
             {card.approval.live
               ? "الموافقة سارية على النسخة الحالية."
-              : "الموافقة مش سارية على النسخة الحالية — أي تعديل بيحتاج موافقة جديدة."}
+              : "الموافقة غير سارية على النسخة الحالية — أي تعديل يحتاج إلى موافقة جديدة."}
           </p>
         ) : null}
       </CardShell>
@@ -338,7 +338,7 @@ export default function DecisionCard({
         ) : null}
         {card.queue_count !== undefined && card.queue_count !== null ? (
           <p className="leading-6">
-            بوستات مستنية موافقتك: <bdi>{card.queue_count}</bdi>
+            منشورات مستنية موافقتك: <bdi>{card.queue_count}</bdi>
           </p>
         ) : null}
         {card.publish_counts ? (
@@ -346,11 +346,11 @@ export default function DecisionCard({
             النشر:{" "}
             {Object.entries(card.publish_counts)
               .map(([key, value]) => `${statusAr(key) || "حالة نشر مسجلة"}: ${value}`)
-              .join(" — ") || "لسه مفيش نشر"}
+              .join(" — ") || "لا يوجد نشر بعد"}
           </p>
         ) : null}
         {card.unknown_note ? (
-          <p className="rounded-xl border border-amber-600/50 bg-amber-500/5 p-2.5 leading-6">
+          <p className="rounded-xl border border-warning/50 bg-warning/5 p-2.5 leading-6">
             {card.unknown_note}
           </p>
         ) : null}

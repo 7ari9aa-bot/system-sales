@@ -90,12 +90,12 @@ describe("chart block contract", () => {
 
   it("money points under a percent headline read EGP, never % (live 450%)", () => {
     const out = chartSpecOf({
-      type: "chart", chart_type: "bar", title: "المقارنة بالفترة اللي فاتت",
-      headline: null, headline_unit: "percent", headline_label_ar: "المقارنة بالفترة اللي فاتت",
+      type: "chart", chart_type: "bar", title: "المقارنة بالفترة السابقة",
+      headline: null, headline_unit: "percent", headline_label_ar: "المقارنة بالفترة السابقة",
       unit: "currency",
       points: [
         { label: "الفترة دي", value: "450.00", share: null },
-        { label: "الفترة اللي قبلها", value: "0.00", share: null },
+        { label: "الفترة السابقا", value: "0.00", share: null },
       ],
       n: 2,
     });

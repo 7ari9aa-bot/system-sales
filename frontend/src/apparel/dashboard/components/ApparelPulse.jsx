@@ -66,7 +66,7 @@ export default function ApparelPulse() {
 
       {/* Net Apparel Sales */}
       <KpiCard
-        label={isRtl ? "صافي المبيعات (آخر 30 يوم)" : "Net sales (last 30 days)"}
+        label={isRtl ? "صافي المبيعات (آخر 30 يومًا)" : "Net sales (last 30 days)"}
         value={kpiValue(netSales, overviewPending, "w-28", formatCurrency)}
         sub={
           refunded > 0 && grossSales != null
@@ -79,21 +79,21 @@ export default function ApparelPulse() {
                   <span className="whitespace-nowrap">{isRtl ? `مرتجعات ${formatCurrency(refunded)}` : `refunded ${formatCurrency(refunded)}`}</span>
                 </>
               )
-            : orders == null ? undefined : (isRtl ? `${orders} طلب في آخر 30 يوم` : `${orders} orders in the last 30 days`)
+            : orders == null ? undefined : (isRtl ? `${orders} طلب في آخر 30 يومًا` : `${orders} orders in the last 30 days`)
         }
         delta={live.netSalesDelta}
         to="/cashier/sales"
-        accent={{ icon: <Banknote />, bg: "bg-blue-500/10", color: "text-blue-600 dark:text-blue-400" }}
+        accent={{ icon: <Banknote />, bg: "bg-primary/10", color: "text-primary" }}
       />
 
       {/* Garments & Variant Orders */}
       <KpiCard
-        label={isRtl ? "الطلبات (آخر 30 يوم)" : "Orders (last 30 days)"}
+        label={isRtl ? "الطلبات (آخر 30 يومًا)" : "Orders (last 30 days)"}
         value={kpiValue(orders, overviewPending, "w-16", formatCount)}
         sub={isRtl ? "كل قنوات البيع" : "All sales channels"}
         delta={live.ordersDelta}
         to="/cashier/sales"
-        accent={{ icon: <ReceiptText />, bg: "bg-violet-500/10", color: "text-violet-600 dark:text-violet-400" }}
+        accent={{ icon: <ReceiptText />, bg: "bg-primary/10", color: "text-primary" }}
       />
 
       {/* Fashion Store Customers */}
@@ -102,25 +102,25 @@ export default function ApparelPulse() {
         value={kpiValue(customers, false, "w-16", formatCount)}
         sub={isRtl ? "إجمالي العملاء المسجلين" : "Total registered customers"}
         to="/customers"
-        accent={{ icon: <Users />, bg: "bg-emerald-500/10", color: "text-emerald-600 dark:text-emerald-400" }}
+        accent={{ icon: <Users />, bg: "bg-muted", color: "text-muted-foreground" }}
       />
 
       {/* AI Fashion Assistant Sales */}
       <KpiCard
         label={isRtl ? "طلبات قناة الذكاء" : "AI-channel orders"}
         value={kpiValue(aiOrders, false, "w-16", formatCount)}
-        sub={isRtl ? "في آخر 30 يوم" : "In the last 30 days"}
+        sub={aiOrders != null && orders > 0 ? (isRtl ? `${Math.round((aiOrders / orders) * 100)}٪ من طلبات آخر 30 يومًا` : `${Math.round((aiOrders / orders) * 100)}% of last-30-day orders`) : (isRtl ? "في آخر 30 يومًا" : "In the last 30 days")}
         to="/sales-assistant"
-        accent={{ icon: <Sparkles />, bg: "bg-amber-500/10", color: "text-amber-600 dark:text-amber-400" }}
+        accent={{ icon: <Sparkles />, bg: "bg-chart-3/15", color: "text-chart-3" }}
       />
 
       {/* AI Compute Spend */}
       <KpiCard className="col-span-2 xl:col-span-1"
         label={isRtl ? "تكلفة الذكاء (هذا الشهر)" : "AI cost (this month)"}
         value={kpiValue(aiCost, usage == null, "w-24", (v) => formatCurrency(Number(v), false, "USD"))}
-        sub={isRtl ? "بالدولار الأمريكي" : "In US dollars"}
+        sub={isRtl ? "بالدولار، منذ بداية الشهر" : "USD, month to date"}
         to="/usage"
-        accent={{ icon: <Coins />, bg: "bg-indigo-500/10", color: "text-indigo-600 dark:text-indigo-400" }}
+        accent={{ icon: <Coins />, bg: "bg-chart-3/15", color: "text-chart-3" }}
       />
     </div>
   );

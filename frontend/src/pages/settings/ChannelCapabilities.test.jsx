@@ -9,13 +9,13 @@ const html = (caps, isAr = true) =>
 describe("a capability that is not available is explained, not shown as a dead button", () => {
   it("an ineligible capability renders with its reason", () => {
     const out = html([
-      { key: "calls", state: "region_restricted", reason: "المكالمات مش متاحة في مصر" },
+      { key: "calls", state: "region_restricted", reason: "المكالمات غير متاحة في مصر" },
       { key: "inbox", state: "available" },
     ]);
     expect(out).toContain('data-capability="calls"');
     expect(out).toContain('data-state="region_restricted"');
     expect(out).toContain("ممنوع في بلدك");
-    expect(out).toContain("المكالمات مش متاحة في مصر");
+    expect(out).toContain("المكالمات غير متاحة في مصر");
   });
 
   it("an available capability renders normally, with no reason line", () => {

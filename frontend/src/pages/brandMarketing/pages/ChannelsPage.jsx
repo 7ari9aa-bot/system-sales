@@ -17,16 +17,16 @@ export default function ChannelsPage({ enabled }) {
   return (
     <Page
       title="القنوات والأدوات"
-      subtitle="تسويق البراند بيشتغل على فيسبوك وإنستجرام بس."
+      subtitle="يعمل تسويق البراند على فيسبوك وإنستجرام فقط."
       actions={<Link className={btnGhost} to="/settings/channels">إعدادات القنوات</Link>}
     >
       <DataState state={channels.state} error={channels.error} onRetry={channels.reload}
-        emptyText="لسه مفيش بيانات قنوات.">
+        emptyText="لا توجد بيانات قنوات بعد.">
         {data ? (
           <>
             <Section title="القنوات">
               {(data.channels || []).length === 0 ? (
-                <EmptyLine>لسه مفيش قنوات مسجلة لتسويق البراند.</EmptyLine>
+                <EmptyLine>لا يوجد قنوات مسجلة لتسويق البراند.</EmptyLine>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2">
                   {(data.channels || []).map((c) => {
@@ -41,10 +41,10 @@ export default function ChannelsPage({ enabled }) {
                         <p className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-foreground">{channelAr(c.platform)}</span>
                           <Pill tone={c.connected ? "ok" : "muted"}>
-                            {c.connected ? "مربوط" : "مش مربوط"}
+                            {c.connected ? "مربوط" : "غير مربوط"}
                           </Pill>
                           <Pill tone={c.can_publish_now ? "ok" : "warn"}>
-                            {c.can_publish_now ? "يقدر ينشر دلوقتي" : "النشر مش متاح دلوقتي"}
+                            {c.can_publish_now ? "يستطيع النشر الآن" : "النشر غير متاح الآن"}
                           </Pill>
                         </p>
                         {c.display_name ? (
@@ -52,17 +52,17 @@ export default function ChannelsPage({ enabled }) {
                         ) : null}
                         <p className="text-sm text-muted-foreground">
                           {c.publish_note || (c.can_publish_now
-                            ? "النشر بيعدي على موافقتك قبل أي إرسال."
-                            : "النشر مش متاح دلوقتي؛ التحضير والمراجعة شغالين.")}
+                            ? "النشر يمر بـ موافقتك قبل أي إرسال."
+                            : "النشر غير متاح الآن؛ التحضير والمراجعة يعملين.")}
                         </p>
                         <p className="text-sm text-muted-foreground">
                           {supported.length > 0
                             ? <>أشكال مدعومة: {supported.join("، ")}</>
-                            : "مفيش أشكال محتوى مدعومة على القناة دي لسه."}
+                            : "لا توجد أشكال محتوى مدعومة على هذه القناة بعد."}
                         </p>
                         {unsupported.length > 0 ? (
                           <p className="text-sm text-muted-foreground">
-                            مش مدعوم هنا: {unsupported.join("، ")}.
+                            غير مدعوم هنا: {unsupported.join("، ")}.
                           </p>
                         ) : null}
                         {!c.connected ? (
@@ -77,7 +77,7 @@ export default function ChannelsPage({ enabled }) {
               )}
               {(data.excluded_channels || []).length > 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  مش ضمن تسويق البراند حاليا:{" "}
+                  ليس ضمن تسويق البراند حاليًا:{" "}
                   {data.excluded_channels.map((c) => channelAr(c.platform)).join(" و")}.
                 </p>
               ) : null}
@@ -85,7 +85,7 @@ export default function ChannelsPage({ enabled }) {
 
             <Section title="الأدوات">
               {(data.tools || []).length === 0 ? (
-                <EmptyLine>لسه مفيش أدوات مسجلة.</EmptyLine>
+                <EmptyLine>لا يوجد أدوات مسجلة.</EmptyLine>
               ) : (
                 <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
                   {(data.tools || []).map((tool) => (
@@ -96,7 +96,7 @@ export default function ChannelsPage({ enabled }) {
                         </span>
                         <Pill tone={tool.available ? "ok" : "muted"}>
                           {ar(tool.state) === "—"
-                            ? (tool.available ? "متاح" : "مش متاح")
+                            ? (tool.available ? "متاح" : "غير متاح")
                             : ar(tool.state)}
                         </Pill>
                         {/* An unavailable tool gets no open link: the
@@ -108,15 +108,15 @@ export default function ChannelsPage({ enabled }) {
                       </div>
                       <p className="leading-6 text-muted-foreground">
                         {tool.reason_ar || (tool.available
-                          ? "الأداة دي متاحة من شاشتها."
-                          : "الأداة دي مش متاحة دلوقتي.")}
+                          ? "هذه الأداة متاحة من شاشتها."
+                          : "الأداة هذه غير متاحة الآن.")}
                       </p>
                     </li>
                   ))}
                 </ul>
               )}
               <p className="text-sm text-muted-foreground">
-                المساعد ما يقدرش يربط حسابات ولا ينشر ولا يجدول — دي خطواتك إنت من الشاشة.
+                المساعد لا يستطيع يربط حسابات ولا ينشر ولا يجدول — هذه خطواتك أنت من الشاشة.
               </p>
             </Section>
           </>

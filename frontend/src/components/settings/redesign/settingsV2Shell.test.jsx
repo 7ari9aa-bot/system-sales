@@ -85,8 +85,8 @@ describe("v2 layout system", () => {
     );
     expect(folded).toContain('aria-expanded="false"');
     expect(folded).not.toContain("secret-panel");
-    const empty = renderToString(<SettingsEmptyState title="لسه مفيش حاجة" desc="ابدأ من هنا" />);
-    expect(empty).toContain("لسه مفيش حاجة");
+    const empty = renderToString(<SettingsEmptyState title="لا يوجد حاجة" desc="ابدأ من هنا" />);
+    expect(empty).toContain("لا يوجد حاجة");
   });
   test("compact search, no giant sticky header", () => {
     const layout = read("components/settings/redesign/SettingsRedesignLayout.jsx");

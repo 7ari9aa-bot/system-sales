@@ -54,7 +54,7 @@ describe("chart blocks in the assistant transcript", () => {
     expect(await screen.findByText("أفضل المنتجات")).toBeTruthy();
     expect(screen.getByText("القنوات")).toBeTruthy();
     expect(screen.getByText("60%")).toBeTruthy();
-    expect(screen.getByText("لسه مفيش بيانات للرسم ده.")).toBeTruthy();
+    expect(screen.getByText("لا يوجد بيانات للرسم ده.")).toBeTruthy();
   });
 
 
@@ -65,14 +65,14 @@ describe("chart blocks in the assistant transcript", () => {
           { type: "kpi", metric: "period_over_period_current_net", label: "صافي مبيعات الفترة دي", value: "450.00", unit: "EGP", window: "30d" },
           { type: "kpi", metric: "period_over_period_current_orders", label: "عدد طلبات الفترة دي", value: "2", unit: "count", window: "30d" },
           {
-            type: "chart", chart_type: "bar", title: "المقارنة بالفترة اللي فاتت",
-            subtitle: "آخر 30 يوم مقارنة بالـ30 يوم اللي قبلهم",
+            type: "chart", chart_type: "bar", title: "المقارنة بالفترة السابقة",
+            subtitle: "آخر 30 يوم مقارنة بالـ30 يوم السابقم",
             headline: null, headline_unit: "percent", unit: "currency", n: 2,
             points: [
               { label: "الفترة دي", value: "450.00", share: null },
-              { label: "الفترة اللي قبلها", value: "0.00", share: null },
+              { label: "الفترة السابقا", value: "0.00", share: null },
             ],
-            warnings: ["عدد الطلبات قليل (الفترة دي 2 واللي قبلها 0)، فالمقارنة دي ما تقولش اتجاه ثابت"],
+            warnings: ["عدد الطلبات قليل (الفترة دي 2 والسابقا 0)، فالمقارنة دي ما تقولش اتجاه ثابت"],
           },
         ]}
       />,

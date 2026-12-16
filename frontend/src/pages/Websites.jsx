@@ -1,5 +1,5 @@
 import React from "react";
-import { ExternalLink, Globe } from "lucide-react";
+import { ExternalLink, LayoutGrid, LayoutDashboard } from "lucide-react";
 import { PageHeader, SectionCard } from "@/components/dashboard/ui";
 import { useI18n } from "@/lib/i18n";
 
@@ -16,14 +16,16 @@ export default function Websites() {
 
   const links = [
     {
+      icon: LayoutGrid,
       href: `${SITES}/designs`,
       title: L("تصفح التصاميم", "Browse designs"),
       body: L("استعرض التصاميم المتاحة وعاين أي تصميم قبل الشراء.", "See the available designs and preview any of them before you buy."),
     },
     {
+      icon: LayoutDashboard,
       href: `${SITES}/dashboard`,
       title: L("لوحة تحكم موقعي", "My site dashboard"),
-      body: L("لو اشتريت موقع، أدر المنتجات والطلبات والمحتوى من هنا.", "If you already bought a site, manage its products, orders and content here."),
+      body: L("إن اشتريت موقعًا، فأدر المنتجات والطلبات والمحتوى من هنا.", "If you already bought a site, manage its products, orders and content here."),
     },
   ];
 
@@ -47,7 +49,7 @@ export default function Websites() {
               className="group rounded-xl border border-border p-4 transition-colors hover:bg-surface"
             >
               <div className="flex items-center gap-3 font-medium">
-                <Globe className="h-4 w-4 text-primary" />
+                <link.icon className="h-4 w-4 text-primary" />
                 {link.title}
                 <ExternalLink className="ms-auto h-3.5 w-3.5 text-muted-foreground group-hover:text-foreground" />
               </div>

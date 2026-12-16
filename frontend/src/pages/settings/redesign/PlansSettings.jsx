@@ -308,7 +308,7 @@ export function PlansSettings({ page = "plans" }) {
 
           {current.page === "request" && (
           <section id="plans-request" className="border border-border bg-[var(--st-surface)] px-3 py-3">
-            <p className="rounded-lg bg-[var(--st-warning-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-amber-900">
+            <p className="rounded-lg bg-[var(--st-warning-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-foreground">
               {t("plans.honesty")}
             </p>
             {isOwner ? (

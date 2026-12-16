@@ -40,6 +40,7 @@ export default function SalesPerformance() {
   const orders = live?.orders ?? null;
   const { lang } = useI18n();
   const sources = bucketSources(live?.sources ?? []);
+  const sourcesTotal = sources.reduce((sum, s) => sum + (Number(s.revenue) || 0), 0);
   const allZero = data.length > 0 && data.every((d) => !(Number(d.revenue) > 0));
   const chartPending = !live || (data.length === 0 && live.overviewLoading);
   const chartUnavailable = Boolean(live?.dashboardError || live?.overviewError || (data.length === 0 && !chartPending));
@@ -114,7 +115,7 @@ export default function SalesPerformance() {
               <li key={s.source} className="flex items-center gap-3">
                 <span className="text-[12px] font-semibold text-muted-foreground w-4 tabular-nums">{i + 1}</span>
                 <span className="text-[13px] font-medium flex-1 leading-snug">{sourceLabel(s.source, lang === "ar")}</span>
-                <span className="text-[11px] text-muted-foreground tabular-nums">{s.conversions}</span>
+                <span className="text-[11px] text-muted-foreground tabular-nums">{s.conversions}{sourcesTotal > 0 ? ` · ${Math.round((Number(s.revenue) / sourcesTotal) * 100)}${lang === "ar" ? "٪" : "%"}` : ""}</span>
                 <span className="text-[13px] font-semibold tabular-nums w-20 text-right">{formatCurrency(Number(s.revenue), true)}</span>
               </li>
             ))}

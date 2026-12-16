@@ -401,18 +401,18 @@ describe("SetupChecklist — step 5, after login", () => {
         </I18nProvider>
       </MemoryRouter></ThemeProvider>,
     );
-    for (const title of ["أضف أول 5 منتجات", "بيانات المحل والفاتورة", "اربط واتساب — قريبًا", "الرقم السري للمالك", "جرّب فاتورة"]) {
+    for (const title of ["أضف أول 5 منتجات", "بيانات المتجر والفاتورة", "اربط واتساب — قريبًا", "الرقم السري للمالك", "جرّب فاتورة"]) {
       expect(await screen.findByText(title)).toBeTruthy();
     }
     // every completable step names how long it takes; WhatsApp is honest
     // about Meta blocking and carries a «قريبًا» chip instead of minutes
     expect(screen.getAllByText(/دقائق|دقيقة/).length).toBeGreaterThanOrEqual(4);
     expect(screen.getByText("قريبًا")).toBeTruthy();
-    expect(screen.getByText(/ربط واتساب لسه بيجهّز من ناحية Meta/)).toBeTruthy();
+    expect(screen.getByText(/ربط واتساب ما زال يُجهَّز من جانب Meta/)).toBeTruthy();
     // progress counts only steps the owner can actually finish (4, not 5)
     expect(screen.getByText(/أنجزت 0 من 4 خطوات/)).toBeTruthy();
     expect(screen.getByText("أضف أول 5 منتجات").closest("a").getAttribute("href")).toBe("/cashier/products/new");
-    expect(screen.getByText("بيانات المحل والفاتورة").closest("a").getAttribute("href")).toBe("/settings/shop");
+    expect(screen.getByText("بيانات المتجر والفاتورة").closest("a").getAttribute("href")).toBe("/settings/shop");
     expect(screen.getByText("اربط واتساب — قريبًا").closest("a").getAttribute("href")).toBe("/settings/channels");
     expect(screen.getByText("الرقم السري للمالك").closest("a").getAttribute("href")).toBe("/settings/staff/pin");
     expect(screen.getByText("جرّب فاتورة").closest("a").getAttribute("href")).toBe("/cashier/pos");

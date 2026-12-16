@@ -37,7 +37,7 @@ describe("Analytics detail template", () => {
     const { container } = renderDetail("net-sales");
     await waitFor(() => expect(container.textContent).toContain("184,250"));
     expect(container.textContent).toContain("بيزيد ولا بيقل؟");
-    expect(container.textContent).toContain("إزاي بيتحسب؟");
+    expect(container.textContent).toContain("كيف يُحسب؟");
     expect(container.textContent).toContain("بعد المرتجعات");
     const ask = screen.getByText(/اسأل المساعد/);
     expect(ask.closest("a").getAttribute("href")).toMatch(/^\/sales-assistant\?q=/);
@@ -62,7 +62,7 @@ describe("Analytics detail template", () => {
 
   it("net-sales sparse: bridge 560 − 110 = 450 + underlying orders, no day-table dup", async () => {
     const { container } = renderDetail("net-sales", sparsePayload());
-    await waitFor(() => expect(container.textContent).toContain("إزاي بيتحسب؟"));
+    await waitFor(() => expect(container.textContent).toContain("كيف يُحسب؟"));
     expect(container.textContent).toContain("560");
     expect(container.textContent.replaceAll(/[\u2066\u2069\u00a0]/g, (c) => (c === "\u00a0" ? " " : ""))).toContain("-EGP 110");
     expect(container.textContent).toContain("الطلبات اللي الرقم ده جاي منها");
@@ -95,7 +95,7 @@ describe("Analytics detail template", () => {
       "products", "dead-stock", "size-colour", "busy-hours"]) {
       const { container, unmount } = renderDetail(slug);
       await waitFor(() => expect(container.querySelector("h1")).toBeTruthy());
-      await waitFor(() => expect(container.textContent).toContain("إزاي بيتحسب؟"));
+      await waitFor(() => expect(container.textContent).toContain("كيف يُحسب؟"));
       unmount();
     }
   });
