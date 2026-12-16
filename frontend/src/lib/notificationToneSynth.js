@@ -189,7 +189,8 @@ export function normalizedToneLevel(toneId) {
     const energy = recipeEnergy(recipe);
     const rawPeak = recipePeak(recipe);
     let scale = Math.sqrt(TARGET_ENERGY / energy) * 10 ** (recipe.levelDb / 20);
-    if (rawPeak * scale > PEAK_CAP) scale *= PEAK_CAP / (rawPeak * scale);
+    // The 0.9999 keeps the capped peak strictly under the cap, float-safe.
+    if (rawPeak * scale > PEAK_CAP) scale *= (PEAK_CAP / (rawPeak * scale)) * 0.9999;
     level = {
       scale,
       peak: rawPeak * scale,
