@@ -1,10 +1,17 @@
 /**
- * Account (حسابي) — profile data and app language only.
+ * Account (حسابي) — independent function pages under /settings/account.
  *
- * Security moved to its own area (/settings/security, one function per
- * page, 2026-12-16); this page keeps name, phone, language, role, a
- * link to Security, sign-out, and account closure. Language is the real
- * app-language switch (localStorage salesos.lang), NOT the dead
+ * HAMED (2026-12-16): every function gets its own page, no crowding.
+ * Security is its OWN area (/settings/security, one function per page —
+ * password, two-factor, screen lock, devices, email, owner policies and
+ * privacy live there, not here; unified with PR #378 so there is exactly
+ * one security home). Account keeps only:
+ * - profile  /settings/account          بياناتي واللغة والخروج
+ * - closure  /settings/account/closure  إغلاق الحساب
+ * with a plain nav door to Security between them. The old
+ * /settings/account/security|devices|email|security-policies|privacy
+ * addresses redirect to their /settings/security pages. Language is the
+ * real app-language switch (localStorage salesos.lang), NOT the dead
  * `organization.default_language` key (it has no reader).
  */
 import React from "react";
@@ -21,13 +28,21 @@ import AccountClosureCard from "@/components/settings/AccountClosureCard";
 import AccountAvatar from "@/components/dashboard/AccountAvatar";
 import { SettingsButton, SettingsTextInput, SettingsNotice } from "@/components/settings/ui";
 import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
-import { SettingsFunctionIndex } from "@/components/settings/redesign/SettingsFunctionIndex";
+import { SettingsFunctionNav } from "./SettingsFunctionNav";
 /** PATCH one account field. */
 export async function saveAccountField(apiFn, body) {
   return apiFn("/users/me", { method: "PATCH", body });
 }
 
-export function AccountSettings() {
+/** The account doors, in nav order. Security is its own area (#378). */
+export const ACCOUNT_FUNCTION_PAGES = [
+  { id: "profile", to: "/settings/account", labelKey: "rd.account.profile.title" },
+  { id: "security", to: "/settings/security", labelKey: "rd.account.security.title" },
+  { id: "closure", to: "/settings/account/closure", labelKey: "rd.account.closure.title" },
+];
+
+export function AccountSettings({ page: pageProp = "profile" }) {
+  const page = pageProp === "closure" ? "closure" : "profile";
   const t = useT();
   const { lang, setLang } = useI18n();
   const { user, refreshUser, logout } = useAuth();
@@ -62,7 +77,7 @@ export function AccountSettings() {
     }
   }, [t]);
 
-  React.useEffect(() => { void loadClosure(); }, [loadClosure]);
+  React.useEffect(() => { if (page === "closure") void loadClosure(); }, [loadClosure, page]);
 
   const storedName = user?.full_name || "";
   const nameChanged = name.trim() !== "" && name.trim() !== storedName.trim();
@@ -153,8 +168,14 @@ export function AccountSettings() {
   const roleLabel = tenant?.role_code ? t(`workspace.role.${tenant.role_code}`, tenant.role_code) : "—";
 
   return (
-    <SettingsShell title={t("rd.account.title")} subtitle={t("rd.account.desc")}>
+    <SettingsShell
+      title={page === "closure" ? t("rd.account.closure.title") : t("rd.account.profile.title")}
+      subtitle={page === "closure" ? t("rd.account.closure.desc") : t("rd.account.profile.desc")}
+    >
+      <SettingsFunctionNav items={ACCOUNT_FUNCTION_PAGES} current={page} labelKey="rd.account.nav.label" />
       <div className="rs-section-stack">
+        {page === "profile" && (
+          <>
         <SectionRail title={t("rd.account.profile.title")} desc={t("rd.account.profile.desc")}>
         <div className="flex flex-col gap-3 px-4 pb-3 pt-3 sm:flex-row sm:items-center">
           <AccountAvatar user={user} size="lg" />
@@ -292,19 +313,6 @@ export function AccountSettings() {
 
         </SectionRail>
 
-        <SettingsFunctionIndex
-          title={t("rd.security.title")}
-          desc={t("rd.account.securityLink.desc")}
-          testId="rd-account-security-link"
-          items={[
-            {
-              to: "/settings/security",
-              testId: "rd-account-link-security",
-              label: t("rd.account.securityLink.open"),
-            },
-          ]}
-        />
-
         <SectionRail title={t("rd.account.signOut.title", "تسجيل الخروج")} desc={t("rd.account.signOut.desc", "الخروج من حسابك على هذا الجهاز فقط.")}>
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-testid="rd-sign-out">
           <p className="min-w-0 flex-1 text-[12.5px] leading-relaxed text-muted-foreground">
@@ -317,7 +325,9 @@ export function AccountSettings() {
           {signOutError ? <SettingsNotice tone="error">{signOutError}</SettingsNotice> : null}
         </div>
         </SectionRail>
-
+          </>
+        )}
+        {page === "closure" && (
         <SectionRail title={t("rd.account.closure.title")} desc={t("rd.account.closure.desc")}>
         <div data-testid="rd-account-closure">
           <AccountClosureCard
@@ -331,6 +341,7 @@ export function AccountSettings() {
           />
         </div>
         </SectionRail>
+        )}
       </div>
     </SettingsShell>
   );

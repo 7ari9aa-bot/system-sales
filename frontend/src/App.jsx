@@ -223,8 +223,19 @@ const DashboardRoutes = () => (
               REDESIGN_PAGE_MODULES; tests pin every mapped module to its real
               page so the placeholder fallback can never render normally. */}
           <Route path="/settings" element={<Navigate to="/settings/shop" replace />} />
-          <Route path="/settings/shop" element={<redesignLazyPages.shop />} />
+          {/* Shop/account function pages (2026-12-16): one function per
+              page, reached from the plain function nav on each page. */}
+          <Route path="/settings/shop" element={<redesignLazyPages.shop page="general" />} />
+          <Route path="/settings/shop/hours" element={<redesignLazyPages.shop page="hours" />} />
+          <Route path="/settings/shop/branches" element={<redesignLazyPages.shop page="branches" />} />
           <Route path="/settings/shop/branches/:branchId" element={<redesignLazyPages.branch />} />
+          <Route path="/settings/shop/inventory" element={<redesignLazyPages.shop page="inventory" />} />
+          <Route path="/settings/shop/purchasing" element={<redesignLazyPages.shop page="purchasing" />} />
+          <Route path="/settings/shop/catalog" element={<redesignLazyPages.shop page="catalog" />} />
+          <Route path="/settings/shop/policies" element={<redesignLazyPages.shop page="policies" />} />
+          <Route path="/settings/shop/approvals" element={<redesignLazyPages.shop page="approvals" />} />
+          <Route path="/settings/shop/history" element={<redesignLazyPages.shop page="history" />} />
+          <Route path="/settings/shop/advanced" element={<redesignLazyPages.shop page="advanced" />} />
           <Route path="/settings/staff" element={<redesignLazyPages.staff />} />
           <Route path="/settings/receipt" element={<redesignLazyPages.receipt />} />
           <Route path="/settings/returns" element={<redesignLazyPages.returns />} />
@@ -238,7 +249,8 @@ const DashboardRoutes = () => (
           <Route path="/settings/notifications/sounds" element={<redesignLazyPages.notifications section="sounds" />} />
           <Route path="/settings/notifications/quiet-hours" element={<redesignLazyPages.notifications section="quiet-hours" />} />
           <Route path="/settings/notifications/test" element={<redesignLazyPages.notifications section="test" />} />
-          <Route path="/settings/account" element={<redesignLazyPages.account />} />
+          <Route path="/settings/account" element={<redesignLazyPages.account page="profile" />} />
+          <Route path="/settings/account/closure" element={<redesignLazyPages.account page="closure" />} />
           <Route path="/settings/security" element={<redesignLazyPages.security />} />
           <Route path="/settings/security/password" element={<redesignLazyPages.security section="password" />} />
           <Route path="/settings/security/two-factor" element={<redesignLazyPages.security section="two-factor" />} />
@@ -252,7 +264,7 @@ const DashboardRoutes = () => (
           <Route path="/settings/advanced/billing" element={<redesignLazyPages.advanced.billing />} />
           <Route path="/settings/plans" element={<PlansSettings />} />
           <Route path="/settings/billing/plans" element={<Navigate to="/settings/plans" replace />} />
-          <Route path="/settings/advanced/activity" element={<Navigate to="/settings/shop#shop-history" replace />} />
+          <Route path="/settings/advanced/activity" element={<Navigate to="/settings/shop/history" replace />} />
           {/* Old → new redirects. */}
           <Route path="/settings/profile" element={<Navigate to="/settings/account" replace />} />
           <Route path="/settings/workspace" element={<Navigate to="/settings/shop" replace />} />
@@ -261,9 +273,16 @@ const DashboardRoutes = () => (
           <Route path="/settings/team/:section" element={<Navigate to="/settings/staff" replace />} />
           <Route path="/settings/team/members" element={<Navigate to="/settings/staff" replace />} />
           <Route path="/settings/members" element={<Navigate to="/settings/staff" replace />} />
-          <Route path="/settings/locations" element={<Navigate to="/settings/shop" replace />} />
-          <Route path="/settings/locations/:page" element={<Navigate to="/settings/shop" replace />} />
-          <Route path="/settings/locations/all-branches" element={<Navigate to="/settings/shop" replace />} />
+          <Route path="/settings/locations" element={<Navigate to="/settings/shop/branches" replace />} />
+          <Route path="/settings/locations/:page" element={<Navigate to="/settings/shop/branches" replace />} />
+          <Route path="/settings/locations/all-branches" element={<Navigate to="/settings/shop/branches" replace />} />
+          {/* Security is its own area (/settings/security/*, #378); the old
+              account security addresses redirect to their pages there. */}
+          <Route path="/settings/account/security" element={<Navigate to="/settings/security" replace />} />
+          <Route path="/settings/account/devices" element={<Navigate to="/settings/security/devices" replace />} />
+          <Route path="/settings/account/email" element={<Navigate to="/settings/security/email" replace />} />
+          <Route path="/settings/account/security-policies" element={<Navigate to="/settings/security/policies" replace />} />
+          <Route path="/settings/account/privacy" element={<Navigate to="/settings/security/privacy" replace />} />
           <Route path="/settings/email" element={<Navigate to="/settings/security/email" replace />} />
           <Route path="/settings/login" element={<Navigate to="/settings/security/devices" replace />} />
           <Route path="/settings/billing" element={<Navigate to="/settings/advanced/billing" replace />} />
@@ -309,12 +328,13 @@ const DashboardRoutes = () => (
               governance views are gone — merged here 2026-12-07. Unchanged by the
               redesign: not in the new sidebar, still linked from /sales-assistant. */}
           <Route path="/settings/agents" element={<AgentSettings />} />
-          <Route path="/settings/all" element={<Navigate to="/settings/shop#shop-advanced" replace />} />
+          <Route path="/settings/all" element={<Navigate to="/settings/shop/advanced" replace />} />
           {/* The store section pages keep rendering until the siblings migrate
               their content into the redesign pages; the coordinator deletes the
               leftovers at integration if unreferenced. */}
           <Route path="/settings/store" element={<Navigate to="/settings/shop" replace />} />
           <Route path="/settings/store/business-policies" element={<Navigate to="/settings/returns" replace />} />
+          <Route path="/settings/store/working-hours" element={<Navigate to="/settings/shop/hours" replace />} />
           <Route path="/settings/store/:page" element={<Navigate to="/settings/shop" replace />} />
           <Route path="/settings/*" element={<Navigate to="/settings/shop" replace />} />
         </Route>

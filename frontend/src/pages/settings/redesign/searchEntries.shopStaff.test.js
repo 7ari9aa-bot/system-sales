@@ -12,7 +12,13 @@ import { shopStaffSearchEntries } from "./searchEntries.shopStaff";
 
 const SHOP_ROUTES = [
   "/settings/shop",
+  "/settings/shop/hours",
+  "/settings/shop/branches",
   "/settings/shop/branches/:branchId",
+  "/settings/shop/inventory",
+  "/settings/shop/purchasing",
+  "/settings/shop/catalog",
+  "/settings/shop/policies",
   "/settings/staff",
   "/settings/receipt",
   "/settings/returns",
@@ -74,8 +80,8 @@ describe("shopStaffSearchEntries", () => {
     expect(findBySynonym("كاشير").some((e) => e.route === "/settings/staff")).toBe(true);
     expect(findBySynonym("PIN").some((e) => e.route === "/settings/staff")).toBe(true);
     expect(findBySynonym("موظف").some((e) => e.route === "/settings/staff")).toBe(true);
-    expect(findBySynonym("فرع").some((e) => e.route === "/settings/shop")).toBe(true);
-    expect(findBySynonym("branch").some((e) => e.route === "/settings/shop")).toBe(true);
+    expect(findBySynonym("فرع").some((e) => e.route === "/settings/shop/branches")).toBe(true);
+    expect(findBySynonym("branch").some((e) => e.route === "/settings/shop/branches")).toBe(true);
   });
 
   it("sizes and colours live in the shell index only — this fragment must not duplicate them", () => {

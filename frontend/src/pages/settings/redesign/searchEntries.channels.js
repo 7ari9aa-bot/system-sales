@@ -164,6 +164,7 @@ export const channelsSearchEntries = [
     controlId: "rd-customer-privacy",
   },
   // ——— Account (/settings/account) ———
+  // ——— Account (/settings/account) + Security (/settings/security/*, #378) ———
   {
     id: "rd-account-name",
     label: "الاسم",
@@ -190,8 +191,8 @@ export const channelsSearchEntries = [
   },
   {
     id: "rd-account-password",
-    label: "تغيير كلمة السر",
-    helper: "تغيير كلمة سر الحساب",
+    label: "تغيير كلمة المرور",
+    helper: "تغيير كلمة مرور الحساب",
     synonyms: ["كلمة السر", "password", "باسورد", "تغيير الباسورد", "change password", "كلمة المرور"],
     route: "/settings/security/password",
     controlId: "rd-password-new",
@@ -215,7 +216,7 @@ export const channelsSearchEntries = [
   {
     id: "rd-account-sessions",
     label: "الأجهزة المسجّلة",
-    helper: "الأجهزة المسجل دخول حسابك عليها وتسجيل الخروج منها",
+    helper: "الأجهزة التي سجّلت الدخول منها إلى حسابك، وتسجيل الخروج منها",
     synonyms: ["أجهزة", "devices", "جلسات", "sessions", "تسجيل الخروج", "sign out", "الأجهزة المسجلة"],
     route: "/settings/security/devices",
     controlId: "rd-devices",
@@ -233,7 +234,7 @@ export const channelsSearchEntries = [
     label: "إغلاق الحساب",
     helper: "طلب إغلاق الحساب وحذف بياناته",
     synonyms: ["إغلاق الحساب", "حذف الحساب", "close account", "delete account", "قفل الحساب"],
-    route: "/settings/account",
+    route: "/settings/account/closure",
     controlId: "rd-account-closure",
   },
   // ——— Advanced: e-invoice (/settings/advanced/einvoice) ———
@@ -303,13 +304,13 @@ export const channelsSearchEntries = [
     route: "/settings/advanced/billing",
     controlId: "rd-billing-plan-change",
   },
-  // ——— Advanced: activity (/settings/advanced/activity) ———
+  // ——— Shop history (/settings/shop/history) ———
   {
     id: "rd-activity",
     label: "سجل النشاط",
-    helper: "من غيّر ماذا في الإعدادات ومتى",
+    helper: "من غيّر ماذا في الإعدادات، ومتى",
     synonyms: ["سجل النشاط", "activity", "سجل", "log", "مين غير", "تاريخ التغييرات", "audit"],
-    route: "/settings/shop",
+    route: "/settings/shop/history",
     controlId: "shop-history",
   },
 ];

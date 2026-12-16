@@ -1,7 +1,12 @@
 /**
- * The redesign account page (حسابي): profile data + app language only.
- * Security lives in its own area (/settings/security, one function per
- * page — see SecuritySettings.test.jsx); this page links to it.
+ * Failing-first: the redesign account page (حسابي).
+ *
+ * Independent function pages (2026-12-16): profile (name, phone, app
+ * language, sign-out) and account closure are separate pages. Security
+ * (password, 2FA, screen lock, devices, email, owner policies/privacy)
+ * is its own area (/settings/security, PR #378) — it must NOT render
+ * here, so there is exactly one security home.
+ *
  * Language is the real app-language switch (localStorage salesos.lang),
  * NOT the dead `organization.default_language` key.
  */
@@ -11,11 +16,6 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 import { I18nProvider } from "@/lib/i18n";
 import AccountSettings, { saveAccountField } from "./AccountSettings";
-
-let registryState;
-vi.mock("./useRegistryAutosave", () => ({
-  useRegistryAutosave: () => registryState,
-}));
 
 let user;
 let refreshUser;
@@ -50,23 +50,13 @@ const ownerUser = {
 beforeEach(() => {
   user = { ...ownerUser };
   refreshUser = vi.fn(() => Promise.resolve());
-  registryState = {
-    values: { "team.session_timeout_minutes": 10 },
-    loading: false,
-    loaded: true,
-    error: "",
-    savedKey: "",
-    savingKey: "",
-    saveKey: vi.fn(() => Promise.resolve()),
-    setLocal: vi.fn(),
-  };
 });
 
-const render = () =>
+const render = (page = "profile") =>
   renderToStaticMarkup(
     <MemoryRouter>
       <I18nProvider>
-        <AccountSettings />
+        <AccountSettings page={page} />
       </I18nProvider>
     </MemoryRouter>
   );
@@ -107,20 +97,21 @@ describe("AccountSettings (redesign)", () => {
     expect(html).toMatch(/الإنجليزية/);
   });
 
-  test("security is a link to its own area, not sections crowding this page", () => {
-    const html = render();
-    expect(html).toContain('href="/settings/security"');
-    expect(html).not.toContain('data-testid="rd-password-current"');
-    expect(html).not.toContain('data-testid="rd-mfa-status"');
-    expect(html).not.toContain('data-testid="rd-screen-lock"');
-    expect(html).not.toContain('data-testid="rd-devices"');
-    expect(html).not.toContain('data-testid="rd-email-change"');
+  test("closure is its own page; profile carries no closure or security forms", () => {
+    const closure = render("closure");
+    expect(closure).toContain('data-testid="rd-account-closure"');
+    expect(closure).not.toContain('data-testid="rd-account-name"');
+    const profile = render();
+    expect(profile).not.toContain('data-testid="rd-account-closure"');
+    expect(profile).not.toContain('data-testid="rd-password-current"');
+    expect(profile).not.toContain('data-testid="rd-devices"');
+    // The plain nav door to the security area is present.
+    expect(profile).toContain('href="/settings/security"');
+    expect(profile).toContain('href="/settings/account/closure"');
   });
 
-  test("renders sign-out and the account-closure danger zone", () => {
-    const html = render();
-    expect(html).toContain('data-testid="rd-sign-out"');
-    expect(html).toContain('data-testid="rd-account-closure"');
+  test("an unknown page prop falls back to profile, never a blank page", () => {
+    expect(render("security")).toContain('data-testid="rd-account-name"');
   });
 });
 

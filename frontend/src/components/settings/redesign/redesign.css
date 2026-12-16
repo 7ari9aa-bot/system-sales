@@ -142,6 +142,25 @@
   margin-inline-start: auto; background: var(--st-danger, #b42318); color: var(--st-danger-contrast, #fff);
   font-size: 11px; font-weight: 700; border-radius: 99px; padding: 0 7px; line-height: 20px;
 }
+/* ===== Function-page nav (shop/account independent pages, 2026-12-16) =====
+   One quiet row of plain links between sibling function pages. No second
+   sidebar, no folded sections: the page below it holds one function only. */
+.rs-function-nav {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px;
+}
+.rs-function-nav-item {
+  display: inline-flex; align-items: center; min-height: 36px;
+  padding: 6px 14px; border-radius: 99px; font-size: 13.5px; font-weight: 500;
+  color: var(--st-text, #202223); background: var(--st-surface, #fff);
+  border: 1px solid var(--st-border, #e2e4e6); text-decoration: none;
+}
+.rs-function-nav-item:hover { background: var(--st-bg, #f6f6f7); }
+.rs-function-nav-item.on {
+  background: var(--st-accent-soft, #e6f2ef); color: var(--st-accent-dark, #085548);
+  border-color: transparent; font-weight: 600;
+}
+.rs-function-nav-item:focus-visible { outline: 2px solid var(--st-accent, #0b6e5d); outline-offset: 2px; }
+
 /* Footer: quiet exit rows, then the profile chip pinned at the bottom. */
 .rs-side-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--st-border, #e2e4e6); }
 .rs-side-foot .rs-nav-item { color: var(--st-text-muted, #6d7175); font-size: 13.5px; }

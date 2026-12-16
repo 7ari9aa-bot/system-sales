@@ -122,7 +122,7 @@ describe("searchSettingsEntries", () => {
     expect(searchSettingsEntries(settingsSearchEntries, "ولاء")[0].route).toBe(
       "/settings/returns",
     );
-    expect(searchSettingsEntries(settingsSearchEntries, "فرع")[0].route).toBe("/settings/shop");
+    expect(searchSettingsEntries(settingsSearchEntries, "فرع")[0].route).toBe("/settings/shop/branches");
     expect(searchSettingsEntries(settingsSearchEntries, "واتساب")[0].route).toBe(
       "/settings/channels",
     );

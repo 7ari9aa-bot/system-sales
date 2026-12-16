@@ -2,6 +2,13 @@
  * The redesign route tree under /settings — new routes, old→new redirects, and the
  * one stay (/settings/agents lives in App.jsx, unchanged).
  *
+ * Shop and account are independent function pages (HAMED, 2026-12-16):
+ * /settings/shop/<function> and /settings/account/<function>, each route
+ * mounting the same lazy page component with its `page` prop, so a page
+ * shows one function only and loads only its own data. Security is its
+ * own area (/settings/security/*, PR #378) — account keeps profile and
+ * closure only, and the old account security addresses redirect there.
+ *
  * Each page is loaded through a VARIABLE dynamic import with a .catch to the
  * placeholder, so a failed chunk load degrades instead of crashing the shell.
  * The catch must never be what normally renders: REDESIGN_PAGE_MODULES below
@@ -39,11 +46,18 @@ import { SETTINGS_READ } from "@/lib/settingsAccess";
  */
 export function redesignSectionForPath(pathname) {
   const path = (pathname || "").replace(/\/+$/, "");
-  if (path === "/settings/account") return { personal: true };
+  if (path === "/settings/account" || path.startsWith("/settings/account/")) {
+    return { personal: true };
+  }
+  // Owner-only function pages (2026-12-16 split): direct address included,
+  // not just hidden nav links.
   if (
     path === "/settings/security/policies" ||
     path === "/settings/security/privacy" ||
-    path === "/settings/security/screen-lock"
+    path === "/settings/security/screen-lock" ||
+    path === "/settings/shop/approvals" ||
+    path === "/settings/shop/history" ||
+    path === "/settings/shop/advanced"
   ) {
     return { permission: SETTINGS_READ, roles: ["owner"] };
   }
@@ -147,12 +161,22 @@ export function loadRedesignPageModule(fileName) {
 /** Route → page-module key, for preloading by the address the owner taps. */
 const ROUTE_TO_MODULE_KEY = {
   "/settings/shop": "shop",
+  "/settings/shop/hours": "shop",
+  "/settings/shop/branches": "shop",
+  "/settings/shop/inventory": "shop",
+  "/settings/shop/purchasing": "shop",
+  "/settings/shop/catalog": "shop",
+  "/settings/shop/policies": "shop",
+  "/settings/shop/approvals": "shop",
+  "/settings/shop/history": "shop",
+  "/settings/shop/advanced": "shop",
   "/settings/staff": "staff",
   "/settings/receipt": "receipt",
   "/settings/returns": "returns",
   "/settings/channels": "channels",
   "/settings/notifications": "notifications",
   "/settings/account": "account",
+  "/settings/account/closure": "account",
   "/settings/security": "security",
   "/settings/advanced/einvoice": "advanced/einvoice",
   "/settings/advanced/barcode": "advanced/barcode",
@@ -211,7 +235,16 @@ export const redesignLazyPages = {
 /** Every new route the redesign owns. */
 export const REDESIGN_ROUTES = [
   "/settings/shop",
+  "/settings/shop/hours",
+  "/settings/shop/branches",
   "/settings/shop/branches/:branchId",
+  "/settings/shop/inventory",
+  "/settings/shop/purchasing",
+  "/settings/shop/catalog",
+  "/settings/shop/policies",
+  "/settings/shop/approvals",
+  "/settings/shop/history",
+  "/settings/shop/advanced",
   "/settings/staff",
   "/settings/receipt",
   "/settings/returns",
@@ -227,6 +260,7 @@ export const REDESIGN_ROUTES = [
   "/settings/notifications/quiet-hours",
   "/settings/notifications/test",
   "/settings/account",
+  "/settings/account/closure",
   "/settings/security",
   "/settings/security/password",
   "/settings/security/two-factor",
@@ -252,9 +286,9 @@ export const REDESIGN_ROUTES = [
  */
 export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings", to: "/settings/shop" },
-  // Retired pages (2026-12-11): functions live on the main settings page.
-  { from: "/settings/all", to: "/settings/shop#shop-advanced" },
-  { from: "/settings/advanced/activity", to: "/settings/shop#shop-history" },
+  // Retired addresses land on the independent function pages (2026-12-16).
+  { from: "/settings/all", to: "/settings/shop/advanced" },
+  { from: "/settings/advanced/activity", to: "/settings/shop/history" },
   { from: "/settings/profile", to: "/settings/account" },
   { from: "/settings/workspace", to: "/settings/shop" },
   { from: "/settings/workspace/:section", to: "/settings/shop" },
@@ -262,9 +296,16 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/team/:section", to: "/settings/staff" },
   { from: "/settings/team/members", to: "/settings/staff" },
   { from: "/settings/members", to: "/settings/staff" },
-  { from: "/settings/locations", to: "/settings/shop" },
-  { from: "/settings/locations/:page", to: "/settings/shop" },
-  { from: "/settings/locations/all-branches", to: "/settings/shop" },
+  { from: "/settings/locations", to: "/settings/shop/branches" },
+  { from: "/settings/locations/:page", to: "/settings/shop/branches" },
+  { from: "/settings/locations/all-branches", to: "/settings/shop/branches" },
+  // Security lives in its own area (#378): every old address for it —
+  // including this branch's first account/* draft — lands there.
+  { from: "/settings/account/security", to: "/settings/security" },
+  { from: "/settings/account/devices", to: "/settings/security/devices" },
+  { from: "/settings/account/email", to: "/settings/security/email" },
+  { from: "/settings/account/security-policies", to: "/settings/security/policies" },
+  { from: "/settings/account/privacy", to: "/settings/security/privacy" },
   { from: "/settings/email", to: "/settings/security/email" },
   { from: "/settings/login", to: "/settings/security/devices" },
   { from: "/settings/billing", to: "/settings/advanced/billing" },
@@ -292,6 +333,7 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/channels/external-integrations", to: "/settings/channels" },
   { from: "/settings/channels/connection-health", to: "/settings/channels" },
   { from: "/settings/store/business-policies", to: "/settings/returns" },
+  { from: "/settings/store/working-hours", to: "/settings/shop/hours" },
   { from: "/settings/store/:page", to: "/settings/shop" },
 ];
 
@@ -314,8 +356,17 @@ export function redesignRouteObjects(pages) {
       path: from,
       element: redirect(to),
     })),
-    { path: "/settings/shop", element: page(pages.shop) },
+    { path: "/settings/shop", element: page(pages.shop, { page: "general" }) },
+    { path: "/settings/shop/hours", element: page(pages.shop, { page: "hours" }) },
+    { path: "/settings/shop/branches", element: page(pages.shop, { page: "branches" }) },
     { path: "/settings/shop/branches/:branchId", element: page(pages.branch) },
+    { path: "/settings/shop/inventory", element: page(pages.shop, { page: "inventory" }) },
+    { path: "/settings/shop/purchasing", element: page(pages.shop, { page: "purchasing" }) },
+    { path: "/settings/shop/catalog", element: page(pages.shop, { page: "catalog" }) },
+    { path: "/settings/shop/policies", element: page(pages.shop, { page: "policies" }) },
+    { path: "/settings/shop/approvals", element: page(pages.shop, { page: "approvals" }) },
+    { path: "/settings/shop/history", element: page(pages.shop, { page: "history" }) },
+    { path: "/settings/shop/advanced", element: page(pages.shop, { page: "advanced" }) },
     { path: "/settings/staff", element: page(pages.staff) },
     { path: "/settings/receipt", element: page(pages.receipt) },
     { path: "/settings/returns", element: page(pages.returns) },
@@ -330,7 +381,8 @@ export function redesignRouteObjects(pages) {
     { path: "/settings/notifications/sounds", element: page(pages.notifications, { section: "sounds" }) },
     { path: "/settings/notifications/quiet-hours", element: page(pages.notifications, { section: "quiet-hours" }) },
     { path: "/settings/notifications/test", element: page(pages.notifications, { section: "test" }) },
-    { path: "/settings/account", element: page(pages.account) },
+    { path: "/settings/account", element: page(pages.account, { page: "profile" }) },
+    { path: "/settings/account/closure", element: page(pages.account, { page: "closure" }) },
     { path: "/settings/security", element: page(pages.security) },
     { path: "/settings/security/password", element: page(pages.security, { section: "password" }) },
     { path: "/settings/security/two-factor", element: page(pages.security, { section: "two-factor" }) },
