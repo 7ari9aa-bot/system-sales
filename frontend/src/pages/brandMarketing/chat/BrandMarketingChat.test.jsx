@@ -320,7 +320,7 @@ describe("brand marketing clean chat", () => {
     await waitFor(() => expect(client.state.sent).toHaveLength(1));
     expect(client.state.sent[0].context).toMatchObject({ kind: "spec", id: "spec-99" });
 
-    fireEvent.click(screen.getByLabelText("شيل التحديد واتكلم بشكل عام"));
+    fireEvent.click(screen.getByLabelText("إزالة التحديد والحديث بشكل عام"));
     expect(screen.queryByTestId("bm-context-chip")).toBeNull();
     expect(onClearContext).toHaveBeenCalled();
   });
@@ -348,7 +348,7 @@ describe("brand marketing clean chat", () => {
 
     fireEvent.click(screen.getByTestId("bm-archived-toggle"));
     expect(await screen.findByText("محادثة مؤرشفة")).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("رجّع محادثة محادثة مؤرشفة"));
+    fireEvent.click(screen.getByLabelText("استرجاع محادثة محادثة مؤرشفة"));
     await waitFor(() => expect(client.archiveThread).toHaveBeenCalledWith("t-arch", false));
   });
 
@@ -492,7 +492,7 @@ describe("brand marketing clean chat", () => {
     await composerReady();
     expect(await screen.findByTestId("bm-brain-off-empty")).toBeTruthy();
     expect(screen.queryByTestId("bm-brain-off-composer")).toBeNull();
-    expect(container.textContent.match(/عقل التسويق غير مفعَّل/g)).toHaveLength(1);
+    expect(container.textContent.match(/عقل التسويق غير مفعّل/g)).toHaveLength(1);
   });
 
   it("server-failed assistant turn stays failed and retries with a fresh key", async () => {
