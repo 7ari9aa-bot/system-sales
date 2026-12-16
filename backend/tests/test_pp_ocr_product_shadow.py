@@ -279,3 +279,105 @@ async def test_read_product_image_delegates(monkeypatch) -> None:
     assert seen["key"] == f"product-images/{TENANT}/a.png"
     ext = await storage.read_product_image("https://cdn.example.invalid/a.png", tenant_id=TENANT)
     assert ext.data == b"ext"
+
+
+class _CachedThenRealService(FakeService):
+    """First ``cached_count`` submits are cache hits, the rest real reads."""
+
+    def __init__(self, cached_count):
+        super().__init__()
+        self.cached_count = cached_count
+
+    async def submit(self, image_bytes):
+        evidence = await super().submit(image_bytes)
+        if len(self.submitted) <= self.cached_count:
+            return OcrEvidence(
+                lines=evidence.lines,
+                image_sha256=evidence.image_sha256,
+                model_name=evidence.model_name,
+                elapsed_ms=evidence.elapsed_ms,
+                cached=True,
+            )
+        return evidence
+
+
+async def test_cache_hits_do_not_consume_inference_cap() -> None:
+    """Four cached tenants must not starve the fifth: cache hits ride
+    their own attempts budget, the inference cap counts real reads."""
+    tenants = [uuid.UUID(int=i + 1) for i in range(9)]
+    factory = FakeSessionFactory(tenants, {t: _image_row() for t in tenants})
+    service = _CachedThenRealService(cached_count=4)
+    read = await sweep_product_image_ocr_shadow(
+        settings=FakeSettings(),
+        service=service,
+        session_factory=factory,
+        storage=FakeStorage(),
+        now=datetime(2026, 12, 16, tzinfo=UTC),
+    )
+    # 4 cached + 4 real (MAX_IMAGES_PER_PASS) = 8; the 9th waits a pass.
+    assert read == 8
+    assert len(service.submitted) == 8
+
+
+async def test_pass_deadline_bounds_fetch_plus_submit(monkeypatch) -> None:
+    """Fetch and submit share the pass budget: a slow fetch leaves the
+    submit only the remaining time, and the pass ends on deadline
+    instead of fetch(30s) + submit(30s) per tenant."""
+    import asyncio
+    import time
+
+    from app.workers.ocr import product_shadow
+
+    monkeypatch.setattr(product_shadow, "PASS_BUDGET_SECONDS", 0.2)
+    monkeypatch.setattr(product_shadow, "PER_IMAGE_WAIT_SECONDS", 30.0)
+
+    class SlowStorage(FakeStorage):
+        async def read_product_image(self, url, *, tenant_id, max_bytes=None):
+            await asyncio.sleep(0.15)
+            return await super().read_product_image(url, tenant_id=tenant_id, max_bytes=max_bytes)
+
+    class SlowService(FakeService):
+        async def submit(self, image_bytes):
+            await asyncio.sleep(10)
+            return await super().submit(image_bytes)
+
+    tenants = [uuid.UUID(int=i + 1) for i in range(4)]
+    factory = FakeSessionFactory(tenants, {t: _image_row() for t in tenants})
+    started = time.monotonic()
+    read = await sweep_product_image_ocr_shadow(
+        settings=FakeSettings(),
+        service=SlowService(),
+        session_factory=factory,
+        storage=SlowStorage(),
+        now=datetime(2026, 12, 16, tzinfo=UTC),
+    )
+    elapsed = time.monotonic() - started
+    assert read == 0
+    assert elapsed < 2.0  # deadline ~0.2s, not 30s + 30s
+
+
+async def test_pass_deadline_stops_before_next_tenant(monkeypatch) -> None:
+    """Once the budget is spent mid-pass, later tenants are not started."""
+    import asyncio
+
+    from app.workers.ocr import product_shadow
+
+    monkeypatch.setattr(product_shadow, "PASS_BUDGET_SECONDS", 0.1)
+
+    class SlowStorage(FakeStorage):
+        async def read_product_image(self, url, *, tenant_id, max_bytes=None):
+            await asyncio.sleep(0.3)
+            return await super().read_product_image(url, tenant_id=tenant_id, max_bytes=max_bytes)
+
+    tenants = [uuid.UUID(int=i + 1) for i in range(4)]
+    factory = FakeSessionFactory(tenants, {t: _image_row() for t in tenants})
+    storage = SlowStorage()
+    read = await sweep_product_image_ocr_shadow(
+        settings=FakeSettings(),
+        service=FakeService(),
+        session_factory=factory,
+        storage=storage,
+        now=datetime(2026, 12, 16, tzinfo=UTC),
+    )
+    assert read == 0
+    assert len(storage.calls) == 0  # cancelled during the first fetch wait
