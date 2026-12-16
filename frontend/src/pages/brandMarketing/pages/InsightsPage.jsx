@@ -81,7 +81,7 @@ export default function InsightsPage({ enabled }) {
                     .map(([k, v]) => `${ar(k)}: ${v}`).join(" — ") || "لا توجد سجلات نشر بعد"}
                 </p>
                 {(data.ambiguous || 0) > 0 ? (
-                  <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-2 text-sm" role="alert">
+                  <p className="rounded-xl border border-warning/40 bg-warning/10 p-2 text-sm" role="alert">
                     يوجد نشر نتيجته غير مؤكدة: لا تُعد النشر، وانتظر التحقق من المنصة أولًا.
                   </p>
                 ) : null}

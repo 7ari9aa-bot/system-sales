@@ -142,7 +142,7 @@ function DecisionActions({ card, busy, onDecide, decided }) {
         ) : null}
       </dl>
       {(preview.missing || []).length ? (
-        <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-2">
+        <p className="rounded-xl border border-warning/40 bg-warning/10 p-2">
           ينقص قبل النشر:{" "}
           {preview.missing.map((m) => MISSING_AR[m] || "عنصر ناقص").join("، ")}.
         </p>

@@ -151,7 +151,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                   <p className="text-xs text-muted-foreground">الخلفية مولّدة بالذكاء الاصطناعي، وصورة المنتج حقيقية ومثبّتة.</p>
                 ) : null}
                 {(p.missing || []).length ? (
-                  <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-2 text-sm">
+                  <p className="rounded-xl border border-warning/40 bg-warning/10 p-2 text-sm">
                     ينقص قبل النشر: {p.missing.map((m) => ({
                       image: "صورة مصيّرة", price: "سعر معروف",
                       account: "حساب مرتبط", scheduled_at: "موعد مجدول",

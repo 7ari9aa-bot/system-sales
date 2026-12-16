@@ -131,7 +131,7 @@ export default function SettingsPage({ workspace, enabled }) {
                     يُنفَّذ فعليًا بعد، وكل منشور يمر على موافقتك.
                   </p>
                 ) : stepUp !== null ? (
-                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm" role="alert">
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm" role="alert">
                     <p>تأكيد ترقية الاستقلالية إلى المستوى التالي؟ هذه خطوة واحدة وتُسجَّل باسمك.</p>
                     <button type="button" className={btnPrimary} disabled={busy}
                       onClick={() => {

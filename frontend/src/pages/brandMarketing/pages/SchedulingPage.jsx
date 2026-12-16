@@ -158,7 +158,7 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
                   ))}
                 </ul>
                 {(data.publish_records || []).some((r) => r.status === "ambiguous") ? (
-                  <p className="text-sm text-amber-700 dark:text-amber-300" role="alert">
+                  <p className="text-sm text-warning" role="alert">
                     يوجد نشر نتيجته غير مؤكدة: لا تُعد النشر، وانتظر التحقق من المنصة أولًا.
                   </p>
                 ) : null}
