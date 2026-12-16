@@ -156,14 +156,14 @@ export default function VerifyEmail() {
       icon={state === "complete" ? MailCheck : MailWarning}
       title={tx(c("تأكيد البريد الإلكتروني", "Confirm your email"), locale)}
       subtitle={tx(
-        c("أدخل الكود المكوّن من 6 أرقام الذي أرسلناه إلى بريدك. لو مش لاقيه، بص في الرسائل غير المرغوبة (Spam).", "Enter the 6-digit code we sent to your email. If you cannot find it, check Spam."),
+        c("أدخل الرمز المكوّن من 6 أرقام الذي أرسلناه إلى بريدك. إن لم تجده، فابحث في الرسائل غير المرغوبة (Spam).", "Enter the 6-digit code we sent to your email. If you cannot find it, check Spam."),
         locale,
       )}
     >
       {state === "complete" ? (
         <div className="auth-note" role="status" aria-live="polite">
           <p className="text-[13.5px] leading-[1.8]">
-            {tx(c("تم تأكيد بريدك. سجّل دخولك عشان تكمّل — حسابك بيطلب خطوة تحقق إضافية عند الدخول.", "Your email is confirmed. Sign in to continue — your account asks for an extra verification step at sign-in."), locale)}
+            {tx(c("تم تأكيد بريدك. سجّل دخولك لتكمل — يطلب حسابك خطوة تحقق إضافية عند الدخول.", "Your email is confirmed. Sign in to continue — your account asks for an extra verification step at sign-in."), locale)}
           </p>
           <Link to={loginHref} className="auth-link inline-flex mt-3">
             {tx(c("الانتقال لتسجيل الدخول", "Continue to sign in"), locale)}
@@ -245,7 +245,7 @@ export default function VerifyEmail() {
             <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="resend-verification" />
             {turnstileEnabled() && !captchaToken && cooldown === 0 && (
               <p className="text-[11.5px] text-muted-foreground" role="status" dir="auto">
-                {tx(c("أكمل التحقق الأمني عشان تقدر تطلب كوداً جديداً.", "Complete the security check to request a new code."), locale)}
+                {tx(c("أكمل التحقق الأمني لتستطيع طلب رمز جديد.", "Complete the security check to request a new code."), locale)}
               </p>
             )}
             <Button

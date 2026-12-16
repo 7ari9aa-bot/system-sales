@@ -56,7 +56,7 @@ export default function DesignSystem() {
           period="آخر 30 يوم" source="من المخزون"
           action={{ label: "اعمل تخفيض", onClick: () => {} }} />
         <SmartCard title="هامش الربح (مثال)"
-          insufficient="البيانات لسه قليلة لحساب هامش موثوق — محتاجين مبيعات أكتر بتكلفة مسجلة." />
+          insufficient="البيانات قليلة بعد لحساب هامش موثوق — نحتاج إلى مبيعات أكثر بتكلفة مسجلة." />
       </section>
 
       <section aria-label="جدول بيانات" className="ds-card" style={{ display: "grid", gap: 16 }}>
@@ -86,10 +86,10 @@ export default function DesignSystem() {
 
       <section aria-label="حالات صفحة" style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))" }}>
         <div className="ds-card"><PageState kind="loading" title="بيتحمل" /></div>
-        <div className="ds-card"><PageState kind="empty-first" title="لسه مفيش منتجات"
-          body="ضيف أول منتج عشان يظهر هنا ويتباع من الكاشير والقنوات."
+        <div className="ds-card"><PageState kind="empty-first" title="لا توجد منتجات بعد"
+          body="أضف أول منتج ليظهر هنا ويُباع من نقطة البيع والقنوات."
           action={{ label: "ضيف منتج", onClick: () => {} }} /></div>
-        <div className="ds-card"><PageState kind="empty-filtered" title="مفيش نتائج للفلاتر دي"
+        <div className="ds-card"><PageState kind="empty-filtered" title="لا توجد نتائج لعوامل التصفية هذه"
           body="جرّب توسّع الفترة أو تمسح الفلاتر."
           action={{ label: "امسح الفلاتر", onClick: () => {} }} /></div>
         <div className="ds-card"><PageState kind="error" title="معرفناش نجيب البيانات"
@@ -98,16 +98,16 @@ export default function DesignSystem() {
       </section>
 
       <section aria-label="تنبيهات وحفظ" style={{ display: "grid", gap: 16 }}>
-        <Notice tone="info" title="واتساب لسه مش مربوط">اربط رقمك الحالي عشان الرسائل توصل هنا.</Notice>
+        <Notice tone="info" title="واتساب غير مربوط بعد">اربط رقمك الحالي لتصل الرسائل إلى هنا.</Notice>
         <Notice tone="warning" title="المخزون قارب يخلص في 3 مقاسات">راجع النواقص قبل ما تخلص.</Notice>
         <Notice tone="danger" title="فشل الحفظ">آخر تغيير ما اتحفظش — راجع الاتصال وحاول تاني.</Notice>
         <Notice tone="success" title="اتحفظ">إعدادات المحل اتحدثت.</Notice>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
           {["saved", "saving", "dirty", "error"].map((s) => (
-            <SaveState key={s} state={s} labels={{ saved: "محفوظ", saving: "بيتحفظ…", dirty: "فيه تغييرات مش محفوظة", error: "خطأ في الحفظ" }} />
+            <SaveState key={s} state={s} labels={{ saved: "محفوظ", saving: "جارٍ الحفظ…", dirty: "توجد تغييرات غير محفوظة", error: "خطأ في الحفظ" }} />
           ))}
           <DsButton variant="secondary" onClick={() => setSave(save === "saved" ? "dirty" : "saved")}>بدّل حالة الحفظ</DsButton>
-          <SaveState state={save} labels={{ saved: "محفوظ", saving: "بيتحفظ…", dirty: "فيه تغييرات مش محفوظة", error: "خطأ في الحفظ" }} />
+          <SaveState state={save} labels={{ saved: "محفوظ", saving: "جارٍ الحفظ…", dirty: "توجد تغييرات غير محفوظة", error: "خطأ في الحفظ" }} />
         </div>
       </section>
 
@@ -134,12 +134,12 @@ export default function DesignSystem() {
 
       <MoneyBar label="الفرق المستحق (مثال)" value="350 ج.م"
         difference="العميل يدفع 350 ج.م زيادة"
-        note="تقدير: الفرق بيتحسب من سعر القطعة البديلة ناقص قيمة المرتجع، وبيتأكد عند الاعتماد."
+        note="تقدير: يُحسب الفرق من سعر القطعة البديلة ناقص قيمة المرتجع، ويُؤكَّد عند الاعتماد."
         confirmLabel="اعتمد الاستبدال" onConfirm={() => {}} />
 
       <ProductDialog open={dialog} danger
         title="تفصل قناة واتساب؟"
-        body="الرسائل الجديدة مش هتوصل هنا، والمحادثات القديمة هتفضل موجودة. تقدر تربط تاني في أي وقت."
+        body="لن تصل الرسائل الجديدة إلى هنا، وستبقى المحادثات القديمة موجودة. يمكنك الربط مرة أخرى في أي وقت."
         confirmLabel="افصل القناة" cancelLabel="خليها مربوطة"
         onConfirm={() => setDialog(false)} onCancel={() => setDialog(false)} />
     </main>

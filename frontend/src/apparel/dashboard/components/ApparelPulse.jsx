@@ -71,7 +71,7 @@ export default function ApparelPulse() {
       <div className="grid auto-rows-fr grid-cols-2 gap-4 md:grid-cols-3">
       {/* Net Apparel Sales */}
       <KpiCard
-        label={isRtl ? "صافي المبيعات (آخر 30 يوم)" : "Net sales (last 30 days)"}
+        label={isRtl ? "صافي المبيعات (آخر 30 يومًا)" : "Net sales (last 30 days)"}
         value={kpiValue(netSales, overviewPending, "w-28", formatCurrency)}
         sub={
           refunded > 0 && grossSales != null
@@ -84,21 +84,21 @@ export default function ApparelPulse() {
                   <span className="whitespace-nowrap">{isRtl ? `مرتجعات ${formatCurrency(refunded)}` : `refunded ${formatCurrency(refunded)}`}</span>
                 </>
               )
-            : orders == null ? undefined : (isRtl ? `${orders} طلب في آخر 30 يوم` : `${orders} orders in the last 30 days`)
+            : orders == null ? undefined : (isRtl ? `${orders} طلب في آخر 30 يومًا` : `${orders} orders in the last 30 days`)
         }
         delta={live.netSalesDelta}
         to="/cashier/sales"
-        accent={{ icon: <Banknote />, bg: "bg-blue-500/10", color: "text-blue-600 dark:text-blue-400" }}
+        accent={{ icon: <Banknote />, bg: "bg-primary/10", color: "text-primary" }}
       />
 
       {/* Garments & Variant Orders */}
       <KpiCard
-        label={isRtl ? "الطلبات (آخر 30 يوم)" : "Orders (last 30 days)"}
+        label={isRtl ? "الطلبات (آخر 30 يومًا)" : "Orders (last 30 days)"}
         value={kpiValue(orders, overviewPending, "w-16", formatCount)}
         sub={isRtl ? "كل قنوات البيع" : "All sales channels"}
         delta={live.ordersDelta}
         to="/cashier/sales"
-        accent={{ icon: <ReceiptText />, bg: "bg-violet-500/10", color: "text-violet-600 dark:text-violet-400" }}
+        accent={{ icon: <ReceiptText />, bg: "bg-primary/10", color: "text-primary" }}
       />
 
       {/* Fashion Store Customers */}
@@ -107,7 +107,7 @@ export default function ApparelPulse() {
         value={kpiValue(customers, false, "w-16", formatCount)}
         sub={isRtl ? "إجمالي العملاء المسجلين" : "Total registered customers"}
         to="/customers"
-        accent={{ icon: <Users />, bg: "bg-emerald-500/10", color: "text-emerald-600 dark:text-emerald-400" }}
+        accent={{ icon: <Users />, bg: "bg-muted", color: "text-muted-foreground" }}
       />
 
       </div>
@@ -119,7 +119,7 @@ export default function ApparelPulse() {
         className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-2xl border border-border bg-card px-4 py-2.5 text-[12.5px]"
       >
         <Link to="/sales-assistant" className="inline-flex items-baseline gap-2 hover:underline">
-          <span className="text-muted-foreground">{isRtl ? "طلبات قناة الذكاء (آخر 30 يوم)" : "AI-channel orders (last 30 days)"}</span>
+          <span className="text-muted-foreground">{isRtl ? "طلبات قناة الذكاء (آخر 30 يومًا)" : "AI-channel orders (last 30 days)"}</span>
           <b className="tabular-nums">{kpiValue(aiOrders, false, "w-10", formatCount)}</b>
         </Link>
         <Link to="/usage" className="inline-flex items-baseline gap-2 hover:underline">

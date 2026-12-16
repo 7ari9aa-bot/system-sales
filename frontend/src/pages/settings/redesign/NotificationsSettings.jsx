@@ -400,7 +400,7 @@ export function NotificationsSettings({ section: sectionProp = "index" } = {}) {
               label={t(channel.label_key)}
               desc={
                 channel.channel === "push"
-                  ? t("rd.notif.channels.pushUnavailable", "تنبيهات المتصفح غير متاحة بعد — لا يوجد تسجيل أجهزة يعمل حاليًا، فالمفتاح مقفل حتى يتم توصيله.")
+                  ? t("rd.notif.channels.pushUnavailable", "تنبيهات المتصفح غير متاحة بعد — لا يوجد تسجيل أجهزة يعمل الآن، فالمفتاح مغلق حتى يُوصَل.")
                   : channel.locked
                     ? t("notif.channel.inApp.desc")
                     : silent

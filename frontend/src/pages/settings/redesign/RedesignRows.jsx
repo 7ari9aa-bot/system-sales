@@ -197,7 +197,7 @@ export function SavedLine({ saved, error }) {
   }
   if (saved) {
     return (
-      <p role="status" className="rs-page-message text-[13px] font-semibold text-emerald-700">
+      <p role="status" className="rs-page-message text-[13px] font-semibold text-success">
         {saved}
       </p>
     );

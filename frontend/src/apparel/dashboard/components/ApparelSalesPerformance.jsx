@@ -36,6 +36,7 @@ export default function ApparelSalesPerformance() {
   const data = live?.trend || [];
   const orders = live?.orders ?? null;
   const sources = bucketSources(live?.sources ?? []);
+  const sourcesTotal = sources.reduce((sum, s) => sum + (Number(s.revenue) || 0), 0);
   const allZero = data.length > 0 && data.every((d) => Number(d.revenue) === 0);
   const chartPending = !live || (data.length === 0 && live.overviewLoading);
   const chartUnavailable = Boolean(
@@ -45,7 +46,7 @@ export default function ApparelSalesPerformance() {
 
   return (
     <SectionCard
-      title={isRtl ? "أداء المبيعات (آخر 30 يوم)" : "Sales performance (last 30 days)"}
+      title={isRtl ? "أداء المبيعات (آخر 30 يومًا)" : "Sales performance (last 30 days)"}
       action={isRtl ? "التحليلات المفصلة" : "Detailed Analytics"}
       actionTo="/analytics"
       className="h-full"
@@ -58,7 +59,7 @@ export default function ApparelSalesPerformance() {
         <div className="flex items-center gap-3 text-right">
           <div>
             <div className="text-[11px] text-muted-foreground">
-              {isRtl ? "متوسط قيمة الطلب" : "Avg Order"}
+              {isRtl ? "متوسط قيمة الطلب (30 يومًا)" : "Avg order (30 days)"}
             </div>
             <div className="font-display text-[18px] font-semibold tabular-nums leading-none">
               {live?.overviewLoading
@@ -95,10 +96,10 @@ export default function ApparelSalesPerformance() {
         ) : data.length === 0 || allZero ? (
           <div className="grid h-[150px] place-items-center text-center text-xs text-muted-foreground">
             <span className="grid gap-3">
-              <span>{isRtl ? "لسه مفيش مبيعات في آخر 30 يوم." : "No sales in the last 30 days yet."}</span>
+              <span>{isRtl ? "لا توجد مبيعات في آخر 30 يومًا بعد." : "No sales in the last 30 days yet."}</span>
               <span className="flex justify-center gap-3">
-                <Link to="/cashier/products/new" className="font-medium text-primary hover:underline">{isRtl ? "أضف منتج" : "Add a product"}</Link>
-                <Link to="/cashier/pos" className="font-medium text-primary hover:underline">{isRtl ? "افتح الكاشير" : "Open the POS"}</Link>
+                <Link to="/cashier/products/new" className="font-medium text-primary hover:underline">{isRtl ? "أضف منتجًا" : "Add a product"}</Link>
+                <Link to="/cashier/pos" className="font-medium text-primary hover:underline">{isRtl ? "افتح نقطة البيع" : "Open the POS"}</Link>
               </span>
             </span>
           </div>
@@ -117,14 +118,14 @@ export default function ApparelSalesPerformance() {
       {sources.length > 0 && (
         <div className="mt-3 pt-2.5 border-t border-border/40 flex items-center justify-between gap-3 text-[11px] text-muted-foreground flex-wrap">
           <span className="font-medium text-foreground">
-            {isRtl ? "المبيعات المنسوبة لمصادرها (آخر 30 يوم):" : "Attributed sales by source (last 30 days):"}
+            {isRtl ? "المبيعات المنسوبة إلى مصادرها (آخر 30 يومًا):" : "Attributed sales by source (last 30 days):"}
           </span>
           <div className="flex items-center gap-3 flex-wrap">
             {sources.map((s, i) => (
               <span key={s.channel || s.source} className="inline-flex items-center gap-3">
-                <span className="w-1.5 h-1.5 rounded-full" style={{ background: ["#2563eb", "#059669", "#d97706", "#7c3aed"][i % 4] }} />
+                <span className="w-1.5 h-1.5 rounded-full" style={{ background: `hsl(var(--chart-${(i % 5) + 1}))` }} />
                 <span>{sourceLabel(s.channel || s.source, isRtl)}</span>
-                <span className="font-semibold text-foreground">{formatCurrency(s.revenue)}</span>
+                <span className="font-semibold text-foreground">{formatCurrency(s.revenue)}{sourcesTotal > 0 ? <span className="font-normal text-muted-foreground"> · {Math.round((Number(s.revenue) / sourcesTotal) * 100)}{isRtl ? "٪" : "%"}</span> : null}</span>
               </span>
             ))}
           </div>

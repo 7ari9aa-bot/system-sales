@@ -63,7 +63,7 @@ export default function ChooseApp() {
       )}
       {user && !authLoading && apps.length === 0 && (
         <p className="rounded-xl border border-border bg-muted/50 p-3 text-[12.5px] leading-relaxed text-muted-foreground" role="status" dir="auto">
-          {tx(c("لسه مفيش تطبيق على حسابك — أنشئ أول تطبيق لمحلك.", "No app on your account yet — create your shop's first app."), locale)}
+          {tx(c("لا يوجد تطبيق على حسابك بعد — أنشئ أول تطبيق لمتجرك.", "No app on your account yet — create your shop's first app."), locale)}
         </p>
       )}
       <div className="space-y-4">

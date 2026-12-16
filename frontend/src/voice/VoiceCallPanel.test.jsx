@@ -16,7 +16,7 @@ describe("buttonLabel", () => {
     expect(buttonLabel(VOICE_STATE.CONNECTING)).toBe("بيفتح...");
   });
 
-  it("بيبقى زر إقفال وهو شغال", () => {
+  it("بيبقى زر إقفال وهو يعمل", () => {
     expect(buttonLabel(VOICE_STATE.LIVE)).toBe("أغلق المكالمة");
   });
 });

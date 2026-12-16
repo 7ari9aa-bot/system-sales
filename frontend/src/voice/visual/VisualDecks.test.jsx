@@ -159,7 +159,7 @@ describe("VisualDecks", () => {
     render(<VisualDecks apiFn={apiFor([])} />);
     fireEvent.click(screen.getByTestId("voice-visual-products"));
     const empty = await screen.findByTestId("voice-visual-empty");
-    expect(empty.textContent).toContain("لسه مفيش منتجات");
+    expect(empty.textContent).toContain("لا توجد منتجات بعد");
     expect(empty.textContent).toContain("ضيف أول منتج");
     // Proportionate: capped width, no fixed tall slab height.
     expect(empty.className).toContain("w-[min(280px,72vw)]");

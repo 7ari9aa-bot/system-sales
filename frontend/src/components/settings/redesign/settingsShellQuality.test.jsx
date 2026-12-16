@@ -281,7 +281,7 @@ describe("one save-confirmation mechanism (finding 6)", () => {
   });
 
   test("save errors are Arabic: server Arabic kept, raw English replaced", () => {
-    expect(saveErrorMessage(new Error("الرقم ده مستخدم قبل كده"))).toContain("مستخدم");
+    expect(saveErrorMessage(new Error("الرقم ده مستخدم أقدم من ذلك"))).toContain("مستخدم");
     expect(saveErrorMessage(new Error("500 Internal Server Error"))).toMatch(/لم يُحفظ/);
     expect(saveErrorMessage(null)).toMatch(/لم يُحفظ/);
   });

@@ -173,6 +173,10 @@ lower(sku))`, `(tenant_id, value)` identifiers, pg_trgm GIN on
    fe2026121212–fe2026121214, flags off).
 3. Flip exact first on one surface, golden + live check; then BM25;
    then both. Each flip is a measured decision, not a default.
+   `PRODUCT_SEARCH_SURFACES` (default `global_search`) is the staging
+   allowlist that makes "one surface" real: the two flags are
+   deployment-wide, and a surface not named there stays legacy even
+   with a flag on. Widen it explicitly per measured surface.
 4. Decide catalogue total/sort contract extension and POS listing
    treatment before moving those surfaces; delete legacy paths only
    per surface after proof.

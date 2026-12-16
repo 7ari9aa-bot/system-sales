@@ -146,7 +146,7 @@ export default function OwnerSitesPlatform() {
   }
 
   function toggleSync(link) {
-    act(`sync:${link.site_id}`, () => patch(`fihrist-links/${link.site_id}`, { sync_enabled: !link.sync_enabled }), link.sync_enabled ? L("توقفت المزامنة.", "Sync paused.") : L("فُعّلت المزامنة.", "Sync resumed."));
+    act(`sync:${link.site_id}`, () => patch(`fihrist-links/${link.site_id}`, { sync_enabled: !link.sync_enabled }), link.sync_enabled ? L("تتوقّف المزامنة.", "Sync paused.") : L("فُعّلت المزامنة.", "Sync resumed."));
   }
 
   const th = "h-8 px-2.5 py-0 text-start font-medium";

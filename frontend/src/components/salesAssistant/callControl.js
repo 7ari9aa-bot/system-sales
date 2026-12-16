@@ -42,7 +42,7 @@ export function createCallController({
   // جلسة مفتوحة على السيرفر، لكن واحد معناه «ما بدأتش» والتاني «بدأت ووقعت في النص».
   let wasLive = false;
   // كل محاولة مكالمة ليها رقم. الرسائل اللي بترجع من محاولة قديمة بتتجاهل، والخطأ
-  // بيتصفّر مع كل محاولة جديدة: رسالة فشل واحدة مكانتش تفضل معروضة على مكالمة شغالة.
+  // بيتصفّر مع كل محاولة جديدة: رسالة فشل واحدة مكانتش تفضل معروضة على مكالمة يعملة.
   let attempt = 0;
   // Visual screen state set before the handle exists (or between
   // attempts) is kept and flushed the moment a live handle lands.
@@ -88,7 +88,7 @@ export function createCallController({
     sessionClosed = false;
     publish(true);
     const onState = (state, message) => {
-      // حالة متأخرة من محاولة سابقة: مش من حقها تحكي عن المكالمة الشغالة.
+      // حالة متأخرة من محاولة سابقة: مش من حقها تحكي عن المكالمة اليعملة.
       if (mine !== attempt) return;
       lastState = state;
       if (state === STREAM_STATE.LIVE) {
@@ -102,7 +102,7 @@ export function createCallController({
         handle = null;
         pendingVisualContext = undefined;
         // سبب القفل بيقول للسيرفر إيه اللي حصل بالظبط: المتصل قفل (caller_hangup)، أو
-        // المكالمة وقعت بعد ما الصوت كان شغال (call_failed)، أو ما بدأتش أصلاً
+        // المكالمة وقعت بعد ما الصوت كان يعمل (call_failed)، أو ما بدأتش أصلاً
         // (setup_failed). التلاتة بيسيبوا جلسة مفتوحة لو محدش قال للسيرفر إنها خلصت،
         // وتسمية الفشل setup_failed كانت بتخلي انقطاع وسط المكالمة يبان زي مايك مرفوض.
         // جلسة مش موجودة أصلاً مفيش حاجة تتقفل فيها.

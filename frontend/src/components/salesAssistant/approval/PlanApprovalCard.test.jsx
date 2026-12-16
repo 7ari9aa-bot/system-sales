@@ -78,10 +78,10 @@ describe("PlanApprovalCard states (mock data, flag OFF in prod)", () => {
 
   it("pending L4: grouped summary, exceptions, hash, expiry, task waiting, screen-only", () => {
     const out = html({ data: normalizePlanApproval(payload()) });
-    expect(out).toContain("خطة محتاجة موافقتك");
+    expect(out).toContain("خطة تحتاج إلى موافقتك");
     expect(out).toContain("المهمة واقفة ومستنية قرارك");
     expect(out).toContain("فلوس أو إجراء خارج المتجر");
-    expect(out).toContain("مش هينفع يتراجع عنه");
+    expect(out).toContain("لا يمكن التراجع عنه");
     expect(out).toContain("منتج من غير مخزون هيتخطى");
     expect(out).toContain("01234567…cdef");
     expect(out).toContain("الموافقة متاحة 10 دقيقة كمان");
@@ -90,7 +90,7 @@ describe("PlanApprovalCard states (mock data, flag OFF in prod)", () => {
     expect(out).toContain("الموافقة من الشاشة بس");
     expect(out).toContain("820"); // grouped total, minor units converted
     expect(out).toContain("الفرع"); // stored scope branch rendered
-    expect(out).toContain("التنفيذ لسه مش شغال"); // executed:false honesty
+    expect(out).toContain("التنفيذ غير مفعَّل بعد"); // executed:false honesty
   });
 
   it("expired pending shows no approve/reject buttons", () => {
@@ -127,10 +127,10 @@ describe("PlanApprovalCard states (mock data, flag OFF in prod)", () => {
 
   it("loading, empty and invalid/error states never offer approval", () => {
     expect(html({ loading: true })).toContain("بنحمّل الخطة");
-    expect(html({ data: null })).toContain("مفيش خطة مستنية موافقتك");
+    expect(html({ data: null })).toContain("لا توجد خطة بانتظار موافقتك");
     const bad = html({ data: null, error: new Error("boom"), onRetry: vi.fn() });
-    expect(bad).toContain("مش قادرين نعرض الخطة دي بأمان");
-    expect(bad).toContain("حاول تاني");
+    expect(bad).toContain("تعذّر عرض هذه الخطة بأمان");
+    expect(bad).toContain("حاول مرة أخرى");
     expect(bad).not.toContain("وافق على الخطة");
   });
 });

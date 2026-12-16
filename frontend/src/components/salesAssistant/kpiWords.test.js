@@ -80,7 +80,7 @@ describe("windowLabel", () => {
     expect(windowLabel("46d", tEn)).toBe("46 days");
   });
   it("never guesses a day from a length: 1d is one day, not today", () => {
-    // Live 2026-12-09 yesterday's cards read «النهارده» because "1d" was
+    // Live 2026-12-09 yesterday's cards read «اليوم» because "1d" was
     // translated as today. A legacy card that kept only the length says
     // the length; the measured dates are periodLabel's job.
     expect(windowLabel("0d", tAr)).toBe("");
@@ -108,18 +108,18 @@ describe("periodLabel", () => {
   });
 
   it("names yesterday with its date, never today", () => {
-    expect(periodLabel(block("2026-12-08", "2026-12-08"), tAr, "ar")).toBe("امبارح · 8 ديسمبر");
+    expect(periodLabel(block("2026-12-08", "2026-12-08"), tAr, "ar")).toBe("أمس · 8 ديسمبر");
     expect(periodLabel(block("2026-12-08", "2026-12-08"), tEn, "en")).toBe("Yesterday · 8 December");
   });
 
   it("names today with its date", () => {
-    expect(periodLabel(block("2026-12-09", "2026-12-09"), tAr, "ar")).toBe("النهارده · 9 ديسمبر");
+    expect(periodLabel(block("2026-12-09", "2026-12-09"), tAr, "ar")).toBe("اليوم · 9 ديسمبر");
     expect(periodLabel(block("2026-12-09", "2026-12-09"), tEn, "en")).toBe("Today · 9 December");
   });
 
   it("names last month with its range", () => {
     expect(periodLabel(block("2026-11-01", "2026-11-30"), tAr, "ar")).toBe(
-      "الشهر اللي فات · 1–30 نوفمبر",
+      "الشهر الماضي · 1–30 نوفمبر",
     );
     expect(periodLabel(block("2026-11-01", "2026-11-30"), tEn, "en")).toBe(
       "Last month · 1–30 November",
@@ -127,7 +127,7 @@ describe("periodLabel", () => {
   });
 
   it("names this month and a trailing window ending today", () => {
-    expect(periodLabel(block("2026-12-01", "2026-12-09"), tAr, "ar")).toBe("الشهر ده · 1–9 ديسمبر");
+    expect(periodLabel(block("2026-12-01", "2026-12-09"), tAr, "ar")).toBe("هذا الشهر · 1–9 ديسمبر");
     expect(periodLabel(block("2026-12-03", "2026-12-09"), tAr, "ar")).toBe("آخر 7 يوم · 3–9 ديسمبر");
   });
 
@@ -141,7 +141,7 @@ describe("periodLabel", () => {
 
   it("keeps yesterday across a year boundary dated", () => {
     const newYear = block("2026-12-31", "2026-12-31", { period_reference_date: "2027-01-01" });
-    expect(periodLabel(newYear, tAr, "ar")).toBe("امبارح · 31 ديسمبر 2026");
+    expect(periodLabel(newYear, tAr, "ar")).toBe("أمس · 31 ديسمبر 2026");
   });
 
   it("says only the length when the card has no measured dates", () => {

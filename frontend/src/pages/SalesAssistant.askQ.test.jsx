@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** «اسأل عن ده» hand-off: /sales-assistant?q=<question> prefills the composer
+/** «اسأل عن هذا الرقم» hand-off: /sales-assistant?q=<question> prefills the composer
  *  (never auto-sends), clears the param so a refresh does not re-ask, and
  *  works when q arrives while the page is already mounted. */
 import React from "react";
