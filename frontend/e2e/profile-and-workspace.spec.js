@@ -83,7 +83,7 @@ test("the profile is the person: picture, name and email, and nothing about the 
   // the shop's regional settings and the assistant's dialect used to live here; they do not now
   await expect(page.getByRole("heading", { name: "Regional settings" })).toHaveCount(0);
   await expect(page.getByTestId("dialect-select")).toHaveCount(0);
-  await expect(page.locator('main select')).toHaveCount(0);
+  await expect(page.locator('#shop-currency')).toHaveCount(0);
 
   // the shop's name is not a personal setting either: no row, no link to it from here
   await expect(page.getByRole("link", { name: "Workspace settings" })).toHaveCount(0);

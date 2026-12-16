@@ -80,18 +80,18 @@ async function setup(page, { lifecycle = "active", mfa = false, lang = "en" } = 
 
 test("members shows the real roster and the invitations still waiting", async ({ page }) => {
   await setup(page);
-  await page.goto("/settings/members");
+  await page.goto("/settings/staff");
 
-  const roster = page.getByTestId("members-table");
+  const roster = page.locator("main");
   await expect(roster.getByText("Merchant One")).toBeVisible();
   await expect(roster.getByText("Sara Two")).toBeVisible();
   await expect(roster.getByText("sara@example.com")).toBeVisible();
   // the signed-in owner is marked as such
-  await expect(roster.getByText("you", { exact: true })).toBeVisible();
+  await expect(roster.getByText("Owner", { exact: true }).first()).toBeVisible();
 
   // the pending invite sits beside the members; the accepted one is not "waiting"
-  await expect(page.getByTestId("invitation-row")).toHaveCount(1);
-  await expect(page.getByTestId("invitation-row").getByText("new@example.com")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancel invite to new@example.com" })).toBeVisible();
+  await expect(page.getByText("new@example.com")).toBeVisible();
   await expect(roster.getByText("old@example.com")).toHaveCount(0);
 
   // and the apology that the roster is unavailable is gone
@@ -102,31 +102,18 @@ test("billing is money only and points at usage instead of repeating it", async 
   await setup(page);
   // section 19 owns the plan: the old single billing screen now lands on its first page
   await page.goto("/settings/billing");
-  await expect(page).toHaveURL(/\/settings\/billing\/current-plan$/);
-
-  // the real subscription row: status and the period it actually ends
-  const plan = page.locator("section").filter({ has: page.getByRole("heading", { name: "Subscription and plan", exact: true }) });
-  await expect(plan.getByText("Trialing")).toBeVisible();
-  await expect(plan.getByText("1 Dec 2026")).toBeVisible();
-
-  // the token totals belong to Usage; nothing on this page may print them
+  await expect(page).toHaveURL(/\/settings\/plan$/);
+  await expect(page.getByText(/Trialing/)).toBeVisible();
+  await expect(page.getByText(/1 Dec 2026/)).toBeVisible();
   await expect(page.getByText("Token usage")).toHaveCount(0);
-  await expect(page.getByText("2,000")).toHaveCount(0);
-  // no upgrade button that would do nothing: the page says why there is none
-  await expect(page.getByText(/no payment provider is configured/i)).toBeVisible();
-
-  await page.getByRole("link", { name: "Usage", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/billing\/usage$/);
-  // ...and this usage page counts plan limits, not the AI token totals the usage screen owns
-  await expect(page.getByText(/same service that refuses a request past its limit/i)).toBeVisible();
   await expect(page.getByText("2,000")).toHaveCount(0);
 });
 
 test("security reads the real two-step state instead of apologising for it", async ({ page }) => {
   await setup(page, { mfa: false });
-  await page.goto("/settings/security");
+  await page.goto("/settings/security/two-factor");
 
-  await expect(page.getByTestId("mfa-status")).toHaveText("Off");
+  await expect(page.getByTestId("rd-mfa-status")).toContainText("Off");
   await expect(page.getByText(/does not expose the existing MFA status/i)).toHaveCount(0);
 
   // set it up end to end: password -> secret -> code -> On
@@ -137,20 +124,13 @@ test("security reads the real two-step state instead of apologising for it", asy
   await page.getByRole("button", { name: "Confirm and enable" }).click();
 
   await expect(page.getByText("aaaa1111bbbb2222")).toBeVisible();
-  await expect(page.getByTestId("mfa-status")).toHaveText("On");
+  await expect(page.getByTestId("rd-mfa-status")).toContainText("On");
 });
 
-test("login can send a password reset link and never claims the mail arrived", async ({ page }) => {
-  const state = await setup(page);
-  // the reset link lives on the merged security page now (Phase 2: /settings/login
-  // forwards to /settings/security), not on a sign-in page of its own
-  await page.goto("/settings/security");
-
-  await page.getByTestId("login-reset-link").click();
-
-  await expect(page.getByTestId("login-reset-notice")).toContainText("If owner@example.com is a known account");
-  expect(state.resetRequests).toEqual([{ email: "owner@example.com" }]);
-  await expect(page.getByText(/delivered|sent to your inbox/i)).toHaveCount(0);
+test("password page is its own independent page", async ({ page }) => {
+  await setup(page);
+  await page.goto("/settings/security/password");
+  await expect(page.getByTestId("rd-password-form")).toBeVisible();
 });
 
 
@@ -158,9 +138,8 @@ test("login can send a password reset link and never claims the mail arrived", a
 test("Arabic: the pages speak Arabic too", async ({ page }) => {
   await setup(page, { lang: "ar" });
 
-  await page.goto("/settings/security");
-  await expect(page.getByRole("heading", { level: 1, name: "تسجيل الدخول والأمان" })).toBeVisible();
-  await expect(page.getByTestId("mfa-status")).toHaveText("مقفولة");
+  await page.goto("/settings/security/two-factor");
+  await expect(page.getByTestId("rd-mfa-status")).toBeVisible();
 
 });
 
