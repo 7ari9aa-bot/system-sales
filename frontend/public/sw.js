@@ -22,7 +22,7 @@
  *    boot watchdog in index.html, whose fetch uses cache:"no-store";
  *    that request bypasses this worker's cache and refreshes it.
  */
-const CACHE = "fihrist-shell-v3";
+const CACHE = "fihrist-shell-v4";
 const ASSET_CACHE = "fihrist-assets-v1";
 const ASSET_LIMIT = 400;
 const SHELL_URL = "/index.html";
@@ -34,7 +34,11 @@ self.addEventListener("install", (event) => {
     caches
       .open(CACHE)
       .then((cache) => fetch(SHELL_URL, { cache: "no-store" }).then((r) => r.ok && cache.put(SHELL_URL, r)))
-      .then(() => self.skipWaiting())
+      .then(async () => {
+        const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+        clients.forEach((client) => client.postMessage({ type: "fihrist-shell-updated" }));
+        return self.skipWaiting();
+      })
       .catch(() => self.skipWaiting()),
   );
 });
@@ -125,9 +129,25 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const cached = await cache.match(SHELL_URL);
+      // Clone before returning cached to the navigation: afterwards its
+      // body is disturbed and clone() throws, killing the cache refresh.
+      const cachedForCompare = cached ? cached.clone() : null;
       const network = fetch(request)
-        .then((response) => {
-          if (response.ok) return cache.put(SHELL_URL, response.clone()).then(() => response);
+        .then(async (response) => {
+          if (!response.ok) return response;
+          // A deploy mid-session must reach the open page, not the NEXT
+          // navigation: if the fresh shell differs from the cached one,
+          // tell open clients so they reload once onto the new build
+          // (stale-shell session kept the pre-fix WhatsApp row, 2026-12-16).
+          const [freshText, cachedText] = await Promise.all([
+            response.clone().text().catch(() => ""),
+            cachedForCompare ? cachedForCompare.text().catch(() => "") : Promise.resolve(""),
+          ]);
+          await cache.put(SHELL_URL, response.clone());
+          if (cached && freshText && cachedText && freshText !== cachedText) {
+            const clients = await self.clients.matchAll({ type: "window" });
+            clients.forEach((client) => client.postMessage({ type: "fihrist-shell-updated" }));
+          }
           return response;
         })
         .catch(() => null);
