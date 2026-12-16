@@ -204,7 +204,7 @@ function ShopGeneralPage() {
         <>
           <SavedLine saved={s.saved} error={s.error} />
           {missingProfile.length ? (
-            <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900">
+            <div role="status" className="rounded-xl border border-[color-mix(in_srgb,var(--st-warning)_45%,var(--st-surface))] bg-[var(--st-warning-soft)] px-4 py-3 text-[13px] leading-relaxed text-[var(--st-warning)]">
               <p className="font-semibold">{t("rd.shop.missingProfileTitle", { fields: missingProfile.join(t("rd.common.listSep")) })}</p>
               <p>{t("rd.shop.missingProfileBody")}</p>
             </div>
@@ -217,7 +217,7 @@ function ShopGeneralPage() {
               <LabeledField label={t("rd.shop.tenantName")} htmlFor="shop-tenant-name" hint={t("rd.shop.tenantNameHint")}>
                 <input id="shop-tenant-name" value={tenantNameDraft ?? tenantName} onChange={(e) => setTenantNameDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => void saveTenantName()} />
               </LabeledField>
-              {tenantNameNotice ? <p role="status" className="text-[13px] font-semibold text-emerald-700 sm:col-span-2">{tenantNameNotice}</p> : null}
+              {tenantNameNotice ? <p role="status" className="text-[13px] font-semibold text-[var(--st-success)] sm:col-span-2">{tenantNameNotice}</p> : null}
               <LabeledField label={t("rd.shop.phone")} htmlFor="shop-phone" hint={t("rd.shop.phoneHint")}>
                 <input id="shop-phone" placeholder={t("rd.shop.phonePlaceholder")} type="tel" autoComplete="tel" inputMode="tel" dir="ltr" value={s.values["business.phone"] ?? ""} onChange={(e) => s.setValue("business.phone", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.phone")} />
               </LabeledField>
@@ -242,9 +242,9 @@ function ShopGeneralPage() {
                   <option value="SAR">{t("rd.shop.currencySarOption")}</option>
                 </select>
               </LabeledField>
-              <p role="note" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] leading-relaxed text-amber-900 sm:col-span-2">{t("rd.shop.currencyHint")}</p>
+              <p role="note" className="rounded-lg border border-[color-mix(in_srgb,var(--st-warning)_45%,var(--st-surface))] bg-[var(--st-warning-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-[var(--st-warning)] sm:col-span-2">{t("rd.shop.currencyHint")}</p>
               {currencyBusy ? <p className="text-[12.5px] text-muted-foreground sm:col-span-2">{t("rd.shop.currencySaving")}</p> : null}
-              {currencySaved ? <p role="status" className="text-[13px] font-semibold text-emerald-700 sm:col-span-2">{currencySaved}</p> : null}
+              {currencySaved ? <p role="status" className="text-[13px] font-semibold text-[var(--st-success)] sm:col-span-2">{currencySaved}</p> : null}
               {currencyError ? <p role="alert" className="text-[13px] text-destructive sm:col-span-2">{currencyError}</p> : null}
             </PairedFields></fieldset>
           </DenseGroup>

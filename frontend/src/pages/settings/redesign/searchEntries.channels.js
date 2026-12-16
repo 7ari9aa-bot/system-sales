@@ -164,7 +164,7 @@ export const channelsSearchEntries = [
     controlId: "rd-customer-privacy",
   },
   // ——— Account (/settings/account) ———
-  // ——— Account (/settings/account) + Security (/settings/security/*, #378) ———
+  // ——— Account (/settings/account) + Security (/settings/security/*, PR 378) ———
   {
     id: "rd-account-name",
     label: "الاسم",
