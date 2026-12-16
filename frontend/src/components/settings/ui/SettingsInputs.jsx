@@ -46,6 +46,7 @@ export function SettingsSelect({
   placeholder,
   disabled,
   ariaLabel,
+  id,
   testId,
   isAr = false,
   className,
@@ -53,6 +54,7 @@ export function SettingsSelect({
   return (
     <Select value={value == null ? "" : String(value)} onValueChange={onValueChange}>
       <SelectTrigger
+        id={id}
         className={cn(WIDTHS[width] || WIDTHS.md, "max-w-full", className)}
         aria-label={ariaLabel}
         data-testid={testId}

@@ -40,9 +40,10 @@ for (const vp of VIEWPORTS) {
           const numbered = rows.filter((r) => /^\s*\d+\s*$/.test(r.querySelector("td")?.textContent || "")).length;
           return { rows: rows.length, numbered };
         });
+        const wrap = main?.parentElement ? getComputedStyle(main.parentElement) : null;
         return {
           url: location.pathname,
-          mainPadding: cs ? [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft] : null,
+          mainPadding: cs ? [String(parseFloat(cs.paddingTop) + parseFloat(wrap?.paddingTop || 0)), cs.paddingRight, cs.paddingBottom, cs.paddingLeft] : null,
           pageScroll: document.scrollingElement.scrollHeight - window.innerHeight,
           tables,
           overflowX: document.scrollingElement.scrollWidth - window.innerWidth,

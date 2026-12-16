@@ -169,8 +169,10 @@ export default function DepositPolicySettings({ plain = false } = {}) {
 
   function select(key, options) {
     return (
-      <Field label={t(`deposit.${key}`)}>
+      <Field label={t(`deposit.${key}`)} htmlFor={`deposit-${key}`}>
         <SettingsSelect
+          id={`deposit-${key}`}
+          ariaLabel={t(`deposit.${key}`)}
           width="full"
           value={draft[key]}
           onValueChange={(value) => update(key, value)}
@@ -184,7 +186,7 @@ export default function DepositPolicySettings({ plain = false } = {}) {
 
   function input(key, label, numeric = false) {
     return (
-      <Field label={label}>
+      <Field label={label} htmlFor={`deposit-${key}`}>
         <SettingsTextInput
           width="full"
           id={`deposit-${key}`}

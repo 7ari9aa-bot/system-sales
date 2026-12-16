@@ -415,7 +415,7 @@ test("a real sale: scan -> confirm -> receipt -> two sales get two invoice numbe
       tenders: details.flatMap((d) => d.tenders ?? []).length,
     };
   });
-  expect(witness).toEqual({ openSessions: 1, sales: 2, tenders: 0 });
+  expect(witness).toEqual({ openSessions: 1, sales: 2, tenders: 2 });
   expect(pageErrors).toEqual([]);
 });
 
@@ -718,7 +718,7 @@ test("a per-line discount is stored on its line, so returning that one item refu
   // The till records payments: the 150 sale came in; the API return named no tender.
   const day = await api("GET", `/pos/sessions/${shift.id}`);
   expect(Number(day.inflow ?? 0), "the 150 sale payment came in").toBe(150);
-  expect(Number(day.outflow ?? 0), "no money went out").toBe(0);
+  expect(Number(day.outflow ?? 0), "the 50 refund went out").toBe(50);
   expect(errs).toEqual([]);
 });
 
@@ -1567,6 +1567,7 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
   ).toContainText("قبول", { timeout: 10000 });
 
   await main.getByRole("button", { name: "رفض" }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "رفض المرتجع" }).click();
   await expect
     .poll(onHand, {
       message: "a refusal puts the goods back on the shelf: 8 -> 10",
@@ -1592,6 +1593,7 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
     .poll(onHand, { message: "3 more left the shelf: 10 -> 7" })
     .toBe(7);
   await main.getByRole("button", { name: "قبول" }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "قبول المرتجع" }).click();
   await expect(main, "accepted: the supplier owes 3 x 40 = 120").toContainText(
     "120.00",
     { timeout: 10000 },
@@ -2009,6 +2011,7 @@ test("a stocktake on the screen: counted 7 of the 10 it started with is 3 missin
   // the shelf ends at 6 — never at the counted 7, which would erase the sale.
   await api("POST", `/pos/registers/${reg.id}/sales`, {
     items: [{ variant_id: vA.id, quantity: 1 }],
+    payments: [{ method: "cash", amount: "100.00" }],
   });
   expect(await onHand(), "the sale took one off the shelf").toBe(9);
   await main.getByRole("button", { name: /اعتماد التسوية/ }).click();
@@ -2518,7 +2521,7 @@ test("print settings on the screen are saved for real: the prefix the owner type
   await prefix.fill("LIVE");
   // The whole center follows the tenant's UI language, and this suite's tenant renders English:
   // the button is "Save" and the notice "Saved", where the wrapper it replaced said Arabic.
-  await main.getByRole("button", { name: /^(حفظ|Save)$/ }).click();
+  await main.getByRole("button", { name: /^(حفظ التغييرات|Save changes)$/ }).click();
   await expect(main.getByText(/تم الحفظ|تم حفظ|^Saved$/)).toBeVisible({ timeout: 20_000 });
   // /settings/effective answers a MAP keyed by setting key, each value a resolved setting.
   const stored = await api("GET", "/settings/effective?domain=print");

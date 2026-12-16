@@ -154,8 +154,18 @@ function PosScreen({ user, session }) {
     const fromPct = (subtotalNumber * (Number(invoiceDiscountPct) || 0)) / 100;
     const amount = Math.min(room, +(fromPct + (Number(invoiceDiscountAmt) || 0)).toFixed(2));
     sale.setInvoiceDiscount(amount > 0 ? String(amount) : "");
-     
+
   }, [invoiceDiscountPct, invoiceDiscountAmt, subtotalNumber, lineDiscountsTotal]);
+
+  // A fixed amount typed before the quote settled was kept as typed; once the
+  // real room is known, the box itself shows the capped amount, not a number
+  // the sale will silently not apply.
+  useEffect(() => {
+    if (!(subtotalNumber > 0) || sale.quote.loading) return;
+    const pctDiscount = (subtotalNumber * (Number(invoiceDiscountPct) || 0)) / 100;
+    const left = Math.max(0, +(subtotalNumber - lineDiscountsTotal - pctDiscount).toFixed(2));
+    if ((Number(invoiceDiscountAmt) || 0) > left) setInvoiceDiscountAmt(left);
+  }, [invoiceDiscountPct, invoiceDiscountAmt, subtotalNumber, lineDiscountsTotal, sale.quote.loading]);
 
   const finalTotals = {
     pieces: lines.reduce((s, l) => s + l.qty, 0),

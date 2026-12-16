@@ -59,8 +59,9 @@ test("the account menu holds only what this product really has", async ({ page }
   await expect(menu.getByRole("radiogroup", { name: /Theme|المظهر/ })).toBeVisible();
   await expect(menu.getByRole("radiogroup", { name: /language|اللغة/i })).toBeVisible();
 
-  // Nothing invented: no plan, no credits, no fake memory/feedback/updater.
-  for (const absent of ["Plan", "Credits", "Upgrade", "Buy", "Memory", "Feedback", "Updates", "144.64", "v2.4.0"]) {
+  await expect(menu.getByRole("menuitem", { name: /Plan & billing/ })).toBeVisible();
+  // Nothing invented: no credits, no fake memory/feedback/updater.
+  for (const absent of ["Credits", "Upgrade", "Buy", "Memory", "Feedback", "Updates", "144.64", "v2.4.0"]) {
     await expect(menu.getByText(absent, { exact: false })).toHaveCount(0);
   }
   await menu.screenshot({ path: testInfo.outputPath("account-menu-en.png") });

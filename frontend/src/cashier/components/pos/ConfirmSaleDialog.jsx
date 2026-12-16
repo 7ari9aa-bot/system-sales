@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Button } from "@/cashier/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import { fmtMoney, uiDir } from "@/cashier/lib/format";
@@ -17,12 +17,19 @@ export function ConfirmSaleBody({ total, onBack, onConfirm, pending = false, err
   const recording = Boolean(rules?.take_payments);
   const [lines, setLines] = useState(() => initialLines ?? defaultTender(rules, total));
   const [onAccount, setOnAccount] = useState(false);
+  // The quote can land after the dialog opens (a second scan still pricing):
+  // an untouched default tender must follow the real total, or confirm stays
+  // disabled on a short payment the cashier never typed.
+  const touchedRef = useRef(Boolean(initialLines));
+  useEffect(() => {
+    if (!touchedRef.current) setLines(defaultTender(rules, total));
+  }, [rules, total]);
   const accountOk = canSellOnAccount(rules, customer);
 
   const plan = recording ? buildTender(rules, total, lines, { onAccount: onAccount && accountOk }) : { ok: true, payload: {} };
   const left = recording ? remainingToPay(total, lines) : "0.00";
   const change = recording ? changeDue(lines) : "0.00";
-  const patch = (i, next) => setLines((all) => all.map((l, j) => (j === i ? { ...l, ...next } : l)));
+  const patch = (i, next) => { touchedRef.current = true; setLines((all) => all.map((l, j) => (j === i ? { ...l, ...next } : l))); };
   const unused = recording ? (rules.methods ?? []).filter((m) => !lines.some((l) => l.method === m)) : [];
 
   return (

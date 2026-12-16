@@ -6,7 +6,7 @@ const CHOICES = ["egyptian", "gulf", "levantine", "maghrebi", "msa"];
 const SOURCE_FOR = { EGP: "egyptian", SAR: "gulf" };
 const json = (route, data, status = 200) => route.fulfill({ status, json: data });
 
-async function setup(page, { stored = null, currency = "EGP", lang = "en", failPut = null, failGet = false, hold = false, rewrite = null } = {}, path = "/settings/ai") {
+async function setup(page, { stored = null, currency = "EGP", lang = "en", failPut = null, failGet = false, hold = false, rewrite = null } = {}, path = "/settings/agents/language") {
   const state = { dialect: stored, puts: [], currencyPuts: 0, release: () => {} };
   const gate = new Promise((resolve) => { state.release = resolve; });
   const info = () => {
@@ -120,20 +120,16 @@ test("if the setting cannot be loaded, the screen cannot write over it", async (
 });
 
 test("saving the regional settings never touches the assistant's dialect", async ({ page }) => {
-  // they used to share a page; they no longer do, and this still has to hold: the regional save
-  // writes currency and timezone only, so changing the shop's country cannot rewrite the dialect.
-  const state = await setup(page, { stored: "msa", currency: "EGP" }, "/settings/workspace/data");
-  const regional = card(page, "Regional settings");
-  await regional.getByRole("button", { name: "Save changes" }).click();
-  // wait for the WHOLE regional save to finish (its own confirmation), not just its first request:
-  // a stray dialect write would come after the currency and timezone writes
-  await expect(regional.getByText("Workspace currency and time zone were saved.")).toBeVisible();
-  expect(state.currencyPuts).toBe(1);
-  // ...and it wrote no dialect, so changing the country cannot rewrite how the assistant talks
+  // Currency lives on the shop page now and saves on change (with a confirm);
+  // changing the shop's country must not rewrite the assistant's dialect.
+  const state = await setup(page, { stored: "msa", currency: "EGP" }, "/settings/shop");
+  page.on("dialog", (d) => d.accept());
+  await page.locator("#shop-currency").selectOption("SAR");
+  await expect.poll(() => state.currencyPuts).toBe(1);
   expect(state.puts).toEqual([]);
 
   // the dialect itself is untouched and still reads back as the simple standard it was
-  await page.goto("/settings/ai");
+  await page.goto("/settings/agents/language");
   await expect(page.getByTestId("dialect-select")).toContainText("Simple Modern Standard");
 });
 
