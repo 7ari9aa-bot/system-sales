@@ -1,8 +1,8 @@
 /**
  * Shop owner-only function pages (HAMED, 2026-12-16): approvals, activity
  * history, and the full registry editor are each an INDEPENDENT page —
- * /settings/shop/approvals, /settings/shop/history,
- * /settings/shop/advanced. They used to be folded sections crowded at the
+ * /settings/approvals, /settings/activity,
+ * /settings/registry. They used to be folded sections crowded at the
  * bottom of the shop page; now the shop page holds one function only and
  * these pages are reached from its plain function nav.
  *

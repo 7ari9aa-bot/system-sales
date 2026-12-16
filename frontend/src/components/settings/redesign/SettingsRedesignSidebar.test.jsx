@@ -15,7 +15,6 @@ import { describe, expect, test } from "vitest";
 import { I18nProvider } from "@/lib/i18n";
 import SettingsRedesignSidebar, {
   REDESIGN_NAV_ITEMS,
-  REDESIGN_ADVANCED_ITEMS,
   isRedesignOwner,
   redesignProfileRoleLine,
 } from "./SettingsRedesignSidebar";
@@ -38,7 +37,7 @@ const renderSidebar = ({ access = OWNER, path = "/settings/shop", ...props } = {
   );
 
 describe("REDESIGN_NAV_ITEMS", () => {
-  test("9 top-level items — agent, plan and security promoted to top level", () => {
+  test("11 top-level items — plan, einvoice and barcode explicit, no advanced group", () => {
     expect(REDESIGN_NAV_ITEMS.map((item) => item.to)).toEqual([
       "/settings/shop",
       "/settings/staff",
@@ -47,15 +46,10 @@ describe("REDESIGN_NAV_ITEMS", () => {
       "/settings/channels",
       "/settings/agents",
       "/settings/notifications",
+      "/settings/plan",
+      "/settings/einvoice",
+      "/settings/barcode",
       "/settings/security",
-      "/settings/advanced/billing",
-    ]);
-  });
-
-  test("Advanced holds einvoice + barcode only (activity/all moved to shop page)", () => {
-    expect(REDESIGN_ADVANCED_ITEMS.map((item) => item.to)).toEqual([
-      "/settings/advanced/einvoice",
-      "/settings/advanced/barcode",
     ]);
   });
 });
@@ -67,7 +61,7 @@ describe("personal areas in the sidebar", () => {
     expect(html).toContain('href="/settings/security"');
     expect(html).not.toContain('href="/settings/channels"');
     expect(html).not.toContain('href="/settings/shop"');
-    expect(html).not.toContain('href="/settings/advanced/billing"');
+    expect(html).not.toContain('href="/settings/plan"');
   });
 });
 
@@ -139,27 +133,11 @@ describe("SettingsRedesignSidebar", () => {
     expect(html).toContain("rs-settings-sidebar");
   });
 
-  test("Advanced toggle is present for the owner, collapsed by default", () => {
+  test("no advanced group: einvoice and barcode are explicit owner items", () => {
     const html = renderSidebar();
-    expect(html).toContain("متقدمة");
-    expect(html).not.toContain("إعدادات متقدمة");
-    // One short line — the old sentence label wrapped and clipped.
-    expect(html).not.toContain("متقدمة: الخطة والفوترة");
-    expect(html).toContain('aria-expanded="false"');
-    // Collapsed: the Advanced items are not in the markup at all.
-    expect(html).not.toContain("الربط البرمجي (للمطوّر)");
-    expect(html).not.toContain("الباركود والأجهزة");
-  });
-
-  test("Advanced items render when opened", () => {
-    const html = renderSidebar({ initialAdvancedOpen: true });
-    expect(html).toContain('aria-expanded="true"');
+    expect(html).not.toContain("متقدمة");
     expect(html).toContain("الفاتورة الإلكترونية");
     expect(html).toContain("الباركود والأجهزة");
-    expect(html).not.toContain("سجل النشاط");
-    expect(html).not.toContain("كل الإعدادات");
-    // No API item: there is no key-issuance backend, so the page was removed
-    // from the product surface entirely (never a placeholder dead end).
     expect(html).not.toContain("الربط البرمجي");
   });
 

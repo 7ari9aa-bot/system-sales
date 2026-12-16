@@ -1,17 +1,17 @@
 /**
  * Redesign sidebar — the prototype's sidebar exactly (fidelity round 4):
- * 248px, white, physically LEFT; search inside it at the top; 9 nav
- * items; «متقدمة» collapsed group (sub-items indented, no icons);
+ * 248px, white, physically LEFT; search inside it at the top; nav
+ * items with plan/einvoice/barcode explicit (P3: no «متقدمة» group);
  * quiet back row and the profile chip pinned at the BOTTOM.
  * Sign-out is NOT on the sidebar face (B2B, HAMED 2026-12-10): it
  * lives in the account page the profile chip opens, like the
  * dashboard profile menu.
  * Approvals/history/registry editor are their own shop function pages
- * (/settings/shop/approvals|history|advanced, 2026-12-16), reached from
+ * (/settings/approvals|history|advanced, 2026-12-16), reached from
  * the shop page's function nav — the sidebar stays one item per area.
  *
- * Advanced is OWNER-ONLY: hidden entirely for non-owners. Plan is
- * top-level for owner + billing_manager, mirroring the route guard.
+ * Einvoice/barcode are OWNER-ONLY: hidden entirely for non-owners.
+ * Plan is top-level for owner + billing_manager, mirroring the guard.
  */
 import React from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -19,15 +19,15 @@ import {
   ArrowLeft,
   Bell,
   Bot,
-  ChevronDown,
   MessageSquare,
   Receipt,
-  Settings,
   ShieldCheck,
   Store,
   Undo2,
   Users,
   Wallet,
+  Barcode,
+  FileCheck2,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -42,14 +42,10 @@ export const REDESIGN_NAV_ITEMS = [
   { id: "channels", to: "/settings/channels", labelKey: "settings.redesign.nav.channels", icon: MessageSquare },
   { id: "agent", to: "/settings/agents", labelKey: "settings.redesign.nav.agent", icon: Bot },
   { id: "notifications", to: "/settings/notifications", labelKey: "settings.redesign.nav.notifications", icon: Bell },
+  { id: "plan", to: "/settings/plan", labelKey: "settings.redesign.nav.plan", icon: Wallet },
+  { id: "einvoice", to: "/settings/einvoice", labelKey: "settings.redesign.nav.einvoice", icon: FileCheck2, ownerOnly: true },
+  { id: "barcode", to: "/settings/barcode", labelKey: "settings.redesign.nav.barcode", icon: Barcode, ownerOnly: true },
   { id: "security", to: "/settings/security", labelKey: "settings.redesign.nav.security", icon: ShieldCheck },
-  { id: "plan", to: "/settings/advanced/billing", labelKey: "settings.redesign.nav.plan", icon: Wallet },
-];
-
-/** Advanced (collapsed, owner-only), no icons per the prototype. */
-export const REDESIGN_ADVANCED_ITEMS = [
-  { id: "einvoice", to: "/settings/advanced/einvoice", labelKey: "settings.redesign.nav.advancedEinvoice" },
-  { id: "barcode", to: "/settings/advanced/barcode", labelKey: "settings.redesign.nav.advancedBarcode" },
 ];
 
 /** Only the owner sees Advanced. Anything else hides it. */
@@ -68,29 +64,17 @@ export default function SettingsRedesignSidebar({
   user,
   access,
   onNavigate,
-  initialAdvancedOpen = false,
   search = null,
   footerExtra = null,
 }) {
   const { t, lang } = useI18n();
   const { pathname } = useLocation();
-  const [advancedOpen, setAdvancedOpen] = React.useState(initialAdvancedOpen);
-  // Landing directly on an advanced page opens the group so the active
-  // item is visible. Billing is the top-level Plan item, not Advanced.
-  React.useEffect(() => {
-    if (
-      pathname === "/settings/advanced/einvoice" ||
-      pathname.startsWith("/settings/advanced/einvoice/") ||
-      pathname === "/settings/advanced/barcode" ||
-      pathname.startsWith("/settings/advanced/barcode/")
-    ) setAdvancedOpen(true);
-  }, [pathname]);
   const displayName = accountPrimaryName(user) || "—";
   const initial = (displayName || "؟").trim().charAt(0) || "؟";
-  const showAdvanced = isRedesignOwner(access);
   const navItems = REDESIGN_NAV_ITEMS.filter((item) => {
     if (!access) return true;
     if (item.id === "plan") return isRedesignOwner(access) || access.roleCode === "billing_manager";
+    if (item.ownerOnly) return isRedesignOwner(access);
     // Security and notifications are personal areas (own password/
     // devices, own delivery/sounds/quiet hours), like the account page.
     // Their shop/owner function pages are guarded on their own routes.
@@ -100,8 +84,8 @@ export default function SettingsRedesignSidebar({
   const isActive = (to) =>
     pathname === to ||
     pathname.startsWith(`${to}/`) ||
-    (to === "/settings/advanced/billing" &&
-      (pathname === "/settings/plans" || pathname.startsWith("/settings/plans/")));
+    (to === "/settings/plan" &&
+      (pathname === "/settings/plan" || pathname.startsWith("/settings/plans/")));
   const preloadProps = (to) => ({
     onMouseEnter: () => preloadRedesignRoute(to),
     onFocus: () => preloadRedesignRoute(to),
@@ -134,41 +118,6 @@ export default function SettingsRedesignSidebar({
               </Link>
             );
           })}
-          {showAdvanced && (
-            <>
-              <button
-                type="button"
-                className="rs-adv-toggle"
-                aria-expanded={advancedOpen}
-                onClick={() => setAdvancedOpen((open) => !open)}
-              >
-                <Settings aria-hidden="true" />
-                <span className="flex-1 min-w-0 truncate text-start">
-                  {t("settings.redesign.nav.advanced", "متقدمة")}
-                </span>
-                <ChevronDown className="rs-nav-chevron" aria-hidden="true" />
-              </button>
-              {advancedOpen && (
-                <div className="rs-adv-items">
-                  {REDESIGN_ADVANCED_ITEMS.map((item) => {
-                    const active = isActive(item.to);
-                    return (
-                      <Link
-                        key={item.to}
-                        to={item.to}
-                        {...preloadProps(item.to)}
-                        aria-current={active ? "page" : undefined}
-                        onClick={() => onNavigate?.()}
-                        className={cn("rs-adv-item", active && "on")}
-                      >
-                        <span className="flex-1 min-w-0 truncate">{t(item.labelKey)}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              )}
-            </>
-          )}
         </nav>
 
         <div className="rs-side-foot">

@@ -346,7 +346,7 @@ export default function BrandMarketingShell() {
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            {forbidden ? <Link className={btnPrimary} to="/settings/plans">عرض الخطط</Link> : null}
+            {forbidden ? <Link className={btnPrimary} to="/settings/plan?tab=compare">عرض الخطط</Link> : null}
             <Link className={btnPrimary} to="/dashboard">العودة إلى لوحة التحكم</Link>
             <Link className={btnGhost} to="/settings/channels">إعدادات القنوات</Link>
             <Link className={btnGhost} to="/website">موقعي</Link>

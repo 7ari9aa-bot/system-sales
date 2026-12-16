@@ -31,9 +31,9 @@ describe("shop function pages", () => {
       "/settings/shop/purchasing",
       "/settings/shop/catalog",
       "/settings/shop/policies",
-      "/settings/shop/approvals",
-      "/settings/shop/history",
-      "/settings/shop/advanced",
+      "/settings/approvals",
+      "/settings/activity",
+      "/settings/registry",
     ]);
     const ownerOnly = SHOP_FUNCTION_PAGES.filter((p) => p.ownerOnly).map((p) => p.id);
     expect(ownerOnly).toEqual(["approvals", "history", "advanced"]);

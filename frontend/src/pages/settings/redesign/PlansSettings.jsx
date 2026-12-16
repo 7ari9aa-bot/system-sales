@@ -56,16 +56,16 @@ export function firstPlanForChannel(plans, channel) {
 }
 
 export const PLAN_PAGES = [
-  { page: "plans", to: "/settings/plans", labelKey: "plans.nav.plans", fallback: "الخطط" },
-  { page: "compare", to: "/settings/plans/compare", labelKey: "plans.nav.compare", fallback: "مقارنة الخطط" },
-  { page: "request", to: "/settings/plans/request", labelKey: "plans.nav.request", fallback: "طلب تغيير الخطة" },
+  { page: "plans", to: "/settings/plan?tab=compare", labelKey: "plans.nav.plans", fallback: "الخطط" },
+  { page: "compare", to: "/settings/plan?tab=compare", labelKey: "plans.nav.compare", fallback: "مقارنة الخطط" },
+  { page: "request", to: "/settings/plan?tab=compare", labelKey: "plans.nav.request", fallback: "طلب تغيير الخطة" },
 ];
 
 const PLANS_LEGACY_HASHES = {
-  "#plans-request": "/settings/plans/request",
+  "#plans-request": "/settings/plan?tab=compare",
 };
 
-export function PlansSettings({ page = "plans" }) {
+export function PlansSettings({ page = "plans", embedded = false } = {}) {
   useLegacyHashRedirect(page === "plans" ? PLANS_LEGACY_HASHES : null);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -103,7 +103,7 @@ export function PlansSettings({ page = "plans" }) {
   const currentIndex = plans ? plans.findIndex((p) => p.code === currentCode) : -1;
 
   function requestPlan(plan) {
-    navigate(`/settings/plans/request?plan=${encodeURIComponent(plan.code)}`);
+    navigate(`/settings/plan?tab=compare&plan=${encodeURIComponent(plan.code)}`);
   }
   // ?plan=<code> arrives from plan cards (request page prefill) and from
   // plan-gate links (plans page: the required plan's card is marked, so
@@ -114,21 +114,8 @@ export function PlansSettings({ page = "plans" }) {
   const requestedPlan = requestedPlanRow?.name || "";
 
   const current = PLAN_PAGES.find((item) => item.page === page) || PLAN_PAGES[0];
-  return (
-    <SettingsShell
-      title={t(current.labelKey, current.fallback)}
-      subtitle={
-        current.page === "compare"
-          ? t("plans.compareDesc", "القنوات والحدود في كل خطة، في جدول واحد.")
-          : current.page === "request"
-            ? t("plans.requestDesc", "اطلب ترقية خطتك أو تغييرها أو إلغاءها من فريق المبيعات.")
-            : t("plans.desc")
-      }
-    >
-      <SettingsSubNav
-        current={current.to}
-        items={PLAN_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
-      />
+  const body = (
+    <>
       {error && (
         <SettingsNotice tone="error">
           {t("plans.loadError")}{" "}
@@ -299,7 +286,7 @@ export function PlansSettings({ page = "plans" }) {
           {current.page === "plans" && (
             <p className="text-[13px] text-muted-foreground">
               {t("plans.compareHint", "لمقارنة القنوات والحدود بين الخطط، افتح")}{" "}
-              <Link to="/settings/plans/compare" className="font-medium text-primary hover:underline">
+              <Link to="/settings/plan?tab=compare" className="font-medium text-primary hover:underline">
                 {t("plans.nav.compare", "مقارنة الخطط")}
               </Link>
               .
@@ -324,6 +311,25 @@ export function PlansSettings({ page = "plans" }) {
           )}
         </>
       )}
+    </>
+  );
+  if (embedded) return body;
+  return (
+    <SettingsShell
+      title={t(current.labelKey, current.fallback)}
+      subtitle={
+        current.page === "compare"
+          ? t("plans.compareDesc", "القنوات والحدود في كل خطة، في جدول واحد.")
+          : current.page === "request"
+            ? t("plans.requestDesc", "اطلب ترقية خطتك أو تغييرها أو إلغاءها من فريق المبيعات.")
+            : t("plans.desc")
+      }
+    >
+      <SettingsSubNav
+        current={current.to}
+        items={PLAN_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
+      />
+      {body}
     </SettingsShell>
   );
 }

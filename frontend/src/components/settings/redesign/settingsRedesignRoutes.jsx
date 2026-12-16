@@ -27,7 +27,7 @@
  */
 import React from "react";
 import { lazyWithRetry as lazy } from "@/lib/routeResilience";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import SettingsRedesignPlaceholder from "./SettingsRedesignPlaceholder";
 import { SETTINGS_READ } from "@/lib/settingsAccess";
 
@@ -58,7 +58,10 @@ export function redesignSectionForPath(pathname) {
     path === "/settings/security/screen-lock" ||
     path === "/settings/shop/approvals" ||
     path === "/settings/shop/history" ||
-    path === "/settings/shop/advanced"
+    path === "/settings/shop/advanced" ||
+    path === "/settings/approvals" ||
+    path === "/settings/activity" ||
+    path === "/settings/registry"
   ) {
     return { permission: SETTINGS_READ, roles: ["owner"] };
   }
@@ -71,10 +74,13 @@ export function redesignSectionForPath(pathname) {
   if (path === "/settings/notifications" || path.startsWith("/settings/notifications/")) {
     return { personal: true };
   }
-  if (path === "/settings/advanced/billing" || path.startsWith("/settings/advanced/billing/")) {
+  if (path === "/settings/plan" || path.startsWith("/settings/plan/")) {
     return { permission: SETTINGS_READ, roles: ["owner", "billing_manager"] };
   }
-  if (path.startsWith("/settings/advanced/") || path === "/settings/einvoice/receipts") {
+  if (
+    path === "/settings/einvoice" || path.startsWith("/settings/einvoice/") ||
+    path === "/settings/barcode" || path.startsWith("/settings/barcode/")
+  ) {
     return { permission: SETTINGS_READ, roles: ["owner"] };
   }
   if (
@@ -107,9 +113,9 @@ export const REDESIGN_PAGE_MODULES = {
   notifications: "NotificationsSettings",
   account: "AccountSettings",
   security: "SecuritySettings",
-  "advanced/einvoice": "AdvancedEinvoiceSettings",
-  "advanced/barcode": "AdvancedBarcodeSettings",
-  "advanced/billing": "AdvancedBillingSettings",
+  einvoice: "AdvancedEinvoiceSettings",
+  barcode: "AdvancedBarcodeSettings",
+  plan: "PlanSettings",
   einvoiceReceipts: "EinvoiceReceiptsSettings",
 };
 
@@ -136,8 +142,7 @@ const REDESIGN_PAGE_LOADERS = {
     import("@/pages/settings/redesign/AdvancedEinvoiceSettings.jsx"),
   AdvancedBarcodeSettings: () =>
     import("@/pages/settings/redesign/AdvancedBarcodeSettings.jsx"),
-  AdvancedBillingSettings: () =>
-    import("@/pages/settings/redesign/AdvancedBillingSettings.jsx"),
+  PlanSettings: () => import("@/pages/settings/redesign/PlanSettings.jsx"),
   EinvoiceReceiptsSettings: () =>
     import("@/pages/settings/redesign/EinvoiceReceiptsSettings.jsx"),
 };
@@ -183,9 +188,12 @@ const ROUTE_TO_MODULE_KEY = {
   "/settings/account": "account",
   "/settings/account/closure": "account",
   "/settings/security": "security",
-  "/settings/advanced/einvoice": "advanced/einvoice",
-  "/settings/advanced/barcode": "advanced/barcode",
-  "/settings/advanced/billing": "advanced/billing",
+  "/settings/einvoice": "einvoice",
+  "/settings/barcode": "barcode",
+  "/settings/plan": "plan",
+  "/settings/approvals": "shop",
+  "/settings/activity": "shop",
+  "/settings/registry": "shop",
   "/settings/einvoice/receipts": "einvoiceReceipts",
 };
 
@@ -232,11 +240,9 @@ export const redesignLazyPages = {
   notifications: redesignLazyPage(REDESIGN_PAGE_MODULES.notifications),
   account: redesignLazyPage(REDESIGN_PAGE_MODULES.account),
   security: redesignLazyPage(REDESIGN_PAGE_MODULES.security),
-  advanced: {
-    einvoice: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/einvoice"]),
-    barcode: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/barcode"]),
-    billing: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/billing"]),
-  },
+  einvoice: redesignLazyPage(REDESIGN_PAGE_MODULES.einvoice),
+  barcode: redesignLazyPage(REDESIGN_PAGE_MODULES.barcode),
+  plan: redesignLazyPage(REDESIGN_PAGE_MODULES.plan),
   einvoiceReceipts: redesignLazyPage(REDESIGN_PAGE_MODULES.einvoiceReceipts),
 };
 
@@ -250,9 +256,6 @@ export const REDESIGN_ROUTES = [
   "/settings/shop/purchasing",
   "/settings/shop/catalog",
   "/settings/shop/policies",
-  "/settings/shop/approvals",
-  "/settings/shop/history",
-  "/settings/shop/advanced",
   "/settings/staff",
   "/settings/staff/pin",
   "/settings/staff/permissions",
@@ -286,15 +289,16 @@ export const REDESIGN_ROUTES = [
   "/settings/security/email",
   "/settings/security/policies",
   "/settings/security/privacy",
-  "/settings/advanced/einvoice",
-  "/settings/advanced/einvoice/identity",
-  "/settings/advanced/einvoice/defaults",
-  "/settings/advanced/einvoice/receipts",
-  "/settings/advanced/barcode",
-  "/settings/advanced/barcode/devices",
-  "/settings/advanced/billing",
-  "/settings/advanced/billing/invoices",
-  "/settings/advanced/billing/renewal",
+  "/settings/plan",
+  "/settings/einvoice",
+  "/settings/einvoice/identity",
+  "/settings/einvoice/defaults",
+  "/settings/einvoice/receipts",
+  "/settings/barcode",
+  "/settings/barcode/devices",
+  "/settings/approvals",
+  "/settings/activity",
+  "/settings/registry",
 ];
 
 /**
@@ -310,8 +314,24 @@ export const REDESIGN_ROUTES = [
 export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings", to: "/settings/shop" },
   // Retired addresses land on the independent function pages (2026-12-16).
-  { from: "/settings/all", to: "/settings/shop/advanced" },
-  { from: "/settings/advanced/activity", to: "/settings/shop/history" },
+  { from: "/settings/all", to: "/settings/registry" },
+  { from: "/settings/advanced/activity", to: "/settings/activity" },
+  { from: "/settings/shop/approvals", to: "/settings/approvals" },
+  { from: "/settings/shop/history", to: "/settings/activity" },
+  { from: "/settings/shop/advanced", to: "/settings/registry" },
+  { from: "/settings/advanced/billing", to: "/settings/plan" },
+  { from: "/settings/advanced/billing/invoices", to: "/settings/plan" },
+  { from: "/settings/advanced/billing/renewal", to: "/settings/plan" },
+  { from: "/settings/advanced/einvoice", to: "/settings/einvoice" },
+  { from: "/settings/advanced/einvoice/identity", to: "/settings/einvoice/identity" },
+  { from: "/settings/advanced/einvoice/defaults", to: "/settings/einvoice/defaults" },
+  { from: "/settings/advanced/einvoice/receipts", to: "/settings/einvoice/receipts" },
+  { from: "/settings/advanced/barcode", to: "/settings/barcode" },
+  { from: "/settings/advanced/barcode/devices", to: "/settings/barcode/devices" },
+  { from: "/settings/plans", to: "/settings/plan?tab=compare" },
+  { from: "/settings/plans/compare", to: "/settings/plan?tab=compare" },
+  { from: "/settings/plans/request", to: "/settings/plan?tab=compare" },
+  { from: "/settings/billing/plans", to: "/settings/plan?tab=compare" },
   { from: "/settings/profile", to: "/settings/account" },
   { from: "/settings/workspace", to: "/settings/shop" },
   { from: "/settings/workspace/:section", to: "/settings/shop" },
@@ -331,21 +351,17 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/account/privacy", to: "/settings/security/privacy" },
   { from: "/settings/email", to: "/settings/security/email" },
   { from: "/settings/login", to: "/settings/security/devices" },
-  { from: "/settings/billing", to: "/settings/advanced/billing" },
-  { from: "/settings/billing/invoices", to: "/settings/advanced/billing/invoices" },
-  { from: "/settings/billing/renewal", to: "/settings/advanced/billing/renewal" },
-  { from: "/settings/billing/:page", to: "/settings/advanced/billing" },
-  { from: "/settings/einvoice", to: "/settings/advanced/einvoice" },
-  { from: "/settings/einvoice/identity", to: "/settings/advanced/einvoice/identity" },
-  { from: "/settings/einvoice/defaults", to: "/settings/advanced/einvoice/defaults" },
-  { from: "/settings/einvoice/:page", to: "/settings/advanced/einvoice" },
+  { from: "/settings/billing", to: "/settings/plan" },
+  { from: "/settings/billing/invoices", to: "/settings/plan" },
+  { from: "/settings/billing/renewal", to: "/settings/plan" },
+  { from: "/settings/billing/:page", to: "/settings/plan" },
   { from: "/settings/usage", to: "/settings/agents" },
   { from: "/settings/ai", to: "/settings/agents" },
   { from: "/settings/policies", to: "/settings/returns" },
   { from: "/settings/pos", to: "/settings/staff" },
   { from: "/settings/pos/pos-settings", to: "/settings/staff" },
-  { from: "/settings/pos/registers-and-devices", to: "/settings/advanced/barcode/devices" },
-  { from: "/settings/pos/devices", to: "/settings/advanced/barcode/devices" },
+  { from: "/settings/pos/registers-and-devices", to: "/settings/barcode/devices" },
+  { from: "/settings/pos/devices", to: "/settings/barcode/devices" },
   { from: "/settings/pos/collection-methods", to: "/settings/receipt/payments" },
   { from: "/settings/pos/shifts", to: "/settings/staff/shift-cash" },
   { from: "/settings/pos/cash-movement", to: "/settings/staff/shift-cash" },
@@ -353,7 +369,7 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/pos/print", to: "/settings/receipt" },
   { from: "/settings/pos/shop", to: "/settings/shop" },
   { from: "/settings/pos/policy", to: "/settings/returns" },
-  { from: "/settings/pos/einvoice", to: "/settings/advanced/einvoice" },
+  { from: "/settings/pos/einvoice", to: "/settings/einvoice" },
   { from: "/settings/pos/:page", to: "/settings/staff" },
   // Duplicate old surfaces retired: one home per setting (audit F P2-34).
   { from: "/settings/channels/data-sync", to: "/settings/channels" },
@@ -391,9 +407,6 @@ export function redesignRouteObjects(pages) {
     { path: "/settings/shop/purchasing", element: page(pages.shop, { page: "purchasing" }) },
     { path: "/settings/shop/catalog", element: page(pages.shop, { page: "catalog" }) },
     { path: "/settings/shop/policies", element: page(pages.shop, { page: "policies" }) },
-    { path: "/settings/shop/approvals", element: page(pages.shop, { page: "approvals" }) },
-    { path: "/settings/shop/history", element: page(pages.shop, { page: "history" }) },
-    { path: "/settings/shop/advanced", element: page(pages.shop, { page: "advanced" }) },
     { path: "/settings/staff", element: page(pages.staff) },
     { path: "/settings/staff/pin", element: page(pages.staff, { page: "pin" }) },
     { path: "/settings/staff/permissions", element: page(pages.staff, { page: "permissions" }) },
@@ -427,15 +440,15 @@ export function redesignRouteObjects(pages) {
     { path: "/settings/security/email", element: page(pages.security, { section: "email" }) },
     { path: "/settings/security/policies", element: page(pages.security, { section: "policies" }) },
     { path: "/settings/security/privacy", element: page(pages.security, { section: "privacy" }) },
-    { path: "/settings/advanced/einvoice", element: page(pages.advanced.einvoice) },
-    { path: "/settings/advanced/einvoice/identity", element: page(pages.advanced.einvoice, { page: "identity" }) },
-    { path: "/settings/advanced/einvoice/defaults", element: page(pages.advanced.einvoice, { page: "defaults" }) },
-    { path: "/settings/advanced/einvoice/receipts", element: page(pages.advanced.einvoice, { page: "receipts" }) },
-    { path: "/settings/advanced/barcode", element: page(pages.advanced.barcode) },
-    { path: "/settings/advanced/barcode/devices", element: page(pages.advanced.barcode, { page: "devices" }) },
-    { path: "/settings/advanced/billing", element: page(pages.advanced.billing) },
-    { path: "/settings/advanced/billing/invoices", element: page(pages.advanced.billing, { page: "invoices" }) },
-    { path: "/settings/advanced/billing/renewal", element: page(pages.advanced.billing, { page: "renewal" }) },
+    { path: "/settings/plan", element: page(pages.plan) },
+    { path: "/settings/einvoice", element: page(pages.einvoice) },
+    { path: "/settings/einvoice/identity", element: page(pages.einvoice, { page: "identity" }) },
+    { path: "/settings/einvoice/defaults", element: page(pages.einvoice, { page: "defaults" }) },
+    { path: "/settings/barcode", element: page(pages.barcode) },
+    { path: "/settings/barcode/devices", element: page(pages.barcode, { page: "devices" }) },
+    { path: "/settings/approvals", element: page(pages.shop, { page: "approvals" }) },
+    { path: "/settings/activity", element: page(pages.shop, { page: "history" }) },
+    { path: "/settings/registry", element: page(pages.shop, { page: "advanced" }) },
     // The receipts queue stays alive but unlisted — do not redirect it.
     {
       path: "/settings/einvoice/receipts",
@@ -447,11 +460,20 @@ export function redesignRouteObjects(pages) {
     { path: "/settings/staff/*", element: redirect("/settings/staff") },
     { path: "/settings/receipt/*", element: redirect("/settings/receipt") },
     { path: "/settings/returns/*", element: redirect("/settings/returns") },
-    { path: "/settings/advanced/einvoice/*", element: redirect("/settings/advanced/einvoice") },
-    { path: "/settings/advanced/barcode/*", element: redirect("/settings/advanced/barcode") },
-    { path: "/settings/advanced/billing/*", element: redirect("/settings/advanced/billing") },
+    { path: "/settings/einvoice/*", element: redirect("/settings/einvoice") },
+    { path: "/settings/barcode/*", element: redirect("/settings/barcode") },
+    { path: "/settings/advanced/*", element: redirect("/settings/plan") },
     // Unknown settings address: back to the shop page inside the shell,
     // not the global 404 that loses sidebar/search recovery.
     { path: "/settings/*", element: redirect("/settings/shop") },
   ];
+}
+
+/** Old plan addresses land on the merged plan page, compare tab,
+ * keeping ?plan=&channel= context plan locks pass in. */
+export function PlansRedirect() {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  params.set("tab", "compare");
+  return React.createElement(Navigate, { to: `/settings/plan?${params.toString()}`, replace: true });
 }

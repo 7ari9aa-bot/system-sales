@@ -237,13 +237,13 @@ export const channelsSearchEntries = [
     route: "/settings/account/closure",
     controlId: "rd-account-closure",
   },
-  // ——— Advanced: e-invoice (/settings/advanced/einvoice) ———
+  // ——— Advanced: e-invoice (/settings/einvoice) ———
   {
     id: "rd-einvoice-connect",
     label: "الفاتورة الإلكترونية",
     helper: "ربط المتجر بالفاتورة الإلكترونية لدى مصلحة الضرائب",
     synonyms: ["فاتورة إلكترونية", "e-invoice", "einvoice", "الفاتورة الالكترونية", "ZATCA", "مصلحة الضرائب", "الضرائب"],
-    route: "/settings/advanced/einvoice",
+    route: "/settings/einvoice",
     controlId: "rd-einvoice-connect",
   },
   {
@@ -251,7 +251,7 @@ export const channelsSearchEntries = [
     label: "مسجّل في الضريبة",
     helper: "هل المتجر مسجّل في ضريبة القيمة المضافة؟",
     synonyms: ["ضريبة", "VAT", "ضريبة القيمة المضافة", "مسجل ضريبيا", "tax", "الرقم الضريبي"],
-    route: "/settings/advanced/einvoice",
+    route: "/settings/einvoice",
     controlId: "rd-einvoice-vat",
   },
   {
@@ -259,7 +259,7 @@ export const channelsSearchEntries = [
     label: "تنبيه قبل انتهاء مهلة تصحيح الإيصال",
     helper: "عدد الساعات التي تُنبَّه قبلها بانتهاء مهلة تصحيح الإيصال المرفوض",
     synonyms: ["مهلة", "تصحيح الإيصال", "warn", "إيصال مرفوض", "تنبيه الإيصالات", "deadline"],
-    route: "/settings/advanced/einvoice/defaults",
+    route: "/settings/einvoice/defaults",
     controlId: "rd-einvoice-warn_hours",
   },
   {
@@ -267,25 +267,25 @@ export const channelsSearchEntries = [
     label: "إعدادات الإيصالات",
     helper: "السعر شامل الضريبة وطريقة الدفع الافتراضية في الإيصالات",
     synonyms: ["إيصالات", "receipts", "سعر شامل الضريبة", "طريقة الدفع", "payment method", "إعدادات الفاتورة"],
-    route: "/settings/advanced/einvoice/defaults",
+    route: "/settings/einvoice/defaults",
     controlId: "rd-einvoice-default_payment_method",
   },
-  // ——— Advanced: barcode (/settings/advanced/barcode) ———
+  // ——— Advanced: barcode (/settings/barcode) ———
   {
     id: "rd-barcode-auto-generate",
     label: "توليد الباركود تلقائياً",
     helper: "توليد باركود تلقائي لكل صنف جديد",
     synonyms: ["باركود", "barcode", "توليد باركود", "auto generate barcode", "باركود تلقائي", "صنف جديد"],
-    route: "/settings/advanced/barcode",
+    route: "/settings/barcode",
     controlId: "rd-barcode-auto_generate",
   },
-  // ——— Advanced: billing (/settings/advanced/billing) ———
+  // ——— Advanced: billing (/settings/plan) ———
   {
     id: "rd-billing-plan",
     label: "الخطة الحالية",
     helper: "خطتك الحالية وتاريخ تجديدها",
     synonyms: ["الخطة", "plan", "اشتراك", "subscription", "الباقة", "الخطة الحالية"],
-    route: "/settings/advanced/billing",
+    route: "/settings/plan",
     controlId: "rd-billing-plan",
   },
   {
@@ -293,7 +293,7 @@ export const channelsSearchEntries = [
     label: "فواتير الاشتراك",
     helper: "فواتير اشتراك فهرست",
     synonyms: ["فواتير", "invoices", "فواتير الاشتراك", "billing invoices", "فاتورة الاشتراك"],
-    route: "/settings/advanced/billing/invoices",
+    route: "/settings/plan",
     controlId: "rd-billing-invoices",
   },
   {
@@ -301,7 +301,7 @@ export const channelsSearchEntries = [
     label: "تغيير الخطة",
     helper: "طلب تغيير الخطة أو الإلغاء من فريق المبيعات",
     synonyms: ["تغيير الخطة", "change plan", "إلغاء الاشتراك", "cancel", "ترقية", "upgrade", "تغيير الباقة"],
-    route: "/settings/plans/request",
+    route: "/settings/plan?tab=compare",
     controlId: "plans-request",
   },
   {
@@ -309,7 +309,7 @@ export const channelsSearchEntries = [
     label: "سياسات التجديد",
     helper: "التجديد التلقائي والتنبيه قبل انتهاء الاشتراك",
     synonyms: ["تجديد", "renewal", "التجديد التلقائي", "auto renew", "سياسات التجديد", "التنبيه قبل التجديد"],
-    route: "/settings/advanced/billing/renewal",
+    route: "/settings/plan",
     controlId: "rd-billing-policies",
   },
   {
@@ -317,7 +317,7 @@ export const channelsSearchEntries = [
     label: "بيانات المنشأة عند المصلحة",
     helper: "بيانات المنشأة المسجلة لدى مصلحة الضرائب",
     synonyms: ["بيانات المنشأة", "المنشأة", "identity", "بيانات المصلحة", "السجل التجاري"],
-    route: "/settings/advanced/einvoice/identity",
+    route: "/settings/einvoice/identity",
     controlId: "rd-einvoice-identity",
   },
   {
@@ -325,7 +325,7 @@ export const channelsSearchEntries = [
     label: "قائمة الإيصالات الإلكترونية",
     helper: "الإيصالات الصادرة وحالة إرسالها إلى المصلحة",
     synonyms: ["قائمة الإيصالات", "إيصالات إلكترونية", "eta receipts", "حالة الإيصالات"],
-    route: "/settings/advanced/einvoice/receipts",
+    route: "/settings/einvoice/receipts",
     controlId: "rd-einvoice-receipts",
   },
   {
@@ -333,16 +333,16 @@ export const channelsSearchEntries = [
     label: "أجهزة الكاشير",
     helper: "نقاط البيع وملفات تعريف الكاشير والطابعات",
     synonyms: ["أجهزة الكاشير", "أجهزة", "طابعة", "printer", "scanner", "نقاط البيع", "ملفات تعريف الكاشير", "devices"],
-    route: "/settings/advanced/barcode/devices",
+    route: "/settings/barcode/devices",
     controlId: "rd-barcode-registers",
   },
-  // ——— Shop history (/settings/shop/history) ———
+  // ——— Shop history (/settings/activity) ———
   {
     id: "rd-activity",
     label: "سجل النشاط",
     helper: "من غيّر ماذا في الإعدادات، ومتى",
     synonyms: ["سجل النشاط", "activity", "سجل", "log", "مين غير", "تاريخ التغييرات", "audit"],
-    route: "/settings/shop/history",
+    route: "/settings/activity",
     controlId: "shop-history",
   },
 ];

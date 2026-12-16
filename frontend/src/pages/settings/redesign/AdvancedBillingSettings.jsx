@@ -3,8 +3,8 @@
  *
  * One function, one page (HAMED 2026-12-16): this address is the current
  * plan only; invoices and renewal policies have their own pages under
- * /settings/advanced/billing/*, and the plan-change request lives once,
- * on /settings/plans/request (it creates a SALES LEAD — there is NO
+ * /settings/plan/*, and the plan-change request lives once,
+ * on /settings/plan?tab=compare (it creates a SALES LEAD — there is NO
  * plan-change, cancel or payment endpoint). The invoices list has NO
  * download button — there is no download URL or endpoint
  * (GET /billing/invoices returns rows only).
@@ -66,18 +66,18 @@ export function planContextRows(subscription, t, lang) {
 }
 
 export const BILLING_PAGES = [
-  { page: "billing", to: "/settings/advanced/billing", labelKey: "rd.billing.nav.billing", fallback: "الخطة الحالية" },
-  { page: "invoices", to: "/settings/advanced/billing/invoices", labelKey: "rd.billing.invoices.title", fallback: "فواتير الاشتراك" },
-  { page: "renewal", to: "/settings/advanced/billing/renewal", labelKey: "rd.adv.billingRenewalTitle", fallback: "سياسات التجديد" },
-  { page: "plans", to: "/settings/plans", labelKey: "plans.nav.plans", fallback: "الخطط" },
+  { page: "billing", to: "/settings/plan", labelKey: "rd.billing.nav.billing", fallback: "الخطة الحالية" },
+  { page: "invoices", to: "/settings/plan", labelKey: "rd.billing.invoices.title", fallback: "فواتير الاشتراك" },
+  { page: "renewal", to: "/settings/plan", labelKey: "rd.adv.billingRenewalTitle", fallback: "سياسات التجديد" },
+  { page: "plans", to: "/settings/plan?tab=compare", labelKey: "plans.nav.plans", fallback: "الخطط" },
 ];
 
 const BILLING_LEGACY_HASHES = {
-  // The plan-change form's one home is now /settings/plans/request.
-  "#billing-plan-change": "/settings/plans/request",
+  // The plan-change form's one home is now /settings/plan?tab=compare.
+  "#billing-plan-change": "/settings/plan?tab=compare",
 };
 
-export function AdvancedBillingSettings({ page = "billing" }) {
+export function AdvancedBillingSettings({ page = "billing", embedded = false } = {}) {
   useLegacyHashRedirect(page === "billing" ? BILLING_LEGACY_HASHES : null);
   const t = useT();
   const { lang } = useI18n();
@@ -104,21 +104,8 @@ export function AdvancedBillingSettings({ page = "billing" }) {
   const rows = subscription ? planContextRows(subscription, t, lang) : null;
 
   const current = BILLING_PAGES.find((item) => item.page === page) || BILLING_PAGES[0];
-  return (
-    <SettingsShell
-      title={current.page === "billing" ? t("rd.billing.title") : t(current.labelKey, current.fallback)}
-      subtitle={
-        current.page === "invoices"
-          ? t("rd.adv.billingInvoicesDesc")
-          : current.page === "renewal"
-            ? t("rd.adv.billingRenewalDesc")
-            : t("rd.billing.desc")
-      }
-    >
-      <SettingsSubNav
-        current={current.to}
-        items={BILLING_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
-      />
+  const body = (
+    <>
       {current.page === "billing" && error && <SettingsNotice tone="error">{error}</SettingsNotice>}
 
       {current.page === "billing" && (
@@ -156,8 +143,8 @@ export function AdvancedBillingSettings({ page = "billing" }) {
           </p>
         </div>
         <div className="rs-card-foot">
-          <Link to="/settings/plans" className="rs-btn rs-btn-primary">{t("billing.upgrade", "ترقية الخطة")}</Link>
-          <Link to="/settings/plans/request" className="rs-btn">{t("rd.billing.planChange.title")}</Link>
+          <Link to="/settings/plan?tab=compare" className="rs-btn rs-btn-primary">{t("billing.upgrade", "ترقية الخطة")}</Link>
+          <Link to="/settings/plan?tab=compare" className="rs-btn">{t("rd.billing.planChange.title")}</Link>
         </div>
       </SectionRail>
       )}
@@ -182,6 +169,25 @@ export function AdvancedBillingSettings({ page = "billing" }) {
       </SectionRail>
       )}
 
+    </>
+  );
+  if (embedded) return body;
+  return (
+    <SettingsShell
+      title={current.page === "billing" ? t("rd.billing.title") : t(current.labelKey, current.fallback)}
+      subtitle={
+        current.page === "invoices"
+          ? t("rd.adv.billingInvoicesDesc")
+          : current.page === "renewal"
+            ? t("rd.adv.billingRenewalDesc")
+            : t("rd.billing.desc")
+      }
+    >
+      <SettingsSubNav
+        current={current.to}
+        items={BILLING_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
+      />
+      {body}
     </SettingsShell>
   );
 }

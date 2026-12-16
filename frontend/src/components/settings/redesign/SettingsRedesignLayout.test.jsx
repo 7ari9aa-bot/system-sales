@@ -81,9 +81,9 @@ describe("redesignSectionForPath", () => {
     for (const path of [
       "/settings/security/policies",
       "/settings/security/privacy",
-      "/settings/shop/approvals",
-      "/settings/shop/history",
-      "/settings/shop/advanced",
+      "/settings/approvals",
+      "/settings/activity",
+      "/settings/registry",
       "/settings/shop/hours",
     ]) {
       const expected = path.endsWith("/hours")
@@ -101,11 +101,11 @@ describe("redesignSectionForPath", () => {
     }
     // v2: agent + كل الإعدادات are nav items, guarded like shop routes.
     expect(redesignSectionForPath("/settings/agents")).toEqual({ permission: "settings:read" });
-    expect(redesignSectionForPath("/settings/advanced/activity")).toEqual({ permission: "settings:read", roles: ["owner"] });
+    expect(redesignSectionForPath("/settings/activity")).toEqual({ permission: "settings:read", roles: ["owner"] });
     // Advanced is owner-only in the guard, not just hidden in nav;
     // billing also admits billing_manager (old manifest roles).
-    expect(redesignSectionForPath("/settings/advanced/barcode")).toEqual({ permission: "settings:read", roles: ["owner"] });
-    expect(redesignSectionForPath("/settings/advanced/billing")).toEqual({ permission: "settings:read", roles: ["owner", "billing_manager"] });
+    expect(redesignSectionForPath("/settings/barcode")).toEqual({ permission: "settings:read", roles: ["owner"] });
+    expect(redesignSectionForPath("/settings/plan")).toEqual({ permission: "settings:read", roles: ["owner", "billing_manager"] });
     expect(redesignSectionForPath("/dashboard")).toBeNull();
   });
 
@@ -123,19 +123,19 @@ describe("redesignSectionForPath", () => {
       expect(redesignSectionForPath(path), path).toEqual({ permission: "settings:read" });
     }
     // Billing subpages keep owner + billing_manager, not owner-only Advanced.
-    expect(redesignSectionForPath("/settings/advanced/billing/invoices")).toEqual({
+    expect(redesignSectionForPath("/settings/plan")).toEqual({
       permission: "settings:read",
       roles: ["owner", "billing_manager"],
     });
-    expect(redesignSectionForPath("/settings/advanced/billing/renewal")).toEqual({
+    expect(redesignSectionForPath("/settings/plan")).toEqual({
       permission: "settings:read",
       roles: ["owner", "billing_manager"],
     });
-    expect(redesignSectionForPath("/settings/advanced/einvoice/defaults")).toEqual({
+    expect(redesignSectionForPath("/settings/einvoice/defaults")).toEqual({
       permission: "settings:read",
       roles: ["owner"],
     });
-    expect(redesignSectionForPath("/settings/advanced/barcode/devices")).toEqual({
+    expect(redesignSectionForPath("/settings/barcode/devices")).toEqual({
       permission: "settings:read",
       roles: ["owner"],
     });
@@ -153,7 +153,7 @@ describe("redesignSectionForPath", () => {
     expect(canSeeSection(OWNER, redesignSectionForPath("/settings/security/screen-lock"))).toBe(true);
     expect(canSeeSection(MANAGER, redesignSectionForPath("/settings/shop"))).toBe(true);
     // Owner-only function pages refuse a manager by direct address too.
-    expect(canSeeSection(MANAGER, redesignSectionForPath("/settings/shop/approvals"))).toBe(false);
+    expect(canSeeSection(MANAGER, redesignSectionForPath("/settings/approvals"))).toBe(false);
     expect(canSeeSection(MANAGER, redesignSectionForPath("/settings/security/policies"))).toBe(false);
     expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/security/password"))).toBe(true);
   });

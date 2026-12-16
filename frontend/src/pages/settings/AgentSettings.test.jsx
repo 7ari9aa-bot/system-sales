@@ -47,6 +47,7 @@ describe("Agent Settings page", () => {
       "/settings/agents/recording",
       "/settings/agents/console",
       "/settings/agents/advanced",
+      "/settings/agents/shared",
     ]);
     const out = renderToStaticMarkup(
       <MemoryRouter>

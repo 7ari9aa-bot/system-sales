@@ -13,9 +13,9 @@
  * - purchasing /settings/shop/purchasing   المشتريات
  * - catalog    /settings/shop/catalog      المنتجات
  * - policies   /settings/shop/policies     سياسات المحل
- * - approvals  /settings/shop/approvals    طلبات الاعتماد (owner)
- * - history    /settings/shop/history      سجل النشاط (owner)
- * - advanced   /settings/shop/advanced     جميع مفاتيح الإعدادات (owner)
+ * - approvals  /settings/approvals    طلبات الاعتماد (owner)
+ * - history    /settings/activity      سجل النشاط (owner)
+ * - advanced   /settings/registry     جميع مفاتيح الإعدادات (owner)
  *
  * Every control writes through an endpoint that already exists:
  * - Store name/phone/email/website/address/city/postal: registry keys via
@@ -64,9 +64,9 @@ export const SHOP_FUNCTION_PAGES = [
   { id: "purchasing", to: "/settings/shop/purchasing", labelKey: "rd.shop.purchasing" },
   { id: "catalog", to: "/settings/shop/catalog", labelKey: "rd.shop.catalog" },
   { id: "policies", to: "/settings/shop/policies", labelKey: "rd.shop.policies" },
-  { id: "approvals", to: "/settings/shop/approvals", labelKey: "rd.shop.approvals", ownerOnly: true },
-  { id: "history", to: "/settings/shop/history", labelKey: "rd.shop.history", ownerOnly: true },
-  { id: "advanced", to: "/settings/shop/advanced", labelKey: "rd.shop.advanced", ownerOnly: true },
+  { id: "approvals", to: "/settings/approvals", labelKey: "rd.shop.approvals", ownerOnly: true },
+  { id: "history", to: "/settings/activity", labelKey: "rd.shop.history", ownerOnly: true },
+  { id: "advanced", to: "/settings/registry", labelKey: "rd.shop.advanced", ownerOnly: true },
 ];
 
 const PROFILE_KEYS = [

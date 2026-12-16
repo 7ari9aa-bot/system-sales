@@ -159,6 +159,7 @@ export const AGENT_PAGES = [
   { page: "recording", to: "/settings/agents/recording", labelKey: "rd.agents.nav.recording", fallback: "تسجيل المكالمات" },
   { page: "console", to: "/settings/agents/console", labelKey: "rd.agents.nav.console", fallback: "التشغيل والموافقات" },
   { page: "advanced", to: "/settings/agents/advanced", labelKey: "rd.agents.nav.advanced", fallback: "إعدادات متقدمة" },
+  { page: "shared", to: "/settings/agents/shared", labelKey: "settings.agents.shared", fallback: "المعرفة والإعدادات المشتركة" },
 ];
 
 const AGENT_PAGE_DESCS = {
@@ -170,6 +171,7 @@ const AGENT_PAGE_DESCS = {
   recording: ["rd.agents.recordingDesc", "تسجيل المكالمات ومدة الاحتفاظ بها."],
   console: ["rd.agents.consoleDesc", "تشغيل الوكيلين وإيقافهما، والموافقات المنتظرة، واستهلاك الذكاء الاصطناعي."],
   advanced: ["rd.agents.advancedDesc", "إعدادات إضافية للوكيلين."],
+  shared: ["settings.agents.sharedDesc", "اللهجة وقاعدة المعرفة وتسجيل المكالمات ووحدة التحكم والإعدادات المتقدمة للوكيلين معًا."],
 };
 
 /** Old stacked-page anchors land on their function's own page. */
@@ -179,7 +181,8 @@ const HASH_PAGES = {
   "#approvals": "/settings/agents/console#approvals",
 };
 
-export default function AgentSettings({ page = "hub" }) {
+export default function AgentSettings({ page: pageProp = "hub" }) {
+  const page = pageProp === "index" ? "hub" : pageProp;
   const t = useT();
   const navigate = useNavigate();
   const [agents, setAgents] = React.useState(null);
@@ -372,6 +375,15 @@ export default function AgentSettings({ page = "hub" }) {
             <ConsoleSection agents={agents ?? []} onAgentsChange={load} />
           ) : null}
           {current.page === "advanced" ? <AdvancedSection /> : null}
+          {current.page === "shared" ? (
+            <>
+              <DialectCard />
+              <KnowledgeSection />
+              <RecordingSection onDirtyChange={reportDirty} />
+              <ConsoleSection agents={agents ?? []} onAgentsChange={load} />
+              <AdvancedSection />
+            </>
+          ) : null}
         </div>
       )}
     </div>
