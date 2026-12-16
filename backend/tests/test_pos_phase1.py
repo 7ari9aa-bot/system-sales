@@ -319,13 +319,10 @@ async def test_profile_cannot_be_disabled_with_open_session(db, tenant_ctx):
     assert updated.is_active is False
 
 
-async def test_closing_a_shift_clears_its_parked_carts_and_only_its_own(db, tenant_ctx):
-    """A parked cart is a basket, not a sale. It cannot outlive its shift.
-
-    After the close nobody could resume it, so the close deletes it in the same transaction.
-    Another drawer's carts are not touched.
-    """
-    from app.modules.errors import NotFoundError
+async def test_closing_a_shift_keeps_its_parked_carts_for_the_next_session(db, tenant_ctx):
+    """A parked cart is a basket, not a sale: it survives the close (the
+    customer may return tomorrow) and is carried onto the same register's
+    next session when it opens. Another drawer's carts are not touched."""
     from app.modules.pos.service import PosService
 
     register = await _register(db, tenant_ctx)
@@ -335,21 +332,25 @@ async def test_closing_a_shift_clears_its_parked_carts_and_only_its_own(db, tena
     variant = await _sellable_variant(db, tenant_ctx)
     line = [{"variant_id": str(variant.id), "quantity": 1}]
     a = await PosService.hold_cart(db, tenant_ctx.tenant_id, mine.id, items=line)
-    await PosService.hold_cart(db, tenant_ctx.tenant_id, mine.id, items=line)
+    b = await PosService.hold_cart(db, tenant_ctx.tenant_id, mine.id, items=line)
     survivor = await PosService.hold_cart(db, tenant_ctx.tenant_id, theirs.id, items=line)
 
     assert len(await PosService.list_held_carts(db, tenant_ctx.tenant_id, mine.id)) == 2
-    # D24, phase 6: ``pos.take_payments`` defaults to on now, so a close with no
-    # counted cash is refused — this close is the behaviour under test (it clears
-    # the parked carts), on a till that sold nothing, so the shop is record-only.
     from app.modules.settings.service import SettingsService
 
     await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
     await PosService.close_session(db, tenant_ctx.tenant_id, mine.id)
 
-    assert await PosService.list_held_carts(db, tenant_ctx.tenant_id, mine.id) == []
-    with pytest.raises(NotFoundError):
-        await PosService.get_held_cart(db, tenant_ctx.tenant_id, a.id)
+    # Survive the close on the closed session...
+    assert {h.id for h in await PosService.list_held_carts(db, tenant_ctx.tenant_id, mine.id)} == {
+        a.id,
+        b.id,
+    }
+    # ...and move to the register's next session when it opens.
+    reopened = await PosService.open_session(db, tenant_ctx.tenant_id, register.id)
+    assert {
+        h.id for h in await PosService.list_held_carts(db, tenant_ctx.tenant_id, reopened.id)
+    } == {a.id, b.id}
     assert [
         h.id for h in await PosService.list_held_carts(db, tenant_ctx.tenant_id, theirs.id)
     ] == [survivor.id]

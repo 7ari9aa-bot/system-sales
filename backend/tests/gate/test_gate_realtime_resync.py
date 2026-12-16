@@ -96,7 +96,7 @@ async def _publish(client, *, tenant_id: uuid.UUID, order_ref: str) -> str:
         tenant_id=tenant_id,
         aggregate_type="order",
         aggregate_id=uuid.uuid4(),
-        payload={"order_ref": order_ref, "total": "150.00"},
+        payload={"order_id": order_ref, "total": "150.00"},
     )
     wire = serialize(envelope)
     bus = RedisStreamsBus(client)
@@ -115,7 +115,7 @@ async def _publish_at(client, entry_id: str, *, tenant_id: uuid.UUID, order_ref:
         tenant_id=tenant_id,
         aggregate_type="order",
         aggregate_id=uuid.uuid4(),
-        payload={"order_ref": order_ref, "total": "150.00"},
+        payload={"order_id": order_ref, "total": "150.00"},
     )
     wire = serialize(envelope)
     await client.xadd(
@@ -175,13 +175,13 @@ async def test_gate_reconnect_from_the_last_frame_resumes_without_gap_or_repeat(
         await _publish(gateway_on, tenant_id=tenant, order_ref=ref)
 
     first_connection = await _collect(tenant, cursor="0-0", stop_after=3)
-    assert [f["payload"]["order_ref"] for f in first_connection] == refs[:3]
+    assert [f["payload"]["order_id"] for f in first_connection] == refs[:3]
     last_id = first_connection[-1]["id"]
 
     second_connection = await _collect(tenant, cursor=last_id)
-    assert [f["payload"]["order_ref"] for f in second_connection] == refs[3:], (
+    assert [f["payload"]["order_id"] for f in second_connection] == refs[3:], (
         f"the reconnect lost or repeated events: cursor={last_id} "
-        f"got={[(f['id'], f['payload']['order_ref']) for f in second_connection]}"
+        f"got={[(f['id'], f['payload']['order_id']) for f in second_connection]}"
     )
     # The ids keep advancing monotonically across the reconnect.
     assert second_connection[0]["id"] > last_id
@@ -205,12 +205,12 @@ async def test_gate_two_events_in_one_millisecond_both_survive_the_reconnect(
     await _publish_at(gateway_on, f"{ms}-2", tenant_id=tenant, order_ref="C")
 
     first = await _collect(tenant, cursor=f"{ms}-0")
-    assert [f["payload"]["order_ref"] for f in first] == ["B", "C"], (
+    assert [f["payload"]["order_id"] for f in first] == ["B", "C"], (
         f"resuming from {ms}-0 lost an event in the same millisecond"
     )
 
     resumed_from_b = await _collect(tenant, cursor=f"{ms}-1")
-    assert [f["payload"]["order_ref"] for f in resumed_from_b] == ["C"]
+    assert [f["payload"]["order_id"] for f in resumed_from_b] == ["C"]
 
 
 async def test_gate_a_cursor_of_zero_never_replays_the_retained_stream(
@@ -228,7 +228,7 @@ async def test_gate_a_cursor_of_zero_never_replays_the_retained_stream(
         STREAM,
         {
             "id": "forged",
-            "payload": json.dumps({"event_type": "order.created", "order_ref": "ANCIENT"}),
+            "payload": json.dumps({"event_type": "order.created", "order_id": "ANCIENT"}),
             "meta": json.dumps({"type": "order.created"}),
         },
         id=ancient,
@@ -239,7 +239,7 @@ async def test_gate_a_cursor_of_zero_never_replays_the_retained_stream(
     frames = await _collect(tenant, cursor="0-0")
 
     assert all(f["id"] != ancient for f in frames), "clamped cursor replayed history"
-    assert [f["payload"]["order_ref"] for f in frames] == ["RECENT"]
+    assert [f["payload"]["order_id"] for f in frames] == ["RECENT"]
 
 
 async def test_gate_an_ancient_cursor_is_clamped_on_the_server_clock(
@@ -271,11 +271,11 @@ async def test_gate_a_reconnect_never_delivers_another_tenants_event(
     await _publish(gateway_on, tenant_id=mine, order_ref="MINE-2")
 
     first = await _collect(mine, cursor="0-0", stop_after=1)
-    assert [f["payload"]["order_ref"] for f in first] == ["MINE-1"]
+    assert [f["payload"]["order_id"] for f in first] == ["MINE-1"]
 
     resumed = await _collect(mine, cursor=first[-1]["id"])
-    assert [f["payload"]["order_ref"] for f in resumed] == ["MINE-2"]
-    assert all("THEIRS" not in f["payload"]["order_ref"] for f in first + resumed)
+    assert [f["payload"]["order_id"] for f in resumed] == ["MINE-2"]
+    assert all("THEIRS" not in f["payload"]["order_id"] for f in first + resumed)
 
 
 async def test_gate_a_frame_without_a_valid_envelope_is_dropped_not_streamed(
@@ -296,7 +296,7 @@ async def test_gate_a_frame_without_a_valid_envelope_is_dropped_not_streamed(
     await _publish(gateway_on, tenant_id=tenant, order_ref="OK")
 
     frames = await _collect(tenant, cursor="0-0")
-    assert [f["payload"]["order_ref"] for f in frames] == ["OK"]
+    assert [f["payload"]["order_id"] for f in frames] == ["OK"]
 
 
 async def test_gate_a_suspended_workspace_has_its_stream_closed(monkeypatch, fake_redis) -> None:

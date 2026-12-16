@@ -151,10 +151,14 @@ async def test_saying_nobody_ordered_in_the_window_passes_the_number_gate(db, te
     empty = await _si_top_customers(db, t, days=30, limit=5)
     wide = await _si_top_customers(db, t, days=90, limit=5)
     allowed = allowed_numbers_from_facts(empty["facts"] + wide["facts"])
+    window = {"30", "90"}  # the windows the tool measured
     answer = "أحسن عميل عندك Mona: صرفت 425.00 في أوردر واحد. في آخر 30 يوم مفيش أي عميل عمل أوردر."
-    assert validate_answer(answer, allowed, []) == []
+    assert validate_answer(answer, allowed, [], window_days=window) == []
     # and a window nobody measured is still refused
-    assert validate_answer("في آخر 45 يوم مفيش أي عميل عمل أوردر.", allowed, []) != []
+    assert (
+        validate_answer("في آخر 45 يوم مفيش أي عميل عمل أوردر.", allowed, [], window_days=window)
+        != []
+    )
 
 
 async def test_a_customer_shows_the_same_spend_here_and_in_the_single_lookup(db, tenant_ctx):

@@ -177,9 +177,11 @@ async def test_every_query_is_filtered_to_the_shop_in_the_code_itself(db, tenant
     await T._si_data_status(db, tenant_ctx.tenant_id)
 
     reads = [q for q in sent if "FROM" in q.upper()]
-    assert len(reads) == len(SOURCES), f"expected one read per source, got {len(reads)}"
-    for query in reads:
-        assert "tenant_id = :tenant_id" in query, f"a read does not name the shop: {query}"
+    # One UNION ALL statement now; every branch must name the shop.
+    branches = [b for q in reads for b in q.upper().split("UNION ALL")]
+    assert len(branches) == len(SOURCES), f"expected one branch per source, got {len(branches)}"
+    for branch in branches:
+        assert "TENANT_ID = :TENANT_ID" in branch, f"a branch does not name the shop: {branch}"
 
 
 async def test_a_voided_expense_does_not_count_as_recorded(db, tenant_ctx):

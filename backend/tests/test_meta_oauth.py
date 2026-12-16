@@ -34,7 +34,13 @@ IG_ID = "17841400000000001"
 LONG_LIVED_TOKEN = "long-lived-user-token"
 ALL_FACEBOOK_PERMISSIONS = [
     "pages_show_list",
+    "pages_read_engagement",
+    "pages_manage_metadata",
     "pages_messaging",
+    "instagram_basic",
+    "instagram_manage_messages",
+    "instagram_manage_comments",
+    "instagram_content_publish",
     "pages_manage_posts",
     "pages_manage_engagement",
     "pages_read_user_content",

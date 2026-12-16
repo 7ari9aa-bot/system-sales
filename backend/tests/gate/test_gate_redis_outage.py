@@ -62,7 +62,11 @@ class SwitchableBus:
         return f"{len(self.published)}-0"
 
     def outbox_ids(self) -> list[str]:
-        return [meta["outbox_id"] for _, _, meta in self.published]
+        # Primary stream only: the relay also fans each event out to the
+        # automation stream with the same meta, which is not a duplicate.
+        return [
+            meta["outbox_id"] for stream, _, meta in self.published if stream != "automation.events"
+        ]
 
 
 @pytest.fixture
@@ -238,7 +242,11 @@ async def test_gate_replayed_event_keeps_the_same_dedupe_key(
     await _age(db, [event_id], minutes=6)
     await relay._drain_once(batch=BATCH, max_attempts=MAX_ATTEMPTS)
 
-    sent = [meta for _, _, meta in bus.published if meta.get("outbox_id") == event_id]
+    sent = [
+        meta
+        for stream, _, meta in bus.published
+        if meta.get("outbox_id") == event_id and stream != "automation.events"
+    ]
     assert len(sent) == 1
     assert sent[0]["outbox_id"] == event_id
 

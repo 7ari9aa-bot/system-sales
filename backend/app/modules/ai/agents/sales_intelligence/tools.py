@@ -7962,7 +7962,7 @@ def register_si_tools() -> None:
         ToolSpec(
             name="si_memory",
             description=(
-                "Use it ONLY when the owner themselves, in this conversation, asks about "
+                "Use only when the owner themselves, in this conversation, asks about "
                 "their own memory notes: remember something («افتكر إن…»), list what you "
                 "remember about them, forget everything, or pause/resume memory. "
                 "action=remember with note=the fact in the owner's words; action=list; "

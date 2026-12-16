@@ -545,8 +545,6 @@ TABLES_NEVER_READ: dict[str, str] = {
     "Call": "voice — superseded by the telephony work; nothing constructs a row.",
     "CallSession": "voice — same: no producer, no reader.",
     "CallLeg": "voice — same: no producer, no reader.",
-    "AdSet": "marketing — Meta ad ingest that would fill it is unbuilt.",
-    "Ad": "marketing — same; no producer, no reader.",
     # platform/models.py — the `automations` table. The automation that shipped
     # is app/modules/automation/ on the `workflows` tables, so nothing here is
     # ever written or read: two schemas for one feature, one of them abandoned.
@@ -915,7 +913,9 @@ async def test_feature_flags_table_is_served_by_a_route() -> None:
 
     marker = "row-only.feature.marker"
     row = FeatureFlag(tenant_id=SERVED_TENANT, feature=marker, enabled=True, rollout_percent=100)
-    response, _ = await _drive("GET", "/api/v1/platform/flags", [row], permissions=set())
+    response, _ = await _drive(
+        "GET", "/api/v1/platform/flags", [row], permissions={"settings:read"}
+    )
 
     assert response.status_code == 200, response.text
     assert marker in response.text

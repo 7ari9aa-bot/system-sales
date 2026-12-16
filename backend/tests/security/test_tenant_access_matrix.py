@@ -203,6 +203,24 @@ _ALLOWED_PUBLIC_ROUTES: frozenset[str] = frozenset(
         # SSE streams carry their own ticket auth in-body
         "GET /api/v1/conversations/stream",
         "GET /api/v1/realtime/events",
+        # Apps system (identity/routers/apps.py): account-global, not
+        # tenant-global — creating/switching an app precedes tenant scope;
+        # switch verifies the app is among the caller's own (apps_for_user)
+        # before minting, create makes the caller owner of the new app.
+        "POST /api/v1/apps",
+        "POST /api/v1/apps/{app_id}/switch",
+        # Public catalogue reads for the signup wizard: plan prices and
+        # vertical cards, same for every visitor, no tenant rows.
+        "GET /api/v1/apps/plan-preview",
+        "GET /api/v1/apps/verticals",
+        # Invitation preview: the invitation token in the body IS the
+        # credential (same contract as /invitations/accept above).
+        "POST /api/v1/invitations/preview",
+        # Account-global like email-change request/confirm above.
+        "POST /api/v1/auth/email-change/resend",
+        # Platform-admin observability summary: gated by
+        # require_platform_admin, aggregates only, no tenant rows.
+        "GET /api/v1/public/observability/summary",
         # load-balancer probes
         "GET /healthz",
         "GET /readyz",

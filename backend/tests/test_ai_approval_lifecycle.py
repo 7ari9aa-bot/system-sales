@@ -142,7 +142,9 @@ async def test_a_rejection_hands_the_customer_to_a_human(db, tenant_ctx):
         .scalars()
         .all()
     )
-    assert [e.payload["event_type"] for e in events] == ["ai.handover.created"]
+    # The handover also rings the bell (notification.* events); the claim
+    # here is exactly one handover event.
+    assert [e.payload["event_type"] for e in events].count("ai.handover.created") == 1
 
 
 async def test_an_approved_approval_also_ends_the_parked_run(db, tenant_ctx):
