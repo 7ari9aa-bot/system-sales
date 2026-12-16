@@ -300,8 +300,7 @@ export function AccountSettings() {
             {
               to: "/settings/security",
               testId: "rd-account-link-security",
-              label: t("rd.security.title"),
-              desc: t("rd.account.securityLink.desc"),
+              label: t("rd.account.securityLink.open"),
             },
           ]}
         />

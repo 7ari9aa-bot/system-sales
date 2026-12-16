@@ -126,13 +126,25 @@ describe("SecuritySettings (one function per page)", () => {
     expect(html).not.toContain('name="new-email"');
   });
 
-  test("policies and privacy are owner-only, on the index and on their pages", () => {
+  test("policies, privacy and screen lock are owner-only, on the index and on their pages", () => {
     access = { roleCode: "cashier" };
     const index = render();
     expect(index).not.toContain('href="/settings/security/policies"');
     expect(index).not.toContain('href="/settings/security/privacy"');
-    expect(render("policies")).not.toContain('data-testid="rd-security-policies"');
-    expect(render("privacy")).not.toContain('data-testid="rd-customer-privacy"');
+    expect(index).not.toContain('href="/settings/security/screen-lock"');
+    // Personal functions stay linked for every member.
+    expect(index).toContain('href="/settings/security/password"');
+    for (const section of ["policies", "privacy", "screen-lock"]) {
+      const html = render(section);
+      expect(html, section).toContain('data-testid="rd-security-owner-only"');
+      expect(html, section).not.toContain('data-testid="rd-security-policies"');
+      expect(html, section).not.toContain('data-testid="rd-customer-privacy"');
+      expect(html, section).not.toContain('data-testid="rd-screen-lock"');
+    }
+  });
+
+  test("an unknown section falls back to the index, never a blank page", () => {
+    expect(render("bogus")).toContain('data-testid="rd-security-functions"');
   });
 });
 

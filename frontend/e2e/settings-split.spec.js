@@ -73,6 +73,7 @@ test("channels: list page links to one page per function, nothing else crowds it
   await expect(page.getByTestId("rd-messenger-extras")).toBeVisible();
   await expect(page.getByTestId("rd-channels-card")).toHaveCount(0);
 
+  await expect(page.getByTestId("rd-channels-back")).toBeVisible();
   await openSettings(page, "/settings/channels/manual-connect");
   await expect(page.getByTestId("rd-manual-meta")).toBeVisible();
   await expect(page.getByTestId("rd-manual-channel")).toBeVisible();
@@ -92,6 +93,15 @@ test("notifications: home is links only, each function alone on its page", async
   await openSettings(page, "/settings/notifications/quiet-hours");
   await expect(page.getByTestId("rd-notif-card-quiet")).toBeVisible();
   await expect(page.getByTestId("rd-notif-card-events")).toHaveCount(0);
+  await expect(page.getByTestId("rd-notif-back")).toBeVisible();
+
+  await openSettings(page, "/settings/notifications/delivery");
+  await expect(page.getByTestId("rd-notif-card-channels")).toBeVisible();
+  await expect(page.getByTestId("rd-sound-picker")).toHaveCount(0);
+
+  await openSettings(page, "/settings/notifications/test");
+  await expect(page.getByTestId("rd-notif-card-test")).toBeVisible();
+  await expect(page.getByTestId("rd-notif-card-quiet")).toHaveCount(0);
 });
 
 test("security: its own area; account page only links to it", async ({ page }) => {
@@ -103,6 +113,11 @@ test("security: its own area; account page only links to it", async ({ page }) =
   await expect(page).toHaveURL(/\/settings\/security\/password$/);
   await expect(page.getByTestId("rd-password-form")).toBeVisible();
   await expect(page.getByTestId("rd-mfa-status")).toHaveCount(0);
+
+  await expect(page.getByTestId("rd-security-back")).toBeVisible();
+  await openSettings(page, "/settings/security/devices");
+  await expect(page.getByTestId("rd-devices")).toBeVisible();
+  await expect(page.getByTestId("rd-password-form")).toHaveCount(0);
 
   await openSettings(page, "/settings/account");
   await expect(page.getByTestId("rd-account-link-security")).toBeVisible();

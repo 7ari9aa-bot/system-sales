@@ -21,6 +21,61 @@
 import React, { lazy } from "react";
 import { Navigate } from "react-router-dom";
 import SettingsRedesignPlaceholder from "./SettingsRedesignPlaceholder";
+import { SETTINGS_READ } from "@/lib/settingsAccess";
+
+
+/**
+ * The virtual section a redesign route answers as, for the route guard,
+ * the sidebar and settings search — one rule in one place, so the three
+ * can never disagree about who may open a page.
+ *
+ * Personal pages edit the signed-in person (own password/devices/email,
+ * own notification channels/sounds/quiet hours/test) and stay open to
+ * every member. Shop pages need settings:read: channels and the
+ * notification EVENTS (store keys). Shop security policies, customer
+ * privacy and the screen lock are tenant policy — owner only, like
+ * Advanced. Screen lock is `team.session_timeout_minutes`, a tenant
+ * key for every shop device, not a personal preference.
+ */
+export function redesignSectionForPath(pathname) {
+  const path = (pathname || "").replace(/\/+$/, "");
+  if (path === "/settings/account") return { personal: true };
+  if (
+    path === "/settings/security/policies" ||
+    path === "/settings/security/privacy" ||
+    path === "/settings/security/screen-lock"
+  ) {
+    return { permission: SETTINGS_READ, roles: ["owner"] };
+  }
+  if (path === "/settings/security" || path.startsWith("/settings/security/")) {
+    return { personal: true };
+  }
+  if (path === "/settings/notifications/events") {
+    return { permission: SETTINGS_READ };
+  }
+  if (path === "/settings/notifications" || path.startsWith("/settings/notifications/")) {
+    return { personal: true };
+  }
+  if (path === "/settings/advanced/billing") {
+    return { permission: SETTINGS_READ, roles: ["owner", "billing_manager"] };
+  }
+  if (path.startsWith("/settings/advanced/") || path === "/settings/einvoice/receipts") {
+    return { permission: SETTINGS_READ, roles: ["owner"] };
+  }
+  if (
+    path === "/settings/shop" ||
+    path.startsWith("/settings/shop/") ||
+    path === "/settings/staff" ||
+    path === "/settings/receipt" ||
+    path === "/settings/returns" ||
+    path === "/settings/channels" ||
+    path.startsWith("/settings/channels/") ||
+    path === "/settings/agents"
+  ) {
+    return { permission: SETTINGS_READ };
+  }
+  return null;
+}
 
 /** Lazy, not static: the receipts queue must not pull SettingsSection into the shell chunk. */
 const SettingsSectionLazy = lazy(() => import("@/pages/settings/SettingsSection"));

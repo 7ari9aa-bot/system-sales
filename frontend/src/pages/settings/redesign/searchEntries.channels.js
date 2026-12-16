@@ -139,6 +139,30 @@ export const channelsSearchEntries = [
     route: "/settings/notifications/events",
     controlId: "rd-notif-digest",
   },
+  {
+    id: "rd-notifications-delivery",
+    label: "قنوات التنبيه",
+    helper: "أين تصلك التنبيهات: داخل المنصة أو البريد الإلكتروني",
+    synonyms: ["قنوات التنبيه", "delivery channels", "بريد التنبيهات", "تنبيهات البريد", "email notifications"],
+    route: "/settings/notifications/delivery",
+    controlId: "rd-notif-card-channels",
+  },
+  {
+    id: "rd-notifications-test",
+    label: "تجربة التنبيه",
+    helper: "إرسال تنبيه تجريبي والاستماع إلى صوته",
+    synonyms: ["تجربة التنبيه", "تنبيه تجريبي", "test notification", "اختبار التنبيه"],
+    route: "/settings/notifications/test",
+    controlId: "rd-notif-card-test",
+  },
+  {
+    id: "rd-security-privacy",
+    label: "خصوصية العملاء",
+    helper: "موافقات العملاء وطلبات بياناتهم قيد المعالجة",
+    synonyms: ["خصوصية العملاء", "customer privacy", "موافقات العملاء", "طلبات البيانات", "privacy"],
+    route: "/settings/security/privacy",
+    controlId: "rd-customer-privacy",
+  },
   // ——— Account (/settings/account) ———
   {
     id: "rd-account-name",
@@ -232,7 +256,7 @@ export const channelsSearchEntries = [
   {
     id: "rd-einvoice-warn-hours",
     label: "تنبيه قبل انتهاء مهلة تصحيح الإيصال",
-    helper: "عدد الساعات اللي تُنبَّه فيها قبل ما مهلة تصحيح الإيصال المرفوض تخلص",
+    helper: "عدد الساعات التي تُنبَّه قبلها بانتهاء مهلة تصحيح الإيصال المرفوض",
     synonyms: ["مهلة", "تصحيح الإيصال", "warn", "إيصال مرفوض", "تنبيه الإيصالات", "deadline"],
     route: "/settings/advanced/einvoice",
     controlId: "rd-einvoice-warn_hours",

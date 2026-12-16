@@ -219,7 +219,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
   {
     id: "shop",
     label: "المحل والفروع",
-    helper: "اسم المحل ورقم التليفون والعنوان وساعات العمل والفروع",
+    helper: "اسم المحل ورقم الهاتف والعنوان وساعات العمل والفروع",
     synonyms: ["محل", "فرع", "فروع", "branch", "branches", "shop", "store", "عنوان", "ساعات العمل", "اسم المحل"],
     route: "/settings/shop",
     controlId: "shop-name",
@@ -266,8 +266,8 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
     label: "التنبيهات",
     helper: "متى نرسل لك تنبيهاً: طلب جديد، مقاس يقترب من النفاد، ملخص اليوم",
     synonyms: ["تنبيه", "إشعار", "اشعار", "notification", "notifications", "رسالة تنبيه", "ملخص"],
-    route: "/settings/notifications/events",
-    controlId: "rd-notif-order_received",
+    route: "/settings/notifications",
+    controlId: "rd-notif-functions",
     breadcrumb: "الإعدادات / التنبيهات",
   },
   {
@@ -336,7 +336,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
   {
     id: "agent-dialect",
     label: "لهجة الوكيل",
-    helper: "اللهجة اللي الوكيل بيرد بيها على العملاء",
+    helper: "اللهجة التي يرد بها الوكيل على العملاء",
     synonyms: ["لهجة", "dialect", "مصري", "سعودي", "خليجي"],
     route: "/settings/agents",
     controlId: "agent-dialect",
@@ -345,7 +345,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
   {
     id: "agent-console",
     label: "تشغيل الوكيل والموافقات",
-    helper: "تشغيل وإيقاف الوكيل والموافقات اللي مستنية قرارك واستهلاكه",
+    helper: "تشغيل الوكيل وإيقافه والموافقات التي تنتظر قرارك واستهلاكه",
     synonyms: ["موافقات", "اعتماد", "تشغيل الوكيل", "إيقاف الوكيل", "استهلاك", "approvals", "usage"],
     route: "/settings/agents",
     controlId: "agent-console",
@@ -363,7 +363,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
   {
     id: "sizes",
     label: "المقاسات والألوان",
-    helper: "المقاسات والألوان بتتضاف من صفحة المنتج نفسه — اضغط وهيفتح لك إضافة منتج",
+    helper: "تُضاف المقاسات والألوان من صفحة المنتج نفسها — اضغط لفتح إضافة منتج",
     synonyms: ["مقاس", "مقاسات", "جدول المقاسات", "دليل المقاسات", "لون", "ألوان", "size", "sizes", "colour", "color", "colors"],
     route: "/cashier/products/new",
     controlId: null,
@@ -372,7 +372,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
   {
     id: "all-settings",
     label: "متقدم — كل مفاتيح الإعدادات",
-    helper: "كل إعدادات النظام وطلبات التغيير اللي مستنية اعتماد",
+    helper: "كل إعدادات النظام وطلبات التغيير التي تنتظر الاعتماد",
     synonyms: ["كل الإعدادات", "طلب تغيير", "اعتماد", "موافقة", "all settings"],
     route: "/settings/shop",
     controlId: "shop-advanced",

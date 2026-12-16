@@ -87,8 +87,10 @@ export default function SettingsRedesignSidebar({
   const navItems = REDESIGN_NAV_ITEMS.filter((item) => {
     if (!access) return true;
     if (item.id === "plan") return isRedesignOwner(access) || access.roleCode === "billing_manager";
-    // Security is personal (own password/devices), like the account page.
-    if (item.id === "security") return true;
+    // Security and notifications are personal areas (own password/
+    // devices, own delivery/sounds/quiet hours), like the account page.
+    // Their shop/owner function pages are guarded on their own routes.
+    if (item.id === "security" || item.id === "notifications") return true;
     return access.permissions?.has("settings:read");
   });
   const isActive = (to) => pathname === to || pathname.startsWith(`${to}/`);

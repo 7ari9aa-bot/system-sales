@@ -30,7 +30,7 @@
  * only the channels and links to the function pages.
  */
 import React from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { Copy, Facebook, Globe, Instagram, LinkIcon, Loader2, Lock, MessageCircle, MessagesSquare, Send, ShieldCheck, Unplug } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
@@ -168,7 +168,8 @@ function lines(text, max) {
 
 export const CHANNEL_SECTIONS = ["list", "messenger", "whatsapp-templates", "manual"];
 
-export function ChannelsSettings({ openChannel, subscription: subscriptionProp = null, section = "list" } = {}) {
+export function ChannelsSettings({ openChannel, subscription: subscriptionProp = null, section: sectionProp = "list" } = {}) {
+  const section = CHANNEL_SECTIONS.includes(sectionProp) ? sectionProp : "list";
   const t = useT();
   const { lang } = useI18n();
   const isAr = lang === "ar";
@@ -221,12 +222,13 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
   // their connect button redirects to plans/billing (HAMED 2026-12-09).
   const [subscription, setSubscription] = React.useState(subscriptionProp);
   React.useEffect(() => {
+    if (section !== "list" && section !== "manual") return undefined;
     let alive = true;
     api("/billing/subscription")
       .then((res) => { if (alive) setSubscription(res); })
       .catch(() => {});
     return () => { alive = false; };
-  }, []);
+  }, [section]);
 
   // Manual Meta connect (folded advanced).
   const [manualChannel, setManualChannel] = React.useState("facebook");
@@ -258,7 +260,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
   React.useEffect(() => {
     // Never ask the backend for a profile we know cannot exist — that is
     // where the red English "Messenger is not connected" came from.
-    if (!messengerConnected) {
+    if (section !== "messenger" || !messengerConnected) {
       setGreetingLoaded(true);
       setGreetingError("");
       return undefined;
@@ -284,7 +286,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
     return () => {
       alive = false;
     };
-  }, [messengerConnected, isAr]);
+  }, [messengerConnected, isAr, section]);
 
   async function saveGreeting() {
     if (greetingSaving || !greetingLoaded || !messenger?.connected) return;
@@ -334,8 +336,8 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
     }
   }
 
-  async function loadWhatsappTemplatesFlows() {
-    if (waLoading || waData) return;
+  async function loadWhatsappTemplatesFlows(force = false) {
+    if (waLoading || (waData && !force)) return;
     setWaLoading(true);
     setWaError("");
     const [templates, flows] = await Promise.allSettled([
@@ -532,25 +534,12 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
   const templateStatus = (status) =>
     t(`rd.channels.whatsapp.templates.status.${String(status || "").toLowerCase()}`, status || "");
 
-  const sectionTitle =
-    section === "messenger"
-      ? t("rd.channels.messenger.title")
-      : section === "whatsapp-templates"
-        ? t("rd.channels.whatsapp.templates.title")
-        : section === "manual"
-          ? t("rd.channels.manual.title")
-          : t("rd.channels.title");
-  const sectionDesc =
-    section === "messenger"
-      ? t("rd.channels.messenger.desc")
-      : section === "whatsapp-templates"
-        ? t("rd.channels.whatsapp.templates.desc")
-        : section === "manual"
-          ? t("rd.channels.manual.desc")
-          : t("rd.channels.desc");
+  if (channelParam && section === "list" && !deepLinkChannel) {
+    return <Navigate to="/settings/channels" replace />;
+  }
 
   return (
-    <SettingsShell title={sectionTitle} subtitle={sectionDesc}>
+    <SettingsShell title={t("rd.channels.title")} subtitle={t("rd.channels.desc")}>
       {section !== "list" && (
         <SettingsFunctionBack
           to="/settings/channels"
@@ -871,7 +860,6 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
       {section === "list" && (
         <SettingsFunctionIndex
           title={t("rd.channels.functions.title")}
-          desc={t("rd.channels.functions.desc")}
           testId="rd-channels-functions"
           items={[
             {
@@ -938,7 +926,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
               <div className="text-[13px] font-medium">{t("rd.channels.messenger.getStarted")}</div>
               <div className="text-[12px] text-muted-foreground">{t("rd.channels.messenger.getStarted.desc")}</div>
             </div>
-            <span className={`rs-state-txt ${getStarted ? "on" : "off"}`}>{getStarted ? t("settings.toggle.on", "مفعّل") : t("settings.toggle.off", "مقفول")}</span>
+            <span className={`rs-state-txt ${getStarted ? "on" : "off"}`}>{getStarted ? t("settings.toggle.on", "مفعّل") : t("settings.toggle.off", "معطّل")}</span>
             <Switch
               aria-label={t("rd.channels.messenger.getStarted")}
               data-testid="rd-ms-get-started"
@@ -962,7 +950,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
               className={textareaClass}
             />
             <div className="mt-1.5 flex items-center gap-3">
-              <SettingsButton type="button" variant="secondary" size="sm" disabled={!messenger?.connected || Boolean(extrasBusy)} onClick={() => { if (lines(iceText, 99).length > 3) setGreetingError(t("rd.channels.iceLimit", "أزرار البداية 3 كحد أقصى — لن يُحفظ ما زاد عن ذلك.")); void saveMessengerExtra("ice_breakers", lines(iceText, 3)); }}>
+              <SettingsButton type="button" variant="secondary" size="sm" disabled={!messenger?.connected || Boolean(extrasBusy)} onClick={() => { if (lines(iceText, 99).length > 3) { setGreetingError(t("rd.channels.iceLimit", "أسئلة البداية 3 كحد أقصى — احذف ما زاد عن ذلك ثم احفظ.")); return; } void saveMessengerExtra("ice_breakers", lines(iceText, 3)); }}>
                 {t("rd.channels.messenger.save")}
               </SettingsButton>
               {extrasSaved === "ice_breakers" && <span className="text-[12px] font-medium text-[var(--st-success)]">{t("rd.channels.messenger.saved")}</span>}
@@ -982,7 +970,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
               className={textareaClass}
             />
             <div className="mt-1.5 flex items-center gap-3">
-              <SettingsButton type="button" variant="secondary" size="sm" disabled={!messenger?.connected || Boolean(extrasBusy)} onClick={() => void saveMessengerExtra("persistent_menu", lines(menuText, 5))}>
+              <SettingsButton type="button" variant="secondary" size="sm" disabled={!messenger?.connected || Boolean(extrasBusy)} onClick={() => { if (lines(menuText, 99).length > 5) { setGreetingError(t("rd.channels.menuLimit", "عناصر القائمة 5 كحد أقصى — احذف ما زاد عن ذلك ثم احفظ.")); return; } void saveMessengerExtra("persistent_menu", lines(menuText, 5)); }}>
                 {t("rd.channels.messenger.save")}
               </SettingsButton>
               {extrasSaved === "persistent_menu" && <span className="text-[12px] font-medium text-[var(--st-success)]">{t("rd.channels.messenger.saved")}</span>}
@@ -1003,12 +991,18 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
             {t("rd.channels.whatsapp.templates.load")}
           </SettingsButton>
         ) : waData.templates.length === 0 && waData.flows.length === 0 ? (
-          <p className="text-[12.5px] text-muted-foreground">{t("rd.channels.whatsapp.templates.empty")}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-[12.5px] text-muted-foreground">{t("rd.channels.whatsapp.templates.empty")}</p>
+            <SettingsButton type="button" variant="secondary" size="sm" onClick={() => void loadWhatsappTemplatesFlows(true)} disabled={waLoading}>
+              {waLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {t("rd.channels.whatsapp.templates.refresh")}
+            </SettingsButton>
+          </div>
         ) : (
           <div className="grid gap-1 text-[12.5px]">
             <p className="flex flex-wrap items-center gap-3 font-medium">
               {t("rd.channels.whatsapp.templates.count", { templates: waData.templates.length, flows: waData.flows.length })}
-              <SettingsButton type="button" variant="secondary" size="sm" onClick={() => void loadWhatsappTemplatesFlows()} disabled={waLoading}>
+              <SettingsButton type="button" variant="secondary" size="sm" onClick={() => void loadWhatsappTemplatesFlows(true)} disabled={waLoading}>
                 {waLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 {t("rd.channels.whatsapp.templates.refresh")}
               </SettingsButton>
@@ -1074,6 +1068,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                     name={field.name}
                     type={field.type === "password" && shownSecret === `manual-${field.name}` ? "text" : field.type}
                     required
+                    disabled={channelPlanGate(subscription, manualChannel, lang).locked}
                     autoComplete="new-password"
                     value={manualValues[field.name] || ""}
                     onChange={(event) => setManualValues((cur) => ({ ...cur, [field.name]: event.target.value }))}
@@ -1090,7 +1085,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
             </div>
             {manualError && <SettingsNotice tone="error">{manualError}</SettingsNotice>}
             <div>
-              <SettingsButton type="submit" variant="primary" size="sm" disabled={manualSaving}>
+              <SettingsButton type="submit" variant="primary" size="sm" disabled={manualSaving || channelPlanGate(subscription, manualChannel, lang).locked}>
                 {manualSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 {manualSaving ? t("channels.saving") : t("channels.saveConnect")}
               </SettingsButton>

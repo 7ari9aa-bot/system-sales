@@ -16,6 +16,9 @@ const SECURITY = read("./SecuritySettings.jsx");
 const ACCOUNT = read("./AccountSettings.jsx");
 const ROUTES = read("../../../components/settings/redesign/settingsRedesignRoutes.jsx");
 const APP = read("../../../App.jsx");
+const AR = read("../../../lib/i18n/ar.js");
+const SEARCH_ENTRIES = read("./searchEntries.channels.js");
+const SEARCH_INDEX = read("../../../components/settings/redesign/settingsSearchIndex.js");
 
 describe("one function, one page (channels / notifications / security)", () => {
   test("every function has its own route in the route table and in App.jsx", () => {
@@ -72,6 +75,8 @@ describe("formal Arabic only in these areas", () => {
     "لسه", "مفيش", "عشان", "دلوقتي", "حاول تاني", "ليّا أنا", "للمحل كله",
     "ماينفعش", "مش هت", "هتسجّل", "الجهاز ده", "ابعت الكود", "جرّب تاني",
     "تشيل صورة", "موبايلك", "رقم تليفون", "شات الموقع", "لما ييجي",
+    "الشات يعمل", "مقفول", "مقفولة", "ابعتلي", "أبداً", "ولا ملخص",
+    "اللي تُنبَّه", "قبل ما مهلة", "للمحل كله",
   ];
   test("no dialect copy in the split pages' source", () => {
     for (const [name, source] of [
@@ -84,5 +89,30 @@ describe("formal Arabic only in these areas", () => {
         expect(source, `${name} contains dialect «${word}»`).not.toContain(word);
       }
     }
+  });
+
+  test("no dialect in the displayed Arabic copy for these areas", () => {
+    // The dictionaries are what the owner actually reads; scanning only
+    // page source let dialect keys (avatar confirm, search helpers)
+    // ship behind formal fallbacks. Synonyms/stopwords are matching
+    // terms, never displayed, so only labels/helpers/keys are scanned.
+    const displayed = [
+      ...AR.split("\n").filter((line) =>
+        /^  "(rd\.(channels|notif|security|account|split)\.|rd\.search\.(rd-|security|notifications|channels)|notif\.|security\.|channels\.facebookRelink)/.test(line),
+      ),
+      ...SEARCH_ENTRIES.split("\n").filter((line) => /label:|helper:/.test(line)),
+      ...SEARCH_INDEX.split("\n").filter((line) => /label:|helper:/.test(line)),
+    ].join("\n");
+    for (const word of DIALECT) {
+      expect(displayed, `displayed copy contains dialect «${word}»`).not.toContain(word);
+    }
+  });
+
+  test("owner-only tenant policy and personal notification pages stay guarded as such", () => {
+    for (const route of ["/settings/security/screen-lock", "/settings/security/policies", "/settings/security/privacy"]) {
+      expect(ROUTES).toContain(`path === "${route}"`);
+    }
+    expect(ROUTES).toContain('roles: ["owner"]');
+    expect(ROUTES).toContain('path === "/settings/notifications/events"');
   });
 });

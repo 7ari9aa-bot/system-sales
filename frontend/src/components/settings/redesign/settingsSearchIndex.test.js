@@ -127,7 +127,7 @@ describe("searchSettingsEntries", () => {
       "/settings/channels",
     );
     expect(searchSettingsEntries(settingsSearchEntries, "تنبيه")[0].route).toBe(
-      "/settings/notifications/events",
+      "/settings/notifications",
     );
   });
 

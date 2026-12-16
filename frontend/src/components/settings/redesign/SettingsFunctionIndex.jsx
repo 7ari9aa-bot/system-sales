@@ -7,10 +7,13 @@
  */
 import React from "react";
 import { Link } from "react-router-dom";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 import { SectionRail } from "./SettingsPrimitives";
 
 export function SettingsFunctionIndex({ title, desc, items, testId }) {
+  const { lang } = useI18n();
+  const Forward = lang === "ar" ? ChevronLeft : ChevronRight;
   return (
     <SectionRail title={title} desc={desc} testId={testId}>
       <nav>
@@ -25,7 +28,7 @@ export function SettingsFunctionIndex({ title, desc, items, testId }) {
               <span className="rs-row-label-text">{item.label}</span>
               {item.desc ? <span className="rs-row-helper">{item.desc}</span> : null}
             </span>
-            <ChevronLeft className="rs-row-chevron" aria-hidden="true" />
+            <Forward className="rs-row-chevron" aria-hidden="true" />
           </Link>
         ))}
       </nav>
@@ -34,13 +37,15 @@ export function SettingsFunctionIndex({ title, desc, items, testId }) {
 }
 
 export function SettingsFunctionBack({ to, label, testId }) {
+  const { lang } = useI18n();
+  const Back = lang === "ar" ? ChevronRight : ChevronLeft;
   return (
     <Link
       to={to}
       data-testid={testId}
       className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--st-accent)] hover:underline"
     >
-      <ChevronLeft className="h-4 w-4 rotate-180" aria-hidden="true" />
+      <Back className="h-4 w-4" aria-hidden="true" />
       {label}
     </Link>
   );

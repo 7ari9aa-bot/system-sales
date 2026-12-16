@@ -87,7 +87,7 @@ function SettingRow({ label, desc, children, last }) {
 
 function StateWord({ on }) {
   const t = useT();
-  return <span className={`rs-state-txt ${on ? "on" : "off"}`}>{on ? t("settings.toggle.on", "مفعّل") : t("settings.toggle.off", "مقفول")}</span>;
+  return <span className={`rs-state-txt ${on ? "on" : "off"}`}>{on ? t("settings.toggle.on", "مفعّل") : t("settings.toggle.off", "معطّل")}</span>;
 }
 
 
@@ -129,7 +129,8 @@ export function formatQuietTime(hhmm, isAr) {
 
 export const NOTIFICATION_SECTIONS = ["index", "events", "delivery", "sounds", "quiet-hours", "test"];
 
-export function NotificationsSettings({ section = "index" } = {}) {
+export function NotificationsSettings({ section: sectionProp = "index" } = {}) {
+  const section = NOTIFICATION_SECTIONS.includes(sectionProp) ? sectionProp : "index";
   const t = useT();
   const { lang } = useI18n();
   const isAr = lang === "ar";
@@ -139,8 +140,9 @@ export function NotificationsSettings({ section = "index" } = {}) {
   const [notice, setNotice] = React.useState("");
   const [demo, setDemo] = React.useState(null);
 
-  const store = useRegistryAutosave(STORE_KEYS);
-  const { canWrite } = useSettingsAccess();
+  const store = useRegistryAutosave(section === "events" || section === "delivery" ? STORE_KEYS : []);
+  const { canWrite, access } = useSettingsAccess();
+  const maySeeEvents = !access || access.permissions?.has("settings:read");
   const mayWrite = canWrite !== false;
   // The person's sound choices: the `notifications.sound.*` keys, user
   // scope — the same hook the live bell uses, so the page and the bell can
@@ -148,6 +150,7 @@ export function NotificationsSettings({ section = "index" } = {}) {
   const sounds = useNotificationSounds();
 
   React.useEffect(() => {
+    if (section !== "delivery" && section !== "quiet-hours") return undefined;
     let alive = true;
     api("/users/me/notification-preferences")
       .then((data) => {
@@ -159,7 +162,7 @@ export function NotificationsSettings({ section = "index" } = {}) {
     return () => {
       alive = false;
     };
-  }, [t]);
+  }, [t, section]);
 
   async function savePref(field, body) {
     if (busy) return;
@@ -241,33 +244,8 @@ export function NotificationsSettings({ section = "index" } = {}) {
     if (next !== threshold) void saveStoreKey("inventory.low_stock_threshold", next);
   }
 
-  const sectionTitle =
-    section === "events"
-      ? t("rd.notif.events.title")
-      : section === "delivery"
-        ? t("rd.notif.channels.title")
-        : section === "sounds"
-          ? t("rd.notif.sounds.title")
-          : section === "quiet-hours"
-            ? t("rd.notif.quiet.title")
-            : section === "test"
-              ? t("rd.notif.test.title")
-              : t("rd.notif.title");
-  const sectionDesc =
-    section === "events"
-      ? t("rd.notif.events.railDesc")
-      : section === "delivery"
-        ? t("rd.notif.channels.railDesc")
-        : section === "sounds"
-          ? t("rd.notif.sounds.railDesc")
-          : section === "quiet-hours"
-            ? t("rd.notif.quiet.railDesc")
-            : section === "test"
-              ? t("rd.notif.test.desc")
-              : t("rd.notif.desc");
-
   return (
-    <SettingsShell title={sectionTitle} subtitle={sectionDesc}>
+    <SettingsShell title={t("rd.notif.title")} subtitle={t("rd.notif.desc")}>
       {section !== "index" && (
         <SettingsFunctionBack
           to="/settings/notifications"
@@ -278,10 +256,11 @@ export function NotificationsSettings({ section = "index" } = {}) {
       {section === "index" && (
         <SettingsFunctionIndex
           title={t("rd.notif.functions.title")}
-          desc={t("rd.notif.functions.desc")}
           testId="rd-notif-functions"
           items={[
-            { to: "/settings/notifications/events", testId: "rd-notif-link-events", label: t("rd.notif.events.title"), desc: t("rd.notif.events.railDesc") },
+            ...(maySeeEvents
+              ? [{ to: "/settings/notifications/events", testId: "rd-notif-link-events", label: t("rd.notif.events.title"), desc: t("rd.notif.events.railDesc") }]
+              : []),
             { to: "/settings/notifications/delivery", testId: "rd-notif-link-delivery", label: t("rd.notif.channels.title"), desc: t("rd.notif.channels.railDesc") },
             { to: "/settings/notifications/sounds", testId: "rd-notif-link-sounds", label: t("rd.notif.sounds.title"), desc: t("rd.notif.sounds.railDesc") },
             { to: "/settings/notifications/quiet-hours", testId: "rd-notif-link-quiet", label: t("rd.notif.quiet.title"), desc: t("rd.notif.quiet.railDesc") },
@@ -313,7 +292,7 @@ export function NotificationsSettings({ section = "index" } = {}) {
         </div>
       )}
 
-      {section !== "index" && (store.loading || !store.loaded || (state === null && !error)) && (
+      {(section === "events" || section === "delivery" || section === "quiet-hours") && ((section !== "quiet-hours" && (store.loading || !store.loaded)) || ((section === "delivery" || section === "quiet-hours") && state === null && !error)) && (
         <p data-testid="rd-notif-loading" role="status" aria-live="polite" className="flex items-center gap-3 py-4 text-[13px] text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> {t("settings.data.loading")}
         </p>
@@ -584,7 +563,7 @@ export function NotificationsSettings({ section = "index" } = {}) {
             {t("notif.saving")}
           </p>
         )}
-        {quiet.active_now && (
+        {section === "quiet-hours" && quiet.active_now && (
           <SettingsNotice tone="info" data-testid="notif-quiet-active">
             <span className="inline-flex items-center gap-2">
               <BellOff className="h-3.5 w-3.5" />
@@ -601,7 +580,9 @@ export function NotificationsSettings({ section = "index" } = {}) {
             </span>
           </SettingsNotice>
         )}
-        <p className="text-[11.5px] leading-relaxed text-muted-foreground">{t("notif.footnote")}</p>
+        {(section === "delivery" || section === "quiet-hours") && (
+          <p className="text-[11.5px] leading-relaxed text-muted-foreground">{t("notif.footnote")}</p>
+        )}
       </div>
       )}
     </SettingsShell>

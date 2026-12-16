@@ -33,12 +33,13 @@ vi.mock("./useRegistryAutosave", () => ({
   useRegistryAutosave: () => registryState,
 }));
 vi.mock("@/components/settings/SettingsAccessContext", () => ({
-  useSettingsAccess: () => ({ canWrite }),
+  useSettingsAccess: () => ({ canWrite, access }),
 }));
 
 let registryState;
 let settingsState;
 let canWrite = true;
+let access;
 vi.mock("@/components/settings/useSettings", () => ({
   useSettings: () => settingsState,
 }));
@@ -118,6 +119,7 @@ beforeEach(() => {
   audioMade = [];
   globalThis.Audio = FakeAudio;
   canWrite = true;
+  access = { roleCode: "owner", permissions: new Set(["settings:read", "settings:write"]) };
   apiMock.mockReset();
   apiMock.mockImplementation(async (path) => {
     if (path === "/users/me/notification-preferences") return prefState;
@@ -166,6 +168,19 @@ describe("NotificationsSettings (redesign)", () => {
     }
     expect(html).not.toContain('data-testid="rd-notif-order_received"');
     expect(html).not.toContain('data-testid="rd-sound-picker"');
+  });
+
+  test("a member without settings:read sees personal functions, not store events", () => {
+    access = { roleCode: "cashier", permissions: new Set() };
+    const html = renderHtml();
+    expect(html).not.toContain('href="/settings/notifications/events"');
+    for (const href of ["delivery", "sounds", "quiet-hours", "test"]) {
+      expect(html).toContain(`href="/settings/notifications/${href}"`);
+    }
+  });
+
+  test("an unknown section falls back to the index, never a blank page", () => {
+    expect(renderHtml("bogus")).toContain('data-testid="rd-notif-functions"');
   });
 
   test("renders the real event toggles: new WhatsApp order + low-stock", () => {

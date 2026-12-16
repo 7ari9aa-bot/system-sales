@@ -60,6 +60,17 @@ describe("REDESIGN_NAV_ITEMS", () => {
   });
 });
 
+describe("personal areas in the sidebar", () => {
+  test("a cashier sees notifications and security, not shop sections or plan", () => {
+    const html = renderSidebar({ access: CASHIER });
+    expect(html).toContain('href="/settings/notifications"');
+    expect(html).toContain('href="/settings/security"');
+    expect(html).not.toContain('href="/settings/channels"');
+    expect(html).not.toContain('href="/settings/shop"');
+    expect(html).not.toContain('href="/settings/advanced/billing"');
+  });
+});
+
 describe("isRedesignOwner", () => {
   test("only the owner sees Advanced — manager and cashier do not", () => {
     expect(isRedesignOwner(OWNER)).toBe(true);

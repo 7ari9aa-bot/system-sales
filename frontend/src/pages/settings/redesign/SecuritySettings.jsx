@@ -66,11 +66,12 @@ export const SECURITY_SECTIONS = [
   "privacy",
 ];
 
-export function SecuritySettings({ section = "index" } = {}) {
+export function SecuritySettings({ section: sectionProp = "index" } = {}) {
+  const section = SECURITY_SECTIONS.includes(sectionProp) ? sectionProp : "index";
   const t = useT();
   const { user, refreshUser, logout } = useAuth();
   const navigate = useNavigate();
-  const lock = useRegistryAutosave(["team.session_timeout_minutes"]);
+  const lock = useRegistryAutosave(section === "screen-lock" ? ["team.session_timeout_minutes"] : []);
   const { access } = useSettingsAccess();
   const isOwner = access?.roleCode === "owner";
 
@@ -121,7 +122,9 @@ export function SecuritySettings({ section = "index" } = {}) {
     }
   }, [t]);
 
-  React.useEffect(() => { void loadDevices(); }, [loadDevices]);
+  React.useEffect(() => {
+    if (section === "devices") void loadDevices();
+  }, [loadDevices, section]);
 
   const pwMismatch = confirm.length > 0 && next !== confirm;
   const pwTooShort = next.length > 0 && next.length < 8;
@@ -277,41 +280,8 @@ export function SecuritySettings({ section = "index" } = {}) {
   }
 
   const lockValue = Number(lock.values["team.session_timeout_minutes"] ?? 0);
-  const sectionTitle =
-    section === "password"
-      ? t("login.password.title")
-      : section === "two-factor"
-        ? t("rd.security.twoFactor.title")
-        : section === "screen-lock"
-          ? t("rd.account.screenLock")
-          : section === "devices"
-            ? t("rd.account.devices.title")
-            : section === "email"
-              ? t("rd.account.emailChange.title")
-              : section === "policies"
-                ? t("rd.account.securityPolicies.title")
-                : section === "privacy"
-                  ? t("rd.account.privacy.title")
-                  : t("rd.security.title");
-  const sectionDesc =
-    section === "password"
-      ? t("rd.security.password.desc")
-      : section === "two-factor"
-        ? t("rd.account.mfa.desc")
-        : section === "screen-lock"
-          ? t("rd.account.screenLock.desc")
-          : section === "devices"
-            ? t("rd.account.devices.desc")
-            : section === "email"
-              ? t("rd.account.emailChange.desc")
-              : section === "policies"
-                ? t("rd.account.securityPolicies.desc")
-                : section === "privacy"
-                  ? t("rd.account.privacy.desc")
-                  : t("rd.security.desc");
-
   return (
-    <SettingsShell title={sectionTitle} subtitle={sectionDesc}>
+    <SettingsShell title={t("rd.security.title")} subtitle={t("rd.security.desc")}>
       <div className="rs-section-stack">
         {section !== "index" && (
           <SettingsFunctionBack
@@ -323,16 +293,15 @@ export function SecuritySettings({ section = "index" } = {}) {
         {section === "index" && (
           <SettingsFunctionIndex
             title={t("rd.security.functions.title")}
-            desc={t("rd.security.functions.desc")}
             testId="rd-security-functions"
             items={[
               { to: "/settings/security/password", testId: "rd-security-link-password", label: t("login.password.title"), desc: t("rd.security.password.desc") },
               { to: "/settings/security/two-factor", testId: "rd-security-link-two-factor", label: t("rd.security.twoFactor.title"), desc: t("rd.account.mfa.desc") },
-              { to: "/settings/security/screen-lock", testId: "rd-security-link-screen-lock", label: t("rd.account.screenLock"), desc: t("rd.account.screenLock.desc") },
               { to: "/settings/security/devices", testId: "rd-security-link-devices", label: t("rd.account.devices.title"), desc: t("rd.account.devices.desc") },
               { to: "/settings/security/email", testId: "rd-security-link-email", label: t("rd.account.emailChange.title"), desc: t("rd.account.emailChange.desc") },
               ...(isOwner
                 ? [
+                    { to: "/settings/security/screen-lock", testId: "rd-security-link-screen-lock", label: t("rd.account.screenLock"), desc: t("rd.account.screenLock.desc") },
                     { to: "/settings/security/policies", testId: "rd-security-link-policies", label: t("rd.account.securityPolicies.title"), desc: t("rd.account.securityPolicies.desc") },
                     { to: "/settings/security/privacy", testId: "rd-security-link-privacy", label: t("rd.account.privacy.title"), desc: t("rd.account.privacy.desc") },
                   ]
@@ -479,7 +448,7 @@ export function SecuritySettings({ section = "index" } = {}) {
         </div>
           </SectionRail>
         )}
-        {section === "screen-lock" && (
+        {section === "screen-lock" && isOwner && (
           <SectionRail title={t("rd.account.screenLock")} desc={t("rd.account.screenLock.desc")}>
         <div>
           <SettingRow
@@ -593,6 +562,11 @@ export function SecuritySettings({ section = "index" } = {}) {
               ]}
             />
           </SectionRail>
+        )}
+        {(section === "screen-lock" || section === "policies" || section === "privacy") && access && !isOwner && (
+          <SettingsNotice tone="error" testId="rd-security-owner-only">
+            {t("settings.access.denied.body")}
+          </SettingsNotice>
         )}
         {section === "privacy" && isOwner && (
           <SectionRail title={t("rd.account.privacy.title")} desc={t("rd.account.privacy.desc")}>
