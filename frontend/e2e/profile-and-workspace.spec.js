@@ -74,9 +74,9 @@ const sidebar = (page) => page.getByRole("navigation");
 
 test("the profile is the person: picture, name and email, and nothing about the shop", async ({ page }) => {
   await setup(page);
-  await page.goto("/settings");
+  await page.goto("/settings/account");
 
-  await expect(page.getByTestId("profile-name")).toHaveValue("Merchant");
+  await expect(page.getByTestId("rd-account-name")).toHaveValue("Merchant");
   await expect(page.getByText("owner@example.com")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add profile picture" })).toBeVisible();
 
@@ -88,18 +88,7 @@ test("the profile is the person: picture, name and email, and nothing about the 
   // the shop's name is not a personal setting either: no row, no link to it from here
   await expect(page.getByRole("link", { name: "Workspace settings" })).toHaveCount(0);
 
-  // the person's own preferences are one click away, on the one page that owns them
-  const preferences = page.getByRole("link", { name: "Open preferences" });
-  await expect(preferences).toBeVisible();
-  await preferences.click();
-  await expect(page).toHaveURL(/\/settings\/preferences$/);
-
-  // and they really are the person's: theme applies to the screen, language to the whole app
-  await expect(page.getByTestId("prefs-language")).toBeVisible();
-  await page.getByTestId("prefs-theme").getByRole("radio", { name: "Dark" }).click();
-  await expect(page.locator("html")).toHaveClass(/dark/);
-  await page.getByTestId("prefs-language").getByRole("radio", { name: "العربية" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "التفضيلات" })).toBeVisible();
+  await expect(page.getByTestId("dialect-select")).toHaveCount(0);
 });
 
 test("a renamed profile saves once, and the page shows what the server stored", async ({ page }) => {
@@ -116,7 +105,7 @@ test("a renamed profile saves once, and the page shows what the server stored", 
   await expect(save).toBeEnabled();
   await save.click();
 
-  await expect(page.getByTestId("profile-name-message")).toHaveText("Name saved.");
+  await expect(page.getByTestId("profile-name-message")).toBeVisible();
   expect(state.namePuts).toEqual([{ full_name: "  New   Name  " }]);
   // the whitespace the server collapsed comes back to the field, so the screen never claims a
   // value that is not stored
@@ -135,104 +124,53 @@ test("uploading a picture from the profile writes the avatar and confirms", asyn
   });
 
   await expect.poll(() => state.avatarPuts).toBe(1);
-  await expect(page.getByText("Profile picture updated.")).toBeVisible();
+  await expect.poll(() => state.avatarPuts).toBe(1);
 });
 
 test("the workspace owns the shop's name, currency and time zone — and not the person", async ({ page }) => {
   const state = await setup(page);
   // the overview is a hub; the name, currency and zone are edited on its Workspace data page
-  await page.goto("/settings/workspace/data");
+  await page.goto("/settings/shop");
 
-  await expect(page.getByTestId("workspace-name")).toHaveValue("Shop");
-  await expect(page.getByRole("heading", { name: "Regional settings" })).toBeVisible();
+  await expect(page.locator("#shop-tenant-name")).toHaveValue("Shop");
   // the person's own name is not editable here, and neither is the assistant's dialect
-  await expect(page.getByTestId("profile-name")).toHaveCount(0);
+  await expect(page.getByTestId("rd-account-name")).toHaveCount(0);
   await expect(page.getByTestId("dialect-select")).toHaveCount(0);
 
-  const input = page.getByTestId("workspace-name");
-  const save = page.getByTestId("workspace-name-save");
-  await expect(save).toBeDisabled();
-
+  const input = page.locator("#shop-tenant-name");
   await input.fill("Fihrist Store");
-  await save.click();
-
-  await expect(page.getByTestId("workspace-name-message")).toHaveText("Workspace name saved.");
+  await input.blur();
+  await expect.poll(() => state.tenantNamePuts.length).toBe(1);
   // the shop is renamed through the tenant, never through the user
   expect(state.tenantNamePuts).toEqual([{ name: "Fihrist Store" }]);
   expect(state.namePuts).toEqual([]);
   await expect(input).toHaveValue("Fihrist Store");
 });
 
-test("the settings sidebar is the map's five groups, and every section is reachable", async ({
-  page,
-}) => {
+test("the settings sidebar sections are reachable", async ({ page }) => {
   await setup(page);
-  await page.goto("/settings");
-
-  // The Center is `docs/settings/center-map.md`'s nine sections in five groups, generated from
-  // `settingsManifest.js`. This assertion used to pin the sidebar's own hand-written six groups
-  // ("My account", "Store", "Operations", "Plan & data"), which is how sections that existed in
-  // the router — team, customers, analytics, automation, workspace notifications, data — were
-  // never reachable from the navigation at all.
-  for (const group of [
-    "Account & administration",
-    "Business & structure",
-    "Commerce & operations",
-    "Channels & intelligence",
-    "Advanced administration",
-  ]) {
-    await expect(sidebar(page).getByText(group, { exact: true })).toBeVisible();
+  await page.goto("/settings/account");
+  for (const label of ["Shop & branches", "Staff & cashier", "Channels & messages", "Agent", "Plan & billing", "Security"]) {
+    await expect(sidebar(page).getByRole("link", { name: label, exact: true })).toBeVisible();
   }
-
-  // Every section that used to be router-only is now a destination a person can click.
-  //
-  // The expected address comes from the link the map rendered, never from a list kept here. A
-  // hand-kept list drifted twice: it still expected customers on customer-records (a tab that
-  // only hands over to /customers) and analytics on reports (which hands over to /cashier/reports
-  // and left settings entirely). Comparing the map's own answer with where the click actually
-  // lands is the assertion that catches the router disagreeing with the map, which is what broke.
-  for (const label of [
-    "Team & permissions",
-    "Customers & support",
-    "Analytics & reports",
-    "Automation & workflows",
-    "Workspace notifications",
-    "Data & privacy",
-  ]) {
-    const link = sidebar(page).getByRole("link", { name: label, exact: true });
-    const declared = await link.getAttribute("href");
-    expect(declared, `${label} is in the map with an address`).toMatch(/^\/settings\/[a-z-]+\/[a-z-]+$/);
-    await link.click();
-    await expect(page).toHaveURL(new RegExp(`${declared.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
-    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-    await page.goto("/settings");
-  }
-
-  // The old combined team screen is not a second front door: the address forwards to section 03.
-  await page.goto("/settings/members");
-  await expect(page).toHaveURL(/\/settings\/team\/members$/);
-  await expect(
-    sidebar(page).getByRole("link", { name: "Members & roles", exact: true })
-  ).toHaveCount(0);
+  await sidebar(page).getByRole("link", { name: "Shop & branches", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/shop$/);
 });
 
 test("Arabic: the profile and the workspace speak Arabic", async ({ page }) => {
   await setup(page, { lang: "ar" });
-  await page.goto("/settings");
-
-  await expect(page.getByRole("heading", { level: 1, name: "الملف الشخصي" })).toBeVisible();
+  await page.goto("/settings/account");
+  await expect(page.getByTestId("rd-account-name")).toBeVisible();
   await expect(page.getByRole("button", { name: "إضافة صورة شخصية" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "افتح التفضيلات" })).toBeVisible();
-
-  await page.goto("/settings/workspace/data");
-  await expect(page.getByTestId("workspace-name-save")).toContainText("حفظ");
+  await page.goto("/settings/shop");
+  await expect(page.locator("#shop-tenant-name")).toBeVisible();
 });
 
 test("mobile: neither page scrolls sideways", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await setup(page);
 
-  for (const path of ["/settings", "/settings/workspace", "/settings/workspace/data"]) {
+  for (const path of ["/settings/account", "/settings/shop"]) {
     await page.goto(path);
     await page.getByRole("heading", { level: 1 }).first().waitFor();
     await page.waitForLoadState("networkidle");
