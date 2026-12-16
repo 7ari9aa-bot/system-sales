@@ -7,9 +7,9 @@
       "name_en": "Bubble",
       "default": true,
       "file": "whatsapp-bubble.mp3",
-      "duration_s": 0.5,
-      "licence": "FIHRIST original — synthesised in-house",
-      "source": "Synthesised in-house (clean-room, Python/numpy, 2026-12-07) from the briefs in notifications-sounds-research.md §7 — see README.md in this directory for parameters"
+      "duration_s": 0.2,
+      "licence": "CC0 1.0 Universal (public domain dedication)",
+      "source": "Openverse/Freesound: \"The Best Bubble Pop Sound For Game and UI\" by el_boss, https://freesound.org/people/el_boss/sounds/669918 (preview https://cdn.freesound.org/previews/669/669918_9129912-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -18 dBFS, peak cap -2 dBFS), mono 44.1kHz"
     },
     {
       "id": "whatsapp-note",
@@ -18,9 +18,9 @@
       "name_en": "Note",
       "default": false,
       "file": "whatsapp-note.mp3",
-      "duration_s": 0.7,
-      "licence": "FIHRIST original — synthesised in-house",
-      "source": "Synthesised in-house (clean-room, Python/numpy, 2026-12-07) from the briefs in notifications-sounds-research.md §7 — see README.md in this directory for parameters"
+      "duration_s": 0.52,
+      "licence": "CC0 1.0 Universal (public domain dedication)",
+      "source": "Openverse/Freesound: \"Opening/Pop-up.wav\" by GabrielAraujo, https://freesound.org/people/GabrielAraujo/sounds/242605 (preview https://cdn.freesound.org/previews/242/242605_4414128-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -18 dBFS, peak cap -2 dBFS), mono 44.1kHz"
     },
     {
       "id": "whatsapp-tritone-cousin",
@@ -29,9 +29,9 @@
       "name_en": "Tri-chime cousin",
       "default": false,
       "file": "whatsapp-tritone-cousin.mp3",
-      "duration_s": 0.85,
-      "licence": "FIHRIST original — synthesised in-house",
-      "source": "Synthesised in-house (clean-room, Python/numpy, 2026-12-07) from the briefs in notifications-sounds-research.md §7 — see README.md in this directory for parameters"
+      "duration_s": 0.9,
+      "licence": "CC0 1.0 Universal (public domain dedication)",
+      "source": "Openverse/Freesound: \"jingle1\" by soneproject, https://freesound.org/people/soneproject/sounds/255100 (preview https://cdn.freesound.org/previews/255/255100_2127539-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -18 dBFS, peak cap -2 dBFS), mono 44.1kHz"
     },
     {
       "id": "whatsapp-rebound",
@@ -41,8 +41,8 @@
       "default": false,
       "file": "whatsapp-rebound.mp3",
       "duration_s": 0.8,
-      "licence": "FIHRIST original — synthesised in-house",
-      "source": "Synthesised in-house (clean-room, Python/numpy, 2026-12-07) from the briefs in notifications-sounds-research.md §7 — see README.md in this directory for parameters"
+      "licence": "CC0 1.0 Universal (public domain dedication)",
+      "source": "Openverse/Freesound: \"boing 2.wav\" by AuDRoger, https://freesound.org/people/AuDRoger/sounds/471152 (preview https://cdn.freesound.org/previews/471/471152_9938764-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -24 dBFS, peak cap -8 dBFS), mono 44.1kHz"
     },
     {
       "id": "whatsapp-popcorn",
@@ -51,9 +51,9 @@
       "name_en": "Popcorn",
       "default": false,
       "file": "whatsapp-popcorn.mp3",
-      "duration_s": 0.35,
-      "licence": "FIHRIST original — synthesised in-house",
-      "source": "Synthesised in-house (clean-room, Python/numpy, 2026-12-07) from the briefs in notifications-sounds-research.md §7 — see README.md in this directory for parameters"
+      "duration_s": 0.4,
+      "licence": "CC0 1.0 Universal (public domain dedication)",
+      "source": "Openverse/Freesound: \"Pop (made by DuffyBro)\" by DuffyBro, https://freesound.org/people/DuffyBro/sounds/319107 (preview https://cdn.freesound.org/previews/319/319107_5422458-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -18 dBFS, peak cap -2 dBFS), mono 44.1kHz"
     },
     {
       "id": "whatsapp-chord",
@@ -62,9 +62,9 @@
       "name_en": "Chord",
       "default": false,
       "file": "whatsapp-chord.mp3",
-      "duration_s": 0.6,
-      "licence": "FIHRIST original — synthesised in-house",
-      "source": "Synthesised in-house (clean-room, Python/numpy, 2026-12-07) from the briefs in notifications-sounds-research.md §7 — see README.md in this directory for parameters"
+      "duration_s": 0.9,
+      "licence": "CC0 1.0 Universal (public domain dedication)",
+      "source": "Openverse/Freesound: \"Chime\" by schreibsel, https://freesound.org/people/schreibsel/sounds/539915 (preview https://cdn.freesound.org/previews/539/539915_7898982-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -18 dBFS, peak cap -2 dBFS), mono 44.1kHz"
     },
     {
       "id": "messenger-ding",
@@ -73,9 +73,9 @@
       "name_en": "Ding",
       "default": true,
       "file": "messenger-ding.mp3",
-      "duration_s": 0.65,
-      "licence": "FIHRIST original — synthesised in-house",
-      "source": "Synthesised in-house (clean-room, Python/numpy, 2026-12-07) from the briefs in notifications-sounds-research.md §7 — see README.md in this directory for parameters"
+      "duration_s": 0.7,
+      "licence": "CC0 1.0 Universal (public domain dedication)",
+      "source": "Openverse/Freesound: \"ding.wav\" by Daphne_in_Wonderland, https://freesound.org/people/Daphne_in_Wonderland/sounds/127149 (preview https://cdn.freesound.org/previews/127/127149_667113-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -18 dBFS, peak cap -2 dBFS), mono 44.1kHz"
     },
     {
       "id": "messenger-soft-ding",
@@ -84,9 +84,9 @@
       "name_en": "Soft ding",
       "default": false,
       "file": "messenger-soft-ding.mp3",
-      "duration_s": 0.45,
-      "licence": "FIHRIST original — synthesised in-house",
-      "source": "Synthesised in-house (clean-room, Python/numpy, 2026-12-07) from the briefs in notifications-sounds-research.md §7 — see README.md in this directory for parameters"
+      "duration_s": 0.466,
+      "licence": "CC0 1.0 Universal (public domain dedication)",
+      "source": "Openverse/Freesound: \"Soft-Notifications - Bell - LowDing.mp3\" by LegitCheese, https://freesound.org/people/LegitCheese/sounds/571511 (preview https://cdn.freesound.org/previews/571/571511_2226836-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -24 dBFS, peak cap -8 dBFS), mono 44.1kHz"
     },
     {
       "id": "instagram-ping",
@@ -95,9 +95,9 @@
       "name_en": "Ping",
       "default": true,
       "file": "instagram-ping.mp3",
-      "duration_s": 0.55,
-      "licence": "FIHRIST original — synthesised in-house",
-      "source": "Synthesised in-house (clean-room, Python/numpy, 2026-12-07) from the briefs in notifications-sounds-research.md §7 — see README.md in this directory for parameters"
+      "duration_s": 0.144,
+      "licence": "CC0 1.0 Universal (public domain dedication)",
+      "source": "Openverse/Freesound: \"Supershort Ping, Or Short Notification.wav\" by LilMati, https://freesound.org/people/MATRIXXX_/sounds/495650 (preview https://cdn.freesound.org/previews/495/495650_6142149-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -18 dBFS, peak cap -2 dBFS), mono 44.1kHz"
     },
     {
       "id": "instagram-soft-pop",
@@ -106,9 +106,9 @@
       "name_en": "Soft pop",
       "default": false,
       "file": "instagram-soft-pop.mp3",
-      "duration_s": 0.4,
-      "licence": "FIHRIST original — synthesised in-house",
-      "source": "Synthesised in-house (clean-room, Python/numpy, 2026-12-07) from the briefs in notifications-sounds-research.md §7 — see README.md in this directory for parameters"
+      "duration_s": 0.086,
+      "licence": "CC0 1.0 Universal (public domain dedication)",
+      "source": "Openverse/Freesound: \"UI Series: Hollow pop\" by brandondelehoy, https://freesound.org/people/brandondelehoy/sounds/333428 (preview https://cdn.freesound.org/previews/333/333428_4682121-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -24 dBFS, peak cap -8 dBFS), mono 44.1kHz"
     },
     {
       "id": "shared-quiet-chime",
@@ -117,9 +117,9 @@
       "name_en": "Quiet chime",
       "default": false,
       "file": "shared-quiet-chime.mp3",
-      "duration_s": 0.8,
-      "licence": "FIHRIST original — synthesised in-house",
-      "source": "Synthesised in-house (clean-room, Python/numpy, 2026-12-07) from the briefs in notifications-sounds-research.md §7 — see README.md in this directory for parameters"
+      "duration_s": 0.319,
+      "licence": "CC0 1.0 Universal (public domain dedication)",
+      "source": "Openverse/Freesound: \"Chime Notification\" by Jofae, https://freesound.org/people/Jofae/sounds/380482 (preview https://cdn.freesound.org/previews/380/380482_6512973-hq.mp3); trimmed to <1s, silence-trimmed, fade in/out, loudness-matched (RMS target -26 dBFS, peak cap -10 dBFS), mono 44.1kHz"
     }
   ]
 }
