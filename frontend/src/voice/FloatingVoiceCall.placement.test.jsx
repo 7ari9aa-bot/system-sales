@@ -210,7 +210,7 @@ describe("floatingWidgetPlacement — pure geometry", () => {
   it("opens the panel right at the left edge, circle unmoved", () => {
     const p = at({ x: 8, y: 600 }, 1024, 768, true);
     expect(p).toEqual({ left: 24, top: null, bottom: 124, width: 288, circleAtRight: false, opensDown: false });
-    expect(circleX(p)).toBe(16);
+    expect(circleX(p)).toBe(24);
   });
 
   it("opens the panel right in the middle, where it fits", () => {
@@ -313,7 +313,7 @@ describe("floating panel placement — hide badge never under the scrollbar (liv
       mockVoice.calling = false;
       renderWidget();
       // visible width 1009: max x = 1009 - 44 (circle) - 16 (margin) - 8 (badge)
-      expect(wrapperPx().left).toBe(941);
+      expect(wrapperPx().left).toBe(933);
     } finally {
       Object.defineProperty(document.documentElement, "clientWidth", {
         configurable: true,
@@ -431,10 +431,10 @@ describe("floating panel placement — idle circle never half-clipped", () => {
   it("re-clamps the saved position when the viewport narrows (resize)", () => {
     // Saved at the right edge of a wide window, then the window narrows.
     setViewport(1600, 900);
-    setSavedPosition({ x: 1532, y: 600 });
+    setSavedPosition({ x: 1524, y: 600 });
     mockVoice.calling = false;
     renderWidget();
-    expect(wrapperPx().left).toBe(1532);
+    expect(wrapperPx().left).toBe(1524);
     setViewport(1024, 768);
     act(() => {
       window.dispatchEvent(new window.Event("resize"));

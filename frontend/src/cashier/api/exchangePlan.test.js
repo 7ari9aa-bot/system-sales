@@ -147,9 +147,9 @@ describe("what the screen says about the settlement", () => {
   });
 
   it("reports what the SERVER settled, including the part never collected", () => {
-    expect(settlementSummary({ settlement: "collected", settled_amount: "100.00", settled_by_method: { cash: "100.00" } })).toContain("اتحصّل فرق 100.00");
+    expect(settlementSummary({ settlement: "collected", settled_amount: "100.00", settled_by_method: { cash: "100.00" } })).toContain("اتحصّل فرق \u2066100.00\u00A0\u202Dج.م\u202C\u2069");
     const refunded = settlementSummary({ settlement: "refunded", settled_amount: "50.00", settled_by_method: { card: "50.00" }, uncollected: "0.00" });
-    expect(refunded).toContain("اترد فرق 50.00");
+    expect(refunded).toContain("اترد فرق \u206650.00\u00A0\u202Dج.م\u202C\u2069");
     expect(refunded).toContain("بطاقة 50.00");
     expect(settlementSummary({ settlement: "exchange_only" })).toContain("بدون فرق");
   });
@@ -227,7 +227,7 @@ describe("the exchange message about money not yet returned", () => {
       refunded: "0.00",
       awaiting_confirmation: [{ refund_id: "r1", method: "card", amount: "100.00" }],
     });
-    expect(text).toContain("اترد فرق 0.00");
+    expect(text).toContain("اترد فرق \u20660.00\u00A0\u202Dج.م\u202C\u2069");
     expect(text).toContain("لا تزال تنتظر تأكيد الماكينة");
   });
 
