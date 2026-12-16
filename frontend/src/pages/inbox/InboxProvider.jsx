@@ -5,6 +5,7 @@ import { readSignalBody, supportsReadSignal } from "@/components/inbox/whatsapp/
 import { visibleRows } from "@/components/inbox/whatsapp/chatListState";
 import { CHANNELS, getChannel } from "@/lib/channels";
 import { api } from "@/lib/api";
+import { subscribeRealtime } from "@/lib/realtimeHub";
 import { channelFromSearch, conversationFromSearch, inboxPathFor, inboxPathWithConversation, inboxPathWithListState, listStateFromSearch } from "./channelFromSearch";
 import { useInstagramPosts } from "@/hooks/useInstagramPosts";
 import { useProfileBackfill } from "@/hooks/useProfileBackfill";
@@ -569,13 +570,17 @@ export function InboxProvider({ children }) {
     return () => window.clearTimeout(id);
   }, [activeChannel, demoAccount, filter, lang, loadChannelPage, loadingInbox, query]);
 
-  // B-06: live updates. Poll the active channel's first page + approvals +
-  // the open thread every 15s while the tab is visible; merges preserve
-  // loaded pages, messages and local echoes. Paused when hidden.
+  // B-06: live updates. The realtime hub announces a stored message /
+  // conversation change the moment the server commits it, and the same
+  // refresh the poll used to run fires immediately (the hub coalesces a
+  // burst into one). The 15s poll stays as the fallback for a dropped
+  // stream — it is no longer the delivery path, so a message no longer
+  // waits out half a poll interval (7.5s average) in an open inbox.
+  // Merges preserve loaded pages, messages and local echoes.
   const pollStateRef = useRef({});
   pollStateRef.current = { activeChannel, filter, query, demoAccount };
   useEffect(() => {
-    const tick = () => {
+    const tick = (channelHint = null) => {
       if (document.visibilityState !== "visible") return;
       const state = pollStateRef.current;
       if (state.demoAccount) return;
@@ -583,6 +588,11 @@ export function InboxProvider({ children }) {
         CHANNELS.forEach((ch) => loadChannelPage(ch.id, { replace: true, search: state.query, viewFilter: state.filter }).catch(() => {}));
       } else {
         loadChannelPage(state.activeChannel, { replace: true, search: state.query, viewFilter: state.filter }).catch(() => {});
+        // A message on another channel still moves its unread count.
+        if (channelHint && channelHint !== state.activeChannel
+          && CHANNELS.some((ch) => ch.id === channelHint)) {
+          loadChannelPage(channelHint, { replace: true }).catch(() => {});
+        }
       }
       reloadApprovals().catch(() => {});
       const open = activeMessageRequestRef.current;
@@ -606,8 +616,21 @@ export function InboxProvider({ children }) {
           .catch(() => {});
       }
     };
-    const id = window.setInterval(tick, 15000);
-    return () => window.clearInterval(id);
+    const id = window.setInterval(() => tick(), 15000);
+    const unsubscribe = subscribeRealtime(
+      ["message.events", "conversation.events"],
+      (frame) => tick(frame?.payload?.channel || null),
+      { onReconnect: () => tick() },
+    );
+    // Messages that landed while the tab was hidden show the moment it
+    // is looked at again, not at the next poll.
+    const onVisible = () => { if (document.visibilityState === "visible") tick(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      unsubscribe();
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [lang, loadChannelPage, reloadApprovals]);
 
   // Customers page deep-link: /inbox?customer=<id> opens that customer's
