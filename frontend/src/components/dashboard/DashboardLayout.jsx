@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { useI18n, useOptionalT } from "@/lib/i18n";
 import { scheduleIdlePrefetch } from "@/lib/routePrefetch";
 import { RoutePageSkeleton } from "@/components/PageSkeletons";
+import { RouteErrorBoundary } from "@/lib/routeResilience";
 import { SalesStatsProvider } from "@/hooks/useSalesStats";
 import { mountRealtimeInvalidation } from "@/lib/realtimeInvalidation";
 
@@ -121,6 +122,11 @@ export default function DashboardLayout() {
           {/* The shell (sidebar/header) never unmounts for a route chunk:
               only the content area shows a skeleton while the page code
               downloads, instead of the root full-screen fallback. */}
+          {/* A page crash stays inside the content area: the shell
+              (sidebar/header/session) survives, retry is in place, and
+              navigating away remounts the boundary via the pathname key.
+              Before, one page throw replaced the whole app. */}
+          <RouteErrorBoundary key={pathname}>
           <Suspense fallback={isFullHeight ? <RouteSkeleton pathname={pathname} /> : (
             <div className="w-full">
               <RouteSkeleton pathname={pathname} />
@@ -135,6 +141,7 @@ export default function DashboardLayout() {
               </div>
             )}
           </Suspense>
+          </RouteErrorBoundary>
         </main>
       </div>
     </div>

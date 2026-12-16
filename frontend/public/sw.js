@@ -86,11 +86,26 @@ self.addEventListener("fetch", (event) => {
         if (hit) return hit;
         const response = await fetch(request);
         if (response.ok) {
-          await cache.put(request, response.clone());
-          const keys = await cache.keys();
-          if (keys.length > ASSET_LIMIT) {
-            await Promise.all(keys.slice(0, keys.length - ASSET_LIMIT).map((k) => cache.delete(k)));
-          }
+          // Cache in the background, never on the response path: the
+          // awaited put + full keys() scan (up to ASSET_LIMIT entries)
+          // used to delay every first-load chunk's execution behind
+          // Cache Storage bookkeeping. waitUntil keeps the worker
+          // alive until the copy lands, so the deploy-heal guarantee
+          // is unchanged.
+          const copy = response.clone();
+          event.waitUntil(
+            cache
+              .put(request, copy)
+              .then(() => cache.keys())
+              .then((keys) =>
+                keys.length > ASSET_LIMIT
+                  ? Promise.all(
+                      keys.slice(0, keys.length - ASSET_LIMIT).map((k) => cache.delete(k)),
+                    )
+                  : undefined,
+              )
+              .catch(() => {}),
+          );
         }
         return response;
       }),

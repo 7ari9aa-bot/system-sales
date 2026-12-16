@@ -55,6 +55,7 @@ import SettingsSearch, { consumePendingSearchHighlight } from "./SettingsSearch"
 import SettingsPageSkeleton from "./SettingsPageSkeleton";
 import { SettingsSaveFeedbackProvider } from "./SettingsSaveFeedback";
 import { preloadAllRedesignRoutes, redesignSectionForPath } from "./settingsRedesignRoutes";
+import { RouteErrorBoundary } from "@/lib/routeResilience";
 
 export { redesignSectionForPath };
 
@@ -150,12 +151,13 @@ export function SettingsRedesignLayoutBody() {
                 </Link>
               </div>
             ) : (
-              <Suspense
-                key={pathname}
-                fallback={<SettingsPageSkeleton title={redesignTitleForPath(pathname, t)} />}
-              >
-                <Outlet />
-              </Suspense>
+              <RouteErrorBoundary key={pathname}>
+                <Suspense
+                  fallback={<SettingsPageSkeleton title={redesignTitleForPath(pathname, t)} />}
+                >
+                  <Outlet />
+                </Suspense>
+              </RouteErrorBoundary>
             )}
           </div>
         </main>
