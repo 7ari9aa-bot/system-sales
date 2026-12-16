@@ -162,6 +162,18 @@ export default function LabelsPage() {
             تعذّر تحميل {suppliers.error ? "الموردين" : "فواتير التوريد"} — السحب من فاتورة قد لا يظهر. جرّب إعادة تحميل الصفحة.
           </div>
         )}
+        {products.length > 0 && (
+        <LedgerStats variant="strip"
+          loading={stock.isPending}
+          stats={[
+            { label: "منتجات متاحة", value: fmtInt(products.length), hint: "الأصناف النشطة في المخزون" },
+            { label: "منتجات مختارة", value: fmtInt(selected.length), hint: poNumber || category || "كل التصنيفات" },
+            { label: "متغيرات مشمولة", value: fmtInt(variantsCount), hint: "لون + مقاس لكل منتج" },
+            { label: "إجمالي الملصقات", value: fmtInt(totalLabels), hint: "جاهزة للطباعة الآن", accent: true },
+          ]}
+        />
+        )}
+
         <DataTable
           className={LEDGER}
           toolbarClassName={LEDGER_TOOLBAR}
@@ -183,17 +195,6 @@ export default function LabelsPage() {
           }
         />
 
-        {products.length > 0 && (
-        <LedgerStats
-          loading={stock.isPending}
-          stats={[
-            { label: "منتجات متاحة", value: fmtInt(products.length), hint: "الأصناف النشطة في المخزون" },
-            { label: "منتجات مختارة", value: fmtInt(selected.length), hint: poNumber || category || "كل التصنيفات" },
-            { label: "متغيرات مشمولة", value: fmtInt(variantsCount), hint: "لون + مقاس لكل منتج" },
-            { label: "إجمالي الملصقات", value: fmtInt(totalLabels), hint: "جاهزة للطباعة الآن", accent: true },
-          ]}
-        />
-        )}
 
         <LabelPreviewDialog open={previewOpen} onOpenChange={setPreviewOpen} rows={labelRows} />
         <VariantQtyDialog

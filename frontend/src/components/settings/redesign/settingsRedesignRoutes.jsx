@@ -22,9 +22,6 @@ import React, { lazy } from "react";
 import { Navigate } from "react-router-dom";
 import SettingsRedesignPlaceholder from "./SettingsRedesignPlaceholder";
 
-/** Lazy, not static: the receipts queue must not pull SettingsSection into the shell chunk. */
-const SettingsSectionLazy = lazy(() => import("@/pages/settings/SettingsSection"));
-
 /** Route → sibling module file (under frontend/src/pages/settings/redesign/). */
 export const REDESIGN_PAGE_MODULES = {
   shop: "ShopSettings",
@@ -38,6 +35,7 @@ export const REDESIGN_PAGE_MODULES = {
   "advanced/einvoice": "AdvancedEinvoiceSettings",
   "advanced/barcode": "AdvancedBarcodeSettings",
   "advanced/billing": "AdvancedBillingSettings",
+  einvoiceReceipts: "EinvoiceReceiptsSettings",
 };
 
 /**
@@ -64,6 +62,8 @@ const REDESIGN_PAGE_LOADERS = {
     import("@/pages/settings/redesign/AdvancedBarcodeSettings.jsx"),
   AdvancedBillingSettings: () =>
     import("@/pages/settings/redesign/AdvancedBillingSettings.jsx"),
+  EinvoiceReceiptsSettings: () =>
+    import("@/pages/settings/redesign/EinvoiceReceiptsSettings.jsx"),
 };
 
 const pageModuleCache = new Map();
@@ -99,6 +99,7 @@ const ROUTE_TO_MODULE_KEY = {
   "/settings/advanced/einvoice": "advanced/einvoice",
   "/settings/advanced/barcode": "advanced/barcode",
   "/settings/advanced/billing": "advanced/billing",
+  "/settings/einvoice/receipts": "einvoiceReceipts",
 };
 
 /**
@@ -139,6 +140,7 @@ export const redesignLazyPages = {
     barcode: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/barcode"]),
     billing: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/billing"]),
   },
+  einvoiceReceipts: redesignLazyPage(REDESIGN_PAGE_MODULES.einvoiceReceipts),
 };
 
 /** Every new route the redesign owns. */
@@ -219,7 +221,8 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
  * notifications, account, advanced: { einvoice, barcode, billing } }.
  *
  * The einvoice receipts queue is the one exception to the einvoice redirect: it stays
- * alive but unlisted, rendering the old section page. It is registered BEFORE the
+ * alive but unlisted, rendering its own redesign page (P1 2026-12-16 — the
+ * old SettingsSection rendering is gone). It is registered BEFORE the
  * :page redirect so static-beats-param ranking serves it.
  */
 export function redesignRouteObjects(pages) {
@@ -243,10 +246,7 @@ export function redesignRouteObjects(pages) {
     { path: "/settings/advanced/barcode", element: page(pages.advanced.barcode) },
     { path: "/settings/advanced/billing", element: page(pages.advanced.billing) },
     // The receipts queue stays alive but unlisted — do not redirect it.
-    {
-      path: "/settings/einvoice/receipts",
-      element: React.createElement(SettingsSectionLazy, { section: "einvoice", page: "receipts" }),
-    },
+    { path: "/settings/einvoice/receipts", element: page(pages.einvoiceReceipts) },
     // Unknown settings address: back to the shop page inside the shell,
     // not the global 404 that loses sidebar/search recovery.
     { path: "/settings/*", element: redirect("/settings/shop") },

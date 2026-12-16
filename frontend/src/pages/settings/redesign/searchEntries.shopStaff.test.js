@@ -88,10 +88,9 @@ describe("shopStaffSearchEntries", () => {
     expect(shopStaffSearchEntries.some((e) => e.id === "size-color")).toBe(false);
   });
 
-  it("loyalty words land on returns with an honest helper — there is no loyalty screen", () => {
-    const hits = findBySynonym("نقاط");
-    expect(hits.some((e) => e.route === "/settings/returns")).toBe(true);
-    expect(findBySynonym("loyalty").length).toBeGreaterThan(0);
+  it("no loyalty entry until loyalty exists — coming-soon search targets are deleted (P1)", () => {
+    expect(shopStaffSearchEntries.some((e) => e.id === "loyalty-points")).toBe(false);
+    expect(findBySynonym("loyalty")).toHaveLength(0);
   });
 
   it("the plain-Arabic labels from the research are the entry labels", () => {
@@ -102,7 +101,6 @@ describe("shopStaffSearchEntries", () => {
       "المرتجع خلال كم يوم؟",
       "ماذا يستطيع الكاشير أن يفعل؟",
       "الرقم السري للمالك",
-      "كل كم جنيه/ريال يعطي نقطة؟",
       "نبّهني قبل نفاد المقاس",
       "العملة: جنيه مصري / ريال سعودي",
     ]) {

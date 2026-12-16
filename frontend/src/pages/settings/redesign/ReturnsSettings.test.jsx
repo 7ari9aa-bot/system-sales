@@ -264,16 +264,13 @@ describe("ReturnsSettings owner-facing Arabic (settings-quality slice C)", () =>
     expect(container.textContent).not.toContain("بقى شغال عند الكاشير فوراً");
   });
 
-  it("loyalty is an honest coming-soon section with no fake controls", async () => {
+  it("no loyalty section until it is built — coming-soon sections are deleted (P1)", async () => {
     setupApi();
     const { container } = renderPage();
     await screen.findByText("خصم الفساتين");
-    expect(screen.getAllByText("نقاط الولاء").length).toBeGreaterThan(0);
-    expect(screen.getByText("قريباً")).toBeTruthy();
-    expect(container.textContent).not.toContain("لسه مش موجودة في النظام");
-    const loyalty = container.querySelector("#loyalty");
-    expect(loyalty).toBeTruthy();
-    expect(loyalty.querySelectorAll("button, input, select, textarea").length).toBe(0);
+    expect(container.querySelector("#loyalty")).toBeNull();
+    expect(screen.queryByText("نقاط الولاء")).toBeNull();
+    expect(screen.queryByText("قريباً")).toBeNull();
   });
 
   it("picking an end date echoes it back in Arabic beside the field", async () => {

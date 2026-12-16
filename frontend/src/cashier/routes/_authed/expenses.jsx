@@ -219,6 +219,16 @@ export default function ExpensesPage() {
         }}
       />
 
+      <LedgerStats variant="strip"
+        loading={isLoading}
+        stats={[
+          { label: t("exp.totalShown", "إجمالي المصروفات المعروضة"), value: fmtMoney(summary.total), hint: `${fmtInt(summary.count)} مصروفًا${summary.voidedCount ? ` • ${fmtInt(summary.voidedCount)} ملغي` : ""} — حسب الفلاتر والتاريخ`, accent: true },
+          { label: "مصروفات اليوم", value: fmtMoney(summary.today), hint: t("exp.todayHint", "مسجلة في تاريخ اليوم (ضمن المعروض)") },
+          { label: t("exp.cashShown", "مدفوع نقدًا (المعروض)"), value: fmtMoney(summary.cash), hint: sessionId ? "منها ما خرج من درج الوردية المفتوحة" : "مسجّل فقط: لا توجد وردية مفتوحة" },
+          { label: t("exp.topCategoryShown", "أكبر تصنيف (المعروض)"), value: summary.top, hint: t("exp.topCategoryHint", { amount: fmtMoney(summary.topAmount), _fallback: "{amount} من إجمالي المصروفات المعروضة" }) },
+        ]}
+      />
+
       <DataTable
         className={LEDGER}
         toolbarClassName={LEDGER_TOOLBAR}
@@ -248,15 +258,6 @@ export default function ExpensesPage() {
         }
       />
 
-      <LedgerStats
-        loading={isLoading}
-        stats={[
-          { label: t("exp.totalShown", "إجمالي المصروفات المعروضة"), value: fmtMoney(summary.total), hint: `${fmtInt(summary.count)} مصروفًا${summary.voidedCount ? ` • ${fmtInt(summary.voidedCount)} ملغي` : ""} — حسب الفلاتر والتاريخ`, accent: true },
-          { label: "مصروفات اليوم", value: fmtMoney(summary.today), hint: t("exp.todayHint", "مسجلة في تاريخ اليوم (ضمن المعروض)") },
-          { label: t("exp.cashShown", "مدفوع نقدًا (المعروض)"), value: fmtMoney(summary.cash), hint: sessionId ? "منها ما خرج من درج الوردية المفتوحة" : "مسجّل فقط: لا توجد وردية مفتوحة" },
-          { label: t("exp.topCategoryShown", "أكبر تصنيف (المعروض)"), value: summary.top, hint: t("exp.topCategoryHint", { amount: fmtMoney(summary.topAmount), _fallback: "{amount} من إجمالي المصروفات المعروضة" }) },
-        ]}
-      />
 
       <ExpenseDialog
         open={dialogOpen}

@@ -146,6 +146,32 @@ export default function ActivityLogPage() {
         </div>
       ) : null}
 
+      <LedgerStats variant="strip"
+        stats={[
+          {
+            label: L("stat.total", "إجمالي العمليات"),
+            value: total == null ? "—" : fmtInt(total),
+            hint: anyFilter ? L("stat.totalHintFiltered", "مطابقة للفلاتر الحالية") : L("stat.totalHintAll", "كل الحركات المسجلة في النظام"),
+            accent: true,
+          },
+          {
+            label: L("stat.today", "عمليات اليوم"),
+            value: summary.data ? fmtInt(summary.data.today ?? 0) : "—",
+            hint: L("stat.todayHint", "اليوم، مطابقة للفلاتر"),
+          },
+          {
+            label: L("stat.employees", "موظفون ظاهرون"),
+            value: summary.data ? fmtInt(summary.data.actors ?? 0) : "—",
+            hint: L("stat.employeesHint", "نفّذوا عمليات مطابقة للفلاتر"),
+          },
+          {
+            label: L("stat.last", "آخر عملية"),
+            value: summary.data?.last_at ? fmtDateTime(summary.data.last_at) : "—",
+            hint: L("stat.lastHint", "أحدث عملية مطابقة للفلاتر"),
+          },
+        ]}
+      />
+
       <DataTable
         className={LEDGER}
         toolbarClassName={LEDGER_TOOLBAR}
@@ -180,31 +206,6 @@ export default function ActivityLogPage() {
         }
       />
 
-      <LedgerStats
-        stats={[
-          {
-            label: L("stat.total", "إجمالي العمليات"),
-            value: total == null ? "—" : fmtInt(total),
-            hint: anyFilter ? L("stat.totalHintFiltered", "مطابقة للفلاتر الحالية") : L("stat.totalHintAll", "كل الحركات المسجلة في النظام"),
-            accent: true,
-          },
-          {
-            label: L("stat.today", "عمليات اليوم"),
-            value: summary.data ? fmtInt(summary.data.today ?? 0) : "—",
-            hint: L("stat.todayHint", "اليوم، مطابقة للفلاتر"),
-          },
-          {
-            label: L("stat.employees", "موظفون ظاهرون"),
-            value: summary.data ? fmtInt(summary.data.actors ?? 0) : "—",
-            hint: L("stat.employeesHint", "نفّذوا عمليات مطابقة للفلاتر"),
-          },
-          {
-            label: L("stat.last", "آخر عملية"),
-            value: summary.data?.last_at ? fmtDateTime(summary.data.last_at) : "—",
-            hint: L("stat.lastHint", "أحدث عملية مطابقة للفلاتر"),
-          },
-        ]}
-      />
     </LedgerPage>
   );
 }

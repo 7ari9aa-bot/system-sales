@@ -107,7 +107,7 @@ describe("searchSettingsEntries", () => {
     }
   });
 
-  test("finds discounts, returns, loyalty, branches, channels and notifications", () => {
+  test("finds discounts, returns, branches, channels and notifications", () => {
     // "خصم" also matches the cashier max-discount control on /settings/staff
     // (its label carries خصم), so the returns page only has to be among the
     // results there; the other words are unambiguous and must rank first.
@@ -117,9 +117,6 @@ describe("searchSettingsEntries", () => {
       ),
     ).toContain("/settings/returns");
     expect(searchSettingsEntries(settingsSearchEntries, "مرتجع")[0].route).toBe(
-      "/settings/returns",
-    );
-    expect(searchSettingsEntries(settingsSearchEntries, "ولاء")[0].route).toBe(
       "/settings/returns",
     );
     expect(searchSettingsEntries(settingsSearchEntries, "فرع")[0].route).toBe("/settings/shop");

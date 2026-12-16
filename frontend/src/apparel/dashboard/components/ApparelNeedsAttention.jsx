@@ -26,7 +26,7 @@ export default function ApparelNeedsAttention() {
       type: "approval",
       tone: "primary",
       title: isRtl ? `${pending} موافقة بانتظار مراجعتك` : `${pending} approvals waiting`,
-      detail: isRtl ? "إجراءات معلقة محتاجة قرارك قبل ما تتنفذ" : "Pending actions need your decision before they run",
+      detail: isRtl ? "إجراءات معلقة تحتاج قرارك قبل تنفيذها" : "Pending actions need your decision before they run",
       action: isRtl ? "مراجعة الموافقات" : "Review approvals",
       to: "/settings/agents#approvals",
     });
@@ -39,7 +39,7 @@ export default function ApparelNeedsAttention() {
       type: "inbox",
       tone: "primary",
       title: isRtl ? `${unread} رسائل غير مقروءة` : `${unread} unread messages`,
-      detail: isRtl ? "افتح المحادثات عشان تقرا وترد" : "Open the inbox to read and reply",
+      detail: isRtl ? "افتح المحادثات للقراءة والرد" : "Open the inbox to read and reply",
       action: isRtl ? "فتح صندوق المحادثات" : "Open inbox",
       to: "/inbox",
     });
@@ -61,6 +61,21 @@ export default function ApparelNeedsAttention() {
     if (approvals?.error) approvals.retry();
   };
 
+  // P1 2026-12-16: all-clear is one line, not a full card saying nothing —
+  // but it stays present (live21: a vanishing strip jumped the page).
+  if (items.length === 0 && !loadError && live && approvals != null) {
+    return (
+      <p
+        role="status"
+        data-testid="apparel-needs-attention"
+        className="flex items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-[13px] text-muted-foreground"
+      >
+        <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
+        {isRtl ? "لا موافقات أو رسائل تحتاج قرارك الآن." : "No approvals or messages need your decision."}
+      </p>
+    );
+  }
+
   return (
     <SectionCard
       title={isRtl ? "ما يحتاج انتباه في متجر الملابس" : "Apparel Store Action Items"}
@@ -77,14 +92,6 @@ export default function ApparelNeedsAttention() {
               </div>
             </div>
           ))}
-        </div>
-      ) : items.length === 0 && !loadError ? (
-        <div role="status" className="flex min-h-12 items-center gap-3 rounded-xl bg-success/5 px-3 py-2.5">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
-          <div className="min-w-0">
-            <p className="text-[13px] font-semibold">{isRtl ? "مفيش موافقات أو رسائل محتاجة قرارك" : "No approvals or messages need your decision"}</p>
-            <p className="text-[12px] text-muted-foreground">{isRtl ? "أي موافقة معلقة أو رسالة غير مقروءة هتظهر هنا." : "Pending approvals and unread messages will appear here."}</p>
-          </div>
         </div>
       ) : loadError && items.length === 0 ? (
         <div role="alert" className="grid min-h-16 place-items-center gap-3 py-4 text-center text-xs text-muted-foreground">

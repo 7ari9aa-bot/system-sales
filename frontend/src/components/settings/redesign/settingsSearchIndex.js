@@ -231,7 +231,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
     id: "returns",
     label: "المرتجعات والخصومات",
     helper: "المرتجع خلال كم يوم، فلوس أم تبديل، الخصومات ونقاط الولاء",
-    synonyms: ["مرتجع", "إرجاع", "ارجاع", "استرجاع", "تبديل", "return", "refund", "خصم", "تخفيض", "discount", "عرض", "تنزيلات", "نقاط", "ولاء", "loyalty"],
+    synonyms: ["مرتجع", "إرجاع", "ارجاع", "استرجاع", "تبديل", "return", "refund", "خصم", "تخفيض", "discount", "عرض", "تنزيلات"],
     route: "/settings/returns",
     controlId: "return-days",
     breadcrumb: "الإعدادات / المرتجعات والخصومات",

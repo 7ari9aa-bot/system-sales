@@ -61,7 +61,6 @@ const ConfirmEmailChange = lazy(() => import('@/pages/ConfirmEmailChange'));
 const ChooseApp = lazy(() => import('@/pages/ChooseApp'));
 const NewApp = lazy(() => import('@/pages/NewApp'));
 const SetupChecklist = lazy(() => import('@/pages/SetupChecklist'));
-const SettingsSection = lazy(() => import('@/pages/settings/SettingsSection'));
 const AgentSettings = lazy(() => import('@/pages/settings/AgentSettings'));
 
 /** الموقع العام (الماركتنج) — عام للزوار، بدون مصادقة.
@@ -257,7 +256,7 @@ const DashboardRoutes = () => (
           {/* The einvoice receipts queue stays alive but unlisted — do not
               redirect it. It is registered BEFORE the :page redirect so the
               static route wins. */}
-          <Route path="/settings/einvoice/receipts" element={<SettingsSection section="einvoice" page="receipts" />} />
+          <Route path="/settings/einvoice/receipts" element={<redesignLazyPages.einvoiceReceipts />} />
           <Route path="/settings/einvoice/:page" element={<Navigate to="/settings/advanced/einvoice" replace />} />
           <Route path="/settings/usage" element={<Navigate to="/settings/agents" replace />} />
           <Route path="/settings/policies" element={<Navigate to="/settings/returns" replace />} />

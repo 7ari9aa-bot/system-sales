@@ -46,8 +46,9 @@ test("typing a search queries the server and shows its match", async () => {
   const searchCall = apiMock.mock.calls.map(([p]) => String(p)).find((p) => p.includes("search="));
   expect(decodeURIComponent(searchCall)).toContain("search=بعيد");
   // B-04: segment + sort are server parameters, and the headline total is
-  // the server summary (999), not the loaded page length.
+  // the server summary (999), not the loaded page length. P1: the count
+  // lives on the «جميع العملاء» filter chip itself, in parentheses.
   expect(searchCall).toContain("segment=all");
   expect(searchCall).toContain("sort=ltv_desc");
-  expect(screen.getByText("999")).toBeTruthy();
+  expect(screen.getByText("(999)")).toBeTruthy();
 });

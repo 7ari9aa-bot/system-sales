@@ -16,9 +16,10 @@
  *   not delete. pricing.max_order_discount_pct / stacked_discounts /
  *   auto_apply_offers are the offer-engine rules behind the list.
  *
- * Loyalty points have no backend yet (open owner decision), so the page
- * carries an honest coming-soon section with no controls — never a dead
- * section pretending to be settings. A return-approval amount is not here
+ * Loyalty points have no backend yet (open owner decision), so there is
+ * no loyalty section at all until it is built (P1 declutter, 2026-12-16:
+ * coming-soon sections are deleted, not explained). A return-approval
+ * amount is not here
  * either: no such key — the manager PIN on the staff page is the approval
  * mechanism.
  */
@@ -285,7 +286,6 @@ export function ReturnsSettings() {
         { id: "discount-list", label: t("rd.returns.discounts") },
         { id: "returns-pricing", label: t("rd.returns.pricing") },
         { id: "returns-deposit", label: t("rd.returns.deposit") },
-        { id: "loyalty", label: t("rd.returns.loyalty") },
       ]}>
       <SavedLine saved={s.saved} error={s.error} />
 
@@ -520,21 +520,6 @@ export function ReturnsSettings() {
         <DepositPolicySettings plain />
       </FoldedSection>
 
-      <DenseGroup title={t("rd.returns.loyalty")} desc={t("rd.returns.loyaltyDesc")} id="loyalty">
-        <div className="flex items-start gap-3 px-4 py-3">
-          <div className="min-w-0 w-[min(420px,100%)]">
-            <p className="text-[14px] font-medium leading-5">
-              {t("rd.returns.loyaltyTitle")}
-            </p>
-            <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">
-              {t("rd.returns.loyaltyBody")}
-            </p>
-          </div>
-          <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[12px] font-semibold text-muted-foreground">
-            {t("rd.returns.comingSoon")}
-          </span>
-        </div>
-      </DenseGroup>
       </V2Layout>
     </RedesignPage>
     </div>

@@ -1,5 +1,6 @@
 import React from "react";
-import { Banknote, Coins, ReceiptText, Sparkles, Users } from "lucide-react";
+import { Banknote, ReceiptText, Users } from "lucide-react";
+import { Link } from "react-router-dom";
 import { KpiCard, KpiSkeleton, Skeleton } from "@/components/dashboard/ui";
 import { formatCount, formatCurrency } from "@/lib/dashboardData";
 import { useI18n } from "@/lib/i18n";
@@ -29,7 +30,7 @@ export default function ApparelPulse() {
 
   if (!live) {
     return (
-      <div className="grid auto-rows-fr grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5" data-testid="apparel-pulse">
+      <div className="flex flex-col gap-3" data-testid="apparel-pulse">
         {usage?.error && (
           <div role="status" className="col-span-full flex items-center justify-between gap-3 text-[11.5px] text-muted-foreground">
             <span>{usage.error}</span>
@@ -38,15 +39,18 @@ export default function ApparelPulse() {
             </button>
           </div>
         )}
-        {[0, 1, 2, 3, 4].map((i) => (
-          <KpiSkeleton key={i} className={i === 4 ? "col-span-2 xl:col-span-1" : undefined} />
-        ))}
+        <div className="grid auto-rows-fr grid-cols-2 gap-4 md:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <KpiSkeleton key={i} className={i === 2 ? "col-span-2 md:col-span-1" : undefined} />
+          ))}
+        </div>
+        <Skeleton className="h-10 w-full rounded-2xl" />
       </div>
     );
   }
 
   return (
-    <div className="grid auto-rows-fr grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5" data-testid="apparel-pulse">
+    <div className="flex flex-col gap-3" data-testid="apparel-pulse">
       {live.dashboardError && (
         <div role="alert" className="col-span-full flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <span>{live.dashboardError}</span>
@@ -64,6 +68,7 @@ export default function ApparelPulse() {
         </div>
       )}
 
+      <div className="grid auto-rows-fr grid-cols-2 gap-4 md:grid-cols-3">
       {/* Net Apparel Sales */}
       <KpiCard
         label={isRtl ? "صافي المبيعات (آخر 30 يوم)" : "Net sales (last 30 days)"}
@@ -105,23 +110,23 @@ export default function ApparelPulse() {
         accent={{ icon: <Users />, bg: "bg-emerald-500/10", color: "text-emerald-600 dark:text-emerald-400" }}
       />
 
-      {/* AI Fashion Assistant Sales */}
-      <KpiCard
-        label={isRtl ? "طلبات قناة الذكاء" : "AI-channel orders"}
-        value={kpiValue(aiOrders, false, "w-16", formatCount)}
-        sub={isRtl ? "في آخر 30 يوم" : "In the last 30 days"}
-        to="/sales-assistant"
-        accent={{ icon: <Sparkles />, bg: "bg-amber-500/10", color: "text-amber-600 dark:text-amber-400" }}
-      />
+      </div>
 
-      {/* AI Compute Spend */}
-      <KpiCard className="col-span-2 xl:col-span-1"
-        label={isRtl ? "تكلفة الذكاء (هذا الشهر)" : "AI cost (this month)"}
-        value={kpiValue(aiCost, usage == null, "w-24", (v) => formatCurrency(Number(v), false, "USD"))}
-        sub={isRtl ? "بالدولار الأمريكي" : "In US dollars"}
-        to="/usage"
-        accent={{ icon: <Coins />, bg: "bg-indigo-500/10", color: "text-indigo-600 dark:text-indigo-400" }}
-      />
+      {/* الذكاء معلومة جانبية لا كارتان بحجم صافي المبيعات (P1 2026-12-16):
+          شريط صغير واحد برقميه وروابطه. */}
+      <div
+        data-testid="apparel-ai-strip"
+        className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-2xl border border-border bg-card px-4 py-2.5 text-[12.5px]"
+      >
+        <Link to="/sales-assistant" className="inline-flex items-baseline gap-2 hover:underline">
+          <span className="text-muted-foreground">{isRtl ? "طلبات قناة الذكاء (آخر 30 يوم)" : "AI-channel orders (last 30 days)"}</span>
+          <b className="tabular-nums">{kpiValue(aiOrders, false, "w-10", formatCount)}</b>
+        </Link>
+        <Link to="/usage" className="inline-flex items-baseline gap-2 hover:underline">
+          <span className="text-muted-foreground">{isRtl ? "تكلفة الذكاء (هذا الشهر)" : "AI cost (this month)"}</span>
+          <b className="tabular-nums">{kpiValue(aiCost, usage == null, "w-16", (v) => formatCurrency(Number(v), false, "USD"))}</b>
+        </Link>
+      </div>
     </div>
   );
 }

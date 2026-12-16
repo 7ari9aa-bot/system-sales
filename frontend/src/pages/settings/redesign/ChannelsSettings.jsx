@@ -22,7 +22,8 @@
  * - WhatsApp templates/Flows are listed read-only from their real APIs;
  *   creating/editing them is not a settings surface yet, and the card says so.
  * - No general greeting, no away message, no stored quick replies on the
- *   backend — none is faked; quick replies keep their honest note.
+ *   backend — none is faked, and no explanation card stands in for the
+ *   missing feature (P1 declutter, 2026-12-16).
  */
 import React from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -1036,11 +1037,6 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
           </form>
       </FoldedSection>
 
-      <Card title={t("rd.channels.quickReplies.title")} desc={t("rd.channels.quickReplies.railDesc")} data-testid="rd-quick-replies-note" pad>
-        <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-          {t("rd.channels.quickReplies.desc")}
-        </p>
-      </Card>
       {whatsappChoice && (
         <WhatsAppMethodDialog
           t={t}

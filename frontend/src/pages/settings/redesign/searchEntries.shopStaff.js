@@ -235,15 +235,6 @@ export const shopStaffSearchEntries = [
     route: "/settings/returns",
     controlId: "discount-add",
   },
-  {
-    id: "loyalty-points",
-    label: "كل كم جنيه/ريال يعطي نقطة؟",
-    helper: "نقاط الولاء قريباً — الخصومات هي أداة العروض دلوقتي.",
-    synonyms: ["نقاط", "ولاء", "نقطة", "عميل دائم", "loyalty", "points"],
-    route: "/settings/returns",
-    controlId: "loyalty",
-  },
-
   // ---- v2 audit homes ----
   { id: "shop-tenant-name", label: "اسم النشاط في النظام", helper: "مختلف عن اسم المحل في الفاتورة.", synonyms: ["اسم النشاط", "اسم البراند", "brand name", "tenant name"], route: "/settings/shop", controlId: "shop-tenant-name" },
   { id: "shop-inventory", label: "المخزون والطلبات", helper: "الحجز التلقائي والراكد ومواعيد خصم المخزون.", synonyms: ["مخزون", "حجز", "راكد", "inventory", "stock"], route: "/settings/shop", controlId: "reg-inventory-auto-reserve" },

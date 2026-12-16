@@ -35,6 +35,7 @@ const stubPages = {
   channels: Stub("CHANNELS"),
   notifications: Stub("NOTIFICATIONS"),
   account: Stub("ACCOUNT"),
+  einvoiceReceipts: Stub("EINVOICE-RECEIPTS"),
   advanced: {
     einvoice: Stub("ADV-EINVOICE"),
     barcode: Stub("ADV-BARCODE"),
