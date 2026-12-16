@@ -129,7 +129,7 @@ test("the reply-speed panel shows the measured split, the causes and the slowest
   await expect(panel.getByTestId("timing-causes")).toContainText("في 7 من 12");
   await expect(panel.getByTestId("timing-slowest")).toContainText("قارن مبيعات الشهر");
   await expect(panel.getByTestId("timing-slowest")).toContainText("53.9 ث");
-  await expect(panel).toContainText("3 رد اتكتبوا قبل القياس");
+  await expect(panel).toContainText("3 ردود كُتبت قبل القياس");
   await panel.getByTestId("timing-range-1").click();
   await expect(panel.getByTestId("timing-empty")).toBeVisible();
   expect(asked).toEqual(["7", "1"]);

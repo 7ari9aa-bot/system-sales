@@ -56,11 +56,11 @@ test("picking the Instagram tile on /inbox lands on the messages page, and All c
     { provider: "instagram", connected: true, enabled_for_me: true, locked: false, lifecycle: "connected", webhook_status: "active", account_name: "shop" },
   ]) }));
   await page.goto("/inbox", { waitUntil: "domcontentloaded" });
-  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(page).toHaveURL(/\/inbox(\?|$)/);
   await page.getByRole("button", { name: "Instagram", exact: true }).click();
   await expect(page).toHaveURL(/\/instagram\/direct\/inbox$/);
   await page.getByRole("link", { name: /All channels|كل القنوات/ }).click();
-  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(page).toHaveURL(/\/inbox(\?|$)/);
 });
 
 test("the side menu is Instagram's, limited to what the API allows", async ({ page }) => {

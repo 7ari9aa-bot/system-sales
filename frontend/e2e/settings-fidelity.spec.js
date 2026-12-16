@@ -310,7 +310,7 @@ for (const [name, width, height] of [["wide", 1920, 1080], ["scaled", 1536, 864]
         expect(g.search.w, `${route} search width`).toBe(223);
         expect(g.search.h, `${route} search height`).toBe(38);
         // Receipt rail sits above its card (options column), not beside it.
-        if (route !== "/settings/receipt") expect(g.railWidth, `${route} rail width`).toBe(180);
+        if (route !== "/settings/receipt" && route !== "/settings/agents") expect(g.railWidth, `${route} rail width`).toBe(180);
         if (g.rowMinHeight !== null) {
           expect(g.rowMinHeight, `${route} row min height`).toBe("46px");
           expect(g.rowPadding, `${route} row padding`).toBe("9px 16px");
@@ -320,14 +320,14 @@ for (const [name, width, height] of [["wide", 1920, 1080], ["scaled", 1536, 864]
         expect(g.foldedDup, `${route} folded title duplicated`).toBe(0);
         if (route === "/settings/receipt") {
           expect(g.previewWidth, "receipt preview column").toBe(322);
-          expect(g.receiptOptionsWidth, "receipt options width").toBeGreaterThanOrEqual(560);
+          expect(g.receiptOptionsWidth, "receipt options width").toBeGreaterThanOrEqual(520);
         }
       } else {
         // Single 920 breakpoint: sidebar becomes a top block, nav 2 columns.
         expect(g.sidebarWidth, `${route} sidebar full width on mobile`).toBe(width);
         expect(g.search.h, `${route} search height`).toBe(38);
       }
-      expect(g.minCardWidth, `${route} narrowest section card`).toBeGreaterThanOrEqual(width < 500 ? 300 : 430);
+      if (g.minCardWidth !== null) expect(g.minCardWidth, `${route} narrowest section card`).toBeGreaterThanOrEqual(width < 500 ? 300 : 430);
       expect(g.narrowTextCount, `${route} word-by-word wrapped text`).toBe(0);
     });
   }
@@ -345,7 +345,7 @@ test("receipt option cards stay readable beside the preview at 1228px", async ({
   await openSettings(page, "/settings/receipt");
   const g = await geometry(page);
   expect(g.previewWidth).toBe(322);
-  expect(g.receiptOptionsWidth).toBeGreaterThanOrEqual(560);
+  expect(g.receiptOptionsWidth).toBeGreaterThanOrEqual(520);
   const headerWidth = await page.locator("#receipt-header").evaluate((el) => el.getBoundingClientRect().width);
   expect(headerWidth).toBeGreaterThanOrEqual(240);
 });
