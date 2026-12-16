@@ -229,8 +229,24 @@ const DashboardRoutes = () => (
           <Route path="/settings/receipt" element={<redesignLazyPages.receipt />} />
           <Route path="/settings/returns" element={<redesignLazyPages.returns />} />
           <Route path="/settings/channels" element={<redesignLazyPages.channels />} />
+          <Route path="/settings/channels/messenger-profile" element={<redesignLazyPages.channels section="messenger" />} />
+          <Route path="/settings/channels/whatsapp-templates" element={<redesignLazyPages.channels section="whatsapp-templates" />} />
+          <Route path="/settings/channels/manual-connect" element={<redesignLazyPages.channels section="manual" />} />
           <Route path="/settings/notifications" element={<redesignLazyPages.notifications />} />
+          <Route path="/settings/notifications/events" element={<redesignLazyPages.notifications section="events" />} />
+          <Route path="/settings/notifications/delivery" element={<redesignLazyPages.notifications section="delivery" />} />
+          <Route path="/settings/notifications/sounds" element={<redesignLazyPages.notifications section="sounds" />} />
+          <Route path="/settings/notifications/quiet-hours" element={<redesignLazyPages.notifications section="quiet-hours" />} />
+          <Route path="/settings/notifications/test" element={<redesignLazyPages.notifications section="test" />} />
           <Route path="/settings/account" element={<redesignLazyPages.account />} />
+          <Route path="/settings/security" element={<redesignLazyPages.security />} />
+          <Route path="/settings/security/password" element={<redesignLazyPages.security section="password" />} />
+          <Route path="/settings/security/two-factor" element={<redesignLazyPages.security section="two-factor" />} />
+          <Route path="/settings/security/screen-lock" element={<redesignLazyPages.security section="screen-lock" />} />
+          <Route path="/settings/security/devices" element={<redesignLazyPages.security section="devices" />} />
+          <Route path="/settings/security/email" element={<redesignLazyPages.security section="email" />} />
+          <Route path="/settings/security/policies" element={<redesignLazyPages.security section="policies" />} />
+          <Route path="/settings/security/privacy" element={<redesignLazyPages.security section="privacy" />} />
           <Route path="/settings/advanced/einvoice" element={<redesignLazyPages.advanced.einvoice />} />
           <Route path="/settings/advanced/barcode" element={<redesignLazyPages.advanced.barcode />} />
           <Route path="/settings/advanced/billing" element={<redesignLazyPages.advanced.billing />} />
@@ -248,9 +264,8 @@ const DashboardRoutes = () => (
           <Route path="/settings/locations" element={<Navigate to="/settings/shop" replace />} />
           <Route path="/settings/locations/:page" element={<Navigate to="/settings/shop" replace />} />
           <Route path="/settings/locations/all-branches" element={<Navigate to="/settings/shop" replace />} />
-          <Route path="/settings/security" element={<Navigate to="/settings/account" replace />} />
-          <Route path="/settings/email" element={<Navigate to="/settings/account" replace />} />
-          <Route path="/settings/login" element={<Navigate to="/settings/account" replace />} />
+          <Route path="/settings/email" element={<Navigate to="/settings/security/email" replace />} />
+          <Route path="/settings/login" element={<Navigate to="/settings/security/devices" replace />} />
           <Route path="/settings/billing" element={<Navigate to="/settings/advanced/billing" replace />} />
           <Route path="/settings/billing/:page" element={<Navigate to="/settings/advanced/billing" replace />} />
           <Route path="/settings/einvoice" element={<Navigate to="/settings/advanced/einvoice" replace />} />

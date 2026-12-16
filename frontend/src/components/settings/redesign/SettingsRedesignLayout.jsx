@@ -15,8 +15,8 @@
  *   read still leaves the screens usable with the server's own 403s deciding;
  * - cashiers never see the shop sections (the redesign routes answer as a virtual
  *   { permission: "settings:read" } section — see redesignSectionForPath);
- * - /settings/account stays personal: any signed-in member may change their own
- *   password, as the old layout documented;
+ * - /settings/account and /settings/security stay personal: any signed-in
+ *   member may change their own password, as the old layout documented;
  * - the scope badge under the sidebar search (null for the new routes, which have no manifest
  *   section — ScopeBadge renders nothing then).
  *
@@ -60,12 +60,16 @@ import { preloadAllRedesignRoutes } from "./settingsRedesignRoutes";
  * The new routes are not manifest sections, so sectionByPath answers null for them —
  * and null used to mean "open to anyone", which would let a cashier type
  * /settings/shop and walk in. Every shop route answers as a settings:read section
- * instead; /settings/account is personal (any member, like the old profile page);
+ * instead; /settings/account and /settings/security/* are personal (any
+ * member, like the old profile page — own password/devices/email);
  * agents/all/anything else stays null and keeps its old behaviour.
  */
 export function redesignSectionForPath(pathname) {
   const path = (pathname || "").replace(/\/+$/, "");
   if (path === "/settings/account") return { personal: true };
+  if (path === "/settings/security" || path.startsWith("/settings/security/")) {
+    return { personal: true };
+  }
   // Advanced + كل الإعدادات are owner-only by design — the guard must say
   // so, not just the sidebar hiding them (direct URL walked in before).
   if (path === "/settings/advanced/billing") {
@@ -81,7 +85,9 @@ export function redesignSectionForPath(pathname) {
     path === "/settings/receipt" ||
     path === "/settings/returns" ||
     path === "/settings/channels" ||
+    path.startsWith("/settings/channels/") ||
     path === "/settings/notifications" ||
+    path.startsWith("/settings/notifications/") ||
     path === "/settings/agents"
   ) {
     return { permission: SETTINGS_READ };

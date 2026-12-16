@@ -13,16 +13,21 @@
  *   provider "webchat" mints the public key (backend ready). The embed
  *   WIDGET does not exist yet, so no fake snippet — the note says the key
  *   alone shows nothing on the owner's site until the widget ships.
- * - Manual Meta credentials (Facebook/Messenger/Instagram) live in one
- *   folded advanced section — the backend specs verify them. WhatsApp has
- *   no manual door (Embedded Signup only) and the fold says so.
+ * - Manual Meta credentials (Facebook/Messenger/Instagram) live on their
+ *   own page (/settings/channels/manual-connect) — the backend specs
+ *   verify them. WhatsApp has no manual door (Embedded Signup only).
  * - Messenger profile extras are real backend: greeting, Get Started,
  *   ice breakers, persistent menu (GET/PUT/DELETE /messenger/profile*).
  * - Instagram ice breakers link to their existing home /instagram/settings.
  * - WhatsApp templates/Flows are listed read-only from their real APIs;
  *   creating/editing them is not a settings surface yet, and the card says so.
  * - No general greeting, no away message, no stored quick replies on the
- *   backend — none is faked; quick replies keep their honest note.
+ *   backend — none is faked, and no note-only card stands in for them.
+ *
+ * One function, one page (2026-12-16): `section` picks the single
+ * function this route renders — the channel list, Messenger profile,
+ * WhatsApp templates/flows, or manual connect. The list page carries
+ * only the channels and links to the function pages.
  */
 import React from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -45,7 +50,11 @@ import ChannelDiagnostics from "@/pages/settings/ChannelDiagnostics";
 import FacebookRelinkNotice, { facebookNeedsRelink } from "@/pages/settings/FacebookRelinkNotice";
 import MetaPageChoiceDialog from "@/pages/settings/MetaPageChoiceDialog";
 import SettingsShell from "@/components/settings/SettingsShell";
-import { FoldedSection, SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
+import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
+import {
+  SettingsFunctionBack,
+  SettingsFunctionIndex,
+} from "@/components/settings/redesign/SettingsFunctionIndex";
 import { SettingsButton, SettingsTextInput, SettingsNotice, Field } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
 
@@ -157,7 +166,9 @@ function lines(text, max) {
     .slice(0, max);
 }
 
-export function ChannelsSettings({ openChannel, subscription: subscriptionProp = null } = {}) {
+export const CHANNEL_SECTIONS = ["list", "messenger", "whatsapp-templates", "manual"];
+
+export function ChannelsSettings({ openChannel, subscription: subscriptionProp = null, section = "list" } = {}) {
   const t = useT();
   const { lang } = useI18n();
   const isAr = lang === "ar";
@@ -170,8 +181,6 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
     metaConnecting,
     instagramMethod,
     setInstagramMethod,
-    whatsappMethod,
-    setWhatsappMethod,
     connectingMs,
     whatsappSdkLoading,
     pageChoice,
@@ -281,7 +290,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
     if (greetingSaving || !greetingLoaded || !messenger?.connected) return;
     if (greeting === greetingLoadedRef.current) return; // blur, unchanged
     if (!greeting.trim() && greetingLoadedRef.current) {
-      setGreetingError(t("rd.channels.greetingEmpty", "التحية ماينفعش تبقى فاضية — اكتب نص أو سيبها زي ما هي."));
+      setGreetingError(t("rd.channels.greetingEmpty", "لا يمكن أن تكون رسالة الترحيب فارغة — اكتب نصًا أو اتركها كما هي."));
       setGreeting(greetingLoadedRef.current);
       return;
     }
@@ -478,7 +487,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
 
   function statusFor(channel) {
     if (channel.id === "webchat" && (channel.integrationId || channel.publicKey)) {
-      return t("rd.channels.webchat.keyReady", "المفتاح جاهز — الويدجت لسه");
+      return t("rd.channels.webchat.keyReady", "المفتاح جاهز — أداة التضمين غير متاحة بعد");
     }
     if (channel.connected) return t("channels.connected");
     if (
@@ -523,8 +532,32 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
   const templateStatus = (status) =>
     t(`rd.channels.whatsapp.templates.status.${String(status || "").toLowerCase()}`, status || "");
 
+  const sectionTitle =
+    section === "messenger"
+      ? t("rd.channels.messenger.title")
+      : section === "whatsapp-templates"
+        ? t("rd.channels.whatsapp.templates.title")
+        : section === "manual"
+          ? t("rd.channels.manual.title")
+          : t("rd.channels.title");
+  const sectionDesc =
+    section === "messenger"
+      ? t("rd.channels.messenger.desc")
+      : section === "whatsapp-templates"
+        ? t("rd.channels.whatsapp.templates.desc")
+        : section === "manual"
+          ? t("rd.channels.manual.desc")
+          : t("rd.channels.desc");
+
   return (
-    <SettingsShell title={t("rd.channels.title")} subtitle={t("rd.channels.desc")}>
+    <SettingsShell title={sectionTitle} subtitle={sectionDesc}>
+      {section !== "list" && (
+        <SettingsFunctionBack
+          to="/settings/channels"
+          testId="rd-channels-back"
+          label={t("rd.split.back", { title: t("rd.channels.title") })}
+        />
+      )}
       {pageChoice ? (
         <MetaPageChoiceDialog
           choice={pageChoice}
@@ -538,7 +571,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
         <SettingsNotice tone="error">
           {friendlyChannelError(error, isAr)}{" "}
           <button type="button" className="font-semibold underline" onClick={() => void reload()}>
-            {t("common.retry", "حاول تاني")}
+            {t("common.retry", "حاول مرة أخرى")}
           </button>
         </SettingsNotice>
       )}
@@ -560,6 +593,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
         </SettingsNotice>
       )}
 
+      {section === "list" && (
       <Card title={t("rd.channels.list.title")} desc={t("rd.channels.list.desc")} data-testid="rd-channels-card">
         {loading && channels.length === 0 ? (
           <div role="status" className="space-y-2 py-1">
@@ -809,7 +843,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                       </Field>
                       <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--st-text-muted)]">{t("channels.webchatKey.desc")}</p>
                       {(values.public_key || editing.publicKey) && (
-                        <Field label={isAr ? "رابط الويب شات" : "Web chat URL"} htmlFor="webchat-url">
+                        <Field label={isAr ? "رابط محادثة الموقع" : "Web chat URL"} htmlFor="webchat-url">
                           <div className="flex gap-2">
                             <SettingsTextInput id="webchat-url" data-testid="rd-webchat-url" value={`${window.location.origin}/api/v1/webchat/${values.public_key || editing.publicKey}/messages`} readOnly dir="ltr" className="min-w-0 flex-1 font-mono text-[12px]" />
                             <SettingsButton type="button" variant="secondary" size="sm" onClick={() => copyValue(`${window.location.origin}/api/v1/webchat/${values.public_key || editing.publicKey}/messages`, "webchat-url")}>
@@ -833,7 +867,42 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
         )}
         <p className="rs-card-foot">{t("channels.footer")}</p>
       </Card>
+      )}
+      {section === "list" && (
+        <SettingsFunctionIndex
+          title={t("rd.channels.functions.title")}
+          desc={t("rd.channels.functions.desc")}
+          testId="rd-channels-functions"
+          items={[
+            {
+              to: "/settings/channels/messenger-profile",
+              testId: "rd-channels-link-messenger",
+              label: t("rd.channels.messenger.title"),
+              desc: t("rd.channels.messenger.desc"),
+            },
+            {
+              to: "/settings/channels/whatsapp-templates",
+              testId: "rd-channels-link-whatsapp-templates",
+              label: t("rd.channels.whatsapp.templates.title"),
+              desc: t("rd.channels.whatsapp.templates.desc"),
+            },
+            {
+              to: "/instagram/settings",
+              testId: "rd-channels-link-instagram-ice",
+              label: t("rd.channels.instagram.ice"),
+              desc: t("rd.channels.instagram.ice.desc"),
+            },
+            {
+              to: "/settings/channels/manual-connect",
+              testId: "rd-channels-link-manual",
+              label: t("rd.channels.manual.title"),
+              desc: t("rd.channels.manual.desc"),
+            },
+          ]}
+        />
+      )}
 
+      {section === "messenger" && (
       <Card title={t("rd.channels.messenger.title")} desc={t("rd.channels.messenger.desc")} data-testid="rd-messenger-extras" pad>
         {!messenger?.connected && (
           <p className="text-[12px] leading-relaxed text-muted-foreground">{t("rd.channels.messenger.needs")}</p>
@@ -893,7 +962,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
               className={textareaClass}
             />
             <div className="mt-1.5 flex items-center gap-3">
-              <SettingsButton type="button" variant="secondary" size="sm" disabled={!messenger?.connected || Boolean(extrasBusy)} onClick={() => { if (lines(iceText, 99).length > 3) setGreetingError(t("rd.channels.iceLimit", "أزرار البداية 3 بالكتير — الزيادة مش هتتحفظ.")); void saveMessengerExtra("ice_breakers", lines(iceText, 3)); }}>
+              <SettingsButton type="button" variant="secondary" size="sm" disabled={!messenger?.connected || Boolean(extrasBusy)} onClick={() => { if (lines(iceText, 99).length > 3) setGreetingError(t("rd.channels.iceLimit", "أزرار البداية 3 كحد أقصى — لن يُحفظ ما زاد عن ذلك.")); void saveMessengerExtra("ice_breakers", lines(iceText, 3)); }}>
                 {t("rd.channels.messenger.save")}
               </SettingsButton>
               {extrasSaved === "ice_breakers" && <span className="text-[12px] font-medium text-[var(--st-success)]">{t("rd.channels.messenger.saved")}</span>}
@@ -922,15 +991,9 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
           {greetingError && <SettingsNotice tone="error">{greetingError}</SettingsNotice>}
         </div>
       </Card>
+      )}
 
-      <Card title={t("rd.channels.instagram.ice")} desc={t("rd.channels.instagram.ice.desc")} data-testid="rd-instagram-ice" pad>
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          <Link to="/instagram/settings" className="shrink-0 text-[13px] font-medium text-[var(--st-accent)] hover:underline">
-            {t("rd.channels.instagram.ice.link")} ‹
-          </Link>
-        </div>
-      </Card>
-
+      {section === "whatsapp-templates" && (
       <Card title={t("rd.channels.whatsapp.templates.title")} desc={t("rd.channels.whatsapp.templates.desc")} data-testid="rd-wa-templates-flows" pad>
         {!whatsapp?.connected ? (
           <p className="text-[12px] text-muted-foreground">{t("rd.channels.whatsapp.templates.needs")}</p>
@@ -967,12 +1030,11 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
         {waError && <SettingsNotice tone="error" className="mt-2">{waError}</SettingsNotice>}
         <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">{t("rd.channels.whatsapp.templates.note")}</p>
       </Card>
+      )}
 
-      {/* One folded row in the card above (title once, hint + chevron
-          adjacent) — not a rail beside a near-empty details card. The
-          form stays mounted hidden so search landing can find its
-          controls; it fetches nothing on mount. */}
-      <FoldedSection title={t("rd.channels.manual.title")} desc={t("rd.channels.manual.desc")} testId="rd-manual-meta" keepMounted>
+      {/* Manual connect is its own page now — no fold to open first. */}
+      {section === "manual" && (
+      <Card title={t("rd.channels.manual.title")} desc={t("rd.channels.manual.desc")} data-testid="rd-manual-meta">
           <form onSubmit={saveManual} className="rs-card-pad grid gap-3">
             <Field label={t("rd.channels.manual.channel")} htmlFor="manual-channel">
               <select
@@ -1034,13 +1096,8 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
               </SettingsButton>
             </div>
           </form>
-      </FoldedSection>
-
-      <Card title={t("rd.channels.quickReplies.title")} desc={t("rd.channels.quickReplies.railDesc")} data-testid="rd-quick-replies-note" pad>
-        <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-          {t("rd.channels.quickReplies.desc")}
-        </p>
       </Card>
+      )}
       {whatsappChoice && (
         <WhatsAppMethodDialog
           t={t}

@@ -38,7 +38,7 @@ const renderSidebar = ({ access = OWNER, path = "/settings/shop", ...props } = {
   );
 
 describe("REDESIGN_NAV_ITEMS", () => {
-  test("v2: 8 top-level items — agent + plan promoted out of Advanced", () => {
+  test("9 top-level items — agent, plan and security promoted to top level", () => {
     expect(REDESIGN_NAV_ITEMS.map((item) => item.to)).toEqual([
       "/settings/shop",
       "/settings/staff",
@@ -47,6 +47,7 @@ describe("REDESIGN_NAV_ITEMS", () => {
       "/settings/channels",
       "/settings/agents",
       "/settings/notifications",
+      "/settings/security",
       "/settings/advanced/billing",
     ]);
   });

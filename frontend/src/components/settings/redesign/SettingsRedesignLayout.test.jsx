@@ -68,11 +68,15 @@ describe("redesignSectionForPath", () => {
       "/settings/receipt",
       "/settings/returns",
       "/settings/channels",
+      "/settings/channels/manual-connect",
       "/settings/notifications",
+      "/settings/notifications/sounds",
     ]) {
       expect(redesignSectionForPath(path)).toEqual({ permission: "settings:read" });
     }
     expect(redesignSectionForPath("/settings/account")).toEqual({ personal: true });
+    expect(redesignSectionForPath("/settings/security")).toEqual({ personal: true });
+    expect(redesignSectionForPath("/settings/security/password")).toEqual({ personal: true });
     // v2: agent + كل الإعدادات are nav items, guarded like shop routes.
     expect(redesignSectionForPath("/settings/agents")).toEqual({ permission: "settings:read" });
     expect(redesignSectionForPath("/settings/advanced/activity")).toEqual({ permission: "settings:read", roles: ["owner"] });
@@ -86,6 +90,8 @@ describe("redesignSectionForPath", () => {
   test("the guard denies a cashier the shop sections but not their own account", () => {
     expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/shop"))).toBe(false);
     expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/account"))).toBe(true);
+    expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/security/password"))).toBe(true);
+    expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/notifications/sounds"))).toBe(false);
     expect(canSeeSection(MANAGER, redesignSectionForPath("/settings/shop"))).toBe(true);
   });
 });
