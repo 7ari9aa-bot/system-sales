@@ -630,6 +630,13 @@ class Settings(BaseSettings):
     pp_ocr_min_free_memory_mb: int = 192
     pp_ocr_idle_exit_seconds: float = 60.0
     pp_ocr_det_long_side: int = 736
+    # First production caller (app/workers/ocr/product_shadow.py): a
+    # scheduler sweep that reads the newest sellable product image per
+    # tenant in SHADOW — metrics to the log only, recognised text is
+    # neither persisted nor logged, no store fact can change. Needs
+    # pp_ocr_enabled too; either flag off = the sweep returns before
+    # touching DB/storage/engine. OFF by default.
+    pp_ocr_product_shadow_enabled: bool = False
     # Product Intelligence: BM25 + RRF re-ranking of product search over
     # the existing FTS/trigram/exact candidate arms (app/core/
     # product_search_ranking.py). "off" (default) = current search

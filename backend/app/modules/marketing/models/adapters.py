@@ -72,9 +72,27 @@ class ChatTransport(Protocol):
 
 
 class MediaTransport(Protocol):
-    """Hosted media/OCR endpoint boundary: JSON in, JSON out."""
+    """Hosted media endpoint boundary: JSON in, JSON out."""
 
     async def post_json(self, *, model_id: str, payload: dict) -> dict: ...
+
+
+OCR_MODES = ("fast", "accurate")  # Nuqta 0.8B / 4B, selected per call
+OCR_DEFAULT_MODE = "fast"
+
+
+class OcrTransport(Protocol):
+    """Nuqta Lightning boundary: multipart image in, JSON out.
+
+    The real transport (``transport.NuqtaOcrTransport``) owns the
+    wire format -- ``POST /ocr`` multipart ``file`` + ``mode`` with an
+    ``X-API-Key`` header, and the protected ``GET /health``. Tests
+    fake this boundary or mock HTTP underneath it.
+    """
+
+    async def ocr(self, *, image_bytes: bytes, media_type: str) -> dict: ...
+
+    async def health(self) -> dict: ...
 
 
 class QuotaTracker:
@@ -156,12 +174,13 @@ class _BaseAdapter:
         self._quota = quota or QuotaTracker()
         self.spec = registry.spec_for(self.role)
 
-    def _gate(self, context: CallContext) -> None:
+    def _gate(self, context: CallContext, *, check_quota: bool = True) -> None:
         if registry.kill_switch_engaged(self.role, self._env):
             raise ModelDisabledError(f"{self.role}: kill switch engaged")
         if not registry.role_enabled(self.role, self._env):
             raise ModelDisabledError(f"{self.role}: flag {self.spec.flag_env} is off")
-        self._quota.check(self.spec, context.tenant_id)
+        if check_quota:
+            self._quota.check(self.spec, context.tenant_id)
 
     def _provenance(
         self,
@@ -422,7 +441,7 @@ class BackgroundImageAdapter(_BaseAdapter):
 
 
 class _HostedMediaAdapter(_BaseAdapter):
-    """Cutout/OCR: open weights behind a hosted endpoint, fail-closed.
+    """Cutout: open weights behind a hosted endpoint, fail-closed.
 
     Without an explicitly configured endpoint the adapter refuses --
     there is no local-running fallback and no invented hosted price.
@@ -477,26 +496,56 @@ class CutoutAdapter(_HostedMediaAdapter):
         )
 
 
-class ArabicOcrAdapter(_HostedMediaAdapter):
+class ArabicOcrAdapter(_BaseAdapter):
+    """Nuqta Arabic OCR (0.8B fast / 4B accurate) via Lightning API.
+
+    Fail-closed at every layer: flag ``MARKETING_MODEL_ARABIC_OCR``
+    default off, and even with it on, no endpoint
+    (``MARKETING_OCR_ENDPOINT``) or no key (``MARKETING_OCR_API_KEY``)
+    means refuse before any HTTP call. ``MARKETING_OCR_MODE`` is
+    ``fast`` (default) or ``accurate``; anything else refuses rather
+    than silently picking a model HAMED did not choose.
+    """
+
     role = ModelRole.ARABIC_OCR
     endpoint_env = "MARKETING_OCR_ENDPOINT"
+    api_key_env = "MARKETING_OCR_API_KEY"
+    mode_env = "MARKETING_OCR_MODE"
+
+    def __init__(self, transport: OcrTransport | None = None, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self._transport = transport
+
+    def _require_transport(self) -> OcrTransport:
+        environ = os.environ if self._env is None else self._env
+        mode = environ.get(self.mode_env, OCR_DEFAULT_MODE).strip().lower()
+        if mode not in OCR_MODES:
+            raise ModelNotConfiguredError(
+                f"{self.role}: {self.mode_env}={mode!r} is not one of fast|accurate"
+            )
+        missing = [
+            name
+            for name in (self.endpoint_env, self.api_key_env)
+            if not environ.get(name, "").strip()
+        ]
+        if self._transport is None or missing:
+            raise ModelNotConfiguredError(
+                f"{self.role}: Nuqta OCR not configured "
+                f"(missing {', '.join(missing) or 'transport'}); refusing to call"
+            )
+        return self._transport
 
     async def read(self, request: OcrRequest) -> OcrResult:
         self._gate(request.context)
         transport = self._require_transport()
+        if not request.image_bytes:
+            raise ContractViolationError("ocr: empty image")
         started = utcnow()
-        result = await transport.post_json(
-            model_id=self.spec.model_id,
-            payload={
-                "model": self.spec.pin,
-                "image_base64": base64.b64encode(request.image_bytes).decode(),
-                "media_type": request.media_type,
-                "language": request.language,
-            },
-        )
-        text = result.get("text")
+        result = await transport.ocr(image_bytes=request.image_bytes, media_type=request.media_type)
+        text = result.get("text") if isinstance(result, dict) else None
         if not isinstance(text, str):
-            raise AdapterError("ocr: provider returned no text")
+            keys = sorted(result) if isinstance(result, dict) else type(result).__name__
+            raise AdapterError(f"ocr: provider returned no text (keys: {keys})")
         provenance = self._provenance(
             request.context,
             input_hashes=(),
@@ -508,6 +557,12 @@ class ArabicOcrAdapter(_HostedMediaAdapter):
             text=UntrustedContent(source="image_ocr", text=text), provenance=provenance
         )
 
+    async def health(self, context: CallContext) -> dict:
+        """Protected ``GET /health`` probe; no quota consumed."""
+        self._gate(context, check_quota=False)
+        transport = self._require_transport()
+        return await transport.health()
+
 
 @dataclass
 class FakeTransport:
@@ -516,8 +571,12 @@ class FakeTransport:
 
     chat_replies: list[ChatReply] = field(default_factory=list)
     media_replies: list[dict] = field(default_factory=list)
+    ocr_replies: list[dict] = field(default_factory=list)
+    health_reply: dict | None = None
     chat_calls: list[dict] = field(default_factory=list)
     media_calls: list[dict] = field(default_factory=list)
+    ocr_calls: list[dict] = field(default_factory=list)
+    health_calls: int = 0
 
     async def complete(self, *, model_id: str, messages: list[dict], max_tokens: int) -> ChatReply:
         self.chat_calls.append(
@@ -532,3 +591,15 @@ class FakeTransport:
         if not self.media_replies:
             raise AdapterError("fake transport: no scripted media reply")
         return self.media_replies.pop(0)
+
+    async def ocr(self, *, image_bytes: bytes, media_type: str) -> dict:
+        self.ocr_calls.append({"image_bytes": image_bytes, "media_type": media_type})
+        if not self.ocr_replies:
+            raise AdapterError("fake transport: no scripted ocr reply")
+        return self.ocr_replies.pop(0)
+
+    async def health(self) -> dict:
+        self.health_calls += 1
+        if self.health_reply is None:
+            raise AdapterError("fake transport: no scripted health reply")
+        return self.health_reply

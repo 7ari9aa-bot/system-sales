@@ -222,6 +222,12 @@ async def _sweep_vision_product_indexing() -> int:
     return await sweep_unindexed_product_images()
 
 
+async def _sweep_pp_ocr_product_shadow() -> int:
+    from app.workers.ocr.product_shadow import sweep_product_image_ocr_shadow
+
+    return await sweep_product_image_ocr_shadow()
+
+
 async def _refresh_meta_channel_tokens() -> int:
     from app.workers.meta_token_refresh import sweep_expiring_tokens
 
@@ -344,6 +350,12 @@ GLOBAL_SWEEPERS: dict[str, tuple[timedelta, Callable[[], object]]] = {
     # duration); idempotent only-missing selection doubles as backfill,
     # reconciliation, and the model-change re-index.
     "vision.product_indexing": (timedelta(minutes=5), _sweep_vision_product_indexing),
+    # PP-OCR's first production caller, in shadow: newest sellable
+    # product image per tenant, metrics-only log, nothing persisted.
+    # Inert unless PP_OCR_ENABLED and PP_OCR_PRODUCT_SHADOW_ENABLED are
+    # both on (the sweep returns before any DB/storage/engine touch);
+    # bounded per pass so it cannot starve the 5s email sweepers.
+    "pp_ocr.product_shadow": (timedelta(minutes=15), _sweep_pp_ocr_product_shadow),
     # Meta system-user tokens expire after 60 days when the business login
     # configuration requests expiring tokens. Renew ahead of time so channel
     # owners do not have to repeat OAuth every two months.
