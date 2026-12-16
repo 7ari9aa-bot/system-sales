@@ -40,6 +40,7 @@ export default function ChannelsView({ s }) {
     notice,
     metaConnecting,
     cancelWhatsAppConnect,
+    whatsappConnectFailed,
     connectingMs,
     editingId,
     editing,
@@ -90,7 +91,7 @@ export default function ChannelsView({ s }) {
           </SettingsNotice>
         )}
         {error && <SettingsNotice tone="error" className="mb-3">{error}</SettingsNotice>}
-        {formError && !editingId && <SettingsNotice tone="error" className="mb-3">{formError}</SettingsNotice>}
+        {formError && !editingId && <SettingsNotice tone="error" className="mb-3">{formError}{whatsappConnectFailed && !metaConnecting && <button type="button" data-testid="retry-whatsapp-connect" className="mt-2 block font-semibold underline" onClick={() => { const c = channels.find((ch) => ch.id === "whatsapp"); if (c) setWhatsappChoice(c); }}>{isAr ? "إعادة المحاولة" : "Retry"}</button>}</SettingsNotice>}
         {notice && <SettingsNotice tone="success" className="mb-3">{notice}</SettingsNotice>}
         {metaConnecting && <SettingsNotice tone="info" className="mb-3">
           <span className="flex items-start gap-2">

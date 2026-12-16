@@ -44,6 +44,14 @@ async function open(page, { sdk, arg }) {
   return calls;
 }
 
+// WhatsApp connect is two steps by design: the simple Connect button opens
+// FIHRIST's method dialog, and only the chosen method reaches Meta. The
+// first Connect on the page is Facebook's, so scope to WhatsApp's own button.
+async function connectWhatsApp(page) {
+  await page.getByTestId("rd-connect-whatsapp").click();
+  await page.getByTestId("whatsapp-choice-coexistence").click();
+}
+
 // The SDK stub answers FB.login with a code, and posts Meta's FINISH message before or after it.
 // addInitScript serialises the function, so `order` must travel as its argument.
 const sdkWith = (order) => {
@@ -66,7 +74,7 @@ const sdkWith = (order) => {
 for (const order of ["finish-first", "code-first"]) {
   test(`WhatsApp connects when Meta sends the ${order.replace("-", " ")}`, async ({ page }) => {
     const calls = await open(page, { sdk: sdkWith, arg: order });
-    await page.getByRole("button", { name: /^(Connect|ربط)$/ }).first().click();
+    await connectWhatsApp(page);
     await expect.poll(() => calls.length, { timeout: 8000 }).toBe(1);
     // The popup always asks Meta for the coexistence flow, so the mode travels with the code.
     expect(calls[0]).toMatchObject({
@@ -94,7 +102,7 @@ test("a code that outlives the wait for the signup report is not sent, and the o
       };
     },
   });
-  await page.getByRole("button", { name: /^(Connect|ربط)$/ }).first().click();
+  await connectWhatsApp(page);
   await page.clock.fastForward(4 * 60 * 1000 + 5000);
   await expect(page.getByText(/authorization expired before the steps|انتهت صلاحية رمز التفويض/)).toBeVisible({ timeout: 8000 });
   expect(calls).toEqual([]);
@@ -116,7 +124,7 @@ test("a report that arrives within the wait still connects, however late", async
       };
     },
   });
-  await page.getByRole("button", { name: /^(Connect|ربط)$/ }).first().click();
+  await connectWhatsApp(page);
   await page.clock.fastForward(3 * 60 * 1000 + 1000);
   await expect.poll(() => calls.length, { timeout: 8000 }).toBe(1);
   expect(calls[0]).toMatchObject({
@@ -138,7 +146,7 @@ test("a cancelled WhatsApp popup is reported and nothing is sent", async ({ page
       };
     },
   });
-  await page.getByRole("button", { name: /^(Connect|ربط)$/ }).first().click();
+  await connectWhatsApp(page);
   await expect(page.getByText(/signup window was closed before it finished|أُغلقت نافذة الربط قبل اكتمالها/)).toBeVisible({ timeout: 8000 });
   expect(calls).toEqual([]);
 });
@@ -154,7 +162,7 @@ test("a cancel names the step the owner left on", async ({ page }) => {
       };
     },
   });
-  await page.getByRole("button", { name: /^(Connect|ربط)$/ }).first().click();
+  await connectWhatsApp(page);
   await expect(page.getByText(/PHONE_NUMBER_SETUP/)).toBeVisible({ timeout: 8000 });
   expect(calls).toEqual([]);
 });
@@ -174,7 +182,7 @@ test("an error from Meta shows Meta's own reason and ids, not 'cancelled'", asyn
       };
     },
   });
-  await page.getByRole("button", { name: /^(Connect|ربط)$/ }).first().click();
+  await connectWhatsApp(page);
   const shown = page.getByText(/Phone number is blocked/);
   await expect(shown).toBeVisible({ timeout: 8000 });
   await expect(shown).toContainText("1234");
@@ -184,7 +192,7 @@ test("an error from Meta shows Meta's own reason and ids, not 'cancelled'", asyn
 
 test("a window message from another site cannot fake a Facebook connection", async ({ page }) => {
   await open(page, { sdk: () => { window.FB = { init() {}, login() {} }; } });
-  await expect(page.getByRole("button", { name: /^(Connect|ربط)$/ }).first()).toBeVisible();
+  await expect(page.getByTestId("rd-connect-whatsapp")).toBeVisible();
   await page.evaluate(() => {
     window.dispatchEvent(new MessageEvent("message", { origin: "https://evil.example", data: { type: "META_OAUTH_RESULT", connected: "1:Fake Page" } }));
   });
@@ -194,7 +202,7 @@ test("a window message from another site cannot fake a Facebook connection", asy
 
 test("the callback page's own message does show the connected Page", async ({ page }) => {
   await open(page, { sdk: () => { window.FB = { init() {}, login() {} }; } });
-  await expect(page.getByRole("button", { name: /^(Connect|ربط)$/ }).first()).toBeVisible();
+  await expect(page.getByTestId("rd-connect-whatsapp")).toBeVisible();
   await page.evaluate(() => {
     window.dispatchEvent(new MessageEvent("message", { origin: window.location.origin, data: { type: "META_OAUTH_RESULT", connected: "1:My Shop" } }));
   });
@@ -220,8 +228,43 @@ test("a Meta-looking signup message with no source is not trusted", async ({ pag
       };
     },
   });
-  await page.getByRole("button", { name: /^(Connect|ربط)$/ }).first().click();
+  await connectWhatsApp(page);
   await page.waitForTimeout(2000);
   expect(calls).toEqual([]);
   await expect(page.getByText(/WhatsApp number is connected|تم ربط رقم واتساب/)).toHaveCount(0);
+});
+
+
+test("a Meta window that never answers can be cancelled, then retried", async ({ page }) => {
+  // HAMED live: the connect sat on "connecting" with no reply when Meta's
+  // window parked. The owner must always have a way out and a way back in.
+  const calls = await open(page, {
+    sdk: () => {
+      window.FB = { init() {}, login() {} };
+    },
+  });
+  await connectWhatsApp(page);
+  const cancel = page.getByTestId("cancel-whatsapp-connect");
+  await expect(cancel).toBeVisible({ timeout: 8000 });
+  await cancel.click();
+  await expect(page.getByText(/Connect wait cancelled|أُلغي انتظار الربط/)).toBeVisible({ timeout: 8000 });
+  expect(calls).toEqual([]);
+  // Retry reopens the method dialog instead of leaving a dead error.
+  await page.getByTestId("retry-whatsapp-connect").click();
+  await expect(page.getByTestId("whatsapp-method-dialog")).toBeVisible();
+});
+
+test("a Meta window that never answers times out with a clear message and retry", async ({ page }) => {
+  await page.clock.install();
+  const calls = await open(page, {
+    sdk: () => {
+      window.FB = { init() {}, login() {} };
+    },
+  });
+  await connectWhatsApp(page);
+  await expect(page.getByTestId("cancel-whatsapp-connect")).toBeVisible({ timeout: 8000 });
+  await page.clock.fastForward(10 * 60 * 1000 + 5000);
+  await expect(page.getByText(/did not respond within the time limit|انتهت مهلة انتظار نافذة Meta/)).toBeVisible({ timeout: 8000 });
+  await expect(page.getByTestId("retry-whatsapp-connect")).toBeVisible();
+  expect(calls).toEqual([]);
 });

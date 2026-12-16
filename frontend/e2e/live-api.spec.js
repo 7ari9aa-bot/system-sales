@@ -125,7 +125,7 @@ test("real registration, dashboard reads, customers, and logout work end to end"
 
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   const email = `live-e2e-${suffix}@example.com`;
-  const password = `Live-e2e-${suffix}!`;
+  const password = `Qw7!zX9#mK2$vL8p-${suffix}`;
 
   let registerResponsePromise;
   let loginResponsePromise;
@@ -245,7 +245,7 @@ test("a real sale: scan -> confirm -> receipt -> two sales get two invoice numbe
 
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const email = `live-sale-${suffix}@example.com`;
-  const password = `Live-sale-${suffix}!`;
+  const password = `Qw7!zX9#mK2$vL8p-${suffix}`;
 
   // Register + sign in through the UI so the session is exactly what a person gets.
   await registerShop(page, email, password);
@@ -421,7 +421,7 @@ test("a real back-office day: supplier stock in -> cash expense -> stocktake app
 
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const email = `live-ops-${suffix}@example.com`;
-  const password = `Live-ops-${suffix}!`;
+  const password = `Qw7!zX9#mK2$vL8p-${suffix}`;
 
   await registerShop(page, email, password);
   await expect(page).toHaveURL(/\/dashboard$/);
@@ -581,7 +581,7 @@ test("a per-line discount is stored on its line, so returning that one item refu
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -723,7 +723,7 @@ test("a fixed invoice discount can only take what the line discounts left, and t
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -835,7 +835,7 @@ test("a return retried with a different quantity gets a new Idempotency-Key (nev
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -977,7 +977,7 @@ test("an exchange on the screen: one A comes back, one B (price 150) goes out, t
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1125,7 +1125,7 @@ test("a cash expense is recorded on the screen with no shift and moves no drawer
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1251,7 +1251,7 @@ test("sell, return and exchange from the screens with no shift and no payment: t
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1437,7 +1437,7 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1599,7 +1599,7 @@ test("a purchase on the screen: scanned barcode, 5 x 30 received, the shelf grow
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1729,7 +1729,7 @@ test("a cash payment to a supplier is recorded on the screen with no shift, owed
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -1861,7 +1861,7 @@ test("a stocktake on the screen: counted 7 of the 10 it started with is 3 missin
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -2020,7 +2020,7 @@ test("the activity log on the screen: a sale, a return and an expense all appear
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -2170,7 +2170,7 @@ test("labels on the screen: 3 labels for an item show its real barcode and price
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -2280,7 +2280,7 @@ test("backup export on the screen: the downloaded file holds the real expense an
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
@@ -2406,7 +2406,7 @@ test("print settings on the screen are saved for real: the prefix the owner type
   page.on("pageerror", (e) => errs.push(e.message));
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
-  const pw = `Ld-${sfx}-pass!`;
+  const pw = `Qw7!zX9#mK2$vL8p-${sfx}`;
   await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);

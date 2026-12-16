@@ -65,11 +65,14 @@ describe("whatsapp connect never hangs without a way out", () => {
       expect(src).toContain('data-testid="cancel-whatsapp-connect"');
       expect(src).toContain("cancelWhatsAppConnect");
       expect(src).toContain("إلغاء الربط وإعادة المحاولة");
+      expect(src).toContain('data-testid="retry-whatsapp-connect"');
     }
   });
   it("cancel rejects the wait and server confirmation is time-bounded", () => {
     expect(hook).toContain("whatsappAbortRef");
-    expect(hook).toContain("أُلغي الربط. يمكنك إعادة المحاولة من زر الربط.");
+    expect(hook).toContain("أُلغي انتظار الربط.");
+    expect(hook).toContain("انتهت مهلة انتظار نافذة Meta دون رد.");
+    expect(hook).toContain("whatsappConnectFailed");
     expect(hook).toContain('withTimeout(\n        api("/integrations/whatsapp/embedded-signup/complete"');
   });
 });

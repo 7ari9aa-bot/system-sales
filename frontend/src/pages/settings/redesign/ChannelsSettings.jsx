@@ -181,6 +181,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
   const {
     metaConnecting,
     cancelWhatsAppConnect,
+    whatsappConnectFailed,
     instagramMethod,
     setInstagramMethod,
     connectingMs,
@@ -565,7 +566,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
           </button>
         </SettingsNotice>
       )}
-      {formError && !editingId && <SettingsNotice tone="error">{formError}</SettingsNotice>}
+      {formError && !editingId && <SettingsNotice tone="error">{formError}{whatsappConnectFailed && !metaConnecting && <button type="button" data-testid="retry-whatsapp-connect" className="mt-2 block font-semibold underline" onClick={() => { const c = channels.find((ch) => ch.id === "whatsapp"); if (c) setWhatsappChoice(c); }}>{isAr ? "إعادة المحاولة" : "Retry"}</button>}</SettingsNotice>}
       {notice && <SettingsNotice tone="success">{notice}</SettingsNotice>}
       {metaConnecting && (
         <SettingsNotice tone="info">

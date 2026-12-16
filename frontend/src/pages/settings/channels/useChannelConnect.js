@@ -60,6 +60,10 @@ export function useChannelConnect({ isAr, reload }) {
   const [pageChoiceBusy, setPageChoiceBusy] = React.useState(false);
   const [pageChoiceError, setPageChoiceError] = React.useState("");
   const [notice, setNotice] = React.useState("");
+  // A WhatsApp attempt that ended without connecting (Meta window parked,
+  // closed, timed out, or cancelled): the screens offer an explicit retry
+  // button beside the error instead of leaving the owner to hunt for Connect.
+  const [whatsappConnectFailed, setWhatsappConnectFailed] = React.useState(false);
 
   const clearMetaConnectTimers = React.useCallback((closePopup = false) => {
     if (metaPollTimerRef.current) window.clearInterval(metaPollTimerRef.current);
@@ -260,6 +264,7 @@ export function useChannelConnect({ isAr, reload }) {
       return;
     }
     setMetaConnecting(channel.id);
+    setWhatsappConnectFailed(false);
     setFormError("");
     setNotice("");
     try {
@@ -284,7 +289,7 @@ export function useChannelConnect({ isAr, reload }) {
         rejectSession = reject;
         const timer = window.setTimeout(() => {
           cleanupSignup();
-          reject(new Error(isAr ? "انتهت مدة الربط. أعد المحاولة." : "The signup timed out. Try again."));
+          reject(new Error(isAr ? "انتهت مهلة انتظار نافذة Meta دون رد. أغلق النافذة ثم أعد المحاولة من زر إعادة المحاولة." : "The Meta window did not respond within the time limit. Close it, then use the retry button."));
         }, SIGNUP_WINDOW_MS);
 
         function onMessage(event) {
@@ -333,8 +338,8 @@ export function useChannelConnect({ isAr, reload }) {
             rejectCode(
               new Error(
                 isAr
-                  ? "انتهت مدة الربط قبل وصول تأكيد فيسبوك. أعد المحاولة."
-                  : "The signup timed out before Facebook confirmed. Try again."
+                  ? "انتهت مهلة الانتظار قبل وصول تأكيد Meta. أغلق النافذة ثم أعد المحاولة من زر إعادة المحاولة."
+                  : "The wait timed out before Meta confirmed. Close the window, then use the retry button."
               )
             );
           }, SIGNUP_CODE_WAIT_AFTER_FINISH_MS);
@@ -368,18 +373,22 @@ export function useChannelConnect({ isAr, reload }) {
         );
       });
 
+      // Cancel must work in EVERY phase, not only while Meta's window is
+      // open: after FINISH the owner may be waiting on our server, and a
+      // cancel button that does nothing there is the same silent hang.
+      // One abort promise races both waits; cancelling also tears down the
+      // signup timers/listener so a late Meta message cannot revive it.
+      let rejectAbort;
+      const abortPromise = new Promise((_, reject) => { rejectAbort = reject; });
       whatsappAbortRef.current = () => {
         cleanupSignup();
-        const error = new Error(isAr ? "أُلغي الربط. يمكنك إعادة المحاولة من زر الربط." : "Connect cancelled. You can retry from the connect button.");
-        rejectCode(error);
-        rejectSession(error);
+        rejectAbort(new Error(isAr ? "أُلغي انتظار الربط. راجع حالة القناة، ويمكنك إعادة المحاولة من زر إعادة المحاولة." : "Connect wait cancelled. Check the channel status, or use the retry button."));
       };
       let authCode;
       let session;
       try {
-        [authCode, session] = await Promise.all([codePromise, sessionPromise]);
+        [authCode, session] = await Promise.race([Promise.all([codePromise, sessionPromise]), abortPromise]);
       } finally {
-        whatsappAbortRef.current = null;
         cleanupSignup();
       }
       const { wabaId, phoneNumberId } = extractWhatsAppSignupIds(session);
@@ -392,7 +401,7 @@ export function useChannelConnect({ isAr, reload }) {
       }
       // The server independently verifies the number with Meta; this value never
       // overrides that proof (a Business app number still stores as coexistence).
-      const result = await withTimeout(
+      const result = await Promise.race([withTimeout(
         api("/integrations/whatsapp/embedded-signup/complete", {
           method: "POST",
           body: {
@@ -404,13 +413,17 @@ export function useChannelConnect({ isAr, reload }) {
         }),
         30_000,
         isAr ? "استغرق تأكيد الربط من الخادم وقتًا أطول من المتوقع. راجع حالة القناة ثم أعد المحاولة." : "Confirming the connect took too long. Check the channel status, then retry."
-      );
+      ), abortPromise]);
       setNotice(whatsappConnectedNotice(result, isAr));
+      setWhatsappConnectFailed(false);
       setMetaConnecting("");
       await reload().catch(() => {});
     } catch (connectError) {
       setFormError(friendlyChannelError(connectError?.message, isAr) || (isAr ? "تعذر ربط واتساب." : "Could not connect WhatsApp."));
+      setWhatsappConnectFailed(true);
       setMetaConnecting("");
+    } finally {
+      whatsappAbortRef.current = null;
     }
   }
 
@@ -507,6 +520,7 @@ export function useChannelConnect({ isAr, reload }) {
 
   return {
     cancelWhatsAppConnect,
+    whatsappConnectFailed,
     metaConnecting,
     setMetaConnecting,
     instagramMethod,

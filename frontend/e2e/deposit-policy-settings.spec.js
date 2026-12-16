@@ -25,7 +25,7 @@ async function setup(page, { policies = [], currency = "SAR", lang = "en", get, 
     if (path.startsWith("/api/v1/ai/store-policies/")) return json(route, { ...route.request().postDataJSON(), published: true });
     return json(route, {});
   });
-  await page.goto("/settings/policies");
+  await page.goto("/settings/returns/deposit");
 }
 const card = (page) => page.getByRole("region", { name: "Deposit policy" });
 async function choose(page, label, option) {
