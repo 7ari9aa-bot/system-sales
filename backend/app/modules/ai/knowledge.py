@@ -389,11 +389,7 @@ async def backfill_pending_embeddings(
         .all()
     )
     memory_rows = list(
-        (
-            await session.execute(
-                memory_stmt.order_by(Memory.created_at, Memory.id).limit(limit)
-            )
-        )
+        (await session.execute(memory_stmt.order_by(Memory.created_at, Memory.id).limit(limit)))
         .scalars()
         .all()
     )

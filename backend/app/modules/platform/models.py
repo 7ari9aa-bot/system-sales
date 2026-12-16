@@ -72,7 +72,12 @@ class IdempotencyKey(Base):
     __tablename__ = "idempotency_keys"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    scope: Mapped[str] = mapped_column(String(63))  # e.g. "webhook:whatsapp"
+    # "webhook:<channel>:<tenant uuid>:<channel>:<customer_ref>" — the
+    # customer_ref is a phone, a visitor id, or an email address, so the
+    # scope outgrew the old varchar(63) (a WhatsApp scope is ~74 chars)
+    # and every such ingest died on StringDataRightTruncation. 512 covers
+    # the longest customer_ref the channels carry (a 254-char email).
+    scope: Mapped[str] = mapped_column(String(512))
     key: Mapped[str] = mapped_column(String(255))  # provider event/message id
     request_hash: Mapped[str | None] = mapped_column(String(128))
     response: Mapped[dict | None] = mapped_column(JSONB)

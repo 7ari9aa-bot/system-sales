@@ -375,9 +375,7 @@ async def test_backfill_provider_wide_failure_does_not_isolate(monkeypatch):
 
     async def embed(session, tenant_id, texts):
         calls.append(list(texts))
-        raise ExternalProviderError(
-            "embedding failed with HTTP 429", details={"status_code": 429}
-        )
+        raise ExternalProviderError("embedding failed with HTTP 429", details={"status_code": 429})
 
     monkeypatch.setattr(knowledge, "_embed", embed)
     assert await knowledge.backfill_pending_embeddings(_BackfillSession(rows), uuid.uuid4()) == 0
@@ -390,9 +388,7 @@ async def test_backfill_all_rejected_surfaces_provider_failure(monkeypatch):
     rows = [_pending_row("a"), _pending_row("b")]
 
     async def embed(session, tenant_id, texts):
-        raise ExternalProviderError(
-            "embedding failed with HTTP 400", details={"status_code": 400}
-        )
+        raise ExternalProviderError("embedding failed with HTTP 400", details={"status_code": 400})
 
     monkeypatch.setattr(knowledge, "_embed", embed)
     assert await knowledge.backfill_pending_embeddings(_BackfillSession(rows), uuid.uuid4()) == 0
@@ -414,9 +410,7 @@ async def test_sweep_unconfigured_probe_is_cached(monkeypatch):
     import time as _time
 
     monkeypatch.setattr(knowledge, "_unconfigured_probe_at", _time.monotonic())
-    monkeypatch.setattr(
-        "app.core.config.get_settings", lambda: _ChatOnlySettings(), raising=False
-    )
+    monkeypatch.setattr("app.core.config.get_settings", lambda: _ChatOnlySettings(), raising=False)
     # database_url_admin does not exist on the stub: reaching the admin
     # engine would raise AttributeError, so a clean 0 proves no touch.
     assert await knowledge.sweep_pending_embeddings() == 0
@@ -429,12 +423,8 @@ async def test_backfill_interleaves_knowledge_and_memory(monkeypatch):
 
     knowledge_rows = [_pending_row("k1"), _pending_row("k2")]
     memory_rows = [
-        Memory(
-            id=uuid.uuid4(), tenant_id=uuid.uuid4(), kind="fact", content="m1", status="active"
-        ),
-        Memory(
-            id=uuid.uuid4(), tenant_id=uuid.uuid4(), kind="fact", content="m2", status="active"
-        ),
+        Memory(id=uuid.uuid4(), tenant_id=uuid.uuid4(), kind="fact", content="m1", status="active"),
+        Memory(id=uuid.uuid4(), tenant_id=uuid.uuid4(), kind="fact", content="m2", status="active"),
     ]
     seen = []
 
@@ -469,9 +459,7 @@ async def test_backfill_rejected_row_is_remembered_and_excluded(monkeypatch):
         assert knowledge._rejected_row_ids(tenant_id) == [rows[0].id]
         # A lone poison row is remembered too (no per-pass call+alert).
         lone = [_pending_row("poison")]
-        assert (
-            await knowledge.backfill_pending_embeddings(_BackfillSession(lone), tenant_id) == 0
-        )
+        assert await knowledge.backfill_pending_embeddings(_BackfillSession(lone), tenant_id) == 0
         assert set(knowledge._rejected_row_ids(tenant_id)) == {rows[0].id, lone[0].id}
         assert len(alerts) == 1  # lone poison alerts once, then is remembered
     finally:
