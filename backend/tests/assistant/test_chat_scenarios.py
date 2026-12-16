@@ -742,6 +742,15 @@ async def test_chat_25_todays_shift_reports_the_receipts_it_actually_rang(db, te
     from app.modules.pos.models import PosReceipt, PosRegister, PosSession
 
     tid = tenant_ctx.tenant_id
+    # Fresh, shop-day anchored: module NOW is collection time, and "today"
+    # is the EG shop's Africa/Cairo day — receipts seeded 1-2h before a
+    # UTC now fall on yesterday's shop day just after Cairo midnight.
+    from zoneinfo import ZoneInfo
+
+    now = datetime.now(UTC)
+    shop_now = now.astimezone(ZoneInfo("Africa/Cairo"))
+    day_start = shop_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+    scale = min(1.0, (now - day_start) / timedelta(hours=2))
     warehouse = Warehouse(tenant_id=tid, name="المخزن", code="WH1")
     db.add(warehouse)
     await db.flush()
@@ -752,7 +761,7 @@ async def test_chat_25_todays_shift_reports_the_receipts_it_actually_rang(db, te
         tenant_id=tid,
         register_id=register.id,
         status="OPEN",
-        opened_at=NOW - timedelta(hours=3),
+        opened_at=now - timedelta(hours=3),
         opening_float=Decimal("500.00"),
     )
     db.add(shift)
@@ -763,10 +772,10 @@ async def test_chat_25_todays_shift_reports_the_receipts_it_actually_rang(db, te
     await db.flush()
     rung_today = Decimal("0")
     for number, total, issued in (
-        ("RC-1", "150.00", NOW - timedelta(hours=2)),
-        ("RC-2", "250.00", NOW - timedelta(hours=1)),
+        ("RC-1", "150.00", now - timedelta(hours=2) * scale),
+        ("RC-2", "250.00", now - timedelta(hours=1) * scale),
         # yesterday's receipt: the shift question is about today, so it must not be counted
-        ("RC-3", "900.00", NOW - timedelta(days=2)),
+        ("RC-3", "900.00", now - timedelta(days=2)),
     ):
         order = Order(
             tenant_id=tid,
@@ -790,7 +799,7 @@ async def test_chat_25_todays_shift_reports_the_receipts_it_actually_rang(db, te
                 issued_at=issued,
             )
         )
-        if issued > NOW - timedelta(days=1):
+        if issued > now - timedelta(days=1):
             rung_today += Decimal(total)
     await db.flush()
 

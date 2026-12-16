@@ -117,6 +117,20 @@ async def _seed_shop(db, tenant_id):
     from app.modules.purchasing.models import Supplier
 
     now = datetime.now(UTC)
+    # "Today" is the shop's calendar day (the EG tenant's Africa/Cairo
+    # clock), not UTC's: seeded an hour ago in UTC, the sale falls on
+    # yesterday's shop day in the first two hours after Cairo midnight
+    # and today's metrics honestly measure zero. Compress the offsets
+    # into the part of the shop day that has elapsed so the whole shape
+    # — shift, sale, return — stays inside today at any wall-clock time.
+    from zoneinfo import ZoneInfo
+
+    shop_now = now.astimezone(ZoneInfo("Africa/Cairo"))
+    day_start = shop_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+    scale = min(1.0, (now - day_start) / timedelta(hours=2))
+    opened_at = now - timedelta(hours=2) * scale
+    sold_at = now - timedelta(hours=1) * scale
+    returned_at = now - timedelta(minutes=30) * scale
     warehouse = Warehouse(tenant_id=tenant_id, name="Main", code=f"W{uuid.uuid4().hex[:4]}")
     db.add(warehouse)
     await db.flush()
@@ -130,7 +144,7 @@ async def _seed_shop(db, tenant_id):
         register_id=register.id,
         status="OPEN",
         opening_float=Decimal("100"),
-        opened_at=now - timedelta(hours=2),
+        opened_at=opened_at,
     )
     db.add(shift)
     await db.flush()
@@ -143,7 +157,7 @@ async def _seed_shop(db, tenant_id):
         customer_id=customer.id,
         status="confirmed",
         grand_total=Decimal("560"),
-        placed_at=now - timedelta(hours=1),
+        placed_at=sold_at,
     )
     db.add(order)
     await db.flush()
@@ -154,7 +168,7 @@ async def _seed_shop(db, tenant_id):
             session_id=shift.id,
             number=f"RC-{uuid.uuid4().hex[:8]}",
             kind="sale",
-            issued_at=now - timedelta(hours=1),
+            issued_at=sold_at,
         )
     )
     product = Product(
@@ -185,7 +199,7 @@ async def _seed_shop(db, tenant_id):
         session_id=shift.id,
         number=f"RR-{uuid.uuid4().hex[:8]}",
         kind="return",
-        issued_at=now - timedelta(minutes=30),
+        issued_at=returned_at,
     )
     db.add(returned)
     await db.flush()
@@ -208,7 +222,7 @@ async def _seed_shop(db, tenant_id):
         method="cash",
         status="captured",
         amount=Decimal("560"),
-        paid_at=now - timedelta(hours=1),
+        paid_at=sold_at,
     )
     db.add(payment)
     await db.flush()
@@ -218,7 +232,7 @@ async def _seed_shop(db, tenant_id):
             payment_id=payment.id,
             amount=Decimal("110"),
             status="processed",
-            processed_at=now - timedelta(minutes=30),
+            processed_at=returned_at,
         )
     )
     db.add(Supplier(tenant_id=tenant_id, name="المتحدة", status="active"))
