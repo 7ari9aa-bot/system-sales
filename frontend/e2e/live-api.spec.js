@@ -77,6 +77,46 @@ async function dismissActivitySetup(page) {
   await expect(dialog).toBeHidden({ timeout: 15_000 });
 }
 
+// Registration is a 4-step wizard (identity -> app card -> shop data ->
+// plan + terms) and lands on /verify-email, not the dashboard: the account
+// is created unverified and the code is mailed. An unverified account can
+// still sign in (verification gates invitation binding only), so the flow
+// every live spec needs is wizard -> verify-email -> sign in -> dashboard.
+// This helper is the ONE copy of that walk; the specs used to each fill a
+// single-page form that no longer exists, and all 17 timed out on #phone
+// (step 3) before any of them reached the behaviour they test.
+async function registerShop(page, email, password, { beforeCreate } = {}) {
+  await page.goto("/register", { waitUntil: "networkidle" });
+  // Step 1 — identity.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
+  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(password);
+  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(password);
+  await page.getByRole("button", { name: /التالي|continue/i }).click();
+  // Step 2 — the app card. No default is pre-selected, by design.
+  await page.getByRole("button", { name: /ملابس|apparel/i }).click();
+  await page.getByRole("button", { name: /التالي|continue/i }).click();
+  // Step 3 — shop data.
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.getByRole("button", { name: /التالي|continue/i }).click();
+  // Step 4 — plan (starter is pre-selected) + terms.
+  await page.locator("#terms").check();
+  if (beforeCreate) beforeCreate();
+  await page
+    .getByRole("button", { name: /إنشاء الحساب|create account/i })
+    .click();
+  await expect(page).toHaveURL(/\/verify-email/);
+  // Sign in with the just-created account to reach the dashboard.
+  await page.goto("/login", { waitUntil: "networkidle" });
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(password);
+  await page
+    .getByRole("button", { name: /^تسجيل الدخول$|^log in$/i })
+    .click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+}
+
 test("real registration, dashboard reads, customers, and logout work end to end", async ({
   page,
 }) => {
@@ -87,50 +127,41 @@ test("real registration, dashboard reads, customers, and logout work end to end"
   const email = `live-e2e-${suffix}@example.com`;
   const password = `Live-e2e-${suffix}!`;
 
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(password);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(password);
-
-  const registerResponsePromise = page.waitForResponse((response) => {
-    const url = new URL(response.url());
-    return (
-      url.pathname === "/api/v1/auth/register" &&
-      response.request().method() === "POST"
-    );
+  let registerResponsePromise;
+  let loginResponsePromise;
+  let dashboardResponsePromise;
+  await registerShop(page, email, password, {
+    beforeCreate: () => {
+    registerResponsePromise = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === "/api/v1/auth/register" &&
+        response.request().method() === "POST"
+      );
+    });
+    loginResponsePromise = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === "/api/v1/auth/login" &&
+        response.request().method() === "POST"
+      );
+    });
+    dashboardResponsePromise = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === "/api/v1/analytics/dashboard" &&
+        response.request().method() === "GET"
+      );
+    });
+    },
   });
-  const loginResponsePromise = page.waitForResponse((response) => {
-    const url = new URL(response.url());
-    return (
-      url.pathname === "/api/v1/auth/login" &&
-      response.request().method() === "POST"
-    );
-  });
-  const dashboardResponsePromise = page.waitForResponse((response) => {
-    const url = new URL(response.url());
-    return (
-      url.pathname === "/api/v1/analytics/dashboard" &&
-      response.request().method() === "GET"
-    );
-  });
-
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
 
   const registerResponse = await registerResponsePromise;
   // Register answers a neutral 202 (email-verification wave): the body never
   // distinguishes a fresh address from a taken one, and no session comes back
-  // with it. The page's own flow is register -> login, and an UNVERIFIED
-  // account can still sign in (verification gates invitation binding only),
-  // so the assertions below stay: login 200, then the real dashboard reads.
+  // with it. The wizard lands on /verify-email; registerShop then signs in
+  // (an UNVERIFIED account can still sign in — verification gates invitation
+  // binding only), so the assertions below stay: login 200, dashboard reads.
   expect(registerResponse.status(), await registerResponse.text()).toBe(202);
   expect((await loginResponsePromise).status()).toBe(200);
   await expect(page).toHaveURL(/\/dashboard$/);
@@ -217,20 +248,7 @@ test("a real sale: scan -> confirm -> receipt -> two sales get two invoice numbe
   const password = `Live-sale-${suffix}!`;
 
   // Register + sign in through the UI so the session is exactly what a person gets.
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(password);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(password);
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
+  await registerShop(page, email, password);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
 
@@ -405,20 +423,7 @@ test("a real back-office day: supplier stock in -> cash expense -> stocktake app
   const email = `live-ops-${suffix}@example.com`;
   const password = `Live-ops-${suffix}!`;
 
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(password);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(password);
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
+  await registerShop(page, email, password);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
 
@@ -577,20 +582,7 @@ test("a per-line discount is stored on its line, so returning that one item refu
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
+  await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
   const api = (method, path, body) =>
@@ -732,20 +724,7 @@ test("a fixed invoice discount can only take what the line discounts left, and t
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
+  await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
   const api = (method, path, body) =>
@@ -857,20 +836,7 @@ test("a return retried with a different quantity gets a new Idempotency-Key (nev
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
+  await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
   const api = (method, path, body) =>
@@ -1012,20 +978,7 @@ test("an exchange on the screen: one A comes back, one B (price 150) goes out, t
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
+  await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
   const api = (method, path, body) =>
@@ -1173,20 +1126,7 @@ test("a cash expense is recorded on the screen with no shift and moves no drawer
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
+  await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
   const api = (method, path, body) =>
@@ -1312,20 +1252,7 @@ test("sell, return and exchange from the screens with no shift and no payment: t
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
+  await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
   const api = (method, path, body) =>
@@ -1511,20 +1438,7 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
+  await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
   const api = (method, path, body) =>
@@ -1686,20 +1600,7 @@ test("a purchase on the screen: scanned barcode, 5 x 30 received, the shelf grow
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
+  await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
   const api = (method, path, body) =>
@@ -1829,20 +1730,7 @@ test("a cash payment to a supplier is recorded on the screen with no shift, owed
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
+  await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
   const api = (method, path, body) =>
@@ -1974,20 +1862,7 @@ test("a stocktake on the screen: counted 7 of the 10 it started with is 3 missin
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
+  await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
   const api = (method, path, body) =>
@@ -2146,20 +2021,7 @@ test("the activity log on the screen: a sale, a return and an expense all appear
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
+  await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
   const api = (method, path, body) =>
@@ -2309,20 +2171,7 @@ test("labels on the screen: 3 labels for an item show its real barcode and price
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
+  await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
   const api = (method, path, body) =>
@@ -2432,20 +2281,7 @@ test("backup export on the screen: the downloaded file holds the real expense an
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
+  await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
   const api = (method, path, body) =>
@@ -2571,20 +2407,7 @@ test("print settings on the screen are saved for real: the prefix the owner type
   const sfx = `${Date.now()}`.slice(-8);
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
-  await page.goto("/register", { waitUntil: "networkidle" });
-  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
-  // submit, so the browser never sent /auth/register and every test that registers here timed out
-  // waiting for a response that was never going to come.
-  await page.locator("#full-name").fill("عميل الاختبار");
-  await page.locator("#phone").fill("+201000000000");
-  await page.locator("#shop-name").fill("محل الاختبار");
-  await page.locator("#terms").check();
-  await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
-  await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
-  await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
-  await page
-    .getByRole("button", { name: /إنشاء الحساب|create account/i })
-    .click();
+  await registerShop(page, email, pw);
   await expect(page).toHaveURL(/\/dashboard$/);
   await dismissActivitySetup(page);
   const api = (method, path, body) =>
