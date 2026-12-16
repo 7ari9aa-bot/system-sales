@@ -224,7 +224,7 @@ export const channelsSearchEntries = [
   {
     id: "rd-einvoice-connect",
     label: "الفاتورة الإلكترونية",
-    helper: "ربط المحل بالفاتورة الإلكترونية (مصلحة الضرائب)",
+    helper: "ربط المتجر بالفاتورة الإلكترونية لدى مصلحة الضرائب",
     synonyms: ["فاتورة إلكترونية", "e-invoice", "einvoice", "الفاتورة الالكترونية", "ZATCA", "مصلحة الضرائب", "الضرائب"],
     route: "/settings/advanced/einvoice",
     controlId: "rd-einvoice-connect",
@@ -232,7 +232,7 @@ export const channelsSearchEntries = [
   {
     id: "rd-einvoice-vat",
     label: "مسجّل في الضريبة",
-    helper: "هل المحل مسجّل في ضريبة القيمة المضافة",
+    helper: "هل المتجر مسجّل في ضريبة القيمة المضافة؟",
     synonyms: ["ضريبة", "VAT", "ضريبة القيمة المضافة", "مسجل ضريبيا", "tax", "الرقم الضريبي"],
     route: "/settings/advanced/einvoice",
     controlId: "rd-einvoice-vat",
@@ -240,9 +240,9 @@ export const channelsSearchEntries = [
   {
     id: "rd-einvoice-warn-hours",
     label: "تنبيه قبل انتهاء مهلة تصحيح الإيصال",
-    helper: "عدد الساعات اللي تُنبَّه فيها قبل ما مهلة تصحيح الإيصال المرفوض تخلص",
+    helper: "عدد الساعات التي تُنبَّه قبلها بانتهاء مهلة تصحيح الإيصال المرفوض",
     synonyms: ["مهلة", "تصحيح الإيصال", "warn", "إيصال مرفوض", "تنبيه الإيصالات", "deadline"],
-    route: "/settings/advanced/einvoice",
+    route: "/settings/advanced/einvoice/defaults",
     controlId: "rd-einvoice-warn_hours",
   },
   {
@@ -250,7 +250,7 @@ export const channelsSearchEntries = [
     label: "إعدادات الإيصالات",
     helper: "السعر شامل الضريبة وطريقة الدفع الافتراضية في الإيصالات",
     synonyms: ["إيصالات", "receipts", "سعر شامل الضريبة", "طريقة الدفع", "payment method", "إعدادات الفاتورة"],
-    route: "/settings/advanced/einvoice",
+    route: "/settings/advanced/einvoice/defaults",
     controlId: "rd-einvoice-default_payment_method",
   },
   // ——— Advanced: barcode (/settings/advanced/barcode) ———
@@ -266,7 +266,7 @@ export const channelsSearchEntries = [
   {
     id: "rd-billing-plan",
     label: "الخطة الحالية",
-    helper: "خطتك الحالية وتاريخ التجديد",
+    helper: "خطتك الحالية وتاريخ تجديدها",
     synonyms: ["الخطة", "plan", "اشتراك", "subscription", "الباقة", "تجديد", "renewal", "الخطة الحالية"],
     route: "/settings/advanced/billing",
     controlId: "rd-billing-plan",
@@ -276,7 +276,7 @@ export const channelsSearchEntries = [
     label: "فواتير الاشتراك",
     helper: "فواتير اشتراك فهرست",
     synonyms: ["فواتير", "invoices", "فواتير الاشتراك", "billing invoices", "فاتورة الاشتراك"],
-    route: "/settings/advanced/billing",
+    route: "/settings/advanced/billing/invoices",
     controlId: "rd-billing-invoices",
   },
   {
@@ -284,8 +284,8 @@ export const channelsSearchEntries = [
     label: "تغيير الخطة",
     helper: "طلب تغيير الخطة أو الإلغاء من فريق المبيعات",
     synonyms: ["تغيير الخطة", "change plan", "إلغاء الاشتراك", "cancel", "ترقية", "upgrade", "تغيير الباقة"],
-    route: "/settings/advanced/billing",
-    controlId: "rd-billing-plan-change",
+    route: "/settings/plans/request",
+    controlId: "plans-request",
   },
   // ——— Advanced: activity (/settings/advanced/activity) ———
   {

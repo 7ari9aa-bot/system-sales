@@ -76,7 +76,8 @@ export default function SettingsRedesignSidebar({
   // item is visible. Billing is the top-level Plan item, not Advanced.
   React.useEffect(() => {
     if (
-      ["/settings/advanced/einvoice", "/settings/advanced/barcode"].includes(pathname)
+      pathname.startsWith("/settings/advanced/einvoice") ||
+      pathname.startsWith("/settings/advanced/barcode")
     ) setAdvancedOpen(true);
   }, [pathname]);
   const displayName = accountPrimaryName(user) || "—";
@@ -87,7 +88,10 @@ export default function SettingsRedesignSidebar({
     if (item.id === "plan") return isRedesignOwner(access) || access.roleCode === "billing_manager";
     return access.permissions?.has("settings:read");
   });
-  const isActive = (to) => pathname === to || pathname.startsWith(`${to}/`);
+  const isActive = (to) =>
+    pathname === to ||
+    pathname.startsWith(`${to}/`) ||
+    (to === "/settings/advanced/billing" && pathname.startsWith("/settings/plans"));
   const preloadProps = (to) => ({
     onMouseEnter: () => preloadRedesignRoute(to),
     onFocus: () => preloadRedesignRoute(to),

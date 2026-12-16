@@ -28,7 +28,7 @@ export default function ApparelNeedsAttention() {
       title: isRtl ? `${pending} موافقة بانتظار مراجعتك` : `${pending} approvals waiting`,
       detail: isRtl ? "إجراءات معلقة محتاجة قرارك قبل ما تتنفذ" : "Pending actions need your decision before they run",
       action: isRtl ? "مراجعة الموافقات" : "Review approvals",
-      to: "/settings/agents#approvals",
+      to: "/settings/agents/console#approvals",
     });
   }
 

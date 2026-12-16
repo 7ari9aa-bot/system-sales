@@ -31,14 +31,30 @@ const ROUTE_FILES = {
   "/settings/shop": ["ShopSettings.jsx", "registryClusters.js", "V2Sections.jsx"],
   "/settings/shop/branches/:branchId": ["BranchSettings.jsx"],
   "/settings/staff": ["StaffSettings.jsx", "registryClusters.js"],
+  "/settings/staff/pin": ["StaffSettings.jsx", "registryClusters.js"],
+  "/settings/staff/permissions": ["StaffSettings.jsx", "registryClusters.js"],
+  "/settings/staff/shift-cash": ["StaffSettings.jsx", "registryClusters.js"],
+  "/settings/staff/policy": ["StaffSettings.jsx", "registryClusters.js"],
   "/settings/receipt": ["ReceiptSettings.jsx"],
+  "/settings/receipt/tax": ["ReceiptSettings.jsx"],
+  "/settings/receipt/payments": ["ReceiptSettings.jsx"],
   "/settings/returns": ["ReturnsSettings.jsx", "registryClusters.js"],
+  "/settings/returns/discounts": ["ReturnsSettings.jsx", "registryClusters.js"],
+  "/settings/returns/pricing": ["ReturnsSettings.jsx", "registryClusters.js"],
+  "/settings/returns/deposit": ["ReturnsSettings.jsx", "registryClusters.js"],
   "/settings/channels": ["ChannelsSettings.jsx"],
   "/settings/notifications": ["NotificationsSettings.jsx"],
   "/settings/account": ["AccountSettings.jsx"],
   "/settings/advanced/billing": ["AdvancedBillingSettings.jsx"],
+  "/settings/advanced/billing/invoices": ["AdvancedBillingSettings.jsx"],
+  "/settings/advanced/billing/renewal": ["AdvancedBillingSettings.jsx"],
   "/settings/advanced/einvoice": ["AdvancedEinvoiceSettings.jsx"],
+  "/settings/advanced/einvoice/identity": ["AdvancedEinvoiceSettings.jsx"],
+  "/settings/advanced/einvoice/defaults": ["AdvancedEinvoiceSettings.jsx"],
+  "/settings/advanced/einvoice/receipts": ["AdvancedEinvoiceSettings.jsx"],
   "/settings/advanced/barcode": ["AdvancedBarcodeSettings.jsx"],
+  "/settings/advanced/barcode/devices": ["AdvancedBarcodeSettings.jsx"],
+  "/settings/plans/request": ["PlansSettings.jsx"],
 };
 
 /**
@@ -113,14 +129,29 @@ describe("search entries resolve to real controls", () => {
       "/settings/shop": "shop",
       "/settings/shop/branches/:branchId": "branch",
       "/settings/staff": "staff",
+      "/settings/staff/pin": "staff",
+      "/settings/staff/permissions": "staff",
+      "/settings/staff/shift-cash": "staff",
+      "/settings/staff/policy": "staff",
       "/settings/receipt": "receipt",
+      "/settings/receipt/tax": "receipt",
+      "/settings/receipt/payments": "receipt",
       "/settings/returns": "returns",
+      "/settings/returns/discounts": "returns",
+      "/settings/returns/pricing": "returns",
+      "/settings/returns/deposit": "returns",
       "/settings/channels": "channels",
       "/settings/notifications": "notifications",
       "/settings/account": "account",
       "/settings/advanced/billing": "advanced/billing",
+      "/settings/advanced/billing/invoices": "advanced/billing",
+      "/settings/advanced/billing/renewal": "advanced/billing",
       "/settings/advanced/einvoice": "advanced/einvoice",
+      "/settings/advanced/einvoice/identity": "advanced/einvoice",
+      "/settings/advanced/einvoice/defaults": "advanced/einvoice",
+      "/settings/advanced/einvoice/receipts": "advanced/einvoice",
       "/settings/advanced/barcode": "advanced/barcode",
+      "/settings/advanced/barcode/devices": "advanced/barcode",
     };
     const checked = new Set();
     const toLoad = [];
@@ -130,7 +161,17 @@ describe("search entries resolve to real controls", () => {
         // Non-redesign destinations: sizes/colours live on the product
         // screen (route exists in cashier/CashierApp.jsx); the agent page
         // is a real settings-adjacent page outside the redesign shell.
-        expect(["/cashier/products/new", "/settings/agents"], entry.id).toContain(entry.route);
+        expect(
+          [
+            "/cashier/products/new",
+            "/settings/agents",
+            "/settings/agents/language",
+            "/settings/agents/console",
+            "/settings/agents/knowledge",
+            "/settings/plans/request",
+          ],
+          entry.id,
+        ).toContain(entry.route);
       }
     }
     // Load every redesign route module, not only routes search happens to
@@ -145,12 +186,12 @@ describe("search entries resolve to real controls", () => {
         SettingsRedesignPlaceholder,
       );
     });
-    expect(checked.size).toBe(Object.keys(routeToModuleKey).length);
+    expect(checked.size).toBe(new Set(Object.values(routeToModuleKey)).size);
   }, 60000);
 
   test("«ضريبة» lands on the receipt page tax control; «مقاس» on the product screen", () => {
     const tax = searchSettingsEntries(settingsSearchEntries, "ضريبة");
-    expect(tax[0]?.route).toBe("/settings/receipt");
+    expect(tax[0]?.route).toBe("/settings/receipt/tax");
     expect(tax[0]?.controlId).toBe("receipt-tax-rate");
     const size = searchSettingsEntries(settingsSearchEntries, "مقاس");
     expect(size[0]?.route).toBe("/cashier/products/new");

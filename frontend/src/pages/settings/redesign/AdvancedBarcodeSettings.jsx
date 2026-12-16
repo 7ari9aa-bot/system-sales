@@ -22,7 +22,8 @@ import { Switch } from "@/components/ui/switch";
 import { ToggleStateWord } from "@/components/settings/redesign/SettingsRow";
 import { useRegistryAutosave } from "./useRegistryAutosave";
 import { RegistersDevicesPanel } from "./RegistersDevicesPanel";
-import { SectionRail, FoldedSection } from "@/components/settings/redesign/SettingsPrimitives";
+import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
+import SettingsSubNav from "@/components/settings/redesign/SettingsSubNav";
 
 const BARCODE_KEYS = ["print.barcode_format", "catalog.barcode_auto_generate"];
 
@@ -35,7 +36,12 @@ export const BARCODE_FORMATS = Object.freeze([
 ]);
 
 
-export function AdvancedBarcodeSettings() {
+export const BARCODE_PAGES = [
+  { page: "barcode", to: "/settings/advanced/barcode", labelKey: "rd.adv.barcodeTitle", fallback: "الباركود" },
+  { page: "devices", to: "/settings/advanced/barcode/devices", labelKey: "rd.adv.devicesTitle", fallback: "أجهزة الكاشير" },
+];
+
+export function AdvancedBarcodeSettings({ page = "barcode" }) {
   const t = useT();
   const store = useRegistryAutosave(BARCODE_KEYS);
   const [error, setError] = React.useState("");
@@ -51,8 +57,17 @@ export function AdvancedBarcodeSettings() {
     }
   }
 
+  const current = BARCODE_PAGES.find((item) => item.page === page) || BARCODE_PAGES[0];
   return (
-    <SettingsShell title={t("rd.barcode.title")} subtitle={t("rd.barcode.desc")}>
+    <SettingsShell
+      title={current.page === "barcode" ? t("rd.barcode.title") : t(current.labelKey, current.fallback)}
+      subtitle={t(current.page === "barcode" ? "rd.adv.barcodeDesc" : "rd.adv.devicesDesc")}
+    >
+      <SettingsSubNav
+        current={current.to}
+        items={BARCODE_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
+      />
+      {current.page === "barcode" && (
       <SectionRail title={t("rd.adv.barcodeTitle")} desc={t("rd.adv.barcodeDesc")}>
       <div>
         <SettingRow label={t("rd.barcode.format")} desc={t("rd.barcode.format.desc")}>
@@ -90,15 +105,18 @@ export function AdvancedBarcodeSettings() {
         </p>
       </div>
       </SectionRail>
+      )}
 
-      <FoldedSection title={t("rd.adv.devicesTitle")} desc={t("rd.adv.devicesDesc")}>
+      {current.page === "devices" && (
+      <SectionRail title={t("rd.adv.devicesTitle")} desc={t("rd.adv.devicesDesc")}>
         <div data-testid="rd-barcode-registers">
           <RegistersDevicesPanel />
         </div>
-      </FoldedSection>
+      </SectionRail>
+      )}
 
       <div className="space-y-2">
-        {store.error && !store.loaded && <SettingsNotice tone="error">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات — الحفظ مقفول لحد ما تتحمّل.")}</SettingsNotice>}
+        {store.error && !store.loaded && <SettingsNotice tone="error">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات، والحفظ مقفل حتى تكتمل عملية التحميل.")}</SettingsNotice>}
         {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
         {notice && !error && <SettingsNotice tone="success">{notice}</SettingsNotice>}
       </div>

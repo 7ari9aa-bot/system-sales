@@ -68,7 +68,7 @@ export function redesignSectionForPath(pathname) {
   if (path === "/settings/account") return { personal: true };
   // Advanced + كل الإعدادات are owner-only by design — the guard must say
   // so, not just the sidebar hiding them (direct URL walked in before).
-  if (path === "/settings/advanced/billing") {
+  if (path === "/settings/advanced/billing" || path.startsWith("/settings/advanced/billing/")) {
     return { permission: SETTINGS_READ, roles: ["owner", "billing_manager"] };
   }
   if (path.startsWith("/settings/advanced/") || path === "/settings/einvoice/receipts") {
@@ -78,11 +78,16 @@ export function redesignSectionForPath(pathname) {
     path === "/settings/shop" ||
     path.startsWith("/settings/shop/") ||
     path === "/settings/staff" ||
+    path.startsWith("/settings/staff/") ||
     path === "/settings/receipt" ||
+    path.startsWith("/settings/receipt/") ||
     path === "/settings/returns" ||
+    path.startsWith("/settings/returns/") ||
     path === "/settings/channels" ||
+    path.startsWith("/settings/channels/") ||
     path === "/settings/notifications" ||
-    path === "/settings/agents"
+    path === "/settings/agents" ||
+    path.startsWith("/settings/agents/")
   ) {
     return { permission: SETTINGS_READ };
   }
@@ -99,7 +104,8 @@ export function redesignTitleForPath(pathname, t) {
     if (path === item.to || path.startsWith(`${item.to}/`)) return t(item.labelKey);
   }
   if (path === "/settings/account") return t("settings.redesign.nav.account", "حسابي");
-  if (path === "/settings/agents") return t("settings.redesign.nav.agent", "الوكيل");
+  if (path === "/settings/agents" || path.startsWith("/settings/agents/")) return t("settings.redesign.nav.agent", "الوكيل");
+  if (path === "/settings/plans" || path.startsWith("/settings/plans/")) return t("plans.title", "الخطط");
   return t("settings.title", "الإعدادات");
 }
 

@@ -36,7 +36,7 @@ import {
   receiptTax,
   useBulkSettings,
 } from "./redesignSettings";
-import { V2Layout } from "./V2Sections";
+import SettingsSubNav from "@/components/settings/redesign/SettingsSubNav";
 import {
   DenseGroup,
   DrillRow,
@@ -206,7 +206,13 @@ function ReceiptPreview({ values, currency, shopName }) {
   );
 }
 
-export function ReceiptSettings() {
+export const RECEIPT_PAGES = [
+  { page: "content", to: "/settings/receipt", labelKey: "rd.receipt.content" },
+  { page: "tax", to: "/settings/receipt/tax", labelKey: "rd.receipt.tax" },
+  { page: "payments", to: "/settings/receipt/payments", labelKey: "rd.receipt.payments" },
+];
+
+export function ReceiptSettings({ page = "content" }) {
   const t = useT();
   const s = useBulkSettings(RECEIPT_KEYS, RECEIPT_DEFAULTS);
   const { user } = useOptionalAuth() || {};
@@ -277,22 +283,29 @@ export function ReceiptSettings() {
     }
   }
 
+  const current = RECEIPT_PAGES.find((item) => item.page === page) || RECEIPT_PAGES[0];
   return (
     <div className="v2-page">
     <RedesignPage
       columns={false}
-      title={t("rd.receipt.title")}
-      sub={t("rd.receipt.desc")}
+      title={current.page === "content" ? t("rd.receipt.title") : t(current.labelKey)}
+      sub={t(
+        {
+          content: "rd.receipt.contentDesc",
+          tax: "rd.receipt.taxDesc",
+          payments: "rd.receipt.paymentsDesc",
+        }[current.page],
+      )}
     >
-      <V2Layout sections={[
-        { id: "receipt-content-section", label: t("rd.receipt.content") },
-        { id: "receipt-tax-section", label: t("rd.receipt.tax") },
-        { id: "receipt-payments", label: t("rd.receipt.payments") },
-      ]}>
+      <SettingsSubNav
+        current={current.to}
+        items={RECEIPT_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
+      />
       <SavedLine saved={s.saved} error={s.error} />
 
       <div data-testid="receipt-page-grid" className="rs-receipt-grid">
         <div className="rs-receipt-groups">
+          {current.page === "content" && (
           <DenseGroup title={t("rd.receipt.contentTitle")} desc={t("rd.receipt.contentDesc")} id="receipt-content-section">
             <DrillRow
               label={t("rd.receipt.shopNameLabel")}
@@ -345,7 +358,9 @@ export function ReceiptSettings() {
               ]}
             />
           </DenseGroup>
+          )}
 
+          {current.page === "tax" && (
           <DenseGroup title={t("rd.receipt.taxTitle")} desc={t("rd.receipt.taxDesc")} id="receipt-tax-section">
             <RowToggle
               label={t("rd.receipt.inclusiveLabel")}
@@ -378,7 +393,9 @@ export function ReceiptSettings() {
               onChange={(v) => s.setValue("print.show_tax_detail", v)}
             />
           </DenseGroup>
+          )}
 
+          {current.page === "payments" && (
           <DenseGroup title={t("rd.receipt.paymentsTitle")} desc={t("rd.receipt.paymentsDesc")} id="receipt-payments">
             {PAYMENT_METHODS.map((m) => (
               <RowToggle
@@ -435,6 +452,7 @@ export function ReceiptSettings() {
               onChange={(v) => s.setValue("pos.allow_sale_on_account", v)}
             />
           </DenseGroup>
+          )}
 
           {dirtyCount > 0 ? (
             <div className="rs-savebar">
@@ -464,7 +482,6 @@ export function ReceiptSettings() {
           <ReceiptPreview values={s.values} currency={currency} shopName={shopName} />
         </div>
       </div>
-      </V2Layout>
     </RedesignPage>
     </div>
   );

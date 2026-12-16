@@ -38,11 +38,11 @@ vi.mock("@/lib/api", () => ({
   api: vi.fn(() => Promise.resolve(null)),
 }));
 
-const render = () =>
+const render = (page) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <I18nProvider forceLang="ar">
-        <AdvancedBarcodeSettings />
+        <AdvancedBarcodeSettings page={page} />
       </I18nProvider>
     </MemoryRouter>
   );
@@ -62,12 +62,12 @@ describe("AdvancedBarcodeSettings (redesign)", () => {
     expect(html).toContain('data-testid="rd-barcode-auto_generate"');
   });
 
-  test("registers/devices creation is folded inline (no link to the old route)", () => {
+  test("registers/devices have their own page, linked from barcode", () => {
     const html = render();
-    expect(html).toContain("أجهزة الكاشير");
-    // FoldedSection mounts the panel only when opened.
+    expect(html).toContain('href="/settings/advanced/barcode/devices"');
     expect(html).not.toContain('data-testid="rd-barcode-registers"');
     expect(html).not.toContain('href="/settings/pos/registers-and-devices"');
+    expect(render("devices")).toContain('data-testid="rd-barcode-registers"');
   });
 
   test("NO label-size / show-price / auto-print controls (no backend for them)", () => {

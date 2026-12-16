@@ -16,6 +16,8 @@
  */
 import React from "react";
 import { Check, Loader2, Lock } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import SettingsSubNav from "@/components/settings/redesign/SettingsSubNav";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
@@ -53,7 +55,15 @@ export function firstPlanForChannel(plans, channel) {
   return (plans || []).find((plan) => channelIncluded(plan, channel)) || null;
 }
 
-export function PlansSettings() {
+export const PLAN_PAGES = [
+  { page: "plans", to: "/settings/plans", labelKey: "plans.nav.plans", fallback: "الخطط" },
+  { page: "compare", to: "/settings/plans/compare", labelKey: "plans.nav.compare", fallback: "مقارنة الخطط" },
+  { page: "request", to: "/settings/plans/request", labelKey: "plans.nav.request", fallback: "طلب تغيير الخطة" },
+];
+
+export function PlansSettings({ page = "plans" }) {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const t = useT();
   const { lang } = useI18n();
   const { user } = useAuth();
@@ -61,7 +71,6 @@ export function PlansSettings() {
   const [subscription, setSubscription] = React.useState(null);
   const [plans, setPlans] = React.useState(null);
   const [error, setError] = React.useState("");
-  const [requestedPlan, setRequestedPlan] = React.useState("");
   const [reloadKey, setReloadKey] = React.useState(0);
 
   const country = activeTenant(user)?.currency === "SAR" ? "SA" : "EG";
@@ -89,12 +98,29 @@ export function PlansSettings() {
   const currentIndex = plans ? plans.findIndex((p) => p.code === currentCode) : -1;
 
   function requestPlan(plan) {
-    setRequestedPlan(plan.name);
-    document.getElementById("plans-request")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    navigate(`/settings/plans/request?plan=${encodeURIComponent(plan.code)}`);
   }
+  // The request page prefills from ?plan=<code> (plan cards and plan-gate
+  // links land here); the form speaks plan names, so resolve the code.
+  const requestedCode = searchParams.get("plan") || "";
+  const requestedPlan = plans?.find((plan) => plan.code === requestedCode)?.name || requestedCode;
 
+  const current = PLAN_PAGES.find((item) => item.page === page) || PLAN_PAGES[0];
   return (
-    <SettingsShell title={t("plans.title")} subtitle={t("plans.desc")}>
+    <SettingsShell
+      title={t(current.labelKey, current.fallback)}
+      subtitle={
+        current.page === "compare"
+          ? t("plans.compareDesc", "القنوات والحدود في كل خطة، في جدول واحد.")
+          : current.page === "request"
+            ? t("plans.requestDesc", "اطلب ترقية خطتك أو تغييرها أو إلغاءها من فريق المبيعات.")
+            : t("plans.desc")
+      }
+    >
+      <SettingsSubNav
+        current={current.to}
+        items={PLAN_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
+      />
       {error && (
         <SettingsNotice tone="error">
           {t("plans.loadError")}{" "}
@@ -110,7 +136,7 @@ export function PlansSettings() {
       )}
       {plans && (
         <>
-          {subscription?.status && subscription.status !== "none" && (
+          {current.page === "plans" && subscription?.status && subscription.status !== "none" && (
             <div data-testid="plans-current" className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-border bg-[var(--st-surface)] px-3 py-2 text-[13px]">
               <span
                 aria-hidden
@@ -134,6 +160,7 @@ export function PlansSettings() {
             </div>
           )}
 
+          {current.page === "plans" && (
           <div data-testid="plans-grid" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-5">
             {plans.map((plan, index) => {
               const color = PLAN_COLORS[plan.code] || "#64748b";
@@ -200,6 +227,8 @@ export function PlansSettings() {
             })}
           </div>
 
+          )}
+          {current.page === "compare" && (
           <div className="overflow-x-auto border border-border">
             <table data-testid="plans-matrix" className="w-full border-collapse text-[12.5px]">
               <thead>
@@ -245,8 +274,21 @@ export function PlansSettings() {
             </table>
           </div>
 
-          <p className="text-[12px] leading-relaxed text-muted-foreground">{t("plans.metaFeesNote")}</p>
+          )}
+          {current.page === "compare" && (
+            <p className="text-[12px] leading-relaxed text-muted-foreground">{t("plans.metaFeesNote")}</p>
+          )}
+          {current.page === "plans" && (
+            <p className="text-[13px] text-muted-foreground">
+              {t("plans.compareHint", "لمقارنة القنوات والحدود بين الخطط، افتح")}{" "}
+              <Link to="/settings/plans/compare" className="font-medium text-primary hover:underline">
+                {t("plans.nav.compare", "مقارنة الخطط")}
+              </Link>
+              .
+            </p>
+          )}
 
+          {current.page === "request" && (
           <section id="plans-request" className="border border-border bg-[var(--st-surface)] px-3 py-3">
             <p className="rounded-lg bg-[var(--st-warning-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-amber-900">
               {t("plans.honesty")}
@@ -261,6 +303,7 @@ export function PlansSettings() {
               <p className="py-2 text-[13px] text-muted-foreground">{t("rd.billing.planChange.ownerOnly")}</p>
             )}
           </section>
+          )}
         </>
       )}
     </SettingsShell>

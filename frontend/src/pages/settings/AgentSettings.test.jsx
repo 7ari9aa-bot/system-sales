@@ -16,7 +16,7 @@ vi.mock("@/lib/api", () => ({
   apiUrl: (path) => `https://api.test${path}`,
 }));
 
-import AgentSettings from "./AgentSettings";
+import AgentSettings, { AGENT_PAGES } from "./AgentSettings";
 
 describe("Agent Settings page", () => {
   it("renders its loading state without crashing", () => {
@@ -29,5 +29,29 @@ describe("Agent Settings page", () => {
     );
     expect(out).toContain('data-testid="agent-settings"');
     expect(out).toContain("جارٍ تحميل الوكلاء…");
+  });
+
+  it("each agent and tenant function has its own page, linked by the sub-nav", () => {
+    expect(AGENT_PAGES.map((item) => item.to)).toEqual([
+      "/settings/agents",
+      "/settings/agents/assistant",
+      "/settings/agents/reply",
+      "/settings/agents/language",
+      "/settings/agents/knowledge",
+      "/settings/agents/recording",
+      "/settings/agents/console",
+      "/settings/agents/advanced",
+    ]);
+    const out = renderToStaticMarkup(
+      <MemoryRouter>
+        <I18nProvider forceLang="ar">
+          <AgentSettings page="reply" />
+        </I18nProvider>
+      </MemoryRouter>,
+    );
+    expect(out).toContain('data-page="reply"');
+    expect(out).toContain('data-testid="settings-subnav"');
+    expect(out).toContain('href="/settings/agents/assistant"');
+    expect(out).toContain('aria-current="page"');
   });
 });

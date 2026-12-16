@@ -16,9 +16,9 @@
  *   not delete. pricing.max_order_discount_pct / stacked_discounts /
  *   auto_apply_offers are the offer-engine rules behind the list.
  *
- * Loyalty points have no backend yet (open owner decision), so the page
- * carries an honest coming-soon section with no controls — never a dead
- * section pretending to be settings. A return-approval amount is not here
+ * Loyalty points have no backend yet (open owner decision) and no section
+ * here: a page offering nothing new is removed, not parked as coming-soon.
+ * A return-approval amount is not here
  * either: no such key — the manager PIN on the staff page is the approval
  * mechanism.
  */
@@ -31,7 +31,9 @@ import { formatPercent } from "@/lib/regional";
 import { formatArabicDate, useBulkSettings } from "./redesignSettings";
 import DepositPolicySettings from "@/components/settings/DepositPolicySettings";
 import { PRICING_POLICY, clusterDefaults, clusterKeys } from "./registryClusters";
-import { FoldedSection, RegistryRows, V2Layout } from "./V2Sections";
+import { RegistryRows } from "./V2Sections";
+import SettingsSubNav from "@/components/settings/redesign/SettingsSubNav";
+import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
 import {
   DenseGroup,
   RedesignPage,
@@ -84,7 +86,7 @@ function PolicyText({ policyKey, label, helper, saveLabel }) {
         setLoaded(true);
       })
       // NOT loaded on failure: an empty box + Save would wipe the real policy.
-      .catch(() => alive && setError(t("rd.common.policyLoadError", "تعذّر تحميل النص الحالي — الحفظ مقفول عشان ما نمسحش اللي موجود.")));
+      .catch(() => alive && setError(t("rd.common.policyLoadError", "تعذّر تحميل النص الحالي، والحفظ مقفل حتى لا يُمسح النص الموجود.")));
     return () => {
       alive = false;
     };
@@ -143,7 +145,14 @@ function PolicyText({ policyKey, label, helper, saveLabel }) {
   );
 }
 
-export function ReturnsSettings() {
+export const RETURNS_PAGES = [
+  { page: "returns", to: "/settings/returns", labelKey: "rd.returns.returns" },
+  { page: "discounts", to: "/settings/returns/discounts", labelKey: "rd.returns.discounts" },
+  { page: "pricing", to: "/settings/returns/pricing", labelKey: "rd.returns.pricing" },
+  { page: "deposit", to: "/settings/returns/deposit", labelKey: "rd.returns.deposit" },
+];
+
+export function ReturnsSettings({ page = "returns" }) {
   const t = useT();
   const { lang } = useI18n();
   const s = useBulkSettings(RETURNS_KEYS, RETURNS_DEFAULTS);
@@ -273,22 +282,28 @@ export function ReturnsSettings() {
   const exchangeDays = Number(s.values["pos.exchange_max_days"]) || 0;
   const effectiveExchange = exchangeDays === 0 ? returnDays : exchangeDays;
 
+  const current = RETURNS_PAGES.find((item) => item.page === page) || RETURNS_PAGES[0];
   return (
     <div className="v2-page">
     <RedesignPage
       columns={false}
-      title={t("rd.returns.title")}
-      sub={t("rd.returns.desc")}
+      title={current.page === "returns" ? t("rd.returns.title") : t(current.labelKey)}
+      sub={t(
+        {
+          returns: "rd.returns.returnsDesc",
+          discounts: "rd.returns.discountsDesc",
+          pricing: "rd.returns.pricingSub",
+          deposit: "rd.returns.depositSub",
+        }[current.page],
+      )}
     >
-      <V2Layout sections={[
-        { id: "returns-section", label: t("rd.returns.returns") },
-        { id: "discount-list", label: t("rd.returns.discounts") },
-        { id: "returns-pricing", label: t("rd.returns.pricing") },
-        { id: "returns-deposit", label: t("rd.returns.deposit") },
-        { id: "loyalty", label: t("rd.returns.loyalty") },
-      ]}>
+      <SettingsSubNav
+        current={current.to}
+        items={RETURNS_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
+      />
       <SavedLine saved={s.saved} error={s.error} />
 
+      {current.page === "returns" && (
       <DenseGroup title={t("rd.returns.returns")} desc={t("rd.returns.returnsDesc")} id="returns-section">
         <RowStepper
           label={t("rd.returns.returnDays")}
@@ -381,7 +396,9 @@ export function ReturnsSettings() {
           saveLabel={t("rd.returns.policyExchangeSave")}
         />
       </DenseGroup>
+      )}
 
+      {current.page === "discounts" && (
       <DenseGroup title={t("rd.returns.discounts")} desc={t("rd.returns.discountsDesc")} id="discount-list">
         {rulesLoading ? (
           <p className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.returns.discountsLoading")}</p>
@@ -509,33 +526,21 @@ export function ReturnsSettings() {
           onChange={(v) => void s.saveKey("pricing.auto_apply_offers", v)}
         />
       </DenseGroup>
+      )}
 
-      <FoldedSection id="returns-pricing" title={t("rd.returns.pricing")} sub={t("rd.returns.pricingSub")}>
+      {current.page === "pricing" && (
+      <SectionRail id="returns-pricing" title={t("rd.returns.pricing")} desc={t("rd.returns.pricingSub")}>
         <RegistryRows fields={PRICING_POLICY} store={s} />
-      </FoldedSection>
+      </SectionRail>
+      )}
 
-      {/* Deposit policy home (audit A2): the real editor, embedded — its
-          legacy card is flattened by shopV2.css (no card-in-card). */}
-      <FoldedSection id="returns-deposit" title={t("rd.returns.deposit")} sub={t("rd.returns.depositSub")} lazy>
+      {current.page === "deposit" && (
+      <SectionRail id="returns-deposit" title={t("rd.returns.deposit")} desc={t("rd.returns.depositSub")}>
         <DepositPolicySettings plain />
-      </FoldedSection>
+      </SectionRail>
+      )}
 
-      <DenseGroup title={t("rd.returns.loyalty")} desc={t("rd.returns.loyaltyDesc")} id="loyalty">
-        <div className="flex items-start gap-3 px-4 py-3">
-          <div className="min-w-0 w-[min(420px,100%)]">
-            <p className="text-[14px] font-medium leading-5">
-              {t("rd.returns.loyaltyTitle")}
-            </p>
-            <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">
-              {t("rd.returns.loyaltyBody")}
-            </p>
-          </div>
-          <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[12px] font-semibold text-muted-foreground">
-            {t("rd.returns.comingSoon")}
-          </span>
-        </div>
-      </DenseGroup>
-      </V2Layout>
+
     </RedesignPage>
     </div>
   );

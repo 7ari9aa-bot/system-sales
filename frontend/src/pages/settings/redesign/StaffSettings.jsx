@@ -23,7 +23,8 @@ import { activeTenant, activeTenantId } from "@/lib/activeTenant";
 import { managerPins } from "@/cashier/api/managerPins";
 import { currencyLabel, useBulkSettings } from "./redesignSettings";
 import { STAFF_POLICY, clusterDefaults, clusterKeys } from "./registryClusters";
-import { RegistryRows, V2Layout } from "./V2Sections";
+import { RegistryRows } from "./V2Sections";
+import SettingsSubNav from "@/components/settings/redesign/SettingsSubNav";
 import {
   DenseGroup,
   DenseRow,
@@ -95,7 +96,7 @@ function PinPad({ hasPin, onClose, onSaved }) {
   async function save() {
     if (pin.length < 4 || saving) return;
     if (confirmPin !== pin) {
-      setError(t("rd.staff.pinConfirmMismatch", "الرقم السري والتأكيد مش زي بعض — اكتبهم تاني."));
+      setError(t("rd.staff.pinConfirmMismatch", "الرقم السري وتأكيده غير متطابقين. اكتبهما من جديد."));
       return;
     }
     setSaving(true);
@@ -196,7 +197,15 @@ function PinPad({ hasPin, onClose, onSaved }) {
   );
 }
 
-export function StaffSettings() {
+export const STAFF_PAGES = [
+  { page: "members", to: "/settings/staff", labelKey: "rd.staff.titleShort" },
+  { page: "pin", to: "/settings/staff/pin", labelKey: "rd.staff.pinSection" },
+  { page: "permissions", to: "/settings/staff/permissions", labelKey: "rd.staff.permissions" },
+  { page: "shift-cash", to: "/settings/staff/shift-cash", labelKey: "rd.staff.shiftCashTitle" },
+  { page: "policy", to: "/settings/staff/policy", labelKey: "rd.staff.policy" },
+];
+
+export function StaffSettings({ page = "members" }) {
   const t = useT();
   const { lang } = useI18n();
   const { user } = useAuth();
@@ -298,7 +307,7 @@ export function StaffSettings() {
     try {
       await api(`/tenants/${tenantId}/members/${member.id}`, { method: "DELETE" });
       await loadMembers();
-      setInviteNotice(t("rd.staff.revokedDone", { _fallback: "اتشال {who} من المحل.", who }));
+      setInviteNotice(t("rd.staff.revokedDone", { _fallback: "حُذف {who} من المحل.", who }));
     } catch (e) {
       setMembersError(e?.message || t("rd.staff.revokeError"));
     } finally {
@@ -312,7 +321,7 @@ export function StaffSettings() {
     try {
       await api(`/tenants/${tenantId}/members/${member.id}`, { method: "PUT", body: { role_code: nextRole } });
       await loadMembers();
-      setInviteNotice(t("rd.staff.roleChangedDone", { _fallback: "اتغيّر دور {who} إلى {role}.", who: member.full_name || member.email, role: roleLabel(t, nextRole) }));
+      setInviteNotice(t("rd.staff.roleChangedDone", { _fallback: "تغيّر دور {who} إلى {role}.", who: member.full_name || member.email, role: roleLabel(t, nextRole) }));
     } catch (e) {
       setMembersError(e?.message || t("rd.staff.roleChangeError"));
     } finally {
@@ -353,21 +362,29 @@ export function StaffSettings() {
     );
   }
 
+  const current = STAFF_PAGES.find((item) => item.page === page) || STAFF_PAGES[0];
   return (
     <div className="v2-page">
     <RedesignPage
       columns={false}
-      title={t("rd.staff.title")}
-      sub={t("rd.staff.desc")}
+      title={current.page === "members" ? t("rd.staff.title") : t(current.labelKey)}
+      sub={t(
+        {
+          members: "rd.staff.membersDesc",
+          pin: "rd.staff.pinDesc",
+          permissions: "rd.staff.cashierCanDesc",
+          "shift-cash": "rd.staff.shiftCashDesc",
+          policy: "rd.staff.policyDesc",
+        }[current.page],
+      )}
     >
-      <V2Layout sections={[
-        { id: "staff-list", label: t("rd.staff.titleShort") },
-        { id: "staff-pin-section", label: t("rd.staff.pinSection") },
-        { id: "staff-permissions", label: t("rd.staff.permissions") },
-        { id: "staff-policy", label: t("rd.staff.policy") },
-      ]}>
+      <SettingsSubNav
+        current={current.to}
+        items={STAFF_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
+      />
       <SavedLine saved={s.saved} error={s.error} />
 
+      {current.page === "members" && (
       <DenseGroup title={t("rd.staff.titleShort")} desc={t("rd.staff.membersDesc")} id="staff-list">
         {membersLoading ? (
           <p className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.staff.membersLoading")}</p>
@@ -491,7 +508,10 @@ export function StaffSettings() {
           </p>
         ) : null}
       </DenseGroup>
+      )}
 
+      {current.page === "pin" && (
+      <>
       <DenseGroup title={t("rd.staff.pinOwner")} desc={t("rd.staff.pinDesc")} id="staff-pin-section">
         <DenseRow
           label={t("rd.staff.pinOwner")}
@@ -532,7 +552,10 @@ export function StaffSettings() {
           }}
         />
       ) : null}
+      </>
+      )}
 
+      {current.page === "permissions" && (
       <DenseGroup title={t("rd.staff.cashierCanTitle")} desc={t("rd.staff.cashierCanDesc")} id="staff-permissions">
         <p className="border-b border-border px-4 py-2 text-[12.5px] text-muted-foreground">
           {t("rd.staff.cashierCanNote")}
@@ -574,7 +597,9 @@ export function StaffSettings() {
           onChange={(v) => void s.saveKey("pos.settle_payment_methods", v)}
         />
       </DenseGroup>
+      )}
 
+      {current.page === "shift-cash" && (
       <DenseGroup title={t("rd.staff.shiftCashTitle")} desc={t("rd.staff.shiftCashDesc")}>
         <RowToggle
           label={t("rd.staff.varianceReason")}
@@ -604,11 +629,13 @@ export function StaffSettings() {
           onChange={(v) => void s.saveKey("pos.cash_movement_limit", v)}
         />
       </DenseGroup>
+      )}
 
+      {current.page === "policy" && (
       <DenseGroup title={t("rd.staff.policyTitle")} desc={t("rd.staff.policyDesc")} id="staff-policy">
         <RegistryRows fields={STAFF_POLICY} store={s} />
       </DenseGroup>
-      </V2Layout>
+      )}
     </RedesignPage>
     </div>
   );

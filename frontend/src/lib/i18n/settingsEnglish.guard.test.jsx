@@ -167,7 +167,7 @@ describe("shop + returns render English in English mode", () => {
     );
     expect(await screen.findByText("Returns & discounts")).toBeTruthy();
     expect(screen.getByText("Return reasons")).toBeTruthy();
-    expect(screen.getByText("Loyalty points")).toBeTruthy();
+    expect(screen.queryByText("Loyalty points")).toBeNull();
     expect(container.textContent).not.toMatch(ARABIC);
   });
 });

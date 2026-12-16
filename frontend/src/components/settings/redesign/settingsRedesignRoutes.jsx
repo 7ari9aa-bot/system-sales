@@ -110,7 +110,10 @@ const ROUTE_TO_MODULE_KEY = {
  * removes the second.
  */
 export function preloadRedesignRoute(route) {
-  const key = ROUTE_TO_MODULE_KEY[route] || (route?.startsWith("/settings/channels/") ? "channels" : null);
+  const prefixKey = Object.keys(ROUTE_TO_MODULE_KEY)
+    .sort((a, b) => b.length - a.length)
+    .find((base) => route === base || route?.startsWith(`${base}/`));
+  const key = prefixKey ? ROUTE_TO_MODULE_KEY[prefixKey] : null;
   if (!key) return null;
   return loadRedesignPageModule(REDESIGN_PAGE_MODULES[key]);
 }
@@ -146,15 +149,30 @@ export const REDESIGN_ROUTES = [
   "/settings/shop",
   "/settings/shop/branches/:branchId",
   "/settings/staff",
+  "/settings/staff/pin",
+  "/settings/staff/permissions",
+  "/settings/staff/shift-cash",
+  "/settings/staff/policy",
   "/settings/receipt",
+  "/settings/receipt/tax",
+  "/settings/receipt/payments",
   "/settings/returns",
+  "/settings/returns/discounts",
+  "/settings/returns/pricing",
+  "/settings/returns/deposit",
   "/settings/channels",
   "/settings/channels/:channel",
   "/settings/notifications",
   "/settings/account",
   "/settings/advanced/einvoice",
+  "/settings/advanced/einvoice/identity",
+  "/settings/advanced/einvoice/defaults",
+  "/settings/advanced/einvoice/receipts",
   "/settings/advanced/barcode",
+  "/settings/advanced/barcode/devices",
   "/settings/advanced/billing",
+  "/settings/advanced/billing/invoices",
+  "/settings/advanced/billing/renewal",
 ];
 
 /**
@@ -223,7 +241,7 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
  * :page redirect so static-beats-param ranking serves it.
  */
 export function redesignRouteObjects(pages) {
-  const page = (component) => React.createElement(component);
+  const page = (component, props) => React.createElement(component, props);
   const redirect = (to) => React.createElement(Navigate, { to, replace: true });
   return [
     ...SETTINGS_REDESIGN_REDIRECTS.map(({ from, to }) => ({
@@ -233,15 +251,30 @@ export function redesignRouteObjects(pages) {
     { path: "/settings/shop", element: page(pages.shop) },
     { path: "/settings/shop/branches/:branchId", element: page(pages.branch) },
     { path: "/settings/staff", element: page(pages.staff) },
+    { path: "/settings/staff/pin", element: page(pages.staff, { page: "pin" }) },
+    { path: "/settings/staff/permissions", element: page(pages.staff, { page: "permissions" }) },
+    { path: "/settings/staff/shift-cash", element: page(pages.staff, { page: "shift-cash" }) },
+    { path: "/settings/staff/policy", element: page(pages.staff, { page: "policy" }) },
     { path: "/settings/receipt", element: page(pages.receipt) },
+    { path: "/settings/receipt/tax", element: page(pages.receipt, { page: "tax" }) },
+    { path: "/settings/receipt/payments", element: page(pages.receipt, { page: "payments" }) },
     { path: "/settings/returns", element: page(pages.returns) },
+    { path: "/settings/returns/discounts", element: page(pages.returns, { page: "discounts" }) },
+    { path: "/settings/returns/pricing", element: page(pages.returns, { page: "pricing" }) },
+    { path: "/settings/returns/deposit", element: page(pages.returns, { page: "deposit" }) },
     { path: "/settings/channels", element: page(pages.channels) },
     { path: "/settings/channels/:channel", element: page(pages.channels) },
     { path: "/settings/notifications", element: page(pages.notifications) },
     { path: "/settings/account", element: page(pages.account) },
     { path: "/settings/advanced/einvoice", element: page(pages.advanced.einvoice) },
+    { path: "/settings/advanced/einvoice/identity", element: page(pages.advanced.einvoice, { page: "identity" }) },
+    { path: "/settings/advanced/einvoice/defaults", element: page(pages.advanced.einvoice, { page: "defaults" }) },
+    { path: "/settings/advanced/einvoice/receipts", element: page(pages.advanced.einvoice, { page: "receipts" }) },
     { path: "/settings/advanced/barcode", element: page(pages.advanced.barcode) },
+    { path: "/settings/advanced/barcode/devices", element: page(pages.advanced.barcode, { page: "devices" }) },
     { path: "/settings/advanced/billing", element: page(pages.advanced.billing) },
+    { path: "/settings/advanced/billing/invoices", element: page(pages.advanced.billing, { page: "invoices" }) },
+    { path: "/settings/advanced/billing/renewal", element: page(pages.advanced.billing, { page: "renewal" }) },
     // The receipts queue stays alive but unlisted — do not redirect it.
     {
       path: "/settings/einvoice/receipts",

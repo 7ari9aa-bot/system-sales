@@ -70,6 +70,6 @@ describe("facebook is not silently dropped (audit)", () => {
     }
     expect(out).toContain('data-testid="agent-facebook-note"');
     expect(out).toContain("فيسبوك");
-    expect(out).toContain("مش رسائل خاصة");
+    expect(out).toContain("لا الرسائل الخاصة");
   });
 });
