@@ -24,7 +24,8 @@ import { ToggleStateWord } from "@/components/settings/redesign/SettingsRow";
 import EtaConnectionPanel from "@/components/settings/EtaConnectionPanel";
 import EtaIdentityPanel from "@/components/settings/EtaIdentityPanel";
 import EtaReceiptsPanel from "@/components/settings/EtaReceiptsPanel";
-import { SectionRail, FoldedSection } from "@/components/settings/redesign/SettingsPrimitives";
+import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
+import SettingsSubNav from "@/components/settings/redesign/SettingsSubNav";
 import { useRegistryAutosave } from "./useRegistryAutosave";
 
 const EINVOICE_KEYS = [
@@ -40,21 +41,21 @@ const EINVOICE_KEYS = [
 ];
 
 export const PAYMENT_METHOD_OPTIONS = Object.freeze([
-  { value: "C", labelAr: "كاش", labelEn: "Cash" },
-  { value: "V", labelAr: "فيزا / كارت", labelEn: "Visa / card" },
-  { value: "CC", labelAr: "كاش مع مقاول", labelEn: "Cash with contractor" },
+  { value: "C", labelAr: "نقدًا", labelEn: "Cash" },
+  { value: "V", labelAr: "فيزا / بطاقة", labelEn: "Visa / card" },
+  { value: "CC", labelAr: "نقدًا مع مقاول", labelEn: "Cash with contractor" },
   { value: "VC", labelAr: "فيزا مع مقاول", labelEn: "Visa with contractor" },
   { value: "VO", labelAr: "قسيمة", labelEn: "Voucher" },
   { value: "PR", labelAr: "عرض ترويجي", labelEn: "Promotion" },
-  { value: "GC", labelAr: "كارت هدية", labelEn: "Gift card" },
+  { value: "GC", labelAr: "بطاقة هدية", labelEn: "Gift card" },
   { value: "P", labelAr: "نقاط", labelEn: "Points" },
   { value: "O", labelAr: "أخرى", labelEn: "Other" },
 ]);
 
 export const DELIVERY_MODE_OPTIONS = Object.freeze([
-  { value: "FC", labelAr: "من المحل", labelEn: "From the shop" },
+  { value: "FC", labelAr: "من المتجر", labelEn: "From the shop" },
   { value: "TO", labelAr: "توصيل من طرف آخر", labelEn: "Transport by others" },
-  { value: "TC", labelAr: "توصيل من المحل", labelEn: "Transport by the shop" },
+  { value: "TC", labelAr: "توصيل من المتجر", labelEn: "Transport by the shop" },
 ]);
 
 export const VAT_CATEGORY_OPTIONS = Object.freeze([
@@ -73,7 +74,7 @@ export const UNIT_CODE_OPTIONS = Object.freeze([
 
 export const SPLIT_PAYMENT_OPTIONS = Object.freeze([
   { value: "largest", labelAr: "الأكبر", labelEn: "Largest" },
-  { value: "cash_first", labelAr: "الكاش أولاً", labelEn: "Cash first" },
+  { value: "cash_first", labelAr: "النقد أولًا", labelEn: "Cash first" },
 ]);
 
 /** VAT registration is a fact on the business profile, not a registry key:
@@ -85,7 +86,14 @@ export async function saveVatStatus(apiFn, status) {
   await apiFn("/taxation/profile", { method: "PUT", body: { vat_status: status } });
 }
 
-export function AdvancedEinvoiceSettings() {
+export const EINVOICE_PAGES = [
+  { page: "connection", to: "/settings/advanced/einvoice", labelKey: "rd.einvoice.connection.title", fallback: "الربط والحالة" },
+  { page: "identity", to: "/settings/advanced/einvoice/identity", labelKey: "rd.adv.einvoiceIdentityTitle", fallback: "بيانات المنشأة عند المصلحة" },
+  { page: "defaults", to: "/settings/advanced/einvoice/defaults", labelKey: "rd.einvoice.defaults.title", fallback: "الإعدادات الافتراضية للإيصالات" },
+  { page: "receipts", to: "/settings/advanced/einvoice/receipts", labelKey: "rd.adv.einvoiceReceiptsTitle", fallback: "قائمة الإيصالات" },
+];
+
+export function AdvancedEinvoiceSettings({ page = "connection" }) {
   const t = useT();
   const { lang } = useI18n();
   const store = useRegistryAutosave(EINVOICE_KEYS);
@@ -146,7 +154,7 @@ export function AdvancedEinvoiceSettings() {
   function saveWarnHours() {
     const parsed = Number.parseInt(warnDraft, 10);
     if (!Number.isFinite(parsed) || parsed < 1 || parsed > 96) {
-      setError(t("rd.einvoice.warnHoursRange", "ساعات التنبيه لازم تكون من 1 إلى 96."));
+      setError(t("rd.einvoice.warnHoursRange", "يجب أن تكون ساعات التنبيه من 1 إلى 96."));
       setWarnDraft(String(warnValue));
       return;
     }
@@ -155,8 +163,24 @@ export function AdvancedEinvoiceSettings() {
 
   const selectClass = "rs-inline-input";
 
+  const current = EINVOICE_PAGES.find((item) => item.page === page) || EINVOICE_PAGES[0];
   return (
-    <SettingsShell title={t("rd.einvoice.title")} subtitle={t("rd.einvoice.desc")}>
+    <SettingsShell
+      title={current.page === "connection" ? t("rd.einvoice.title") : t(current.labelKey, current.fallback)}
+      subtitle={t(
+        {
+          connection: "rd.adv.einvoiceConnectionDesc",
+          identity: "rd.adv.einvoiceIdentityDesc",
+          defaults: "rd.adv.einvoiceDefaultsDesc",
+          receipts: "rd.adv.einvoiceReceiptsDesc",
+        }[current.page],
+      )}
+    >
+      <SettingsSubNav
+        current={current.to}
+        items={EINVOICE_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
+      />
+      {current.page === "connection" && (
       <SectionRail title={t("rd.einvoice.connection.title")} desc={t("rd.adv.einvoiceConnectionDesc")}>
       <div data-testid="rd-einvoice-status" className="px-4 pt-2">
         <EtaConnectionPanel plain />
@@ -194,14 +218,20 @@ export function AdvancedEinvoiceSettings() {
         {t("rd.einvoice.help")}
       </p>
       </SectionRail>
+      )}
 
-      <FoldedSection title={t("rd.adv.einvoiceIdentityTitle")} desc={t("rd.adv.einvoiceIdentityDesc")}>
-        <EtaIdentityPanel plain />
-      </FoldedSection>
+      {current.page === "identity" && (
+      <SectionRail title={t("rd.adv.einvoiceIdentityTitle")} desc={t("rd.adv.einvoiceIdentityDesc")}>
+        <div data-testid="rd-einvoice-identity" className="px-4 py-2">
+          <EtaIdentityPanel plain />
+        </div>
+      </SectionRail>
+      )}
 
+      {current.page === "defaults" && (
       <SectionRail title={t("rd.einvoice.defaults.title")} desc={t("rd.adv.einvoiceDefaultsDesc")}>
       {!store.values["einvoice.eta_enabled"] && store.loaded ? (
-        <p className="px-4 pt-2 text-[12.5px] text-muted-foreground">{t("rd.einvoice.defaultsOffNote", "الافتراضيات دي بتشتغل لما تفعّل الفاتورة الإلكترونية فوق.")}</p>
+        <p className="px-4 pt-2 text-[12.5px] text-muted-foreground">{t("rd.einvoice.defaultsOffNote", "تعمل هذه القيم الافتراضية عند تفعيل الفاتورة الإلكترونية من صفحة الربط والحالة.")}</p>
       ) : null}
       <fieldset disabled={store.loaded && !store.values["einvoice.eta_enabled"]} className="min-w-0 border-0 p-0 m-0">
       <div>
@@ -319,8 +349,10 @@ export function AdvancedEinvoiceSettings() {
       </div>
       </fieldset>
       </SectionRail>
+      )}
 
-      <FoldedSection title={t("rd.adv.einvoiceReceiptsTitle")} desc={t("rd.adv.einvoiceReceiptsDesc")}>
+      {current.page === "receipts" && (
+      <SectionRail title={t("rd.adv.einvoiceReceiptsTitle")} desc={t("rd.adv.einvoiceReceiptsDesc")}>
         <div className="px-4 py-2" data-testid="rd-einvoice-receipts">
           <EtaReceiptsPanel plain />
           <p className="mt-2 text-[12.5px] text-muted-foreground">
@@ -330,10 +362,11 @@ export function AdvancedEinvoiceSettings() {
             </Link>
           </p>
         </div>
-      </FoldedSection>
+      </SectionRail>
+      )}
 
       <div className="space-y-2">
-        {store.error && !store.loaded && <SettingsNotice tone="error">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات — الحفظ مقفول لحد ما تتحمّل.")}</SettingsNotice>}
+        {(current.page === "connection" || current.page === "defaults") && store.error && !store.loaded && <SettingsNotice tone="error">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات، والحفظ مقفل حتى تكتمل عملية التحميل.")}</SettingsNotice>}
         {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
         {notice && !error && <SettingsNotice tone="success">{notice}</SettingsNotice>}
       </div>

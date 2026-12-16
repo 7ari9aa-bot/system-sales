@@ -111,10 +111,10 @@ export function BranchSettings() {
         <p className="py-6 text-[13px]">{error || t("rd.branch.notFound")}</p>
         {error ? (
           <button type="button" onClick={() => setAttempt((a) => a + 1)} className="me-3 text-[13px] font-semibold text-primary underline">
-            {t("common.retry", "حاول تاني")}
+            {t("common.retry", "حاول مرة أخرى")}
           </button>
         ) : null}
-        <Link to="/settings/shop" className="text-[13px] font-semibold text-primary underline">
+        <Link to="/settings/shop/branches" className="text-[13px] font-semibold text-primary underline">
           {t("rd.branch.back")}
         </Link>
       </RedesignPage>
@@ -162,7 +162,7 @@ export function BranchSettings() {
         { id: "branch-hours", label: t("rd.branch.hours") },
         { id: "branch-danger", label: t("rd.branch.danger") },
       ]}>
-      <Link to="/settings/shop" className="rs-page-message block text-[13px] font-semibold text-primary">
+      <Link to="/settings/shop/branches" className="rs-page-message block text-[13px] font-semibold text-primary">
         {t("rd.branch.backArrow")}
       </Link>
       <SavedLine saved={saved} error={error} />

@@ -52,11 +52,11 @@ beforeEach(() => {
   roleCode = "owner";
 });
 
-const render = () =>
+const render = (page) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <I18nProvider forceLang="ar">
-        <AdvancedBillingSettings />
+        <AdvancedBillingSettings page={page} />
       </I18nProvider>
     </MemoryRouter>
   );
@@ -90,23 +90,26 @@ describe("AdvancedBillingSettings (redesign)", () => {
     expect(html).toMatch(/لا توجد طريقة دفع محفوظة|no saved payment method/i);
   });
 
-  test("renders invoices; plan-change is folded (rare) until opened", () => {
+  test("each function has its own page: invoices and renewal are not stacked here", () => {
     const html = render();
-    expect(html).toContain('data-testid="rd-billing-invoices"');
-    // FoldedSection mounts children only when open — the lead form and
-    // the approval-policy editor do not render (or fetch) up front.
-    expect(html).toContain("سياسات التجديد");
-    expect(html).not.toContain('data-testid="rd-billing-plan-change"');
+    expect(html).not.toContain('data-testid="rd-billing-invoices"');
     expect(html).not.toContain('data-testid="rd-billing-policies"');
     expect(html).not.toContain('data-testid="rd-fiscal-month"'); // dead key, removed
+    expect(html).toContain('href="/settings/advanced/billing/invoices"');
+    expect(html).toContain('href="/settings/advanced/billing/renewal"');
+    expect(render("invoices")).toContain('data-testid="rd-billing-invoices"');
+    const renewal = render("renewal");
+    expect(renewal).toContain("سياسات التجديد");
+    expect(renewal).not.toContain('data-testid="rd-billing-invoices"');
   });
 
-  test("the form is honest: it creates a request for the team, it does not change the plan", () => {
+  test("plan change lives once, on the plans request page, linked from here", () => {
     const html = render();
-    expect(html).toMatch(/طلب.*فريق|sales lead|لن يغيّر اشتراكك|does not change your subscription/i);
+    expect(html).toContain('href="/settings/plans/request"');
+    expect(html).not.toContain('data-testid="rd-billing-plan-change"');
   });
 
-  test("a non-owner never gets the plan-change form (folded + owner-gated)", () => {
+  test("the plan-change form is not duplicated on the billing page for anyone", () => {
     roleCode = "cashier";
     const html = render();
     expect(html).not.toContain('data-testid="rd-billing-plan-change"');

@@ -75,7 +75,7 @@ export function validateWeek(week, lang = "ar") {
     if (!day.open || !day.close) {
       errors.push(lang === "en"
         ? `${name} is open with no times — enter opening and closing times or mark it “Closed”.`
-        : `يوم ${d.ar} مفتوح من غير مواعيد — اكتب وقت الفتح ووقت الإغلاق أو علّمه «مغلق».`);
+        : `يوم ${d.ar} مفتوح دون مواعيد — حدّد وقت الفتح ووقت الإغلاق أو اجعله «مغلقًا».`);
     } else if (day.close === day.open) {
       // close < open is an overnight close (12:00–02:00, common in Egypt):
       // valid, and formatHoursText says so. Only equal times are nonsense.

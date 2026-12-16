@@ -565,7 +565,7 @@ html[lang="en"] .app :where(h1,h2,h3,h4,p,li,small,b,strong,label,option,.kicker
 .app.theme-dark{
   --canvas:#08090A;
   --ink:#EDEDED;
-  --ink-muted:#A1A1AA;
+  --ink-muted:#A1A1AA;--muted:#A1A1AA;
   --teal:#6B9B8E;
   --teal-dark:#7BAEA0;
   --coral:#C4885F;

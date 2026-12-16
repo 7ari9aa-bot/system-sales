@@ -1,13 +1,14 @@
 /**
  * Redesign sidebar — the prototype's sidebar exactly (fidelity round 4):
- * 248px, white, physically LEFT; search inside it at the top; 8 nav
+ * 248px, white, physically LEFT; search inside it at the top; 9 nav
  * items; «متقدمة» collapsed group (sub-items indented, no icons);
  * quiet back row and the profile chip pinned at the BOTTOM.
  * Sign-out is NOT on the sidebar face (B2B, HAMED 2026-12-10): it
  * lives in the account page the profile chip opens, like the
  * dashboard profile menu.
- * «كل الإعدادات»/«سجل النشاط» are not pages any more (2026-12-11):
- * approvals/history/registry editor live on /settings/shop.
+ * Approvals/history/registry editor are their own shop function pages
+ * (/settings/shop/approvals|history|advanced, 2026-12-16), reached from
+ * the shop page's function nav — the sidebar stays one item per area.
  *
  * Advanced is OWNER-ONLY: hidden entirely for non-owners. Plan is
  * top-level for owner + billing_manager, mirroring the route guard.
@@ -22,6 +23,7 @@ import {
   MessageSquare,
   Receipt,
   Settings,
+  ShieldCheck,
   Store,
   Undo2,
   Users,
@@ -40,6 +42,7 @@ export const REDESIGN_NAV_ITEMS = [
   { id: "channels", to: "/settings/channels", labelKey: "settings.redesign.nav.channels", icon: MessageSquare },
   { id: "agent", to: "/settings/agents", labelKey: "settings.redesign.nav.agent", icon: Bot },
   { id: "notifications", to: "/settings/notifications", labelKey: "settings.redesign.nav.notifications", icon: Bell },
+  { id: "security", to: "/settings/security", labelKey: "settings.redesign.nav.security", icon: ShieldCheck },
   { id: "plan", to: "/settings/advanced/billing", labelKey: "settings.redesign.nav.plan", icon: Wallet },
 ];
 
@@ -76,7 +79,10 @@ export default function SettingsRedesignSidebar({
   // item is visible. Billing is the top-level Plan item, not Advanced.
   React.useEffect(() => {
     if (
-      ["/settings/advanced/einvoice", "/settings/advanced/barcode"].includes(pathname)
+      pathname === "/settings/advanced/einvoice" ||
+      pathname.startsWith("/settings/advanced/einvoice/") ||
+      pathname === "/settings/advanced/barcode" ||
+      pathname.startsWith("/settings/advanced/barcode/")
     ) setAdvancedOpen(true);
   }, [pathname]);
   const displayName = accountPrimaryName(user) || "—";
@@ -85,9 +91,17 @@ export default function SettingsRedesignSidebar({
   const navItems = REDESIGN_NAV_ITEMS.filter((item) => {
     if (!access) return true;
     if (item.id === "plan") return isRedesignOwner(access) || access.roleCode === "billing_manager";
+    // Security and notifications are personal areas (own password/
+    // devices, own delivery/sounds/quiet hours), like the account page.
+    // Their shop/owner function pages are guarded on their own routes.
+    if (item.id === "security" || item.id === "notifications") return true;
     return access.permissions?.has("settings:read");
   });
-  const isActive = (to) => pathname === to || pathname.startsWith(`${to}/`);
+  const isActive = (to) =>
+    pathname === to ||
+    pathname.startsWith(`${to}/`) ||
+    (to === "/settings/advanced/billing" &&
+      (pathname === "/settings/plans" || pathname.startsWith("/settings/plans/")));
   const preloadProps = (to) => ({
     onMouseEnter: () => preloadRedesignRoute(to),
     onFocus: () => preloadRedesignRoute(to),
@@ -167,8 +181,8 @@ export default function SettingsRedesignSidebar({
             to="/settings/account"
             {...preloadProps("/settings/account")}
             onClick={() => onNavigate?.()}
-            aria-current={pathname === "/settings/account" ? "page" : undefined}
-            className={cn("rs-sidebar-profile", pathname === "/settings/account" && "on")}
+            aria-current={pathname === "/settings/account" || pathname.startsWith("/settings/account/") ? "page" : undefined}
+            className={cn("rs-sidebar-profile", (pathname === "/settings/account" || pathname.startsWith("/settings/account/")) && "on")}
           >
             <span className="rs-avatar" aria-hidden="true">{initial}</span>
             <span className="min-w-0 flex-1 text-start">

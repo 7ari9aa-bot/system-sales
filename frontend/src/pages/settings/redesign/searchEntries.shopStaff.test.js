@@ -12,10 +12,25 @@ import { shopStaffSearchEntries } from "./searchEntries.shopStaff";
 
 const SHOP_ROUTES = [
   "/settings/shop",
+  "/settings/shop/hours",
+  "/settings/shop/branches",
   "/settings/shop/branches/:branchId",
+  "/settings/shop/inventory",
+  "/settings/shop/purchasing",
+  "/settings/shop/catalog",
+  "/settings/shop/policies",
   "/settings/staff",
+  "/settings/staff/pin",
+  "/settings/staff/permissions",
+  "/settings/staff/shift-cash",
+  "/settings/staff/policy",
   "/settings/receipt",
+  "/settings/receipt/tax",
+  "/settings/receipt/payments",
   "/settings/returns",
+  "/settings/returns/discounts",
+  "/settings/returns/pricing",
+  "/settings/returns/deposit",
   "/cashier/products/new",
   // Low-stock alert lives on W3's notifications page; the entry below points
   // there so the plain words still find it.
@@ -39,7 +54,7 @@ describe("shopStaffSearchEntries", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("every route is one of the five shop screens or the product screen", () => {
+  it("every route is a shop function page or the product screen", () => {
     for (const e of shopStaffSearchEntries) {
       const route = e.route.replace(/\/branches\/[^/]+$/, "/branches/:branchId");
       expect(SHOP_ROUTES).toContain(e.route === route ? e.route : route);
@@ -54,7 +69,7 @@ describe("shopStaffSearchEntries", () => {
     for (const word of ["ضريبة", "الضريبه", "قيمة مضافة", "VAT", "tax"]) {
       const hits = findBySynonym(word);
       expect(hits.length).toBeGreaterThan(0);
-      expect(hits.some((e) => e.route === "/settings/receipt" && e.controlId === "receipt-tax-rate")).toBe(true);
+      expect(hits.some((e) => e.route === "/settings/receipt/tax" && e.controlId === "receipt-tax-rate")).toBe(true);
     }
   });
 
@@ -66,16 +81,16 @@ describe("shopStaffSearchEntries", () => {
   });
 
   it("discount, return and cashier words land on their screens", () => {
-    expect(findBySynonym("خصم").some((e) => e.route === "/settings/returns")).toBe(true);
-    expect(findBySynonym("discount").some((e) => e.route === "/settings/returns")).toBe(true);
+    expect(findBySynonym("خصم").some((e) => e.route === "/settings/returns/discounts")).toBe(true);
+    expect(findBySynonym("discount").some((e) => e.route === "/settings/returns/discounts")).toBe(true);
     expect(findBySynonym("مرتجع").some((e) => e.route === "/settings/returns")).toBe(true);
     expect(findBySynonym("return").some((e) => e.route === "/settings/returns")).toBe(true);
     expect(findBySynonym("refund").some((e) => e.route === "/settings/returns")).toBe(true);
     expect(findBySynonym("كاشير").some((e) => e.route === "/settings/staff")).toBe(true);
-    expect(findBySynonym("PIN").some((e) => e.route === "/settings/staff")).toBe(true);
+    expect(findBySynonym("PIN").some((e) => e.route === "/settings/staff/pin")).toBe(true);
     expect(findBySynonym("موظف").some((e) => e.route === "/settings/staff")).toBe(true);
-    expect(findBySynonym("فرع").some((e) => e.route === "/settings/shop")).toBe(true);
-    expect(findBySynonym("branch").some((e) => e.route === "/settings/shop")).toBe(true);
+    expect(findBySynonym("فرع").some((e) => e.route === "/settings/shop/branches")).toBe(true);
+    expect(findBySynonym("branch").some((e) => e.route === "/settings/shop/branches")).toBe(true);
   });
 
   it("sizes and colours live in the shell index only — this fragment must not duplicate them", () => {
@@ -88,9 +103,9 @@ describe("shopStaffSearchEntries", () => {
     expect(shopStaffSearchEntries.some((e) => e.id === "size-color")).toBe(false);
   });
 
-  it("no loyalty entry until loyalty exists — coming-soon search targets are deleted (P1)", () => {
+  it("loyalty has no entry — there is no loyalty screen to land on", () => {
+    expect(findBySynonym("loyalty").length).toBe(0);
     expect(shopStaffSearchEntries.some((e) => e.id === "loyalty-points")).toBe(false);
-    expect(findBySynonym("loyalty")).toHaveLength(0);
   });
 
   it("the plain-Arabic labels from the research are the entry labels", () => {
@@ -98,7 +113,7 @@ describe("shopStaffSearchEntries", () => {
     for (const label of [
       "الضريبة في الفاتورة",
       "ماذا يظهر في الفاتورة؟",
-      "المرتجع خلال كم يوم؟",
+      "المرتجع خلال كم يومًا؟",
       "ماذا يستطيع الكاشير أن يفعل؟",
       "الرقم السري للمالك",
       "نبّهني قبل نفاد المقاس",
