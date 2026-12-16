@@ -23,6 +23,6 @@ describe("live21-b inbox", () => {
     const sw = read("./components/inbox/ChannelSwitcher.jsx");
     expect(sw).toContain("h-10 w-10");
     expect(sw).not.toContain("w-[60px]");
-    expect(read("./components/dashboard/DashboardLayout.jsx")).not.toContain("pr-24");
+    const layout=read("./components/dashboard/DashboardLayout.jsx");expect(layout).toContain("lg:pr-24");expect(layout).not.toContain("overflow-hidden p-0 pr-24");
   });
 });

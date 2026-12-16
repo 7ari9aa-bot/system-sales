@@ -7,7 +7,7 @@ describe("review3-b cashier/returns/sales/inbox", () => {
   });
   it("return cancel is locked while approval is in flight", () => {
     const bar = read("./cashier/components/returns/ReturnActionsBar.jsx");
-    expect(bar).toContain("disabled={!hasDraft || busy}");
+    expect(bar).toContain("disabled={!hasDraft || busy || readOnly}");
     expect(read("./cashier/routes/_authed/returns.index.jsx")).toContain("busy={busy}");
   });
   it("sales and returns log date ranges cannot invert", () => {

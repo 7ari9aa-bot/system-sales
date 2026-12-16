@@ -38,7 +38,7 @@ describe("live-review A", () => {
     expect(formatAxisValue(1250000)).toBe("1.3M");
     const chart = read("./components/dashboard/sections/SalesAreaChart.jsx");
     expect(chart).toContain("dot={false}");
-    expect(chart).toContain("minTickGap={24}");
+    expect(chart).toContain("interval={chartTickInterval(data?.length)}");
   });
   it("chart day labels are short and the axis mirrors in Arabic", () => {
     expect(formatDayLabel("2026-12-09")).toBe("9/12");
