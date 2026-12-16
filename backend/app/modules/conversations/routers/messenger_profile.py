@@ -30,7 +30,12 @@ from app.core.errors import (
     ValidationError,
 )
 from app.modules.conversations.gateway.facebook_pages import page_token_and_id
-from app.modules.conversations.gateway.messenger_profile import MessengerProfile
+from app.modules.conversations.gateway.messenger_profile import (
+    MAX_GREETING_CHARS,
+    MAX_ICE_BREAKERS,
+    MAX_MENU_ITEMS,
+    MessengerProfile,
+)
 from app.modules.conversations.routers._deps import TenantContext, require_permission
 from app.modules.conversations.routers.inbox import (
     _allowed_channels,
@@ -46,8 +51,12 @@ _PROVIDER = "messenger"
 SETTINGS = ("greeting", "get_started", "persistent_menu", "ice_breakers")
 
 
+# The caps are Meta's, read from the gateway constants that enforce them at
+# the call — never restated here. This router once hardcoded 5 menu items and
+# 3 ice breakers as "Meta's limits"; Meta allows 20 and 4, so the merchant
+# was refused settings the Page would have accepted.
 class GreetingBody(BaseModel):
-    text: str = Field(min_length=1, max_length=160)
+    text: str = Field(min_length=1, max_length=MAX_GREETING_CHARS)
     locale: str = Field(default="default", max_length=20)
 
 
@@ -56,13 +65,13 @@ class GetStartedBody(BaseModel):
 
 
 class PersistentMenuBody(BaseModel):
-    items: list[dict] = Field(min_length=1, max_length=5)
+    items: list[dict] = Field(min_length=1, max_length=MAX_MENU_ITEMS)
     locale: str = Field(default="default", max_length=20)
     composer_input_disabled: bool = False
 
 
 class IceBreakersBody(BaseModel):
-    questions: list[dict] = Field(min_length=1, max_length=3)
+    questions: list[dict] = Field(min_length=1, max_length=MAX_ICE_BREAKERS)
     locale: str = Field(default="default", max_length=20)
 
 
@@ -134,8 +143,8 @@ async def write_profile(
     try:
         parsed = _BODIES[setting](**body)
     except PydanticValidationError as exc:
-        # Meta's own limits (160 chars of greeting, 5 menu items, 3 ice breakers) are checked
-        # here, so a bad shape is a 400 with a reason instead of a 500 or a Meta refusal.
+        # Meta's own limits (the gateway constants above) are checked here, so a bad shape
+        # is a 400 with a reason instead of a 500 or a Meta refusal.
         first = exc.errors()[0]
         where = ".".join(str(part) for part in first.get("loc", []))
         raise ValidationError(f"إعداد {setting} غير صالح: {first.get('msg')} ({where})") from exc

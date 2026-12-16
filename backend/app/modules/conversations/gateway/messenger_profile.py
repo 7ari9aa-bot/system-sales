@@ -26,12 +26,14 @@ _API_VERSION = "v27.0"
 #: Locales Meta accepts for the greeting; `default` covers every locale not listed.
 DEFAULT_LOCALE = "default"
 
-#: Meta's own limits: 20 persistent-menu items (5 recommended), 4 ice
-#: breakers, menu titles at most 30 characters.
+#: Meta's own limits, and the single source every layer reads them from:
+#: 20 persistent-menu items (5 is Meta's recommendation, not its cap),
+#: 4 ice breakers, menu titles at most 30 characters, a 160-character
+#: greeting. A narrower copy of these numbers in the router or a test
+#: refuses settings Meta would accept, so nothing restates them.
 MAX_MENU_ITEMS = 20
 MAX_ICE_BREAKERS = 4
 MAX_MENU_TITLE_CHARS = 30
-MAX_CALL_TO_ACTIONS = 5
 MAX_GREETING_CHARS = 160
 MAX_ICEBREAKER_CHARS = 80
 

@@ -67,23 +67,44 @@ async def test_get_started_and_menu_and_ice_breakers_use_their_own_fields():
 
 @pytest.mark.asyncio
 async def test_metas_limits_are_enforced_before_the_call():
+    """One past Meta's cap is refused locally; exactly at the cap reaches Meta.
+
+    The caps are Meta's — 4 ice breakers, 20 menu items, a 160-character
+    greeting. This test once sent 4 questions and 6 items expecting refusal,
+    encoding a narrower limit Meta never set (5 is its menu recommendation,
+    not its cap), so the boundary itself is asserted allowed below.
+    """
     seen, transport = _record()
+    profile = MessengerProfile()
     async with httpx.AsyncClient(transport=transport) as http:
         with pytest.raises(ValidationError):
-            await MessengerProfile().set_ice_breakers(
+            await profile.set_ice_breakers(
                 http,
                 token=TOKEN,
-                questions=[{"question": f"q{i}", "payload": "P"} for i in range(4)],
+                questions=[{"question": f"q{i}", "payload": "P"} for i in range(5)],
             )
         with pytest.raises(ValidationError):
-            await MessengerProfile().set_persistent_menu(
+            await profile.set_persistent_menu(
                 http,
                 token=TOKEN,
-                items=[{"type": "postback", "title": "t", "payload": "P"}] * 6,
+                items=[{"type": "postback", "title": "t", "payload": "P"}] * 21,
             )
         with pytest.raises(ValidationError):
-            await MessengerProfile().set_greeting(http, token=TOKEN, text="x" * 161)
-    assert seen == []
+            await profile.set_greeting(http, token=TOKEN, text="x" * 161)
+        assert seen == [], "an over-limit setting must never reach Meta"
+
+        await profile.set_ice_breakers(
+            http,
+            token=TOKEN,
+            questions=[{"question": f"q{i}", "payload": "P"} for i in range(4)],
+        )
+        await profile.set_persistent_menu(
+            http,
+            token=TOKEN,
+            items=[{"type": "postback", "title": "t", "payload": "P"}] * 20,
+        )
+        await profile.set_greeting(http, token=TOKEN, text="x" * 160)
+    assert len(seen) == 3
 
 
 @pytest.mark.asyncio
