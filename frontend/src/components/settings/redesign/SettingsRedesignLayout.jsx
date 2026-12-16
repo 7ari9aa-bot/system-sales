@@ -70,7 +70,8 @@ export function redesignTitleForPath(pathname, t) {
   if (path === "/settings/account" || path.startsWith("/settings/account/")) {
     return t("settings.redesign.nav.account", "حسابي");
   }
-  if (path === "/settings/agents") return t("settings.redesign.nav.agent", "الوكيل");
+  if (path === "/settings/agents" || path.startsWith("/settings/agents/")) return t("settings.redesign.nav.agent", "الوكيل");
+  if (path === "/settings/plans" || path.startsWith("/settings/plans/")) return t("plans.title", "الخطط");
   return t("settings.title", "الإعدادات");
 }
 

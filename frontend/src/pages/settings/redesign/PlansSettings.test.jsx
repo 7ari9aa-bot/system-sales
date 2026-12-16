@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { channelIncluded, firstPlanForChannel, PLAN_COLORS } from "./PlansSettings.jsx";
+import { channelIncluded, firstPlanForChannel, PLAN_COLORS, PLAN_PAGES } from "./PlansSettings.jsx";
 
 const plans = [
   { code: "starter", features: { channels: ["whatsapp", "webchat"] } },
@@ -24,5 +24,15 @@ describe("plans page helpers", () => {
     const colors = Object.values(PLAN_COLORS);
     expect(new Set(colors).size).toBe(colors.length);
     expect(Object.keys(PLAN_COLORS)).toEqual(["starter", "basic", "pro", "business", "enterprise"]);
+  });
+});
+
+describe("plans function pages", () => {
+  it("plans, comparison and the change request are separate pages", () => {
+    expect(PLAN_PAGES.map((item) => item.to)).toEqual([
+      "/settings/plans",
+      "/settings/plans/compare",
+      "/settings/plans/request",
+    ]);
   });
 });

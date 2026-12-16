@@ -33,11 +33,11 @@ const REQUIRED = [
   ["/settings/account/closure", "rd-account-closure"],
   ["/settings/advanced/einvoice", "rd-einvoice-connect"],
   ["/settings/advanced/einvoice", "rd-einvoice-vat"],
-  ["/settings/advanced/einvoice", "rd-einvoice-warn_hours"],
+  ["/settings/advanced/einvoice/defaults", "rd-einvoice-warn_hours"],
   ["/settings/advanced/barcode", "rd-barcode-auto_generate"],
   ["/settings/advanced/billing", "rd-billing-plan"],
-  ["/settings/advanced/billing", "rd-billing-invoices"],
-  ["/settings/advanced/billing", "rd-billing-plan-change"],
+  ["/settings/advanced/billing/invoices", "rd-billing-invoices"],
+  ["/settings/plans/request", "plans-request"],
   ["/settings/shop/history", "shop-history"],
 ];
 

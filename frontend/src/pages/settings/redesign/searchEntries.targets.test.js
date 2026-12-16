@@ -40,8 +40,17 @@ const ROUTE_FILES = {
   "/settings/shop/history": ["SettingsHomeSections.jsx"],
   "/settings/shop/advanced": ["SettingsHomeSections.jsx"],
   "/settings/staff": ["StaffSettings.jsx", "registryClusters.js"],
+  "/settings/staff/pin": ["StaffSettings.jsx", "registryClusters.js"],
+  "/settings/staff/permissions": ["StaffSettings.jsx", "registryClusters.js"],
+  "/settings/staff/shift-cash": ["StaffSettings.jsx", "registryClusters.js"],
+  "/settings/staff/policy": ["StaffSettings.jsx", "registryClusters.js"],
   "/settings/receipt": ["ReceiptSettings.jsx"],
+  "/settings/receipt/tax": ["ReceiptSettings.jsx"],
+  "/settings/receipt/payments": ["ReceiptSettings.jsx"],
   "/settings/returns": ["ReturnsSettings.jsx", "registryClusters.js"],
+  "/settings/returns/discounts": ["ReturnsSettings.jsx", "registryClusters.js"],
+  "/settings/returns/pricing": ["ReturnsSettings.jsx", "registryClusters.js"],
+  "/settings/returns/deposit": ["ReturnsSettings.jsx", "registryClusters.js"],
   "/settings/channels": ["ChannelsSettings.jsx"],
   "/settings/channels/messenger-profile": ["ChannelsSettings.jsx"],
   "/settings/channels/whatsapp-templates": ["ChannelsSettings.jsx"],
@@ -63,8 +72,17 @@ const ROUTE_FILES = {
   "/settings/security/policies": ["SecuritySettings.jsx"],
   "/settings/security/privacy": ["SecuritySettings.jsx"],
   "/settings/advanced/billing": ["AdvancedBillingSettings.jsx"],
+  "/settings/advanced/billing/invoices": ["AdvancedBillingSettings.jsx"],
+  "/settings/advanced/billing/renewal": ["AdvancedBillingSettings.jsx"],
   "/settings/advanced/einvoice": ["AdvancedEinvoiceSettings.jsx"],
+  "/settings/advanced/einvoice/identity": ["AdvancedEinvoiceSettings.jsx"],
+  "/settings/advanced/einvoice/defaults": ["AdvancedEinvoiceSettings.jsx"],
+  "/settings/advanced/einvoice/receipts": ["AdvancedEinvoiceSettings.jsx"],
   "/settings/advanced/barcode": ["AdvancedBarcodeSettings.jsx"],
+  "/settings/advanced/barcode/devices": ["AdvancedBarcodeSettings.jsx"],
+  "/settings/plans": ["PlansSettings.jsx"],
+  "/settings/plans/compare": ["PlansSettings.jsx"],
+  "/settings/plans/request": ["PlansSettings.jsx"],
 };
 
 /**
@@ -148,8 +166,17 @@ describe("search entries resolve to real controls", () => {
       "/settings/shop/history": "shop",
       "/settings/shop/advanced": "shop",
       "/settings/staff": "staff",
+      "/settings/staff/pin": "staff",
+      "/settings/staff/permissions": "staff",
+      "/settings/staff/shift-cash": "staff",
+      "/settings/staff/policy": "staff",
       "/settings/receipt": "receipt",
+      "/settings/receipt/tax": "receipt",
+      "/settings/receipt/payments": "receipt",
       "/settings/returns": "returns",
+      "/settings/returns/discounts": "returns",
+      "/settings/returns/pricing": "returns",
+      "/settings/returns/deposit": "returns",
       "/settings/channels": "channels",
       "/settings/channels/messenger-profile": "channels",
       "/settings/channels/whatsapp-templates": "channels",
@@ -171,8 +198,14 @@ describe("search entries resolve to real controls", () => {
       "/settings/security/policies": "security",
       "/settings/security/privacy": "security",
       "/settings/advanced/billing": "advanced/billing",
+      "/settings/advanced/billing/invoices": "advanced/billing",
+      "/settings/advanced/billing/renewal": "advanced/billing",
       "/settings/advanced/einvoice": "advanced/einvoice",
+      "/settings/advanced/einvoice/identity": "advanced/einvoice",
+      "/settings/advanced/einvoice/defaults": "advanced/einvoice",
+      "/settings/advanced/einvoice/receipts": "advanced/einvoice",
       "/settings/advanced/barcode": "advanced/barcode",
+      "/settings/advanced/barcode/devices": "advanced/barcode",
     };
     const checked = new Set();
     const toLoad = [];
@@ -182,7 +215,23 @@ describe("search entries resolve to real controls", () => {
         // Non-redesign destinations: sizes/colours live on the product
         // screen (route exists in cashier/CashierApp.jsx); the agent page
         // is a real settings-adjacent page outside the redesign shell.
-        expect(["/cashier/products/new", "/settings/agents"], entry.id).toContain(entry.route);
+        expect(
+          [
+            "/cashier/products/new",
+            "/settings/agents",
+            "/settings/agents/language",
+            "/settings/agents/console",
+            "/settings/agents/knowledge",
+            "/settings/agents/assistant",
+            "/settings/agents/reply",
+            "/settings/agents/recording",
+            "/settings/agents/advanced",
+            "/settings/plans",
+            "/settings/plans/compare",
+            "/settings/plans/request",
+          ],
+          entry.id,
+        ).toContain(entry.route);
       }
     }
     // Load every redesign route module, not only routes search happens to
@@ -202,10 +251,29 @@ describe("search entries resolve to real controls", () => {
 
   test("«ضريبة» lands on the receipt page tax control; «مقاس» on the product screen", () => {
     const tax = searchSettingsEntries(settingsSearchEntries, "ضريبة");
-    expect(tax[0]?.route).toBe("/settings/receipt");
+    expect(tax[0]?.route).toBe("/settings/receipt/tax");
     expect(tax[0]?.controlId).toBe("receipt-tax-rate");
     const size = searchSettingsEntries(settingsSearchEntries, "مقاس");
     expect(size[0]?.route).toBe("/cashier/products/new");
+  });
+
+  test("split function pages are the top search hit for their own words", () => {
+    const cases = [
+      ["خصم", "/settings/returns/discounts"],
+      ["طابعة", "/settings/advanced/barcode/devices"],
+      ["سياسات التجديد", "/settings/advanced/billing/renewal"],
+      ["بيانات المنشأة", "/settings/advanced/einvoice/identity"],
+      ["قائمة الإيصالات", "/settings/advanced/einvoice/receipts"],
+      ["مقارنة الخطط", "/settings/plans/compare"],
+      ["تسجيل المكالمات", "/settings/agents/recording"],
+      ["مساعد المتجر", "/settings/agents/assistant"],
+      ["وكيل الرد", "/settings/agents/reply"],
+      ["فواتير الاشتراك", "/settings/advanced/billing/invoices"],
+      ["تغيير الخطة", "/settings/plans/request"],
+    ];
+    for (const [query, route] of cases) {
+      expect(searchSettingsEntries(settingsSearchEntries, query)[0]?.route, query).toBe(route);
+    }
   });
 
   test("every fragment entry has a breadcrumb (filled at integration)", () => {

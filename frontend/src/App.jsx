@@ -237,8 +237,17 @@ const DashboardRoutes = () => (
           <Route path="/settings/shop/history" element={<redesignLazyPages.shop page="history" />} />
           <Route path="/settings/shop/advanced" element={<redesignLazyPages.shop page="advanced" />} />
           <Route path="/settings/staff" element={<redesignLazyPages.staff />} />
+          <Route path="/settings/staff/pin" element={<redesignLazyPages.staff page="pin" />} />
+          <Route path="/settings/staff/permissions" element={<redesignLazyPages.staff page="permissions" />} />
+          <Route path="/settings/staff/shift-cash" element={<redesignLazyPages.staff page="shift-cash" />} />
+          <Route path="/settings/staff/policy" element={<redesignLazyPages.staff page="policy" />} />
           <Route path="/settings/receipt" element={<redesignLazyPages.receipt />} />
+          <Route path="/settings/receipt/tax" element={<redesignLazyPages.receipt page="tax" />} />
+          <Route path="/settings/receipt/payments" element={<redesignLazyPages.receipt page="payments" />} />
           <Route path="/settings/returns" element={<redesignLazyPages.returns />} />
+          <Route path="/settings/returns/discounts" element={<redesignLazyPages.returns page="discounts" />} />
+          <Route path="/settings/returns/pricing" element={<redesignLazyPages.returns page="pricing" />} />
+          <Route path="/settings/returns/deposit" element={<redesignLazyPages.returns page="deposit" />} />
           <Route path="/settings/channels" element={<redesignLazyPages.channels />} />
           <Route path="/settings/channels/messenger-profile" element={<redesignLazyPages.channels section="messenger" />} />
           <Route path="/settings/channels/whatsapp-templates" element={<redesignLazyPages.channels section="whatsapp-templates" />} />
@@ -260,9 +269,17 @@ const DashboardRoutes = () => (
           <Route path="/settings/security/policies" element={<redesignLazyPages.security section="policies" />} />
           <Route path="/settings/security/privacy" element={<redesignLazyPages.security section="privacy" />} />
           <Route path="/settings/advanced/einvoice" element={<redesignLazyPages.advanced.einvoice />} />
+          <Route path="/settings/advanced/einvoice/identity" element={<redesignLazyPages.advanced.einvoice page="identity" />} />
+          <Route path="/settings/advanced/einvoice/defaults" element={<redesignLazyPages.advanced.einvoice page="defaults" />} />
+          <Route path="/settings/advanced/einvoice/receipts" element={<redesignLazyPages.advanced.einvoice page="receipts" />} />
           <Route path="/settings/advanced/barcode" element={<redesignLazyPages.advanced.barcode />} />
+          <Route path="/settings/advanced/barcode/devices" element={<redesignLazyPages.advanced.barcode page="devices" />} />
           <Route path="/settings/advanced/billing" element={<redesignLazyPages.advanced.billing />} />
+          <Route path="/settings/advanced/billing/invoices" element={<redesignLazyPages.advanced.billing page="invoices" />} />
+          <Route path="/settings/advanced/billing/renewal" element={<redesignLazyPages.advanced.billing page="renewal" />} />
           <Route path="/settings/plans" element={<PlansSettings />} />
+          <Route path="/settings/plans/compare" element={<PlansSettings page="compare" />} />
+          <Route path="/settings/plans/request" element={<PlansSettings page="request" />} />
           <Route path="/settings/billing/plans" element={<Navigate to="/settings/plans" replace />} />
           <Route path="/settings/advanced/activity" element={<Navigate to="/settings/shop/history" replace />} />
           {/* Old → new redirects. */}
@@ -286,12 +303,16 @@ const DashboardRoutes = () => (
           <Route path="/settings/email" element={<Navigate to="/settings/security/email" replace />} />
           <Route path="/settings/login" element={<Navigate to="/settings/security/devices" replace />} />
           <Route path="/settings/billing" element={<Navigate to="/settings/advanced/billing" replace />} />
+          <Route path="/settings/billing/invoices" element={<Navigate to="/settings/advanced/billing/invoices" replace />} />
+          <Route path="/settings/billing/renewal" element={<Navigate to="/settings/advanced/billing/renewal" replace />} />
           <Route path="/settings/billing/:page" element={<Navigate to="/settings/advanced/billing" replace />} />
           <Route path="/settings/einvoice" element={<Navigate to="/settings/advanced/einvoice" replace />} />
           {/* The einvoice receipts queue stays alive but unlisted — do not
               redirect it. It is registered BEFORE the :page redirect so the
               static route wins. */}
           <Route path="/settings/einvoice/receipts" element={<SettingsSection section="einvoice" page="receipts" />} />
+          <Route path="/settings/einvoice/identity" element={<Navigate to="/settings/advanced/einvoice/identity" replace />} />
+          <Route path="/settings/einvoice/defaults" element={<Navigate to="/settings/advanced/einvoice/defaults" replace />} />
           <Route path="/settings/einvoice/:page" element={<Navigate to="/settings/advanced/einvoice" replace />} />
           <Route path="/settings/usage" element={<Navigate to="/settings/agents" replace />} />
           <Route path="/settings/policies" element={<Navigate to="/settings/returns" replace />} />
@@ -301,11 +322,11 @@ const DashboardRoutes = () => (
               returns; einvoice → advanced/einvoice; anything else → staff. */}
           <Route path="/settings/pos" element={<Navigate to="/settings/staff" replace />} />
           <Route path="/settings/pos/pos-settings" element={<Navigate to="/settings/staff" replace />} />
-          <Route path="/settings/pos/registers-and-devices" element={<Navigate to="/settings/advanced/barcode" replace />} />
-          <Route path="/settings/pos/devices" element={<Navigate to="/settings/advanced/barcode" replace />} />
-          <Route path="/settings/pos/collection-methods" element={<Navigate to="/settings/receipt" replace />} />
-          <Route path="/settings/pos/shifts" element={<Navigate to="/settings/staff" replace />} />
-          <Route path="/settings/pos/cash-movement" element={<Navigate to="/settings/staff" replace />} />
+          <Route path="/settings/pos/registers-and-devices" element={<Navigate to="/settings/advanced/barcode/devices" replace />} />
+          <Route path="/settings/pos/devices" element={<Navigate to="/settings/advanced/barcode/devices" replace />} />
+          <Route path="/settings/pos/collection-methods" element={<Navigate to="/settings/receipt/payments" replace />} />
+          <Route path="/settings/pos/shifts" element={<Navigate to="/settings/staff/shift-cash" replace />} />
+          <Route path="/settings/pos/cash-movement" element={<Navigate to="/settings/staff/shift-cash" replace />} />
           <Route path="/settings/pos/invoices-and-receipts" element={<Navigate to="/settings/receipt" replace />} />
           <Route path="/settings/pos/print" element={<Navigate to="/settings/receipt" replace />} />
           <Route path="/settings/pos/shop" element={<Navigate to="/settings/shop" replace />} />
@@ -328,6 +349,13 @@ const DashboardRoutes = () => (
               governance views are gone — merged here 2026-12-07. Unchanged by the
               redesign: not in the new sidebar, still linked from /sales-assistant. */}
           <Route path="/settings/agents" element={<AgentSettings />} />
+          <Route path="/settings/agents/assistant" element={<AgentSettings page="assistant" />} />
+          <Route path="/settings/agents/reply" element={<AgentSettings page="reply" />} />
+          <Route path="/settings/agents/language" element={<AgentSettings page="language" />} />
+          <Route path="/settings/agents/knowledge" element={<AgentSettings page="knowledge" />} />
+          <Route path="/settings/agents/recording" element={<AgentSettings page="recording" />} />
+          <Route path="/settings/agents/console" element={<AgentSettings page="console" />} />
+          <Route path="/settings/agents/advanced" element={<AgentSettings page="advanced" />} />
           <Route path="/settings/all" element={<Navigate to="/settings/shop/advanced" replace />} />
           {/* The store section pages keep rendering until the siblings migrate
               their content into the redesign pages; the coordinator deletes the
@@ -336,6 +364,14 @@ const DashboardRoutes = () => (
           <Route path="/settings/store/business-policies" element={<Navigate to="/settings/returns" replace />} />
           <Route path="/settings/store/working-hours" element={<Navigate to="/settings/shop/hours" replace />} />
           <Route path="/settings/store/:page" element={<Navigate to="/settings/shop" replace />} />
+          <Route path="/settings/staff/*" element={<Navigate to="/settings/staff" replace />} />
+          <Route path="/settings/receipt/*" element={<Navigate to="/settings/receipt" replace />} />
+          <Route path="/settings/returns/*" element={<Navigate to="/settings/returns" replace />} />
+          <Route path="/settings/plans/*" element={<Navigate to="/settings/plans" replace />} />
+          <Route path="/settings/agents/*" element={<Navigate to="/settings/agents" replace />} />
+          <Route path="/settings/advanced/einvoice/*" element={<Navigate to="/settings/advanced/einvoice" replace />} />
+          <Route path="/settings/advanced/barcode/*" element={<Navigate to="/settings/advanced/barcode" replace />} />
+          <Route path="/settings/advanced/billing/*" element={<Navigate to="/settings/advanced/billing" replace />} />
           <Route path="/settings/*" element={<Navigate to="/settings/shop" replace />} />
         </Route>
       </Route>

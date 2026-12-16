@@ -70,7 +70,7 @@ export function redesignSectionForPath(pathname) {
   if (path === "/settings/notifications" || path.startsWith("/settings/notifications/")) {
     return { personal: true };
   }
-  if (path === "/settings/advanced/billing") {
+  if (path === "/settings/advanced/billing" || path.startsWith("/settings/advanced/billing/")) {
     return { permission: SETTINGS_READ, roles: ["owner", "billing_manager"] };
   }
   if (path.startsWith("/settings/advanced/") || path === "/settings/einvoice/receipts") {
@@ -80,11 +80,15 @@ export function redesignSectionForPath(pathname) {
     path === "/settings/shop" ||
     path.startsWith("/settings/shop/") ||
     path === "/settings/staff" ||
+    path.startsWith("/settings/staff/") ||
     path === "/settings/receipt" ||
+    path.startsWith("/settings/receipt/") ||
     path === "/settings/returns" ||
+    path.startsWith("/settings/returns/") ||
     path === "/settings/channels" ||
     path.startsWith("/settings/channels/") ||
-    path === "/settings/agents"
+    path === "/settings/agents" ||
+    path.startsWith("/settings/agents/")
   ) {
     return { permission: SETTINGS_READ };
   }
@@ -192,15 +196,16 @@ const ROUTE_TO_MODULE_KEY = {
  * removes the second.
  */
 export function preloadRedesignRoute(route) {
-  const key =
-    ROUTE_TO_MODULE_KEY[route] ||
-    (route?.startsWith("/settings/channels/")
-      ? "channels"
-      : route?.startsWith("/settings/notifications/")
-        ? "notifications"
-        : route?.startsWith("/settings/security/")
-          ? "security"
-          : null);
+  const prefixKey = Object.keys(ROUTE_TO_MODULE_KEY)
+    .sort((a, b) => b.length - a.length)
+    .find((base) => route === base || route?.startsWith(`${base}/`));
+  // Branch detail (/settings/shop/branches/:id) is its own module, not the
+  // shop branches function page that shares its prefix.
+  const key = route?.startsWith("/settings/shop/branches/")
+    ? "branch"
+    : prefixKey
+      ? ROUTE_TO_MODULE_KEY[prefixKey]
+      : null;
   if (!key) return null;
   return loadRedesignPageModule(REDESIGN_PAGE_MODULES[key]);
 }
@@ -246,8 +251,17 @@ export const REDESIGN_ROUTES = [
   "/settings/shop/history",
   "/settings/shop/advanced",
   "/settings/staff",
+  "/settings/staff/pin",
+  "/settings/staff/permissions",
+  "/settings/staff/shift-cash",
+  "/settings/staff/policy",
   "/settings/receipt",
+  "/settings/receipt/tax",
+  "/settings/receipt/payments",
   "/settings/returns",
+  "/settings/returns/discounts",
+  "/settings/returns/pricing",
+  "/settings/returns/deposit",
   "/settings/channels",
   "/settings/channels/messenger-profile",
   "/settings/channels/whatsapp-templates",
@@ -270,8 +284,14 @@ export const REDESIGN_ROUTES = [
   "/settings/security/policies",
   "/settings/security/privacy",
   "/settings/advanced/einvoice",
+  "/settings/advanced/einvoice/identity",
+  "/settings/advanced/einvoice/defaults",
+  "/settings/advanced/einvoice/receipts",
   "/settings/advanced/barcode",
+  "/settings/advanced/barcode/devices",
   "/settings/advanced/billing",
+  "/settings/advanced/billing/invoices",
+  "/settings/advanced/billing/renewal",
 ];
 
 /**
@@ -309,19 +329,23 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/email", to: "/settings/security/email" },
   { from: "/settings/login", to: "/settings/security/devices" },
   { from: "/settings/billing", to: "/settings/advanced/billing" },
+  { from: "/settings/billing/invoices", to: "/settings/advanced/billing/invoices" },
+  { from: "/settings/billing/renewal", to: "/settings/advanced/billing/renewal" },
   { from: "/settings/billing/:page", to: "/settings/advanced/billing" },
   { from: "/settings/einvoice", to: "/settings/advanced/einvoice" },
+  { from: "/settings/einvoice/identity", to: "/settings/advanced/einvoice/identity" },
+  { from: "/settings/einvoice/defaults", to: "/settings/advanced/einvoice/defaults" },
   { from: "/settings/einvoice/:page", to: "/settings/advanced/einvoice" },
   { from: "/settings/usage", to: "/settings/agents" },
   { from: "/settings/ai", to: "/settings/agents" },
   { from: "/settings/policies", to: "/settings/returns" },
   { from: "/settings/pos", to: "/settings/staff" },
   { from: "/settings/pos/pos-settings", to: "/settings/staff" },
-  { from: "/settings/pos/registers-and-devices", to: "/settings/advanced/barcode" },
-  { from: "/settings/pos/devices", to: "/settings/advanced/barcode" },
-  { from: "/settings/pos/collection-methods", to: "/settings/receipt" },
-  { from: "/settings/pos/shifts", to: "/settings/staff" },
-  { from: "/settings/pos/cash-movement", to: "/settings/staff" },
+  { from: "/settings/pos/registers-and-devices", to: "/settings/advanced/barcode/devices" },
+  { from: "/settings/pos/devices", to: "/settings/advanced/barcode/devices" },
+  { from: "/settings/pos/collection-methods", to: "/settings/receipt/payments" },
+  { from: "/settings/pos/shifts", to: "/settings/staff/shift-cash" },
+  { from: "/settings/pos/cash-movement", to: "/settings/staff/shift-cash" },
   { from: "/settings/pos/invoices-and-receipts", to: "/settings/receipt" },
   { from: "/settings/pos/print", to: "/settings/receipt" },
   { from: "/settings/pos/shop", to: "/settings/shop" },
@@ -368,8 +392,17 @@ export function redesignRouteObjects(pages) {
     { path: "/settings/shop/history", element: page(pages.shop, { page: "history" }) },
     { path: "/settings/shop/advanced", element: page(pages.shop, { page: "advanced" }) },
     { path: "/settings/staff", element: page(pages.staff) },
+    { path: "/settings/staff/pin", element: page(pages.staff, { page: "pin" }) },
+    { path: "/settings/staff/permissions", element: page(pages.staff, { page: "permissions" }) },
+    { path: "/settings/staff/shift-cash", element: page(pages.staff, { page: "shift-cash" }) },
+    { path: "/settings/staff/policy", element: page(pages.staff, { page: "policy" }) },
     { path: "/settings/receipt", element: page(pages.receipt) },
+    { path: "/settings/receipt/tax", element: page(pages.receipt, { page: "tax" }) },
+    { path: "/settings/receipt/payments", element: page(pages.receipt, { page: "payments" }) },
     { path: "/settings/returns", element: page(pages.returns) },
+    { path: "/settings/returns/discounts", element: page(pages.returns, { page: "discounts" }) },
+    { path: "/settings/returns/pricing", element: page(pages.returns, { page: "pricing" }) },
+    { path: "/settings/returns/deposit", element: page(pages.returns, { page: "deposit" }) },
     { path: "/settings/channels", element: page(pages.channels) },
     { path: "/settings/channels/messenger-profile", element: page(pages.channels, { section: "messenger" }) },
     { path: "/settings/channels/whatsapp-templates", element: page(pages.channels, { section: "whatsapp-templates" }) },
@@ -392,13 +425,28 @@ export function redesignRouteObjects(pages) {
     { path: "/settings/security/policies", element: page(pages.security, { section: "policies" }) },
     { path: "/settings/security/privacy", element: page(pages.security, { section: "privacy" }) },
     { path: "/settings/advanced/einvoice", element: page(pages.advanced.einvoice) },
+    { path: "/settings/advanced/einvoice/identity", element: page(pages.advanced.einvoice, { page: "identity" }) },
+    { path: "/settings/advanced/einvoice/defaults", element: page(pages.advanced.einvoice, { page: "defaults" }) },
+    { path: "/settings/advanced/einvoice/receipts", element: page(pages.advanced.einvoice, { page: "receipts" }) },
     { path: "/settings/advanced/barcode", element: page(pages.advanced.barcode) },
+    { path: "/settings/advanced/barcode/devices", element: page(pages.advanced.barcode, { page: "devices" }) },
     { path: "/settings/advanced/billing", element: page(pages.advanced.billing) },
+    { path: "/settings/advanced/billing/invoices", element: page(pages.advanced.billing, { page: "invoices" }) },
+    { path: "/settings/advanced/billing/renewal", element: page(pages.advanced.billing, { page: "renewal" }) },
     // The receipts queue stays alive but unlisted — do not redirect it.
     {
       path: "/settings/einvoice/receipts",
       element: React.createElement(SettingsSectionLazy, { section: "einvoice", page: "receipts" }),
     },
+    // Unknown sub-address inside a split area: back to that area's own
+    // page (a mistyped /settings/staff/xyz must not dump the owner on
+    // the shop page).
+    { path: "/settings/staff/*", element: redirect("/settings/staff") },
+    { path: "/settings/receipt/*", element: redirect("/settings/receipt") },
+    { path: "/settings/returns/*", element: redirect("/settings/returns") },
+    { path: "/settings/advanced/einvoice/*", element: redirect("/settings/advanced/einvoice") },
+    { path: "/settings/advanced/barcode/*", element: redirect("/settings/advanced/barcode") },
+    { path: "/settings/advanced/billing/*", element: redirect("/settings/advanced/billing") },
     // Unknown settings address: back to the shop page inside the shell,
     // not the global 404 that loses sidebar/search recovery.
     { path: "/settings/*", element: redirect("/settings/shop") },

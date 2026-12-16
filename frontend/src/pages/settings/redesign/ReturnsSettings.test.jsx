@@ -80,11 +80,11 @@ afterEach(() => {
   apiMock.mockClear();
 });
 
-function renderPage() {
+function renderPage(page) {
   return render(
     <I18nProvider forceLang="ar">
       <MemoryRouter>
-        <ReturnsSettings />
+        <ReturnsSettings page={page} />
       </MemoryRouter>
     </I18nProvider>,
   );
@@ -94,7 +94,7 @@ describe("ReturnsSettings", () => {
   it("the return window stepper writes pos.return_max_days", async () => {
     setupApi();
     renderPage();
-    fireEvent.click(await screen.findByLabelText("زيادة المرتجع خلال كم يوم؟"));
+    fireEvent.click(await screen.findByLabelText("زيادة المرتجع خلال كم يومًا؟"));
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith(
         "/settings/bulk",
@@ -109,7 +109,7 @@ describe("ReturnsSettings", () => {
     setupApi();
     renderPage();
     expect(
-      await screen.findByText("0 يعني نفس مهلة المرتجع."),
+      await screen.findByText("تعني القيمة 0 مهلة المرتجع نفسها."),
     ).toBeTruthy();
   });
 
@@ -136,7 +136,7 @@ describe("ReturnsSettings", () => {
 
   it("lists real discount rules and adds one as a percent rule", async () => {
     setupApi();
-    renderPage();
+    renderPage("discounts");
     expect(await screen.findByText("خصم الفساتين")).toBeTruthy();
     fireEvent.change(screen.getByPlaceholderText("اسم الخصم — مثلاً: خصم العيد"), {
       target: { value: "خصم العيد" },
@@ -156,7 +156,7 @@ describe("ReturnsSettings", () => {
 
   it("stopping a discount archives it — there is no delete endpoint", async () => {
     setupApi();
-    renderPage();
+    renderPage("discounts");
     fireEvent.click(await screen.findByLabelText("إيقاف خصم الفساتين"));
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith("/pricing/discount-rules/r1/status", {
@@ -183,10 +183,10 @@ describe("ReturnsSettings", () => {
 
   it("renders no loyalty controls — there is no loyalty backend", async () => {
     setupApi();
-    renderPage();
+    renderPage("discounts");
     await screen.findByText("خصم الفساتين");
-    // The honest one-line note may say loyalty does not exist yet, but no
-    // loyalty toggle, stepper or input is rendered.
+    // Loyalty has no backend and no section at all: no toggle, stepper,
+    // input or coming-soon placeholder is rendered.
     expect(screen.queryByText("تفعيل نقاط الولاء")).toBeNull();
     expect(screen.queryByLabelText(/يعطي نقطة/)).toBeNull();
     expect(screen.queryByText("سجّل العميل في الولاء تلقائياً عند أول شراء")).toBeNull();
@@ -227,7 +227,7 @@ describe("ReturnsSettings owner-facing Arabic (settings-quality slice C)", () =>
       if (path === "/ai/store-policies") return { items: [] };
       return {};
     });
-    const { container } = renderPage();
+    const { container } = renderPage("discounts");
     await screen.findByText("خصم الفساتين");
     // ⁦5%⁩ as one isolated token: reads «خصم 5%», never «خصم %5».
     expect(container.textContent).toContain("خصم ⁦5%⁩");
@@ -235,7 +235,7 @@ describe("ReturnsSettings owner-facing Arabic (settings-quality slice C)", () =>
     expect(container.textContent).not.toContain("2026-12-31");
   });
 
-  it("the status message follows the discount: stopping it clears the «شغال» claim", async () => {
+  it("the status message follows the discount: stopping it clears the working claim", async () => {
     let rules = [];
     apiMock.mockImplementation(async (path, opts) => {
       if (path.startsWith("/settings/effective")) return EFFECTIVE;
@@ -251,34 +251,30 @@ describe("ReturnsSettings owner-facing Arabic (settings-quality slice C)", () =>
       if (path === "/ai/store-policies") return { items: [] };
       return {};
     });
-    const { container } = renderPage();
+    const { container } = renderPage("discounts");
     fireEvent.change(await screen.findByPlaceholderText("اسم الخصم — مثلاً: خصم العيد"), {
       target: { value: "خصم اختبار" },
     });
     fireEvent.change(screen.getByLabelText("نسبة الخصم %"), { target: { value: "5" } });
     fireEvent.click(screen.getByText("إضافة خصم"));
-    expect(await screen.findByText(/بقى شغال عند الكاشير/)).toBeTruthy();
+    expect(await screen.findByText(/يعمل عند الكاشير فورًا/)).toBeTruthy();
 
     fireEvent.click(await screen.findByLabelText("إيقاف خصم اختبار"));
-    expect(await screen.findByText(/اتوقف/)).toBeTruthy();
-    expect(container.textContent).not.toContain("بقى شغال عند الكاشير فوراً");
+    expect(await screen.findByText(/أُوقف/)).toBeTruthy();
+    expect(container.textContent).not.toContain("يعمل عند الكاشير فورًا");
   });
 
-  it("loyalty is an honest coming-soon section with no fake controls", async () => {
+  it("loyalty has no section at all — a page offering nothing is removed", async () => {
     setupApi();
-    const { container } = renderPage();
+    const { container } = renderPage("discounts");
     await screen.findByText("خصم الفساتين");
-    expect(screen.getAllByText("نقاط الولاء").length).toBeGreaterThan(0);
-    expect(screen.getByText("قريباً")).toBeTruthy();
-    expect(container.textContent).not.toContain("لسه مش موجودة في النظام");
-    const loyalty = container.querySelector("#loyalty");
-    expect(loyalty).toBeTruthy();
-    expect(loyalty.querySelectorAll("button, input, select, textarea").length).toBe(0);
+    expect(screen.queryByText("نقاط الولاء")).toBeNull();
+    expect(container.querySelector("#loyalty")).toBeNull();
   });
 
   it("picking an end date echoes it back in Arabic beside the field", async () => {
     setupApi();
-    const { container } = renderPage();
+    const { container } = renderPage("discounts");
     await screen.findByText("خصم الفساتين");
     fireEvent.change(screen.getByLabelText("تاريخ انتهاء الخصم"), {
       target: { value: "2026-12-31" },
@@ -288,14 +284,13 @@ describe("ReturnsSettings owner-facing Arabic (settings-quality slice C)", () =>
 });
 
 describe("ReturnsSettings v2 pricing policy + deposit (audit)", () => {
-  it("pricing policy keys save; deposit policy has a home", async () => {
+  it("pricing policy keys save; deposit policy has its own page", async () => {
     setupApi();
-    renderPage();
-    fireEvent.click((await screen.findAllByRole("button", { name: /سياسة الأسعار/ })).at(-1));
-    fireEvent.click(screen.getByLabelText("السماح بالبيع تحت التكلفة"));
+    renderPage("pricing");
+    fireEvent.click(await screen.findByLabelText("السماح بالبيع تحت التكلفة"));
     await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: { "pricing.allow_price_below_cost": true } }) })));
     fireEvent.change(screen.getByLabelText("تقريب السعر"), { target: { value: "0.5" } });
     await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: { "pricing.round_prices_to": "0.5" } }) })));
-    expect(screen.getAllByRole("button", { name: /العربون/ }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: "العربون" }).getAttribute("href")).toBe("/settings/returns/deposit");
   });
 });

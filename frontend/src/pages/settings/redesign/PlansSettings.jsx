@@ -16,6 +16,8 @@
  */
 import React from "react";
 import { Check, Loader2, Lock } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import SettingsSubNav, { useLegacyHashRedirect } from "@/components/settings/redesign/SettingsSubNav";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
@@ -53,7 +55,20 @@ export function firstPlanForChannel(plans, channel) {
   return (plans || []).find((plan) => channelIncluded(plan, channel)) || null;
 }
 
-export function PlansSettings() {
+export const PLAN_PAGES = [
+  { page: "plans", to: "/settings/plans", labelKey: "plans.nav.plans", fallback: "الخطط" },
+  { page: "compare", to: "/settings/plans/compare", labelKey: "plans.nav.compare", fallback: "مقارنة الخطط" },
+  { page: "request", to: "/settings/plans/request", labelKey: "plans.nav.request", fallback: "طلب تغيير الخطة" },
+];
+
+const PLANS_LEGACY_HASHES = {
+  "#plans-request": "/settings/plans/request",
+};
+
+export function PlansSettings({ page = "plans" }) {
+  useLegacyHashRedirect(page === "plans" ? PLANS_LEGACY_HASHES : null);
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const t = useT();
   const { lang } = useI18n();
   const { user } = useAuth();
@@ -61,7 +76,6 @@ export function PlansSettings() {
   const [subscription, setSubscription] = React.useState(null);
   const [plans, setPlans] = React.useState(null);
   const [error, setError] = React.useState("");
-  const [requestedPlan, setRequestedPlan] = React.useState("");
   const [reloadKey, setReloadKey] = React.useState(0);
 
   const country = activeTenant(user)?.currency === "SAR" ? "SA" : "EG";
@@ -89,12 +103,32 @@ export function PlansSettings() {
   const currentIndex = plans ? plans.findIndex((p) => p.code === currentCode) : -1;
 
   function requestPlan(plan) {
-    setRequestedPlan(plan.name);
-    document.getElementById("plans-request")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    navigate(`/settings/plans/request?plan=${encodeURIComponent(plan.code)}`);
   }
+  // ?plan=<code> arrives from plan cards (request page prefill) and from
+  // plan-gate links (plans page: the required plan's card is marked, so
+  // a locked-channel click shows exactly which plan opens it). An
+  // unknown code is ignored, never echoed into the request form.
+  const requestedCode = searchParams.get("plan") || "";
+  const requestedPlanRow = plans?.find((plan) => plan.code === requestedCode) || null;
+  const requestedPlan = requestedPlanRow?.name || "";
 
+  const current = PLAN_PAGES.find((item) => item.page === page) || PLAN_PAGES[0];
   return (
-    <SettingsShell title={t("plans.title")} subtitle={t("plans.desc")}>
+    <SettingsShell
+      title={t(current.labelKey, current.fallback)}
+      subtitle={
+        current.page === "compare"
+          ? t("plans.compareDesc", "القنوات والحدود في كل خطة، في جدول واحد.")
+          : current.page === "request"
+            ? t("plans.requestDesc", "اطلب ترقية خطتك أو تغييرها أو إلغاءها من فريق المبيعات.")
+            : t("plans.desc")
+      }
+    >
+      <SettingsSubNav
+        current={current.to}
+        items={PLAN_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
+      />
       {error && (
         <SettingsNotice tone="error">
           {t("plans.loadError")}{" "}
@@ -103,14 +137,14 @@ export function PlansSettings() {
           </button>
         </SettingsNotice>
       )}
-      {!plans && !error && (
+      {!plans && !error && current.page !== "request" && (
         <p className="flex items-center gap-3 py-4 text-[13px] text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> {t("settings.data.loading")}
         </p>
       )}
-      {plans && (
+      {(plans || current.page === "request") && (
         <>
-          {subscription?.status && subscription.status !== "none" && (
+          {current.page === "plans" && subscription?.status && subscription.status !== "none" && (
             <div data-testid="plans-current" className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-border bg-[var(--st-surface)] px-3 py-2 text-[13px]">
               <span
                 aria-hidden
@@ -134,17 +168,23 @@ export function PlansSettings() {
             </div>
           )}
 
+          {current.page === "plans" && (
           <div data-testid="plans-grid" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-5">
             {plans.map((plan, index) => {
               const color = PLAN_COLORS[plan.code] || "#64748b";
               const isCurrent = plan.code === currentCode;
+              const isRequested = plan.code === requestedCode && !isCurrent;
               const isUpgrade = currentIndex >= 0 && index > currentIndex;
               return (
                 <section
                   key={plan.code}
                   data-testid={`plan-card-${plan.code}`}
+                  data-requested={isRequested || undefined}
                   className="flex flex-col bg-[var(--st-surface)]"
-                  style={{ borderTop: `4px solid ${color}` }}
+                  style={{
+                    borderTop: `4px solid ${color}`,
+                    ...(isRequested ? { outline: `2px solid ${color}`, outlineOffset: 2 } : null),
+                  }}
                 >
                   <div className="flex items-center gap-3 px-3 pt-3">
                     <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color }} />
@@ -152,6 +192,11 @@ export function PlansSettings() {
                     {isCurrent && (
                       <span className="ms-auto rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: color }}>
                         {t("plans.currentBadge")}
+                      </span>
+                    )}
+                    {isRequested && (
+                      <span className="ms-auto rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: color }}>
+                        {t("plans.requiredBadge", "الخطة المطلوبة")}
                       </span>
                     )}
                   </div>
@@ -200,6 +245,8 @@ export function PlansSettings() {
             })}
           </div>
 
+          )}
+          {current.page === "compare" && (
           <div className="overflow-x-auto border border-border">
             <table data-testid="plans-matrix" className="w-full border-collapse text-[12.5px]">
               <thead>
@@ -245,8 +292,21 @@ export function PlansSettings() {
             </table>
           </div>
 
-          <p className="text-[12px] leading-relaxed text-muted-foreground">{t("plans.metaFeesNote")}</p>
+          )}
+          {current.page === "compare" && (
+            <p className="text-[12px] leading-relaxed text-muted-foreground">{t("plans.metaFeesNote")}</p>
+          )}
+          {current.page === "plans" && (
+            <p className="text-[13px] text-muted-foreground">
+              {t("plans.compareHint", "لمقارنة القنوات والحدود بين الخطط، افتح")}{" "}
+              <Link to="/settings/plans/compare" className="font-medium text-primary hover:underline">
+                {t("plans.nav.compare", "مقارنة الخطط")}
+              </Link>
+              .
+            </p>
+          )}
 
+          {current.page === "request" && (
           <section id="plans-request" className="border border-border bg-[var(--st-surface)] px-3 py-3">
             <p className="rounded-lg bg-[var(--st-warning-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-amber-900">
               {t("plans.honesty")}
@@ -261,6 +321,7 @@ export function PlansSettings() {
               <p className="py-2 text-[13px] text-muted-foreground">{t("rd.billing.planChange.ownerOnly")}</p>
             )}
           </section>
+          )}
         </>
       )}
     </SettingsShell>

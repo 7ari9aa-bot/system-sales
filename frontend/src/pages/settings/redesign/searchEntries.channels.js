@@ -241,7 +241,7 @@ export const channelsSearchEntries = [
   {
     id: "rd-einvoice-connect",
     label: "الفاتورة الإلكترونية",
-    helper: "ربط المحل بالفاتورة الإلكترونية (مصلحة الضرائب)",
+    helper: "ربط المتجر بالفاتورة الإلكترونية لدى مصلحة الضرائب",
     synonyms: ["فاتورة إلكترونية", "e-invoice", "einvoice", "الفاتورة الالكترونية", "ZATCA", "مصلحة الضرائب", "الضرائب"],
     route: "/settings/advanced/einvoice",
     controlId: "rd-einvoice-connect",
@@ -249,7 +249,7 @@ export const channelsSearchEntries = [
   {
     id: "rd-einvoice-vat",
     label: "مسجّل في الضريبة",
-    helper: "هل المحل مسجّل في ضريبة القيمة المضافة",
+    helper: "هل المتجر مسجّل في ضريبة القيمة المضافة؟",
     synonyms: ["ضريبة", "VAT", "ضريبة القيمة المضافة", "مسجل ضريبيا", "tax", "الرقم الضريبي"],
     route: "/settings/advanced/einvoice",
     controlId: "rd-einvoice-vat",
@@ -259,7 +259,7 @@ export const channelsSearchEntries = [
     label: "تنبيه قبل انتهاء مهلة تصحيح الإيصال",
     helper: "عدد الساعات التي تُنبَّه قبلها بانتهاء مهلة تصحيح الإيصال المرفوض",
     synonyms: ["مهلة", "تصحيح الإيصال", "warn", "إيصال مرفوض", "تنبيه الإيصالات", "deadline"],
-    route: "/settings/advanced/einvoice",
+    route: "/settings/advanced/einvoice/defaults",
     controlId: "rd-einvoice-warn_hours",
   },
   {
@@ -267,7 +267,7 @@ export const channelsSearchEntries = [
     label: "إعدادات الإيصالات",
     helper: "السعر شامل الضريبة وطريقة الدفع الافتراضية في الإيصالات",
     synonyms: ["إيصالات", "receipts", "سعر شامل الضريبة", "طريقة الدفع", "payment method", "إعدادات الفاتورة"],
-    route: "/settings/advanced/einvoice",
+    route: "/settings/advanced/einvoice/defaults",
     controlId: "rd-einvoice-default_payment_method",
   },
   // ——— Advanced: barcode (/settings/advanced/barcode) ———
@@ -283,8 +283,8 @@ export const channelsSearchEntries = [
   {
     id: "rd-billing-plan",
     label: "الخطة الحالية",
-    helper: "خطتك الحالية وتاريخ التجديد",
-    synonyms: ["الخطة", "plan", "اشتراك", "subscription", "الباقة", "تجديد", "renewal", "الخطة الحالية"],
+    helper: "خطتك الحالية وتاريخ تجديدها",
+    synonyms: ["الخطة", "plan", "اشتراك", "subscription", "الباقة", "الخطة الحالية"],
     route: "/settings/advanced/billing",
     controlId: "rd-billing-plan",
   },
@@ -293,7 +293,7 @@ export const channelsSearchEntries = [
     label: "فواتير الاشتراك",
     helper: "فواتير اشتراك فهرست",
     synonyms: ["فواتير", "invoices", "فواتير الاشتراك", "billing invoices", "فاتورة الاشتراك"],
-    route: "/settings/advanced/billing",
+    route: "/settings/advanced/billing/invoices",
     controlId: "rd-billing-invoices",
   },
   {
@@ -301,8 +301,40 @@ export const channelsSearchEntries = [
     label: "تغيير الخطة",
     helper: "طلب تغيير الخطة أو الإلغاء من فريق المبيعات",
     synonyms: ["تغيير الخطة", "change plan", "إلغاء الاشتراك", "cancel", "ترقية", "upgrade", "تغيير الباقة"],
-    route: "/settings/advanced/billing",
-    controlId: "rd-billing-plan-change",
+    route: "/settings/plans/request",
+    controlId: "plans-request",
+  },
+  {
+    id: "rd-billing-renewal",
+    label: "سياسات التجديد",
+    helper: "التجديد التلقائي والتنبيه قبل انتهاء الاشتراك",
+    synonyms: ["تجديد", "renewal", "التجديد التلقائي", "auto renew", "سياسات التجديد", "التنبيه قبل التجديد"],
+    route: "/settings/advanced/billing/renewal",
+    controlId: "rd-billing-policies",
+  },
+  {
+    id: "rd-einvoice-identity",
+    label: "بيانات المنشأة عند المصلحة",
+    helper: "بيانات المنشأة المسجلة لدى مصلحة الضرائب",
+    synonyms: ["بيانات المنشأة", "المنشأة", "identity", "بيانات المصلحة", "السجل التجاري"],
+    route: "/settings/advanced/einvoice/identity",
+    controlId: "rd-einvoice-identity",
+  },
+  {
+    id: "rd-einvoice-receipts",
+    label: "قائمة الإيصالات الإلكترونية",
+    helper: "الإيصالات الصادرة وحالة إرسالها إلى المصلحة",
+    synonyms: ["قائمة الإيصالات", "إيصالات إلكترونية", "eta receipts", "حالة الإيصالات"],
+    route: "/settings/advanced/einvoice/receipts",
+    controlId: "rd-einvoice-receipts",
+  },
+  {
+    id: "rd-barcode-devices",
+    label: "أجهزة الكاشير",
+    helper: "نقاط البيع وملفات تعريف الكاشير والطابعات",
+    synonyms: ["أجهزة الكاشير", "أجهزة", "طابعة", "printer", "scanner", "نقاط البيع", "ملفات تعريف الكاشير", "devices"],
+    route: "/settings/advanced/barcode/devices",
+    controlId: "rd-barcode-registers",
   },
   // ——— Shop history (/settings/shop/history) ———
   {

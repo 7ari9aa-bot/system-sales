@@ -141,11 +141,11 @@ describe("old → new redirects", () => {
       "/settings/usage": "/settings/agents",
       "/settings/pos": "/settings/staff",
       "/settings/pos/pos-settings": "/settings/staff",
-      "/settings/pos/registers-and-devices": "/settings/advanced/barcode",
-      "/settings/pos/devices": "/settings/advanced/barcode",
-      "/settings/pos/collection-methods": "/settings/receipt",
-      "/settings/pos/shifts": "/settings/staff",
-      "/settings/pos/cash-movement": "/settings/staff",
+      "/settings/pos/registers-and-devices": "/settings/advanced/barcode/devices",
+      "/settings/pos/devices": "/settings/advanced/barcode/devices",
+      "/settings/pos/collection-methods": "/settings/receipt/payments",
+      "/settings/pos/shifts": "/settings/staff/shift-cash",
+      "/settings/pos/cash-movement": "/settings/staff/shift-cash",
       "/settings/pos/invoices-and-receipts": "/settings/receipt",
       "/settings/pos/print": "/settings/receipt",
       "/settings/pos/shop": "/settings/shop",
@@ -155,6 +155,20 @@ describe("old → new redirects", () => {
     for (const [from, to] of Object.entries(expected)) {
       expect(redirectTarget(from), from).toBe(to);
     }
+  });
+
+  test("legacy billing pages land on their function page", () => {
+    expect(redirectTarget("/settings/billing/invoices")).toBe("/settings/advanced/billing/invoices");
+    expect(redirectTarget("/settings/billing/renewal")).toBe("/settings/advanced/billing/renewal");
+  });
+
+  test("an unknown sub-address lands on its own area page, not the shop page", () => {
+    expect(redirectTarget("/settings/staff/whatever")).toBe("/settings/staff");
+    expect(redirectTarget("/settings/receipt/whatever")).toBe("/settings/receipt");
+    expect(redirectTarget("/settings/returns/whatever")).toBe("/settings/returns");
+    expect(redirectTarget("/settings/advanced/billing/whatever")).toBe("/settings/advanced/billing");
+    expect(redirectTarget("/settings/advanced/barcode/whatever")).toBe("/settings/advanced/barcode");
+    expect(redirectTarget("/settings/advanced/einvoice/whatever")).toBe("/settings/advanced/einvoice");
   });
 
   test("a POS sub-route with no clean target falls back to /settings/staff", () => {
@@ -175,7 +189,8 @@ describe("einvoice receipts queue stays alive, unlisted", () => {
   });
 
   test("other einvoice pages redirect to advanced/einvoice", () => {
-    expect(redirectTarget("/settings/einvoice/identity")).toBe("/settings/advanced/einvoice");
+    expect(redirectTarget("/settings/einvoice/identity")).toBe("/settings/advanced/einvoice/identity");
+    expect(redirectTarget("/settings/einvoice/defaults")).toBe("/settings/advanced/einvoice/defaults");
     expect(redirectTarget("/settings/einvoice/invoice-defaults")).toBe(
       "/settings/advanced/einvoice",
     );

@@ -109,6 +109,38 @@ describe("redesignSectionForPath", () => {
     expect(redesignSectionForPath("/dashboard")).toBeNull();
   });
 
+  test("function subpages keep their area's guard (one function, one page)", () => {
+    for (const path of [
+      "/settings/staff/pin",
+      "/settings/staff/permissions",
+      "/settings/receipt/tax",
+      "/settings/receipt/payments",
+      "/settings/returns/discounts",
+      "/settings/returns/deposit",
+      "/settings/agents/assistant",
+      "/settings/agents/console",
+    ]) {
+      expect(redesignSectionForPath(path), path).toEqual({ permission: "settings:read" });
+    }
+    // Billing subpages keep owner + billing_manager, not owner-only Advanced.
+    expect(redesignSectionForPath("/settings/advanced/billing/invoices")).toEqual({
+      permission: "settings:read",
+      roles: ["owner", "billing_manager"],
+    });
+    expect(redesignSectionForPath("/settings/advanced/billing/renewal")).toEqual({
+      permission: "settings:read",
+      roles: ["owner", "billing_manager"],
+    });
+    expect(redesignSectionForPath("/settings/advanced/einvoice/defaults")).toEqual({
+      permission: "settings:read",
+      roles: ["owner"],
+    });
+    expect(redesignSectionForPath("/settings/advanced/barcode/devices")).toEqual({
+      permission: "settings:read",
+      roles: ["owner"],
+    });
+  });
+
   test("the guard denies a cashier the shop sections but not their own account", () => {
     expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/shop"))).toBe(false);
     expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/account"))).toBe(true);

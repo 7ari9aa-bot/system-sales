@@ -121,11 +121,16 @@ export function searchSettingsEntries(entries, query, { limit = 8 } = {}) {
   const tokens = queryTokens(query);
   if (tokens.length === 0 || !Array.isArray(entries)) return [];
   const scored = [];
+  const fullQuery = normalizeArabic(query);
   for (const entry of entries) {
     const label = labelText(entry);
     const synonyms = synonymText(entry);
     const text = entryText(entry);
     let score = 0;
+    // A whole-phrase synonym («تغيير الخطة») is a deliberate alias for
+    // one page; token scoring alone loses it because «تغيير» is a
+    // stopword and «الخطة» alone matches the billing page first.
+    if ((entry.synonyms || []).some((syn) => normalizeArabic(syn) === fullQuery)) score += 20;
     let matched = true;
     for (const token of tokens) {
       // An exact synonym («كاشير» for staff) is a deliberate alias and
@@ -216,6 +221,22 @@ const FRAGMENT_BREADCRUMBS = {
   "/settings/advanced/billing": "الإعدادات / الخطة والفوترة",
   "/settings/advanced/einvoice": "الإعدادات / متقدمة / الفاتورة الإلكترونية",
   "/settings/advanced/barcode": "الإعدادات / متقدمة / الباركود والأجهزة",
+  "/settings/staff/pin": "الإعدادات / الموظفون والكاشير / الرقم السري",
+  "/settings/staff/permissions": "الإعدادات / الموظفون والكاشير / صلاحيات الكاشير",
+  "/settings/staff/shift-cash": "الإعدادات / الموظفون والكاشير / إغلاق الوردية والنقدية",
+  "/settings/staff/policy": "الإعدادات / الموظفون والكاشير / سياسة الفريق",
+  "/settings/receipt/tax": "الإعدادات / الفاتورة والضريبة / الضريبة",
+  "/settings/receipt/payments": "الإعدادات / الفاتورة والضريبة / طرق الدفع",
+  "/settings/returns/discounts": "الإعدادات / المرتجعات والخصومات / الخصومات",
+  "/settings/returns/pricing": "الإعدادات / المرتجعات والخصومات / سياسة الأسعار",
+  "/settings/returns/deposit": "الإعدادات / المرتجعات والخصومات / العربون",
+  "/settings/advanced/einvoice/identity": "الإعدادات / متقدمة / الفاتورة الإلكترونية / بيانات المنشأة",
+  "/settings/advanced/einvoice/defaults": "الإعدادات / متقدمة / الفاتورة الإلكترونية / الإعدادات الافتراضية",
+  "/settings/advanced/einvoice/receipts": "الإعدادات / متقدمة / الفاتورة الإلكترونية / قائمة الإيصالات",
+  "/settings/advanced/barcode/devices": "الإعدادات / متقدمة / الباركود والأجهزة / أجهزة الكاشير",
+  "/settings/advanced/billing/invoices": "الإعدادات / الخطة والفوترة / فواتير الاشتراك",
+  "/settings/plans/request": "الإعدادات / الخطط / طلب تغيير الخطة",
+  "/settings/advanced/billing/renewal": "الإعدادات / الخطة والفوترة / سياسات التجديد",
   
 };
 
@@ -238,26 +259,26 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
   {
     id: "staff",
     label: "الموظفون والكاشير",
-    helper: "دعوة الكاشيرين، والرقم السري للمالك، وماذا يستطيع الكاشير أن يفعل",
-    synonyms: ["كاشير", "رقم سري", "PIN", "pin", "باسورد", "كلمة سر", "موظف", "موظفون", "staff", "cashier", "password"],
+    helper: "الموظفون وأدوارهم ودعواتهم",
+    synonyms: ["كاشير", "موظف", "موظفون", "staff", "cashier", "employee"],
     route: "/settings/staff",
-    controlId: "staff-pin",
+    controlId: "staff-list",
     breadcrumb: "الإعدادات / الموظفون والكاشير",
   },
   {
     id: "receipt",
     label: "الفاتورة والضريبة",
-    helper: "ماذا يظهر في الفاتورة، والسعر شامل الضريبة أم لا، ونسبة الضريبة",
-    synonyms: ["ضريبة", "الضريبه", "قيمة مضافة", "VAT", "vat", "tax", "فاتورة", "فاتوره", "إيصال", "ايصال", "وصل", "receipt", "bill", "invoice"],
+    helper: "ماذا يظهر في الفاتورة، ومعاينتها قبل الطباعة",
+    synonyms: ["فاتورة", "فاتوره", "إيصال", "ايصال", "وصل", "receipt", "bill", "invoice"],
     route: "/settings/receipt",
-    controlId: "receipt-tax-rate",
+    controlId: "receipt-header",
     breadcrumb: "الإعدادات / الفاتورة والضريبة",
   },
   {
     id: "returns",
     label: "المرتجعات والخصومات",
-    helper: "المرتجع خلال كم يوم، فلوس أم تبديل، الخصومات ونقاط الولاء",
-    synonyms: ["مرتجع", "إرجاع", "ارجاع", "استرجاع", "تبديل", "return", "refund", "خصم", "تخفيض", "discount", "عرض", "تنزيلات", "نقاط", "ولاء", "loyalty"],
+    helper: "مهلة المرتجع، والاسترداد أو الاستبدال، وأسباب المرتجع",
+    synonyms: ["مرتجع", "إرجاع", "ارجاع", "استرجاع", "تبديل", "return", "refund"],
     route: "/settings/returns",
     controlId: "return-days",
     breadcrumb: "الإعدادات / المرتجعات والخصومات",
@@ -301,7 +322,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
   {
     id: "advanced-billing",
     label: "الخطة والفوترة",
-    helper: "خطتك الحالية وتاريخ التجديد والفواتير",
+    helper: "خطتك الحالية وتاريخ تجديدها",
     synonyms: ["خطة", "باقة", "فوترة", "فاتورة الاشتراك", "billing", "plan", "اشتراك", "تجديد"],
     route: "/settings/advanced/billing",
     controlId: "rd-billing-plan",
@@ -319,8 +340,8 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
   {
     id: "advanced-barcode",
     label: "الباركود والأجهزة",
-    helper: "توليد الباركود وبروفايلات وأجهزة الكاشير",
-    synonyms: ["باركود", "barcode", "طابعة", "printer", "جهاز", "أجهزة", "scanner"],
+    helper: "صيغة الباركود وتوليده التلقائي",
+    synonyms: ["باركود", "barcode"],
     route: "/settings/advanced/barcode",
     controlId: "rd-barcode-auto_generate",
     breadcrumb: "الإعدادات / متقدمة / الباركود والأجهزة",
@@ -337,7 +358,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
   {
     id: "agents",
     label: "الوكيل",
-    helper: "اسم المساعد وشخصيته وصوته وحدود تكلفته",
+    helper: "مساعد المتجر ووكيل الرد ووظائف الوكيلين",
     synonyms: ["مساعد", "وكيل", "وكلاء", "ذكاء اصطناعي", "agent", "agents", "صوت المساعد"],
     route: "/settings/agents",
     controlId: null,
@@ -348,27 +369,81 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
     label: "لهجة الوكيل",
     helper: "اللهجة التي يرد بها الوكيل على العملاء",
     synonyms: ["لهجة", "dialect", "مصري", "سعودي", "خليجي"],
-    route: "/settings/agents",
+    route: "/settings/agents/language",
     controlId: "agent-dialect",
     breadcrumb: "الإعدادات / الوكيل / اللهجة",
   },
   {
     id: "agent-console",
     label: "تشغيل الوكيل والموافقات",
-    helper: "تشغيل الوكيل وإيقافه والموافقات التي تنتظر قرارك واستهلاكه",
+    helper: "تشغيل الوكيلين وإيقافهما، والموافقات المنتظرة لقرارك، واستهلاكهما",
     synonyms: ["موافقات", "اعتماد", "تشغيل الوكيل", "إيقاف الوكيل", "استهلاك", "approvals", "usage"],
-    route: "/settings/agents",
+    route: "/settings/agents/console",
     controlId: "agent-console",
     breadcrumb: "الإعدادات / الوكيل / التشغيل والموافقات",
   },
   {
     id: "agent-knowledge",
     label: "معرفة الوكيل",
-    helper: "معلومات إضافية الوكيل يعرفها عن محلك",
+    helper: "معلومات إضافية يعرفها الوكيل عن متجرك",
     synonyms: ["معرفة", "knowledge", "معلومات الوكيل"],
-    route: "/settings/agents",
+    route: "/settings/agents/knowledge",
     controlId: "agent-knowledge",
     breadcrumb: "الإعدادات / الوكيل / المعرفة",
+  },
+  {
+    id: "plans",
+    label: "الخطط",
+    helper: "خطط الاشتراك وأسعارها والقنوات المتاحة في كل خطة",
+    synonyms: ["خطط", "الخطط", "باقات", "plans", "pricing plans", "أسعار الخطط"],
+    route: "/settings/plans",
+    controlId: "plans-grid",
+    breadcrumb: "الإعدادات / الخطط",
+  },
+  {
+    id: "plans-compare",
+    label: "مقارنة الخطط",
+    helper: "القنوات والحدود في كل خطة، في جدول واحد",
+    synonyms: ["مقارنة الخطط", "compare plans", "مقارنة الباقات", "حدود الخطط"],
+    route: "/settings/plans/compare",
+    controlId: "plans-matrix",
+    breadcrumb: "الإعدادات / الخطط / مقارنة الخطط",
+  },
+  {
+    id: "agent-assistant",
+    label: "مساعد المتجر",
+    helper: "هوية مساعد المتجر وشخصيته وصوته وذاكرته وسلوكه وقنواته وحدود تكلفته",
+    synonyms: ["مساعد المتجر", "store assistant", "مساعدك", "هوية المساعد", "صوت المساعد"],
+    route: "/settings/agents/assistant",
+    controlId: "agent-group-assistant",
+    breadcrumb: "الإعدادات / الوكيل / مساعد المتجر",
+  },
+  {
+    id: "agent-reply",
+    label: "وكيل الرد",
+    helper: "هوية وكيل الرد على العملاء وشخصيته وصوته وذاكرته وسلوكه وقنواته وحدود تكلفته",
+    synonyms: ["وكيل الرد", "reply agent", "الرد على العملاء", "وكيل العملاء"],
+    route: "/settings/agents/reply",
+    controlId: "agent-group-reply",
+    breadcrumb: "الإعدادات / الوكيل / وكيل الرد",
+  },
+  {
+    id: "agent-recording",
+    label: "تسجيل المكالمات",
+    helper: "تسجيل المكالمات ومدة الاحتفاظ بنصوصها",
+    synonyms: ["تسجيل المكالمات", "تسجيل", "recording", "call recording", "الاحتفاظ بالتسجيلات"],
+    route: "/settings/agents/recording",
+    controlId: "agent-recording",
+    breadcrumb: "الإعدادات / الوكيل / تسجيل المكالمات",
+  },
+  {
+    id: "agent-advanced",
+    label: "إعدادات الوكيل المتقدمة",
+    helper: "إعدادات إضافية للوكيلين",
+    synonyms: ["إعدادات الوكيل المتقدمة", "agent advanced", "متقدم الوكيل"],
+    route: "/settings/agents/advanced",
+    controlId: "agent-advanced",
+    breadcrumb: "الإعدادات / الوكيل / إعدادات متقدمة",
   },
   {
     id: "sizes",
@@ -461,6 +536,28 @@ const BREADCRUMB_KEYS = {
   "الإعدادات / الأمان / سياسات أمان المحل": "rd.search.crumb.securityPolicies",
   "الإعدادات / الأمان": "rd.search.crumb.security",
   "الإعدادات / الخطة والفوترة / السنة المالية": "rd.search.crumb.fiscalYear",
+  "الإعدادات / الموظفون والكاشير / الرقم السري": "rd.search.crumb.staffPin",
+  "الإعدادات / الموظفون والكاشير / صلاحيات الكاشير": "rd.search.crumb.staffPermissions",
+  "الإعدادات / الموظفون والكاشير / إغلاق الوردية والنقدية": "rd.search.crumb.staffShiftCash",
+  "الإعدادات / الموظفون والكاشير / سياسة الفريق": "rd.search.crumb.staffPolicy",
+  "الإعدادات / الفاتورة والضريبة / الضريبة": "rd.search.crumb.receiptTax",
+  "الإعدادات / الفاتورة والضريبة / طرق الدفع": "rd.search.crumb.receiptPayments",
+  "الإعدادات / المرتجعات والخصومات / الخصومات": "rd.search.crumb.returnsDiscounts",
+  "الإعدادات / المرتجعات والخصومات / سياسة الأسعار": "rd.search.crumb.returnsPricing",
+  "الإعدادات / المرتجعات والخصومات / العربون": "rd.search.crumb.returnsDeposit",
+  "الإعدادات / متقدمة / الفاتورة الإلكترونية / بيانات المنشأة": "rd.search.crumb.einvoiceIdentity",
+  "الإعدادات / متقدمة / الفاتورة الإلكترونية / الإعدادات الافتراضية": "rd.search.crumb.einvoiceDefaults",
+  "الإعدادات / متقدمة / الفاتورة الإلكترونية / قائمة الإيصالات": "rd.search.crumb.einvoiceReceipts",
+  "الإعدادات / متقدمة / الباركود والأجهزة / أجهزة الكاشير": "rd.search.crumb.barcodeDevices",
+  "الإعدادات / الخطة والفوترة / فواتير الاشتراك": "rd.search.crumb.billingInvoices",
+  "الإعدادات / الخطط / طلب تغيير الخطة": "rd.search.crumb.plansRequest",
+  "الإعدادات / الخطط": "rd.search.crumb.plans",
+  "الإعدادات / الخطط / مقارنة الخطط": "rd.search.crumb.plansCompare",
+  "الإعدادات / الوكيل / مساعد المتجر": "rd.search.crumb.agentAssistant",
+  "الإعدادات / الوكيل / وكيل الرد": "rd.search.crumb.agentReply",
+  "الإعدادات / الوكيل / تسجيل المكالمات": "rd.search.crumb.agentRecording",
+  "الإعدادات / الوكيل / إعدادات متقدمة": "rd.search.crumb.agentAdvanced",
+  "الإعدادات / الخطة والفوترة / سياسات التجديد": "rd.search.crumb.billingRenewal",
   "الإعدادات": "rd.search.crumb.settings"
 };
 
