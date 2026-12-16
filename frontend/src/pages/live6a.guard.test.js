@@ -28,7 +28,7 @@ describe("live6-a products/exchange defects", () => {
       expect(src).not.toContain("min-w-[");
       expect(src).not.toContain("truncate whitespace-nowrap border border-slate-700");
       // Container widths: narrow below an 860px container, wide from 860px up.
-      expect(src).toContain('<col className="w-[40px] @min-[860px]:w-[52px]" />'); // المقاس
+      expect(src).toContain('<col className="w-[48px] @min-[860px]:w-[52px]" />'); // المقاس (48 narrow: header/value not clipped under 860px)
       expect(src).toContain('<col className="w-[52px] @min-[860px]:w-[84px]" />'); // اللون
       expect(src).toContain("whitespace-nowrap text-center"); // totals
     }

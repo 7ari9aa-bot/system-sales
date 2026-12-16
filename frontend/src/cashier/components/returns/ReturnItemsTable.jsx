@@ -46,7 +46,10 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
             <col className="w-[64px] @min-[860px]:w-[92px]" />
             <col className="w-[64px] @min-[860px]:w-[92px]" />
             <col className="w-[108px] @min-[860px]:w-[112px]" />
-            <col className="w-[40px] @min-[860px]:w-[44px]" />
+            {/* Delete: 36 narrow still fits the 24px button + 4px cell padding, and
+                keeps the narrow total inside the 646px box with the name column >= 72px
+                after the size column widened to 48. */}
+            <col className="w-[36px] @min-[860px]:w-[44px]" />
           </colgroup>
 
           <thead className="sticky top-0 z-10">
