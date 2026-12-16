@@ -45,7 +45,9 @@ from app.modules.ai.kernel.plan import Change, InMemoryPlanStore, PlanError, Pla
 from app.modules.ai.kernel.policy import ApprovalKind
 from app.modules.ai.kernel.unknown import ProbeOutcome
 
-NOW = datetime.now(UTC)
+# No module-level NOW: collection imports this file long before its tests
+# run in a shard, and a plan/approval minted from the import instant is
+# already expired by the time a late-shard test reaches mark_approved.
 TENANT = str(uuid.uuid4())
 OTHER = str(uuid.uuid4())
 WORKSPACE = str(uuid.uuid4())
@@ -76,12 +78,13 @@ def make_plan(tenant=TENANT, risk=RiskLevel.L3_INTERNAL_WRITE, summary="set rece
         read_set={"key": "receipt_footer", "value": "old", "history_id": "h1"},
         risk=risk,
         reversibility=Reversibility.REVERSIBLE,
-        now=kw.pop("now", NOW),
+        now=kw.pop("now", datetime.now(UTC)),
         **kw,
     )
 
 
 def make_approval(plan, *, kind=ApprovalKind.GROUPED, screen=False, status=ApprovalStatus.APPROVED):
+    now = datetime.now(UTC)
     return PlanApproval(
         approval_id=str(uuid.uuid4()),
         plan_id=plan.plan_id,
@@ -93,8 +96,8 @@ def make_approval(plan, *, kind=ApprovalKind.GROUPED, screen=False, status=Appro
         channel="chat",
         screen_confirmed=screen,
         status=status,
-        decided_at=NOW,
-        expires_at=min(plan.expires_at, NOW + timedelta(minutes=30)),
+        decided_at=now,
+        expires_at=min(plan.expires_at, now + timedelta(minutes=30)),
     )
 
 
@@ -134,15 +137,15 @@ def test_inmemory_plan_put_full_content_and_live_key():
     with pytest.raises(PlanError, match="immutable"):
         store.put(replace(plan, summary="different summary, same hash"))
     # Same intent re-prepared (new id/window) returns the live plan...
-    reprepared = make_plan(now=NOW + timedelta(minutes=1))
+    reprepared = make_plan(now=plan.created_at + timedelta(minutes=1))
     assert reprepared.plan_id != plan.plan_id
     assert store.put(reprepared) is plan
     # ...but the same key with different non-hash content conflicts.
     with pytest.raises(PlanError, match="different live plan"):
-        store.put(make_plan(summary="other", now=NOW + timedelta(minutes=1)))
+        store.put(make_plan(summary="other", now=plan.created_at + timedelta(minutes=1)))
     # Terminal plan releases its key.
     store.transition(TENANT, plan.plan_id, PlanStatus.EXPIRED)
-    fresh = make_plan(now=NOW + timedelta(minutes=2))
+    fresh = make_plan(now=plan.created_at + timedelta(minutes=2))
     assert store.put(fresh) is fresh
 
 
