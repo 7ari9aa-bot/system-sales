@@ -118,8 +118,6 @@ export default function SettingsRedesignSidebar({
               </Link>
             );
           })}
-            </>
-          )}
         </nav>
 
         <div className="rs-side-foot">
