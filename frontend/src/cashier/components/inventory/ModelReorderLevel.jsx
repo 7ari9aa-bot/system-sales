@@ -73,7 +73,7 @@ export default function ModelReorderLevel({ productId, sizes = 0, access: inject
         {save.isPending ? "جارٍ الحفظ…" : "تطبيق على الموديل"}
       </Button>
       <span className="text-[10px] text-muted-foreground">
-        يُطبّق هذا الحد على جميع مقاسات الموديل معاً. القيمة 0 تعني إيقاف التنبيه.
+        يُطبّق هذا الحد على جميع مقاسات الموديل معًا. القيمة 0 تعني إيقاف التنبيه.
       </span>
     </div>
   );

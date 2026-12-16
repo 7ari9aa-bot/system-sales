@@ -42,7 +42,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
 
   const decide = (post, decision) => {
     if (decision === "changes_requested" && !(reasons[post.spec_id] || "").trim()) {
-      setError("اكتب سبب التعديل الأول عشان يتجهز صح.");
+      setError("اكتب سبب التعديل أولًا ليُجهَّز بصورة صحيحة.");
       return;
     }
     if (decision === "rejected" && confirming !== post.spec_id) {
@@ -71,7 +71,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
     const target = targets[Number(form.target || 0)] || targets[0];
     const when = form.when || (post.preview?.scheduled_at || "").slice(0, 16);
     if (!target || !when) {
-      setError("اختار حساب مربوط وموعد للجدولة الأول.");
+      setError("اختر حسابًا مرتبطًا وموعدًا للجدولة أولًا.");
       return;
     }
     act(() =>
@@ -90,7 +90,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
   const approvedPosts = approved.data?.items || [];
 
   return (
-    <Page title="مراجعة المحتوى" subtitle="كل بوست بمعاينته الكاملة قبل أي خطوة — الموافقة من هنا بس.">
+    <Page title="مراجعة المحتوى" subtitle="كل منشور بمعاينته الكاملة قبل أي خطوة — الموافقة من هنا فقط.">
       <ShadowNote mode={mode} />
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
 
@@ -98,13 +98,13 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
         state={queue.state === "ready" && posts.length === 0 ? "empty" : queue.state}
         error={queue.error}
         onRetry={queue.reload}
-        emptyText="مفيش بوستات مستنية موافقتك دلوقتي. أول ما يتجهز بوست هيظهر هنا."
-        emptyCta={<Link className={btnGhost} to="/brand-marketing/chat">اطلب بوست من الشات</Link>}
+        emptyText="لا توجد منشورات بانتظار موافقتك الآن. بمجرد تجهيز منشور سيظهر هنا."
+        emptyCta={<Link className={btnGhost} to="/brand-marketing/chat">طلب منشور من المحادثة</Link>}
       >
         <div className="space-y-3">
           {posts.map((post) => {
             const p = post.preview || {};
-            const headline = p.headline || post.spec?.copy?.headline || "بوست من غير عنوان";
+            const headline = p.headline || post.spec?.copy?.headline || "منشور دون عنوان";
             return (
               <article key={post.spec_id} className={cardCls} aria-label={`مراجعة: ${headline}`}>
                 <div className="flex flex-wrap items-center gap-2">
@@ -117,21 +117,21 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                     <p className="text-sm text-muted-foreground">
                       {channelAr(t.channel)} —{" "}
                       {t.account_connected ? (
-                        <span dir="auto">{t.account_name || "حساب مربوط"}</span>
-                      ) : "مش مربوط"}
-                      {" "}— {formatAr(t.media_format) || "شكل المحتوى مش معروف"}
+                        <span dir="auto">{t.account_name || "حساب مرتبط"}</span>
+                      ) : "غير مرتبط"}
+                      {" "}— {formatAr(t.media_format) || "شكل المحتوى غير معروف"}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {(t.images || []).map((img, i) =>
                         img.storage_ref ? (
-                          <img key={i} src={img.storage_ref} alt={`صورة البوست ${i + 1}`}
+                          <img key={i} src={img.storage_ref} alt={`صورة المنشور ${i + 1}`}
                             className="h-40 w-auto rounded-xl border border-border object-contain" />
                         ) : (
-                          <p key={i} className="rounded-xl border border-border p-3 text-xs text-muted-foreground">الصورة لسه ما اتصيّرتش</p>
+                          <p key={i} className="rounded-xl border border-border p-3 text-xs text-muted-foreground">لم تُصيَّر الصورة بعد</p>
                         ),
                       )}
                       {(t.images || []).length === 0 ? (
-                        <p className="rounded-xl border border-border p-3 text-xs text-muted-foreground">لسه مفيش صورة مصيّرة للبوست ده</p>
+                        <p className="rounded-xl border border-border p-3 text-xs text-muted-foreground">لا توجد بعد صورة مُصيَّرة لهذا المنشور</p>
                       ) : null}
                     </div>
                   </div>
@@ -141,43 +141,43 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                 ) : null}
                 <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
                   <div><dt className="text-muted-foreground">المنتج</dt><dd dir="auto">{p.product_title || "—"}</dd></div>
-                  <div><dt className="text-muted-foreground">السعر</dt><dd><bdi>{p.price ?? "مش معروف"}</bdi> {p.currency || ""}</dd></div>
+                  <div><dt className="text-muted-foreground">السعر</dt><dd><bdi>{p.price ?? "غير معروف"}</bdi> {p.currency || ""}</dd></div>
                   <div><dt className="text-muted-foreground">المخزون</dt>
                     <dd>{ar(p.availability)}{p.stock_count != null ? <> — <bdi>{p.stock_count}</bdi> قطعة</> : null}</dd></div>
                   <div><dt className="text-muted-foreground">الموعد المقترح</dt><dd>{fmtDate(p.scheduled_at)}</dd></div>
                   <div><dt className="text-muted-foreground">دعوة الإجراء</dt><dd dir="auto">{p.cta || "—"}</dd></div>
                 </dl>
                 {p.backdrop_generated ? (
-                  <p className="text-xs text-muted-foreground">الخلفية مولّدة بالذكاء الاصطناعي، وصورة المنتج حقيقية ومقفولة.</p>
+                  <p className="text-xs text-muted-foreground">الخلفية مولّدة بالذكاء الاصطناعي، وصورة المنتج حقيقية ومثبّتة.</p>
                 ) : null}
                 {(p.missing || []).length ? (
                   <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-2 text-sm">
-                    ناقص قبل النشر: {p.missing.map((m) => ({
+                    ينقص قبل النشر: {p.missing.map((m) => ({
                       image: "صورة مصيّرة", price: "سعر معروف",
-                      account: "حساب مربوط", scheduled_at: "موعد مجدول",
+                      account: "حساب مرتبط", scheduled_at: "موعد مجدول",
                     }[m] || "عنصر ناقص")).join("، ")}.
                   </p>
                 ) : null}
                 <label className="block text-sm">
-                  سبب التعديل (لازم لو طلبت تعديل)
+                  سبب التعديل (مطلوب إن طلبت تعديلًا)
                   <input className={inputCls} dir="auto"
                     value={reasons[post.spec_id] || ""}
                     onChange={(e) => setReasons((r) => ({ ...r, [post.spec_id]: e.target.value }))}
-                    placeholder="مثلا: غيّر العنوان وخلّيه أقصر" />
+                    placeholder="مثالًا: غيّر العنوان واجعله أقصر" />
                 </label>
                 {confirming === post.spec_id ? (
                   <div className="flex flex-wrap items-center gap-2 rounded-xl border border-destructive/50 p-3 text-sm" role="alert">
-                    <p>متأكد إنك هترفض البوست ده وتوقّفه؟</p>
+                    <p>هل أنت متأكد أنك سترفض هذا المنشور وتوقفه؟</p>
                     <button type="button" className={btnPrimary} disabled={busy}
-                      onClick={() => decide(post, "rejected")}>أيوه، ارفض ووقّف</button>
-                    <button type="button" className={btnGhost} onClick={() => setConfirming(null)}>لأ، ارجع</button>
+                      onClick={() => decide(post, "rejected")}>نعم، ارفض وأوقف</button>
+                    <button type="button" className={btnGhost} onClick={() => setConfirming(null)}>لا، عودة</button>
                   </div>
                 ) : null}
                 <div className="flex flex-wrap gap-2">
                   <button type="button" className={btnPrimary} disabled={busy}
-                    onClick={() => decide(post, "approved")}>أوافق على المعاينة دي</button>
+                    onClick={() => decide(post, "approved")}>أوافق على هذه المعاينة</button>
                   <button type="button" className={btnGhost} disabled={busy}
-                    onClick={() => decide(post, "changes_requested")}>عدّل وارجع لي</button>
+                    onClick={() => decide(post, "changes_requested")}>عدّل وارجع إليّ</button>
                   <button type="button" className={btnGhost} disabled={busy}
                     onClick={() => decide(post, "rejected")}>ارفض ووقّف</button>
                   <button type="button" className={btnGhost} disabled={busy}
@@ -185,7 +185,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                       kind: "spec", id: post.spec_id, label: headline,
                       revision: post.revision, spec_hash: post.spec_hash,
                     })}>
-                    اتكلم عن البوست ده
+                    الحديث عن هذا المنشور
                   </button>
                 </div>
                 {/* Shadow is warned once at the top of the page
@@ -193,7 +193,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                     the duplication the live review flagged. */}
                 {mode === "on" ? (
                   <p className="text-xs text-muted-foreground">
-                    النشر بعد موافقتك على المعاينة دي بس، وأي تعديل بيرجع للمراجعة.
+                    النشر بعد موافقتك على هذه المعاينة فقط، وأي تعديل يعود إلى المراجعة.
                   </p>
                 ) : null}
               </article>
@@ -207,32 +207,32 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
           while the request is still in flight or failed. */}
       {approved.state === "loading" ? (
         <p className="py-2 text-sm text-muted-foreground" aria-live="polite">
-          بنحمّل البوستات المعتمدة…
+          جارٍ تحميل المنشورات المعتمدة…
         </p>
       ) : approved.state === "error" ? (
         <div className="flex flex-wrap items-center gap-3 py-2 text-sm" role="alert">
-          <p className="text-destructive">{approved.error || "مش قادرين نحمّل البوستات المعتمدة."}</p>
-          <button type="button" className={btnGhost} onClick={approved.reload}>جرّب تاني</button>
+          <p className="text-destructive">{approved.error || "تعذّر تحميل المنشورات المعتمدة."}</p>
+          <button type="button" className={btnGhost} onClick={approved.reload}>حاول مرة أخرى</button>
         </div>
       ) : null}
 
       {approvedPosts.length > 0 ? (
-        <section className="space-y-3" aria-label="بوستات معتمدة مستنية الجدولة">
-          <h2 className="text-[15px] font-semibold text-foreground">معتمدة ومستنية الجدولة</h2>
+        <section className="space-y-3" aria-label="منشورات معتمدة بانتظار الجدولة">
+          <h2 className="text-[15px] font-semibold text-foreground">معتمدة وبانتظار الجدولة</h2>
           {approvedPosts.map((post) => {
             const p = post.preview || {};
             const targets = (p.targets || []).filter((t) => t.account_connected);
             const form = forms[post.spec_id] || {};
             return (
               <article key={post.spec_id} className={cardCls}>
-                <h3 className="font-semibold text-foreground" dir="auto">{p.headline || "بوست معتمد"}</h3>
+                <h3 className="font-semibold text-foreground" dir="auto">{p.headline || "منشور معتمد"}</h3>
                 <p className="text-sm text-muted-foreground">
                   {ar(post.status)} — نسخة <bdi>{post.revision}</bdi>
                   {p.scheduled_at ? <> — الموعد المقترح {fmtDate(p.scheduled_at)}</> : null}
                 </p>
                 {targets.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
-                    مفيش حساب مربوط للبوست ده.{" "}
+                    لا يوجد حساب مرتبط لهذا المنشور.{" "}
                     <Link className="underline" to="/settings/channels">اربط صفحة</Link>
                   </p>
                 ) : (
@@ -242,7 +242,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                         onChange={(e) => setForms((f) => ({ ...f, [post.spec_id]: { ...form, target: e.target.value } }))}>
                         {targets.map((t, i) => (
                           <option key={`${t.channel}-${i}`} value={i}>
-                            {channelAr(t.channel)} — {t.account_name || "حساب مربوط"}
+                            {channelAr(t.channel)} — {t.account_name || "حساب مرتبط"}
                           </option>
                         ))}
                       </select>
@@ -255,7 +255,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                     <button type="button" className={btnPrimary}
                       disabled={busy || mode !== "on"}
                       onClick={() => schedule(post)}>
-                      جدول البوست
+                      جدولة المنشور
                     </button>
                   </div>
                 )}

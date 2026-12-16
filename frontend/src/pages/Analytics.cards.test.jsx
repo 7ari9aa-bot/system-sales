@@ -32,8 +32,8 @@ beforeEach(() => { fetchMock.mockReset(); });
 afterEach(cleanup);
 
 const CARD_TITLES = ["صافي المبيعات", "الربح والهامش", "الطلبات ومتوسط الفاتورة",
-  "المبيعات حسب القناة", "المرتجعات", "اللي بيتحرك والراكد",
-  "أكتر مقاس ولون بيتحركوا", "الأكثر مبيعًا × الأكثر ربحًا", "ساعات الزحمة والفريق"];
+  "المبيعات حسب القناة", "المرتجعات", "المتحرك والراكد",
+  "أكثر مقاس ولون حركة", "الأكثر مبيعًا × الأكثر ربحًا", "ساعات الزحمة والفريق"];
 
 describe("Analytics overview — approved dense prototype", () => {
   it("loading shows KPI/card skeletons, never a fake zero", () => {
@@ -77,7 +77,7 @@ describe("Analytics overview — approved dense prototype", () => {
       expect(text).toContain(s);
     }
     // Returns headline % + honest COD row.
-    for (const s of ["19.6%", "قيمة المرتجعات", "1 من 3", "سبب غير مسجل", "رفض استلام", "مش بيتسجل لسه"]) {
+    for (const s of ["19.6%", "قيمة المرتجعات", "1 من 3", "سبب غير مسجل", "رفض استلام", "لا يُسجَّل بعد"]) {
       expect(text).toContain(s);
     }
     // Sell-through + dead rows + weeks.
@@ -98,7 +98,7 @@ describe("Analytics overview — approved dense prototype", () => {
       expect(text).toContain(s);
     }
     // Every card: meaning strip + period/n footer + ask link (prefill, no auto-send).
-    expect(text.match(/اسأل عن ده/g)).toHaveLength(9);
+    expect(text.match(/اسأل عن هذا/g)).toHaveLength(9);
     expect(text).toContain("آخر ٣٠ يوم · من 2 عملية");
     const ask = [...container.querySelectorAll("a")]
       .find((a) => a.textContent === "اسأل عن ده");
@@ -131,7 +131,7 @@ describe("Analytics overview — approved dense prototype", () => {
     fetchMock.mockResolvedValue(normalizeAnalyticsResponse(richPayload(), "ar"));
     renderPage("/analytics?period=30d");
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("30d", "ar", expect.anything()));
-    fireEvent.click(screen.getAllByText("النهارده").find((el) => el.tagName === "BUTTON"));
+    fireEvent.click(screen.getAllByText("اليوم").find((el) => el.tagName === "BUTTON"));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("today", "ar", expect.anything()));
   });
 

@@ -241,7 +241,7 @@ describe("Phase 11 draft review — card", () => {
     fireEvent.click(screen.getByRole("button", { name: /تجاهل المسودة/ }));
     expect(onDismiss).not.toHaveBeenCalled();
     expect(screen.getByText(/تتجاهل المسودة دي/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /أيوه، تجاهلها/ }));
+    fireEvent.click(screen.getByRole("button", { name: /نعم، تجاهلها/ }));
     await waitFor(() => expect(screen.getByText(/تجاهلت المسودة دي/)).toBeTruthy());
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
@@ -253,9 +253,9 @@ describe("Phase 11 draft review — card", () => {
     });
     wrap(<DraftReviewCard data={data} now={NOW} onDismiss={onDismiss} />);
     fireEvent.click(screen.getByRole("button", { name: /تجاهل المسودة/ }));
-    fireEvent.click(screen.getByRole("button", { name: /أيوه، تجاهلها/ }));
+    fireEvent.click(screen.getByRole("button", { name: /نعم، تجاهلها/ }));
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
-    expect(screen.getByRole("alert").textContent).toContain("المسودة لسه زي ما هي");
+    expect(screen.getByRole("alert").textContent).toContain("المسودة ما زالت كما هي");
   });
 
   it("terminal states render without a dismiss button", () => {
@@ -295,12 +295,12 @@ describe("Phase 11 draft review — card", () => {
     expect(loading.container.textContent).toContain("بنحمّل المسودات");
     loading.unmount();
     const empty = wrap(<DraftReviewCard data={null} />);
-    expect(empty.container.textContent).toContain("مفيش مسودات مستنية مراجعتك");
+    expect(empty.container.textContent).toContain("لا توجد مسودات بانتظار مراجعتك");
     empty.unmount();
     const onRetry = vi.fn();
     const errored = wrap(<DraftReviewCard data={null} error={{ status: 500 }} onRetry={onRetry} />);
-    expect(errored.container.textContent).toContain("مش قادرين نعرض المسودة دي بأمان");
-    fireEvent.click(screen.getByRole("button", { name: /حاول تاني/ }));
+    expect(errored.container.textContent).toContain("لا نستطيع عرض هذه المسودة بأمان");
+    fireEvent.click(screen.getByRole("button", { name: /حاول مرة أخرى/ }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
@@ -332,7 +332,7 @@ describe("Phase 11 draft review — queue", () => {
     });
     wrap(<DraftReviewQueue enabled fetchQueue={fetchQueue} now={NOW} />);
     await waitFor(() =>
-      expect(screen.getByText(/مش قادرين نعرض المسودة دي بأمان/)).toBeTruthy(),
+      expect(screen.getByText(/لا نستطيع عرض هذه المسودة بأمان/)).toBeTruthy(),
     );
   });
 
@@ -362,7 +362,7 @@ describe("Phase 11 draft review — queue", () => {
       dropped: 0,
     }));
     const { container } = wrap(<DraftReviewQueue enabled fetchQueue={fetchQueue} now={NOW} />);
-    await waitFor(() => expect(screen.getByText(/مسودات مستنية مراجعتك/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/مسودات بانتظار مراجعتك/)).toBeTruthy());
     expect(container.textContent).toContain("2 مسودة");
     expect(container.textContent).toContain("فيه مسودات تانية مش ظاهرة");
     expect(container.querySelectorAll('[data-testid="draft-review-card"]')).toHaveLength(2);
@@ -406,14 +406,14 @@ describe("Phase 12 drift recheck — card labels", () => {
       drift_detected: false,
     });
     const a = wrap(<DraftReviewCard data={clean} now={NOW} />);
-    expect(a.container.textContent).toContain("لسه زي ما اتجهزت بالظبط");
+    expect(a.container.textContent).toContain("ما زالت كما جُهّزت تمامًا");
     a.unmount();
     const failed = normalizeDraftReview({
       ...purchase(),
       drift_check_reason: "reader_failed",
     });
     const b = wrap(<DraftReviewCard data={failed} now={NOW} />);
-    expect(b.container.textContent).toContain("ما قدرناش نراجع القيمة دلوقتي");
+    expect(b.container.textContent).toContain("لم نستطع مراجعة القيمة الآن");
     b.unmount();
   });
 
@@ -449,8 +449,8 @@ describe("Phase 12 drift recheck — card labels", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /شوف كل البنود/ }));
     await waitFor(() =>
-      expect(container.textContent).toContain("ما قدرناش نراجع القيمة دلوقتي"),
+      expect(container.textContent).toContain("لم نستطع مراجعة القيمة الآن"),
     );
-    expect(container.textContent).not.toContain("لسه زي ما اتجهزت بالظبط");
+    expect(container.textContent).not.toContain("ما زالت كما جُهّزت تمامًا");
   });
 });

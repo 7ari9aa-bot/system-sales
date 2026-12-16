@@ -188,9 +188,9 @@ describe("brand marketing clean chat", () => {
     renderChat(client);
     await composerReady();
 
-    expect(screen.getByText("النهارده")).toBeTruthy();
-    expect(screen.getByText("امبارح")).toBeTruthy();
-    expect(screen.getByText("قبل كده")).toBeTruthy();
+    expect(screen.getByText("اليوم")).toBeTruthy();
+    expect(screen.getByText("أمس")).toBeTruthy();
+    expect(screen.getByText("قبل ذلك")).toBeTruthy();
     // Clean home: no canned intent chips, no attach/mic.
     expect(screen.queryByText("جهّز بوست")).toBeNull();
     expect(screen.queryByLabelText(/ميكروفون|إرفاق/)).toBeNull();
@@ -274,11 +274,11 @@ describe("brand marketing clean chat", () => {
         spec_hash: "hash-2",
       }),
     );
-    expect(await screen.findByText("اتعتمد البوست")).toBeTruthy();
+    expect(await screen.findByText("اعتُمد المنشور")).toBeTruthy();
     // The decided card is closed locally and cannot execute again.
     expect(screen.getByTestId("bm-decision-closed")).toBeTruthy();
     expect(screen.getByRole("button", { name: "اعتماد" }).disabled).toBe(true);
-    expect(screen.getByText(/الجدولة الفعلية لسه مش مفعّلة/)).toBeTruthy();
+    expect(screen.getByText(/الجدولة الفعلية لم تُفعَّل بعد/)).toBeTruthy();
   });
 
   it("changes need a reason and reject confirms inline", async () => {
@@ -311,7 +311,7 @@ describe("brand marketing clean chat", () => {
     });
     const input = await composerReady();
     const chip = screen.getByTestId("bm-context-chip");
-    expect(chip.textContent).toContain("بنتكلم عن: بوست: بوست الجواكت");
+    expect(chip.textContent).toContain("الحديث عن: منشور: بوست الجواكت");
     expect(chip.textContent).not.toContain("spec-99");
     expect(document.body.textContent).not.toContain("بتتكلم عن: spec");
 
@@ -378,7 +378,7 @@ describe("brand marketing clean chat", () => {
       listThreads: vi.fn(() => new Promise(() => {})),
     });
     renderChat(client);
-    expect(await screen.findByText("بنحمّل المحادثة…")).toBeTruthy();
+    expect(await screen.findByText("جارٍ تحميل المحادثة…")).toBeTruthy();
     expect(screen.queryByTestId("bm-chat-empty")).toBeNull();
     expect(screen.getByTestId("bm-new-chat-header").disabled).toBe(true);
   });
@@ -393,7 +393,7 @@ describe("brand marketing clean chat", () => {
     });
     renderChat(client);
     expect(await screen.findByTestId("bm-chat-unavailable")).toBeTruthy();
-    expect(screen.getByText("المحادثات المحفوظة لسه مش متاحة")).toBeTruthy();
+    expect(screen.getByText("المحادثات المحفوظة غير متاحة بعد")).toBeTruthy();
     expect(screen.getByTestId("bm-composer-input").disabled).toBe(true);
     expect(screen.queryByTestId("bm-recent-thread")).toBeNull();
     expect(client.sendMessage).not.toHaveBeenCalled();
@@ -481,7 +481,7 @@ describe("brand marketing clean chat", () => {
     await composerReady();
     fireEvent.click(await screen.findByRole("button", { name: /بوست الجواكت الأسود/ }));
     const chip = await screen.findByTestId("bm-context-chip");
-    expect(chip.textContent).toContain("بوست: بوست الجواكت الأسود");
+    expect(chip.textContent).toContain("منشور: بوست الجواكت الأسود");
     expect(chip.textContent).not.toContain("spec-b");
   });
 

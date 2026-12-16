@@ -26,13 +26,13 @@ describe("brand marketing chat model", () => {
     });
     expect(threads.map((t) => t.id)).toEqual(["today", "yday", "old"]);
     const groups = groupRecents(threads, now);
-    expect(groups.map((g) => g.label)).toEqual(["النهارده", "امبارح", "قبل كده"]);
+    expect(groups.map((g) => g.label)).toEqual(["اليوم", "أمس", "قبل ذلك"]);
     expect(groups[0].threads[0].id).toBe("today");
   });
 
   it("context chip label is human and never carries the raw id or kind", () => {
     const label = contextLabel({ kind: "spec", id: "9f3-secret-id", label: "تشكيلة الشتا" });
-    expect(label).toBe("بوست: تشكيلة الشتا");
+    expect(label).toBe("منشور: تشكيلة الشتا");
     expect(label).not.toContain("9f3-secret-id");
     expect(label).not.toContain("spec");
     expect(contextLabel({ kind: "mystery", id: "x1" })).toBe("عنصر محدد");
@@ -80,7 +80,7 @@ describe("brand marketing chat model", () => {
   });
 
   it("errors are Arabic-only and 404/501 mean the surface is unavailable", () => {
-    expect(errorAr({ status: 404 })).toContain("مش مفعّل");
+    expect(errorAr({ status: 404 })).toContain("غير مفعّل");
     expect(errorAr({ status: 500, message: "Internal Server Error: boom" })).not.toContain("boom");
     expect(errorAr({ status: 422, message: "اكتب سبب التعديل الأول" })).toBe("اكتب سبب التعديل الأول");
     expect(isThreadsUnavailable({ status: 404 })).toBe(true);

@@ -35,15 +35,15 @@ export default function ProductPricingSection({ form, onPatch, rowsCount = 0, on
             min={0}
             step="0.01"
             disabled={Boolean(form.costLocked)}
-            placeholder="سيبها فاضية لو التكلفة مش معروفة"
+            placeholder="اتركها فارغة إن لم تكن التكلفة معروفة"
             aria-label="سعر شراء القطعة بالجنيه"
             onChange={(e) => onPatch({ unitCost: e.target.value })}
             className={`${INPUT} num`}
           />
           <p className="text-[11px] text-muted-foreground">
             {form.costLocked
-              ? "متوسط التكلفة للقراءة فقط: بيتحسب من الاستلامات في المشتريات، مش من هنا."
-              : "دي تكلفة الرصيد الافتتاحي بس لو كتبت كمية. بعد كده متوسط التكلفة بيتحسب من «وصلت بضاعة» في المشتريات."}
+              ? "متوسط التكلفة للقراءة فقط: يُحسب من الاستلامات في المشتريات، لا من هنا."
+              : "هذه تكلفة الرصيد الافتتاحي فقط إن كتبت كمية. بعد ذلك يُحسب متوسط التكلفة من «وصلت بضاعة» في المشتريات."}
           </p>
         </FormField>
 
@@ -55,13 +55,13 @@ export default function ProductPricingSection({ form, onPatch, rowsCount = 0, on
               value={form.totalQuantity ?? ""}
               min={0}
               step="1"
-              placeholder="0 = تعريف المنتج بس"
+              placeholder="0 = تعريف المنتج فقط"
               aria-label="الرصيد الافتتاحي بالقطعة"
               onChange={(e) => onPatch({ totalQuantity: e.target.value })}
               className={`${INPUT} num font-bold text-primary`}
             />
             <p className="text-[11px] text-muted-foreground">
-              سيبها صفر واحفظ المنتج تعريف بس، وبعدين سجّل الكميات من المشتريات «وصلت بضاعة» بمصفوفة لون × مقاس. أي كمية هنا بتتسجل حركة رصيد افتتاحي في المخزن المختار تحت.
+              اتركها صفرًا واحفظ المنتج تعريفًا فقط، ثم سجّل الكميات من المشتريات «وصلت بضاعة» بمصفوفة لون × مقاس. أي كمية هنا تُسجَّل حركة رصيد افتتاحي في المخزن المختار في الأسفل.
             </p>
             {rowsCount > 1 && qty > 0 && onDistributeQuantity && (
               <button
@@ -78,9 +78,9 @@ export default function ProductPricingSection({ form, onPatch, rowsCount = 0, on
         )}
         {quantityReadOnly && (
           <p className="text-[11px] leading-relaxed text-muted-foreground">
-            الرصيد الحالي ظاهر في «ملخص المخزون» وجدول التركيبات تحت، ويتغيّر من الجرد أو حركات المخزون في{" "}
+            يظهر الرصيد الحالي في «ملخص المخزون» وجدول التركيبات في الأسفل، ويتغيّر من الجرد أو حركات المخزون في{" "}
             <a href="/cashier/inventory" className="font-bold text-primary hover:underline">شاشة المخزون</a>
-            ، مش من تعديل المنتج.
+            ، لا من تعديل المنتج.
           </p>
         )}
 

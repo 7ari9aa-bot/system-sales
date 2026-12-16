@@ -23,7 +23,7 @@ export default function Websites() {
     {
       href: `${SITES}/dashboard`,
       title: L("لوحة تحكم موقعي", "My site dashboard"),
-      body: L("لو اشتريت موقع، أدر المنتجات والطلبات والمحتوى من هنا.", "If you already bought a site, manage its products, orders and content here."),
+      body: L("إن اشتريت موقعًا، فأدر المنتجات والطلبات والمحتوى من هنا.", "If you already bought a site, manage its products, orders and content here."),
     },
   ];
 

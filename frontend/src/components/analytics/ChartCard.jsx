@@ -167,7 +167,7 @@ export default function ChartCard({ spec, embedded = false, className }) {
   const formatValue = spec?.formatValue || ((v) => String(v));
   const body = points.length === 0 ? (
     <p role="status" className="py-2 text-center text-[12.5px] text-muted-foreground">
-      {t("analytics.chart.empty", "لسه مفيش بيانات للرسم ده.")}
+      {t("analytics.chart.empty", "لا توجد بعد بيانات لهذا الرسم.")}
     </p>
   ) : spec.type === "bar" ? (
     <BarChart points={points} formatValue={formatValue} />

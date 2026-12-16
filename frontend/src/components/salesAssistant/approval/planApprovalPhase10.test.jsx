@@ -200,7 +200,7 @@ describe("Phase 10 approval card — Phase 9 capabilities (mock, flag OFF)", () 
     expect(out).toContain("ورقة استيراد · الصفوف الجاهزة");
     expect(out).toContain("صفوف جاهزة للاستيراد");
     expect(out).toContain("صف معزول محتاج مراجعة");
-    expect(out).toContain("ربط الأعمدة لسه مش مؤكد");
+    expect(out).toContain("ربط الأعمدة لم يُؤكَّد بعد");
     expect(out).not.toContain("product import:");
   });
 

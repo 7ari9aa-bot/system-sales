@@ -204,7 +204,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
                     value={newColorHex}
                     onChange={(e) => setNewColorHex(e.target.value)}
                     className="h-10 w-12 cursor-pointer rounded-lg border border-[#fed7aa] rounded-2xl border border-border bg-card shadow-card p-0.5"
-                    title="اختر الدرجة بالظبط"
+                    title="اختر الدرجة تمامًا"
                   />
                   <div className="flex flex-wrap gap-3">
                     {quickSwatches.map((qs) => (

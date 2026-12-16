@@ -107,7 +107,7 @@ function fillBasics() {
     target: { value: "تيشيرت اختبار لونا" },
   });
   fireEvent.change(screen.getByPlaceholderText("مثال: 450"), { target: { value: "450" } });
-  fireEvent.change(screen.getByPlaceholderText("سيبها فاضية لو التكلفة مش معروفة"), {
+  fireEvent.change(screen.getByPlaceholderText("اتركها فارغة إن لم تكن التكلفة معروفة"), {
     target: { value: "250" },
   });
   fireEvent.change(screen.getByPlaceholderText("0 = تعريف المنتج بس"), { target: { value: "100" } });
@@ -302,6 +302,6 @@ describe("UX bug 1 side glitches on the same page", () => {
   it("the inventory summary counts real generated rows, not the phantom default row", () => {
     draw();
     // Before generating there is no variant table at all.
-    expect(screen.getByText("عدد التركيبات").parentElement.textContent).toContain("لسه ما اتولّدتش");
+    expect(screen.getByText("عدد التركيبات").parentElement.textContent).toContain("لم تُولَّد بعد");
   });
 });

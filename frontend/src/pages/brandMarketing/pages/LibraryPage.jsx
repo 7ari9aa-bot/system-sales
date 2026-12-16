@@ -22,7 +22,7 @@ export default function LibraryPage({ enabled }) {
   params.set("limit", String(PAGE_SIZE));
   params.set("offset", "0");
   const lib = useMarketingData(`/marketing/workspace/library?${params}`, { enabled });
-  // Extra pages appended by «شوف أكتر»; reset whenever the filter (and
+  // Extra pages appended by «عرض المزيد»; reset whenever the filter (and
   // therefore the first page) changes.
   const [extra, setExtra] = React.useState({ assets: [], hasMore: false, total: null, truncated: false });
   const [loadingMore, setLoadingMore] = React.useState(false);
@@ -99,7 +99,7 @@ export default function LibraryPage({ enabled }) {
         <div className="flex flex-wrap gap-2">
           <input className={`${inputCls} w-52`} dir="auto" value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="دوّر في المكتبة…" aria-label="بحث في المكتبة" />
+            placeholder="ابحث في المكتبة…" aria-label="بحث في المكتبة" />
           <select className={`${inputCls} w-36`} value={kind}
             onChange={(e) => setKind(e.target.value)} aria-label="نوع الأصل">
             <option value="">كل الأنواع</option>
@@ -125,8 +125,8 @@ export default function LibraryPage({ enabled }) {
         error={lib.error}
         onRetry={lib.reload}
         emptyText={filtering
-          ? "مفيش أصول مطابقة لبحثك."
-          : "المكتبة فاضية لسه. ضيف صور منتجات أو سجّل أصل من تحت."}
+          ? "لا توجد أصول مطابقة لبحثك."
+          : "المكتبة فارغة بعد. أضف صور منتجات أو سجّل أصلًا من الأسفل."}
       >
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {assets.map((a) => (
@@ -136,10 +136,10 @@ export default function LibraryPage({ enabled }) {
                   className="h-28 w-full rounded-xl border border-border object-cover" />
               ) : (
                 <p className="grid h-28 place-items-center rounded-xl border border-dashed border-border text-xs text-muted-foreground">
-                  مفيش صورة معاينة
+                  لا توجد صورة معاينة
                 </p>
               )}
-              <p className="font-medium text-foreground" dir="auto">{a.title || "أصل من غير عنوان"}</p>
+              <p className="font-medium text-foreground" dir="auto">{a.title || "أصل دون عنوان"}</p>
               <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                 <Pill>{KIND_AR[a.kind] || "أصل"}</Pill>
                 <span>فحص: {ar(a.check_status)}</span>
@@ -170,7 +170,7 @@ export default function LibraryPage({ enabled }) {
         <div className="space-y-2 text-center">
           <p className="text-sm text-muted-foreground" data-testid="bm-library-total">
             عرض <bdi>{assets.length}</bdi> من <bdi>{total}</bdi> أصل
-            {hasMore ? " — لسه فيه أكتر" : ""}
+            {hasMore ? " — يوجد المزيد بعد" : ""}
           </p>
           {truncated ? (
             <p
@@ -178,13 +178,13 @@ export default function LibraryPage({ enabled }) {
               role="note"
               data-testid="bm-library-truncated"
             >
-              المكتبة كبيرة، والنتايج دي من أول جزء اتفحص بس — دوّر أو صفّي بالنوع عشان توصل لباقي الأصول.
+              المكتبة كبيرة، وهذه النتائج من أول جزء فُحص فقط — ابحث أو صفِّ بالنوع للوصول إلى بقية الأصول.
             </p>
           ) : null}
           {hasMore ? (
             <button type="button" className={btnGhost} disabled={loadingMore}
               onClick={loadMore} data-testid="bm-library-more">
-              {loadingMore ? "بنحمّل…" : "شوف أكتر"}
+              {loadingMore ? "جارٍ التحميل…" : "عرض المزيد"}
             </button>
           ) : null}
         </div>
@@ -216,7 +216,7 @@ export default function LibraryPage({ enabled }) {
           <label className="block text-sm">الحقوق
             <select className={inputCls} value={form.rights_status}
               onChange={(e) => setForm({ ...form, rights_status: e.target.value })}>
-              <option value="unknown">مش مؤكدة</option>
+              <option value="unknown">غير مؤكدة</option>
               <option value="owned">ملكي</option>
               <option value="licensed">مرخّص</option>
               <option value="restricted">مقيد</option>
@@ -228,7 +228,7 @@ export default function LibraryPage({ enabled }) {
               { method: "POST", body: form }))}>
             سجّل الأصل
           </button>
-          <p className="text-xs text-muted-foreground">التسجيل مش فحص: الأصل بيبدأ «لسه ما اتفحصش» لحد ما يتقاس فعليا.</p>
+          <p className="text-xs text-muted-foreground">التسجيل ليس فحصًا: يبدأ الأصل «لم يُفحص بعد» حتى يُقاس فعليًا.</p>
         </div>
       </details>
       ) : null}

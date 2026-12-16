@@ -95,7 +95,7 @@ export default function QuickEditPanel({ product, onMovements, access: injectedA
     <section className="rounded-2xl border p-3 border-border bg-[#FBF9F5]" data-testid="quick-edit">
       <div className="mb-2 flex items-center justify-between gap-3">
         <h3 className="m-0 text-[13px] font-semibold text-foreground">تعديل سعر أو رصيد مقاس</h3>
-        <span className="text-[11px] text-muted-foreground">نفس تعديل الديسكتوب</span>
+        <span className="text-[11px] text-muted-foreground">التعديل نفسه على سطح المكتب</span>
       </div>
 
       <div className="flex flex-col gap-3">

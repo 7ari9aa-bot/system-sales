@@ -13,7 +13,7 @@ export default function StockDistribution({ rows, warehouses = [], primaryId, on
   return (
     <div className="rounded-xl border border-border bg-muted/20 p-3">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-xs font-semibold text-muted-foreground">توزيع الرصيد على مخازن تانية</span>
+        <span className="text-xs font-semibold text-muted-foreground">توزيع الرصيد على مخازن أخرى</span>
         <span className="text-[11px] text-muted-foreground">
           ما لا يُوزَّع يبقى في المخزن المختار أعلاه. يُنشئ التوزيع حركة مخزون لكل مخزن.
         </span>

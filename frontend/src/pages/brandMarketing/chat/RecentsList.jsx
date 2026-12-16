@@ -70,7 +70,7 @@ export default function RecentsList({
               className="min-h-10 min-w-0 flex-1 rounded-lg border border-border bg-card px-2 text-sm text-foreground outline-none"
             />
             <button type="submit" className="min-h-10 shrink-0 rounded-lg border border-border bg-card px-2 text-xs font-semibold">
-              احفظ
+              حفظ
             </button>
           </form>
         ) : null}
@@ -78,8 +78,8 @@ export default function RecentsList({
           <button
             type="button"
             onClick={() => { setRenamingId(thread.id); setRenameDraft(threadTitle(thread)); }}
-            aria-label={`غيّر اسم محادثة ${threadTitle(thread)}`}
-            title="غيّر الاسم"
+            aria-label={`تغيير اسم محادثة ${threadTitle(thread)}`}
+            title="تغيير الاسم"
             data-testid="bm-thread-rename"
             className="absolute end-10 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground opacity-0 transition-opacity hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 group-hover:opacity-100 max-lg:opacity-60"
           >
@@ -89,8 +89,8 @@ export default function RecentsList({
         <button
           type="button"
           onClick={() => (archived ? onRestore(thread) : onArchive(thread))}
-          aria-label={archived ? `رجّع محادثة ${threadTitle(thread)}` : `أرشف محادثة ${threadTitle(thread)}`}
-          title={archived ? "رجّع من الأرشيف" : "أرشف"}
+          aria-label={archived ? `استرجاع محادثة ${threadTitle(thread)}` : `أرشف محادثة ${threadTitle(thread)}`}
+          title={archived ? "استرجاع من الأرشيف" : "أرشف"}
           data-testid={archived ? "bm-thread-restore" : "bm-thread-archive"}
           className="absolute end-1 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground opacity-0 transition-opacity hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 group-hover:opacity-100 max-lg:opacity-60"
         >
@@ -125,7 +125,7 @@ export default function RecentsList({
           <input
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="دوّر في محادثاتك…"
+            placeholder="ابحث في محادثاتك…"
             aria-label="بحث في محادثات التسويق"
             data-testid="bm-thread-search"
             dir="auto"
@@ -135,7 +135,7 @@ export default function RecentsList({
             <button
               type="button"
               onClick={() => onSearchChange("")}
-              aria-label="امسح البحث"
+              aria-label="مسح البحث"
               className="absolute end-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2"
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -149,18 +149,18 @@ export default function RecentsList({
           the archive toggle can scroll fully above it. */}
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-28">
         {loading ? (
-          <p className="px-2 py-6 text-center text-sm text-muted-foreground">بنحمّل محادثاتك…</p>
+          <p className="px-2 py-6 text-center text-sm text-muted-foreground">جارٍ تحميل محادثاتك…</p>
         ) : groups.length === 0 ? (
           <p className="px-2 py-6 text-center text-sm leading-6 text-muted-foreground">
             {isSearching
-              ? "مفيش محادثات مطابقة لبحثك."
-              : "لسه مفيش محادثات — ابدأ أول محادثة من تحت."}
+              ? "لا توجد محادثات مطابقة لبحثك."
+              : "لا توجد محادثات بعد — ابدأ أول محادثة من الأسفل."}
           </p>
         ) : (
           groups.map((group) => (
             <div key={group.id} className="pt-2">
               <h3 className="px-3 pb-1 text-[11px] font-semibold text-muted-foreground">
-                {isSearching ? "نتايج البحث" : group.label}
+                {isSearching ? "نتائج البحث" : group.label}
               </h3>
               <ul className="space-y-0.5">{group.threads.map((thread) => row(thread, false))}</ul>
             </div>
@@ -168,7 +168,7 @@ export default function RecentsList({
         )}
         {searching ? (
           <p className="px-2 py-2 text-center text-xs text-muted-foreground" role="status">
-            بندوّر…
+            جارٍ البحث…
           </p>
         ) : null}
 
@@ -187,7 +187,7 @@ export default function RecentsList({
             {showArchived ? (
               (archivedThreads || []).length === 0 ? (
                 <p className="px-3 py-2 text-xs leading-5 text-muted-foreground">
-                  مفيش محادثات مؤرشفة.
+                  لا توجد محادثات مؤرشفة.
                 </p>
               ) : (
                 <ul className="space-y-0.5">
