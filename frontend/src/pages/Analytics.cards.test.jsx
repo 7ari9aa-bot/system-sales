@@ -98,10 +98,10 @@ describe("Analytics overview — approved dense prototype", () => {
       expect(text).toContain(s);
     }
     // Every card: meaning strip + period/n footer + ask link (prefill, no auto-send).
-    expect(text.match(/اسأل عن هذا/g)).toHaveLength(9);
+    expect(text.match(/اسأل عن هذا الرقم/g)).toHaveLength(9);
     expect(text).toContain("آخر ٣٠ يوم · من 2 عملية");
     const ask = [...container.querySelectorAll("a")]
-      .find((a) => a.textContent === "اسأل عن هذا");
+      .find((a) => a.textContent === "اسأل عن هذا الرقم");
     expect(ask.getAttribute("href")).toContain("/sales-assistant?q=");
     // Detail links kept.
     const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
@@ -143,7 +143,7 @@ describe("Analytics overview — approved dense prototype", () => {
       "Ask about this", "Dead stock at cost"]) {
       expect(container.textContent).toContain(s);
     }
-    expect(container.textContent).not.toContain("اسأل عن هذا");
+    expect(container.textContent).not.toContain("اسأل عن هذا الرقم");
   });
 
   it("error state offers retry and recovers", async () => {
