@@ -21,6 +21,61 @@
 import React, { lazy } from "react";
 import { Navigate } from "react-router-dom";
 import SettingsRedesignPlaceholder from "./SettingsRedesignPlaceholder";
+import { SETTINGS_READ } from "@/lib/settingsAccess";
+
+
+/**
+ * The virtual section a redesign route answers as, for the route guard,
+ * the sidebar and settings search — one rule in one place, so the three
+ * can never disagree about who may open a page.
+ *
+ * Personal pages edit the signed-in person (own password/devices/email,
+ * own notification channels/sounds/quiet hours/test) and stay open to
+ * every member. Shop pages need settings:read: channels and the
+ * notification EVENTS (store keys). Shop security policies, customer
+ * privacy and the screen lock are tenant policy — owner only, like
+ * Advanced. Screen lock is `team.session_timeout_minutes`, a tenant
+ * key for every shop device, not a personal preference.
+ */
+export function redesignSectionForPath(pathname) {
+  const path = (pathname || "").replace(/\/+$/, "");
+  if (path === "/settings/account") return { personal: true };
+  if (
+    path === "/settings/security/policies" ||
+    path === "/settings/security/privacy" ||
+    path === "/settings/security/screen-lock"
+  ) {
+    return { permission: SETTINGS_READ, roles: ["owner"] };
+  }
+  if (path === "/settings/security" || path.startsWith("/settings/security/")) {
+    return { personal: true };
+  }
+  if (path === "/settings/notifications/events") {
+    return { permission: SETTINGS_READ };
+  }
+  if (path === "/settings/notifications" || path.startsWith("/settings/notifications/")) {
+    return { personal: true };
+  }
+  if (path === "/settings/advanced/billing") {
+    return { permission: SETTINGS_READ, roles: ["owner", "billing_manager"] };
+  }
+  if (path.startsWith("/settings/advanced/") || path === "/settings/einvoice/receipts") {
+    return { permission: SETTINGS_READ, roles: ["owner"] };
+  }
+  if (
+    path === "/settings/shop" ||
+    path.startsWith("/settings/shop/") ||
+    path === "/settings/staff" ||
+    path === "/settings/receipt" ||
+    path === "/settings/returns" ||
+    path === "/settings/channels" ||
+    path.startsWith("/settings/channels/") ||
+    path === "/settings/agents"
+  ) {
+    return { permission: SETTINGS_READ };
+  }
+  return null;
+}
 
 /** Lazy, not static: the receipts queue must not pull SettingsSection into the shell chunk. */
 const SettingsSectionLazy = lazy(() => import("@/pages/settings/SettingsSection"));
@@ -35,6 +90,7 @@ export const REDESIGN_PAGE_MODULES = {
   channels: "ChannelsSettings",
   notifications: "NotificationsSettings",
   account: "AccountSettings",
+  security: "SecuritySettings",
   "advanced/einvoice": "AdvancedEinvoiceSettings",
   "advanced/barcode": "AdvancedBarcodeSettings",
   "advanced/billing": "AdvancedBillingSettings",
@@ -58,6 +114,7 @@ const REDESIGN_PAGE_LOADERS = {
   ChannelsSettings: () => import("@/pages/settings/redesign/ChannelsSettings.jsx"),
   NotificationsSettings: () => import("@/pages/settings/redesign/NotificationsSettings.jsx"),
   AccountSettings: () => import("@/pages/settings/redesign/AccountSettings.jsx"),
+  SecuritySettings: () => import("@/pages/settings/redesign/SecuritySettings.jsx"),
   AdvancedEinvoiceSettings: () =>
     import("@/pages/settings/redesign/AdvancedEinvoiceSettings.jsx"),
   AdvancedBarcodeSettings: () =>
@@ -96,6 +153,7 @@ const ROUTE_TO_MODULE_KEY = {
   "/settings/channels": "channels",
   "/settings/notifications": "notifications",
   "/settings/account": "account",
+  "/settings/security": "security",
   "/settings/advanced/einvoice": "advanced/einvoice",
   "/settings/advanced/barcode": "advanced/barcode",
   "/settings/advanced/billing": "advanced/billing",
@@ -110,7 +168,15 @@ const ROUTE_TO_MODULE_KEY = {
  * removes the second.
  */
 export function preloadRedesignRoute(route) {
-  const key = ROUTE_TO_MODULE_KEY[route] || (route?.startsWith("/settings/channels/") ? "channels" : null);
+  const key =
+    ROUTE_TO_MODULE_KEY[route] ||
+    (route?.startsWith("/settings/channels/")
+      ? "channels"
+      : route?.startsWith("/settings/notifications/")
+        ? "notifications"
+        : route?.startsWith("/settings/security/")
+          ? "security"
+          : null);
   if (!key) return null;
   return loadRedesignPageModule(REDESIGN_PAGE_MODULES[key]);
 }
@@ -134,6 +200,7 @@ export const redesignLazyPages = {
   channels: redesignLazyPage(REDESIGN_PAGE_MODULES.channels),
   notifications: redesignLazyPage(REDESIGN_PAGE_MODULES.notifications),
   account: redesignLazyPage(REDESIGN_PAGE_MODULES.account),
+  security: redesignLazyPage(REDESIGN_PAGE_MODULES.security),
   advanced: {
     einvoice: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/einvoice"]),
     barcode: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/barcode"]),
@@ -149,9 +216,25 @@ export const REDESIGN_ROUTES = [
   "/settings/receipt",
   "/settings/returns",
   "/settings/channels",
+  "/settings/channels/messenger-profile",
+  "/settings/channels/whatsapp-templates",
+  "/settings/channels/manual-connect",
   "/settings/channels/:channel",
   "/settings/notifications",
+  "/settings/notifications/events",
+  "/settings/notifications/delivery",
+  "/settings/notifications/sounds",
+  "/settings/notifications/quiet-hours",
+  "/settings/notifications/test",
   "/settings/account",
+  "/settings/security",
+  "/settings/security/password",
+  "/settings/security/two-factor",
+  "/settings/security/screen-lock",
+  "/settings/security/devices",
+  "/settings/security/email",
+  "/settings/security/policies",
+  "/settings/security/privacy",
   "/settings/advanced/einvoice",
   "/settings/advanced/barcode",
   "/settings/advanced/billing",
@@ -182,9 +265,8 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/locations", to: "/settings/shop" },
   { from: "/settings/locations/:page", to: "/settings/shop" },
   { from: "/settings/locations/all-branches", to: "/settings/shop" },
-  { from: "/settings/security", to: "/settings/account" },
-  { from: "/settings/email", to: "/settings/account" },
-  { from: "/settings/login", to: "/settings/account" },
+  { from: "/settings/email", to: "/settings/security/email" },
+  { from: "/settings/login", to: "/settings/security/devices" },
   { from: "/settings/billing", to: "/settings/advanced/billing" },
   { from: "/settings/billing/:page", to: "/settings/advanced/billing" },
   { from: "/settings/einvoice", to: "/settings/advanced/einvoice" },
@@ -216,14 +298,16 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
 /**
  * The full redesign route objects. `pages` is the page-component map (the lazy pages
  * in App.jsx, stubs in tests): { shop, branch, staff, receipt, returns, channels,
- * notifications, account, advanced: { einvoice, barcode, billing } }.
+ * notifications, account, security, advanced: { einvoice, barcode, billing } }.
+ * Channels/notifications/security split one function per page
+ * (2026-12-16): each sub-route passes its `section` to the area page.
  *
  * The einvoice receipts queue is the one exception to the einvoice redirect: it stays
  * alive but unlisted, rendering the old section page. It is registered BEFORE the
  * :page redirect so static-beats-param ranking serves it.
  */
 export function redesignRouteObjects(pages) {
-  const page = (component) => React.createElement(component);
+  const page = (component, props) => React.createElement(component, props);
   const redirect = (to) => React.createElement(Navigate, { to, replace: true });
   return [
     ...SETTINGS_REDESIGN_REDIRECTS.map(({ from, to }) => ({
@@ -236,9 +320,25 @@ export function redesignRouteObjects(pages) {
     { path: "/settings/receipt", element: page(pages.receipt) },
     { path: "/settings/returns", element: page(pages.returns) },
     { path: "/settings/channels", element: page(pages.channels) },
+    { path: "/settings/channels/messenger-profile", element: page(pages.channels, { section: "messenger" }) },
+    { path: "/settings/channels/whatsapp-templates", element: page(pages.channels, { section: "whatsapp-templates" }) },
+    { path: "/settings/channels/manual-connect", element: page(pages.channels, { section: "manual" }) },
     { path: "/settings/channels/:channel", element: page(pages.channels) },
     { path: "/settings/notifications", element: page(pages.notifications) },
+    { path: "/settings/notifications/events", element: page(pages.notifications, { section: "events" }) },
+    { path: "/settings/notifications/delivery", element: page(pages.notifications, { section: "delivery" }) },
+    { path: "/settings/notifications/sounds", element: page(pages.notifications, { section: "sounds" }) },
+    { path: "/settings/notifications/quiet-hours", element: page(pages.notifications, { section: "quiet-hours" }) },
+    { path: "/settings/notifications/test", element: page(pages.notifications, { section: "test" }) },
     { path: "/settings/account", element: page(pages.account) },
+    { path: "/settings/security", element: page(pages.security) },
+    { path: "/settings/security/password", element: page(pages.security, { section: "password" }) },
+    { path: "/settings/security/two-factor", element: page(pages.security, { section: "two-factor" }) },
+    { path: "/settings/security/screen-lock", element: page(pages.security, { section: "screen-lock" }) },
+    { path: "/settings/security/devices", element: page(pages.security, { section: "devices" }) },
+    { path: "/settings/security/email", element: page(pages.security, { section: "email" }) },
+    { path: "/settings/security/policies", element: page(pages.security, { section: "policies" }) },
+    { path: "/settings/security/privacy", element: page(pages.security, { section: "privacy" }) },
     { path: "/settings/advanced/einvoice", element: page(pages.advanced.einvoice) },
     { path: "/settings/advanced/barcode", element: page(pages.advanced.barcode) },
     { path: "/settings/advanced/billing", element: page(pages.advanced.billing) },

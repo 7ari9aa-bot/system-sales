@@ -19,6 +19,10 @@
  * - test buttons that show a real notification (in-page banner + the
  *   channel's tone; the system Notification API when permitted)
  *
+ * One function, one page (2026-12-16): `section` picks the single
+ * function this route renders — events, delivery channels, sounds,
+ * quiet hours, or the test. The home page is links only.
+ *
  * Deliberately NOT here (no backend key — a client-only toggle would be a
  * dead control): pause-all, "new customer message", "big return needing
  * approval". Those are gaps for the backend, recorded in the build log.
@@ -28,6 +32,10 @@ import { BellOff, Loader2, Mail, Smartphone, Sparkles } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell from "@/components/settings/SettingsShell";
+import {
+  SettingsFunctionBack,
+  SettingsFunctionIndex,
+} from "@/components/settings/redesign/SettingsFunctionIndex";
 import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
 import { SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
@@ -79,7 +87,7 @@ function SettingRow({ label, desc, children, last }) {
 
 function StateWord({ on }) {
   const t = useT();
-  return <span className={`rs-state-txt ${on ? "on" : "off"}`}>{on ? t("settings.toggle.on", "مفعّل") : t("settings.toggle.off", "مقفول")}</span>;
+  return <span className={`rs-state-txt ${on ? "on" : "off"}`}>{on ? t("settings.toggle.on", "مفعّل") : t("settings.toggle.off", "معطّل")}</span>;
 }
 
 
@@ -119,7 +127,10 @@ export function formatQuietTime(hhmm, isAr) {
   return `${hour12}:${minute} ${suffix}`;
 }
 
-export function NotificationsSettings() {
+export const NOTIFICATION_SECTIONS = ["index", "events", "delivery", "sounds", "quiet-hours", "test"];
+
+export function NotificationsSettings({ section: sectionProp = "index" } = {}) {
+  const section = NOTIFICATION_SECTIONS.includes(sectionProp) ? sectionProp : "index";
   const t = useT();
   const { lang } = useI18n();
   const isAr = lang === "ar";
@@ -129,8 +140,9 @@ export function NotificationsSettings() {
   const [notice, setNotice] = React.useState("");
   const [demo, setDemo] = React.useState(null);
 
-  const store = useRegistryAutosave(STORE_KEYS);
-  const { canWrite } = useSettingsAccess();
+  const store = useRegistryAutosave(section === "events" || section === "delivery" ? STORE_KEYS : []);
+  const { canWrite, access } = useSettingsAccess();
+  const maySeeEvents = !access || access.permissions?.has("settings:read");
   const mayWrite = canWrite !== false;
   // The person's sound choices: the `notifications.sound.*` keys, user
   // scope — the same hook the live bell uses, so the page and the bell can
@@ -138,6 +150,7 @@ export function NotificationsSettings() {
   const sounds = useNotificationSounds();
 
   React.useEffect(() => {
+    if (section !== "delivery" && section !== "quiet-hours") return undefined;
     let alive = true;
     api("/users/me/notification-preferences")
       .then((data) => {
@@ -149,7 +162,7 @@ export function NotificationsSettings() {
     return () => {
       alive = false;
     };
-  }, [t]);
+  }, [t, section]);
 
   async function savePref(field, body) {
     if (busy) return;
@@ -233,6 +246,28 @@ export function NotificationsSettings() {
 
   return (
     <SettingsShell title={t("rd.notif.title")} subtitle={t("rd.notif.desc")}>
+      {section !== "index" && (
+        <SettingsFunctionBack
+          to="/settings/notifications"
+          testId="rd-notif-back"
+          label={t("rd.split.back", { title: t("rd.notif.title") })}
+        />
+      )}
+      {section === "index" && (
+        <SettingsFunctionIndex
+          title={t("rd.notif.functions.title")}
+          testId="rd-notif-functions"
+          items={[
+            ...(maySeeEvents
+              ? [{ to: "/settings/notifications/events", testId: "rd-notif-link-events", label: t("rd.notif.events.title"), desc: t("rd.notif.events.railDesc") }]
+              : []),
+            { to: "/settings/notifications/delivery", testId: "rd-notif-link-delivery", label: t("rd.notif.channels.title"), desc: t("rd.notif.channels.railDesc") },
+            { to: "/settings/notifications/sounds", testId: "rd-notif-link-sounds", label: t("rd.notif.sounds.title"), desc: t("rd.notif.sounds.railDesc") },
+            { to: "/settings/notifications/quiet-hours", testId: "rd-notif-link-quiet", label: t("rd.notif.quiet.title"), desc: t("rd.notif.quiet.railDesc") },
+            { to: "/settings/notifications/test", testId: "rd-notif-link-test", label: t("rd.notif.test.title"), desc: t("rd.notif.test.desc") },
+          ]}
+        />
+      )}
       {demo && (
         <div
           role="status"
@@ -257,14 +292,15 @@ export function NotificationsSettings() {
         </div>
       )}
 
-      {(store.loading || !store.loaded || (state === null && !error)) && (
+      {(section === "events" || section === "delivery" || section === "quiet-hours") && ((section !== "quiet-hours" && (store.loading || !store.loaded)) || ((section === "delivery" || section === "quiet-hours") && state === null && !error)) && (
         <p data-testid="rd-notif-loading" role="status" aria-live="polite" className="flex items-center gap-3 py-4 text-[13px] text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> {t("settings.data.loading")}
         </p>
       )}
-      {store.error && !store.loaded && (
-        <SettingsNotice tone="error">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات — الحفظ مقفول لحد ما تتحمّل.")}</SettingsNotice>
+      {section !== "index" && store.error && !store.loaded && (
+        <SettingsNotice tone="error">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات — الحفظ مقفل حتى يتم تحميلها.")}</SettingsNotice>
       )}
+      {section === "events" && (
       <Card title={t("rd.notif.events.title")} desc={t("rd.notif.events.railDesc")} data-testid="rd-notif-card-events">
       <div>
         <SettingRow label={t("rd.notif.events.order")} desc={t("rd.notif.events.order.desc")}>
@@ -339,11 +375,13 @@ export function NotificationsSettings() {
         </SettingRow>
       </div>
       </Card>
+      )}
 
       {/* D25: ONE channels section. The store master and the personal
           switch for the same channel live in the same row, labelled
-          «للمحل كله» / «ليّا أنا», so the two layers can never read as a
+          «للمحل بأكمله» / «لحسابي», so the two layers can never read as a
           contradiction (email on+disabled here, off over there). */}
+      {section === "delivery" && (
       <Card title={t("rd.notif.channels.title")} desc={t("rd.notif.channels.railDesc")} data-testid="rd-notif-card-channels">
       <div>
         {channels.map((channel, index) => {
@@ -362,7 +400,7 @@ export function NotificationsSettings() {
               label={t(channel.label_key)}
               desc={
                 channel.channel === "push"
-                  ? t("rd.notif.channels.pushUnavailable", "تنبيهات المتصفح لسه مش متاحة — مفيش تسجيل أجهزة شغال دلوقتي، فالمفتاح مقفول لحد ما تتوصل.")
+                  ? t("rd.notif.channels.pushUnavailable", "تنبيهات المتصفح غير متاحة بعد — لا يوجد تسجيل أجهزة يعمل حاليًا، فالمفتاح مقفل حتى يتم توصيله.")
                   : channel.locked
                     ? t("notif.channel.inApp.desc")
                     : silent
@@ -419,7 +457,9 @@ export function NotificationsSettings() {
         <p className="rs-card-foot">{t("rd.notif.channels.readOnlyStore")}</p>
       )}
       </Card>
+      )}
 
+      {section === "sounds" && (
       <Card title={t("rd.notif.sounds.title")} desc={t("rd.notif.sounds.railDesc")} data-testid="rd-notif-card-sounds">
       <div data-testid="rd-sound-picker">
         <NotificationSoundPicker
@@ -431,7 +471,9 @@ export function NotificationsSettings() {
         {t("rd.notif.sounds.honest")}
       </p>
       </Card>
+      )}
 
+      {section === "quiet-hours" && (
       <Card title={t("rd.notif.quiet.title")} desc={t("rd.notif.quiet.railDesc")} data-testid="rd-notif-card-quiet">
       <div data-testid="rd-quiet-line" className="rs-row">
         <span className="rs-row-label">
@@ -487,7 +529,9 @@ export function NotificationsSettings() {
         </span>
       </div>
             </Card>
+      )}
 
+      {section === "test" && (
       <Card title={t("rd.notif.test.title")} desc={t("rd.notif.test.desc")} data-testid="rd-notif-card-test">
       <div className="rs-row">
         <p className="min-w-0 flex-[1_1_220px] text-[12.5px] leading-relaxed text-muted-foreground">{t("rd.notif.test.desc")}</p>
@@ -509,7 +553,9 @@ export function NotificationsSettings() {
         </button>
       </div>
       </Card>
+      )}
 
+      {section !== "index" && (
       <div className="mt-4 space-y-2">
         {busy && (
           <p className="inline-flex items-center gap-2 text-[12.5px] text-muted-foreground">
@@ -517,7 +563,7 @@ export function NotificationsSettings() {
             {t("notif.saving")}
           </p>
         )}
-        {quiet.active_now && (
+        {section === "quiet-hours" && quiet.active_now && (
           <SettingsNotice tone="info" data-testid="notif-quiet-active">
             <span className="inline-flex items-center gap-2">
               <BellOff className="h-3.5 w-3.5" />
@@ -534,8 +580,11 @@ export function NotificationsSettings() {
             </span>
           </SettingsNotice>
         )}
-        <p className="text-[11.5px] leading-relaxed text-muted-foreground">{t("notif.footnote")}</p>
+        {(section === "delivery" || section === "quiet-hours") && (
+          <p className="text-[11.5px] leading-relaxed text-muted-foreground">{t("notif.footnote")}</p>
+        )}
       </div>
+      )}
     </SettingsShell>
   );
 }

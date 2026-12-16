@@ -23,6 +23,24 @@ import {
   settingsSearchEntries,
   SETTINGS_SEARCH_SUPPORT,
 } from "./settingsSearchIndex";
+import { sectionByPath } from "@/components/settings/settingsManifest";
+import { redesignSectionForPath } from "./settingsRedesignRoutes";
+import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
+
+/**
+ * Search must not offer a page the route guard will deny: a cashier
+ * searching «سياسات الأمان» or «قنوات» used to land on a denied/blank
+ * page. Unknown access (still loading / failed read) is not a denial —
+ * entries stay, and the guard + server decide, as everywhere else.
+ */
+export function filterSearchEntriesByAccess(entries, canSee) {
+  if (!Array.isArray(entries) || typeof canSee !== "function") return entries;
+  return entries.filter((entry) => {
+    const section = sectionByPath(entry.route) || redesignSectionForPath(entry.route);
+    if (!section) return true;
+    return canSee(section) !== false;
+  });
+}
 
 export const SEARCH_HIGHLIGHT_KEY = "fihrist:settings-search-highlight";
 
@@ -188,18 +206,19 @@ export default function SettingsSearch({
   placeholder,
 }) {
   const t = useT();
+  const { canSee } = useSettingsAccess();
   const navigate = useNavigate();
   // Display + matching in the UI language; Arabic synonyms stay in the
   // entry for matching, the label/helper/breadcrumb resolve via t().
   const localizedEntries = React.useMemo(
     () =>
-      entries.map((entry) => ({
+      filterSearchEntriesByAccess(entries, canSee).map((entry) => ({
         ...entry,
         label: entry.labelKey ? t(entry.labelKey, entry.label) : entry.label,
         helper: entry.helperKey ? t(entry.helperKey, entry.helper) : entry.helper,
         breadcrumb: entry.breadcrumbKey ? t(entry.breadcrumbKey, entry.breadcrumb) : entry.breadcrumb,
       })),
-    [entries, t],
+    [entries, t, canSee],
   );
   const { pathname } = useLocation();
   const [query, setQuery] = React.useState(initialQuery);
