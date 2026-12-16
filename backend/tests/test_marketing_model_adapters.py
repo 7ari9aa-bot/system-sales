@@ -255,6 +255,9 @@ class CloudflareFluxTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(b'name="prompt"', seen[0].content)
         self.assertEqual(seen[1].headers["content-type"], "application/json")
         self.assertIn(b'"steps":4', seen[1].content.replace(b" ", b""))
+        # Schnell live schema rejects width/height (400 code 5006).
+        self.assertNotIn(b'"width"', seen[1].content)
+        self.assertNotIn(b'"height"', seen[1].content)
 
     def test_flux_builder_fail_closed_without_secrets(self) -> None:
         import os
