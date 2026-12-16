@@ -21,7 +21,7 @@ export default function InventoryProductGrid({ rows, onOpen, onShowLow, matchedO
       <div>
         <h2 className="text-[15px] font-semibold">المنتجات ضمن جدول المخزون</h2>
         <p className="mt-1 text-[11px] text-muted-foreground">
-          {arabicCount(products.length, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })} • {arabicCount(rows.length, { zero: "لا متغيرات", one: "متغير واحد", two: "متغيران", few: "متغيرات", many: "متغيرًا" })} حسب الفلاتر الحالية
+          {arabicCount(products.length, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })} • {arabicCount(rows.length, { zero: "لا متغيرات", one: "متغير واحد", two: "متغيران", few: "متغيرات", many: "متغيرًا" })} حسب التصفيات الحالية
         </p>
       </div>
 

@@ -25,30 +25,30 @@ const KIND_AR = {
 
 const STATUS_AR = {
   draft: "مسودة",
-  in_review: "مستني مراجعتك",
+  in_review: "بانتظار مراجعتك",
   changes_requested: "مطلوب تعديل",
   approved: "معتمد",
   rejected: "مرفوض",
-  scheduled: "متجدول",
+  scheduled: "مجدول",
   published: "نُشر",
-  verified: "نُشر ومؤكَّد",
+  verified: "نُشر وتُحقق منه",
   cancelled: "أُلغي",
   blocked: "متوقف لسبب",
   planned: "مخطط",
-  running: "يعملة",
-  done: "خلصت",
-  stopped: "توقّف",
-  connected: "مربوط",
-  not_connected: "غير مربوط",
+  running: "قيد التشغيل",
+  done: "اكتملت",
+  stopped: "توقفت",
+  connected: "مرتبط",
+  not_connected: "غير مرتبط",
   in_stock: "متاح",
   low_stock: "كمية قليلة",
   out_of_stock: "نافد",
   active: "يعمل",
   paused: "متوقف مؤقتًا",
-  inactive: "غير مفعَّل",
+  inactive: "غير مفعّل",
   ambiguous: "النتيجة غير مؤكدة",
   gate_pending: "يُفحص قبل النشر",
-  publishing: "يُنشَر الآن",
+  publishing: "يُنشر الآن",
   failed: "فشل",
   expired: "انتهت مدته",
   superseded: "نسخة قديمة",
@@ -68,13 +68,13 @@ const CHANNEL_AR = {
 export const channelAr = (value) => CHANNEL_AR[value] || null;
 
 /** Arabic-only error surface: never echo raw English detail to the merchant. */
-export function errorAr(error, fallback = "العملية لم تكتمل، حاول مرة أخرى.") {
+export function errorAr(error, fallback = "لم تكتمل العملية، حاول مرة أخرى.") {
   if (error?.status === 404 || error?.status === 501)
-    return "تسويق البراند غير مفعَّل بعد في هذه البيئة.";
+    return "تسويق البراند غير مفعّل بعد في هذه البيئة.";
   if (error?.status === 403)
-    return "تسويق البراند غير متاح لحسابك الحالي — فهو ليس ضمن خطتك أو لا تسمح به صلاحيتك.";
+    return "تسويق البراند غير متاح لحسابك الحالي — ربما غير مشمول في خطتك أو لا تسمح به صلاحيتك.";
   if (error?.status === 409)
-    return "الجدولة تحتاج إلى تفعيل كامل، والوضع الحالي تجهيز ومراجعة فقط.";
+    return "الجدولة تحتاج تفعيلًا كاملًا، الوضع الحالي تجهيز ومراجعة فقط.";
   const message = error?.message || "";
   // Envelope message is Arabic when the backend wrote one; anything
   // Latin-heavy is a raw detail we refuse to show the merchant.
@@ -183,7 +183,7 @@ export function groupRecents(threads, now = new Date()) {
   const groups = [
     { id: "today", label: "اليوم", threads: [] },
     { id: "yesterday", label: "أمس", threads: [] },
-    { id: "older", label: "أقدم من ذلك", threads: [] },
+    { id: "older", label: "قبل ذلك", threads: [] },
   ];
   for (const thread of threads) {
     const at = thread.updated_at ? new Date(thread.updated_at).getTime() : NaN;
@@ -231,8 +231,8 @@ export function isBrainOffMessage(message) {
 /** System notices are labelled by provenance so a canned state line is
  * never presented as model speech. Null = a real model reply. */
 const NOTICE_AR = {
-  brain_not_configured: "تنبيه من النظام — عقل التسويق غير مفعَّل بعد، سُجّل طلبك فقط",
-  element_ambiguous: "تنبيه من النظام — تحتاج إلى تحديد العنصر أولًا",
+  brain_not_configured: "تنبيه من النظام — عقل التسويق غير مفعّل بعد، سُجّل طلبك فقط",
+  element_ambiguous: "تنبيه من النظام — يلزم تحديد العنصر أولًا",
   structured_intent: "نتيجة إجراء من النظام — ليست ردًا من عقل التسويق",
   brain_error: "تنبيه من النظام — لم يكتمل هذا الرد",
 };

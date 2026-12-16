@@ -42,7 +42,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
 
   const decide = (post, decision) => {
     if (decision === "changes_requested" && !(reasons[post.spec_id] || "").trim()) {
-      setError("اكتب سبب التعديل أولًا ليُجهَّز صحيحًا.");
+      setError("اكتب سبب التعديل أولًا ليُجهَّز بصورة صحيحة.");
       return;
     }
     if (decision === "rejected" && confirming !== post.spec_id) {
@@ -71,7 +71,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
     const target = targets[Number(form.target || 0)] || targets[0];
     const when = form.when || (post.preview?.scheduled_at || "").slice(0, 16);
     if (!target || !when) {
-      setError("اختر حسابًا مربوطًا وموعدًا للجدولة أولًا.");
+      setError("اختر حسابًا مرتبطًا وموعدًا للجدولة أولًا.");
       return;
     }
     act(() =>
@@ -90,7 +90,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
   const approvedPosts = approved.data?.items || [];
 
   return (
-    <Page title="مراجعة المحتوى" subtitle="كل منشور بمعاينته الكاملة قبل أي خطوة — الموافقة من هنا بس.">
+    <Page title="مراجعة المحتوى" subtitle="كل منشور بمعاينته الكاملة قبل أي خطوة — الموافقة من هنا فقط.">
       <ShadowNote mode={mode} />
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
 
@@ -98,13 +98,13 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
         state={queue.state === "ready" && posts.length === 0 ? "empty" : queue.state}
         error={queue.error}
         onRetry={queue.reload}
-        emptyText="لا توجد منشورات تنتظر موافقتك الآن. بمجرد تجهيز منشور سيظهر هنا."
-        emptyCta={<Link className={btnGhost} to="/brand-marketing/chat">اطلب منشور من المحادثة</Link>}
+        emptyText="لا توجد منشورات بانتظار موافقتك الآن. بمجرد تجهيز منشور سيظهر هنا."
+        emptyCta={<Link className={btnGhost} to="/brand-marketing/chat">طلب منشور من المحادثة</Link>}
       >
         <div className="space-y-3">
           {posts.map((post) => {
             const p = post.preview || {};
-            const headline = p.headline || post.spec?.copy?.headline || "منشور من غير عنوان";
+            const headline = p.headline || post.spec?.copy?.headline || "منشور دون عنوان";
             return (
               <article key={post.spec_id} className={cardCls} aria-label={`مراجعة: ${headline}`}>
                 <div className="flex flex-wrap items-center gap-2">
@@ -117,8 +117,8 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                     <p className="text-sm text-muted-foreground">
                       {channelAr(t.channel)} —{" "}
                       {t.account_connected ? (
-                        <span dir="auto">{t.account_name || "حساب مربوط"}</span>
-                      ) : "غير مربوط"}
+                        <span dir="auto">{t.account_name || "حساب مرتبط"}</span>
+                      ) : "غير مرتبط"}
                       {" "}— {formatAr(t.media_format) || "شكل المحتوى غير معروف"}
                     </p>
                     <div className="flex flex-wrap gap-2">
@@ -127,11 +127,11 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                           <img key={i} src={img.storage_ref} alt={`صورة المنشور ${i + 1}`}
                             className="h-40 w-auto rounded-xl border border-border object-contain" />
                         ) : (
-                          <p key={i} className="rounded-xl border border-border p-3 text-xs text-muted-foreground">الصورة لم تُصيَّر بعد</p>
+                          <p key={i} className="rounded-xl border border-border p-3 text-xs text-muted-foreground">لم تُصيَّر الصورة بعد</p>
                         ),
                       )}
                       {(t.images || []).length === 0 ? (
-                        <p className="rounded-xl border border-border p-3 text-xs text-muted-foreground">لا يوجد صورة مصيّرة للمنشور هذا</p>
+                        <p className="rounded-xl border border-border p-3 text-xs text-muted-foreground">لا توجد بعد صورة مُصيَّرة لهذا المنشور</p>
                       ) : null}
                     </div>
                   </div>
@@ -148,36 +148,36 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                   <div><dt className="text-muted-foreground">دعوة الإجراء</dt><dd dir="auto">{p.cta || "—"}</dd></div>
                 </dl>
                 {p.backdrop_generated ? (
-                  <p className="text-xs text-muted-foreground">الخلفية مولّدة بالذكاء الاصطناعي، وصورة المنتج حقيقية ومقفولة.</p>
+                  <p className="text-xs text-muted-foreground">الخلفية مولّدة بالذكاء الاصطناعي، وصورة المنتج حقيقية ومثبّتة.</p>
                 ) : null}
                 {(p.missing || []).length ? (
                   <p className="rounded-xl border border-warning/40 bg-warning/10 p-2 text-sm">
-                    ناقص قبل النشر: {p.missing.map((m) => ({
+                    ينقص قبل النشر: {p.missing.map((m) => ({
                       image: "صورة مصيّرة", price: "سعر معروف",
-                      account: "حساب مربوط", scheduled_at: "موعد مجدول",
+                      account: "حساب مرتبط", scheduled_at: "موعد مجدول",
                     }[m] || "عنصر ناقص")).join("، ")}.
                   </p>
                 ) : null}
                 <label className="block text-sm">
-                  سبب التعديل (لازم لو طلبت تعديل)
+                  سبب التعديل (مطلوب إن طلبت تعديلًا)
                   <input className={inputCls} dir="auto"
                     value={reasons[post.spec_id] || ""}
                     onChange={(e) => setReasons((r) => ({ ...r, [post.spec_id]: e.target.value }))}
-                    placeholder="مثلا: غيّر العنوان وخلّيه أقصر" />
+                    placeholder="مثالًا: غيّر العنوان واجعله أقصر" />
                 </label>
                 {confirming === post.spec_id ? (
                   <div className="flex flex-wrap items-center gap-2 rounded-xl border border-destructive/50 p-3 text-sm" role="alert">
-                    <p>متأكد إنك هترفض المنشور هذا وتوقّفه؟</p>
+                    <p>هل أنت متأكد أنك سترفض هذا المنشور وتوقفه؟</p>
                     <button type="button" className={btnPrimary} disabled={busy}
                       onClick={() => decide(post, "rejected")}>نعم، ارفض وأوقف</button>
-                    <button type="button" className={btnGhost} onClick={() => setConfirming(null)}>لا، عد</button>
+                    <button type="button" className={btnGhost} onClick={() => setConfirming(null)}>لا، عودة</button>
                   </div>
                 ) : null}
                 <div className="flex flex-wrap gap-2">
                   <button type="button" className={btnPrimary} disabled={busy}
-                    onClick={() => decide(post, "approved")}>أوافق على المعاينة هذه</button>
+                    onClick={() => decide(post, "approved")}>أوافق على هذه المعاينة</button>
                   <button type="button" className={btnGhost} disabled={busy}
-                    onClick={() => decide(post, "changes_requested")}>عدّل وعد إليّ</button>
+                    onClick={() => decide(post, "changes_requested")}>عدّل وارجع إليّ</button>
                   <button type="button" className={btnGhost} disabled={busy}
                     onClick={() => decide(post, "rejected")}>ارفض ووقّف</button>
                   <button type="button" className={btnGhost} disabled={busy}
@@ -185,7 +185,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                       kind: "spec", id: post.spec_id, label: headline,
                       revision: post.revision, spec_hash: post.spec_hash,
                     })}>
-                    تحدّث عن هذا المنشور
+                    الحديث عن هذا المنشور
                   </button>
                 </div>
                 {/* Shadow is warned once at the top of the page
@@ -217,8 +217,8 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
       ) : null}
 
       {approvedPosts.length > 0 ? (
-        <section className="space-y-3" aria-label="منشورات معتمدة مستنية الجدولة">
-          <h2 className="text-[15px] font-semibold text-foreground">معتمدة ومستنية الجدولة</h2>
+        <section className="space-y-3" aria-label="منشورات معتمدة بانتظار الجدولة">
+          <h2 className="text-[15px] font-semibold text-foreground">معتمدة وبانتظار الجدولة</h2>
           {approvedPosts.map((post) => {
             const p = post.preview || {};
             const targets = (p.targets || []).filter((t) => t.account_connected);
@@ -232,7 +232,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                 </p>
                 {targets.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
-                    لا يوجد حساب مربوط للمنشور هذا.{" "}
+                    لا يوجد حساب مرتبط لهذا المنشور.{" "}
                     <Link className="underline" to="/settings/channels">اربط صفحة</Link>
                   </p>
                 ) : (
@@ -242,7 +242,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                         onChange={(e) => setForms((f) => ({ ...f, [post.spec_id]: { ...form, target: e.target.value } }))}>
                         {targets.map((t, i) => (
                           <option key={`${t.channel}-${i}`} value={i}>
-                            {channelAr(t.channel)} — {t.account_name || "حساب مربوط"}
+                            {channelAr(t.channel)} — {t.account_name || "حساب مرتبط"}
                           </option>
                         ))}
                       </select>
@@ -255,7 +255,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                     <button type="button" className={btnPrimary}
                       disabled={busy || mode !== "on"}
                       onClick={() => schedule(post)}>
-                      جدول المنشور
+                      جدولة المنشور
                     </button>
                   </div>
                 )}

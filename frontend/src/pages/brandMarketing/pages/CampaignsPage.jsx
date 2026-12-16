@@ -38,7 +38,7 @@ export default function CampaignsPage({ enabled, campaignId }) {
                 <span><bdi>{campaign.item_count ?? 0}</bdi> عنصر — <bdi>{campaign.content_count ?? 0}</bdi> محتوى</span>
                 {(campaign.awaiting_review ?? 0) > 0 ? (
                   <Link className="underline" to="/brand-marketing/review">
-                    <bdi>{campaign.awaiting_review}</bdi> مستني مراجعتك
+                    <bdi>{campaign.awaiting_review}</bdi> بانتظار مراجعتك
                   </Link>
                 ) : null}
               </p>
@@ -47,7 +47,7 @@ export default function CampaignsPage({ enabled, campaignId }) {
               ) : null}
               <Section title="عناصر الحملة">
                 {(detail.data.items || []).length === 0 ? (
-                  <EmptyLine>لا توجد عناصر في الحملة هذه.</EmptyLine>
+                  <EmptyLine>لا توجد عناصر في هذه الحملة.</EmptyLine>
                 ) : (
                   <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
                     {detail.data.items.map((item) => (
@@ -63,7 +63,7 @@ export default function CampaignsPage({ enabled, campaignId }) {
               </Section>
               <Section title="المحتوى">
                 {(detail.data.content || []).length === 0 ? (
-                  <EmptyLine>لا يوجد محتوى مربوط بالحملة هذه.</EmptyLine>
+                  <EmptyLine>لا يوجد محتوى مرتبط بهذه الحملة بعد.</EmptyLine>
                 ) : (
                   <ul className="space-y-1 text-sm text-foreground">
                     {detail.data.content.map((row, i) => (
@@ -104,7 +104,7 @@ export default function CampaignsPage({ enabled, campaignId }) {
       title="الحملات"
       subtitle="تجميع للقراءة فقط لخطط الأسبوع ومحتواها — لا تشغيل أو إيقاف من هنا."
       actions={
-        <div className="flex gap-1" role="group" aria-label="فلتر القناة">
+        <div className="flex gap-1" role="group" aria-label="تصفية القناة">
           {[["", "الكل"], ["facebook", "فيسبوك"], ["instagram", "إنستجرام"]].map(([value, label]) => (
             <button key={value || "all"} type="button" aria-pressed={channel === value}
               disabled={list.state === "loading"}
@@ -133,7 +133,7 @@ export default function CampaignsPage({ enabled, campaignId }) {
                   {campaign.title_ar || "حملة أسبوع"}
                 </h2>
                 <Pill>{ar(campaign.status)}</Pill>
-                <Pill>قراءة بس</Pill>
+                <Pill>للقراءة فقط</Pill>
               </div>
               <p className="text-sm text-muted-foreground">
                 يبدأ {fmtDay(campaign.week_start_local || campaign.week_start)}
@@ -142,7 +142,7 @@ export default function CampaignsPage({ enabled, campaignId }) {
                 {" "}— <bdi>{campaign.item_count ?? 0}</bdi> عنصر،{" "}
                 <bdi>{campaign.content_count ?? 0}</bdi> محتوى
                 {(campaign.awaiting_review ?? 0) > 0
-                  ? <>، <bdi>{campaign.awaiting_review}</bdi> مستني مراجعتك</> : null}
+                  ? <>، <bdi>{campaign.awaiting_review}</bdi> بانتظار مراجعتك</> : null}
               </p>
               <Link className={btnGhost} to={`/brand-marketing/campaigns/${campaign.id}`}>
                 افتح الحملة
@@ -151,7 +151,7 @@ export default function CampaignsPage({ enabled, campaignId }) {
           ))}
           {ungrouped.total > 0 ? (
             <p className="text-sm text-muted-foreground">
-              {ungrouped.note || "محتوى غير مربوط بأي خطة أسبوع."}{" "}
+              {ungrouped.note || "محتوى غير مرتبط بأي خطة أسبوع."}{" "}
               (<bdi>{ungrouped.total}</bdi>)
             </p>
           ) : null}

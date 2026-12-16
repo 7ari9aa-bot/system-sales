@@ -201,7 +201,7 @@ export default function ProductsCatalogPage() {
       await setStatus.mutateAsync({ id: row.id, status });
       toast.success(status === "archived"
         ? t("catalog.toastArchived", { title: row.title, _fallback: `تم أرشفة «${row.title}» وخرج من قائمة البيع` })
-        : t("catalog.toastRestored", { title: row.title, _fallback: `تم رجوع «${row.title}» للبيع` }));
+        : t("catalog.toastRestored", { title: row.title, _fallback: `أُعيد «${row.title}» للبيع` }));
     } catch (e) {
       toast.error(e?.message ?? t("catalog.toastStatusError", "تعذّر تغيير حالة المنتج"));
     }
@@ -221,11 +221,11 @@ export default function ProductsCatalogPage() {
                     ? "bg-[#A94C08] text-white shadow-xs"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted"
                 }`}
-                title={t("catalog.viewCards", "عرض الكروت")}
+                title={t("catalog.viewCards", "عرض البطاقات")}
                 aria-pressed={viewMode === "cards"}
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
-                <span>{t("catalog.cards", "كروت")}</span>
+                <span>{t("catalog.cards", "بطاقات")}</span>
               </button>
               <button
                 type="button"
@@ -289,19 +289,19 @@ export default function ProductsCatalogPage() {
               ))}
             </select>
             <select value={filters.categoryId} disabled={!categories.data?.length} title={!categories.data?.length ? t("catalog.noCategories", "لا تصنيفات بعد") : undefined} onChange={(e) => patch({ categoryId: e.target.value })} className={`${SELECT} disabled:cursor-not-allowed disabled:opacity-50`} aria-label={t("catalog.category", "التصنيف")}>
-              <option value="">{categories.isLoading ? t("catalog.filterLoading", "جاري التحميل…") : categories.data?.length ? t("catalog.allCategories", "كل التصنيفات") : t("catalog.noCategories", "لا تصنيفات بعد")}</option>
+              <option value="">{categories.isLoading ? t("catalog.filterLoading", "جارٍ التحميل…") : categories.data?.length ? t("catalog.allCategories", "كل التصنيفات") : t("catalog.noCategories", "لا تصنيفات بعد")}</option>
               {(categories.data ?? []).map((c) => (
                 <option key={c.id} value={String(c.id)}>{c.name}</option>
               ))}
             </select>
-            <select value={filters.brandId} disabled={!brands.data?.length} title={!brands.data?.length ? t("catalog.noBrands", "لا ماركات بعد") : undefined} onChange={(e) => patch({ brandId: e.target.value })} className={`${SELECT} disabled:cursor-not-allowed disabled:opacity-50`} aria-label={t("catalog.brand", "الماركة")}>
-              <option value="">{brands.isLoading ? t("catalog.filterLoading", "جاري التحميل…") : brands.data?.length ? t("catalog.allBrands", "كل الماركات") : t("catalog.noBrands", "لا ماركات بعد")}</option>
+            <select value={filters.brandId} disabled={!brands.data?.length} title={!brands.data?.length ? t("catalog.noBrands", "لا علامات تجارية بعد") : undefined} onChange={(e) => patch({ brandId: e.target.value })} className={`${SELECT} disabled:cursor-not-allowed disabled:opacity-50`} aria-label={t("catalog.brand", "العلامة التجارية")}>
+              <option value="">{brands.isLoading ? t("catalog.filterLoading", "جارٍ التحميل…") : brands.data?.length ? t("catalog.allBrands", "كل العلامات التجارية") : t("catalog.noBrands", "لا علامات تجارية بعد")}</option>
               {(brands.data ?? []).map((b) => (
                 <option key={b.id} value={String(b.id)}>{b.name}</option>
               ))}
             </select>
             <select value={filters.season} disabled={!seasons.data?.length} title={!seasons.data?.length ? t("catalog.noSeasons", "لا مواسم بعد") : undefined} onChange={(e) => patch({ season: e.target.value })} className={`${SELECT} disabled:cursor-not-allowed disabled:opacity-50`} aria-label={t("catalog.season", "الموسم")}>
-              <option value="">{seasons.isLoading ? t("catalog.filterLoading", "جاري التحميل…") : seasons.data?.length ? t("catalog.allSeasons", "كل المواسم") : t("catalog.noSeasons", "لا مواسم بعد")}</option>
+              <option value="">{seasons.isLoading ? t("catalog.filterLoading", "جارٍ التحميل…") : seasons.data?.length ? t("catalog.allSeasons", "كل المواسم") : t("catalog.noSeasons", "لا مواسم بعد")}</option>
               {(seasons.data ?? []).map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
@@ -319,7 +319,7 @@ export default function ProductsCatalogPage() {
           {refreshing && (
             <div role="status" className="flex items-center gap-2 border-b border-border bg-muted/60 px-4 py-2 text-[12px] font-semibold text-muted-foreground">
               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-              {t("catalog.refreshing", "جاري تحديث النتائج…")}
+              {t("catalog.refreshing", "جارٍ تحديث النتائج…")}
             </div>
           )}
           {products.isError && rows.length === 0 ? (
@@ -365,7 +365,7 @@ export default function ProductsCatalogPage() {
                       <Link to={addHref} data-testid="catalog-add-product-empty" className={PRIMARY}><Plus className="h-4 w-4" /> {t("products.add", "إضافة منتج")}</Link>
                       {filtered ? (
                         <button type="button" className={GHOST} onClick={clearFilters}>
-                          {t("catalog.clearFilters", "مسح البحث والفلاتر")}
+                          {t("catalog.clearFilters", "مسح البحث والتصفيات")}
                         </button>
                       ) : (
                         <>
@@ -381,7 +381,7 @@ export default function ProductsCatalogPage() {
               })()}
             </div>
           ) : viewMode === "cards" ? (
-            /* عرض الكروت مع مساحة بارزة للصورة */
+            /* عرض البطاقات مع مساحة بارزة للصورة */
             <div className={`grid grid-cols-2 gap-3 p-4 transition-opacity lg:grid-cols-4 xl:grid-cols-5 ${refreshing ? "opacity-60" : ""}`}>
               {rows.map((row, index) => (
                 <div
@@ -476,11 +476,11 @@ export default function ProductsCatalogPage() {
                       <button
                         type="button"
                         disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "active")}
-                        aria-label={confirming === row.id ? t("catalog.confirmRestoreLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تأكيد رجوع {title} للبيع" }) : t("catalog.restoreLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "رجّع {title} للبيع" })}
+                        aria-label={confirming === row.id ? t("catalog.confirmRestoreLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تأكيد إعادة {title} إلى البيع" }) : t("catalog.restoreLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "رجّع {title} للبيع" })}
                         className="inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#bfe6cb] bg-[#eaf7ee] px-2.5 py-1.5 text-[12px] font-semibold text-[#1e7a3c] transition-colors hover:border-[#1e7a3c]"
                       >
                         <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-                        {confirming === row.id ? t("catalog.confirm", "تأكيد؟") : t("catalog.restore", "رجّعه للبيع")}
+                        {confirming === row.id ? t("catalog.confirm", "تأكيد؟") : t("catalog.restore", "إعادته إلى البيع")}
                       </button>
                     ) : (
                       <button
@@ -510,7 +510,7 @@ export default function ProductsCatalogPage() {
                     <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center text-[12px] font-semibold text-[#8a8277]">{t("cashier.returns.colIndex", "م")}</th>
                     <th className={TH}>{t("catalog.colProduct", "المنتج")}</th>
                     <th className={TH}>{t("catalog.category", "التصنيف")}</th>
-                    <th className={TH}>{t("catalog.brand", "الماركة")}</th>
+                    <th className={TH}>{t("catalog.brand", "العلامة التجارية")}</th>
                     <th className={TH}>{t("catalog.colSeasonMaterial", "الموسم / الخامة")}</th>
                     <th className={TH}>{t("catalog.colVariants", "التركيبات")}</th>
                     <th className={TH}>{t("catalog.colStock", "الرصيد (قطعة)")}</th>
@@ -574,7 +574,7 @@ export default function ProductsCatalogPage() {
                           </Link>
                           {row.status === "archived" ? (
                             <button type="button" disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "active")} className="inline-flex items-center gap-1 rounded-lg border border-[#bfe6cb] bg-[#eaf7ee] px-2.5 py-1.5 text-[12px] font-semibold text-[#1e7a3c] hover:border-[#1e7a3c]">
-                              <RotateCcw className="h-3.5 w-3.5" /> {confirming === row.id ? t("catalog.confirmRestore", "تأكيد الرجوع؟") : t("catalog.restore", "رجّعه للبيع")}
+                              <RotateCcw className="h-3.5 w-3.5" /> {confirming === row.id ? t("catalog.confirmRestore", "تأكيد الرجوع؟") : t("catalog.restore", "إعادته إلى البيع")}
                             </button>
                           ) : (
                             <button type="button" disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "archived")} className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold ${confirming === row.id ? "border-primary bg-[#fff1e6] text-[#B45309]" : "border-border text-muted-foreground hover:border-primary hover:text-primary"}`}>
@@ -604,7 +604,7 @@ export default function ProductsCatalogPage() {
                 <Link to={addHref} data-testid="catalog-add-product-empty" className={PRIMARY}><Plus className="h-4 w-4" /> {t("products.add", "إضافة منتج")}</Link>
                 {isFiltered ? (
                   <button type="button" className={GHOST} onClick={clearFilters}>
-                    {t("catalog.clearFilters", "مسح البحث والفلاتر")}
+                    {t("catalog.clearFilters", "مسح البحث والتصفيات")}
                   </button>
                 ) : (
                   <>

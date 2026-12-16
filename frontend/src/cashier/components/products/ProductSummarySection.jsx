@@ -19,7 +19,7 @@ export default function ProductSummarySection({ rows, variantCount }) {
       <div className={SECTION_HEAD}>
         <span className={DOT} />
         <h2 className={SECTION_TITLE}>ملخص المخزون</h2>
-        <span className={SECTION_HINT}>يُحدَّث تلقائياً من جدول التركيبات</span>
+        <span className={SECTION_HINT}>يُحدَّث تلقائيًا من جدول التركيبات</span>
       </div>
 
       <div className={GRID2}>

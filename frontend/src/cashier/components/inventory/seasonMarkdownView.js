@@ -98,7 +98,7 @@ export function markdownErrorMessage(kind) {
     case "forbidden":
       return "تخفيض الموسم من صلاحية صاحب المتجر، ولا ينفّذه المدير إلا إذا سمح بذلك صاحب المتجر من إعدادات المستخدمين. اطلب من صاحب المتجر تنفيذه.";
     case "invalid":
-      return "النسبة لازم تكون من 0.01 لـ90 وبحد أقصى رقمين بعد العلامة، واسم الموسم مطلوب.";
+      return "يجب أن تكون النسبة من 0.01 إلى 90 وبحد أقصى رقمين بعد العلامة، واسم الموسم مطلوب.";
     case "offline":
       return "تعذّر الوصول إلى الخادم. تأكد من الاتصال وأعد المحاولة.";
     default:
@@ -109,5 +109,5 @@ export function markdownErrorMessage(kind) {
 /** The message after a successful apply. */
 export function appliedMessage(result) {
   const n = Number(result?.applied) || 0;
-  return `اتخفّض سعر ${fmtInt(n)} مقاس.`;
+  return `خُفّض سعر ${fmtInt(n)} مقاس.`;
 }

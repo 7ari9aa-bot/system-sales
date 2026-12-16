@@ -139,7 +139,7 @@ export default function LibraryPage({ enabled }) {
                   لا توجد صورة معاينة
                 </p>
               )}
-              <p className="font-medium text-foreground" dir="auto">{a.title || "أصل من غير عنوان"}</p>
+              <p className="font-medium text-foreground" dir="auto">{a.title || "أصل دون عنوان"}</p>
               <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                 <Pill>{KIND_AR[a.kind] || "أصل"}</Pill>
                 <span>فحص: {ar(a.check_status)}</span>
@@ -170,7 +170,7 @@ export default function LibraryPage({ enabled }) {
         <div className="space-y-2 text-center">
           <p className="text-sm text-muted-foreground" data-testid="bm-library-total">
             عرض <bdi>{assets.length}</bdi> من <bdi>{total}</bdi> أصل
-            {hasMore ? " — يوجد المزيد" : ""}
+            {hasMore ? " — يوجد المزيد بعد" : ""}
           </p>
           {truncated ? (
             <p
@@ -178,13 +178,13 @@ export default function LibraryPage({ enabled }) {
               role="note"
               data-testid="bm-library-truncated"
             >
-              المكتبة كبيرة، وهذه النتائج من أول جزء فُحص فقط — ابحث أو صفِّ بالنوع لتصل إلى بقية الأصول.
+              المكتبة كبيرة، وهذه النتائج من أول جزء فُحص فقط — ابحث أو صفِّ بالنوع للوصول إلى بقية الأصول.
             </p>
           ) : null}
           {hasMore ? (
             <button type="button" className={btnGhost} disabled={loadingMore}
               onClick={loadMore} data-testid="bm-library-more">
-              {loadingMore ? "جارٍ تحميل…" : "عرض المزيد"}
+              {loadingMore ? "جارٍ التحميل…" : "عرض المزيد"}
             </button>
           ) : null}
         </div>
@@ -228,7 +228,7 @@ export default function LibraryPage({ enabled }) {
               { method: "POST", body: form }))}>
             سجّل الأصل
           </button>
-          <p className="text-xs text-muted-foreground">التسجيل ليس فحص: الأصل بيبدأ «لم يُفحص بعد» لحد ما يتقاس فعليًا.</p>
+          <p className="text-xs text-muted-foreground">التسجيل ليس فحصًا: يبدأ الأصل «لم يُفحص بعد» حتى يُقاس فعليًا.</p>
         </div>
       </details>
       ) : null}

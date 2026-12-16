@@ -45,7 +45,7 @@ export default function InsightsPage({ enabled }) {
       title="الرؤى"
       subtitle="أرقام من سجلات التسويق الحقيقية — ما لم يُقَس بعد لن نخترعه."
       actions={
-        <div className="flex gap-1" role="group" aria-label="فلتر القناة">
+        <div className="flex gap-1" role="group" aria-label="تصفية القناة">
           {[["", "الكل"], ["facebook", "فيسبوك"], ["instagram", "إنستجرام"]].map(([value, label]) => (
             <button key={value || "all"} type="button" aria-pressed={channel === value}
               disabled={insights.state === "loading"}
@@ -73,7 +73,7 @@ export default function InsightsPage({ enabled }) {
               <div className={cardCls}>
                 <p className="text-sm text-foreground">
                   نُشر: <bdi>{data.published_or_verified ?? 0}</bdi> —
-                  متجدول: <bdi>{data.scheduled ?? 0}</bdi> —
+                  مجدول: <bdi>{data.scheduled ?? 0}</bdi> —
                   نتيجة غير مؤكدة: <bdi>{data.ambiguous ?? 0}</bdi>
                 </p>
                 <p className="text-sm text-muted-foreground">
@@ -82,7 +82,7 @@ export default function InsightsPage({ enabled }) {
                 </p>
                 {(data.ambiguous || 0) > 0 ? (
                   <p className="rounded-xl border border-warning/40 bg-warning/10 p-2 text-sm" role="alert">
-                    فيه نشر نتيجته غير مؤكدة: لا تعيد النشر، انتظر التحقق من المنصة الأول.
+                    يوجد نشر نتيجته غير مؤكدة: لا تُعد النشر، وانتظر التحقق من المنصة أولًا.
                   </p>
                 ) : null}
                 {data.scope_note ? <p className="text-xs text-muted-foreground">{data.scope_note}</p> : null}
@@ -128,7 +128,7 @@ export default function InsightsPage({ enabled }) {
             <Section title="التجارب">
               <div className={cardCls}>
                 {(data.experiments || []).length === 0 ? (
-                  <EmptyLine>لا يوجد تجارب مسجلة.</EmptyLine>
+                  <EmptyLine>لا توجد تجارب مسجلة بعد.</EmptyLine>
                 ) : (
                   <ul className="space-y-2">
                     {data.experiments.map((e) => (
@@ -136,7 +136,7 @@ export default function InsightsPage({ enabled }) {
                         <p className="flex flex-wrap items-center gap-2">
                           <span dir="auto" className="font-medium">{e.name}</span>
                           <Pill>{ar(e.status)}</Pill>
-                          <span className="text-muted-foreground">بيقيس: <span dir="auto">{e.metric}</span></span>
+                          <span className="text-muted-foreground">يقيس: <span dir="auto">{e.metric}</span></span>
                         </p>
                         <p className="text-muted-foreground" dir="auto">{e.hypothesis}</p>
                         {e.result?.summary ? <p dir="auto">النتيجة: {e.result.summary}</p> : null}
@@ -178,7 +178,7 @@ export default function InsightsPage({ enabled }) {
                 محاولات مرفوضة: <bdi>{data.refused_actions ?? "غير معروف"}</bdi>
               </p>
               {(data.trust_ledger || []).length === 0 ? (
-                <EmptyLine>لا يوجد أفعال مسجلة.</EmptyLine>
+                <EmptyLine>لا توجد أفعال مسجلة بعد.</EmptyLine>
               ) : (
                 <ul className="space-y-1 text-sm text-foreground">
                   {data.trust_ledger.map((t, i) => (

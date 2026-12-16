@@ -78,7 +78,7 @@ export default function ProductImageCard({
                 <Sparkles className="h-3.5 w-3.5 text-amber-400" /> لماذا تعد صور الموديلات ضرورية؟
               </p>
               <p className="text-[11.5px] leading-relaxed text-zinc-200">
-                يستخدم الذكاء الاصطناعي (AI) صور الموديلات للتعرّف البصري عليها ومطابقتها فوراً عندما يرسل العميل صورة في محادثات واتساب أو إنستجرام، ليخبره بتوفر المقاسات والألوان والأسعار بدقة وسرعة دون انتظار.
+                يستخدم الذكاء الاصطناعي (AI) صور الموديلات للتعرّف البصري عليها ومطابقتها فورًا عندما يرسل العميل صورة في محادثات واتساب أو إنستجرام، ليخبره بتوفر المقاسات والألوان والأسعار بدقة وسرعة دون انتظار.
               </p>
               <div className="absolute top-full start-1/2 -translate-x-1/2 rtl:translate-x-1/2 border-4 border-transparent border-t-[#2a2622]" />
             </div>
@@ -99,7 +99,7 @@ export default function ProductImageCard({
           <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-[13px] text-center text-muted-foreground">
             <ImageOff className="h-8 w-8 text-muted-foreground" />
             <span>لا توجد صورة للموديل بعد</span>
-            <span className="text-[11px] text-muted-foreground">اضغط زر الرفع أو اسحب الصور لإضافتها فوراً</span>
+            <span className="text-[11px] text-muted-foreground">اضغط زر الرفع أو اسحب الصور لإضافتها فورًا</span>
           </div>
         )}
       </div>

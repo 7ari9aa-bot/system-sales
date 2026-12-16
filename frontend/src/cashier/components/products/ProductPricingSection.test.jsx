@@ -9,7 +9,7 @@ describe("ProductPricingSection: light definition, optional opening balance", ()
       <ProductPricingSection form={form} onPatch={() => {}} rowsCount={0} />
     );
     expect(html).toContain("رصيد افتتاحي (اختياري — صفر مسموح)");
-    expect(html).toContain("سيبها صفر واحفظ المنتج تعريف بس");
+    expect(html).toContain("اتركها صفرًا واحفظ المنتج تعريفًا فقط");
     expect(html).toContain('value="100"');
     expect(html).toContain("سعر البيع (ج.م)");
     expect(html).toContain("سعر شراء القطعة (ج.م)");

@@ -742,7 +742,7 @@ export default function ProductForm({
       })
     );
     if (marked === 0) toast.info("كل التركيبات لها باركود بالفعل");
-    else toast.success(`سيتم توليد باركود تلقائياً عند الحفظ لـ ${marked} تركيبة`);
+    else toast.success(`سيتم توليد باركود تلقائيًا عند الحفظ لـ ${marked} تركيبة`);
   }
 
   async function handleDeleteSaved(image) {
@@ -772,7 +772,7 @@ export default function ProductForm({
   async function handleBindSaved(image, variantId) {
     try {
       await bindProductImage(product.id, image.id, variantId);
-      toast.success(variantId ? "رُبطت الصورة باللون" : "الصورة رجعت لمعرض المنتج");
+      toast.success(variantId ? "رُبطت الصورة باللون" : "عادت الصورة إلى معرض المنتج");
       await refreshProduct();
     } catch (e) {
       toast.error(e?.message ?? "تعذّر ربط الصورة");
@@ -948,7 +948,7 @@ export default function ProductForm({
     <>
       <ProductEditorHero
         title={isEdit ? `تعديل المنتج: ${product.name}` : "إضافة منتج"}
-        subtitle="منتج جديد = تعريف فقط: الاسم والصورة وسعر البيع والألوان × المقاسات، وصفر كمية مسموح. الكميات تُسجَّل من المشتريات «وصلت بضاعة»، وأي رصيد افتتاحي هنا يصبح حركة مسجلة."
+        subtitle="منتج جديد = تعريف فقط: الاسم والصورة وسعر البيع والألوان × المقاسات، وصفر كمية مسموح. تُسجَّل الكميات من المشتريات «وصلت بضاعة»، وأي رصيد افتتاحي هنا يصبح حركة مسجلة."
         sku={product?.sku}
         canPrint={effectiveRows.length > 0}
         onPrintLabels={() => onPrintLabels?.(effectiveRows)}
@@ -960,7 +960,7 @@ export default function ProductForm({
           <div className="flex flex-wrap items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs font-semibold text-amber-900 animate-up mb-2">
             <div className="flex items-center gap-3">
               <Sparkles className="h-4 w-4 text-amber-600" />
-              <span>توجد مسودة محفوظة تلقائياً تضم ({models.length}) موديل من جلسة إدخال سابقة.</span>
+              <span>توجد مسودة محفوظة تلقائيًا تضم ({models.length}) موديل من جلسة إدخال سابقة.</span>
             </div>
             <div className="flex items-center gap-3">
               <button
@@ -1322,7 +1322,7 @@ export default function ProductForm({
                   ))}
                 </select>
                 {activeWarehouses.length === 1 && (
-                  <span className="text-[11px] text-muted-foreground">(المحل عنده مخزن واحد — يتضاف غيره من إعدادات المخازن)</span>
+                  <span className="text-[11px] text-muted-foreground">(لدى المتجر مخزن واحد — يُضاف غيره من إعدادات المخازن)</span>
                 )}
               </label>
             )}
@@ -1377,7 +1377,7 @@ export default function ProductForm({
               {models.length === 1
                 ? totalPiecesActive > 0
                   ? `(${curRows.length > 0 ? `${curRows.length} تركيبة مقاس × لون` : "موديل قياسي"} — إجمالي ${totalPiecesActive} قطعة)`
-                  : `(${curRows.length > 0 ? `${curRows.length} تركيبة مقاس × لون` : "موديل قياسي"} — تعريف من غير كمية)`
+                  : `(${curRows.length > 0 ? `${curRows.length} تركيبة مقاس × لون` : "موديل قياسي"} — تعريف دون كمية)`
                 : isPartialBatch
                   ? `(تم حفظ ${doneCount} من ${models.length} موديل — متبقي ${models.length - doneCount})`
                   : `(الموديل الحالي: ${totalPiecesActive} قطعة — إجمالي كل الموديلات: ${totalPiecesAllModels} قطعة)`}
@@ -1405,7 +1405,7 @@ export default function ProductForm({
               onClick={handleFormSubmit}
             >
               {isSaving
-                ? "جاري الحفظ…"
+                ? "جارٍ الحفظ…"
                 : isEdit
                   ? "حفظ تعديلات الموديل"
                   : isPartialBatch
@@ -1413,7 +1413,7 @@ export default function ProductForm({
                     : models.length === 1
                       ? totalPiecesActive > 0
                         ? `حفظ الموديل (${totalPiecesActive} قطعة رصيد افتتاحي)`
-                        : "حفظ تعريف المنتج (من غير كمية)"
+                        : "حفظ تعريف المنتج (دون كمية)"
                       : `حفظ كل الموديلات (${models.length} موديل - ${totalPiecesAllModels} قطعة)`}
             </button>
           </div>
@@ -1425,7 +1425,7 @@ export default function ProductForm({
         title="تقليل عدد الموديلات؟"
         description={
           pendingModelsCount !== null
-            ? `الموديلات من ${pendingModelsCount + 1} إلى ${models.length} فيها بيانات مدخلة وهتتمسح من المسودة. متأكد؟`
+            ? `الموديلات من ${pendingModelsCount + 1} إلى ${models.length} فيها بيانات مُدخلة وستُمسح من المسودة. هل أنت متأكد؟`
             : ""
         }
         confirmLabel="نعم، قلّل وامسح"

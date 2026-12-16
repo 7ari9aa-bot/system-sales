@@ -14,21 +14,21 @@ export const inputCls =
 export const cardCls = "space-y-3 rounded-2xl border border-border bg-card p-4";
 
 export const STATUS_AR = {
-  inactive: "غير مفعَّل", activating: "جارٍ التفعيل", active: "يعمل", paused: "متوقف مؤقتًا",
-  draft: "مسودة", in_review: "مستني مراجعتك", changes_requested: "مطلوب تعديل",
-  approved: "معتمد", rejected: "مرفوض", scheduled: "متجدول", published: "نُشر",
-  verified: "نُشر ومؤكَّد", cancelled: "أُلغي", blocked: "متوقف لسبب",
-  planned: "مخطط", superseded: "نسخة قديمة", running: "يعملة", done: "خلصت",
-  stopped: "توقّف", ambiguous: "النتيجة غير مؤكدة", gate_pending: "يُفحص قبل النشر",
-  publishing: "يُنشَر الآن", failed: "فشل", expired: "انتهت مدته",
+  inactive: "غير مفعّل", activating: "جارٍ التفعيل", active: "يعمل", paused: "متوقف مؤقتًا",
+  draft: "مسودة", in_review: "بانتظار مراجعتك", changes_requested: "مطلوب تعديل",
+  approved: "معتمد", rejected: "مرفوض", scheduled: "مجدول", published: "نُشر",
+  verified: "نُشر وتُحقق منه", cancelled: "أُلغي", blocked: "متوقف لسبب",
+  planned: "مخطط", superseded: "نسخة قديمة", running: "قيد التشغيل", done: "اكتملت",
+  stopped: "توقفت", ambiguous: "النتيجة غير مؤكدة", gate_pending: "يُفحص قبل النشر",
+  publishing: "يُنشر الآن", failed: "فشل", expired: "انتهت مدته",
   ok: "سليم", unreadable: "غير مقروء", unchecked: "لم يُفحص بعد",
   owned: "ملكك", licensed: "مرخّص", unknown: "حقوقه غير مؤكدة",
-  restricted: "مقيد الحقوق", connected: "مربوط", not_connected: "غير مربوط",
+  restricted: "مقيد الحقوق", connected: "مرتبط", not_connected: "غير مرتبط",
   in_stock: "متاح", low_stock: "كمية قليلة", out_of_stock: "نافد",
-  available: "متاح", unavailable: "غير متاح", shadow_only: "الوضع التجريبي فقط",
+  available: "متاح", unavailable: "غير متاح", shadow_only: "وضع تجريبي فقط",
   planned_not_scheduled_shadow: "موعد مخطط — غير مجدول فعليًا",
   planned_not_scheduled: "موعد مخطط — لم يُجدول بعد",
-  linked_publish_record: "مربوط بسجل نشر",
+  linked_publish_record: "مرتبط بسجل نشر",
 };
 export const CHANNEL_AR = {
   facebook: "فيسبوك", instagram: "إنستجرام", messenger: "ماسنجر",
@@ -42,12 +42,12 @@ export const LAYER_AR = {
   offers: "العروض", forbidden: "الممنوعات",
 };
 export const GRANT_AR = {
-  view_status: "يرى الحالة", view_performance: "يرى الأداء",
-  open_screen: "يفتح شامحادثة", explain_provenance: "يشرح المصدر",
-  request_post: "يطلب منشور", request_campaign: "يطلب حملة",
-  request_week: "يطلب خطة أسبوع", request_content: "يطلب محتوى",
-  pause: "يقترح إيقاف", cancel_item: "يقترح إلغاء عنصر",
-  postpone_item: "يقترح تأجيل عنصر",
+  view_status: "عرض الحالة", view_performance: "عرض الأداء",
+  open_screen: "فتح الشاشات", explain_provenance: "شرح المصدر",
+  request_post: "طلب منشور", request_campaign: "طلب حملة",
+  request_week: "طلب خطة أسبوع", request_content: "طلب محتوى",
+  pause: "اقتراح إيقاف", cancel_item: "اقتراح إلغاء عنصر",
+  postpone_item: "اقتراح تأجيل عنصر",
 };
 
 export const ar = (v) => STATUS_AR[v] || "—";
@@ -65,11 +65,11 @@ export const fmtDay = (v) =>
   v ? new Date(v).toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" }) : "غير محدد";
 
 /** Arabic-only error surface: never echo raw English detail. */
-export function errorAr(e, fallback = "العملية لم تكتمل، حاول مرة أخرى.") {
-  if (e?.status === 404) return "تسويق البراند غير مفعَّل بعد في هذه البيئة.";
+export function errorAr(e, fallback = "لم تكتمل العملية، حاول مرة أخرى.") {
+  if (e?.status === 404) return "تسويق البراند غير مفعّل بعد في هذه البيئة.";
   if (e?.status === 403)
-    return "تسويق البراند غير متاح لحسابك الحالي — فهو ليس ضمن خطتك أو لا تسمح به صلاحيتك.";
-  if (e?.status === 409) return "الجدولة تحتاج إلى تفعيل كامل، والوضع الحالي تجهيز ومراجعة فقط.";
+    return "تسويق البراند غير متاح لحسابك الحالي — ربما غير مشمول في خطتك أو لا تسمح به صلاحيتك.";
+  if (e?.status === 409) return "الجدولة تحتاج تفعيلًا كاملًا، الوضع الحالي تجهيز ومراجعة فقط.";
   const msg = e?.message || "";
   if (msg && /[؀-ۿ]/.test(msg)) return msg;
   return fallback;
@@ -140,7 +140,7 @@ export function ShadowNote({ mode }) {
     <p className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground" role="note">
       {mode === "shadow"
         ? "وضع تجريبي — تجهيز ومراجعة فقط، لا نشر ولا جدولة فعلية."
-        : "تسويق البراند مغلق الآن — لا نشر ولا جدولة فعلية."}
+        : "تسويق البراند متوقف الآن — لا نشر ولا جدولة فعلية."}
     </p>
   );
 }
@@ -175,7 +175,7 @@ export function useMarketingData(path, { enabled = true } = {}) {
       return result;
     } catch (e) {
       if (seqRef.current !== seq) return null;
-      setError(errorAr(e, "حصلت مشكلة في التحميل، حاول مرة أخرى بعد شوية."));
+      setError(errorAr(e, "حدثت مشكلة في التحميل، حاول مرة أخرى بعد قليل."));
       setState("error");
       return null;
     }
@@ -194,7 +194,7 @@ export function DataState({ state, error, emptyText, emptyCta, onRetry, children
   if (state === "error")
     return (
       <div className="flex flex-wrap items-center gap-3 py-2 text-sm" role="alert">
-        <p className="text-destructive">{error || "حصلت مشكلة في التحميل."}</p>
+        <p className="text-destructive">{error || "حدثت مشكلة في التحميل."}</p>
         {onRetry ? (
           <button type="button" className={btnGhost} onClick={onRetry}>حاول مرة أخرى</button>
         ) : null}

@@ -4,7 +4,7 @@ import { channelAr, contextLabel, formatDayTime, statusAr } from "./chatModel";
 const OPEN_STATUSES = ["in_review", "changes_requested", "draft"];
 const MISSING_AR = {
   image: "صورة مصيّرة", price: "سعر معروف",
-  account: "حساب مربوط", scheduled_at: "موعد مجدول",
+  account: "حساب مرتبط", scheduled_at: "موعد مجدول",
 };
 // Backend media_format values (feed/carousel/story); post/reel legacy.
 const FORMAT_AR = {
@@ -64,7 +64,7 @@ function DecisionActions({ card, busy, onDecide, decided }) {
   };
 
   return (
-    <CardShell label="كارت قرار" tone="decision">
+    <CardShell label="بطاقة قرار" tone="decision">
       <h3 className="font-semibold text-foreground">{card.title}</h3>
       {card.headline ? (
         <p dir="auto" className="font-medium leading-6 text-foreground/90">
@@ -76,9 +76,9 @@ function DecisionActions({ card, busy, onDecide, decided }) {
           <p className="text-xs text-muted-foreground">
             {channelAr(target.channel) || "قناة"} —{" "}
             {target.account_connected ? (
-              <span dir="auto">{target.account_name || "حساب مربوط"}</span>
+              <span dir="auto">{target.account_name || "حساب مرتبط"}</span>
             ) : (
-              "غير مربوط"
+              "غير مرتبط"
             )}
             {target.media_format
               ? <> — {FORMAT_AR[target.media_format] || "شكل المحتوى غير معروف"}</>
@@ -95,13 +95,13 @@ function DecisionActions({ card, busy, onDecide, decided }) {
                 />
               ) : (
                 <p key={i} className="rounded-xl border border-border p-3 text-xs text-muted-foreground">
-                  الصورة لم تُصيَّر بعد
+                  لم تُصيَّر الصورة بعد
                 </p>
               ),
             )}
             {(target.images || []).length === 0 ? (
               <p className="rounded-xl border border-border p-3 text-xs text-muted-foreground">
-                لا يوجد صورة مصيّرة للمنشور هذا
+                لا توجد بعد صورة مُصيَّرة لهذا المنشور
               </p>
             ) : null}
           </div>
@@ -143,13 +143,13 @@ function DecisionActions({ card, busy, onDecide, decided }) {
       </dl>
       {(preview.missing || []).length ? (
         <p className="rounded-xl border border-warning/40 bg-warning/10 p-2">
-          ناقص قبل النشر:{" "}
+          ينقص قبل النشر:{" "}
           {preview.missing.map((m) => MISSING_AR[m] || "عنصر ناقص").join("، ")}.
         </p>
       ) : null}
       {preview.backdrop_generated ? (
         <p className="text-xs text-muted-foreground">
-          الخلفية مولّدة بالذكاء الاصطناعي، وصورة المنتج حقيقية ومقفولة.
+          الخلفية مولّدة بالذكاء الاصطناعي، وصورة المنتج حقيقية ومثبّتة.
         </p>
       ) : null}
       {card.note ? <p className="text-xs leading-5 text-muted-foreground">{card.note}</p> : null}
@@ -157,7 +157,7 @@ function DecisionActions({ card, busy, onDecide, decided }) {
       {pending === "changes_requested" ? (
         <div className="space-y-2 pt-1">
           <label className="block text-xs font-medium text-muted-foreground" htmlFor="bm-decision-reason">
-            ايه الذي يتعدل؟
+            ما الذي يُعدَّل؟
           </label>
           <textarea
             id="bm-decision-reason"
@@ -175,7 +175,7 @@ function DecisionActions({ card, busy, onDecide, decided }) {
               disabled={busy || closed || !reason.trim()}
               onClick={() => onDecide?.(card, "changes_requested", reason.trim())}
             >
-              ابعت طلب التعديل
+              إرسال طلب التعديل
             </button>
             <button type="button" className={btnGhost} disabled={busy || closed} onClick={() => setPending(null)}>
               ارجع
@@ -184,7 +184,7 @@ function DecisionActions({ card, busy, onDecide, decided }) {
         </div>
       ) : pending === "rejected" ? (
         <div className="space-y-2 pt-1" role="alert">
-          <p className="leading-6">متأكد إنك هترفض المنشور هذا وتوقّفه؟</p>
+          <p className="leading-6">هل أنت متأكد أنك سترفض هذا المنشور وتوقفه؟</p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -195,7 +195,7 @@ function DecisionActions({ card, busy, onDecide, decided }) {
               نعم، ارفض وأوقف
             </button>
             <button type="button" className={btnGhost} disabled={busy || closed} onClick={() => setPending(null)}>
-              لا، عد
+              لا، عودة
             </button>
           </div>
         </div>
@@ -216,11 +216,11 @@ function DecisionActions({ card, busy, onDecide, decided }) {
       )}
       {closed ? (
         <p className="text-xs font-medium text-muted-foreground" data-testid="bm-decision-closed">
-          سُجّل القرار على هذه النسخة وأُغلق — هذه البطاقة لن تُنفَّذ مرة أخرى.
+          سُجّل القرار على هذه النسخة وأُغلق — لن تُنفَّذ هذه البطاقة مرة أخرى.
         </p>
       ) : null}
       <p className="text-xs leading-5 text-muted-foreground">
-        الموافقة من هذه البطاقة فقط ومرتبطة بالنسخة المعروضة هذه تمامًا — كتابة «موافق» في المحادثة لا توافق على شيء.
+        الموافقة من هذه البطاقة فقط ومرتبطة بالنسخة المعروضة تمامًا — كتابة «موافق» في المحادثة لا تُعد موافقة على شيء.
       </p>
     </CardShell>
   );
@@ -244,7 +244,7 @@ export default function DecisionCard({
 
   if (card.kind === "confirmation") {
     return (
-      <CardShell label="كارت تأكيد" tone="confirm">
+      <CardShell label="بطاقة تأكيد" tone="confirm">
         <h3 className="font-semibold text-foreground">{card.title}</h3>
         {card.preview?.diff?.length ? (
           <ul className="space-y-1 leading-6">
@@ -264,7 +264,7 @@ export default function DecisionCard({
           <p className="text-xs leading-5 text-muted-foreground">
             {card.note ? `${card.note} ` : ""}
             {card.expires_at
-              ? `ينتهي هذا التأكيد ${formatDayTime(card.expires_at)}، وبعدها يجب إنشاؤه من جديد.`
+              ? `ينتهي هذا التأكيد في ${formatDayTime(card.expires_at)}، وبعدها يجب إنشاؤه من جديد.`
               : null}
           </p>
         ) : null}
@@ -322,7 +322,7 @@ export default function DecisionCard({
           <p className="leading-6">
             {card.approval.live
               ? "الموافقة سارية على النسخة الحالية."
-              : "الموافقة غير سارية على النسخة الحالية — أي تعديل يحتاج إلى موافقة جديدة."}
+              : "الموافقة غير سارية على النسخة الحالية — أي تعديل يحتاج موافقة جديدة."}
           </p>
         ) : null}
       </CardShell>
@@ -338,7 +338,7 @@ export default function DecisionCard({
         ) : null}
         {card.queue_count !== undefined && card.queue_count !== null ? (
           <p className="leading-6">
-            منشورات مستنية موافقتك: <bdi>{card.queue_count}</bdi>
+            منشورات بانتظار موافقتك: <bdi>{card.queue_count}</bdi>
           </p>
         ) : null}
         {card.publish_counts ? (
@@ -405,7 +405,7 @@ export default function DecisionCard({
     const status = statusAr(card.element?.status);
     return (
       <p className="rounded-xl bg-surface px-3 py-2 text-xs leading-5 text-muted-foreground">
-        بنتكلم عن: <span dir="auto" className="text-foreground">{label}</span>
+        الحديث عن: <span dir="auto" className="text-foreground">{label}</span>
         {status ? ` — ${status}` : ""}
       </p>
     );

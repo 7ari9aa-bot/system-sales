@@ -26,7 +26,7 @@ export default function ChannelsPage({ enabled }) {
           <>
             <Section title="القنوات">
               {(data.channels || []).length === 0 ? (
-                <EmptyLine>لا يوجد قنوات مسجلة لتسويق البراند.</EmptyLine>
+                <EmptyLine>لا توجد قنوات مسجلة لتسويق البراند بعد.</EmptyLine>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2">
                   {(data.channels || []).map((c) => {
@@ -41,10 +41,10 @@ export default function ChannelsPage({ enabled }) {
                         <p className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-foreground">{channelAr(c.platform)}</span>
                           <Pill tone={c.connected ? "ok" : "muted"}>
-                            {c.connected ? "مربوط" : "غير مربوط"}
+                            {c.connected ? "مرتبط" : "غير مرتبط"}
                           </Pill>
                           <Pill tone={c.can_publish_now ? "ok" : "warn"}>
-                            {c.can_publish_now ? "يستطيع النشر الآن" : "النشر غير متاح الآن"}
+                            {c.can_publish_now ? "يمكنه النشر الآن" : "النشر غير متاح الآن"}
                           </Pill>
                         </p>
                         {c.display_name ? (
@@ -52,8 +52,8 @@ export default function ChannelsPage({ enabled }) {
                         ) : null}
                         <p className="text-sm text-muted-foreground">
                           {c.publish_note || (c.can_publish_now
-                            ? "النشر يمر بـ موافقتك قبل أي إرسال."
-                            : "النشر غير متاح الآن؛ التحضير والمراجعة يعملين.")}
+                            ? "يمر النشر على موافقتك قبل أي إرسال."
+                            : "النشر غير متاح الآن؛ التحضير والمراجعة يعملان.")}
                         </p>
                         <p className="text-sm text-muted-foreground">
                           {supported.length > 0
@@ -77,7 +77,7 @@ export default function ChannelsPage({ enabled }) {
               )}
               {(data.excluded_channels || []).length > 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  ليس ضمن تسويق البراند حاليًا:{" "}
+                  غير مشمول في تسويق البراند حاليًا:{" "}
                   {data.excluded_channels.map((c) => channelAr(c.platform)).join(" و")}.
                 </p>
               ) : null}
@@ -85,7 +85,7 @@ export default function ChannelsPage({ enabled }) {
 
             <Section title="الأدوات">
               {(data.tools || []).length === 0 ? (
-                <EmptyLine>لا يوجد أدوات مسجلة.</EmptyLine>
+                <EmptyLine>لا توجد أدوات مسجلة بعد.</EmptyLine>
               ) : (
                 <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
                   {(data.tools || []).map((tool) => (
@@ -109,14 +109,14 @@ export default function ChannelsPage({ enabled }) {
                       <p className="leading-6 text-muted-foreground">
                         {tool.reason_ar || (tool.available
                           ? "هذه الأداة متاحة من شاشتها."
-                          : "الأداة هذه غير متاحة الآن.")}
+                          : "هذه الأداة غير متاحة الآن.")}
                       </p>
                     </li>
                   ))}
                 </ul>
               )}
               <p className="text-sm text-muted-foreground">
-                المساعد لا يستطيع يربط حسابات ولا ينشر ولا يجدول — هذه خطواتك أنت من الشاشة.
+                لا يستطيع المساعد ربط الحسابات أو النشر أو الجدولة — هذه خطواتك أنت من الشاشة.
               </p>
             </Section>
           </>

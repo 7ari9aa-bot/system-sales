@@ -46,7 +46,7 @@ const CHANNEL_LABELS = {
   instagram: { ar: "إنستجرام", en: "Instagram" },
   facebook: { ar: "فيسبوك", en: "Facebook" },
   telegram: { ar: "تيليجرام", en: "Telegram" },
-  webchat: { ar: "شات الموقع", en: "Web chat" },
+  webchat: { ar: "محادثة الموقع", en: "Web chat" },
   email: { ar: "البريد", en: "Email" },
   unrecorded: { ar: "قناة غير مسجلة", en: "Channel not recorded" },
 };
@@ -54,7 +54,7 @@ export const channelLabel = (code, lang) =>
   CHANNEL_LABELS[code]?.[lang] || CHANNEL_LABELS[code]?.ar || code;
 
 const WEEKDAYS = {
-  ar: ["", "الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت", "الحد"],
+  ar: ["", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"],
   en: ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
 };
 export const weekdayLabel = (isodow, lang) =>
@@ -383,7 +383,7 @@ export function SizeColourMatrix({ rows, t }) {
       </table>
       {colours.length > shownColours.length ? (
         <p className="mt-1 text-[11px] text-muted-foreground">
-          {t("analytics.chart.other", "ألوان تانية")}: {colours.length - shownColours.length}
+          {t("analytics.chart.other", "ألوان أخرى")}: {colours.length - shownColours.length}
         </p>
       ) : null}
     </div>

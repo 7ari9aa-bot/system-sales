@@ -69,11 +69,11 @@ export default function StockFilters({ values, onChange, categories = [], brands
             فقائمة ثابتة في الكود كانت هتفلتر على قيم مش موجودة عند صاحبه. */}
         <div>
           <Label className={FIELD_LABEL}>المقاس</Label>
-          <Input value={size} onChange={(e) => set("size")(e.target.value)} placeholder="مثلاً M أو 42…" className={FIELD} />
+          <Input value={size} onChange={(e) => set("size")(e.target.value)} placeholder="مثلًا M أو 42…" className={FIELD} />
         </div>
         <div>
           <Label className={FIELD_LABEL}>اللون</Label>
-          <Input value={color} onChange={(e) => set("color")(e.target.value)} placeholder="مثلاً أحمر…" className={FIELD} />
+          <Input value={color} onChange={(e) => set("color")(e.target.value)} placeholder="مثلًا أحمر…" className={FIELD} />
         </div>
         <Pick label="حالة الرصيد" allLabel="كل الحالات" value={status} onChange={set("status")} options={Object.entries(INVENTORY_STATUS).map(([key, st]) => ({ value: key, label: st.label }))} />
         {showBranch && (

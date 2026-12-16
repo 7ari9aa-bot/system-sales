@@ -34,13 +34,13 @@ export default function BrandPage({ enabled }) {
     <Page title="هوية البراند" subtitle="قواعد البراند التي يُبنى عليها العمل — كل حفظ نسخة جديدة.">
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
       <DataState state={brain.state} error={brain.error} onRetry={brain.reload}
-        emptyText="لا يوجد دستور براند بعد. اكتب أول قاعدة أدناه وستصبح النسخة الأولى.">
+        emptyText="لا يوجد دستور براند بعد. اكتب أول قاعدة في الأسفل وستصبح النسخة الأولى.">
         {constitution ? (
           <>
             <Section title={`دستور البراند — نسخة ${constitution.version} (${ar(constitution.status)})`}>
               <div className={cardCls}>
                 {layers.length === 0 ? (
-                  <EmptyLine>لا يوجد قواعد مسجلة في الدستور.</EmptyLine>
+                  <EmptyLine>لا توجد قواعد مسجلة في الدستور بعد.</EmptyLine>
                 ) : null}
                 {Object.keys(LAYER_AR).map((layer) => {
                   const items = layers.filter((e) => e.layer === layer);
@@ -53,7 +53,7 @@ export default function BrandPage({ enabled }) {
                           <li key={e.id} dir="auto">
                             {e.text}
                             {e.source === "inferred" && !e.confirmed
-                              ? " (مستنتج، لم تؤكّده بعد)" : ""}
+                              ? " (مستنتج، لم تؤكده بعد)" : ""}
                           </li>
                         ))}
                       </ul>
@@ -71,7 +71,7 @@ export default function BrandPage({ enabled }) {
 
             {(brain.data?.unconfirmed_inferred || []).map((e) => (
               <div key={e.id} className="flex flex-wrap items-center gap-2 rounded-2xl border border-warning/40 bg-warning/10 p-3 text-sm">
-                <p dir="auto" className="min-w-0 flex-1">مستنتج ومحتاج تأكيدك: {e.text}</p>
+                <p dir="auto" className="min-w-0 flex-1">مستنتج ويحتاج تأكيدك: {e.text}</p>
                 <button type="button" className={btnPrimary} disabled={busy}
                   onClick={() => act(() => api("/marketing/workspace/brand-brain/confirm-inferred",
                     { method: "POST", body: { entry_id: e.id, accept: true } }))}>
@@ -88,7 +88,7 @@ export default function BrandPage({ enabled }) {
             <Section title="المجموعة الذهبية">
               <div className={cardCls}>
                 {(constitution.golden_set || []).length === 0 ? (
-                  <EmptyLine>لا توجد أمثلة ذهبية. أضف مثالًا يمثّل العمل الصحيح ليقيس عليه التقييم.</EmptyLine>
+                  <EmptyLine>لا توجد أمثلة ذهبية بعد. أضف مثالًا يمثل العمل الصحيح ليقاس عليه التقييم.</EmptyLine>
                 ) : (
                   <ul className="space-y-1 text-sm">
                     {constitution.golden_set.map((g) => (
@@ -108,14 +108,14 @@ export default function BrandPage({ enabled }) {
                   disabled={busy || !golden.title || !golden.expected}
                   onClick={() => act(() => api("/marketing/workspace/brand-brain/golden",
                     { method: "POST", body: golden }))}>
-                  أضف للمجموعة الذهبية
+                  إضافة إلى المجموعة الذهبية
                 </button>
               </div>
             </Section>
 
             <Section title="سجل الملاحظات">
               {(brain.data?.feedback_ledger || []).length === 0 ? (
-                <EmptyLine>لا يوجد قرارات أو ملاحظات مسجلة.</EmptyLine>
+                <EmptyLine>لا توجد قرارات أو ملاحظات مسجلة بعد.</EmptyLine>
               ) : (
                 <ul className="space-y-1 text-sm text-foreground">
                   {brain.data.feedback_ledger.map((f) => (
@@ -140,7 +140,7 @@ export default function BrandPage({ enabled }) {
           the first rule is exactly what's needed. */}
       {brain.state === "ready" || brain.state === "empty" ? (
       <div className={cardCls}>
-        <h2 className="font-semibold text-foreground">أضف قاعدة للدستور</h2>
+        <h2 className="font-semibold text-foreground">إضافة قاعدة إلى الدستور</h2>
         <label className="block text-sm">الطبقة
           <select className={inputCls} value={entry.layer}
             onChange={(e) => setEntry({ ...entry, layer: e.target.value })}>
@@ -152,14 +152,14 @@ export default function BrandPage({ enabled }) {
         <label className="block text-sm">القاعدة
           <input className={inputCls} dir="auto" value={entry.text}
             onChange={(e) => setEntry({ ...entry, text: e.target.value })}
-            placeholder="مثالًا: لا نعلن خصمًا إلا إن كان موجودًا فعليًا" />
+            placeholder="مثالًا: لا نعلن خصمًا إلا إن وُجد فعليًا" />
         </label>
         <button type="button" className={btnPrimary} disabled={busy || !entry.text.trim()}
           onClick={() => act(() => api("/marketing/workspace/brand-brain/constitution",
             { method: "POST", body: { entries: [...layers, { ...entry, source: "merchant" }] } }))}>
-          احفظ كنسخة جديدة
+          حفظ كنسخة جديدة
         </button>
-        <p className="text-xs text-muted-foreground">كل حفظ بيعمل نسخة جديدة، والقديمة بتفضل محفوظة.</p>
+        <p className="text-xs text-muted-foreground">كل حفظ ينشئ نسخة جديدة، وتبقى القديمة محفوظة.</p>
       </div>
       ) : null}
     </Page>

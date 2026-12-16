@@ -71,7 +71,7 @@ export default function BrandMarketingChat({
   // response) replays the same thread instead of piling up duplicates.
   const pendingCreateRef = React.useRef(null);
 
-  // A new selection handed in by the shell (e.g. «تحدّث عن هذا المنشور»)
+  // A new selection handed in by the shell (e.g. «الحديث عن هذا المنشور»)
   // replaces the chip; clearing/selecting inside the chat updates local
   // state and notifies the shell, which may then re-render with its own.
   const contextPropKey = contextProp ? `${contextProp.kind}:${contextProp.id}` : "";
@@ -153,7 +153,7 @@ export default function BrandMarketingChat({
       } catch (e) {
         if (cancelled) return;
         if (isThreadsUnavailable(e)) setUnavailable(true);
-        else setError(errorAr(e, "تعذّر نحمّل محادثاتك، حاول مرة أخرى."));
+        else setError(errorAr(e, "تعذّر تحميل محادثاتك، حاول مرة أخرى."));
       } finally {
         if (!cancelled) setLoadingList(false);
       }
@@ -185,7 +185,7 @@ export default function BrandMarketingChat({
         setError("");
       } catch (e) {
         if (isThreadsUnavailable(e)) setUnavailable(true);
-        else setError(errorAr(e, "البحث لم يكتمل، حاول مرة أخرى."));
+        else setError(errorAr(e, "لم يكتمل البحث، حاول مرة أخرى."));
       } finally {
         setSearching(false);
       }
@@ -201,7 +201,7 @@ export default function BrandMarketingChat({
         const payload = await client.listThreads({ archived: true });
         setArchivedThreads(Array.isArray(payload) ? payload : payload?.threads || []);
       } catch (e) {
-        setError(errorAr(e, "تعذّر تحميل المؤرشفة، حاول مرة أخرى."));
+        setError(errorAr(e, "تعذّر تحميل المحادثات المؤرشفة، حاول مرة أخرى."));
       }
     }
   };
@@ -224,7 +224,7 @@ export default function BrandMarketingChat({
       setArchivedThreads((rows) => [{ ...thread, status: "archived" }, ...rows]);
       if (thread.id === activeId) openThread(null);
     } catch (e) {
-      setError(errorAr(e, "الأرشفة لم تكتمل، حاول مرة أخرى."));
+      setError(errorAr(e, "لم تكتمل الأرشفة، حاول مرة أخرى."));
     }
   };
 
@@ -234,7 +234,7 @@ export default function BrandMarketingChat({
       setArchivedThreads((rows) => rows.filter((t) => t.id !== thread.id));
       setThreads((rows) => [{ ...thread, status: "active" }, ...rows]);
     } catch (e) {
-      setError(errorAr(e, "الاسترجاع لم يكتمل، حاول مرة أخرى."));
+      setError(errorAr(e, "لم يكتمل الاسترجاع، حاول مرة أخرى."));
     }
   };
 
@@ -246,7 +246,7 @@ export default function BrandMarketingChat({
       setThreads(apply);
       setArchivedThreads(apply);
     } catch (e) {
-      setError(errorAr(e, "تغيير الاسم لم يكتمل، حاول مرة أخرى."));
+      setError(errorAr(e, "لم يكتمل تغيير الاسم، حاول مرة أخرى."));
     }
   };
 
@@ -422,7 +422,7 @@ export default function BrandMarketingChat({
         new Set(current).add(`${card.spec_id}:${card.revision}:${card.spec_hash}`),
       );
       const titles = {
-        approved: "اعُتمد المنشور",
+        approved: "اعتُمد المنشور",
         rejected: "رُفض المنشور وأُوقف",
         changes_requested: "سُجّل طلب التعديل",
       };
@@ -432,7 +432,7 @@ export default function BrandMarketingChat({
           title: titles[decision] || "سُجّل قرارك",
           note:
             decision === "approved" && mode === "shadow"
-              ? "سُجّل الاعتماد، والجدولة الفعلية غير مفعَّلة بعد في الوضع التجريبي."
+              ? "سُجّل الاعتماد، والجدولة الفعلية لم تُفعَّل بعد في الوضع التجريبي."
               : null,
         });
       }
@@ -458,7 +458,7 @@ export default function BrandMarketingChat({
       onActivity?.();
     } catch (e) {
       if (activeIdRef.current === threadId)
-        setError(errorAr(e, "التأكيد لم يكتمل — ممكن يكون انتهت مدته، اطلب الإجراء من جديد."));
+        setError(errorAr(e, "لم يكتمل التأكيد — ربما انتهت مدته، اطلب الإجراء من جديد."));
     } finally {
       setCardBusy(false);
     }
@@ -497,7 +497,7 @@ export default function BrandMarketingChat({
       setUnavailable(false);
     } catch (e) {
       if (isThreadsUnavailable(e)) setUnavailable(true);
-      else setError(errorAr(e, "تعذّر نحمّل محادثاتك، حاول مرة أخرى."));
+      else setError(errorAr(e, "تعذّر تحميل محادثاتك، حاول مرة أخرى."));
     } finally {
       setLoadingList(false);
     }
@@ -543,7 +543,7 @@ export default function BrandMarketingChat({
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-label="المحادثات الأخيرة">
           <button
             type="button"
-            aria-label="اقفل قائمة المحادثات"
+            aria-label="إغلاق قائمة المحادثات"
             className="absolute inset-0 bg-black/40"
             onClick={() => setDrawerOpen(false)}
           />
@@ -553,7 +553,7 @@ export default function BrandMarketingChat({
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                aria-label="اقفل"
+                aria-label="إغلاق"
                 className="grid h-10 w-10 place-items-center rounded-xl text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -608,7 +608,7 @@ export default function BrandMarketingChat({
           >
             <h3 className="text-base font-semibold">المحادثات المحفوظة غير متاحة بعد</h3>
             <p className="max-w-md text-sm leading-6 text-muted-foreground">
-              محادثة التسويق قيد الإنشاء الآن — عند افتتاحها ستجد محادثاتك محفوظة
+              محادثة التسويق قيد الإنشاء الآن — بمجرد فتحها ستجد محادثاتك محفوظة
               هنا ويمكنك العودة إليها في أي وقت. لم يُرسل أو يُنشر شيء.
             </p>
             <button
@@ -649,7 +649,7 @@ export default function BrandMarketingChat({
           disabled={composerDisabled}
           disabledReason={
             unavailable
-              ? "المحادثة بعد غير متاح في البيئة هذه."
+              ? "المحادثة غير متاحة بعد في هذه البيئة."
               : !listReady
                 ? "جارٍ تحميل محادثاتك…"
                 : null

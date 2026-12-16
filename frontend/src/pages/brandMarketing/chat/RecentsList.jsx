@@ -70,7 +70,7 @@ export default function RecentsList({
               className="min-h-10 min-w-0 flex-1 rounded-lg border border-border bg-card px-2 text-sm text-foreground outline-none"
             />
             <button type="submit" className="min-h-10 shrink-0 rounded-lg border border-border bg-card px-2 text-xs font-semibold">
-              احفظ
+              حفظ
             </button>
           </form>
         ) : null}
@@ -78,8 +78,8 @@ export default function RecentsList({
           <button
             type="button"
             onClick={() => { setRenamingId(thread.id); setRenameDraft(threadTitle(thread)); }}
-            aria-label={`غيّر اسم محادثة ${threadTitle(thread)}`}
-            title="غيّر الاسم"
+            aria-label={`تغيير اسم محادثة ${threadTitle(thread)}`}
+            title="تغيير الاسم"
             data-testid="bm-thread-rename"
             className="absolute end-10 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground opacity-0 transition-opacity hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 group-hover:opacity-100 max-lg:opacity-60"
           >
@@ -89,8 +89,8 @@ export default function RecentsList({
         <button
           type="button"
           onClick={() => (archived ? onRestore(thread) : onArchive(thread))}
-          aria-label={archived ? `رجّع محادثة ${threadTitle(thread)}` : `أرشف محادثة ${threadTitle(thread)}`}
-          title={archived ? "رجّع من الأرشيف" : "أرشف"}
+          aria-label={archived ? `استرجاع محادثة ${threadTitle(thread)}` : `أرشف محادثة ${threadTitle(thread)}`}
+          title={archived ? "استرجاع من الأرشيف" : "أرشف"}
           data-testid={archived ? "bm-thread-restore" : "bm-thread-archive"}
           className="absolute end-1 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground opacity-0 transition-opacity hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 group-hover:opacity-100 max-lg:opacity-60"
         >
@@ -135,7 +135,7 @@ export default function RecentsList({
             <button
               type="button"
               onClick={() => onSearchChange("")}
-              aria-label="امسح البحث"
+              aria-label="مسح البحث"
               className="absolute end-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2"
             >
               <X className="h-4 w-4" aria-hidden="true" />

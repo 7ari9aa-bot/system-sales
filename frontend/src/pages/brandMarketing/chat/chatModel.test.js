@@ -26,7 +26,7 @@ describe("brand marketing chat model", () => {
     });
     expect(threads.map((t) => t.id)).toEqual(["today", "yday", "old"]);
     const groups = groupRecents(threads, now);
-    expect(groups.map((g) => g.label)).toEqual(["اليوم", "أمس", "أقدم من ذلك"]);
+    expect(groups.map((g) => g.label)).toEqual(["اليوم", "أمس", "قبل ذلك"]);
     expect(groups[0].threads[0].id).toBe("today");
   });
 
@@ -80,7 +80,7 @@ describe("brand marketing chat model", () => {
   });
 
   it("errors are Arabic-only and 404/501 mean the surface is unavailable", () => {
-    expect(errorAr({ status: 404 })).toContain("غير مفعَّل");
+    expect(errorAr({ status: 404 })).toContain("غير مفعّل");
     expect(errorAr({ status: 500, message: "Internal Server Error: boom" })).not.toContain("boom");
     expect(errorAr({ status: 422, message: "اكتب سبب التعديل الأول" })).toBe("اكتب سبب التعديل الأول");
     expect(isThreadsUnavailable({ status: 404 })).toBe(true);

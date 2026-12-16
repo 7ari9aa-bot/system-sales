@@ -34,8 +34,8 @@ describe("metricLabel", () => {
   });
   it("uses the same shop words as the written answer (plain_words.KNOWN)", () => {
     expect(metricLabel("delivered_revenue", tAr)).toBe("المبيعات المسلَّمة");
-    expect(metricLabel("orders_placed", tAr)).toBe("عدد الأوردرات");
-    expect(metricLabel("collected_revenue", tAr)).toBe("الفلوس المتحصّلة");
+    expect(metricLabel("orders_placed", tAr)).toBe("عدد الطلبات");
+    expect(metricLabel("collected_revenue", tAr)).toBe("المبالغ المحصّلة");
   });
   it("never leaks an unknown identifier on an Arabic surface", () => {
     expect(metricLabel("new_metric_x", tAr, "ar")).toBe("");

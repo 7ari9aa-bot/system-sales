@@ -61,8 +61,8 @@ describe("ColumnChart", () => {
     const { container } = render(
       <ColumnChart t={t} height={140} lang="ar" points={points} prevValues={[]} />);
     // 2026-12-03 is a Thursday; all 7 weekday+day labels present.
-    for (const label of ["الخميس 3", "الجمعة 4", "السبت 5", "الحد 6",
-      "الاتنين 7", "التلات 8", "الأربع 9"]) {
+    for (const label of ["الخميس 3", "الجمعة 4", "السبت 5", "الأحد 6",
+      "الاثنين 7", "الثلاثاء 8", "الأربعاء 9"]) {
       expect(container.textContent).toContain(label);
     }
     expect(container.textContent).not.toContain("الأقدم");

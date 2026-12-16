@@ -23,11 +23,11 @@ export default function AccountsPage({ enabled }) {
           <>
             <p className="text-sm text-muted-foreground">
               {data.store_name ? <><span dir="auto">{data.store_name}</span> — </> : null}
-              حالة التسويق: {data.profile_status ? ar(data.profile_status) : "غير مفعَّل"}
+              حالة التسويق: {data.profile_status ? ar(data.profile_status) : "غير مفعّل"}
             </p>
-            <Section title="الحسابات المربوطة">
+            <Section title="الحسابات المرتبطة">
               {(data.channels || []).length === 0 ? (
-                <EmptyLine>لا يوجد حسابات قنوات مسجلة.</EmptyLine>
+                <EmptyLine>لا توجد حسابات قنوات مسجلة بعد.</EmptyLine>
               ) : (
                 <div className="space-y-2">
                   {(data.channels || []).map((c) => (
@@ -35,14 +35,14 @@ export default function AccountsPage({ enabled }) {
                       <p className="flex flex-wrap items-center gap-2 text-sm">
                         <span className="font-medium text-foreground">{channelAr(c.platform)}</span>
                         <Pill tone={c.connected ? "ok" : "muted"}>
-                          {c.connected ? "مربوط" : "غير مربوط"}
+                          {c.connected ? "مرتبط" : "غير مرتبط"}
                         </Pill>
                         {c.display_name ? <span dir="auto" className="text-muted-foreground">{c.display_name}</span> : null}
                       </p>
                       <p className="text-sm text-muted-foreground">
                         {c.publish_note || (c.can_publish_now
-                          ? "النشر يمر بـ موافقتك قبل أي إرسال."
-                          : "النشر غير متاح الآن؛ التحضير والمراجعة يعملين.")}
+                          ? "يمر النشر على موافقتك قبل أي إرسال."
+                          : "النشر غير متاح الآن؛ التحضير والمراجعة يعملان.")}
                       </p>
                       {!c.connected ? (
                         <Link className={btnGhost} to="/settings/channels">اربط من إعدادات القنوات</Link>

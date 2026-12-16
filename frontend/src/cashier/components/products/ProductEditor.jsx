@@ -63,7 +63,7 @@ export default function ProductEditor({ product }) {
 
   async function save(values) {
     if (!canWrite) {
-      toast.error("اطلب من صاحب المحل يفتح لك صلاحية إضافة وتعديل المنتجات.");
+      toast.error("اطلب من صاحب المتجر منحك صلاحية إضافة المنتجات وتعديلها.");
       return;
     }
     try {
@@ -176,7 +176,7 @@ export default function ProductEditor({ product }) {
           if (failed.length) {
             toast.error(`حُفظ المنتج لكن ${failed.length} توزيع مخزن لم يُسجَّل: ${failed.map((f) => `${f.warehouseName} ${f.quantity}`).join("، ")}. سجّلها من شاشة المخزون.`);
           } else {
-            toast.success(`الرصيد الافتتاحي اتوزّع على ${new Set(split.planned.map((m) => m.warehouseName)).size + 1} مخازن`);
+            toast.success(`وُزّع الرصيد الافتتاحي على ${new Set(split.planned.map((m) => m.warehouseName)).size + 1} مخازن`);
           }
         }
         values.onBatchComplete?.();

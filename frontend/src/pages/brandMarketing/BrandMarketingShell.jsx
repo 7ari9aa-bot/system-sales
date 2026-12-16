@@ -107,7 +107,7 @@ export default function BrandMarketingShell() {
       return data;
     } catch (e) {
       setLoadErrorStatus(e?.status ?? null);
-      setLoadError(errorAr(e, "حصلت مشكلة واحنا جارٍ تحميل مساحة التسويق، حاول مرة أخرى."));
+      setLoadError(errorAr(e, "حدثت مشكلة أثناء تحميل مساحة التسويق، حاول مرة أخرى."));
       return null;
     }
   }, [marketingAllowed]);
@@ -183,7 +183,7 @@ export default function BrandMarketingShell() {
       setArchivedThreads((rows) => [{ ...thread, status: "archived" }, ...rows]);
       if (route.threadId === thread.id) navigate("/brand-marketing/chat");
     } catch (e) {
-      setSidebarError(errorAr(e, "الأرشفة لم تكتمل، حاول مرة أخرى."));
+      setSidebarError(errorAr(e, "لم تكتمل الأرشفة، حاول مرة أخرى."));
     }
   };
   const restoreThread = async (thread) => {
@@ -192,7 +192,7 @@ export default function BrandMarketingShell() {
       setArchivedThreads((rows) => rows.filter((t) => t.id !== thread.id));
       setThreads((rows) => [{ ...thread, status: "active" }, ...rows]);
     } catch (e) {
-      setSidebarError(errorAr(e, "الاسترجاع لم يكتمل، حاول مرة أخرى."));
+      setSidebarError(errorAr(e, "لم يكتمل الاسترجاع، حاول مرة أخرى."));
     }
   };
   const renameThread = async (thread, title) => {
@@ -203,7 +203,7 @@ export default function BrandMarketingShell() {
       setThreads(apply);
       setArchivedThreads(apply);
     } catch (e) {
-      setSidebarError(errorAr(e, "تغيير الاسم لم يكتمل، حاول مرة أخرى."));
+      setSidebarError(errorAr(e, "لم يكتمل تغيير الاسم، حاول مرة أخرى."));
     }
   };
   const toggleArchived = async () => {
@@ -214,7 +214,7 @@ export default function BrandMarketingShell() {
         const payload = await chatApi.listThreads({ archived: true });
         setArchivedThreads(Array.isArray(payload) ? payload : payload?.threads || []);
       } catch (e) {
-        setSidebarError(errorAr(e, "تعذّر تحميل المؤرشفة، حاول مرة أخرى."));
+        setSidebarError(errorAr(e, "تعذّر تحميل المحادثات المؤرشفة، حاول مرة أخرى."));
       }
     }
   };
@@ -242,8 +242,8 @@ export default function BrandMarketingShell() {
   if (apparelOnlyBlocked) {
     return (
       <GateScreen title="404 — الصفحة غير موجودة">
-        <p className="text-sm opacity-80">الرابط هذا غير متاح لمتجرك.</p>
-        <Link className={btnPrimary} to="/dashboard">عد إلى لوحة التحكم</Link>
+        <p className="text-sm opacity-80">هذا الرابط غير متاح لمتجرك.</p>
+        <Link className={btnPrimary} to="/dashboard">العودة إلى لوحة التحكم</Link>
       </GateScreen>
     );
   }
@@ -257,13 +257,13 @@ export default function BrandMarketingShell() {
     }
     return (
       <GateScreen title="تسويق البراند">
-        <p className="text-sm opacity-80">اختر المتجر أولًا لنفتح مساحة التسويق.</p>
+        <p className="text-sm opacity-80">اختر المتجر أولًا لفتح مساحة التسويق.</p>
         <div className="flex flex-wrap gap-2">
           <Link className={btnPrimary}
             to={`/choose-app?returnTo=${encodeURIComponent(location.pathname + location.search)}`}>
             اختر المتجر
           </Link>
-          <Link className={btnGhost} to="/dashboard">عد إلى لوحة التحكم</Link>
+          <Link className={btnGhost} to="/dashboard">العودة إلى لوحة التحكم</Link>
         </div>
       </GateScreen>
     );
@@ -281,10 +281,10 @@ export default function BrandMarketingShell() {
         <div className="space-y-3 rounded-2xl border border-border bg-card p-4" role="alert">
           <p className="flex flex-wrap items-center gap-2 font-semibold">
             <Lock className="h-5 w-5 shrink-0" style={{ color: marketingGate.color.fg }} aria-hidden="true" />
-            تسويق البراند ليس ضمن خطتك الحالية.
+            تسويق البراند غير مشمول في خطتك الحالية.
           </p>
           <p className="text-sm opacity-80">
-            الميزة هذه متاحة من خطة{" "}
+            هذه الميزة متاحة من خطة{" "}
             <span
               data-testid="brand-marketing-required-plan"
               className="inline-block rounded-md border px-1.5 py-0.5 font-semibold"
@@ -297,11 +297,11 @@ export default function BrandMarketingShell() {
               {marketingGate.label}
             </span>{" "}
             فأعلى. رقِّ الخطة من صفحة الخطط وستُفتح مساحة التسويق من
-            هذا الرابط، دون أن تتأثر بيانات متجرك.
+            الرابط نفسه، دون أن تتأثر بيانات متجرك.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Link className={btnPrimary} to={marketingGate.billingUrl}>اطّلع على الخطط</Link>
-            <Link className={btnGhost} to="/dashboard">عد إلى لوحة التحكم</Link>
+            <Link className={btnPrimary} to={marketingGate.billingUrl}>عرض الخطط</Link>
+            <Link className={btnGhost} to="/dashboard">العودة إلى لوحة التحكم</Link>
           </div>
         </div>
       </GateScreen>
@@ -314,11 +314,11 @@ export default function BrandMarketingShell() {
           <p className="font-semibold">تعذّر التأكد من خطة متجرك الآن.</p>
           <p className="text-sm opacity-80">
             لم نفتح مساحة التسويق ولم نطلب بياناتها حتى نتأكد، حتى
-            لا نقول لك معلومة خاطئة عن خطتك.
+            لا نعرض معلومة خاطئة عن خطتك.
           </p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btnPrimary} onClick={marketingGate.retry}>حاول مرة أخرى</button>
-            <Link className={btnGhost} to="/dashboard">عد إلى لوحة التحكم</Link>
+            <Link className={btnGhost} to="/dashboard">العودة إلى لوحة التحكم</Link>
           </div>
         </div>
       </GateScreen>
@@ -334,20 +334,20 @@ export default function BrandMarketingShell() {
           <p className="font-semibold">{loadError}</p>
           {flagOff ? (
             <p className="text-sm opacity-80">
-              هذه المساحة لم تُفعَّل هنا بعد، فلا منشورات تُجهَّز أو تُنشر
+              لم تُفعَّل هذه المساحة هنا بعد، فلا تُجهَّز منشورات أو تُنشر
               الآن، ولم يتأثر شيء من بيانات متجرك. بمجرد تفعيلها ستُفتح
-              من الرابط نفسه هذا مباشرة.
+              من الرابط نفسه مباشرة.
             </p>
           ) : null}
           {forbidden ? (
             <p className="text-sm opacity-80">
               إن كانت الخطة هي السبب فستجد التفاصيل في صفحة الخطط، وإن كانت
-              الصلاحية هي السبب اطلب صلاحية التسويق من صاحب المتجر.
+              الصلاحية هي السبب فاطلب صلاحية التسويق من صاحب المتجر.
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            {forbidden ? <Link className={btnPrimary} to="/settings/plans">اطّلع على الخطط</Link> : null}
-            <Link className={btnPrimary} to="/dashboard">عد إلى لوحة التحكم</Link>
+            {forbidden ? <Link className={btnPrimary} to="/settings/plans">عرض الخطط</Link> : null}
+            <Link className={btnPrimary} to="/dashboard">العودة إلى لوحة التحكم</Link>
             <Link className={btnGhost} to="/settings/channels">إعدادات القنوات</Link>
             <Link className={btnGhost} to="/website">موقعي</Link>
             {!flagOff ? (
@@ -429,7 +429,7 @@ export default function BrandMarketingShell() {
             <button
               type="button"
               onClick={() => setSearch("")}
-              aria-label="امسح البحث"
+              aria-label="مسح البحث"
               className="absolute end-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2"
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -543,11 +543,11 @@ export default function BrandMarketingShell() {
     default:
       content = (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center" data-testid="bm-not-found">
-          <h1 className="text-lg font-bold text-foreground">404 — الصفحة غير موجودة</h1>
+          <h1 className="text-lg font-bold text-foreground">هذه الصفحة غير موجودة</h1>
           <p className="max-w-md text-sm text-muted-foreground">
-            هذا الرابط ليس من صفحات تسويق البراند. عد إلى المحادثة أو اختر قسمًا من القائمة.
+            هذا الرابط ليس من صفحات تسويق البراند. عُد إلى المحادثة أو اختر قسمًا من القائمة.
           </p>
-          <Link className={btnPrimary} to="/brand-marketing/chat">عد إلى المحادثة</Link>
+          <Link className={btnPrimary} to="/brand-marketing/chat">العودة إلى المحادثة</Link>
         </div>
       );
   }
@@ -560,7 +560,7 @@ export default function BrandMarketingShell() {
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-label="قائمة تسويق البراند">
           <button
             type="button"
-            aria-label="اقفل القائمة"
+            aria-label="إغلاق القائمة"
             className="absolute inset-0 bg-black/40"
             onClick={() => setDrawerOpen(false)}
           />
@@ -569,7 +569,7 @@ export default function BrandMarketingShell() {
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                aria-label="اقفل"
+                aria-label="إغلاق"
                 className="grid h-10 w-10 place-items-center rounded-xl text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
