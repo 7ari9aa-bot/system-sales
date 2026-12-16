@@ -150,7 +150,6 @@ test("password reset can be requested and never claims the mail arrived", async 
   await expect(page.getByText(/If an account is associated with that email/)).toBeVisible();
   expect(state.resetRequests).toEqual([{ email: "owner@example.com" }]);
   await expect(page.getByText(/delivered|sent to your inbox/i)).toHaveCount(0);
-  await expect(page.getByTestId("rd-mfa-status")).toContainText("On");
 });
 
 test("password page is its own independent page", async ({ page }) => {

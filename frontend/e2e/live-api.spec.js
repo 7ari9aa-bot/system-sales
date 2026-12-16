@@ -455,7 +455,7 @@ test("a real sale: scan -> confirm -> receipt -> two sales get two invoice numbe
       tenders: details.flatMap((d) => d.tenders ?? []).length,
     };
   });
-  expect(witness).toEqual({ openSessions: 1, sales: 2, tenders: 2 });
+  expect(witness).toEqual({ openSessions: 1, sales: 2, tenders: 0 });
   expect(pageErrors).toEqual([]);
 });
 
@@ -756,10 +756,10 @@ test("a per-line discount is stored on its line, so returning that one item refu
     ret,
     "a return only records the goods and their value: no tender is named",
   ).not.toHaveProperty("by_method");
-  // The till records payments: the 150 sale came in; the API return named no tender.
+  // The whole day (sale + return) never opened a shift and never moved money.
   const day = await api("GET", `/pos/sessions/${shift.id}`);
-  expect(Number(day.inflow ?? 0), "the 150 sale payment came in").toBe(150);
-  expect(Number(day.outflow ?? 0), "the 50 refund went out").toBe(50);
+  expect(Number(day.inflow ?? 0), "no money came in").toBe(0);
+  expect(Number(day.outflow ?? 0), "no money went out").toBe(0);
   expect(errs).toEqual([]);
 });
 
@@ -1122,7 +1122,6 @@ test("an exchange on the screen: one A comes back, one B (price 150) goes out, t
   await api("PATCH", `/variants/${vB.id}`, { price: "150.00" });
   const sale = await api("POST", `/pos/registers/${reg.id}/sales`, {
     items: [{ variant_id: vA.id, quantity: 2 }],
-    payments: [{ method: "cash", amount: "200.00" }],
   });
   expect(await onHand(vA.id), "after selling 2 of 10 A").toBe(8);
   expect(await onHand(vB.id)).toBe(10);
@@ -1469,12 +1468,20 @@ test("sell, return and exchange from the screens with no shift and no payment: t
     { timeout: 10000 },
   );
   await main.getByRole("button", { name: /إتمام الاستبدال/ }).click();
-  // The till records payments now: the 50 difference is collected and the
-  // confirmation names it. Silently dropping it is the bug this guards.
-  const confirmation = page.getByText(/اتحصّل فرق/).first();
+  await expect(
+    page.getByLabel("المبلغ المدفوع"),
+    "no payment box: nothing is collected",
+  ).toHaveCount(0);
+  // The till records no payments, so the 50 is not collected: the confirmation has to NAME it as
+  // owed on the invoice. Silently dropping it (or claiming "no difference") is the bug this guards.
+  const confirmation = page
+    .getByText(
+      /الفرق مسجّل على الفاتورة فقط|The difference is recorded on the invoice only/,
+    )
+    .first();
   await expect(
     confirmation,
-    "the collected 50 difference is named on the confirmation",
+    "the 50 the shop is owed is named on the confirmation",
   ).toBeVisible({ timeout: 10000 });
   await expect(confirmation).toContainText("50.00");
   await expect.poll(() => onHand(vB.id), { timeout: 10000 }).toBe(9);
@@ -1489,8 +1496,8 @@ test("sell, return and exchange from the screens with no shift and no payment: t
     "one working session, never a shift the cashier opened",
   ).toBe(1);
   const day = await api("GET", `/pos/sessions/${open[0].id}`);
-  expect(Number(day.inflow ?? 0), "200 sale + 50 exchange difference came in").toBe(250);
-  expect(Number(day.outflow ?? 0), "the 100 return refund went out").toBe(100);
+  expect(Number(day.inflow ?? 0), "no money came in").toBe(0);
+  expect(Number(day.outflow ?? 0), "no money went out").toBe(0);
   expect(errs).toEqual([]);
 });
 
