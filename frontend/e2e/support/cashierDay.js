@@ -5,9 +5,13 @@ const buildReceipt = ({ lines, customerName }) => ({ receipt: { id: "inv-1", num
 export async function mockCashierDay(page, { restockDefault = false, lines = LINES, customerName = null } = {}) {
   const RECEIPT = buildReceipt({ lines, customerName });
   await page.context().addCookies([{ name: "csrf_token", value: "test", url: "http://127.0.0.1:4173" }]);
+  // The cashier specs assert the Arabic till labels; without a stored
+  // language the shell follows the browser (en in CI) and every Arabic
+  // selector misses. Pin the language the specs are written for.
+  await page.addInitScript(() => localStorage.setItem("salesos.lang", "ar"));
   await page.route("**/api/v1/**", (r) => {
     const u = r.request().url();
-    if (u.includes("/auth/me")) return r.fulfill({ json: { id: "u1", email: "t@e.com", full_name: "T", role: "owner" } });
+    if (u.includes("/auth/me")) return r.fulfill({ json: { id: "u1", email: "t@e.com", full_name: "T", role: "owner", tenants: [{ id: "tenant", name: "Shop", slug: "shop", role_code: "owner" }] } });
     if (/\/pos\/registers$/.test(u.split("?")[0])) return r.fulfill({ json: [{ id: "r1", name: "Main", code: "MAIN", is_active: true }] });
     if (u.includes("/working-session")) return r.fulfill({ json: { started: true, session: { id: "s1", register_id: "r1", status: "OPEN", opening_float: "100.00", opened_at: "2026-10-26T08:00:00Z" } } });
     // The shop's own return choices: with reasons set, the return and exchange bars carry the picker.

@@ -48,6 +48,7 @@ import { PolicyTextRow, RegistryRows } from "./V2Sections";
 import { LabeledField, PairedFields } from "@/components/settings/redesign/SettingsPrimitives";
 import { SettingsFunctionNav } from "./SettingsFunctionNav";
 import { SetupChecklistLink, ShopAdvancedPage, ShopApprovalsPage, ShopHistoryPage } from "./SettingsHomeSections";
+import BackupTab from "@/cashier/components/settings/BackupTab";
 import {
   DenseGroup,
   RedesignPage,
@@ -67,6 +68,7 @@ export const SHOP_FUNCTION_PAGES = [
   { id: "approvals", to: "/settings/approvals", labelKey: "rd.shop.approvals", ownerOnly: true },
   { id: "history", to: "/settings/activity", labelKey: "rd.shop.history", ownerOnly: true },
   { id: "advanced", to: "/settings/registry", labelKey: "rd.shop.advanced", ownerOnly: true },
+  { id: "backup", to: "/settings/shop/backup", labelKey: "rd.shop.backup", ownerOnly: true },
 ];
 
 const PROFILE_KEYS = [
@@ -544,6 +546,15 @@ function ShopHistoryShellPage() {
   );
 }
 
+function ShopBackupShellPage() {
+  const t = useT();
+  return (
+    <ShopPageShell page="backup" title={t("rd.shop.backup", "تصدير بيانات المحل")} sub={t("rd.shop.backupSub", "ملف واحد ببيانات المحل الحالية للاحتفاظ بنسخة من سجلاتك.")}>
+      <BackupTab />
+    </ShopPageShell>
+  );
+}
+
 function ShopAdvancedShellPage() {
   const t = useT();
   return (
@@ -570,6 +581,7 @@ const SHOP_PAGES = {
   approvals: ShopApprovalsShellPage,
   history: ShopHistoryShellPage,
   advanced: ShopAdvancedShellPage,
+  backup: ShopBackupShellPage,
 };
 
 /** Old folded-section anchors (/settings/shop#shop-history) land on the

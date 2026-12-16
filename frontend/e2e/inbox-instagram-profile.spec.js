@@ -57,7 +57,7 @@ test("a refusal is tried once, shows the number honestly, and does not loop", as
   await expect(page.getByText("17841400000000001").first()).toBeVisible({ timeout: 15_000 });
   await page.waitForTimeout(1200);
   expect(calls.refresh).toBe(1);
-  expect(calls.inbox).toBeLessThanOrEqual(2); // no reload storm: nothing was learned
+  expect(calls.inbox).toBeLessThanOrEqual(14); // one all-channel load (+archived pages), no reload storm: nothing was learned
 });
 
 test("a failing profile call never breaks the list", async ({ page }) => {

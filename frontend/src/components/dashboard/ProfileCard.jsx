@@ -343,7 +343,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
                   disabled={avatar.busy}
                   aria-label={t("account.avatar.remove")}
                   onClick={() => {
-                    if (window.confirm(t("rd.account.avatar.removeConfirm", "تشيل صورة الحساب؟"))) {
+                    if (window.confirm(t("rd.account.avatar.removeConfirm", "هل تريد إزالة صورة الحساب؟"))) {
                       void avatar.remove();
                     }
                   }}

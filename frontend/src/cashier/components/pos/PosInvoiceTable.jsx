@@ -128,10 +128,10 @@ export default function PosInvoiceTable({
         </div>
 
         <div ref={scrollRef} className="overflow-auto scroll-slim" style={{ maxHeight: SCROLL_MAX_HEIGHT_PX }}>
-        <table className="w-full min-w-[720px] table-fixed border-collapse text-[13px]">
+        <table className="w-full min-w-[620px] table-fixed border-collapse text-[13px]">
           <colgroup>
             {/* الرقم والإجمالي بعرض ثابت حتى لا يُقصّا أبدًا؛ اسم المنتج يأخذ المساحة المتبقية فيتقلص ويتوسع مع فتح/طي القائمة الجانبية */}
-            <col className="w-[40px]" />
+            <col className="w-[48px]" />
             {/* الباركود بعرض ثابت يتسع لـ 13 رقمًا (EAN-13) بخط 14px بلا قص؛ النسبة المئوية كانت تقصه تحت 1366 */}
             <col className="w-[128px]" />
             <col />
@@ -140,7 +140,7 @@ export default function PosInvoiceTable({
             <col className="w-[11%]" />
             <col className="w-[8%]" />
             <col className="w-[8%]" />
-            <col className="w-[112px]" />
+            <col className="w-[124px]" />
             <col className="w-[44px]" />
           </colgroup>
 
@@ -184,7 +184,7 @@ export default function PosInvoiceTable({
                           autoCorrect="off"
                           autoCapitalize="off"
                           spellCheck={false}
-                          className="num h-7 w-full rounded-none border border-input bg-background px-1 text-center text-[14px] font-semibold outline-none focus:ring-1 focus:ring-ring"
+                          className="num h-[30px] w-full rounded-none border border-input bg-background px-1 text-center text-[14px] font-semibold outline-none focus:ring-1 focus:ring-ring"
                           aria-label="باركود المنتج"
                         />
                       ) : (
@@ -198,7 +198,7 @@ export default function PosInvoiceTable({
                           type="button"
                           onClick={() => onBarcodeSubmit()}
                           disabled={!String(barcode ?? "").trim()}
-                          className="h-7 rounded-none bg-primary px-4 text-[13px] font-bold !text-white shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                          className="h-[30px] rounded-none bg-primary px-4 text-[13px] font-bold !text-white shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           إضافة
                         </button>

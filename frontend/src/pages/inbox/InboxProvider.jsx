@@ -608,8 +608,20 @@ export function InboxProvider({ children }) {
                 const older = (row.messages || []).filter(
                   (m) => !freshIds.has(m.id) && (!fresh.length || String(m.createdAt || "") < String(fresh[0].createdAt || "")),
                 );
-                const localEchoes = (row.messages || []).filter((m) => m.unsaved && !freshIds.has(m.id));
-                return { ...row, messages: [...older, ...fresh, ...localEchoes] };
+                const localEchoes = (row.messages || []).filter(
+                  (m) => !freshIds.has(m.id) && (m.unsaved || String(m.createdAt || "") > String(fresh.at(-1)?.createdAt || "")),
+                );
+                const localById = new Map((row.messages || []).map((m) => [m.id, m]));
+                const mergedFresh = fresh.map((m) => {
+                  const local = localById.get(m.id);
+                  if (!local) return m;
+                  return {
+                    ...m,
+                    ...(local.myReaction && !m.myReaction ? { myReaction: local.myReaction, reactions: local.reactions } : {}),
+                    ...(local.quickReplies?.length && !m.quickReplies?.length ? { quickReplies: local.quickReplies } : {}),
+                  };
+                });
+                return { ...row, messages: [...older, ...mergedFresh, ...localEchoes] };
               }),
             }));
           })
@@ -796,9 +808,24 @@ export function InboxProvider({ children }) {
         setMessageCursor(response?.next_cursor ?? null);
         setConvMap((previous) => ({
           ...previous,
-          [channelId]: (previous[channelId] || []).map((row) =>
-            row.id === conversationId ? { ...row, messages } : row
-          ),
+          [channelId]: (previous[channelId] || []).map((row) => {
+            if (row.id !== conversationId) return row;
+            const freshIds = new Set(messages.map((m) => m.id));
+            const localById = new Map((row.messages || []).map((m) => [m.id, m]));
+            const merged = messages.map((m) => {
+              const local = localById.get(m.id);
+              if (!local) return m;
+              return {
+                ...m,
+                ...(local.myReaction && !m.myReaction ? { myReaction: local.myReaction, reactions: local.reactions } : {}),
+                ...(local.quickReplies?.length && !m.quickReplies?.length ? { quickReplies: local.quickReplies } : {}),
+              };
+            });
+            const echoes = (row.messages || []).filter(
+              (m) => !freshIds.has(m.id) && (m.unsaved || String(m.createdAt || "") > String(messages.at(-1)?.createdAt || "")),
+            );
+            return { ...row, messages: [...merged, ...echoes] };
+          }),
         }));
       })
       .catch((e) => alive && setMessagesError({

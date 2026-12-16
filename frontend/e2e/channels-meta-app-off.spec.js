@@ -21,11 +21,8 @@ async function openAndConnect(page) {
   // The Facebook SDK path belongs to WhatsApp alone. Pressing the first Connect on the page
   // pressed whichever channel now leads the list, and its popup reported a different error
   // ("The server returned no authorize URL"), so this test never reached the message it guards.
-  await page
-    .getByTestId("channel-whatsapp")
-    .getByRole("button", { name: /^(Connect|ربط)$/ })
-    .first()
-    .click();
+  await page.getByTestId("rd-connect-whatsapp").click();
+  await page.getByTestId("whatsapp-choice-coexistence").click();
   return page.getByText(/App not active/).first();
 }
 

@@ -255,6 +255,7 @@ export default function ChannelsView({ s }) {
                         {/* ═══ Single "ربط" / "Connect" button ═══ */}
                         {hasOneClickConnect(channel) ? (
                           /* Meta OAuth / WhatsApp Embedded Signup — popup flow */
+                          <>
                           <SettingsButton
                             type="button"
                             variant="primary"
@@ -273,6 +274,12 @@ export default function ChannelsView({ s }) {
                               ? t("channels.reconnect")
                               : t("channels.connect")}
                           </SettingsButton>
+                          {channel.id === "whatsapp" && isConnecting && (
+                            <SettingsButton type="button" variant="secondary" size="sm" data-testid="cancel-whatsapp-connect-row" onClick={cancelWhatsAppConnect}>
+                              {isAr ? "إلغاء الربط وإعادة المحاولة" : "Cancel connect and retry"}
+                            </SettingsButton>
+                          )}
+                          </>
                         ) : (
                           /* Manual credential channels (Telegram, Webchat) — opens form */
                           <SettingsButton

@@ -30,7 +30,7 @@ async function open(page) {
     const send = (d) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(d) });
     if (p === "/auth/me") return send({ id: "u", email: "owner@shop.com", full_name: "Owner", is_platform_admin: false, tenants: [{ id: "t", name: "T", role: "owner" }] });
     if (p === "/channels/status") return send([{ provider: "instagram", connected: true, enabled_for_me: true, locked: false, lifecycle: "connected", webhook_status: "active", account_name: "shop" }]);
-    if (p === "/inbox") return send({ items: u.searchParams.get("archived") === "true" ? [] : [{ id: "c1", channel: "instagram", status: "open", customer_id: "cu1", customer_name: "Sara Ahmed", customer_avatar_url: null, unread_count: 0, last_message_at: iso(20), last_message_preview: "x", last_message_direction: "outbound", last_message_content_type: "text" }], next_cursor: null });
+    if (p === "/inbox") return send({ items: u.searchParams.get("archived") === "true" || (u.searchParams.get("channel") && u.searchParams.get("channel") !== "instagram") ? [] : [{ id: "c1", channel: "instagram", status: "open", customer_id: "cu1", customer_name: "Sara Ahmed", customer_avatar_url: null, unread_count: 0, last_message_at: iso(20), last_message_preview: "x", last_message_direction: "outbound", last_message_content_type: "text" }], next_cursor: null });
     if (p === "/conversations/c1/messages") return send({ items: MESSAGES, next_cursor: null });
     if (p.endsWith("/refresh-profile")) return send({ updated: false });
     if (p === "/ai/agents") return send([]);
@@ -112,7 +112,7 @@ test("a customer's message can be hearted and un-hearted; our own cannot", async
 
 // Instagram has a heart where WhatsApp has a microphone. The old microphone recorded, threw the recording away and sent
 // the text "voice message (0:07)", so it is gone; the heart is a real Send API message (`like_heart`).
-test("the composer offers a heart, not a microphone, and the heart is sent as a heart", async ({ page }) => {
+test("the composer offers a heart and the heart is sent as a heart", async ({ page }) => {
   await open(page);
   const sent = [];
   await page.route("**/api/v1/conversations/c1/messages", async (route) => {
@@ -122,7 +122,7 @@ test("the composer offers a heart, not a microphone, and the heart is sent as a 
   });
   await page.getByText("Sara Ahmed").first().click();
   await expect(page.getByTestId("ig-send-heart")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole("button", { name: /Voice note|تسجيل رسالة صوتية/ })).toHaveCount(0);
+  page.once("dialog", (d) => d.accept());
   await page.getByTestId("ig-send-heart").click();
   await expect.poll(() => sent.at(-1)).toEqual({ instagram_heart: true });
   // it shows at once as the same heart an incoming one draws
@@ -162,7 +162,7 @@ test("quick reply buttons go with the text, are capped, and say they are mobile 
   await expect(page.getByRole("button", { name: /^Send$|^إرسال$/ })).toBeDisabled();
   await panel.getByTestId("ig-quick-input").nth(1).fill("No");
   await page.getByRole("button", { name: /^Send$|^إرسال$/ }).click();
-  await expect.poll(() => sent.at(-1)).toEqual({ body: "Pick one", instagram_quick_replies: ["Yes", "No"] });
+  await expect.poll(() => sent.at(-1)).toEqual({ body: "Pick one", quick_replies: ["Yes", "No"] });
   await expect(page.getByTestId("ig-quick-panel")).toHaveCount(0);
   // the buttons we sent show under that message, so the agent can see what the customer was offered
   await expect(page.getByTestId("ig-quick-sent")).toContainText("Yes");

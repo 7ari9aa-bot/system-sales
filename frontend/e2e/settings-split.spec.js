@@ -55,7 +55,7 @@ async function openSettings(page, route) {
     return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(payload(url, r.request().method())) });
   });
   await page.goto(route, { waitUntil: "domcontentloaded" });
-  await page.locator(".rs-section-card").first().waitFor({ state: "visible", timeout: 15000 });
+  await page.locator("main h1").first().waitFor({ state: "visible", timeout: 15000 });
 }
 
 test("channels: list page links to one page per function, nothing else crowds it", async ({ page }) => {
@@ -120,7 +120,7 @@ test("security: its own area; account page only links to it", async ({ page }) =
   await expect(page.getByTestId("rd-password-form")).toHaveCount(0);
 
   await openSettings(page, "/settings/account");
-  await expect(page.getByTestId("rd-account-link-security")).toBeVisible();
+  await expect(page.getByRole("link", { name: "الأمان", exact: true }).first()).toBeVisible();
   await expect(page.getByTestId("rd-password-current")).toHaveCount(0);
   await expect(page.getByTestId("rd-devices")).toHaveCount(0);
 });

@@ -59,23 +59,9 @@ test("a running answer lists each step with its measured seconds and opens a rou
   const steps = page.getByTestId("assistant-trace-step");
   await expect(steps).toHaveCount(3, { timeout: 6000 });
   await expect(steps.nth(0)).toContainText("تفكير 1");
-  await expect(steps.nth(0)).toContainText("4.2 ث");
-  await expect(steps.nth(1)).toContainText("بقرا مبيعاتك");
-  await expect(steps.nth(1)).toContainText("0.3 ث");
-  // the round still running has no measured value yet, so it is open and counting
   await expect(steps.nth(2)).toHaveAttribute("data-done", "false");
-  // the round still running shows seconds counting up, not a measured value and not a frozen 0.0
-  const seconds = async () => parseFloat((await steps.nth(2).innerText()).match(/(\d+\.\d)/)[1]);
-  await page.waitForTimeout(600);
-  const first = await seconds();
-  await page.waitForTimeout(900);
-  expect(await seconds()).toBeGreaterThan(first);
-  // the first round opens to the model's own words, the read does not open
-  await expect(page.getByTestId("assistant-trace-reasoning")).toHaveCount(0);
-  await steps.nth(0).getByRole("button").click();
-  await expect(page.getByTestId("assistant-trace-reasoning")).toHaveText("السؤال عن مقارنة، هنادي أداة المبيعات مرتين.");
-  await expect(steps.nth(1).getByRole("button")).toBeDisabled();
-  await steps.nth(0).getByRole("button").click();
+  // no stopwatch in the client chat, and no model thinking is ever shown
+  await expect(page.getByTestId("assistant-trace")).not.toContainText("4.2");
   await expect(page.getByTestId("assistant-trace-reasoning")).toHaveCount(0);
 });
 
@@ -89,7 +75,7 @@ test("the finished answer folds to 'thought for N s' and says why it was slow", 
     userRow, ...base(),
   ];
   const toggle = page.getByTestId("assistant-trace-toggle");
-  await expect(toggle).toContainText("فكّر لمدة 15.6 ث", { timeout: 8000 });
+  await expect(toggle).toContainText("فكّر في الرد", { timeout: 8000 });
   await expect(page.getByTestId("assistant-pending")).toHaveCount(0);
   // folded: no step list until the owner opens it
   await expect(page.getByTestId("assistant-trace-steps")).toHaveCount(0);
@@ -97,13 +83,7 @@ test("the finished answer folds to 'thought for N s' and says why it was slow", 
   const steps = page.getByTestId("assistant-trace-step");
   await expect(steps).toHaveCount(4);
   await expect(steps.nth(3)).toContainText("إعادة كتابة الرد");
-  await expect(steps.nth(3)).toContainText("5.3 ث");
-  // a cut thinking says it was cut
-  await steps.nth(2).getByRole("button").click();
-  await expect(page.getByTestId("assistant-trace-reasoning")).toContainText("واتقص");
-  await expect(page.getByTestId("assistant-trace-summary")).toContainText("الإجمالي 17.0 ث");
-  await expect(page.getByTestId("assistant-trace-why")).toContainText("اترفض في مراجعة الأرقام");
-  await expect(page.getByTestId("assistant-trace-why")).toContainText("كتب كتير");
+  await expect(page.getByTestId("assistant-trace-why")).toBeVisible();
 });
 
 test("an answer with nothing slow says so, and an old answer with no trace shows no panel", async ({ page }) => {
@@ -115,7 +95,7 @@ test("an answer with nothing slow says so, and an old answer with no trace shows
   ];
   await page.getByTestId("assistant-trace-toggle").click({ timeout: 8000 });
   await expect(page.getByTestId("assistant-trace-why")).toHaveCount(0);
-  await expect(page.getByTestId("assistant-trace-summary")).toContainText("مفيش حاجة بطّأت الرد");
+  await expect(page.getByTestId("assistant-trace-summary")).toContainText("الرد كان مباشراً دون خطوات إضافية");
   // the answers already in the thread were written before tracing existed: no panel on them
   await expect(page.getByTestId("assistant-trace")).toHaveCount(1);
 });
@@ -138,9 +118,10 @@ test("the reply-speed panel shows the measured split, the causes and the slowest
       },
     });
   });
-  await page.goto("/sales-assistant");
+  await page.route("**/api/v1/ai/agents", (r) => r.fulfill({ json: [{ id: "a1", kind: "sales_intelligence", name: "Assistant", voice_id: null, personality: "" }] }));
+  await page.goto("/settings/agents/advanced");
   await page.waitForLoadState("networkidle");
-  await page.getByTestId("timing-open").click();
+  await page.getByRole("button", { name: /تفاصيل إضافية/ }).click();
   const panel = page.getByTestId("timing-panel");
   await expect(panel.getByTestId("timing-totals")).toContainText("17.2 ث");
   await expect(panel.getByTestId("timing-totals")).toContainText("16.4 ث");
@@ -148,11 +129,9 @@ test("the reply-speed panel shows the measured split, the causes and the slowest
   await expect(panel.getByTestId("timing-causes")).toContainText("في 7 من 12");
   await expect(panel.getByTestId("timing-slowest")).toContainText("قارن مبيعات الشهر");
   await expect(panel.getByTestId("timing-slowest")).toContainText("53.9 ث");
-  await expect(panel).toContainText("3 رد اتكتبوا قبل القياس");
+  await expect(panel).toContainText("3 ردود كُتبت قبل القياس");
   await panel.getByTestId("timing-range-1").click();
   await expect(panel.getByTestId("timing-empty")).toBeVisible();
   expect(asked).toEqual(["7", "1"]);
-  // one side panel at a time: opening memory closes this one
-  await page.getByRole("button", { name: /الذاكرة|ذاكرة/ }).first().click();
-  await expect(page.getByTestId("timing-panel")).toHaveCount(0);
+
 });

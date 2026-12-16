@@ -34,6 +34,7 @@ async function signIn(page) {
 }
 
 test("every cashier screen renders without runtime errors", async ({ page }) => {
+  test.setTimeout(180_000); // 21 lazy screens in one walk; 30s default starves the last ones on CI
   await signIn(page);
   const failures = [];
   page.on("pageerror", (e) => failures.push(`pageerror: ${e.message}`));
@@ -99,8 +100,8 @@ test("cashier lives inside the main dashboard: one sidebar, cashier screens reac
   await expect(page.locator("aside")).toHaveCount(1);
   const aside = page.locator("aside").first();
   await expect(aside).toContainText("Inbox");            // بند من النظام الأساسي
-  await expect(aside).toContainText("سجل المبيعات");     // شاشة كاشير في نفس القائمة
-  await aside.getByRole("link", { name: "سجل المبيعات" }).click();
+  await expect(aside).toContainText(/Sales log|سجل المبيعات/); // شاشة كاشير في نفس القائمة
+  await aside.getByRole("link", { name: /Sales log|سجل المبيعات/ }).click();
   await expect(page).toHaveURL(/\/cashier\/sales$/);
   await expect(page.locator("aside")).toHaveCount(1);
   await aside.getByRole("link", { name: "Home" }).click(); // الرجوع للداشبورد الأساسي

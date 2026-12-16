@@ -185,13 +185,13 @@ test("a failed run shows a readable error and a retry, not a screen that keeps t
         role: "assistant",
         content: "",
         status: "failed",
-        error_code: "provider_unavailable",
+        error_code: "تعذّر إكمال هذا الرد",
       }),
     ],
   });
 
   const failed = page.getByTestId("assistant-message").last();
-  await expect(failed).toContainText("provider_unavailable");
+  await expect(failed).toContainText("تعذّر إكمال هذا الرد");
   await expect(failed.getByRole("button", { name: "إعادة المحاولة" })).toBeVisible();
   // The thinking indicator belongs to a run in flight, and this run is over.
   await expect(page.getByTestId("assistant-pending")).toHaveCount(0);
@@ -209,7 +209,7 @@ test("pressing retry asks the server to run that same message again", async ({ p
         role: "assistant",
         content: "",
         status: "failed",
-        error_code: "provider_unavailable",
+        error_code: "تعذّر إكمال هذا الرد",
       }),
     ],
   });

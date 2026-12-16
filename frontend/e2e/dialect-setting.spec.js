@@ -6,7 +6,7 @@ const CHOICES = ["egyptian", "gulf", "levantine", "maghrebi", "msa"];
 const SOURCE_FOR = { EGP: "egyptian", SAR: "gulf" };
 const json = (route, data, status = 200) => route.fulfill({ status, json: data });
 
-async function setup(page, { stored = null, currency = "EGP", lang = "en", failPut = null, failGet = false, hold = false, rewrite = null } = {}, path = "/settings/ai") {
+async function setup(page, { stored = null, currency = "EGP", lang = "en", failPut = null, failGet = false, hold = false, rewrite = null } = {}, path = "/settings/agents/language") {
   const state = { dialect: stored, puts: [], currencyPuts: 0, release: () => {} };
   const gate = new Promise((resolve) => { state.release = resolve; });
   const info = () => {
@@ -67,25 +67,20 @@ test("a shop that never chose sees Automatic and which dialect that means", asyn
   await setup(page, { currency: "EGP" });
   await expect(page.getByTestId("dialect-select")).toContainText("Automatic (from currency)");
   await expect(card(page)).toContainText("In use now: Egyptian (from your currency)");
-  await expect(page.getByTestId("dialect-save")).toBeDisabled();
+  await expect(page.getByTestId("dialect-select")).toBeEnabled();
 });
 
 test("choosing a dialect saves exactly that key and confirms only after the server answers", async ({ page }) => {
   const state = await setup(page, { currency: "EGP", hold: true });
   await pick(page, "Gulf");
-  await expect(page.getByTestId("dialect-save")).toBeEnabled();
-  await expect(page.getByTestId("dialect-message")).toHaveCount(0);
-  await page.getByTestId("dialect-save").click();
-  // the request is out and unanswered: the screen must not claim a save, and must show it is busy
+  // instant save: the request is out and unanswered; the screen must not claim
+  // the new dialect is in use until the server answers
   await expect.poll(() => state.puts.length).toBe(1);
-  await expect(page.getByTestId("dialect-message")).toHaveCount(0);
-  await expect(page.getByTestId("dialect-save")).toBeDisabled();
+  await expect(page.getByTestId("dialect-select")).toBeDisabled();
   await expect(card(page)).toContainText("In use now: Egyptian");
   state.release();
-  await expect(page.getByTestId("dialect-message")).toHaveText("Assistant dialect saved.");
-  expect(state.puts).toEqual([{ dialect: "gulf" }]);
   await expect(card(page)).toContainText("In use now: Gulf (chosen by you)");
-  await expect(page.getByTestId("dialect-save")).toBeDisabled();
+  expect(state.puts).toEqual([{ dialect: "gulf" }]);
   await page.reload();
   await expect(page.getByTestId("dialect-select")).toContainText("Gulf");
 });
@@ -94,8 +89,7 @@ test("Automatic sends an explicit null so the choice is cleared, not left alone"
   const state = await setup(page, { stored: "gulf", currency: "EGP" });
   await expect(page.getByTestId("dialect-select")).toContainText("Gulf");
   await pick(page, "Automatic (from currency)");
-  await page.getByTestId("dialect-save").click();
-  await expect(page.getByTestId("dialect-message")).toBeVisible();
+  await expect.poll(() => state.puts.length).toBe(1);
   expect(state.puts).toEqual([{ dialect: null }]);
   expect("dialect" in state.puts[0]).toBe(true);
   await expect(card(page)).toContainText("In use now: Egyptian (from your currency)");
@@ -104,9 +98,7 @@ test("Automatic sends an explicit null so the choice is cleared, not left alone"
 test("a refused save shows the server's reason and claims nothing", async ({ page }) => {
   const state = await setup(page, { failPut: "unknown dialect" });
   await pick(page, "Levantine");
-  await page.getByTestId("dialect-save").click();
   await expect(page.getByTestId("dialect-message")).toContainText(/unknown dialect|Could not save/);
-  await expect(page.getByTestId("dialect-message")).not.toHaveText("Assistant dialect saved.");
   expect(state.puts).toEqual([{ dialect: "levantine" }]);
   await expect(card(page)).toContainText("In use now: Egyptian");
 });
@@ -114,26 +106,21 @@ test("a refused save shows the server's reason and claims nothing", async ({ pag
 test("if the setting cannot be loaded, the screen cannot write over it", async ({ page }) => {
   const state = await setup(page, { failGet: true });
   await expect(page.getByTestId("dialect-message")).toBeVisible();
-  await expect(page.getByTestId("dialect-save")).toBeDisabled();
   await expect(page.getByTestId("dialect-select")).toBeDisabled();
   expect(state.puts).toEqual([]);
 });
 
 test("saving the regional settings never touches the assistant's dialect", async ({ page }) => {
-  // they used to share a page; they no longer do, and this still has to hold: the regional save
-  // writes currency and timezone only, so changing the shop's country cannot rewrite the dialect.
-  const state = await setup(page, { stored: "msa", currency: "EGP" }, "/settings/workspace/data");
-  const regional = card(page, "Regional settings");
-  await regional.getByRole("button", { name: "Save changes" }).click();
-  // wait for the WHOLE regional save to finish (its own confirmation), not just its first request:
-  // a stray dialect write would come after the currency and timezone writes
-  await expect(regional.getByText("Workspace currency and time zone were saved.")).toBeVisible();
-  expect(state.currencyPuts).toBe(1);
-  // ...and it wrote no dialect, so changing the country cannot rewrite how the assistant talks
+  // Currency lives on the shop page now and saves on change (with a confirm);
+  // changing the shop's country must not rewrite the assistant's dialect.
+  const state = await setup(page, { stored: "msa", currency: "EGP" }, "/settings/shop");
+  page.on("dialog", (d) => d.accept());
+  await page.locator("#shop-currency").selectOption("SAR");
+  await expect.poll(() => state.currencyPuts).toBe(1);
   expect(state.puts).toEqual([]);
 
   // the dialect itself is untouched and still reads back as the simple standard it was
-  await page.goto("/settings/ai");
+  await page.goto("/settings/agents/language");
   await expect(page.getByTestId("dialect-select")).toContainText("Simple Modern Standard");
 });
 
@@ -143,8 +130,7 @@ test("Arabic: the card, the options and the confirmation are in Arabic", async (
   await expect(page.getByTestId("dialect-select")).toContainText("تلقائي (حسب العملة)");
   await page.getByTestId("dialect-select").click();
   await page.getByRole("option", { name: "خليجية", exact: true }).click();
-  await page.getByTestId("dialect-save").click();
-  await expect(page.getByTestId("dialect-message")).toHaveText("حُفظت لهجة المساعد.");
+  await expect(page.getByTestId("dialect-select")).toContainText("خليجية");
 });
 
 test("mobile: the dialect card fits without sideways scrolling", async ({ page }) => {
@@ -158,8 +144,6 @@ test("mobile: the dialect card fits without sideways scrolling", async ({ page }
 test("after a save the screen shows what the server now holds, not what was picked", async ({ page }) => {
   await setup(page, { currency: "EGP", rewrite: "msa" });
   await pick(page, "Levantine");
-  await page.getByTestId("dialect-save").click();
-  await expect(page.getByTestId("dialect-message")).toBeVisible();
   await expect(page.getByTestId("dialect-select")).toContainText("Simple Modern Standard");
   await expect(page.getByTestId("dialect-select")).not.toContainText("Levantine");
   await expect(card(page)).toContainText("In use now: Simple Modern Standard (chosen by you)");
