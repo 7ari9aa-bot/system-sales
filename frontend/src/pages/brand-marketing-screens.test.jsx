@@ -318,7 +318,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     mockBackend({ flagOff: true });
     render(page("/brand-marketing/library"));
     expect(await screen.findByText(/لم تُفعَّل هنا بعد/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /ارجع للوحة التحكم/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /عد إلى لوحة التحكم/ })).toBeTruthy();
     expect(screen.queryByTestId("bm-shell")).toBeNull();
   });
 
@@ -395,8 +395,8 @@ describe("brand marketing shell (rendered, mocked API)", () => {
       throw Object.assign(new Error("forbidden"), { status: 403 });
     });
     render(page("/brand-marketing"));
-    expect(await screen.findByText(/ليس ضمن خطتك أو لا تسمح به صلاحيتك/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /شوف الخطط/ }).getAttribute("href"))
+    expect(await screen.findByText(/إن كانت الخطة هي السبب/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /اطّلع على الخطط/ }).getAttribute("href"))
       .toBe("/settings/plans");
   });
 });

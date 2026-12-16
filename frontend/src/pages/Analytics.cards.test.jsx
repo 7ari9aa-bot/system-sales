@@ -94,7 +94,7 @@ describe("Analytics overview — approved dense prototype", () => {
       expect(text).not.toContain(s);
     }
     // Best × profitable + busy/team.
-    for (const s of ["الأعلى مبيعًا", "الأعلى ربحًا", "ربح \u2068EGP 130\u2069", "الكاشير", "2 فاتورة", "الفرع الرئيسي"]) {
+    for (const s of ["الأكثر مبيعًا × الأكثر ربحًا", "يُباع كثيرًا", "يربح كثيرًا", "ربح \u2068EGP 130\u2069", "الكاشير", "2 فاتورة", "الفرع الرئيسي"]) {
       expect(text).toContain(s);
     }
     // Every card: meaning strip + period/n footer + ask link (prefill, no auto-send).
