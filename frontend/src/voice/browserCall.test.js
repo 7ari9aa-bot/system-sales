@@ -646,12 +646,12 @@ describe("the words on the call screen", () => {
     });
 
     socket.onmessage({
-      data: JSON.stringify({ type: "transcript", role: "user", text: "كام قميص اتباع النهاردة؟" }),
+      data: JSON.stringify({ type: "transcript", role: "user", text: "كام قميص اتباع اليوم؟" }),
     });
     socket.onmessage({ data: JSON.stringify({ type: "transcript", role: "assistant", text: "اتباع 12 قميص." }) });
 
     expect(heard).toEqual([
-      { role: "user", text: "كام قميص اتباع النهاردة؟", status: "final" },
+      { role: "user", text: "كام قميص اتباع اليوم؟", status: "final" },
       { role: "assistant", text: "اتباع 12 قميص.", status: "final" },
     ]);
     // إطار نصي مش صوت: ما يتشغّلش ولا بيتحسب في عدّاد الحزم.
@@ -788,7 +788,7 @@ describe("reconnect — a dropped socket is not the end of the call", () => {
     await tick();
 
     expect(apiFn).toHaveBeenCalledTimes(1);
-    // المكالمة دي كانت شغالة (started() بيمرّ بـLIVE) فقفلها انقطاع مش إنهاء من المتصل:
+    // المكالمة دي كانت يعملة (started() بيمرّ بـLIVE) فقفلها انقطاع مش إنهاء من المتصل:
     // CLOSED معناها «هو اللي قفل» والكومبوزر بيمسح رسالتها، فالمتصل ما كانش بيشوف نص.
     expect(call.state).toBe(STREAM_STATE.DROPPED);
   });

@@ -27,7 +27,7 @@ describe("afterInterrupt", () => {
     expect(afterInterrupt(true, INTERRUPT_EVENTS.CALL_END)).toBe(false);
   });
 
-  it("حدث مش معروف بيسيب الحالة زي ما هي", () => {
+  it("حدث غير معروف بيسيب الحالة زي ما هي", () => {
     expect(afterInterrupt(true, "something_else")).toBe(true);
     expect(afterInterrupt(false, "something_else")).toBe(false);
   });

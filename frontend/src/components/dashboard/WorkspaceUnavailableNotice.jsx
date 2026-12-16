@@ -25,11 +25,11 @@ export default function WorkspaceUnavailableNotice({ onRetry }) {
       className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-5 text-sm"
     >
       <h2 className="text-base font-semibold text-destructive">
-        {isRtl ? "التطبيق ده مش متاح لحسابك" : "This app isn't available to your account"}
+        {isRtl ? "هذا التطبيق غير متاح لحسابك" : "This app isn't available to your account"}
       </h2>
       <p className="mt-2 text-muted-foreground">
         {isRtl
-          ? "المتصفح كان فاكر تطبيق مش من تطبيقات حسابك، فمش هنعرض بياناته. اختر تطبيقك من تطبيقاتك، أو أعد تحميل لوحة التحكم."
+          ? "كان المتصفح يتذكّر تطبيقًا ليس من تطبيقات حسابك، فلن نعرض بياناته. اختر تطبيقك من تطبيقاتك، أو أعد تحميل لوحة التحكم."
           : "This browser remembered an app that is not one of yours, so its data is not shown. Choose one of your apps, or reload the dashboard."}
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">

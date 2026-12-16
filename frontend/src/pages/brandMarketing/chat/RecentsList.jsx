@@ -3,8 +3,8 @@ import { Archive, ArchiveRestore, MessageSquarePlus, Pencil, Search, X } from "l
 import { groupRecents, threadTitle } from "./chatModel";
 
 /**
- * «الأخيرة» — real server threads only, grouped النهارده / امبارح / قبل
- * كده, with search and archive. Exported separately so the shell sidebar
+ * «الأخيرة» — real server threads only, grouped اليوم / أمس / قبل
+ * هكذا, with search and archive. Exported separately so the shell sidebar
  * can own this list; BrandMarketingChat renders it as its own column /
  * mobile drawer when the shell does not.
  */
@@ -125,7 +125,7 @@ export default function RecentsList({
           <input
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="دوّر في محادثاتك…"
+            placeholder="ابحث في محادثاتك…"
             aria-label="بحث في محادثات التسويق"
             data-testid="bm-thread-search"
             dir="auto"
@@ -149,18 +149,18 @@ export default function RecentsList({
           the archive toggle can scroll fully above it. */}
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-28">
         {loading ? (
-          <p className="px-2 py-6 text-center text-sm text-muted-foreground">بنحمّل محادثاتك…</p>
+          <p className="px-2 py-6 text-center text-sm text-muted-foreground">جارٍ تحميل محادثاتك…</p>
         ) : groups.length === 0 ? (
           <p className="px-2 py-6 text-center text-sm leading-6 text-muted-foreground">
             {isSearching
-              ? "مفيش محادثات مطابقة لبحثك."
-              : "لسه مفيش محادثات — ابدأ أول محادثة من تحت."}
+              ? "لا توجد محادثات مطابقة لبحثك."
+              : "لا توجد محادثات بعد — ابدأ أول محادثة من الأسفل."}
           </p>
         ) : (
           groups.map((group) => (
             <div key={group.id} className="pt-2">
               <h3 className="px-3 pb-1 text-[11px] font-semibold text-muted-foreground">
-                {isSearching ? "نتايج البحث" : group.label}
+                {isSearching ? "نتائج البحث" : group.label}
               </h3>
               <ul className="space-y-0.5">{group.threads.map((thread) => row(thread, false))}</ul>
             </div>
@@ -168,7 +168,7 @@ export default function RecentsList({
         )}
         {searching ? (
           <p className="px-2 py-2 text-center text-xs text-muted-foreground" role="status">
-            بندوّر…
+            جارٍ البحث…
           </p>
         ) : null}
 
@@ -187,7 +187,7 @@ export default function RecentsList({
             {showArchived ? (
               (archivedThreads || []).length === 0 ? (
                 <p className="px-3 py-2 text-xs leading-5 text-muted-foreground">
-                  مفيش محادثات مؤرشفة.
+                  لا توجد محادثات مؤرشفة.
                 </p>
               ) : (
                 <ul className="space-y-0.5">

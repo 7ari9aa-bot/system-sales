@@ -58,7 +58,7 @@ export const INVENTORY_ORDERS = [
 
 export const PURCHASING = [
   tog("purchasing.approval_required", "اعتماد أمر الشراء قبل تنفيذه", false, "reg-purchasing-approval-required"),
-  n("purchasing.approval_threshold", "حد مبلغ الاعتماد", 0, 0, 100000000, "", "أوامر الشراء الأكبر من المبلغ ده تحتاج اعتماد.", "reg-purchasing-approval-threshold"),
+  n("purchasing.approval_threshold", "حد مبلغ الاعتماد", 0, 0, 100000000, "", "أوامر الشراء الأكبر من هذا المبلغ تحتاج إلى اعتماد.", "reg-purchasing-approval-threshold"),
   tog("purchasing.allow_partial_receipt", "السماح بالاستلام الجزئي", true, "reg-purchasing-allow-partial-receipt"),
   tog("purchasing.allow_over_receipt", "السماح باستلام أكثر من المطلوب", false, "reg-purchasing-allow-over-receipt"),
   tog("purchasing.centralized", "شراء مركزي لكل الفروع", false, "reg-purchasing-centralized"),
@@ -92,12 +92,12 @@ export const STAFF_POLICY = [
     { value: "cashier", label: "كاشير" },
     { value: "staff", label: "موظف" },
     { value: "manager", label: "مشرف" },
-  ], "الدور اللي بياخده العضو الجديد لو ما اخترتش دور وقت الدعوة.", "reg-team-default-role"),
-  tog("team.require_2fa", "إلزام المصادقة الثنائية لكل الأعضاء", false, "كل عضو لازم يفعّل التحقق بخطوتين عشان يدخل.", "reg-team-require-2fa"),
+  ], "الدور الذي يحصل عليه العضو الجديد إن لم تختر دورًا وقت الدعوة.", "reg-team-default-role"),
+  tog("team.require_2fa", "إلزام المصادقة الثنائية لكل الأعضاء", false, "يجب أن يفعّل كل عضو التحقق بخطوتين ليدخل.", "reg-team-require-2fa"),
   tog("team.allow_member_invites", "السماح بدعوة أعضاء جدد", true, "reg-team-allow-member-invites"),
   tog("reports.managers_see_profit", "المدير يرى تقارير التكلفة والربح", true, "ويقدر يطبّق تخفيض الموسم.", "reg-reports-managers-see-profit"),
   tog("branch.auto_close_shift", "إغلاق الوردية تلقائياً", false, "reg-branch-auto-close-shift"),
-  txt("branch.shift_end_time", "وقت نهاية الوردية", "23:59", "الوردية بتتقفل في الوقت ده لو الإغلاق التلقائي مفعّل.", "time", "reg-branch-shift-end-time"),
+  txt("branch.shift_end_time", "وقت نهاية الوردية", "23:59", "تُغلق الوردية في هذا الوقت إن كان الإغلاق التلقائي مفعَّلًا.", "time", "reg-branch-shift-end-time"),
   tog("branch.notify_manager_on_variance", "إشعار المدير بفرق الدرج", true, "reg-branch-notify-manager-on-variance"),
   tog("branch.allow_independent_purchasing", "شراء مستقل للفرع", false, "reg-branch-allow-independent-purchasing"),
 ];

@@ -179,7 +179,7 @@ export default function NewApp() {
           <VerticalCardGrid verticals={verticals} selectedId={vertical} onSelect={setVertical} locale={locale} loading={verticalsStatus === "loading"} />
           {verticalsStatus === "fallback" && (
             <p className="rounded-xl border border-border bg-muted/50 p-3 text-[12.5px] leading-relaxed text-muted-foreground" role="status" dir="auto">
-              {tx(c("تعذّر تحميل قائمة التطبيقات من الخادم — دي الخيارات القياسية، وهنأكد التوفر عند الإنشاء.", "Couldn't load the app list from the server — these are the standard options, and availability is confirmed on creation."), locale)}{" "}
+              {tx(c("تعذّر تحميل قائمة التطبيقات من الخادم — هذه هي الخيارات القياسية، وسنؤكد التوفر عند الإنشاء.", "Couldn't load the app list from the server — these are the standard options, and availability is confirmed on creation."), locale)}{" "}
               <button type="button" className="auth-link font-semibold" onClick={() => setVerticalsRetry((n) => n + 1)}>
                 {tx(c("حاول مرة أخرى", "Retry"), locale)}
               </button>

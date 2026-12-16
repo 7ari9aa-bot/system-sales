@@ -176,7 +176,7 @@ export function labelLabel(label, lang) {
 
 /** "15d" -> "15 days" in the owner's language; anything else is shown as it came.
  *
- * A length is not a date. This used to read "1d" as «النهارده», so yesterday's
+ * A length is not a date. This used to read "1d" as «اليوم», so yesterday's
  * cards were badged today (live 2026-12-09). A card that knows its measured
  * dates says them through periodLabel below; a legacy card that only kept the
  * length says the length and nothing more. */
@@ -210,8 +210,8 @@ function parseDay(value) {
  *
  * The server sends shop-local inclusive dates (period_start/period_end) and
  * the shop date the measurement was taken on (period_reference_date), so
- * «امبارح» stays yesterday when the thread is re-read tomorrow. The word
- * names the period and the date pins it: «امبارح · 8 ديسمبر»,
+ * «أمس» stays yesterday when the thread is re-read tomorrow. The word
+ * names the period and the date pins it: «أمس · 8 ديسمبر»,
  * «الشهر اللي فات · 1–30 نوفمبر 2026», «آخر 7 يوم · 3–9 ديسمبر». A period
  * with no plain word is its date range; a card with no dates falls back to
  * the window length, which claims no day at all. */

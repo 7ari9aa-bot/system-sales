@@ -39,7 +39,7 @@ export function Delta({ value, className }) {
       
       <Icon className="h-3.5 w-3.5" />
       <bdi dir="ltr">{positive ? "+" : "−"}{formatPercent(Math.abs(value).toFixed(1))}</bdi>
-      <span className="font-normal text-muted-foreground">{lang === "ar" ? "عن الـ30 يوم اللي قبلهم" : "vs prev. 30 days"}</span>
+      <span className="font-normal text-muted-foreground">{lang === "ar" ? "عن الثلاثين يومًا السابقة" : "vs prev. 30 days"}</span>
     </span>);
 
 }
@@ -55,7 +55,7 @@ export function SectionCard({
   testid = undefined,
 }) {
   return (
-    <section data-testid={testid} className={cn("flex min-w-0 flex-col bg-card", className)}>
+    <section data-testid={testid} className={cn("flex min-w-0 flex-col rounded-2xl border border-border bg-card shadow-card", className)}>
       {(title || action) &&
       <div className={cn("flex items-center justify-between gap-3 px-4 pt-3.5 pb-2.5", headerClassName)}>
           {title && <h2 className="font-display text-[15px] font-semibold leading-snug" title={typeof title === "string" ? title : undefined}>{title}</h2>}
@@ -78,10 +78,11 @@ export function SectionCard({
 
 }
 
-export function KpiCard({ label, value, sub = null, delta = null, to = "#", accent = null, className = "" }) {
+export function KpiCard({ label, value, sub = null, delta = null, to = null, accent = null, className = "" }) {
+  const Wrapper = to && to !== "#" ? Link : "div";
   return (
-    <Link
-      to={to}
+    <Wrapper
+      {...(Wrapper === Link ? { to } : {})}
       aria-label={[label, value, sub].filter((part) => typeof part === "string" || typeof part === "number").join(" — ")}
       className={cn("group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card p-4 hover:bg-surface transition-colors", className)}>
       
@@ -102,7 +103,7 @@ export function KpiCard({ label, value, sub = null, delta = null, to = "#", acce
           {delta != null && <Delta value={delta} className="shrink-0" />}
         </div>
       </div>
-    </Link>);
+    </Wrapper>);
 
 }
 

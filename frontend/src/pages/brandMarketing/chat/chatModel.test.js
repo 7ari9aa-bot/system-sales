@@ -20,19 +20,19 @@ describe("brand marketing chat model", () => {
     const threads = normalizeThreads({
       items: [
         { id: "old", title: "قديمة", updated_at: "2026-12-10T10:00:00" },
-        { id: "today", title: "النهارده", updated_at: "2026-12-14T09:00:00" },
-        { id: "yday", title: "امبارح", updated_at: "2026-12-13T23:00:00" },
+        { id: "today", title: "اليوم", updated_at: "2026-12-14T09:00:00" },
+        { id: "yday", title: "أمس", updated_at: "2026-12-13T23:00:00" },
       ],
     });
     expect(threads.map((t) => t.id)).toEqual(["today", "yday", "old"]);
     const groups = groupRecents(threads, now);
-    expect(groups.map((g) => g.label)).toEqual(["النهارده", "امبارح", "قبل كده"]);
+    expect(groups.map((g) => g.label)).toEqual(["اليوم", "أمس", "أقدم من ذلك"]);
     expect(groups[0].threads[0].id).toBe("today");
   });
 
   it("context chip label is human and never carries the raw id or kind", () => {
     const label = contextLabel({ kind: "spec", id: "9f3-secret-id", label: "تشكيلة الشتا" });
-    expect(label).toBe("بوست: تشكيلة الشتا");
+    expect(label).toBe("منشور: تشكيلة الشتا");
     expect(label).not.toContain("9f3-secret-id");
     expect(label).not.toContain("spec");
     expect(contextLabel({ kind: "mystery", id: "x1" })).toBe("عنصر محدد");
@@ -41,18 +41,18 @@ describe("brand marketing chat model", () => {
 
   it("wire selection strips the display label", () => {
     expect(
-      contextSelection({ kind: "spec", id: 42, label: "بوست", revision: 3, spec_hash: "h" }),
+      contextSelection({ kind: "spec", id: 42, label: "منشور", revision: 3, spec_hash: "h" }),
     ).toEqual({ kind: "spec", id: "42", revision: 3, spec_hash: "h" });
-    expect(contextSelection({ label: "بوست" })).toBeNull();
+    expect(contextSelection({ label: "منشور" })).toBeNull();
     expect(contextSelection(null)).toBeNull();
   });
 
   it("merge replaces the optimistic bubble by idempotency key, no duplicates", () => {
     const current = [
-      { id: "local-k1", role: "merchant", body: "جهز بوست", status: "pending", idempotency_key: "k1", cards: [] },
+      { id: "local-k1", role: "merchant", body: "جهز منشور", status: "pending", idempotency_key: "k1", cards: [] },
     ];
     const merged = mergeMessages(current, [
-      { id: "m1", role: "merchant", body: "جهز بوست", status: "sent", idempotency_key: "k1", cards: [] },
+      { id: "m1", role: "merchant", body: "جهز منشور", status: "sent", idempotency_key: "k1", cards: [] },
       { id: "m2", role: "assistant", body: "تمام", status: "sent", idempotency_key: null, cards: [] },
       { id: "m2", role: "assistant", body: "تمام", status: "sent", idempotency_key: null, cards: [] },
     ]);
@@ -75,12 +75,12 @@ describe("brand marketing chat model", () => {
 
   it("thread title falls back to preview, then a plain label", () => {
     expect(threadTitle({ title: "حملة الشتا" })).toBe("حملة الشتا");
-    expect(threadTitle({ last_message_preview: "جهز بوست للجواكت" })).toBe("جهز بوست للجواكت");
+    expect(threadTitle({ last_message_preview: "جهز منشور للجواكت" })).toBe("جهز منشور للجواكت");
     expect(threadTitle({})).toBe("محادثة بدون عنوان");
   });
 
   it("errors are Arabic-only and 404/501 mean the surface is unavailable", () => {
-    expect(errorAr({ status: 404 })).toContain("مش مفعّل");
+    expect(errorAr({ status: 404 })).toContain("غير مفعَّل");
     expect(errorAr({ status: 500, message: "Internal Server Error: boom" })).not.toContain("boom");
     expect(errorAr({ status: 422, message: "اكتب سبب التعديل الأول" })).toBe("اكتب سبب التعديل الأول");
     expect(isThreadsUnavailable({ status: 404 })).toBe(true);
@@ -90,7 +90,7 @@ describe("brand marketing chat model", () => {
 
   it("brain-off is read from provenance, not from copy", () => {
     expect(isBrainOffMessage({ provenance: { reason: "brain_not_configured" } })).toBe(true);
-    expect(isBrainOffMessage({ body: "عقل التسويق مش مفعّل", provenance: null })).toBe(false);
+    expect(isBrainOffMessage({ body: "عقل التسويق غير مفعَّل", provenance: null })).toBe(false);
   });
 
   it("server failed status survives normalization and merge", () => {

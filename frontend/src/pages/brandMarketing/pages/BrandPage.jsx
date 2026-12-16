@@ -31,16 +31,16 @@ export default function BrandPage({ enabled }) {
   };
 
   return (
-    <Page title="هوية البراند" subtitle="قواعد البراند اللي الشغل بيتبني عليها — كل حفظ نسخة جديدة.">
+    <Page title="هوية البراند" subtitle="قواعد البراند التي يُبنى عليها العمل — كل حفظ نسخة جديدة.">
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
       <DataState state={brain.state} error={brain.error} onRetry={brain.reload}
-        emptyText="لسه مفيش دستور براند. اكتب أول قاعدة تحت وهتبقى النسخة الأولى.">
+        emptyText="لا يوجد دستور براند بعد. اكتب أول قاعدة أدناه وستصبح النسخة الأولى.">
         {constitution ? (
           <>
             <Section title={`دستور البراند — نسخة ${constitution.version} (${ar(constitution.status)})`}>
               <div className={cardCls}>
                 {layers.length === 0 ? (
-                  <EmptyLine>لسه مفيش قواعد مسجلة في الدستور.</EmptyLine>
+                  <EmptyLine>لا يوجد قواعد مسجلة في الدستور.</EmptyLine>
                 ) : null}
                 {Object.keys(LAYER_AR).map((layer) => {
                   const items = layers.filter((e) => e.layer === layer);
@@ -53,7 +53,7 @@ export default function BrandPage({ enabled }) {
                           <li key={e.id} dir="auto">
                             {e.text}
                             {e.source === "inferred" && !e.confirmed
-                              ? " (مستنتج، لسه ما أكدتوش)" : ""}
+                              ? " (مستنتج، لم تؤكّده بعد)" : ""}
                           </li>
                         ))}
                       </ul>
@@ -70,7 +70,7 @@ export default function BrandPage({ enabled }) {
             </Section>
 
             {(brain.data?.unconfirmed_inferred || []).map((e) => (
-              <div key={e.id} className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+              <div key={e.id} className="flex flex-wrap items-center gap-2 rounded-2xl border border-warning/40 bg-warning/10 p-3 text-sm">
                 <p dir="auto" className="min-w-0 flex-1">مستنتج ومحتاج تأكيدك: {e.text}</p>
                 <button type="button" className={btnPrimary} disabled={busy}
                   onClick={() => act(() => api("/marketing/workspace/brand-brain/confirm-inferred",
@@ -88,7 +88,7 @@ export default function BrandPage({ enabled }) {
             <Section title="المجموعة الذهبية">
               <div className={cardCls}>
                 {(constitution.golden_set || []).length === 0 ? (
-                  <EmptyLine>لسه مفيش أمثلة ذهبية. ضيف مثال بيمثل الشغل الصح عشان التقييم يقيس عليه.</EmptyLine>
+                  <EmptyLine>لا توجد أمثلة ذهبية. أضف مثالًا يمثّل العمل الصحيح ليقيس عليه التقييم.</EmptyLine>
                 ) : (
                   <ul className="space-y-1 text-sm">
                     {constitution.golden_set.map((g) => (
@@ -108,20 +108,20 @@ export default function BrandPage({ enabled }) {
                   disabled={busy || !golden.title || !golden.expected}
                   onClick={() => act(() => api("/marketing/workspace/brand-brain/golden",
                     { method: "POST", body: golden }))}>
-                  ضيف للمجموعة الذهبية
+                  أضف للمجموعة الذهبية
                 </button>
               </div>
             </Section>
 
             <Section title="سجل الملاحظات">
               {(brain.data?.feedback_ledger || []).length === 0 ? (
-                <EmptyLine>لسه مفيش قرارات أو ملاحظات مسجلة.</EmptyLine>
+                <EmptyLine>لا يوجد قرارات أو ملاحظات مسجلة.</EmptyLine>
               ) : (
                 <ul className="space-y-1 text-sm text-foreground">
                   {brain.data.feedback_ledger.map((f) => (
                     <li key={f.id}>
-                      {ar(f.kind) === "—" ? "ملاحظة" : ar(f.kind)} — {f.actor_kind === "merchant" ? "إنت" : "المساعد"}
-                      {f.spec_id ? " على بوست" : null}
+                      {ar(f.kind) === "—" ? "ملاحظة" : ar(f.kind)} — {f.actor_kind === "merchant" ? "أنت" : "المساعد"}
+                      {f.spec_id ? " على منشور" : null}
                       {f.reason ? <>: <span dir="auto">{f.reason}</span></> : null}
                       {" "}<span className="text-muted-foreground">({fmtDate(f.created_at)})</span>
                     </li>
@@ -140,7 +140,7 @@ export default function BrandPage({ enabled }) {
           the first rule is exactly what's needed. */}
       {brain.state === "ready" || brain.state === "empty" ? (
       <div className={cardCls}>
-        <h2 className="font-semibold text-foreground">ضيف قاعدة للدستور</h2>
+        <h2 className="font-semibold text-foreground">أضف قاعدة للدستور</h2>
         <label className="block text-sm">الطبقة
           <select className={inputCls} value={entry.layer}
             onChange={(e) => setEntry({ ...entry, layer: e.target.value })}>
@@ -152,7 +152,7 @@ export default function BrandPage({ enabled }) {
         <label className="block text-sm">القاعدة
           <input className={inputCls} dir="auto" value={entry.text}
             onChange={(e) => setEntry({ ...entry, text: e.target.value })}
-            placeholder="مثلا: ما نعلنش خصم إلا لو موجود فعليا" />
+            placeholder="مثلا: ما نعلنش خصم إلا لو موجود فعليًا" />
         </label>
         <button type="button" className={btnPrimary} disabled={busy || !entry.text.trim()}
           onClick={() => act(() => api("/marketing/workspace/brand-brain/constitution",

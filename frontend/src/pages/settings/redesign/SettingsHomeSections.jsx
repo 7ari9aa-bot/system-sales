@@ -79,8 +79,8 @@ export function ShopApprovalsPage() {
   return (
     <DenseGroup
       id="shop-approvals"
-      title={t("rd.shop.approvals", "طلبات بانتظار اعتمادك")}
-      desc={t("rd.shop.approvalsDesc", "تغييرات حساسة لا تُنفَّذ إلا بعد اعتمادك.")}
+      title={t("rd.shop.approvals", "طلبات مستنية اعتمادك")}
+      desc={t("rd.shop.approvalsDesc", "تغييرات حساسة لن تُنفَّذ إلا بعد اعتمادك إياها.")}
     >
       <div className="px-4 py-3">
         {error ? <p role="alert" className="mb-2 text-[13px] text-destructive">{error}</p> : null}

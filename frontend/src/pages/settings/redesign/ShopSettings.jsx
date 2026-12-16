@@ -287,7 +287,7 @@ function ShopHoursPage() {
 
   async function saveHours() {
     if (Object.values(hoursWeek).every((d) => d.closed) &&
-        !window.confirm(t("rd.shop.hoursAllClosedConfirm", "جميع الأيام مغلقة — سيظهر المحل مغلقًا طوال الأسبوع. هل تريد الحفظ على هذا النحو؟"))) return;
+        !window.confirm(t("rd.shop.hoursAllClosedConfirm", "كل الأيام مغلقة — سيظهر المتجر مغلقًا طوال الأسبوع. هل تحفظ هكذا؟"))) return;
     const errors = validateWeek(hoursWeek, lang);
     if (errors.length) {
       setHoursError(errors.join(" "));
@@ -339,7 +339,7 @@ function ShopHoursPage() {
             {hoursSaving ? t("rd.shop.saving") : t("rd.shop.hoursSave")}
           </button>
           {hoursSaved ? (
-            <span role="status" className="text-[13px] font-semibold text-emerald-700">{hoursSaved}</span>
+            <span role="status" className="text-[13px] font-semibold text-success">{hoursSaved}</span>
           ) : null}
           {hoursError ? (
             <span role="alert" className="text-[13px] text-destructive">{hoursError}</span>
@@ -461,11 +461,11 @@ function ShopBranchesPage() {
         </div>
         <p className="border-t border-border px-4 py-2 text-[12.5px] text-muted-foreground">
           {branches.length > 1
-            ? t("rd.shop.multiBranchOnNote", "الفروع المتعددة مفعّلة لأن لديك أكثر من فرع — عطّلها بعد حذف الفروع الزائدة.")
+            ? t("rd.shop.multiBranchOnNote", "الفروع المتعددة يعملة لأن عندك أكتر من فرع — اقفلها بعد حذف الفروع الزيادة.")
             : t("rd.shop.branchAddNote")}
         </p>
         {branchNotice ? (
-          <p role="status" className="px-4 py-2 text-[13px] font-semibold text-emerald-700">
+          <p role="status" className="px-4 py-2 text-[13px] font-semibold text-success">
             {branchNotice}
           </p>
         ) : null}

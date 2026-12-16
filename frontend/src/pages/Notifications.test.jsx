@@ -59,8 +59,8 @@ function renderPage(entry = "/notifications") {
 test("groups by day, filters hit the server, settings link is separate", async () => {
   renderPage();
   await screen.findByText("طلب جديد #12");
-  expect(screen.getByText("النهارده")).toBeTruthy();
-  expect(screen.getByText("امبارح")).toBeTruthy();
+  expect(screen.getByText("اليوم")).toBeTruthy();
+  expect(screen.getByText("أمس")).toBeTruthy();
   expect(screen.getByText("إعدادات الإشعارات والأصوات").closest("a")?.getAttribute("href"))
     .toBe("/settings/notifications");
 
@@ -92,7 +92,7 @@ test("empty filtered state offers show-all, never a generic void", async () => {
     return Promise.resolve([]);
   });
   renderPage("/notifications?state=unread");
-  await screen.findByText("مفيش إشعارات مطابقة");
+  await screen.findByText("لا توجد إشعارات مطابقة");
   expect(screen.getByText("عرض الكل")).toBeTruthy();
 });
 

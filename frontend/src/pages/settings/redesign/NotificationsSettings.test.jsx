@@ -44,12 +44,20 @@ vi.mock("@/components/settings/useSettings", () => ({
   useSettings: () => settingsState,
 }));
 
-const { previewSynthToneMock } = vi.hoisted(() => ({
-  previewSynthToneMock: vi.fn(() => true),
-}));
-vi.mock("@/lib/notificationToneSynth", () => ({
-  playSynthTone: vi.fn(() => true),
-  previewSynthTone: previewSynthToneMock,
+const FAKE_TONES = [
+  { id: "whatsapp-bubble", channel: "whatsapp", name_ar: "فقاعة", name_en: "Bubble", default: true, file: "whatsapp-bubble.mp3", duration_s: 0.5, licence: "", source: "" },
+  { id: "whatsapp-note", channel: "whatsapp", name_ar: "نغمة", name_en: "Note", default: false, file: "whatsapp-note.mp3", duration_s: 0.7, licence: "", source: "" },
+  { id: "messenger-ding", channel: "messenger", name_ar: "رنة", name_en: "Ding", default: true, file: "messenger-ding.mp3", duration_s: 0.6, licence: "", source: "" },
+  { id: "messenger-soft-ding", channel: "messenger", name_ar: "رنة هادئة", name_en: "Soft ding", default: false, file: "messenger-soft-ding.mp3", duration_s: 0.4, licence: "", source: "" },
+  { id: "instagram-ping", channel: "instagram", name_ar: "رنين", name_en: "Ping", default: true, file: "instagram-ping.mp3", duration_s: 0.5, licence: "", source: "" },
+  { id: "instagram-soft-pop", channel: "instagram", name_ar: "نقرة هادئة", name_en: "Soft pop", default: false, file: "instagram-soft-pop.mp3", duration_s: 0.4, licence: "", source: "" },
+  { id: "shared-quiet-chime", channel: "shared", name_ar: "رنين هادئ", name_en: "Quiet chime", default: false, file: "shared-quiet-chime.mp3", duration_s: 0.8, licence: "", source: "" },
+];
+vi.mock("@/lib/soundAssets", () => ({
+  loadSoundLibrary: () => ({
+    tones: FAKE_TONES,
+    urlForTone: (tone) => `https://cdn.test/${tone.id}.mp3`,
+  }),
 }));
 
 let prefState = {
@@ -101,8 +109,15 @@ function baseSettingsState(values) {
   };
 }
 
+let audioMade;
+class FakeAudio {
+  constructor(src) { this.src = src; audioMade.push(this); }
+  play() { this.played = true; return Promise.resolve(); }
+}
+
 beforeEach(() => {
-  previewSynthToneMock.mockClear();
+  audioMade = [];
+  globalThis.Audio = FakeAudio;
   canWrite = true;
   access = { roleCode: "owner", permissions: new Set(["settings:read", "settings:write"]) };
   apiMock.mockReset();
@@ -122,6 +137,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  delete globalThis.Audio;
   cleanup();
 });
 
@@ -238,8 +254,9 @@ describe("the sound picker on the page (server-backed)", () => {
         body: { value: "messenger-soft-ding", scope: "user", scope_id: "u-1" },
       })
     );
-    // …and the tap previews the synthesised tone in place.
-    expect(previewSynthToneMock).toHaveBeenCalledWith("messenger-soft-ding");
+    // …and the tap previews the real tone file in place.
+    expect(audioMade).toHaveLength(1);
+    expect(audioMade[0].src).toBe("https://cdn.test/messenger-soft-ding.mp3");
   });
 
   test("the choice is never written to localStorage", async () => {

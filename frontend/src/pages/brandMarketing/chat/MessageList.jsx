@@ -119,7 +119,7 @@ function MessageRow({ message, cardBusy, onRetry, decidedCards, confirmedCards, 
         {message.status === "failed" ? (
           <>
             <span className="text-destructive">
-              {isMerchant ? "الرسالة ما اتبعتتش." : "الرد ما كملش."}
+              {isMerchant ? "لم تُرسل الرسالة." : "الرد لم يكتمل."}
             </span>
             <button
               type="button"
@@ -128,7 +128,7 @@ function MessageRow({ message, cardBusy, onRetry, decidedCards, confirmedCards, 
               data-testid="bm-message-retry"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              جرّب تاني
+              حاول مرة أخرى
             </button>
           </>
         ) : null}
@@ -193,28 +193,28 @@ export default function MessageList({
               className="min-h-11 rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-2 disabled:opacity-50"
               data-testid="bm-load-older"
             >
-              {loadingOlder ? "بنحمّل…" : "شوف رسايل أقدم"}
+              {loadingOlder ? "جارٍ تحميل…" : "عرض رسائل أقدم"}
             </button>
           </div>
         ) : null}
 
         {loading ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">بنحمّل المحادثة…</p>
+          <p className="py-10 text-center text-sm text-muted-foreground">جارٍ تحميل المحادثة…</p>
         ) : messages.length === 0 ? (
           <div className="py-14 text-center" data-testid="bm-chat-empty">
             <h2 className="text-lg font-semibold text-foreground">اطلب من إيجنت التسويق</h2>
             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-              اكتب طلبك بكلامك العادي — فكرة، بوست، حملة. اللي يتجهز بيعدي على
-              مراجعتك الأول، والشات ما بينشرش ولا بيوافق بدالك.
+              اكتب طلبك بكلامك العادي — فكرة، منشور، حملة. الذي يتجهز يمر بـ
+              مراجعتك الأول، والمحادثة ما بينشرش ولا بيوافق بدالك.
             </p>
             {brainConfigured === false ? (
               <p
-                className="mx-auto mt-3 max-w-md rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
+                className="mx-auto mt-3 max-w-md rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
                 data-testid="bm-brain-off-empty"
                 role="note"
               >
-                عقل التسويق مش مفعّل لسه في البيئة دي — تقدر تكتب طلبك وهيتسجل
-                في المحادثة، بس مفيش رد ولا تجهيز لحد ما يتفعّل.
+                عقل التسويق غير مفعَّل بعد في البيئة هذه — يمكنك كتابة طلبك وسيُسجَّل
+                في المحادثة، لكن لا رد ولا تجهيز حتى يُفعَّل.
               </p>
             ) : null}
           </div>

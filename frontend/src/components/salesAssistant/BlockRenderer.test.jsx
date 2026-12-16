@@ -4,7 +4,7 @@ import { I18nProvider } from "@/lib/i18n";
 import { MemoryRouter } from "react-router-dom";
 import BlockRenderer from "./BlockRenderer";
 
-// Live 2026-12-09: «بعت بكام امبارح؟» — four cards badged «النهارده», the
+// Live 2026-12-09: «بعت بكام أمس؟» — four cards badged «اليوم», the
 // fourth (net) stranded beside two empty columns of a fixed 3-column grid.
 const yesterday = {
   window: "1d",
@@ -31,8 +31,8 @@ const html = (blocks) =>
 describe("KPI card period badges and grid", () => {
   it("badges every card with the measured day, not today", () => {
     const out = html(cards);
-    expect(out.match(/امبارح · 8 ديسمبر/g)).toHaveLength(4);
-    expect(out).not.toContain("النهارده");
+    expect(out.match(/أمس · 8 ديسمبر/g)).toHaveLength(4);
+    expect(out).not.toContain("اليوم");
   });
 
   it("lays four cards out with no empty columns beside the net card", () => {

@@ -33,10 +33,10 @@ describe("recognitionLang", () => {
 
 describe("mergeDictation", () => {
   it("keeps what was typed and adds the spoken text after one space", () => {
-    expect(mergeDictation("كام بعت", "النهارده")).toBe("كام بعت النهارده");
+    expect(mergeDictation("كام بعت", "اليوم")).toBe("كام بعت اليوم");
   });
   it("does not double the space when the draft ends with whitespace", () => {
-    expect(mergeDictation("كام بعت  ", "النهارده")).toBe("كام بعت النهارده");
+    expect(mergeDictation("كام بعت  ", "اليوم")).toBe("كام بعت اليوم");
   });
   it("uses the spoken text alone on an empty draft", () => {
     expect(mergeDictation("", "أهلا")).toBe("أهلا");
@@ -80,12 +80,12 @@ describe("dictationStep", () => {
   const run = (state, current, spoken) => dictationStep(state, current, spoken);
 
   it("بيضيف الكلام على اللي اتكتب قبل الضغط", () => {
-    let step = run(dictationState("كام بعت"), "كام بعت", "النهارده");
-    expect(step.text).toBe("كام بعت النهارده");
+    let step = run(dictationState("كام بعت"), "كام بعت", "اليوم");
+    expect(step.text).toBe("كام بعت اليوم");
 
     // نتيجة تانية من نفس الجلسة بتراكم الكلام كله
-    step = run(step.state, step.text, "النهارده وكام رجع");
-    expect(step.text).toBe("كام بعت النهارده وكام رجع");
+    step = run(step.state, step.text, "اليوم وكام رجع");
+    expect(step.text).toBe("كام بعت اليوم وكام رجع");
   });
 
   it("الكلام المتقطع بيتصحّح بدل ما يتكرر", () => {
@@ -95,29 +95,29 @@ describe("dictationStep", () => {
   });
 
   it("الكتابة وقت الاستماع ما بتتمسحش", () => {
-    // صاحب المحل كتب "النهارده" في الصندوق وهو بيتكلم
+    // صاحب المحل كتب "اليوم" في الصندوق وهو بيتكلم
     const first = run(dictationState(""), "", "كام بعت");
-    const typed = `${first.text} النهارده`;
+    const typed = `${first.text} اليوم`;
     const second = run(first.state, typed, "كام بعت وكام رجع");
 
-    expect(second.text).toContain("النهارده");
+    expect(second.text).toContain("اليوم");
     // الكلام المنطوق بيتجمّع في الآخر، واللي كتبه فضل موجود مرة واحدة بس
-    expect(second.text).toBe("النهارده كام بعت وكام رجع");
+    expect(second.text).toBe("اليوم كام بعت وكام رجع");
     expect(second.text.match(/كام بعت/g)).toHaveLength(1);
   });
 
   it("لو كتب قبل الكلام، كتابته بتفضل في الأول", () => {
     const first = run(dictationState(""), "", "كام بعت");
     const typed = `يا فندم ${first.text}`;
-    const second = run(first.state, typed, "كام بعت النهارده");
+    const second = run(first.state, typed, "كام بعت اليوم");
 
-    expect(second.text).toBe("يا فندم كام بعت النهارده");
+    expect(second.text).toBe("يا فندم كام بعت اليوم");
   });
 
   it("لو عدّل جوه الكلام نفسه، نصه يفضل والجديد بس يتضاف", () => {
     const first = run(dictationState(""), "", "كام بعت");
     const edited = "كام اتبعت";
-    const second = run(first.state, edited, "كام بعت النهارده");
+    const second = run(first.state, edited, "كام بعت اليوم");
 
     expect(second.text.startsWith("كام اتبعت")).toBe(true);
     expect(second.text).not.toContain("كام بعت");
@@ -129,6 +129,6 @@ describe("dictationStep", () => {
   });
 
   it("مسافات الكلام بتتوحّد عشان السطر ما يتقطّعش", () => {
-    expect(run(dictationState(""), "", "كام   بعت\n النهارده").text).toBe("كام بعت النهارده");
+    expect(run(dictationState(""), "", "كام   بعت\n اليوم").text).toBe("كام بعت اليوم");
   });
 });

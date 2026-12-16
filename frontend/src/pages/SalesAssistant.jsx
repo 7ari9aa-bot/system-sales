@@ -267,8 +267,8 @@ export default function SalesAssistant() {
     },
   });
 
-  // مين شغال دلوقتي: الطلب المعلّق بيخص ثريد واحد. مؤشر التفكير والكومبوزر بيتقفلوا في الثريد ده
-  // بس — قبل كده سؤال في محادثة كان بيجمّد المحادثة المفتوحة ويوري فيها "بيفكر" وهي مش بتفكر.
+  // مين يعمل دلوقتي: الطلب المعلّق بيخص ثريد واحد. مؤشر التفكير والكومبوزر بيتقفلوا في الثريد ده
+  // بس — أقدم من ذلك سؤال في محادثة كان بيجمّد المحادثة المفتوحة ويوري فيها "بيفكر" وهي مش بتفكر.
   const retryTurn = useMutation({
     // A retry IS a turn: it can take as long as a send. The default 20s
     // request timeout aborted it client-side while the server kept working,
@@ -413,7 +413,7 @@ export default function SalesAssistant() {
     sendTurn.mutate({ id: activeId, content, idempotency_key: key, photo_id: photoId });
   };
 
-  // «اسأل عن ده» on an analytics card hands its question over as ?q=. The
+  // «اسأل عن هذا الرقم» on an analytics card hands its question over as ?q=. The
   // question is PREFILLED and focused, never auto-sent: the owner may want to
   // change the period or the wording first, and a link must not spend a paid
   // analysis turn by itself (prefill is also what a shared/bookmarked link

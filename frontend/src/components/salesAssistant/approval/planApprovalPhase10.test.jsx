@@ -122,7 +122,7 @@ describe("Phase 10 approval card — Phase 9 capabilities (mock, flag OFF)", () 
     const out = html(data);
     expect(out).toContain("إضافة لون ومقاس لمنتج");
     expect(out).toContain("متغير منتج (لون ومقاس) · إضافة متغير");
-    expect(out).toContain("المتغير ده موجود أصلًا");
+    expect(out).toContain("هذا المتغيّر موجود بالفعل");
     expect(out).toContain("كود المنتج مستخدم أصلًا");
     expect(out).toContain("450"); // grouped money, minor units converted
     // Money is bidi-isolated by formatCurrency (ج.م in the Arabic UI,
@@ -199,8 +199,8 @@ describe("Phase 10 approval card — Phase 9 capabilities (mock, flag OFF)", () 
     expect(out).toContain("استيراد منتجات من ملف");
     expect(out).toContain("ورقة استيراد · الصفوف الجاهزة");
     expect(out).toContain("صفوف جاهزة للاستيراد");
-    expect(out).toContain("صف معزول محتاج مراجعة");
-    expect(out).toContain("ربط الأعمدة لسه مش مؤكد");
+    expect(out).toContain("صف معزول يحتاج إلى مراجعة");
+    expect(out).toContain("ربط الأعمدة غير مؤكد بعد");
     expect(out).not.toContain("product import:");
   });
 

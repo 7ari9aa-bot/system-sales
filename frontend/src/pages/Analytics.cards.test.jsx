@@ -32,8 +32,8 @@ beforeEach(() => { fetchMock.mockReset(); });
 afterEach(cleanup);
 
 const CARD_TITLES = ["صافي المبيعات", "الربح والهامش", "الطلبات ومتوسط الفاتورة",
-  "المبيعات حسب القناة", "المرتجعات", "اللي بيتحرك والراكد",
-  "أكتر مقاس ولون بيتحركوا", "الأكثر مبيعًا × الأكثر ربحًا", "ساعات الزحمة والفريق"];
+  "المبيعات حسب القناة", "المرتجعات", "المتحرك والراكد",
+  "أكثر المقاسات والألوان حركة", "الأكثر مبيعًا × الأكثر ربحًا", "ساعات الذروة والفريق"];
 
 describe("Analytics overview — approved dense prototype", () => {
   it("loading shows KPI/card skeletons, never a fake zero", () => {
@@ -50,7 +50,7 @@ describe("Analytics overview — approved dense prototype", () => {
     const text = container.textContent;
     // KPI row (prototype): net/prev, orders/AOV, profit/margin-after-returns,
     // returns/%, dead/moving, best channel/share.
-    for (const s of ["الفترة اللي فاتت \u2068EGP 0\u2069", "متوسط فاتورة \u2068EGP 225\u2069", "130", "هامش \u206628.9%\u2069 بعد المرتجعات",
+    for (const s of ["الفترة السابقة \u2068EGP 0\u2069", "متوسط فاتورة \u2068EGP 225\u2069", "130", "هامش \u206628.9%\u2069 بعد المرتجعات",
       "110", "\u206619.6%\u2069 من المبيعات", "34,140", "\u20660.9%\u2069 بس بيتحرك", "أفضل قناة", "المحل",
       "\u2066100%\u2069 من صافي قيمة البضاعة"]) {
       expect(text).toContain(s);
@@ -77,7 +77,7 @@ describe("Analytics overview — approved dense prototype", () => {
       expect(text).toContain(s);
     }
     // Returns headline % + honest COD row.
-    for (const s of ["19.6%", "قيمة المرتجعات", "1 من 3", "سبب غير مسجل", "رفض استلام", "مش بيتسجل لسه"]) {
+    for (const s of ["19.6%", "قيمة المرتجعات", "1 من 3", "سبب غير مسجل", "رفض استلام", "لا يُسجَّل بعد"]) {
       expect(text).toContain(s);
     }
     // Sell-through + dead rows + weeks.
@@ -98,10 +98,10 @@ describe("Analytics overview — approved dense prototype", () => {
       expect(text).toContain(s);
     }
     // Every card: meaning strip + period/n footer + ask link (prefill, no auto-send).
-    expect(text.match(/اسأل عن ده/g)).toHaveLength(9);
+    expect(text.match(/اسأل عن هذا الرقم/g)).toHaveLength(9);
     expect(text).toContain("آخر ٣٠ يوم · من 2 عملية");
     const ask = [...container.querySelectorAll("a")]
-      .find((a) => a.textContent === "اسأل عن ده");
+      .find((a) => a.textContent === "اسأل عن هذا الرقم");
     expect(ask.getAttribute("href")).toContain("/sales-assistant?q=");
     // Detail links kept.
     const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
@@ -120,7 +120,7 @@ describe("Analytics overview — approved dense prototype", () => {
     const { container } = renderPage();
     await waitFor(() => expect(container.textContent).toContain("184,250"));
     const text = container.textContent;
-    expect(text).toContain("▲ \u206618%\u2069 عن الفترة اللي فاتت");
+    expect(text).toContain("▲ \u206618%\u2069 عن الفترة السابقة");
     expect(text).toContain("أعلى قسم هامشًا");
     expect(text).toContain("المقاس مش مظبوط");
     expect(text).toContain("القناة الأكبر هي اللي تستاهل");
@@ -131,7 +131,7 @@ describe("Analytics overview — approved dense prototype", () => {
     fetchMock.mockResolvedValue(normalizeAnalyticsResponse(richPayload(), "ar"));
     renderPage("/analytics?period=30d");
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("30d", "ar", expect.anything()));
-    fireEvent.click(screen.getAllByText("النهارده").find((el) => el.tagName === "BUTTON"));
+    fireEvent.click(screen.getAllByText("اليوم").find((el) => el.tagName === "BUTTON"));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("today", "ar", expect.anything()));
   });
 
@@ -143,7 +143,7 @@ describe("Analytics overview — approved dense prototype", () => {
       "Ask about this", "Dead stock at cost"]) {
       expect(container.textContent).toContain(s);
     }
-    expect(container.textContent).not.toContain("اسأل عن ده");
+    expect(container.textContent).not.toContain("اسأل عن هذا الرقم");
   });
 
   it("error state offers retry and recovers", async () => {

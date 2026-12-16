@@ -32,25 +32,25 @@ describe("MetricCard", () => {
   it("answer in words first, then value, comparison, n, period, freshness", () => {
     const { container } = renderCard(base);
     const text = container.textContent;
-    expect(text).toContain("بعت بـ");
+    expect(text).toContain("بعت بمبلغ");
     expect(text).toContain("13.1%");
-    expect(text).toContain("مقارنة بالفترة اللي فاتت");
+    expect(text).toContain("مقارنة بالفترة السابقة");
     expect(text).toContain("آخر ٣٠ يوم");
     expect(text).toContain("آخر تحديث");
     // headline precedes the big number in document order
-    expect(text.indexOf("بعت بـ")).toBeLessThan(text.indexOf("13.1%"));
+    expect(text.indexOf("بعت بمبلغ")).toBeLessThan(text.indexOf("13.1%"));
   });
 
   it("definition is hidden until tapped", () => {
     renderCard(base);
     expect(screen.queryByText(base.definition)).toBeNull();
-    fireEvent.click(screen.getByLabelText("يعني إيه الرقم ده؟"));
+    fireEvent.click(screen.getByLabelText("ماذا يعني هذا الرقم؟"));
     expect(screen.getByText(base.definition)).toBeTruthy();
   });
 
   it("ask-about hands the question to the assistant route", () => {
     renderCard(base);
-    const link = screen.getByText("اسأل عن ده").closest("a");
+    const link = screen.getByText("اسأل عن هذا الرقم").closest("a");
     expect(link.getAttribute("href")).toMatch(/^\/sales-assistant\?q=/);
     expect(decodeURIComponent(link.getAttribute("href"))).toContain("مبيعاتي");
   });
@@ -60,7 +60,7 @@ describe("MetricCard", () => {
       ...base, id: "gross_profit", value: null, n: null, comparison: null,
       points: [], insufficient: { reason: null, teach: null },
     }, "bar");
-    expect(container.textContent).toContain("لسه مفيش بيانات كفاية");
+    expect(container.textContent).toContain("لا توجد بيانات كافية");
     expect(container.textContent).toContain("سجّل تكلفة كل منتج");
     expect(container.querySelector("[role=img]")).toBeNull(); // no chart, icons aside
   });

@@ -96,7 +96,7 @@ describe("friendlySendError", () => {
 describe("friendlyChannelError (Arabic owner wording)", () => {
   test("not-connected maps to an Arabic connect-first sentence", () => {
     const shown = friendlyChannelError("Messenger is not connected", true);
-    expect(shown).toContain("مش مربوط");
+    expect(shown).toContain("غير مربوط");
     expect(shown).not.toContain("Messenger is not connected");
   });
   test("token expiry / 24h window stay actionable Arabic", () => {
