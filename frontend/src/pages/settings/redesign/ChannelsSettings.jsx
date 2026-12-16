@@ -170,8 +170,6 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
     metaConnecting,
     instagramMethod,
     setInstagramMethod,
-    whatsappMethod,
-    setWhatsappMethod,
     connectingMs,
     whatsappSdkLoading,
     pageChoice,
