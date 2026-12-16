@@ -121,6 +121,7 @@ test("the reply-speed panel shows the measured split, the causes and the slowest
   await page.route("**/api/v1/ai/agents", (r) => r.fulfill({ json: [{ id: "a1", kind: "sales_intelligence", name: "Assistant", voice_id: null, personality: "" }] }));
   await page.goto("/settings/agents/advanced");
   await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: /تفاصيل إضافية/ }).click();
   const panel = page.getByTestId("timing-panel");
   await expect(panel.getByTestId("timing-totals")).toContainText("17.2 ث");
   await expect(panel.getByTestId("timing-totals")).toContainText("16.4 ث");

@@ -28,9 +28,9 @@ describe("review2-b returns/products fixes", () => {
     expect(ar).toContain("لا توجد مرتجعات بعد");
   });
 
-  it("returns tables stack until 2xl so columns are not clipped at xl", () => {
+  it("returns tables stack until 1800px so columns are not clipped at 1600", () => {
     const src = readFileSync(new URL("../../routes/_authed/returns.index.jsx", import.meta.url), "utf8");
-    expect(src).toContain("2xl:grid-cols-2");
+    expect(src).toContain("min-[1800px]:grid-cols-2");
     expect(src).not.toMatch(/(^|[^2])xl:grid-cols-2/);
   });
 

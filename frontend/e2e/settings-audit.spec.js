@@ -117,10 +117,10 @@ test("security reads the real two-step state instead of apologising for it", asy
   await expect(page.getByText(/does not expose the existing MFA status/i)).toHaveCount(0);
 
   // set it up end to end: password -> secret -> code -> On
-  await page.getByLabel(/Account password to start setup/i).fill("hunter2hunter2");
+  await page.locator('[data-testid="rd-mfa-enroll"] input[type="password"]').fill("hunter2hunter2");
   await page.getByRole("button", { name: "Set up two-step verification" }).click();
   await expect(page.getByText("JBSWY3DPEHPK3PXP")).toBeVisible();
-  await page.getByLabel(/6-digit verification code/i).fill("123456");
+  await page.locator('input[autocomplete="one-time-code"]').fill("123456");
   await page.getByRole("button", { name: "Confirm and enable" }).click();
 
   await expect(page.getByText("aaaa1111bbbb2222")).toBeVisible();
@@ -148,9 +148,9 @@ test("mobile: the pages fit 390px without sideways scrolling", async ({ page }) 
   await setup(page);
 
   const anchors = [
-    ["/settings/members", "members-table"],
-    ["/settings/billing/current-plan", null],
-    ["/settings/security", "mfa-status"],
+    ["/settings/staff", null],
+    ["/settings/plan", null],
+    ["/settings/security/two-factor", "rd-mfa-status"],
   ];
   for (const [path, anchor] of anchors) {
     await page.goto(path);
