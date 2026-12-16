@@ -37,7 +37,8 @@ describe("the stock filters", () => {
   });
   it("each pick-one box is told what 'all' is called", () => {
     const labels = picksOf(draw0()).map((n) => n.props.allLabel);
-    expect(labels).toEqual(["كل التصنيفات", "كل العلامات", "كل المواسم", "كل الخامات", "كل الحالات"]);
+    // P4: مرتبة بأهميتها للتاجر — حالة الرصيد والتصنيف أولًا، العلامة والموسم والخامة أخيرًا.
+    expect(labels).toEqual(["كل الحالات", "كل التصنيفات", "كل العلامات", "كل المواسم", "كل الخامات"]);
   });
   it("hands each box the value that is chosen, so the brand, season and material it shows are the chosen ones", () => {
     const nodes = collect(
