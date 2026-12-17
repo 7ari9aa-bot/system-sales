@@ -138,6 +138,10 @@ class PipecatVoiceService:
         self._takeover_wait = takeover_wait_seconds
         self._start_timeout = start_timeout_seconds
         self._semaphore = asyncio.Semaphore(MAX_CONCURRENT_CALLS)
+        #: Serialises busy-check + slot acquisition: without it two
+        #: racing calls can both pass the check and one queues inside
+        #: the semaphore into stale audio instead of refusing busy.
+        self._admission_lock = asyncio.Lock()
         self._task: asyncio.Task | None = None
         self._subscribed = asyncio.Event()
         self._call_tasks: set[asyncio.Task] = set()
@@ -504,15 +508,6 @@ class PipecatVoiceService:
                 session_id, generation, {"type": "ended", "reason": refusals[0]}
             )
             return
-        if self._semaphore.locked():
-            self.counts["refused_busy"] = self.counts.get("refused_busy", 0) + 1
-            logger.info("voice.pipecat_call_busy session=%s", session_id)
-            await self._publish_out(
-                session_id,
-                generation,
-                {"type": "ended", "reason": "busy: one Pipecat call at a time on workers"},
-            )
-            return
         memory_refusal = self._memory_refusal(stage="pre_build")
         if memory_refusal:
             self.counts["refused_memory"] = self.counts.get("refused_memory", 0) + 1
@@ -521,8 +516,24 @@ class PipecatVoiceService:
                 session_id, generation, {"type": "ended", "reason": memory_refusal}
             )
             return
-        async with self._semaphore:
+        async with self._admission_lock:
+            if self._semaphore.locked():
+                self.counts["refused_busy"] = self.counts.get("refused_busy", 0) + 1
+                logger.info("voice.pipecat_call_busy session=%s", session_id)
+                await self._publish_out(
+                    session_id,
+                    generation,
+                    {
+                        "type": "ended",
+                        "reason": "busy: one Pipecat call at a time on workers",
+                    },
+                )
+                return
+            await self._semaphore.acquire()
+        try:
             await self._run_pipeline(session_id, tenant_id, user_id, generation, pubsub)
+        finally:
+            self._semaphore.release()
 
     async def _drain_pending_control(self, pubsub, generation: str, visual: dict) -> bool:
         """True when a ``close`` for this incarnation is already queued.

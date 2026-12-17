@@ -979,3 +979,33 @@ async def test_legacy_claim_value_does_not_block_reconnect_for_an_hour():
         await call.close()
         await asyncio.sleep(0.2)
         await unit.stop()
+
+
+async def test_racing_calls_one_ready_one_busy_never_queued():
+    """Admission is atomic: two racing calls, exactly one takes the slot."""
+    from app.modules.voice.runtime.selector import VoiceRuntimeUnavailable
+
+    redis = _fake_redis()
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    unit = _unit(redis, factory)
+    await unit.start()
+    first, _ = _relay(redis, session_id=uuid.uuid4())
+    second, _ = _relay(redis, session_id=uuid.uuid4())
+    try:
+        results = await asyncio.gather(first.start(), second.start(), return_exceptions=True)
+        failures = [r for r in results if isinstance(r, Exception)]
+        assert len(failures) == 1
+        assert isinstance(failures[0], VoiceRuntimeUnavailable)
+        assert "busy" in str(failures[0])
+        assert len(sessions) == 1 and not sessions[0].closed
+    finally:
+        await first.close()
+        await second.close()
+        await asyncio.sleep(0.2)
+        await unit.stop()

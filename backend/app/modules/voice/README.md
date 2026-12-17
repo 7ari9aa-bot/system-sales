@@ -30,7 +30,10 @@ gets a refusal, because the refusal is in Python, not in the instructions.
 ## Live-voice runtime selection (2026-12-16)
 
 `VOICE_RUNTIME=off|gpt_live|pipecat`, default `off`: no runtime opens a
-call until an operator chooses one. `gpt_live` is the original GPT-Live
+call until an operator chooses one — so deploying this code without
+setting `VOICE_RUNTIME` on both services turns voice off, GPT-Live
+included, by design (see the deployment note in
+`docs/PIPECAT_VOICE_WORKERS.md`). `gpt_live` is the original GPT-Live
 path, kept in code and re-enabled by that env value alone. `pipecat`
 runs the Pipecat pipeline in `system-workers` (`app/workers/voice/`:
 RNNoise, Silero VAD, segmented STT on the existing `AI_STT_*` config,
