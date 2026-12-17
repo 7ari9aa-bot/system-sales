@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 // Settings fidelity round 4: settings must match the approved prototype in
 // PIXELS — 248px white sidebar on the physical left with the search inside
-// it, 150px rail + 14 gap, card radius 12 / border #e2e4e6, rows 9x16
+// it, 180px rail + 16 gap, card radius 12 / border #e2e4e6, rows 9x16
 // min-46 with the control at the end, h1 22/700, receipt 1fr + 322px
 // preview, single 920px breakpoint. Only HTTP transport is mocked.
 
@@ -278,7 +278,7 @@ const PAGES = [
   "/settings/receipt",
   "/settings/returns",
   "/settings/channels",
-  "/settings/agents",
+  "/settings/agents/assistant",
   "/settings/notifications",
   "/settings/account",
   "/settings/advanced/billing",
@@ -320,6 +320,7 @@ for (const [name, width, height] of [["wide", 1920, 1080], ["scaled", 1536, 864]
         expect(g.foldedDup, `${route} folded title duplicated`).toBe(0);
         if (route === "/settings/receipt") {
           expect(g.previewWidth, "receipt preview column").toBe(322);
+          // 864 content - 322 preview - 16 gap = 526 since the rail widened to 180
           expect(g.receiptOptionsWidth, "receipt options width").toBeGreaterThanOrEqual(520);
         }
       } else {

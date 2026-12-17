@@ -8,8 +8,11 @@ import { lineRestock } from "@/cashier/api/returnPlan";
 import { useOptionalT } from "@/lib/i18n";
 import { RETURNS_VISIBLE_ROWS, RETURN_TABLE_HEIGHT_PX, RETURN_TABLE_SCROLL_HEIGHT_PX } from "./returnTableLayout";
 
-const HCELL = "whitespace-nowrap border border-slate-700 bg-slate-800 px-0.5 py-1.5 text-[11px] text-slate-50";
-const CELL = "border border-border px-1.5 py-0.5";
+// Under an 860px container (a 1024 till, or one half of the 1800px two-table layout) the
+// columns below switch to their narrow widths and headers may wrap at 10px instead of
+// truncating — the table fits its container, it never scrolls sideways to reach a column.
+const HCELL = "whitespace-nowrap border border-slate-700 bg-slate-800 px-0.5 py-1.5 text-[11px] text-slate-50 @max-[860px]:whitespace-normal @max-[860px]:py-0.5 @max-[860px]:text-[10px] @max-[860px]:leading-tight";
+const CELL = "border border-border px-1.5 py-0.5 @max-[860px]:px-0.5";
 
 // جدول الفاتورة الأصلية: المباع وما سبق استرجاعه والمتاح، مع عمود «إرجاع» لنقل القطعة إلى جدول المرتجع.
 export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, onQtyStep, onCancel, onRestock, wholeRestock = true, totals, readOnly = false, minRows = RETURNS_VISIBLE_ROWS }) {
@@ -33,20 +36,21 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
       </div>
 
       {/* The scroll viewport caps at 10 body rows (see returnTableLayout.js): extra rows scroll
-          inside while the header and the totals footer stay pinned. The table keeps a
-          min-width so a narrow screen scrolls it sideways instead of truncating headers. */}
-      <div className="shrink-0 overflow-auto scroll-slim" style={{ height: RETURN_TABLE_SCROLL_HEIGHT_PX }}>
+          inside while the header and the totals footer stay pinned. Columns carry narrow
+          container widths, so a narrow screen fits the whole table instead of scrolling it
+          sideways or truncating headers. */}
+      <div className="@container shrink-0 overflow-auto scroll-slim" style={{ height: RETURN_TABLE_SCROLL_HEIGHT_PX }}>
         <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
-            <col className="w-[48px]" />
-            <col className="w-[120px]" />
+            <col className="w-[36px] @min-[860px]:w-[46px]" />
+            <col className="w-[68px] @min-[860px]:w-[120px]" />
             <col />
-            <col className="w-[52px]" />
-            <col className="w-[84px]" />
-            <col className="w-[44px]" />
-            <col className="w-[92px]" />
-            <col className="w-[110px]" />
-            <col className="w-[100px]" />
+            <col className="w-[48px] @min-[860px]:w-[52px]" />
+            <col className="w-[52px] @min-[860px]:w-[84px]" />
+            <col className="w-[52px] @min-[860px]:w-[56px]" />
+            <col className="w-[64px] @min-[860px]:w-[92px]" />
+            <col className="w-[108px] @min-[860px]:w-[118px]" />
+            <col className="w-[96px] @min-[860px]:w-[100px]" />
           </colgroup>
 
           <thead className="sticky top-0 z-10">

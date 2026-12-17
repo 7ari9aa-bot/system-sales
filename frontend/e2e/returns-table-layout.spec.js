@@ -25,7 +25,7 @@ async function openReturn(page, mockOpts) {
   return main;
 }
 
-// The card holding a table, found by its heading: the only rounded card whose heading
+// The card holding a table, found by its heading: the only rounded-2xl card whose heading
 // paragraph carries that text (the search label mentions the invoice too, so the heading
 // paragraph — not any text match — is what identifies the card). The inner locator is rooted
 // at the page, not at main: a main-scoped inner locator never matches inside a `has` filter.
@@ -117,8 +117,9 @@ test("empty tables show numbered scaffold rows before any invoice loads", async 
   const firstCells = await main.evaluate(() =>
     [...document.querySelectorAll("main .cashier-root tbody tr")].map((tr) => tr.querySelector("td")?.textContent?.trim() ?? ""),
   );
-  expect(firstCells).toHaveLength(20);
-  expect(firstCells.every((t, i) => t === String((i % 10) + 1)), "scaffold rows are numbered slots").toBe(true);
+  // The density contract (ReturnTablesLayout.test.jsx): exactly 10 numbered
+  // slots per table even when empty, "—" in every other cell.
+  expect(firstCells).toEqual([...Array(10)].map((_, i) => String(i + 1)).concat([...Array(10)].map((_, i) => String(i + 1))));
 });
 
 test("the tables never overlap: no table scrolls sideways after picking", async ({ page }) => {

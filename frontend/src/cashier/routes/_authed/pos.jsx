@@ -313,8 +313,13 @@ function PosScreen({ user, session }) {
     // A fixed discount can only take what is LEFT: the subtotal minus the lines' own discounts and
     // the invoice percentage. Capping at the bare subtotal let the three add up past the invoice,
     // which the server then refuses, so the sale got stuck instead of the box refusing the number.
-    const pctDiscount = (subtotalNumber * (Number(invoiceDiscountPct) || 0)) / 100;
-    const left = Math.max(0, +(subtotalNumber - lineDiscountsTotal - pctDiscount).toFixed(2));
+    // The quote is debounced: typed before it lands, subtotalNumber is still 0 and the cap
+    // would zero the box and keep it there. The lines' own gross is known synchronously and
+    // is the same figure the quote prices from, so cap against it until the quote arrives.
+    const gross = lines.reduce((sum, l) => sum + (Number(l.price) || 0) * l.qty, 0);
+    const base = subtotalNumber > 0 ? subtotalNumber : gross;
+    const pctDiscount = (base * (Number(invoiceDiscountPct) || 0)) / 100;
+    const left = Math.max(0, +(base - lineDiscountsTotal - pctDiscount).toFixed(2));
     setInvoiceDiscountAmt(Math.min(amount, left));
   }
 

@@ -23,7 +23,7 @@ const USER_TURN = {
   sequence_no: 1,
   role: "user",
   status: "completed",
-  content: "قارن مبيعات الشهر ده باللي فات.",
+  content: "قارن مبيعات هذا الشهر بالشهر الماضي.",
   structured_content: null,
   run_id: null,
   analysis_id: null,
@@ -104,11 +104,11 @@ test("sales assistant: ask, render blocks, survive reload, list actions, both la
   await page.addInitScript(() => localStorage.setItem("salesos.lang", "ar"));
   await page.goto("/sales-assistant", { waitUntil: "domcontentloaded" });
 
-  await expect(page.getByRole("heading", { name: "مساعد المبيعات" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "مساعد فهرست" })).toBeVisible();
 
   // Send an example question → the mocked pair renders: user turn + answer
   // with the kpi block and the evidence refs badges.
-  await page.locator("button", { hasText: "قارن مبيعات الشهر ده باللي فات." }).first().click();
+  await page.locator("button", { hasText: "قارن مبيعات هذا الشهر بالشهر الماضي." }).first().click();
   await expect(page.getByText("الإيراد ارتفع 12 بالمئة مقارنة بالشهر الماضي.", { exact: true })).toBeVisible();
   await expect(page.getByText("12500.00", { exact: false })).toBeVisible();
   await expect(page.getByText("تحليل محفوظ", { exact: true })).toBeVisible();
@@ -127,7 +127,7 @@ test("sales assistant: ask, render blocks, survive reload, list actions, both la
   // EN pass — same surface, English strings.
   await page.addInitScript(() => localStorage.setItem("salesos.lang", "en"));
   await page.goto("/sales-assistant", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Sales Assistant" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Fihrist assistant" })).toBeVisible();
   await expect(page.getByText("الإيراد ارتفع 12 بالمئة مقارنة بالشهر الماضي.", { exact: true })).toBeVisible();
 
   // The neighboring surfaces must be untouched by the new page.

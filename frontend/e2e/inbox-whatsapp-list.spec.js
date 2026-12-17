@@ -14,8 +14,10 @@ function makeRows() {
     pinned_at: null, muted_until: null, archived_at: null, marked_unread: false, ...over,
   });
   return [
+    // Sara is first: the auto-opened first chat is read on sight (B-12), so the
+    // unread chat the mute test needs must not be the one that opens itself.
+    r("2", "Sara", { last_message_at: at(11), last_message_direction: "outbound", last_message_status: "read" }),
     r("1", "أحمد علي", { unread_count: 3, last_message_at: at(10) }),
-    r("2", "Sara", { last_message_at: at(9), last_message_direction: "outbound", last_message_status: "read" }),
     r("3", "Omar", { last_message_at: at(8) }),
     r("4", "Old Chat", { archived_at: "2026-11-01T00:00:00+00:00", last_message_at: at(1) }),
   ];
@@ -87,7 +89,7 @@ test("search ignores Arabic spelling variants", async ({ page }) => {
 test("pinning moves a chat to the top, after the server confirms", async ({ page }) => {
   const { calls } = await boot(page);
   const before = await rowsText(page);
-  expect(before[0]).toContain("أحمد علي");
+  expect(before[0]).toContain("Sara");
   await rowFor(page, "Omar").hover();
   await rowFor(page, "Omar").getByTestId("row-options").click();
   await page.getByTestId("act-pin").click();

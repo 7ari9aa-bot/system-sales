@@ -5,6 +5,7 @@ import {
   BarChart3,
   Boxes,
   ClipboardList,
+  HardDriveDownload,
   List,
   Printer,
   Receipt,
@@ -73,6 +74,8 @@ export const navGroups = [
     items: [
       { to: "/reports", label: "التقارير", labelKey: "nav.reports", icon: BarChart3 },
       { to: "/activity-log", label: "سجل العمليات", labelKey: "nav.activityLog", icon: ClipboardList },
+      // تصدير بيانات المحل (النسخ الاحتياطي للقراءة): كان له مسار بلا أي مدخل في الواجهة.
+      { to: "/tools/backup", label: "تصدير بيانات المحل", labelKey: "nav.dataExport", icon: HardDriveDownload },
     ],
   },
 ];
@@ -151,5 +154,5 @@ export function pageTitle(pathname) {
 }
 // اسم صريح للاستخدام من سايدبار النظام الرئيسي.
 export const cashierNavGroups = navGroups;
-/** الـ14 بند الرئيسية للكاشير بترتيبها، مباشرة في السايدبار. */
+/** بنود الكاشير الرئيسية بترتيبها، مباشرة في السايدبار. */
 export const cashierNavItems = flatNav;

@@ -91,6 +91,7 @@ export default function ChannelChat({
   onRetryMessages,
   sending = false,
   sendError = "",
+  onDismissSendError,
   pendingDecision = false,
   t,
   onSend,
@@ -120,6 +121,15 @@ export default function ChannelChat({
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [interactiveOpen, setInteractiveOpen] = useState(false);
+  // A send refusal belongs to the surface that sent it. Opening a send dialog
+  // drops any earlier refusal (e.g. a typed-text failure) so it never reads as
+  // a template/interactive failure inside the dialog, and closing the dialog
+  // drops its own refusal so the chat strip does not resurrect it as a stale
+  // text error once the dialog is gone.
+  const openTemplates = () => { onDismissSendError?.(); setTemplatesOpen(true); };
+  const closeTemplates = () => { onDismissSendError?.(); setTemplatesOpen(false); };
+  const openInteractive = () => { onDismissSendError?.(); setInteractiveOpen(true); };
+  const closeInteractive = () => { onDismissSendError?.(); setInteractiveOpen(false); };
   // WhatsApp only: the file the agent picked (or the voice note just recorded),
   // shown in a preview until Send uploads it and sends the message.
   const [attachment, setAttachment] = useState(null); // { file, kind, asSticker, audioUrl? }
@@ -149,9 +159,10 @@ export default function ChannelChat({
 
   async function toggleBuyBlock(block) {
     if (!waCustomerId) return;
+    // A purchase block only: messages keep flowing, and the confirm says so.
     const question = block
-      ? (lang === "ar" ? "حظر هذا العميل؟ لن تصله ردود المتجر." : "Block this customer? They will stop receiving store replies.")
-      : (lang === "ar" ? "فك حظر هذا العميل؟" : "Unblock this customer?");
+      ? (lang === "ar" ? "منع هذا العميل من الشراء؟ لا يؤثر ذلك على الرسائل." : "Block purchases for this customer? Messages are not affected.")
+      : (lang === "ar" ? "السماح لهذا العميل بالشراء مجددًا؟" : "Allow purchases for this customer again?");
     if (!window.confirm(question)) return;
     setActionError("");
     try {
@@ -708,7 +719,8 @@ export default function ChannelChat({
           open={templatesOpen}
           lang={lang}
           fontFamily={WHATSAPP_FONT}
-          onClose={() => setTemplatesOpen(false)}
+          sendError={sendError}
+          onClose={closeTemplates}
           loadTemplates={async () => (await api("/message-templates?status=approved&provider=whatsapp"))?.items || []}
           onSend={async (template) => (await onSend?.(conversation.id, "", { template })) !== false}
         />
@@ -721,7 +733,7 @@ export default function ChannelChat({
           fontFamily={WHATSAPP_FONT}
           windowOpen={composerAvailability({ lastCustomerMessageAt: conversation.lastCustomerMessageAt, now: new Date() }).canType}
           sendError={sendError}
-          onClose={() => setInteractiveOpen(false)}
+          onClose={closeInteractive}
           onSend={async (interactive) => (await onSend?.(conversation.id, "", { interactive })) !== false}
         />
       )}
@@ -834,10 +846,12 @@ export default function ChannelChat({
             </div>
           </div>
         )}
-      {(actionError || sendError) && (
+      {/* One error, one place: while a send dialog is open it shows the
+          refusal itself, so this strip stays out of the way. */}
+      {(actionError || (sendError && !templatesOpen && !interactiveOpen)) && (
         <div role="alert" className="mx-3 mb-2 flex shrink-0 items-start justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive">
           <span>{actionError || sendError}</span>
-          <button type="button" aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} onClick={() => setActionError("")} className="grid h-6 w-6 shrink-0 place-items-center rounded-full hover:bg-[var(--ch-hover-overlay)]"><X className="h-4 w-4" /></button>
+          <button type="button" aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} onClick={() => { setActionError(""); onDismissSendError?.(); }} className="grid h-6 w-6 shrink-0 place-items-center rounded-full hover:bg-[var(--ch-hover-overlay)]"><X className="h-4 w-4" /></button>
         </div>
       )}
 
@@ -868,8 +882,8 @@ export default function ChannelChat({
             fontFamily={WHATSAPP_FONT}
             onPickFile={pickFile}
             onStartVoice={() => { setAttachError(""); setIsRecordingVoice(true); }}
-            onOpenTemplates={() => setTemplatesOpen(true)}
-            onOpenInteractive={() => setInteractiveOpen(true)}
+            onOpenTemplates={openTemplates}
+            onOpenInteractive={openInteractive}
           />
         ) : isTelegram ? (
           <div dir="ltr" className="flex min-h-10 items-end gap-1 rounded-md bg-[var(--tg-panel)] px-2 py-0.5 sm:min-h-11 sm:gap-3 sm:px-3" style={{ boxShadow: "0 1px 2px var(--ch-shadow-ring)" }}>

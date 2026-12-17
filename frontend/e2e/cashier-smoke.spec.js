@@ -7,13 +7,19 @@ const SCREENS = [
   "/cashier/exchanges", "/cashier/exchanges/log", "/cashier/products", "/cashier/products/new",
   "/cashier/products/p-1/edit", "/cashier/inventory", "/cashier/inventory/movements", "/cashier/inventory/stocktake",
   "/cashier/labels", "/cashier/suppliers", "/cashier/purchases", "/cashier/supplier-returns", "/cashier/shifts",
-  "/cashier/expenses", "/cashier/reports", "/cashier/activity-log",
+  "/cashier/expenses", "/cashier/reports", "/cashier/activity-log", "/cashier/tools/backup",
 ];
 
 async function signIn(page) {
-  await page.context().addCookies([{ name: "csrf_token", value: "test", url: "http://127.0.0.1:4173" }]);
+  await page.context().addCookies([{ name: "csrf_token", value: "test", url: new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin }]);
   await page.route("**/api/v1/**", (route) => {
     const url = route.request().url();
+    // The shell's realtime hub opens an EventSource; answering it with JSON makes the browser
+    // log a MIME-type console error on every screen, which is the mock's fault, not the app's.
+    if (url.includes("/realtime/stream-token")) return route.fulfill({ json: { stream_token: "e2e" } });
+    if (url.includes("/realtime/events")) {
+      return route.fulfill({ status: 200, contentType: "text/event-stream", body: 'data: {"error":"e2e"}\n\n' });
+    }
     if (url.includes("/auth/me")) {
       return route.fulfill({ json: { id: "u1", email: "t@example.com", full_name: "Tester", role: "owner" } });
     }
@@ -100,8 +106,10 @@ test("cashier lives inside the main dashboard: one sidebar, cashier screens reac
   await expect(page.locator("aside")).toHaveCount(1);
   const aside = page.locator("aside").first();
   await expect(aside).toContainText("Inbox");            // بند من النظام الأساسي
-  await expect(aside).toContainText(/Sales log|سجل المبيعات/); // شاشة كاشير في نفس القائمة
-  await aside.getByRole("link", { name: /Sales log|سجل المبيعات/ }).click();
+  await expect(aside).toContainText(/سجل المبيعات|Sales log/); // شاشة كاشير في نفس القائمة
+  // تصدير بيانات المحل (backup) له مدخل تنقّل حقيقي، مش مسار يتيم
+  await expect(aside.getByRole("link", { name: /تصدير بيانات المحل|Export shop data/ })).toBeVisible();
+  await aside.getByRole("link", { name: /سجل المبيعات|Sales log/ }).click();
   await expect(page).toHaveURL(/\/cashier\/sales$/);
   await expect(page.locator("aside")).toHaveCount(1);
   await aside.getByRole("link", { name: "Home" }).click(); // الرجوع للداشبورد الأساسي

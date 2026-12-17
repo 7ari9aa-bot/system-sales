@@ -24,7 +24,9 @@ async function open(page, { chooseReply }) {
     return json(route, []);
   });
   await page.goto("/settings/channels");
-  await expect(page.getByRole("button", { name: /^(Connect|ربط)$/ }).first()).toBeVisible();
+  // The channel list has rendered once WhatsApp's own connect button is there
+  // (the first Connect on the page is Facebook's).
+  await expect(page.getByTestId("rd-connect-whatsapp")).toBeVisible();
   return posted;
 }
 

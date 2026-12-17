@@ -9,10 +9,11 @@
 // Filler slots are numbered and carry "—" in every other cell, so an empty table
 // honestly reads as ten empty slots, never as ten items.
 //
-// Column widths are fixed pixels with a table min-width (finding 12 again): the old
-// percentage columns squeezed اسم المنتج to «اسم الم…» and المقاس to «المقا…» at ordinary
-// widths. Now the name column is a real 180px and a narrow screen scrolls the table
-// sideways instead of truncating its headers.
+// Column widths are fixed pixels (finding 12 again): the old percentage columns squeezed
+// اسم المنتج to «اسم الم…» and المقاس to «المقا…» at ordinary widths. Each column carries a
+// narrow container width (@max-[860px] in the table components) so the whole table — total
+// column included — fits a 1024 till and one half of the 1800px two-table layout with no
+// sideways scroll and no truncated header; the name column takes the flexible remainder.
 export const RETURNS_VISIBLE_ROWS = 10;
 export const RETURN_TABLE_ROW_HEIGHT_PX = 32;
 export const RETURN_TABLE_SCROLL_HEIGHT_PX = (RETURNS_VISIBLE_ROWS + 2) * RETURN_TABLE_ROW_HEIGHT_PX;

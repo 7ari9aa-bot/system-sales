@@ -17,14 +17,17 @@ describe("live10 search/exchange/inventory defects", () => {
     expect(table).toContain('placeholder="الاسم أو اللون أو الباركود"');
   });
 
-  it("exchange/returns SKU column wide enough not to wrap-clip in the fixed row", () => {
+  it("exchange/returns SKU column: 120px in a wide container, 68px narrow, full code in title", () => {
     for (const p of [
       "../cashier/components/exchanges/ExchangeNewItemsTable.jsx",
       "../cashier/components/returns/ReturnOriginalTable.jsx",
       "../cashier/components/returns/ReturnItemsTable.jsx",
     ]) {
       const src = read(p);
-      expect(src).toContain('<col className="w-[120px]" />');
+      // Container widths: 120px from an 860px container (wide enough not to
+      // wrap-clip in the fixed row), 68px below it so the table fits a 1024
+      // till / half of the 1800px layout without a sideways scroll.
+      expect(src).toContain('<col className="w-[68px] @min-[860px]:w-[120px]" />');
       expect(src).toContain("title={line.barcode}");
     }
   });

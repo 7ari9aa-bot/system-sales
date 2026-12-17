@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-// The split this spec protects: the profile answers "who am I", the workspace answers "what is
+// The split this spec protects: the profile answers "who am I", the shop page answers "what is
 // this shop". They used to be one page, so a person's name and the shop's currency sat under the
 // same heading, and the assistant's dialect sat there too. Only HTTP is mocked, and the mock keeps
 // state, so a save followed by a reload reads back what the server now holds.
@@ -72,6 +72,10 @@ async function setup(page, { lang = "en" } = {}) {
 
 const sidebar = (page) => page.getByRole("complementary", { name: /Settings sections|أقسام الإعدادات/ });
 
+// The settings redesign split the old combined page for good: the person lives at
+// /settings/account ("My details"), the shop at /settings/shop, and /settings itself
+// lands on the shop. These tests follow that map instead of the retired
+// profile/workspace addresses and testids.
 test("the profile is the person: picture, name and email, and nothing about the shop", async ({ page }) => {
   await setup(page);
   await page.goto("/settings/account");
@@ -80,7 +84,7 @@ test("the profile is the person: picture, name and email, and nothing about the 
   await expect(page.getByText("owner@example.com")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add profile picture" })).toBeVisible();
 
-  // the shop's regional settings and the assistant's dialect used to live here; they do not now
+  // the shop's regional settings and the assistant's dialect do not live here
   await expect(page.getByRole("heading", { name: "Regional settings" })).toHaveCount(0);
   await expect(page.getByTestId("dialect-select")).toHaveCount(0);
   await expect(page.locator('#shop-currency')).toHaveCount(0);
@@ -127,7 +131,7 @@ test("uploading a picture from the profile writes the avatar and confirms", asyn
   await expect.poll(() => state.avatarPuts).toBe(1);
 });
 
-test("the workspace owns the shop's name, currency and time zone — and not the person", async ({ page }) => {
+test("the shop page owns the shop's name and currency — and not the person", async ({ page }) => {
   const state = await setup(page);
   // the overview is a hub; the name, currency and zone are edited on its Workspace data page
   await page.goto("/settings/shop");
@@ -147,17 +151,48 @@ test("the workspace owns the shop's name, currency and time zone — and not the
   await expect(input).toHaveValue("Fihrist Store");
 });
 
-test("the settings sidebar sections are reachable", async ({ page }) => {
+test("the settings sidebar is one item per area, and every section is reachable", async ({
+  page,
+}) => {
   await setup(page);
   await page.goto("/settings/account");
-  for (const label of ["Shop & branches", "Staff & cashier", "Channels & messages", "Agent", "Plan & billing", "Security"]) {
-    await expect(sidebar(page).getByRole("link", { name: label, exact: true })).toBeVisible();
+
+  // One sidebar item per settings area (no groups, no "advanced" bucket), in order.
+  // The expected address comes from the link the sidebar rendered, never from a list
+  // kept here beyond the labels: comparing the sidebar's own answer with where the
+  // click actually lands is what catches the router disagreeing with the sidebar.
+  const areas = [
+    "Shop & branches",
+    "Staff & cashier",
+    "Receipt & tax",
+    "Returns & discounts",
+    "Channels & messages",
+    "Agent",
+    "Notifications",
+    "Plan & billing",
+    "E-invoicing",
+    "Barcode & devices",
+    "Security",
+  ];
+  for (const label of areas) {
+    const link = sidebar(page).getByRole("link", { name: label, exact: true });
+    const declared = await link.getAttribute("href");
+    expect(declared, `${label} is in the sidebar with an address`).toMatch(/^\/settings\/[a-z-]+$/);
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`${declared.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
   }
-  await sidebar(page).getByRole("link", { name: "Shop & branches", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/shop$/);
+
+  // The account itself is the profile chip pinned under the sidebar, not a nav item.
+  await page.getByRole("link", { name: /My account/ }).click();
+  await expect(page).toHaveURL(/\/settings\/account$/);
+
+  // The old combined team screen is not a second front door: it forwards to staff.
+  await page.goto("/settings/members");
+  await expect(page).toHaveURL(/\/settings\/staff$/);
 });
 
-test("Arabic: the profile and the workspace speak Arabic", async ({ page }) => {
+test("Arabic: the profile and the shop speak Arabic", async ({ page }) => {
   await setup(page, { lang: "ar" });
   await page.goto("/settings/account");
   await expect(page.getByTestId("rd-account-name")).toBeVisible();

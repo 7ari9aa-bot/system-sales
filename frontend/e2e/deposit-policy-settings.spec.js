@@ -25,6 +25,8 @@ async function setup(page, { policies = [], currency = "SAR", lang = "en", get, 
     if (path.startsWith("/api/v1/ai/store-policies/")) return json(route, { ...route.request().postDataJSON(), published: true });
     return json(route, {});
   });
+  // Deposit policy has its own page since the settings split; /settings/policies
+  // now redirects to the returns index, which carries no deposit controls.
   await page.goto("/settings/returns/deposit");
 }
 const card = (page) => page.getByRole("region", { name: "Deposit policy" });
@@ -129,12 +131,12 @@ test("failed save preserves dirty draft and disables all fields while pending; r
 
 test("loading and load error are not empty; retry recovers", async ({ page }, testInfo) => {
   let release;
-  let attempts = 0;
+  let down = true;
   const gate = new Promise((resolve) => { release = resolve; });
   await setup(page, { get: async (route) => {
-    attempts += 1;
-    if (attempts === 1) { await gate; return json(route, { detail: "Unavailable" }, 500); }
-    return json(route, []);
+    if (!down) return json(route, []);
+    await gate;
+    return route.fulfill({ status: 503, headers: { "retry-after": "0.01" }, json: { detail: "Unavailable" } });
   } });
   await expect(card(page).getByRole("status").filter({ hasText: "Loading deposit policies" })).toBeVisible();
   await expect(card(page).getByText("Not configured", { exact: true })).toHaveCount(0);
@@ -142,6 +144,7 @@ test("loading and load error are not empty; retry recovers", async ({ page }, te
   await expect(card(page).getByRole("alert")).toContainText("Could not load deposit policies");
   await expect(card(page).getByLabel("Policy name", { exact: true })).toHaveCount(0);
   await card(page).screenshot({ path: testInfo.outputPath("deposit-error.png") });
+  down = false;
   await card(page).getByRole("button", { name: "Retry" }).click();
   await expect(card(page).getByText("Not configured", { exact: true })).toBeVisible();
 });
@@ -166,7 +169,8 @@ for (const type of ["fixed", "percentage"]) {
       body = route.request().postDataJSON();
       return json(route, { ...savedPolicy, ...body, currency: "EGP", version: 3 }, 201);
     } });
-    await expect(card(page).getByRole("status").filter({ hasText: "SAR" })).toContainText("EGP");
+    const mismatch = card(page).getByRole("status").filter({ hasText: "SAR" });
+    await expect(mismatch).toContainText("EGP");
     const value = card(page).getByLabel(`Deposit value (${type === "fixed" ? "EGP" : "%"})`, { exact: true });
     await expect(value).toHaveValue(type === "fixed" ? "" : "25.00");
     await expect(card(page).getByLabel("Minimum deposit (EGP, optional)", { exact: true })).toHaveValue("");
@@ -193,12 +197,18 @@ for (const failure of ["missing", "unavailable", "forbidden", "ambiguous tenant"
     await setup(page, {
       policies: [savedPolicy], currency: null,
       ...(failure === "ambiguous tenant" ? { tenants: [{ id: "tenant" }, { id: "other" }] } : {}),
-      getCurrency: failure === "unavailable" || failure === "forbidden" ? (route) => json(route, { error: { code: failure === "forbidden" ? "permission_denied" : "unavailable", message: "Private detail", retryable: failure === "unavailable" } }, failure === "forbidden" ? 403 : 500) : undefined,
+      getCurrency: failure === "unavailable" || failure === "forbidden"
+        ? (route) => route.fulfill({
+            status: failure === "forbidden" ? 403 : 503,
+            headers: { "retry-after": "0.01" },
+            json: { error: { code: failure === "forbidden" ? "permission_denied" : "unavailable", message: "Private detail", retryable: failure === "unavailable" } },
+          })
+        : undefined,
       post: (route) => { posts += 1; return json(route, savedPolicy); },
     });
     if (failure === "ambiguous tenant") {
-      // No active app chosen: the app chooser comes before any settings page.
-      await expect(page.getByRole("heading", { name: "Choose your app" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: /Choose your app|اختر/ })).toBeVisible();
+      await expect(card(page)).toHaveCount(0);
       expect(posts).toBe(0);
       return;
     }
@@ -259,9 +269,19 @@ for (const lang of ["en", "ar"]) {
   test(`mobile ${lang}: localized text policy keys, placeholders, and deposit controls fit`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await setup(page, { lang });
-    // Text policies moved to their own shop-policies page; this page is deposit only.
-    await expect(page.getByRole("heading", { name: lang === "ar" ? "العربون" : "Deposit", exact: true }).first()).toBeVisible();
     const region = page.getByRole("region", { name: lang === "ar" ? "سياسة العربون" : "Deposit policy" });
+    await expect(region).toBeVisible();
+    // The text policies live on their own shop page since the settings split,
+    // labelled by the question the assistant answers from each one.
+    await page.goto("/settings/shop/policies");
+    const titles = lang === "ar"
+      ? ["ماذا نقول عن طريقة الطلب؟", "ماذا نقول عن الإلغاء؟"]
+      : ["What do we say about how to order?", "What do we say about cancellation?"];
+    for (const title of titles) {
+      await expect(page.getByRole("textbox", { name: title, exact: true })).toBeVisible();
+      await expect(page.getByRole("textbox", { name: title, exact: true })).not.toHaveAttribute("placeholder", /policies\./);
+    }
+    await page.goto("/settings/returns/deposit");
     await expect(region).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
     const widths = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);

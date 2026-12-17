@@ -476,9 +476,13 @@ export async function api(path, {
   // The gateway itself answered 502/503/504: no API instance was up (the
   // deploy-restart window above), so this is not an application error.
   // Ride it out with the same backoff, honouring Retry-After when sent.
+  // An application error carries our envelope code (e.g. Meta refusing a
+  // request is a 502 external_provider_error from a live instance): that
+  // answer is final, so it surfaces at once instead of after the backoff.
   if (
     method === "GET" && netRetry
     && GATEWAY_STATUSES.has(res.status)
+    && !errorCode
     && attempt < TRANSIENT_RETRY_DELAYS_MS.length
   ) {
     const retryAfter = Number(res.headers?.get?.("Retry-After"));

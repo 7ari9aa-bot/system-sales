@@ -12,9 +12,26 @@ describe("live7 defects", () => {
       "src/cashier/components/returns/ReturnItemsTable.jsx",
     ]) {
       const s = read(p);
-      expect(s).toContain('w-[48px]'); // 3-digit row numbers must not clip (cashier-table-columns e2e)
+      // Index/total container widths: 36/108px narrow, 46/118px from an 860px
+      // container — the wide pair fits fallback fonts (DejaVu in CI) without
+      // clipping row 10 or the footer total.
+      expect(s).toContain('<col className="w-[36px] @min-[860px]:w-[46px]" />');
+      expect(s).toContain('<col className="w-[108px] @min-[860px]:w-[118px]" />');
       expect(s).not.toContain('w-[28px]');
       expect(s).toContain("HCELL");
+      // Never squeezes: no table min-width forcing sideways scroll, the name
+      // column stays flexible, and the fixed columns leave it >= 72px both in
+      // the narrow 646px till box and at the 860px wide breakpoint.
+      expect(s).not.toMatch(/min-w-\[\d+px\]/);
+      const cols = [...s.matchAll(/<col(?: className="([^"]*)")? \/>/g)].map((m) => m[1] ?? "");
+      expect(cols.filter((c) => c === "")).toHaveLength(1);
+      const narrow = cols.reduce((sum, c) => sum + Number(c.match(/(?<!:)w-\[(\d+)px\]/)?.[1] ?? 0), 0);
+      const wide = cols.reduce(
+        (sum, c) => sum + Number(c.match(/@min-\[860px\]:w-\[(\d+)px\]/)?.[1] ?? c.match(/w-\[(\d+)px\]/)?.[1] ?? 0),
+        0,
+      );
+      expect(narrow).toBeLessThanOrEqual(646 - 72);
+      expect(wide).toBeLessThanOrEqual(860 - 72);
     }
   });
 

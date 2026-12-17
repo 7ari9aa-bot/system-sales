@@ -33,7 +33,7 @@ const WORDS = {
  * true when the message was accepted (the dialog then closes). Nothing is sent until every field the
  * template asks for is filled: the send button stays off and each empty field says so.
  */
-export default function TemplatePicker({ open, onClose, loadTemplates, onSend, lang = "ar", fontFamily }) {
+export default function TemplatePicker({ open, onClose, loadTemplates, onSend, lang = "ar", fontFamily, sendError = "" }) {
   const w = WORDS[lang] || WORDS.en;
   const [state, setState] = useState({ status: "idle", items: [] });
   const [query, setQuery] = useState("");
@@ -109,6 +109,10 @@ export default function TemplatePicker({ open, onClose, loadTemplates, onSend, l
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          {/* The send refusal lives on the dialog, not on the chosen template:
+              going back to the list must not make it vanish (the chat strip is
+              hidden while this dialog is open, so nowhere else would show it). */}
+          {sendError && <div role="alert" data-testid="template-send-error" className="mb-3 text-[13px] text-[color:var(--wa-danger)]">{sendError}</div>}
           {!chosen && state.status === "loading" && <div role="status" data-testid="template-loading" className="py-8 text-center text-[14px] text-[color:var(--wa-text-secondary)]">{w.loading}</div>}
           {!chosen && state.status === "error" && (
             <div role="alert" data-testid="template-error" className="py-8 text-center text-[14px]">

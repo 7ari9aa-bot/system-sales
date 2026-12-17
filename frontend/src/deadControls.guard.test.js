@@ -105,7 +105,39 @@ describe("no dead controls (review team 1)", () => {
   it("voice dismiss badge and notification demo close have a 44px hit area", () => {
     const voice = read("voice/FloatingVoiceCall.jsx");
     const dismiss = voice.match(/data-testid="floating-voice-circle-dismiss"[\s\S]*?className="([^"]+)"/)[1];
-    expect(dismiss).toContain("after:-inset-2.5");
+    const circle = voice.match(/data-testid="floating-voice-circle"[\s\S]*?className="([^"]+)"/)[1];
+    // The real property, not one spelling of it: the badge plus its ::after
+    // expansion is a >= 44x44 target, and that target does not cover the
+    // circle's centre (a uniform -inset expansion did, so tapping/dragging
+    // the circle hit dismiss instead). Tailwind spacing unit = 4px.
+    const tokens = dismiss.split(/\s+/);
+    const spacing = (token) => Number(token.match(/-([0-9]+(?:\.[0-9]+)?)$/)[1]) * 4;
+    const find = (re) => tokens.find((t) => re.test(t));
+    const badgeW = spacing(find(/^w-/));
+    const badgeH = spacing(find(/^h-/));
+    const circleW = spacing(circle.split(/\s+/).find((t) => /^w-/.test(t)));
+    const circleH = spacing(circle.split(/\s+/).find((t) => /^h-/.test(t)));
+    // ::after offset per side: negative (after:-top-5) expands the hit box,
+    // zero/positive (after:bottom-0) does not.
+    const expand = (side) => {
+      const token = find(new RegExp(`^after:-?(?:${side}|inset)-`));
+      if (!token) return 0;
+      return token.startsWith("after:-") ? spacing(token) : -spacing(token);
+    };
+    // Badge position inside the circle's wrapper: -top-1/-right-1.
+    const badgeTop = -spacing(find(/^-top-/));
+    const badgeRight = circleW + spacing(find(/^-right-/));
+    const hit = {
+      left: badgeRight - badgeW - expand("left"),
+      right: badgeRight + expand("right"),
+      top: badgeTop - expand("top"),
+      bottom: badgeTop + badgeH + expand("bottom"),
+    };
+    expect(hit.right - hit.left).toBeGreaterThanOrEqual(44);
+    expect(hit.bottom - hit.top).toBeGreaterThanOrEqual(44);
+    const centreCovered =
+      hit.left <= circleW / 2 && circleW / 2 <= hit.right && hit.top <= circleH / 2 && circleH / 2 <= hit.bottom;
+    expect(centreCovered).toBe(false);
     const notif = read("pages/settings/redesign/NotificationsSettings.jsx");
     expect(notif).toMatch(/aria-label=\{t\("ls\.close"\)\}[\s\S]{0,200}min-h-11/);
   });

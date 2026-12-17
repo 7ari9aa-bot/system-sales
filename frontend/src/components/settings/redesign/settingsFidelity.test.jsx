@@ -140,7 +140,7 @@ describe("settings fidelity round 4 (prototype exact)", () => {
     expect(css()).toMatch(/@media \(max-width: 920px\)/);
     expect(css()).not.toMatch(/@media \(max-width: (860|760|1024)px\)/);
     const mobile = css().slice(css().indexOf("@media (max-width: 920px)"));
-    expect(mobile).toContain("grid-template-columns: 1fr 1fr");
+    expect(mobile).toContain("grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)");
     expect(mobile).toMatch(/\.rs-preview-sticky\s*\{[^}]*order:\s*-1/);
     expect(mobile).toMatch(/\.rs-settings-mainwrap\s*\{[^}]*padding:\s*20px/);
   });

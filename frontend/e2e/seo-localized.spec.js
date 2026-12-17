@@ -31,6 +31,8 @@ test("English home is English, self-canonical and linked to its Arabic twin", as
 test("a Saudi page keeps its visitor in Saudi Arabia", async ({ page }) => {
   await page.goto("/sa/en/pricing", { waitUntil: "domcontentloaded" });
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `${ORIGIN}/sa/en/pricing`);
+  // header/footer mount after the shell; reading their links on domcontentloaded raced them
+  await expect(page.locator("header a[href]").first()).toBeVisible();
   const hrefs = await page.locator("header a[href], footer a[href]").evaluateAll((els) => els.map((e) => e.getAttribute("href")));
   expect(hrefs).toContain("/sa/en/pricing");
   expect(hrefs.filter((h) => h.startsWith("/eg/"))).toEqual([]);
@@ -60,6 +62,7 @@ test("every keyword landing page renders a distinct H1, FAQ and FAQ schema in bo
     for (const slug of slugs) {
       const response = await page.goto(`${prefix}/solutions/${slug}`, { waitUntil: "domcontentloaded" });
       expect(response?.status(), `${prefix}/solutions/${slug}`).toBe(200);
+      await expect(page.locator("h1").first()).toBeVisible();
       headings.add(await page.locator("h1").first().innerText());
       expect(await page.locator("details.faq-item").count()).toBeGreaterThanOrEqual(4);
       const schemas = await page.locator('script[type="application/ld+json"]').allInnerTexts();
@@ -73,6 +76,7 @@ test("blog index and articles render in both languages with FAQ and schema", asy
   for (const [prefix, lang] of [["/eg/ar", "ar"], ["/eg/en", "en"]]) {
     const index = await page.goto(`${prefix}/blog`, { waitUntil: "domcontentloaded" });
     expect(index?.status()).toBe(200);
+    await expect(page.locator("h1").first()).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", lang);
     await expect.poll(async () => page.locator('a[href*="/blog/"]').count()).toBeGreaterThanOrEqual(10);
 

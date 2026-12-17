@@ -373,7 +373,10 @@ function ExchangeScreen({ session }) {
           />
         </div>
       </div>
-      <div>
+      {/* contents: the sticky actions bar must stick within the tall page root, not
+          inside this wrapper (a plain wrapper is exactly bar-height, so sticky never
+          engages and the complete button sits below the fold). */}
+      <div className="contents">
         {!session ? (
           <p role="status" className="mb-2 text-center text-xs font-semibold text-amber-700">
             {hasDraft

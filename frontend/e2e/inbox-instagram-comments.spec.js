@@ -29,7 +29,8 @@ function makeApi({ posts, comments, failNext = {}, insights }) {
     m = p.match(/^\/social\/posts\/([^/]+)\/insights$/);
     if (m) {
       // a read, not an action: it stays out of `calls`, which the tests use to check what was changed
-      if (state.failNext.insights) return send({ detail: "Instagram said no" }, 500);
+      // the real server's shape for a Meta refusal: a 502 with our envelope code
+      if (state.failNext.insights) return send({ error: { code: "external_provider_error", message: "Instagram said no", retryable: true } }, 502);
       return send({ post_id: m[1], metrics: state.insights ?? { reach: 120, views: 340, saved: 0, shares: null, total_interactions: 18 } });
     }
     m = p.match(/^\/social\/comments\/([^/]+)(\/(reply|hide|private-reply))?$/);
