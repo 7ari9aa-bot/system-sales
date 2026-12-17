@@ -22,7 +22,7 @@ from app.modules.customers import meta_oauth
 from app.modules.platform.models import Integration
 from app.workers import meta_token_refresh as refresh
 from tests.test_meta_oauth import (
-    ALL_FACEBOOK_PERMISSIONS,
+    ALL_GRANTED_PERMISSIONS,
     PAGE_ID,
     PAGE_TOKEN,
     _app,
@@ -64,7 +64,7 @@ def _subscription_graph(*, already: str, posted: list[dict]):
                 200,
                 json={
                     "data": [
-                        {"permission": p, "status": "granted"} for p in ALL_FACEBOOK_PERMISSIONS
+                        {"permission": p, "status": "granted"} for p in ALL_GRANTED_PERMISSIONS
                     ]
                 },
             )
@@ -192,7 +192,7 @@ async def _refreshable_after_link(
                 200,
                 json={
                     "data": [
-                        {"permission": p, "status": "granted"} for p in ALL_FACEBOOK_PERMISSIONS
+                        {"permission": p, "status": "granted"} for p in ALL_GRANTED_PERMISSIONS
                     ]
                 },
             )

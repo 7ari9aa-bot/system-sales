@@ -65,6 +65,7 @@ async def test_a_workspace_setting_does_not_leak_into_the_account_or_a_request_i
 ) -> None:
     tid = tenant_ctx.tenant_id
     shop = await _workspace(db, tid, "shop")
+    await SettingsService(db, tid).set("business.vertical", "general")  # the account's own
     await SettingsService(db, tid).set(
         "business.vertical", "pharmacy", scope="workspace", scope_id=shop.id
     )
@@ -76,6 +77,10 @@ async def test_a_capability_switch_can_be_set_for_one_workspace_only(db, tenant_
     tid = tenant_ctx.tenant_id
     shop = await _workspace(db, tid, "shop")
     other = await _workspace(db, tid, "other")
+    # FEFO is a pharmacy capability: the workspace must be one first.
+    await SettingsService(db, tid).set(
+        "business.vertical", "pharmacy", scope="workspace", scope_id=shop.id
+    )
     await SettingsService(db, tid).set(
         "capability.fefo_picking", True, scope="workspace", scope_id=shop.id
     )
@@ -91,6 +96,7 @@ async def test_a_capability_switch_can_be_set_for_one_workspace_only(db, tenant_
 async def test_the_request_workspace_is_used_when_none_is_named(db, tenant_ctx) -> None:
     tid = tenant_ctx.tenant_id
     shop = await _workspace(db, tid, "shop")
+    await SettingsService(db, tid).set("business.vertical", "general")  # the account's own
     await SettingsService(db, tid).set(
         "business.vertical", "pharmacy", scope="workspace", scope_id=shop.id
     )
@@ -168,6 +174,7 @@ async def test_a_workspace_of_another_account_cannot_be_written_or_read(
                 "business.vertical", "apparel", scope="workspace", scope_id=theirs
             )
         # reading with their id from our account falls back to our own answer, never theirs
+        await SettingsService(db, tenant_ctx.tenant_id).set("business.vertical", "general")
         out = await shop_capabilities(db, tenant_ctx.tenant_id, workspace_id=theirs)
         assert out["vertical"] == "general"
     finally:

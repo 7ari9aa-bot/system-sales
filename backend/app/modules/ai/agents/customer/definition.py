@@ -101,6 +101,10 @@ _DEFINITION = AgentDefinition(
         "vision_match",
         "voice_turn",
     ],
+    # Two tool rounds: the exchange chain reads the invoice first, then the
+    # product it names (search -> details is the same shape). One round
+    # forced a handover for a question the data could answer.
+    max_tool_rounds=2,
     guardrail_profile="customer",
     provisioning_policy={
         "is_canonical": True,

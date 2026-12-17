@@ -6977,7 +6977,7 @@ async def _analytics(
         timezone_name=period.timezone,
         data_as_of=period.data_as_of,
     )
-    labels = metric_tools.period_labels(period.start, period.end)
+    labels = metric_tools.period_labels(period.start, period.end, timezone_name=period.timezone)
     if view == "list_metrics":
         return {
             "capability": "analytics_list_metrics",

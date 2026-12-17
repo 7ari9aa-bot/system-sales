@@ -105,6 +105,8 @@ DOMAIN_PRIORITIES: dict[str, EventPriority] = {
     "message.outbound": EventPriority.HUMAN_RESPONSE,
     # AI Response: inbound customer messages drive the AI reply path.
     "message.received": EventPriority.AI_RESPONSE,
+    # Assignment rings the assignee's bell: a human is waiting on it.
+    "conversation.assigned": EventPriority.HUMAN_RESPONSE,
     # Critical system: money, privacy, security and restore lifecycle events.
     # Website builder: purchases are human/admin actions on the merchant's
     # behalf; publish/rollback refresh the public snapshot in-transaction and

@@ -117,6 +117,20 @@ async def _seed_shop(db, tenant_id):
     from app.modules.purchasing.models import Supplier
 
     now = datetime.now(UTC)
+    # "Today" is the shop's calendar day (the EG tenant's Africa/Cairo
+    # clock), not UTC's: seeded an hour ago in UTC, the sale falls on
+    # yesterday's shop day in the first two hours after Cairo midnight
+    # and today's metrics honestly measure zero. Compress the offsets
+    # into the part of the shop day that has elapsed so the whole shape
+    # — shift, sale, return — stays inside today at any wall-clock time.
+    from zoneinfo import ZoneInfo
+
+    shop_now = now.astimezone(ZoneInfo("Africa/Cairo"))
+    day_start = shop_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+    scale = min(1.0, (now - day_start) / timedelta(hours=2))
+    opened_at = now - timedelta(hours=2) * scale
+    sold_at = now - timedelta(hours=1) * scale
+    returned_at = now - timedelta(minutes=30) * scale
     warehouse = Warehouse(tenant_id=tenant_id, name="Main", code=f"W{uuid.uuid4().hex[:4]}")
     db.add(warehouse)
     await db.flush()
@@ -130,7 +144,7 @@ async def _seed_shop(db, tenant_id):
         register_id=register.id,
         status="OPEN",
         opening_float=Decimal("100"),
-        opened_at=now - timedelta(hours=2),
+        opened_at=opened_at,
     )
     db.add(shift)
     await db.flush()
@@ -143,7 +157,7 @@ async def _seed_shop(db, tenant_id):
         customer_id=customer.id,
         status="confirmed",
         grand_total=Decimal("560"),
-        placed_at=now - timedelta(hours=1),
+        placed_at=sold_at,
     )
     db.add(order)
     await db.flush()
@@ -154,7 +168,7 @@ async def _seed_shop(db, tenant_id):
             session_id=shift.id,
             number=f"RC-{uuid.uuid4().hex[:8]}",
             kind="sale",
-            issued_at=now - timedelta(hours=1),
+            issued_at=sold_at,
         )
     )
     product = Product(
@@ -185,7 +199,7 @@ async def _seed_shop(db, tenant_id):
         session_id=shift.id,
         number=f"RR-{uuid.uuid4().hex[:8]}",
         kind="return",
-        issued_at=now - timedelta(minutes=30),
+        issued_at=returned_at,
     )
     db.add(returned)
     await db.flush()
@@ -208,7 +222,7 @@ async def _seed_shop(db, tenant_id):
         method="cash",
         status="captured",
         amount=Decimal("560"),
-        paid_at=now - timedelta(hours=1),
+        paid_at=sold_at,
     )
     db.add(payment)
     await db.flush()
@@ -218,7 +232,7 @@ async def _seed_shop(db, tenant_id):
             payment_id=payment.id,
             amount=Decimal("110"),
             status="processed",
-            processed_at=now - timedelta(minutes=30),
+            processed_at=returned_at,
         )
     )
     db.add(Supplier(tenant_id=tenant_id, name="المتحدة", status="active"))
@@ -316,12 +330,14 @@ async def _ask(db, tenant_id, agent_id, question):
     )
 
 
-def _assert_call_controls(model: _ScriptedModel):
-    for call in model.calls:
+def _assert_call_controls(
+    model: _ScriptedModel, calls: list[dict] | None = None, *, min_max_tokens: int = 1024
+):
+    for call in model.calls if calls is None else calls:
         # Every round on the agent's own alias unless the retry chain had
         # to fall back; never a downgraded answer round.
         assert call["alias"] in ("strong", "fallback"), call
-        assert (call.get("max_tokens") or 0) >= 1024, call
+        assert (call.get("max_tokens") or 0) >= min_max_tokens, call
         assert call.get("temperature", 1) <= 0.3, call
 
 
@@ -404,6 +420,39 @@ async def test_provider_truly_down_fails_honestly_no_template(db, tenant_ctx, mo
 # ── Voice = chat: one brain ──────────────────────────────────────────────
 
 
+async def _cancel_post_turn_tasks() -> None:
+    """Cancel the background title/memory tasks a finished turn scheduled.
+
+    They run on their own session after the reply, so left alone the chat
+    turn's extraction lands inside the NEXT carrier's model double and the
+    parity count compares one carrier's brain against the other's brain
+    plus the first carrier's post-turn work. They cannot be awaited here:
+    their writes reference rows this test's transaction has not committed,
+    so they would block on its locks until teardown. Cancelling is the
+    isolation; the brain rounds are asserted separately below.
+    """
+    import asyncio
+
+    from app.modules.ai.chat import turns
+
+    pending = list(turns._TITLE_TASKS) + list(turns._MEMORY_TASKS)
+    for task in pending:
+        task.cancel()
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
+
+
+def _brain_calls(model: _ScriptedModel) -> list[dict]:
+    """The turn's own rounds, without post-turn title/memory extraction."""
+    calls = []
+    for call in model.calls:
+        system = str((call["messages"] or [{}])[0].get("content") or "")
+        if system.startswith("You extract one durable fact") or "short title" in system:
+            continue
+        calls.append(call)
+    return calls
+
+
 async def test_voice_and_chat_reach_the_same_brain(db, tenant_ctx, monkeypatch):
     """Same question via the chat entry and the voice entry: same tools
     offered, same alias/budget, same grounded answer, same stored row
@@ -437,6 +486,7 @@ async def test_voice_and_chat_reach_the_same_brain(db, tenant_ctx, monkeypatch):
         thread,
         AssistantTurnInput(tenant_id=tenant_id, thread_id=thread.id, modality=TEXT),
     )
+    await _cancel_post_turn_tasks()
 
     voice_model = _ScriptedModel()
     monkeypatch.setattr(AIGateway, "chat", voice_model)
@@ -457,24 +507,37 @@ async def test_voice_and_chat_reach_the_same_brain(db, tenant_ctx, monkeypatch):
     )
     await db.flush()
     voice_turn = await run_voice_turn(db, ctx, session_id=session_id, text=question)
+    await _cancel_post_turn_tasks()
 
     assert chat_turn.content == voice_turn.content == _SCRIPT[question][1]
     assert chat_turn.status == voice_turn.status == "completed"
-    for model in (chat_model, voice_model):
-        assert [c["alias"] for c in model.calls] == ["strong", "strong"]
-        assert model.calls[0]["tools"], "decision round must offer tools"
-        # The answer round withdraws tools so the model writes the answer
-        # from the tool results instead of searching forever.
-        assert not model.calls[1]["tools"], "answer round must not offer tools"
-        _assert_call_controls(model)
+    # Same brain on both carriers: the decision round and the answer round
+    # run the strong alias on both. Post-turn extraction/title calls are
+    # cancelled above and excluded here — they are not the turn's brain.
+    chat_brain = _brain_calls(chat_model)
+    voice_brain = _brain_calls(voice_model)
+    assert [c["alias"] for c in chat_brain] == ["strong", "strong"]
+    assert [c["alias"] for c in voice_brain] == ["strong", "strong"]
+    assert chat_brain[0]["tools"], "chat decision round must offer tools"
+    _assert_call_controls(chat_model, chat_brain)
+    assert voice_brain[0]["tools"], "voice decision round must offer tools"
+    # Spoken answers cap output at 320 tokens (generation length is heard
+    # as waiting); every other control matches chat.
+    assert [c["max_tokens"] for c in voice_brain] == [320, 320]
+    _assert_call_controls(voice_model, voice_brain, min_max_tokens=320)
+    # Chat may drill down (up to four tool rounds), so its answer round
+    # still offers tools; a spoken turn caps tool rounds at one, so the
+    # voice answer round is text-only. That cap is the interface bound,
+    # not a second brain: the decision offer below is identical.
+    assert not voice_brain[1]["tools"], "voice answer round must not offer tools"
 
     # Same tool schemas offered to both carriers.
-    def tool_names(model):
+    def tool_names(brain):
         return sorted(
-            (t.get("function") or {}).get("name") or t.get("name") for t in model.calls[0]["tools"]
+            (t.get("function") or {}).get("name") or t.get("name") for t in brain[0]["tools"]
         )
 
-    assert tool_names(chat_model) == tool_names(voice_model)
+    assert tool_names(chat_brain) == tool_names(voice_brain)
 
 
 def test_voice_model_delegates_everything_to_the_brain():

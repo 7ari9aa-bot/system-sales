@@ -139,8 +139,11 @@ def test_reasoning_is_dropped_only_once_measured_figures_are_in_hand():
     from pathlib import Path
 
     src = (Path(__file__).resolve().parents[1] / "app/modules/ai/runtime.py").read_text("utf-8")
-    assert "disable_reasoning=tool_results_seen," in src
-    assert "tool_results_seen = True" in src, "set where tool results are appended"
+    # The switch keys off the answer step itself (tools withdrawn), the
+    # successor of the tool-results-seen flag: a drill-down round after a
+    # result still decides, so it keeps its reasoning.
+    assert "disable_reasoning=final_step," in src
+    assert "tools=None if final_step else tools_schema," in src
     assert "_TOOL_MANDATE" not in src, "the unproven mandate line was removed"
     # the two answer-only calls keep it on unconditionally
     assert src.count("disable_reasoning=True,") == 2

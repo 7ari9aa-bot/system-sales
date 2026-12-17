@@ -185,7 +185,7 @@ def graph(monkeypatch):
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request)
-        return httpx.Response(200, json={"success": True})
+        return httpx.Response(200, json={"success": True, "ok": True})
 
     real = httpx.AsyncClient
 
@@ -262,9 +262,20 @@ async def test_a_channel_missing_its_ids_is_not_needed_not_an_error(graph) -> No
     assert graph == []
 
 
-async def test_telegram_has_nothing_to_remove_on_meta(graph) -> None:
-    assert await routes._remove_meta_subscription(_Ctx([]), _row("telegram", config={})) is None
-    assert graph == []
+async def test_telegram_removes_its_webhook_on_disconnect(graph) -> None:
+    """Telegram has no Meta subscription, but its webhook is FIHRIST's:
+    leaving it live keeps updates hitting FIHRIST and blocks the bot's use
+    elsewhere, so disconnect deletes it."""
+    row = _row(
+        "telegram",
+        config={},
+        credentials={"bot_token": "123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk"},
+    )
+    out = await routes._remove_meta_subscription(_Ctx([]), row)
+    assert out["state"] == "removed"
+    assert len(graph) == 1
+    assert graph[0].method == "POST"
+    assert graph[0].url.path.endswith("/deleteWebhook")
 
 
 # ------------------------------------------------------------------ the diagnostics endpoint

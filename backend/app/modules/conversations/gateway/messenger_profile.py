@@ -101,9 +101,9 @@ class MessengerProfile:
         """The greeting shown in a thread that has no messages yet. Meta caps it at 160 chars."""
         text = (text or "").strip()
         if not text:
-            raise ValidationError("نص الترحيب مينفعش يكون فاضي.")
+            raise ValidationError("لا يمكن أن يكون نص الترحيب فارغًا.")
         if len(text) > MAX_GREETING_CHARS:
-            raise ValidationError(f"نص الترحيب أطول من {MAX_GREETING_CHARS} حرف.")
+            raise ValidationError(f"نص الترحيب أطول من {MAX_GREETING_CHARS} حرفًا.")
         return await self._call(
             http,
             "POST",
@@ -138,13 +138,13 @@ class MessengerProfile:
     ) -> dict[str, Any]:
         """The menu inside the thread. Meta allows 20 items, titles <=30 chars."""
         if not items:
-            raise ValidationError("القائمة مينفعش تكون فاضية.")
+            raise ValidationError("لا يمكن أن تكون القائمة فارغة.")
         if len(items) > MAX_MENU_ITEMS:
-            raise ValidationError(f"القائمة القصوى {MAX_MENU_ITEMS} عناصر.")
+            raise ValidationError(f"الحد الأقصى لعناصر القائمة {MAX_MENU_ITEMS} عنصرًا.")
         for item in items:
             title = str((item or {}).get("title") or "")
             if len(title) > MAX_MENU_TITLE_CHARS:
-                raise ValidationError(f"عنوان عنصر القائمة أطول من {MAX_MENU_TITLE_CHARS} حرف.")
+                raise ValidationError(f"عنوان عنصر القائمة أطول من {MAX_MENU_TITLE_CHARS} حرفًا.")
         return await self._call(
             http,
             "POST",
@@ -172,12 +172,12 @@ class MessengerProfile:
     ) -> dict[str, Any]:
         """The FAQ-style questions above the composer. Meta allows 4, 80 chars each."""
         if not questions:
-            raise ValidationError("الأسئلة مينفعش تكون فاضية.")
+            raise ValidationError("لا يمكن أن تكون الأسئلة فارغة.")
         if len(questions) > MAX_ICE_BREAKERS:
-            raise ValidationError(f"الأسئلة القصوى {MAX_ICE_BREAKERS}.")
+            raise ValidationError(f"الحد الأقصى للأسئلة {MAX_ICE_BREAKERS}.")
         for q in questions:
             if len(str(q.get("question") or "")) > MAX_ICEBREAKER_CHARS:
-                raise ValidationError(f"السؤال أطول من {MAX_ICEBREAKER_CHARS} حرف.")
+                raise ValidationError(f"السؤال أطول من {MAX_ICEBREAKER_CHARS} حرفًا.")
         return await self._call(
             http,
             "POST",
@@ -199,7 +199,7 @@ class MessengerProfile:
     ) -> dict[str, Any]:
         """Remove settings Meta has no separate delete endpoint for: it takes a field list."""
         if not fields:
-            raise ValidationError("حدد الحقول اللي عايز تشيلها.")
+            raise ValidationError("حدّد الحقول المراد إزالتها.")
         return await self._call(
             http,
             "DELETE",
@@ -214,7 +214,7 @@ class MessengerProfile:
     ) -> dict[str, Any]:
         """Attach labels to ONE customer's conversation (Meta's per-PSID custom labels)."""
         if not labels:
-            raise ValidationError("مفيش تسميات.")
+            raise ValidationError("لا توجد تسميات.")
         return await self._call(
             http, "POST", f"{psid}/custom_labels", token, json={"custom_labels": labels}
         )
@@ -224,7 +224,7 @@ class MessengerProfile:
     ) -> dict[str, Any]:
         """Remove labels from one conversation: Meta takes them in `fields` on DELETE."""
         if not labels:
-            raise ValidationError("مفيش تسميات.")
+            raise ValidationError("لا توجد تسميات.")
         return await self._call(
             http,
             "DELETE",

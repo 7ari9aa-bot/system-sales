@@ -65,7 +65,8 @@ async def test_a_marked_session_reserves_on_its_own_short_transaction(monkeypatc
     assert own.committed, "the reservation must be committed before the provider call"
     assert not caller.committed, "the turn's own transaction must not be committed here"
     assert any(
-        statement.get("guc") == "app.tenant_id" and statement.get("tenant_id") == str(tenant_id)
+        statement.get("tenant_guc") == "app.tenant_id"
+        and statement.get("tenant_id") == str(tenant_id)
         for statement in own.statements
     ), "a fresh connection carries no tenant GUC: the short session must be bound before it writes"
 
