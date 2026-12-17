@@ -387,10 +387,11 @@ def test_chat_20_relative_dates_and_arabic_digits_are_computed_not_guessed():
 
     cairo = ZoneInfo("Africa/Cairo")
     mid_month = today_context(datetime(2026, 3, 15, 12, tzinfo=UTC), cairo)
-    assert "days=14" in mid_month
+    # days=N ends now with today (partial) included: the 15th is 15 days.
+    assert "days=15" in mid_month
     first_day = today_context(datetime(2026, 3, 1, 12, tzinfo=UTC), cairo)
-    # On the 1st there is no complete day this month, so the block says so instead of using 30.
-    assert "لسه ما فيش يوم مكتمل" in first_day
+    # On the 1st "this month" is the partial first day itself, never 30.
+    assert "days=1،" in first_day
     assert "days=30" not in first_day
 
     assert extract_numerals("بعتت ٢٥ قطعة بـ٤٥٠ جنيه") == ["25", "450"]
@@ -438,11 +439,15 @@ async def test_chat_21_thirty_turns_stay_bounded_and_keep_the_newest(db, tenant_
 
     await _maybe_compact(db, tenant_ctx, thread, through_seq=30)
     await db.flush()
-    assert thread.summary_through_seq == 30
-    # Compaction is deterministic: one line per old assistant turn, and no number that was
-    # not measured — a summary may never invent a figure the tools did not return.
+    # Only the span before the latest history window is compacted: the
+    # newest HISTORY_MESSAGE_LIMIT turns stay as real rows.
+    compacted_through = 30 - HISTORY_MESSAGE_LIMIT
+    assert thread.summary_through_seq == compacted_through
+    # Compaction is deterministic: one line per compacted message, and no
+    # number that was not measured — a summary may never invent a figure
+    # the tools did not return.
     lines = thread.context_summary.splitlines()
-    assert len(lines) == sum(1 for i in range(1, 31) if i % 2 == 0)
+    assert len(lines) == compacted_through
     assert all(line.startswith("turn ") for line in lines)
 
     after = await _bounded_history(db, tenant_ctx, thread, through_seq=30)
@@ -737,6 +742,15 @@ async def test_chat_25_todays_shift_reports_the_receipts_it_actually_rang(db, te
     from app.modules.pos.models import PosReceipt, PosRegister, PosSession
 
     tid = tenant_ctx.tenant_id
+    # Fresh, shop-day anchored: module NOW is collection time, and "today"
+    # is the EG shop's Africa/Cairo day — receipts seeded 1-2h before a
+    # UTC now fall on yesterday's shop day just after Cairo midnight.
+    from zoneinfo import ZoneInfo
+
+    now = datetime.now(UTC)
+    shop_now = now.astimezone(ZoneInfo("Africa/Cairo"))
+    day_start = shop_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+    scale = min(1.0, (now - day_start) / timedelta(hours=2))
     warehouse = Warehouse(tenant_id=tid, name="المخزن", code="WH1")
     db.add(warehouse)
     await db.flush()
@@ -747,7 +761,7 @@ async def test_chat_25_todays_shift_reports_the_receipts_it_actually_rang(db, te
         tenant_id=tid,
         register_id=register.id,
         status="OPEN",
-        opened_at=NOW - timedelta(hours=3),
+        opened_at=now - timedelta(hours=3),
         opening_float=Decimal("500.00"),
     )
     db.add(shift)
@@ -758,10 +772,10 @@ async def test_chat_25_todays_shift_reports_the_receipts_it_actually_rang(db, te
     await db.flush()
     rung_today = Decimal("0")
     for number, total, issued in (
-        ("RC-1", "150.00", NOW - timedelta(hours=2)),
-        ("RC-2", "250.00", NOW - timedelta(hours=1)),
+        ("RC-1", "150.00", now - timedelta(hours=2) * scale),
+        ("RC-2", "250.00", now - timedelta(hours=1) * scale),
         # yesterday's receipt: the shift question is about today, so it must not be counted
-        ("RC-3", "900.00", NOW - timedelta(days=2)),
+        ("RC-3", "900.00", now - timedelta(days=2)),
     ):
         order = Order(
             tenant_id=tid,
@@ -785,7 +799,7 @@ async def test_chat_25_todays_shift_reports_the_receipts_it_actually_rang(db, te
                 issued_at=issued,
             )
         )
-        if issued > NOW - timedelta(days=1):
+        if issued > now - timedelta(days=1):
             rung_today += Decimal(total)
     await db.flush()
 

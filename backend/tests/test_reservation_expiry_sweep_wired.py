@@ -137,8 +137,11 @@ def test_a_producer_inserts_the_recurring_row_idempotently() -> None:
     assert _value_keywords(fn) >= {"job_type", "idempotency_key"}, (
         "producer's insert lost job_type/idempotency_key columns"
     )
-    assert "on_conflict_do_nothing" in _method_names(fn), (
-        "producer lost ON CONFLICT DO NOTHING — a restart would multiply the row"
+    # Insert-if-absent, with one refinement: a recurring row that reached
+    # "failed" is revived by a guarded conflict update (WHERE status=
+    # 'failed'), live rows untouched. Either shape keeps exactly one row.
+    assert _method_names(fn) & {"on_conflict_do_nothing", "on_conflict_do_update"}, (
+        "producer lost its ON CONFLICT guard — a restart would multiply the row"
     )
 
 

@@ -129,6 +129,10 @@ async def test_exchange_and_connect_mirrors_the_expiry_as_iso(db, tenant_ctx, mo
                 200,
                 json={"user_id": "1789", "username": "fihrist.store", "account_type": "BUSINESS"},
             )
+        if "/subscribed_apps" in str(request.url):
+            fields = request.url.params["subscribed_fields"].split(",")
+            assert "messages" in fields and "comments" in fields
+            return httpx.Response(200, json={"success": True})
         raise AssertionError(f"unexpected call {request.url}")
 
     async def allow_channel(_session, _tenant_id, _provider) -> None:
@@ -164,5 +168,5 @@ async def test_exchange_and_connect_mirrors_the_expiry_as_iso(db, tenant_ctx, mo
     expires_at = stored["_meta"]["expires_at"]
     assert expires_at is not None
     datetime.fromisoformat(expires_at)  # ISO, not raw seconds
-    assert stored["_meta"]["refreshable"] is False  # no source token: never swept
+    assert stored["_meta"]["refreshable"] is True  # ig_refresh_token sweep renews it
     assert row.config["_connection"]["token_expires_at"] == expires_at

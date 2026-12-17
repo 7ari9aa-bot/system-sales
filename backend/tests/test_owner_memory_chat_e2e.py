@@ -2,7 +2,7 @@
 
 The mocked chat tests prove the routing. This proves the part they cannot: that the note is really
 in ``owner_memories`` afterwards, that the turn's own commit does not lose it, that the reply the
-owner reads is the one stored, and that the model was never asked.
+owner reads is the one stored, with the model scripted to choose the si_memory tool.
 """
 
 from __future__ import annotations
@@ -66,17 +66,38 @@ def _ctx(tenant_ctx):
     )
 
 
-def _no_model(monkeypatch):
-    called = []
+def _scripted_memory_model(monkeypatch, script):
+    """The model decides (no regex intercept): script its si_memory calls.
 
-    async def should_not_run(*a, **k):
-        called.append(1)
-        raise AssertionError("the model must not be called for a memory command")
+    Each entry is (action, note, answer). The fake analysis runs the REAL
+    si_memory handler bound to the asker, so the DB write, the secret
+    refusal and the per-user isolation under test are production code;
+    only the model's choice of tool is scripted.
+    """
+    from app.core.errors import ValidationError
+    from app.modules.ai.agents.sales_intelligence.permissions import asking_with
+    from app.modules.ai.agents.sales_intelligence.tools import _memory_tool
+    from tests.test_sales_chat_service import _analysis_result
+
+    calls = list(script)
+
+    async def fake_analysis(session, tenant_id, **kw):
+        action, note, answer = calls.pop(0)
+        with asking_with(kw.get("actor_permissions"), user_id=kw.get("user_id"), channel="chat"):
+            try:
+                result = await _memory_tool(session, tenant_id, action=action, note=note)
+            except ValidationError:
+                result = None
+        if result is None:
+            answer = "لم أحفظ هذه الملاحظة."
+        return _analysis_result(
+            answer=answer, saved_evidence_id=None, run_id=None, analysis_id=None
+        )
 
     monkeypatch.setattr(
-        "app.modules.ai.agents.sales_intelligence.agent.run_sales_analysis", should_not_run
+        "app.modules.ai.agents.sales_intelligence.agent.run_sales_analysis", fake_analysis
     )
-    return called
+    return calls
 
 
 async def _rows(db, tenant_ctx):
@@ -93,11 +114,12 @@ async def _rows(db, tenant_ctx):
 async def test_remember_through_the_real_turn_writes_the_note_and_stores_the_reply(
     db, tenant_ctx, monkeypatch
 ):
-    called = _no_model(monkeypatch)
+    _scripted_memory_model(
+        monkeypatch,
+        [("remember", "المورد الرئيسي اسمه حسين", "حفظت: المورد الرئيسي اسمه حسين.")],
+    )
     thread = await _thread_with_question(db, tenant_ctx, "افتكر إن المورد الرئيسي اسمه حسين")
     answer = await run_chat_turn(db, _ctx(tenant_ctx), thread)
-
-    assert called == []
     assert answer.status == "completed" and answer.role == "assistant"
     assert "المورد الرئيسي اسمه حسين" in answer.content
     assert [(r.content, r.source) for r in await _rows(db, tenant_ctx)] == [
@@ -112,8 +134,8 @@ async def test_remember_through_the_real_turn_writes_the_note_and_stores_the_rep
 async def test_a_secret_through_the_real_turn_saves_nothing_and_is_not_copied_into_the_chat(
     db, tenant_ctx, monkeypatch
 ):
-    _no_model(monkeypatch)
     secret = "الباسورد بتاعي Hunter22xyz"
+    _scripted_memory_model(monkeypatch, [("remember", secret, "حفظت.")])
     thread = await _thread_with_question(db, tenant_ctx, f"افتكر إن {secret}")
     answer = await run_chat_turn(db, _ctx(tenant_ctx), thread)
 
@@ -132,7 +154,14 @@ async def test_a_secret_through_the_real_turn_saves_nothing_and_is_not_copied_in
 async def test_forget_all_through_the_real_turn_removes_the_words_from_the_table(
     db, tenant_ctx, monkeypatch
 ):
-    _no_model(monkeypatch)
+    _scripted_memory_model(
+        monkeypatch,
+        [
+            ("remember", "عندي فرعين", "حفظت."),
+            ("remember", "بنقفل الجمعة", "حفظت."),
+            ("forget_all", None, "نسيت 2 ملاحظة."),
+        ],
+    )
     for text in ("افتكر إن عندي فرعين", "افتكر إن بنقفل الجمعة"):
         t = await _thread_with_question(db, tenant_ctx, text)
         await run_chat_turn(db, _ctx(tenant_ctx), t)
@@ -155,7 +184,13 @@ async def test_one_user_saving_never_shows_up_for_a_colleague_in_the_same_shop(
 ):
     from app.modules.identity.models import User
 
-    _no_model(monkeypatch)
+    _scripted_memory_model(
+        monkeypatch,
+        [
+            ("remember", "سر نجاحي الصبر", "حفظت."),
+            ("list", None, "لا توجد ملاحظات محفوظة لك."),
+        ],
+    )
     t = await _thread_with_question(db, tenant_ctx, "افتكر إن سر نجاحي الصبر")
     await run_chat_turn(db, _ctx(tenant_ctx), t)
 

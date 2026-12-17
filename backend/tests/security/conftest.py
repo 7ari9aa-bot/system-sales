@@ -36,7 +36,9 @@ def _the_application_gate_says_yes(monkeypatch: pytest.MonkeyPatch) -> None:
         for capability in manifest.requires_capabilities
     )
 
-    async def _facts(session, *, tenant_id, workspace_id=None, application_key):  # noqa: ANN001
+    async def _facts(  # noqa: ANN001
+        session, *, tenant_id, workspace_id=None, application_key, lifecycle_state=None
+    ):
         return AccessFacts(
             application_key=application_key,
             entitled_applications=keys,

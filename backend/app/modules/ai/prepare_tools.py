@@ -756,12 +756,15 @@ def prepare_tool_specs() -> tuple[ToolSpec, ...]:
     calls run serially (never in a parallel read round) and claim the
     semantic idempotency key; MEDIUM needs no approval to prepare --
     approval is the plan's own screen step, not the runtime's park."""
+    from app.modules.ai.agents.sales_intelligence.tools import _say_it_without_figures
+
     return tuple(
         ToolSpec(
             name=tool.name,
             description=_DESCRIPTIONS[tool.name],
             args_schema=_ARGS_SCHEMAS[tool.name],
-            handler=_handler_for(tool),
+            # Same no-figures honesty wrap every si_* tool carries.
+            handler=_say_it_without_figures(_handler_for(tool)),
             tags=["sales-intelligence", "v2-prepare"],
             risk_level="MEDIUM",
             requires=tool.requires,

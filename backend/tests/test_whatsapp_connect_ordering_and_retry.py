@@ -38,6 +38,19 @@ def _meta(
         seen.append((request.method, path))
         if path.endswith("/oauth/access_token"):
             return httpx.Response(200, json={"access_token": "TOKEN-123"})
+        if path.endswith("/debug_token"):
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "is_valid": True,
+                        "scopes": [
+                            "whatsapp_business_messaging",
+                            "whatsapp_business_management",
+                        ],
+                    }
+                },
+            )
         if path.endswith("/phone_numbers"):
             return httpx.Response(200, json={"data": [{"id": "777"}]})
         if path.endswith("/subscribed_apps"):

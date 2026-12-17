@@ -286,7 +286,7 @@ class FakeSession:
 
     async def execute(self, stmt, params=None):
         if isinstance(stmt, TextClause):
-            self.events.append(("bind", params["guc"], params["tenant_id"]))
+            self.events.append(("bind", params["tenant_guc"], params["tenant_id"]))
             return _FakeResult([])
         await self.flush()  # real sessions autoflush before querying
         entity = stmt.column_descriptions[0]["entity"]

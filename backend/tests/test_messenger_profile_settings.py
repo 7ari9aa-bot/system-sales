@@ -73,13 +73,13 @@ async def test_metas_limits_are_enforced_before_the_call():
             await MessengerProfile().set_ice_breakers(
                 http,
                 token=TOKEN,
-                questions=[{"question": f"q{i}", "payload": "P"} for i in range(4)],
+                questions=[{"question": f"q{i}", "payload": "P"} for i in range(5)],  # max 4
             )
         with pytest.raises(ValidationError):
             await MessengerProfile().set_persistent_menu(
                 http,
                 token=TOKEN,
-                items=[{"type": "postback", "title": "t", "payload": "P"}] * 6,
+                items=[{"type": "postback", "title": "t", "payload": "P"}] * 21,  # Meta allows 20,
             )
         with pytest.raises(ValidationError):
             await MessengerProfile().set_greeting(http, token=TOKEN, text="x" * 161)

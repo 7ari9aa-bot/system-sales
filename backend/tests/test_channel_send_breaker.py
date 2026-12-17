@@ -198,5 +198,5 @@ async def test_the_two_providers_have_independent_breakers() -> None:
         _client=_client(handler),
     )
 
-    assert provider_id == "77"
+    assert provider_id == "201234567890:77"  # chat-scoped Telegram id
     assert not get_breaker(PROVIDER_TELEGRAM).is_open

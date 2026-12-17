@@ -67,6 +67,14 @@ async def test_analytics_agent_disabled_is_an_honest_error_not_canned_prose():
                 return False
             return None
 
+        async def resolve_many(self, keys, **_kwargs):
+            from types import SimpleNamespace
+
+            return {
+                key: SimpleNamespace(value=False if key == "analytics_agent.enabled" else None)
+                for key in keys
+            }
+
     import app.modules.settings.service as settings_mod
 
     saved = settings_mod.SettingsService

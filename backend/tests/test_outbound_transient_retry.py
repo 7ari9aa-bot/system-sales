@@ -22,6 +22,12 @@ from app.workers.base import DeferredError
 from app.workers.message_worker import MessageWorker
 from app.workers.outbound_retry import RETRY_DELAYS_SECONDS
 
+
+def _in_jitter_band(delay: int, cap: int) -> bool:
+    """Equal jitter: half the cap fixed, half random — [cap/2, cap]."""
+    return cap // 2 <= delay <= cap
+
+
 RATE_LIMITED = 'whatsapp send failed: 429 {"error": {"message": "slow down", "code": 130429}}'
 WINDOW_CLOSED = 'whatsapp send failed: 400 {"error": {"message": "re-engage", "code": 131047}}'
 TOKEN_DEAD = 'whatsapp send failed: 401 {"error": {"message": "expired", "code": 190}}'
@@ -126,7 +132,7 @@ async def test_a_rate_limited_send_goes_back_to_the_queue_and_is_deferred(db, te
     deferral = await _refuse(worker, db, tenant_id, message)
 
     assert deferral is not None
-    assert deferral.delay_seconds == RETRY_DELAYS_SECONDS[0]
+    assert _in_jitter_band(deferral.delay_seconds, RETRY_DELAYS_SECONDS[0])
     await db.refresh(message)
     assert message.status == "queued", "phase 1 only claims a QUEUED message, so it must be queued"
     assert "retrying" in (message.error or "")
@@ -143,7 +149,10 @@ async def test_the_delay_grows_with_each_refusal_then_it_gives_up(db, tenant_ctx
         await db.flush()
         deferral = await _refuse(worker, db, tenant_id, message)
         delays.append(deferral.delay_seconds)
-    assert delays == list(RETRY_DELAYS_SECONDS)
+    assert all(
+        _in_jitter_band(delay, cap) for delay, cap in zip(delays, RETRY_DELAYS_SECONDS, strict=True)
+    ), delays
+    assert delays == sorted(delays), "each refusal waits longer than the last"
 
     message.status = "sending"
     await db.flush()
@@ -201,7 +210,9 @@ async def test_the_refusal_is_audited_with_the_wait_that_follows(db, tenant_ctx,
         await db.execute(select(DeliveryAttempt).where(DeliveryAttempt.message_id == message.id))
     ).scalar_one()
     assert attempt.outcome == "failed"
-    assert attempt.request_payload["will_retry_in_seconds"] == RETRY_DELAYS_SECONDS[0]
+    assert _in_jitter_band(
+        attempt.request_payload["will_retry_in_seconds"], RETRY_DELAYS_SECONDS[0]
+    )
     assert "130429" in (attempt.error or "")
 
 
@@ -255,7 +266,7 @@ async def test_a_rate_limited_send_is_deferred_not_failed_and_the_next_attempt_s
 
     with pytest.raises(DeferredError) as deferral:
         await worker._deliver(envelope)
-    assert deferral.value.delay_seconds == RETRY_DELAYS_SECONDS[0]
+    assert _in_jitter_band(deferral.value.delay_seconds, RETRY_DELAYS_SECONDS[0])
     await db.refresh(message)
     assert message.status == "queued"
     inbox = (

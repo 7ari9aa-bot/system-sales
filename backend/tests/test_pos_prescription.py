@@ -56,6 +56,9 @@ async def _shop(db, tenant_ctx, *, flagged: bool, capability: bool):
         product.attributes = {**(product.attributes or {}), "prescription_only": True}
         await db.flush()
     if capability:
+        # Prescription is a pharmacy capability; an apparel shop cannot
+        # turn it on (the gate this file's shop must satisfy first).
+        await SettingsService(db, tenant_ctx.tenant_id).set("business.vertical", "pharmacy")
         await SettingsService(db, tenant_ctx.tenant_id).set(
             "capability.prescription_required", True
         )

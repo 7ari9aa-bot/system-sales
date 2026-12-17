@@ -301,14 +301,28 @@ def _day_ar(moment: datetime) -> str:
     return f"{moment.day} {_MONTHS_AR[moment.month - 1]} {moment.year}"
 
 
-def period_labels(since: datetime, until: datetime) -> dict:
+def period_labels(since: datetime, until: datetime, *, timezone_name: str | None = None) -> dict:
     """Both windows, labelled in Arabic with dates, from the measured bounds.
 
     The window is half-open [since, until): an until at midnight covers up
     to the day before, and the label says that day, not the exclusive end.
     The comparison is the equal window immediately before, named as such —
     «مقارنة بـ» needs a named other side, which is the whole point.
+
+    Dates are the SHOP's dates: the bounds arrive in UTC, and a Cairo
+    midnight start is the previous UTC date, which labelled a 30-shop-day
+    window «آخر 31 يوم» with a start date the shop never traded.
     """
+    if timezone_name:
+        from zoneinfo import ZoneInfo
+
+        try:
+            zone = ZoneInfo(timezone_name)
+        except Exception:  # noqa: BLE001 - a bad zone name must not lose the label
+            zone = None
+        if zone is not None:
+            since = since.astimezone(zone)
+            until = until.astimezone(zone)
     last = (
         until - timedelta(days=1)
         if (until.hour, until.minute, until.second) == (0, 0, 0)
@@ -340,9 +354,11 @@ def period_labels(since: datetime, until: datetime) -> dict:
     }
 
 
-def _with_period_labels(result: Any, since: datetime, until: datetime) -> Any:
+def _with_period_labels(
+    result: Any, since: datetime, until: datetime, *, timezone_name: str | None = None
+) -> Any:
     """Stamp both labelled windows onto every envelope in a dispatch result."""
-    labels = period_labels(since, until)
+    labels = period_labels(since, until, timezone_name=timezone_name)
 
     def stamp(node: Any) -> None:
         if isinstance(node, dict):
@@ -446,7 +462,7 @@ async def dispatch(
         }
     else:
         raise KeyError(f"unknown metric tool: {tool_name}")
-    labelled = _with_period_labels(result, since, until)
+    labelled = _with_period_labels(result, since, until, timezone_name=timezone_name)
     mode = evidence_envelope.evidence_mode()
     if mode is evidence_envelope.EvidenceMode.OFF:
         return labelled
