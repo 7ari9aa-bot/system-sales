@@ -549,19 +549,14 @@ def _preview_lock(voice_id: str) -> asyncio.Lock:
     return lock
 
 
-async def _synthesize_preview(voice_id: str) -> tuple[bytes, str]:
-    """One short sample for ``voice_id``, by whichever provider speaks it.
+def _require_preview_runtime() -> None:
+    """Previews exist only under GPT-Live — cache hits included.
 
-    Returns ``(audio, media_type)`` — the media type is the upstream's, not a
-    hardcoded ``audio/mpeg``. A preview must be the voice, not a stand-in,
-    so a voice no provider can speak is reported as unavailable rather than
-    faked with another voice.
+    The catalog is GPT-Live's; with VOICE_RUNTIME=off|pipecat a preview
+    refuses honestly instead of serving yesterday's cached sample of a
+    disabled runtime (or quietly opening its provider). The route
+    checks this BEFORE the cache, and synthesis checks it again.
     """
-    # The catalog is GPT-Live's, so previews exist only while that
-    # runtime is chosen. With VOICE_RUNTIME=off|pipecat, GPT-Live is
-    # disabled and a preview refuses honestly instead of quietly opening
-    # the disabled provider (the Pipecat voice is the operator's Sawtak
-    # voice id, not a catalog entry).
     from app.modules.voice.runtime.selector import VoiceRuntime, resolve_voice_runtime
 
     try:
@@ -573,6 +568,17 @@ async def _synthesize_preview(voice_id: str) -> tuple[bytes, str]:
             "voice previews belong to the GPT-Live catalog, which is disabled "
             f"(VOICE_RUNTIME={runtime.value})"
         )
+
+
+async def _synthesize_preview(voice_id: str) -> tuple[bytes, str]:
+    """One short sample for ``voice_id``, by whichever provider speaks it.
+
+    Returns ``(audio, media_type)`` — the media type is the upstream's, not a
+    hardcoded ``audio/mpeg``. A preview must be the voice, not a stand-in,
+    so a voice no provider can speak is reported as unavailable rather than
+    faked with another voice.
+    """
+    _require_preview_runtime()
     if voice_id in _TTS_VOICES:
         return await _synthesize_preview_tts(voice_id)
     return await _synthesize_preview_realtime(voice_id)
@@ -995,6 +1001,9 @@ async def preview_voice(ctx: VoiceCtx, voice_id: str) -> Response:
 
     if voice_id not in VOICES_BY_ID:
         raise NotFoundError(f"voice {voice_id} not found")
+    # Before the cache: a sample synthesised while GPT-Live was on
+    # must not keep serving after the runtime is switched off.
+    _require_preview_runtime()
     audio = _preview_cache_get(voice_id)
     if audio is None:
         refused_at = _PREVIEW_UNAVAILABLE.get(voice_id)

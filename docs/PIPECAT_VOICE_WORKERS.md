@@ -41,11 +41,19 @@ this transport changes; the pipeline does not.
   Unknown free memory refuses too (fail closed); setting the floor to
   `0` disables the gate and is only for a genuinely unbounded box.
   The gate is re-read after the pipeline build/start against a 64 MB
-  reserve the pools must always keep.
+  reserve the pools must always keep, and then during the call: two
+  consecutive readings under the reserve end the call safely with a
+  named `memory_pressure` reason instead of risking an OOM.
 - **Lazy imports** — Pipecat/Silero/RNNoise/onnxruntime load on the
   first accepted call only. With the flag off they cost nothing.
 - **Failure isolation** — the unit is not a stream pool and not in the
   workers `tasks` list; a voice failure cannot crash-loop the pools.
+- **Bounded queues** — caller audio waiting to enter the pipeline
+  (~2 s), paced answer audio (5 s of 20 ms frames), the STT segment
+  (flushed at 25 s even if VAD never sees silence) and its
+  transcription queue (2 waiting segments) are all capped; a bound
+  that bites drops/refuses with a log line, never silently and never
+  by growing without limit on the 512 MB box.
 - **Claim lock + incarnations** — a Redis `SET NX` per session holding
   `{generation}:{owner_token}`: exactly one workers process owns a
   call if the service ever scales. Each relay connection is a
@@ -67,7 +75,17 @@ boundaries so first audio leaves while later sentences synthesise.
 Interruption (VAD barge-in or the interrupt control) cancels the HTTP
 stream immediately; Sawtak charges for delivered audio including
 partial streams, so cancelled sentences are billed and never retried
-blindly. Per-sentence TTFA and transcript→first-audio latency are
+blindly. Answer audio is paced out in real time (20 ms frames), and
+barge-in/handoff/close flush the paced queue and send a
+`playback_stop` frame so the browser discards speech it already
+scheduled instead of playing it over the caller. Provider failures
+arrive on Pipecat's `on_pipeline_error` (ErrorFrames travel upstream,
+never to a downstream processor): an STT failure is spoken to the
+caller in فصحى, rate-limited, and the call continues; a Sawtak
+failure ends the call with a named `tts_provider_failed` reason.
+Relay messages are size-capped at the sender — audio split into
+bounded messages, large transcript JSON chunked and reassembled — so
+nothing is dropped whole at a receiver cap. Per-sentence TTFA and transcript→first-audio latency are
 logged (`voice.sawtak_tts`, `voice.pipecat_ttfa`) — measured, and the
 live TTFA number only exists after a real call with the real key.
 

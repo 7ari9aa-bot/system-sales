@@ -40,14 +40,27 @@ bounded head of the caller's first words) and the unit subscribes to the
 in-channel BEFORE it builds the pipeline or says ready — no frame (and
 no ready-timeout ``close``) is published into a channel nobody is
 listening to yet.
+
+Size caps are enforced at the SENDER, never by silent drops at the
+receiver: audio is split into bounded messages
+(:func:`encode_audio_messages`) and a JSON payload over the cap (a long
+transcript with render blocks is the real case) travels as base64
+chunks (:func:`encode_json_messages`) that the receiver reassembles
+(:class:`JsonReassembler`). A message that still arrives over a cap —
+a foreign publisher, a bug — is dropped WITH a log line naming its
+size, so the drop is never invisible.
 """
 
 from __future__ import annotations
 
+import base64
 import json
+import logging
 import time
 import uuid
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 SESSIONS_CHANNEL = "voice:pipecat:sessions"
 
@@ -58,12 +71,31 @@ PCM_RATE = 24000
 _AUDIO = b"A"
 _JSON = b"J"
 
-#: A control/announcement payload is small JSON; anything bigger is a bug
-#: or an attack on the channel, and is dropped rather than parsed.
+#: One JSON message on the bus. A payload bigger than this is chunked by
+#: the sender (see :func:`encode_json_messages`), never sent whole to be
+#: dropped at the far end.
 MAX_JSON_BYTES = 64 * 1024
 #: One audio message is a browser frame (tens of ms); a megabyte of "PCM"
-#: in one message is not a frame.
+#: in one message is not a frame. Senders split at
+#: :data:`AUDIO_CHUNK_BYTES`, far under this receiver cap.
 MAX_AUDIO_BYTES = 256 * 1024
+#: Sender-side audio split: 16 KB is ~340 ms of PCM16 24 kHz — small
+#: enough that one message can never balloon a queue, large enough that
+#: Redis message overhead stays noise. (Answer audio is paced in 20 ms
+#: frames by the pipeline, so it never reaches even this.)
+AUDIO_CHUNK_BYTES = 16 * 1024
+#: Raw JSON bytes per chunk envelope; base64 inflates by 4/3, so the
+#: encoded envelope stays well under :data:`MAX_JSON_BYTES`.
+JSON_CHUNK_RAW_BYTES = 32 * 1024
+#: Reassembly bounds: a transcript with blocks is kilobytes, not
+#: megabytes. Past these the chunk set is refused with a log line.
+MAX_JSON_CHUNKS = 64
+MAX_REASSEMBLED_JSON_BYTES = MAX_JSON_CHUNKS * JSON_CHUNK_RAW_BYTES
+#: Chunk sets held at once per receiver; a set abandoned mid-flight
+#: (publisher died) is evicted oldest-first past this, and by age.
+MAX_PENDING_CHUNK_SETS = 4
+CHUNK_SET_TTL_SECONDS = 30.0
+CHUNK_TYPE = "__json_chunk__"
 
 
 def new_generation() -> str:
@@ -115,6 +147,17 @@ def claim_key(session_id: object) -> str:
     return f"voice:pipecat:claim:{session_id}"
 
 
+def finished_key(generation: str) -> str:
+    """Redis marker that this incarnation already ran and finished.
+
+    The unit remembers finished generations in-process, but a delayed
+    duplicate announcement can land on a DIFFERENT workers process that
+    never saw the call; this key (short TTL) is what stops it from
+    resurrecting a dead incarnation there.
+    """
+    return f"voice:pipecat:finished:{generation}"
+
+
 def claim_value(generation: str, owner_token: str) -> str:
     """What the claim lock holds: whose incarnation, which owner."""
     return f"{generation}:{owner_token}"
@@ -141,11 +184,185 @@ def parse_claim_value(raw: object) -> tuple[str, str] | None:
 
 
 def encode_audio(pcm: bytes) -> bytes:
+    """One audio message. Oversize raises — split with the plural form.
+
+    Raising at the sender is the point: the old behaviour published the
+    whole buffer and the receiver silently dropped it over the cap, so
+    a long Sawtak sentence simply never reached the caller.
+    """
+    if len(pcm) > MAX_AUDIO_BYTES:
+        raise ValueError(
+            f"audio message of {len(pcm)} bytes exceeds the {MAX_AUDIO_BYTES}-byte "
+            "cap; split it with encode_audio_messages"
+        )
     return _AUDIO + pcm
 
 
+def encode_audio_messages(pcm: bytes, *, chunk_bytes: int = AUDIO_CHUNK_BYTES) -> list[bytes]:
+    """PCM as bounded audio messages, in order, none over the cap."""
+    if not pcm:
+        return []
+    chunk = max(2, min(chunk_bytes, MAX_AUDIO_BYTES))
+    chunk -= chunk % 2  # never split a 16-bit sample across messages
+    return [encode_audio(pcm[start : start + chunk]) for start in range(0, len(pcm), chunk)]
+
+
 def encode_json(payload: dict[str, Any]) -> bytes:
-    return _JSON + json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    """One JSON message. Oversize raises — chunk with the plural form."""
+    raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    if len(raw) > MAX_JSON_BYTES:
+        raise ValueError(
+            f"JSON payload of {len(raw)} bytes exceeds the {MAX_JSON_BYTES}-byte "
+            "cap; chunk it with encode_json_messages"
+        )
+    return _JSON + raw
+
+
+def encode_json_messages(payload: dict[str, Any]) -> list[bytes]:
+    """A JSON payload as one message, or bounded chunk envelopes.
+
+    A long transcript frame (answer text plus render blocks) is the
+    payload that used to vanish: published whole, dropped whole at the
+    receiver's cap, no log anywhere. Chunked, it arrives intact; the
+    receiver's :class:`JsonReassembler` hands back the original dict.
+    """
+    raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    if len(raw) <= MAX_JSON_BYTES:
+        return [_JSON + raw]
+    if len(raw) > MAX_REASSEMBLED_JSON_BYTES:
+        raise ValueError(
+            f"JSON payload of {len(raw)} bytes exceeds the "
+            f"{MAX_REASSEMBLED_JSON_BYTES}-byte reassembly cap"
+        )
+    chunk_id = uuid.uuid4().hex
+    pieces = [
+        raw[start : start + JSON_CHUNK_RAW_BYTES]
+        for start in range(0, len(raw), JSON_CHUNK_RAW_BYTES)
+    ]
+    return [
+        encode_json(
+            {
+                "type": CHUNK_TYPE,
+                "chunk_id": chunk_id,
+                "index": index,
+                "count": len(pieces),
+                "data": base64.b64encode(piece).decode("ascii"),
+            }
+        )
+        for index, piece in enumerate(pieces)
+    ]
+
+
+class JsonReassembler:
+    """Rebuilds chunked JSON payloads; passes plain payloads through.
+
+    One per receiving channel. ``feed`` returns the payload dict when it
+    is complete, or None while chunks are still arriving (or when a
+    chunk set is malformed/oversize — logged, never silent).
+    """
+
+    def __init__(self) -> None:
+        self._pending: dict[str, dict[str, Any]] = {}
+
+    def feed(self, payload: dict[str, Any]) -> dict[str, Any] | None:
+        if payload.get("type") != CHUNK_TYPE:
+            return payload
+        chunk_id = payload.get("chunk_id")
+        index = payload.get("index")
+        count = payload.get("count")
+        data = payload.get("data")
+        if (
+            not isinstance(chunk_id, str)
+            or not chunk_id
+            or len(chunk_id) > 64
+            or not isinstance(index, int)
+            or not isinstance(count, int)
+            or not isinstance(data, str)
+            or count < 1
+            or count > MAX_JSON_CHUNKS
+            or index < 0
+            or index >= count
+        ):
+            logger.warning(
+                "voice.pipecat_json_chunk_malformed chunk_id=%s index=%s count=%s",
+                chunk_id,
+                index,
+                count,
+            )
+            return None
+        try:
+            piece = base64.b64decode(data.encode("ascii"), validate=True)
+        except (ValueError, UnicodeEncodeError):
+            logger.warning("voice.pipecat_json_chunk_bad_base64 chunk_id=%s", chunk_id)
+            self._pending.pop(chunk_id, None)
+            return None
+        if len(piece) > JSON_CHUNK_RAW_BYTES:
+            logger.warning(
+                "voice.pipecat_json_chunk_oversize chunk_id=%s bytes=%s cap=%s",
+                chunk_id,
+                len(piece),
+                JSON_CHUNK_RAW_BYTES,
+            )
+            self._pending.pop(chunk_id, None)
+            return None
+        self._evict_stale()
+        entry = self._pending.get(chunk_id)
+        if entry is None:
+            if len(self._pending) >= MAX_PENDING_CHUNK_SETS:
+                oldest = min(self._pending, key=lambda key: self._pending[key]["at"])
+                logger.warning(
+                    "voice.pipecat_json_chunk_set_evicted chunk_id=%s held=%s",
+                    oldest,
+                    len(self._pending[oldest]["parts"]),
+                )
+                del self._pending[oldest]
+            entry = {"count": count, "parts": {}, "at": time.monotonic(), "bytes": 0}
+            self._pending[chunk_id] = entry
+        if entry["count"] != count:
+            logger.warning("voice.pipecat_json_chunk_count_changed chunk_id=%s", chunk_id)
+            self._pending.pop(chunk_id, None)
+            return None
+        if index not in entry["parts"]:
+            entry["parts"][index] = piece
+            entry["bytes"] += len(piece)
+            if entry["bytes"] > MAX_REASSEMBLED_JSON_BYTES:
+                logger.warning(
+                    "voice.pipecat_json_reassembly_oversize chunk_id=%s bytes=%s cap=%s",
+                    chunk_id,
+                    entry["bytes"],
+                    MAX_REASSEMBLED_JSON_BYTES,
+                )
+                self._pending.pop(chunk_id, None)
+                return None
+        if len(entry["parts"]) < count:
+            return None
+        raw = b"".join(entry["parts"][i] for i in range(count))
+        self._pending.pop(chunk_id, None)
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            logger.warning("voice.pipecat_json_reassembly_unparsable chunk_id=%s", chunk_id)
+            return None
+        if not isinstance(parsed, dict) or not isinstance(parsed.get("type"), str):
+            logger.warning("voice.pipecat_json_reassembly_bad_shape chunk_id=%s", chunk_id)
+            return None
+        return parsed
+
+    def _evict_stale(self) -> None:
+        now = time.monotonic()
+        stale = [
+            chunk_id
+            for chunk_id, entry in self._pending.items()
+            if now - entry["at"] > CHUNK_SET_TTL_SECONDS
+        ]
+        for chunk_id in stale:
+            logger.warning(
+                "voice.pipecat_json_chunk_set_expired chunk_id=%s held=%s of %s",
+                chunk_id,
+                len(self._pending[chunk_id]["parts"]),
+                self._pending[chunk_id]["count"],
+            )
+            del self._pending[chunk_id]
 
 
 def decode_message(raw: object) -> tuple[str, Any] | None:
@@ -158,11 +375,25 @@ def decode_message(raw: object) -> tuple[str, Any] | None:
         return None
     prefix, payload = bytes(raw[:1]), bytes(raw[1:])
     if prefix == _AUDIO:
-        if not payload or len(payload) > MAX_AUDIO_BYTES:
+        if not payload:
+            return None
+        if len(payload) > MAX_AUDIO_BYTES:
+            # Senders split; an oversize message here is a foreign
+            # publisher or a bug, and the drop is named in the log.
+            logger.warning(
+                "voice.pipecat_audio_message_oversize bytes=%s cap=%s",
+                len(payload),
+                MAX_AUDIO_BYTES,
+            )
             return None
         return ("audio", payload)
     if prefix == _JSON:
         if len(payload) > MAX_JSON_BYTES:
+            logger.warning(
+                "voice.pipecat_json_message_oversize bytes=%s cap=%s",
+                len(payload),
+                MAX_JSON_BYTES,
+            )
             return None
         try:
             parsed = json.loads(payload.decode("utf-8"))

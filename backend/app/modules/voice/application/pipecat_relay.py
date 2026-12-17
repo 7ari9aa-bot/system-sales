@@ -32,9 +32,11 @@ from dataclasses import asdict, is_dataclass
 
 from app.modules.voice.runtime.pipecat_protocol import (
     SESSIONS_CHANNEL,
+    JsonReassembler,
     decode_message,
-    encode_audio,
+    encode_audio_messages,
     encode_json,
+    encode_json_messages,
     in_channel,
     make_voice_redis,
     new_generation,
@@ -57,8 +59,15 @@ READY_TIMEOUT_SECONDS = 20.0
 
 #: Caller audio buffered while waiting for ready: ~2 s of 20 ms frames.
 #: Past the cap the oldest frames drop — the head of a sentence the unit
-#: never heard is worth less than the words being said now.
+#: never heard is worth less than the words being said now. The byte
+#: cap matters too: frame count alone does not bound one huge frame.
 MAX_BUFFERED_FRAMES = 100
+MAX_BUFFERED_BYTES = 256 * 1024
+#: How long an interrupt mutes answer audio while waiting for the
+#: unit's playback_stop. The stop normally arrives in milliseconds and
+#: unmutes at once (audio after it is the next answer); the timer is
+#: only the fallback for a unit that never sends one.
+INTERRUPT_MUTE_SECONDS = 2.0
 
 
 class PipecatRelayCall:
@@ -96,6 +105,8 @@ class PipecatRelayCall:
         self._closed = False
         self._handed_off = False
         self._muted = False
+        self._mute_epoch = 0
+        self._reassembler = JsonReassembler()
         self._buffered: list[bytes] = []
         #: Why the unit ended the call, when it did (busy, unavailable...).
         self.ended_reason: str | None = None
@@ -202,6 +213,9 @@ class PipecatRelayCall:
                     self.counts["audio_out"] = self.counts.get("audio_out", 0) + 1
                     await self._send_audio(payload)
                     continue
+                payload = self._reassembler.feed(payload)
+                if payload is None:
+                    continue  # chunked JSON still arriving
                 if payload.get("generation") != self.generation:
                     # A previous incarnation's frame (its ``ended`` above
                     # all): not this call's business, however it arrived.
@@ -209,6 +223,15 @@ class PipecatRelayCall:
                 frame_type = payload.get("type")
                 if frame_type == "ready":
                     self._ready.set()
+                elif frame_type == "playback_stop":
+                    # The unit flushed its paced queue (barge-in,
+                    # handoff, provider failure): the browser must
+                    # discard speech it already scheduled. Audio
+                    # after this frame on the channel is the next
+                    # answer, so an interrupt's mute ends here.
+                    self._muted = False
+                    self._mute_epoch += 1
+                    await self._send_playback_stop()
                 elif frame_type in ("transcript", "visual_focus"):
                     if self._send_transcript is not None:
                         # Generation is bus-internal; the browser's frame
@@ -217,6 +240,7 @@ class PipecatRelayCall:
                         with contextlib.suppress(Exception):
                             await self._send_transcript(frame)
                 elif frame_type == "ended":
+                    await self._send_playback_stop()
                     self.ended_reason = str(payload.get("reason") or "ended")
                     self._ready.set()
                     self._ended.set()
@@ -231,15 +255,22 @@ class PipecatRelayCall:
             self._ready.set()
             self._ended.set()
 
+    async def _send_playback_stop(self) -> None:
+        """Tell the browser to discard scheduled answer speech now."""
+        if self._send_transcript is not None:
+            with contextlib.suppress(Exception):
+                await self._send_transcript({"type": "playback_stop"})
+
     async def _publish_audio(self, pcm: bytes) -> None:
-        await self._redis.publish(in_channel(self._session_id, self.generation), encode_audio(pcm))
+        # Split at the sender so one caller frame can never exceed
+        # the protocol cap and be dropped whole at the unit.
+        for message in encode_audio_messages(pcm):
+            await self._redis.publish(in_channel(self._session_id, self.generation), message)
 
     async def _publish_control(self, payload: dict) -> None:
         with contextlib.suppress(Exception):
-            await self._redis.publish(
-                in_channel(self._session_id, self.generation),
-                encode_json({**payload, "generation": self.generation}),
-            )
+            for message in encode_json_messages({**payload, "generation": self.generation}):
+                await self._redis.publish(in_channel(self._session_id, self.generation), message)
 
     async def push_audio(self, pcm: bytes) -> None:
         """Caller PCM to the unit. Before ready it buffers (bounded)."""
@@ -249,8 +280,11 @@ class PipecatRelayCall:
             return
         if not self._ready.is_set():
             self._buffered.append(pcm)
-            if len(self._buffered) > MAX_BUFFERED_FRAMES:
-                del self._buffered[: len(self._buffered) - MAX_BUFFERED_FRAMES]
+            while len(self._buffered) > MAX_BUFFERED_FRAMES or (
+                sum(len(frame) for frame in self._buffered) > MAX_BUFFERED_BYTES
+                and len(self._buffered) > 1
+            ):
+                del self._buffered[0]
             return
         self.counts["audio_in"] = self.counts.get("audio_in", 0) + 1
         await self._publish_audio(pcm)
@@ -265,19 +299,29 @@ class PipecatRelayCall:
         if self._closed:
             return
         self._muted = True
+        self._mute_epoch += 1
+        epoch = self._mute_epoch
+        # Silence the browser's scheduled speech immediately, without
+        # waiting for the unit's own playback_stop to round-trip.
+        await self._send_playback_stop()
         await self._publish_control({"type": "interrupt"})
-        # Unmute for the NEXT answer: the unit cancels the current
-        # synthesis, and new audio after the caller's next turn must
-        # play. The mute only needs to cover audio already in flight,
-        # which the reader drops while the flag is up; clearing it on a
-        # short timer keeps one interrupt from silencing the whole call.
-        asyncio.get_running_loop().call_later(0.5, setattr, self, "_muted", False)
+        # Unmute for the NEXT answer. The unit's playback_stop ends
+        # the mute the moment its queue is flushed (audio after that
+        # frame is new speech); this timer is only the fallback for
+        # a unit that never sends one, and the epoch keeps a stale
+        # timer from unmuting a later interrupt.
+        def _unmute() -> None:
+            if self._mute_epoch == epoch:
+                self._muted = False
+
+        asyncio.get_running_loop().call_later(INTERRUPT_MUTE_SECONDS, _unmute)
 
     async def handoff(self) -> None:
         """A human takes the call: silence the assistant for good."""
         if self._closed:
             return
         self._handed_off = True
+        await self._send_playback_stop()
         await self._publish_control({"type": "handoff"})
 
     def set_visual_context(self, ref) -> None:
@@ -297,6 +341,7 @@ class PipecatRelayCall:
         if self._closed:
             return
         self._closed = True
+        await self._send_playback_stop()
         await self._publish_control({"type": "close"})
         self._ended.set()
         if self._reader is not None:

@@ -18,12 +18,28 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
 #: Segmented STT runs at the pipeline input rate (Silero's 16 kHz).
 SAMPLE_RATE = 16000
 TRANSCRIBE_TIMEOUT_SECONDS = 30.0
+#: Longest speech segment handed to the provider in one request. VAD
+#: that never sees silence (continuous noise, a stuck-open mic) would
+#: otherwise grow Pipecat's segment buffer without bound on a 512 MB
+#: box; at this cap the segment is flushed and a new one starts, so
+#: the words are transcribed in pieces instead of accumulating.
+MAX_SEGMENT_SECONDS = 25.0
+#: Segments waiting for transcription while one is in flight. Each is
+#: up to ~800 KB; past this the newest segment is refused with an
+#: ErrorFrame (spoken to the caller) instead of queueing unboundedly
+#: behind a slow provider.
+MAX_QUEUED_SEGMENTS = 2
+#: WAV ceiling at the client, defence in depth behind the segment cap
+#: (25 s segment + pre-speech + trailing silence at 16 kHz PCM16).
+MAX_SEGMENT_WAV_BYTES = 1024 * 1024
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
 class SttUnavailable(Exception):
@@ -50,6 +66,18 @@ class SttConfig:
             return "no STT credential configured (AI_STT_API_KEY); Pipecat voice is refused"
         if not self.base_url:
             return "no STT base URL configured (AI_STT_BASE_URL); Pipecat voice is refused"
+        parts = urlsplit(self.base_url)
+        # The credential and the caller's voice travel to this URL:
+        # https only, except a loopback endpoint that never leaves the
+        # box. Plain http to a remote host would put both in cleartext.
+        if parts.scheme != "https" and not (
+            parts.scheme == "http" and (parts.hostname or "") in _LOOPBACK_HOSTS
+        ):
+            return "AI_STT_BASE_URL must be an https URL; Pipecat voice is refused"
+        if not parts.netloc:
+            return "AI_STT_BASE_URL must be an https URL; Pipecat voice is refused"
+        if parts.username or parts.password or parts.query or parts.fragment:
+            return "AI_STT_BASE_URL must not carry credentials or a query"
         return None
 
 
@@ -65,6 +93,10 @@ class SttClient:
         refusal = self.config.refusal()
         if refusal:
             raise SttUnavailable(refusal)
+        if len(wav) > MAX_SEGMENT_WAV_BYTES:
+            raise SttUnavailable(
+                f"STT segment of {len(wav)} bytes exceeds its size bound"
+            )
         import httpx
 
         started = time.perf_counter()
@@ -102,8 +134,24 @@ class SttClient:
 
 
 def build_stt_service(client: SttClient):
-    """Wrap the client in Pipecat's ``SegmentedSTTService`` (lazy import)."""
-    from pipecat.frames.frames import ErrorFrame, TranscriptionFrame
+    """Wrap the client in Pipecat's ``SegmentedSTTService`` (lazy import).
+
+    Bounded on a 512 MB box: a segment is flushed at
+    :data:`MAX_SEGMENT_SECONDS` even if VAD never reports silence, the
+    transcription queue holds at most :data:`MAX_QUEUED_SEGMENTS`
+    waiting segments, and Pipecat's speech buffer itself is capped as
+    a backstop. Every bound that bites is logged, and a refused
+    segment surfaces as an ErrorFrame the caller hears about.
+    """
+    from pipecat.audio.speech_segment_buffer import SpeechSegmentBuffer
+    from pipecat.frames.frames import (
+        ErrorFrame,
+        InputAudioRawFrame,
+        TranscriptionFrame,
+        VADUserStartedSpeakingFrame,
+        VADUserStoppedSpeakingFrame,
+    )
+    from pipecat.processors.frame_processor import FrameDirection
     from pipecat.services.settings import STTSettings
     from pipecat.services.stt_service import SegmentedSTTService
     from pipecat.transcriptions.language import Language
@@ -116,6 +164,63 @@ def build_stt_service(client: SttClient):
                 settings=STTSettings(model=client.config.model, language=Language.AR_EG),
             )
             self._client = client
+            # Backstop inside Pipecat's buffer (it keeps the last
+            # max_secs); the flush below is what normally bounds a
+            # segment, preserving the words instead of trimming them.
+            self._speech_buffer = SpeechSegmentBuffer(max_secs=MAX_SEGMENT_SECONDS + 5.0)
+            self._segment_speaking = False
+            self._segment_bytes = 0
+
+        async def process_frame(self, frame, direction):
+            await super().process_frame(frame, direction)
+            if direction is not FrameDirection.DOWNSTREAM:
+                return
+            if isinstance(frame, VADUserStartedSpeakingFrame):
+                self._segment_speaking = True
+                self._segment_bytes = 0
+            elif isinstance(frame, VADUserStoppedSpeakingFrame):
+                self._segment_speaking = False
+                self._segment_bytes = 0
+            elif isinstance(frame, InputAudioRawFrame) and self._segment_speaking:
+                self._segment_bytes += len(frame.audio or b"")
+                cap = int(MAX_SEGMENT_SECONDS * SAMPLE_RATE) * 2
+                if self._segment_bytes >= cap:
+                    # Continuous noise / a caller who never pauses:
+                    # flush this segment for transcription and open
+                    # the next one here, inside the service, so no
+                    # synthetic VAD frame reaches the brain as a
+                    # barge-in it never made.
+                    logger.warning(
+                        "voice.pipecat_stt_segment_split bytes=%s cap=%s",
+                        self._segment_bytes,
+                        cap,
+                    )
+                    self._segment_bytes = 0
+                    await self._handle_user_stopped_speaking(VADUserStoppedSpeakingFrame())
+                    await self._handle_user_started_speaking(VADUserStartedSpeakingFrame())
+
+        async def _handle_user_stopped_speaking(self, frame):
+            if self._segment_queue.qsize() >= MAX_QUEUED_SEGMENTS:
+                # The provider is behind and segments are piling up:
+                # refuse this one by name (the caller hears the STT
+                # failure sentence) rather than queueing ~800 KB
+                # segments without bound. The buffer is emptied and
+                # the segment count unwound exactly as Pipecat does
+                # for an empty segment.
+                segment = self._speech_buffer.stop()
+                if segment:
+                    self._segment_count -= 1
+                logger.warning(
+                    "voice.pipecat_stt_segment_queue_full queued=%s cap=%s dropped_bytes=%s",
+                    self._segment_queue.qsize(),
+                    MAX_QUEUED_SEGMENTS,
+                    len(segment),
+                )
+                await self.push_error(
+                    "STT failed: transcription queue is full; segment refused"
+                )
+                return
+            await super()._handle_user_stopped_speaking(frame)
 
         async def run_stt(self, audio: bytes):
             try:

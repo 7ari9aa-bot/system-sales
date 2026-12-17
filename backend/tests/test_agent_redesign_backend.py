@@ -933,7 +933,15 @@ async def test_list_voices_returns_the_contract_shape():
     }
 
 
+
+def _preview_runtime_on(monkeypatch):
+    """Previews belong to the GPT-Live catalog: route tests opt in."""
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "voice_runtime", "gpt_live", raising=False)
+
 async def test_preview_uses_the_cache_and_refuses_unknown_voices(monkeypatch):
+    _preview_runtime_on(monkeypatch)
     from app.core.errors import NotFoundError
     from app.modules.voice.routers import sessions as sessions_router
 
@@ -964,6 +972,7 @@ async def test_preview_without_tts_config_is_unavailable_not_faked(monkeypatch):
 async def test_concurrent_first_previews_synthesise_exactly_once(monkeypatch):
     """Round-2 (cost): the per-voice lock — concurrent first-taps for one
     voice used to each synthesise (thundering herd)."""
+    _preview_runtime_on(monkeypatch)
     import asyncio
 
     from app.modules.voice.routers import sessions as sessions_router
@@ -993,6 +1002,7 @@ async def test_preview_rate_limit_refuses_the_third_cold_synthesis(monkeypatch):
     """Round-2 (cost): a cold cache spends a paid TTS call, so it is
     rate-limited per caller — cache hits are not counted. A fresh window of
     2 allows two voices, then refuses the third."""
+    _preview_runtime_on(monkeypatch)
     from datetime import timedelta
     from types import SimpleNamespace
 
@@ -1025,6 +1035,7 @@ async def test_preview_rate_limit_refuses_the_third_cold_synthesis(monkeypatch):
 async def test_preview_failure_is_remembered_and_not_recalled(monkeypatch):
     """Round-2 (cost): a refused voice is cached as unavailable, so every tap
     does not re-call the provider and re-fail."""
+    _preview_runtime_on(monkeypatch)
     from app.core.errors import StorageUnavailableError
     from app.modules.voice.routers import sessions as sessions_router
 
@@ -1048,6 +1059,7 @@ async def test_preview_failure_is_remembered_and_not_recalled(monkeypatch):
 async def test_preview_returns_the_upstream_content_type(monkeypatch):
     """Round-2 (cost): the response carries the provider's media type, not a
     hardcoded audio/mpeg."""
+    _preview_runtime_on(monkeypatch)
     from app.modules.voice.routers import sessions as sessions_router
 
     sessions_router._PREVIEW_CACHE.pop("coral", None)

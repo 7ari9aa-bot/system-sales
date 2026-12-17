@@ -304,10 +304,15 @@ export function createMicSource({
   };
 }
 
-/** السمّاعة: كل دلتا PCM16 24k بتتحوّل AudioBuffer وتتجدول ورا بعضها. */
+/** السمّاعة: كل دلتا PCM16 24k بتتحوّل AudioBuffer وتتجدول ورا بعضها.
+ *
+ *  المصادر المجدولة بتتتبّع، فـflush() تقدر تسكّت اللي اتجدول فعلاً
+ *  (مقاطعة من السيرفر/تسليم لإنسان/قفل) من غير ما تقفل الـcontext —
+ *  الإجابة الجاية تكمل على نفس السمّاعة. stop() هي القفل الكامل. */
 export function createPcmPlayer({ win = typeof window !== "undefined" ? window : undefined } = {}) {
   let context = null;
   let playhead = 0;
+  const sources = new Set();
 
   function ensure() {
     if (!context) {
@@ -330,11 +335,32 @@ export function createPcmPlayer({ win = typeof window !== "undefined" ? window :
     source.buffer = buffer;
     source.connect(ctx.destination);
     const startAt = Math.max(playhead, ctx.currentTime);
+    sources.add(source);
+    source.onended = () => sources.delete(source);
     source.start(startAt);
     playhead = startAt + buffer.duration;
   }
 
+  function flush() {
+    for (const source of sources) {
+      try {
+        source.onended = null;
+        source.stop();
+      } catch {
+        /* مصدر خلّص خلاص — مفيش حاجة تتسكّت */
+      }
+      try {
+        source.disconnect();
+      } catch {
+        /* نفس الكلام */
+      }
+    }
+    sources.clear();
+    playhead = context ? context.currentTime : 0;
+  }
+
   function stop() {
+    flush();
     if (context) {
       context.close();
       context = null;
@@ -342,7 +368,7 @@ export function createPcmPlayer({ win = typeof window !== "undefined" ? window :
     playhead = 0;
   }
 
-  return { play, stop };
+  return { play, stop, flush };
 }
 
 /** سطر من الكلام اللي السيرفر بيبعته على نفس سوكت الصوت.
@@ -394,6 +420,21 @@ export function parseVisualFocusFrame(data) {
   const itemId =
     payload.item_id == null || payload.item_id === "" ? null : String(payload.item_id);
   return { deck, itemId };
+}
+
+/** إطار إيقاف التشغيل من السيرفر: المقاطعة/التسليم/القفل فضّى طابور
+ *  الصوت عنده، واللي اتجدول هنا لازم يتسكّت فوراً بدل ما يكمّل فوق
+ *  كلام المتصل. شكل واحد مقبول، والباقي بيترفض من غير تخمين. */
+export function parsePlaybackStopFrame(data) {
+  if (typeof data !== "string") return null;
+  let payload;
+  try {
+    payload = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!payload || payload.type !== "playback_stop") return null;
+  return { type: "playback_stop" };
 }
 
 /** إطار السياق البصري اللي بنبعته: المالك شايف إيه دلوقتي بالكامل —
@@ -568,6 +609,15 @@ export async function startBrowserCall({
   const onMessage = (event) => {
     if (typeof event?.data === "string") {
       // إطار نصي: كلام مش صوت. ما بيدخلش السمّاعة ولا بيتحسب في عدّاد الحزم.
+      if (parsePlaybackStopFrame(event.data)) {
+        try {
+          if (typeof player.flush === "function") player.flush();
+          else player.stop();
+        } catch {
+          /* الصوت بيتوقف حتى لو حصل خطأ */
+        }
+        return;
+      }
       const line = parseTranscriptFrame(event.data);
       if (line) {
         onTranscript(line);

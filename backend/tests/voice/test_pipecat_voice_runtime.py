@@ -195,7 +195,9 @@ async def test_sawtak_cancellation_closes_stream_and_is_measured():
 
     class SlowStream(httpx.AsyncByteStream):
         async def __aiter__(self):
-            yield b"\x01\x00"
+            # One full 40 ms read chunk, then silence: cancellation
+            # must close the stream with the partial measured.
+            yield b"\x01\x00" * 960
             await asyncio.sleep(30)
             yield b"\x02\x00"  # pragma: no cover - cancelled first
 
@@ -218,7 +220,7 @@ async def test_sawtak_cancellation_closes_stream_and_is_measured():
         await task
     assert client.last_measurement is not None
     assert client.last_measurement.cancelled
-    assert client.last_measurement.audio_bytes == 2
+    assert client.last_measurement.audio_bytes == 1920
 
 
 def test_sawtak_egress_policy_is_recorded_and_narrow():
@@ -293,7 +295,7 @@ async def test_relay_and_unit_carry_one_call_end_to_end():
     redis = _fake_redis()
     sessions: list[_FakeSession] = []
 
-    def factory(*, session_id, tenant_id, user_id, visual, send_audio, send_transcript):
+    def factory(*, session_id, tenant_id, user_id, visual, send_audio, send_transcript, **kwargs):
         session = _FakeSession(send_audio)
         sessions.append(session)
         return session
@@ -905,21 +907,34 @@ async def test_unit_refuses_sawtak_model_off_allowlist_before_opening():
 
 
 async def test_stt_failure_is_spoken_in_fusha_not_silence():
-    """An upstream ErrorFrame becomes a spoken failure, rate-limited."""
+    """A real STT-service failure is spoken, rate-limited, call alive.
+
+    Driven through the STT service itself (VAD segment -> provider
+    500 -> ErrorFrame upstream -> on_pipeline_error), NOT by injecting
+    an ErrorFrame downstream into the brain: Pipecat pushes error
+    frames upstream, so the downstream injection this test used to do
+    proved a path production never takes.
+    """
     pytest.importorskip("pipecat")
-    from pipecat.frames.frames import ErrorFrame
+    from pipecat.frames.frames import VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame
 
     from app.workers.voice.pipeline import STT_FAILURE_SENTENCE, build_call_session
     from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig, split_sentences
     from app.workers.voice.stt import SttClient, SttConfig
 
     spoken: list[str] = []
+    stt_calls = 0
 
     def sawtak_handler(request: httpx.Request) -> httpx.Response:
         import json
 
         spoken.append(json.loads(request.content)["input"])
         return httpx.Response(200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"})
+
+    def stt_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal stt_calls
+        stt_calls += 1
+        return httpx.Response(500, json={})
 
     async def turn_runner(transcript: str, idempotency_key: str) -> str:  # pragma: no cover
         raise AssertionError("a transcription failure runs no turn")
@@ -937,23 +952,31 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
         ),
         stt_client=SttClient(
             SttConfig(api_key="k", base_url="https://stt.example/v1"),
-            transport=httpx.MockTransport(lambda request: httpx.Response(500, json={})),
+            transport=httpx.MockTransport(stt_handler),
         ),
     )
     await session.start()
+
+    async def speak_a_segment():
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        for _ in range(5):
+            await session.queue_audio(b"\x10\x00" * 2400)
+            await asyncio.sleep(0.02)
+        await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+
     try:
-        # Sawtak speaks sentence by sentence, so the failure note
-        # arrives as its split sentences, in order.
         expected = split_sentences(STT_FAILURE_SENTENCE)
-        await session._worker.queue_frame(ErrorFrame(error="STT failed: HTTP 500"))
+        await speak_a_segment()
         for _ in range(50):
             if len(spoken) >= len(expected):
                 break
             await asyncio.sleep(0.1)
+        assert stt_calls >= 1
         assert spoken == expected
+        assert session.fatal_reason is None  # STT failure does not end the call
         # A second failure inside the cooldown is not spoken again.
-        await session._worker.queue_frame(ErrorFrame(error="STT failed: HTTP 500"))
-        await asyncio.sleep(0.5)
+        await speak_a_segment()
+        await asyncio.sleep(1.0)
         assert spoken == expected
     finally:
         await session.close()
@@ -1012,3 +1035,507 @@ async def test_racing_calls_one_ready_one_busy_never_queued():
         await second.close()
         await asyncio.sleep(0.2)
         await unit.stop()
+
+
+# ------------------------------------- review round 2: error paths ----
+
+
+def _pipeline_session(
+    *, sawtak_handler, stt_handler, turn_runner, send_audio, send_playback_stop=None
+):
+    from app.workers.voice.pipeline import build_call_session
+    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
+    from app.workers.voice.stt import SttClient, SttConfig
+
+    return build_call_session(
+        session_id=SESSION,
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+        send_playback_stop=send_playback_stop,
+        sawtak_client=SawtakClient(
+            SawtakConfig(api_key="k", voice_id="v"),
+            transport=httpx.MockTransport(sawtak_handler),
+        ),
+        stt_client=SttClient(
+            SttConfig(api_key="k", base_url="https://stt.example/v1"),
+            transport=httpx.MockTransport(stt_handler),
+        ),
+    )
+
+
+async def _ask(session, text="مبيعات النهارده كام"):
+    from pipecat.frames.frames import TranscriptionFrame
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    await session._worker.queue_frame(
+        TranscriptionFrame(
+            text=text, user_id="", timestamp=time_now_iso8601(), language=Language.AR_EG
+        )
+    )
+
+
+async def test_tts_failure_ends_the_call_by_name_not_silence():
+    """Sawtak itself failing cannot be spoken: the call ends, named.
+
+    Driven through the TTS service (answer text -> provider 500 ->
+    ErrorFrame upstream), proving the on_pipeline_error routing.
+    """
+    pytest.importorskip("pipecat")
+    stops = 0
+
+    async def send_playback_stop():
+        nonlocal stops
+        stops += 1
+
+    async def turn_runner(transcript, key):
+        return "مبيعات اليوم 450 جنيه."
+
+    async def send_audio(pcm: bytes):
+        return None
+
+    session = _pipeline_session(
+        sawtak_handler=lambda request: httpx.Response(500, json={}),
+        stt_handler=lambda request: httpx.Response(200, json={"text": ""}),
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+        send_playback_stop=send_playback_stop,
+    )
+    await session.start()
+    try:
+        await _ask(session)
+        reason = await asyncio.wait_for(session.wait_fatal(), timeout=10.0)
+        assert reason.startswith("tts_provider_failed")
+        assert "500" in reason
+        assert stops >= 1  # browser told to stop scheduled speech
+    finally:
+        await session.close()
+
+
+async def test_answer_audio_is_paced_in_small_frames_and_flush_stops_it():
+    """20 ms frames at real-time pace; interrupt flushes + stop frame."""
+    pytest.importorskip("pipecat")
+    import time as time_module
+
+    received: list[tuple[float, bytes]] = []
+    stops = 0
+
+    async def send_playback_stop():
+        nonlocal stops
+        stops += 1
+
+    async def turn_runner(transcript, key):
+        return "إجابة طويلة."
+
+    async def send_audio(pcm: bytes):
+        received.append((time_module.monotonic(), pcm))
+
+    session = _pipeline_session(
+        # One second of answer audio in a single provider response.
+        sawtak_handler=lambda request: httpx.Response(
+            200, content=b"\x05\x00" * 24000, headers={"x-sample-rate": "24000"}
+        ),
+        stt_handler=lambda request: httpx.Response(200, json={"text": ""}),
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+        send_playback_stop=send_playback_stop,
+    )
+    await session.start()
+    try:
+        await _ask(session)
+        for _ in range(100):
+            if len(received) >= 12:
+                break
+            await asyncio.sleep(0.05)
+        assert len(received) >= 12
+        assert all(len(frame) <= 960 for _at, frame in received)
+        # Paced, not dumped: 12 frames span ~220 ms of playback.
+        assert received[11][0] - received[0][0] >= 0.15
+        await session.interrupt()
+        assert stops >= 1
+        count_at_flush = len(received)
+        await asyncio.sleep(0.5)
+        # At most the frame already in flight may land after flush.
+        assert len(received) <= count_at_flush + 1
+    finally:
+        await session.close()
+
+
+async def test_long_stt_segment_is_split_instead_of_growing(monkeypatch):
+    """Continuous speech/noise flushes segments at the cap."""
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame
+
+    from app.workers.voice import stt as stt_module
+
+    monkeypatch.setattr(stt_module, "MAX_SEGMENT_SECONDS", 0.3)
+    stt_calls = 0
+
+    def stt_handler(request):
+        nonlocal stt_calls
+        stt_calls += 1
+        return httpx.Response(200, json={"text": ""})
+
+    async def turn_runner(transcript, key):  # pragma: no cover
+        raise AssertionError("empty transcripts run no turn")
+
+    async def send_audio(pcm: bytes):
+        return None
+
+    session = _pipeline_session(
+        sawtak_handler=lambda request: httpx.Response(
+            200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"}
+        ),
+        stt_handler=stt_handler,
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+    )
+    await session.start()
+    try:
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        for _ in range(20):  # ~2 s of caller audio, never a VAD stop
+            await session.queue_audio(b"\x10\x00" * 2400)
+            await asyncio.sleep(0.02)
+        await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+        for _ in range(50):
+            if stt_calls >= 3:
+                break
+            await asyncio.sleep(0.1)
+        assert stt_calls >= 3
+    finally:
+        await session.close()
+
+
+async def test_input_pending_bound_drops_stale_audio_loudly():
+    """A flood of caller audio cannot queue without bound."""
+    pytest.importorskip("pipecat")
+    from app.workers.voice.pipeline import INPUT_PENDING_MAX_BYTES
+
+    async def turn_runner(transcript, key):
+        return "تمام."
+
+    async def send_audio(pcm: bytes):
+        return None
+
+    session = _pipeline_session(
+        sawtak_handler=lambda request: httpx.Response(
+            200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"}
+        ),
+        stt_handler=lambda request: httpx.Response(200, json={"text": ""}),
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+    )
+    await session.start()
+    try:
+        await session.queue_audio(b"\x10\x00" * 250_000)  # ~10 s at once
+        assert session._pending_input["bytes"] <= INPUT_PENDING_MAX_BYTES
+        assert session._dropped_input_frames > 0
+    finally:
+        await session.close()
+
+
+# --------------------------------- review round 2: protocol caps ----
+
+
+def test_protocol_splits_audio_and_chunks_large_json():
+    """Sender-side splitting: nothing over a cap is ever published."""
+    from app.modules.voice.runtime.pipecat_protocol import (
+        MAX_AUDIO_BYTES,
+        MAX_JSON_BYTES,
+        JsonReassembler,
+        decode_message,
+        encode_audio,
+        encode_audio_messages,
+        encode_json,
+        encode_json_messages,
+    )
+
+    pcm = b"\x07\x00" * 150_000  # 300 KB, over the 256 KB cap whole
+    messages = encode_audio_messages(pcm)
+    assert len(messages) > 1
+    assert all(len(message) - 1 <= MAX_AUDIO_BYTES for message in messages)
+    joined = b"".join(decode_message(message)[1] for message in messages)
+    assert joined == pcm
+    with pytest.raises(ValueError, match="encode_audio_messages"):
+        encode_audio(pcm)
+
+    frame = {
+        "type": "transcript",
+        "status": "final",
+        "role": "assistant",
+        "text": "مبيعات اليوم " * 8000,
+        "blocks": [{"kind": "kpi", "label": "المبيعات", "value": "450"}] * 200,
+        "generation": "g",
+    }
+    chunks = encode_json_messages(frame)
+    assert len(chunks) > 1
+    assert all(len(chunk) - 1 <= MAX_JSON_BYTES for chunk in chunks)
+    reassembler = JsonReassembler()
+    rebuilt = None
+    for chunk in chunks:
+        rebuilt = reassembler.feed(decode_message(chunk)[1]) or rebuilt
+    assert rebuilt == frame
+    with pytest.raises(ValueError, match="encode_json_messages"):
+        encode_json(frame)
+    # A foreign oversize message is dropped, and decode names it.
+    assert decode_message(b"A" + b"\x00" * (MAX_AUDIO_BYTES + 2)) is None
+    assert decode_message(b"J" + b"{}" * MAX_JSON_BYTES) is None
+
+
+async def test_sawtak_long_sentence_streams_in_bounded_chunks():
+    """A long sentence's audio arrives whole, in small frames."""
+    from app.workers.voice.sawtak_tts import STREAM_CHUNK_BYTES, SawtakClient, SawtakConfig
+
+    audio = b"\x03\x00" * 100_000  # 200 KB for one sentence
+    client = SawtakClient(
+        SawtakConfig(api_key="k", voice_id="v"),
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, content=audio, headers={"x-sample-rate": "24000"})
+        ),
+    )
+    chunks = [chunk async for chunk in client.stream_sentence("جملة طويلة جدًا.")]
+    assert chunks and all(len(chunk) <= STREAM_CHUNK_BYTES for chunk in chunks)
+    assert b"".join(chunks) == audio
+
+
+async def test_large_transcript_reaches_the_browser_intact():
+    """Transcript + blocks over the JSON cap survive the relay."""
+    redis = _fake_redis()
+    big_text = "مبيعات اليوم " * 8000
+    big_blocks = [{"kind": "kpi", "label": "المبيعات", "value": "450"}] * 200
+
+    class _TranscriptSession(_FakeSession):
+        def __init__(self, send_audio, send_transcript):
+            super().__init__(send_audio)
+            self._send_transcript = send_transcript
+
+        async def queue_audio(self, pcm: bytes):
+            await self._send_transcript(
+                {
+                    "type": "transcript",
+                    "status": "final",
+                    "role": "assistant",
+                    "text": big_text,
+                    "blocks": big_blocks,
+                }
+            )
+
+    def factory(*, send_audio, send_transcript, **kwargs):
+        return _TranscriptSession(send_audio, send_transcript)
+
+    unit = _unit(redis, factory)
+    await unit.start()
+    call, _received = _relay(redis)
+    transcripts: list[dict] = []
+
+    async def send_transcript(frame: dict):
+        transcripts.append(frame)
+
+    call._send_transcript = send_transcript
+    try:
+        await call.start()
+        await call.push_audio(b"\x01\x00" * 480)
+        for _ in range(50):
+            if transcripts:
+                break
+            await asyncio.sleep(0.1)
+        assert transcripts and transcripts[0]["text"] == big_text
+        assert transcripts[0]["blocks"] == big_blocks
+        # Interrupt silences the browser immediately via playback_stop.
+        await call.interrupt()
+        assert {"type": "playback_stop"} in transcripts
+    finally:
+        await call.close()
+        await asyncio.sleep(0.2)
+        await unit.stop()
+
+
+# ------------------------------ review round 2: bounds + residuals ----
+
+
+async def test_memory_pressure_during_call_ends_it_by_name():
+    """The memory gate is read during the call, not only before it."""
+    redis = _fake_redis()
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    readings = iter([999.0, 999.0, 999.0])
+    unit = _unit(
+        redis,
+        factory,
+        free_memory_mb=lambda: next(readings, 10.0),
+        memory_check_interval_seconds=0.05,
+    )
+    await unit.start()
+    call, _received = _relay(redis)
+    try:
+        await call.start()
+        for _ in range(100):
+            if call.ended_reason:
+                break
+            await asyncio.sleep(0.05)
+        assert call.ended_reason is not None
+        assert call.ended_reason.startswith("memory_pressure")
+    finally:
+        await call.close()
+        await asyncio.sleep(0.2)
+        await unit.stop()
+    assert sessions and sessions[0].closed
+
+
+async def test_finished_generation_is_refused_on_another_unit():
+    """A delayed duplicate cannot resurrect a call on a second unit."""
+    from app.modules.voice.runtime.pipecat_protocol import (
+        SESSIONS_CHANNEL,
+        encode_json,
+        session_start_payload,
+    )
+
+    redis = _fake_redis()
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    unit = _unit(redis, factory)
+    await unit.start()
+    call, _received = _relay(redis)
+    generation = call.generation
+    await call.start()
+    await call.close()
+    await asyncio.sleep(0.3)
+    await unit.stop()
+    assert len(sessions) == 1
+
+    other_sessions: list[_FakeSession] = []
+
+    def other_factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        other_sessions.append(session)
+        return session
+
+    other = _unit(redis, other_factory)
+    await other.start()
+    try:
+        await redis.publish(
+            SESSIONS_CHANNEL,
+            encode_json(
+                session_start_payload(
+                    session_id=SESSION, tenant_id=TENANT, user_id=USER, generation=generation
+                )
+            ),
+        )
+        await asyncio.sleep(0.5)
+        assert other_sessions == []
+    finally:
+        await other.stop()
+
+
+async def test_legacy_claim_loop_obeys_the_takeover_deadline():
+    """A foreign claim that never clears ends busy, never spins."""
+    from app.modules.voice.runtime.pipecat_protocol import (
+        claim_key,
+        decode_message,
+        new_generation,
+        out_channel,
+    )
+
+    redis = _fake_redis()
+    await redis.set(claim_key(SESSION), "1", ex=3600)
+
+    def factory(*, send_audio, **kwargs):  # pragma: no cover - never built
+        raise AssertionError("no session may build")
+
+    unit = _unit(redis, factory, takeover_wait_seconds=0.6)
+
+    async def never_delete(session_id, expected, *, renew):
+        return False
+
+    unit._claim_compare_act = never_delete
+    generation = new_generation()
+    pubsub = redis.pubsub()
+    await pubsub.subscribe(out_channel(SESSION, generation))
+    try:
+        result = await asyncio.wait_for(
+            unit._acquire_claim(SESSION, generation, "owner"), timeout=5.0
+        )
+        assert result is False
+        ended = None
+        for _ in range(50):
+            message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=0.1)
+            if message is None:
+                continue
+            decoded = decode_message(message.get("data"))
+            if decoded and decoded[0] == "json" and decoded[1].get("type") == "ended":
+                ended = decoded[1]
+                break
+        assert ended is not None and "busy" in ended["reason"]
+    finally:
+        await pubsub.aclose()
+
+
+async def test_stop_cancels_the_inner_call_task():
+    """stop() reaches a call still building, not only its wrapper."""
+    redis = _fake_redis()
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    class _BlockingSession(_FakeSession):
+        async def start(self):
+            started.set()
+            try:
+                await asyncio.sleep(3600)
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+
+    def factory(*, send_audio, **kwargs):
+        return _BlockingSession(send_audio)
+
+    unit = _unit(redis, factory)
+    await unit.start()
+    call, _received = _relay(redis, ready_timeout_seconds=30.0)
+    start_task = asyncio.create_task(call.start())
+    try:
+        await asyncio.wait_for(started.wait(), timeout=5.0)
+        await asyncio.wait_for(unit.stop(), timeout=5.0)
+        assert cancelled.is_set()
+    finally:
+        start_task.cancel()
+        try:
+            await start_task
+        except (asyncio.CancelledError, Exception):
+            pass
+        await call.close()
+
+
+def test_stt_config_requires_https_except_loopback():
+    from app.workers.voice.stt import SttConfig
+
+    assert SttConfig(api_key="k", base_url="http://stt.example/v1").refusal() is not None
+    assert SttConfig(api_key="k", base_url="https://stt.example/v1").refusal() is None
+    assert SttConfig(api_key="k", base_url="http://localhost:8000/v1").refusal() is None
+    assert SttConfig(api_key="k", base_url="https://user:pass@stt.example/v1").refusal() is not None
+
+
+async def test_preview_cache_does_not_serve_while_runtime_off(monkeypatch):
+    """A cached GPT-Live preview stops serving when voice is off."""
+    from app.core.config import get_settings
+    from app.core.errors import StorageUnavailableError
+    from app.modules.voice.routers import sessions as sessions_router
+
+    monkeypatch.setattr(get_settings(), "voice_runtime", "off", raising=False)
+    sessions_router._PREVIEW_CACHE["coral"] = b"cached-audio"
+    sessions_router._PREVIEW_CACHED_AT.pop("coral", None)
+    try:
+        with pytest.raises(StorageUnavailableError, match="disabled"):
+            await sessions_router.preview_voice(ctx=None, voice_id="coral")
+    finally:
+        sessions_router._PREVIEW_CACHE.pop("coral", None)
+        sessions_router._PREVIEW_CACHED_AT.pop("coral", None)

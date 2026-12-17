@@ -50,6 +50,20 @@ MAX_SENTENCE_CHARS = 600
 #: without end). Whole-sentence streaming gets a longer bound.
 TTFA_TIMEOUT_SECONDS = 15.0
 STREAM_TIMEOUT_SECONDS = 60.0
+#: Read size for the PCM stream: 40 ms of audio. Without it httpx
+#: hands back whatever the network delivered — one long sentence can
+#: arrive as a single buffer far over the relay protocol's
+#: per-message audio cap, which the receiver then dropped silently.
+#: 40 ms bounds every frame from the source while adding at most
+#: 40 ms of buffering before first audio (httpx accumulates to the
+#: chunk size), which is noise beside provider TTFA.
+STREAM_CHUNK_BYTES = 1920
+#: Hard ceiling on one sentence's audio (~125 s of PCM16 24 kHz; a
+#: 600-char sentence speaks for well under a minute). Past it the
+#: provider is streaming something that is not this sentence, and the
+#: sentence is refused by name instead of buffering without bound on
+#: a 512 MB box.
+MAX_SENTENCE_AUDIO_BYTES = 6 * 1024 * 1024
 
 # Sentence terminators for Arabic + Latin text. A boundary is terminal
 # punctuation (optionally closed by quotes/brackets) followed by space
@@ -238,9 +252,13 @@ class SawtakClient:
                     raise SawtakUnavailable(
                         f"sawtak answered at {rate} Hz, not {self.config.sample_rate} Hz"
                     )
-                async for chunk in response.aiter_bytes():
+                async for chunk in response.aiter_bytes(chunk_size=STREAM_CHUNK_BYTES):
                     if time.perf_counter() - started > STREAM_TIMEOUT_SECONDS:
                         raise SawtakUnavailable("sawtak sentence stream exceeded its bound")
+                    if measurement.audio_bytes + len(chunk) > MAX_SENTENCE_AUDIO_BYTES:
+                        raise SawtakUnavailable(
+                            "sawtak sentence audio exceeded its size bound"
+                        )
                     if not chunk:
                         continue
                     if measurement.ttfa_ms is None:

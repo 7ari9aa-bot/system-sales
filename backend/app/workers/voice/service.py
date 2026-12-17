@@ -19,7 +19,9 @@ Resource contract, sized for 0.2 vCPU / 512 MB shared with the pools:
   refused rather than waved through — the call is refused instead of
   risking an OOM kill that takes the pools down with it. The gate is
   read again after the cold build and after pipeline start, against a
-  smaller reserve the pools must always keep.
+  smaller reserve the pools must always keep, and then DURING the
+  call: two consecutive readings under the reserve end the call
+  safely with a named ``memory_pressure`` reason.
 * **Lazy everything.** Pipecat, Silero, RNNoise and onnxruntime are
   imported on the first accepted call, after the config refusals
   (Sawtak key/voice/model, STT credential) have had their say. With
@@ -57,11 +59,14 @@ from collections.abc import Callable
 
 from app.modules.voice.runtime.pipecat_protocol import (
     SESSIONS_CHANNEL,
+    JsonReassembler,
     claim_key,
     claim_value,
     decode_message,
-    encode_audio,
+    encode_audio_messages,
     encode_json,
+    encode_json_messages,
+    finished_key,
     generation_is_newer,
     in_channel,
     make_voice_redis,
@@ -101,6 +106,13 @@ POST_BUILD_RESERVE_MB = 64
 #: Finished generations are remembered this long so a delayed duplicate
 #: announcement cannot resurrect (or take back) a session.
 FINISHED_GENERATION_MEMORY_SECONDS = 300.0
+#: How often free memory is re-read DURING a call. The pre/post-build
+#: gates cannot see pressure that arrives mid-call (a pool spike, a
+#: leak); two consecutive readings under the reserve end the call
+#: safely with a named reason instead of risking an OOM that takes
+#: the pools with it.
+MEMORY_CHECK_INTERVAL_SECONDS = 5.0
+MEMORY_BREACH_LIMIT = 2
 
 
 class VoiceUnitUnavailable(Exception):
@@ -121,6 +133,7 @@ class PipecatVoiceService:
         claim_heartbeat_seconds: float = CLAIM_HEARTBEAT_SECONDS,
         takeover_wait_seconds: float = TAKEOVER_WAIT_SECONDS,
         start_timeout_seconds: float = 10.0,
+        memory_check_interval_seconds: float = MEMORY_CHECK_INTERVAL_SECONDS,
     ) -> None:
         self._settings = settings
         self._redis = redis_client if redis_client is not None else make_voice_redis()
@@ -137,6 +150,7 @@ class PipecatVoiceService:
         self._claim_heartbeat = claim_heartbeat_seconds
         self._takeover_wait = takeover_wait_seconds
         self._start_timeout = start_timeout_seconds
+        self._memory_check_interval = memory_check_interval_seconds
         self._semaphore = asyncio.Semaphore(MAX_CONCURRENT_CALLS)
         #: Serialises busy-check + slot acquisition: without it two
         #: racing calls can both pass the check and one queues inside
@@ -145,6 +159,9 @@ class PipecatVoiceService:
         self._task: asyncio.Task | None = None
         self._subscribed = asyncio.Event()
         self._call_tasks: set[asyncio.Task] = set()
+        #: The pipeline tasks inside each _handle_call, tracked so
+        #: stop() can cancel the call itself, not only its wrapper.
+        self._inner_call_tasks: set[asyncio.Task] = set()
         self._active_generations: set[str] = set()
         self._finished_generations: dict[str, float] = {}
         self._stopping = False
@@ -188,15 +205,23 @@ class PipecatVoiceService:
 
     async def stop(self) -> None:
         self._stopping = True
-        for task in list(self._call_tasks):
-            task.cancel()
-        if self._call_tasks:
-            await asyncio.gather(*self._call_tasks, return_exceptions=True)
+        # Listener first: an announcement landing during shutdown must
+        # not spawn a call task after the snapshot below is taken.
         if self._task is not None:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._task
             self._task = None
+        # Then every call, wrapper and inner pipeline task alike,
+        # until none remain (a wrapper may register its inner task
+        # while the first batch is being cancelled).
+        while self._call_tasks or self._inner_call_tasks:
+            tasks = list(self._call_tasks) + list(self._inner_call_tasks)
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            self._call_tasks.difference_update(tasks)
+            self._inner_call_tasks.difference_update(tasks)
         if self._owns_redis:
             with contextlib.suppress(Exception):
                 await self._redis.aclose()
@@ -251,16 +276,22 @@ class PipecatVoiceService:
                 await pubsub.subscribe(SESSIONS_CHANNEL)
                 self._subscribed.set()
                 backoff = 1.0
+                reassembler = JsonReassembler()
                 async for message in pubsub.listen():
                     if message.get("type") != "message":
                         continue
                     decoded = decode_message(message.get("data"))
                     if decoded is None or decoded[0] != "json":
                         continue
-                    parsed = parse_session_start(decoded[1])
+                    payload = reassembler.feed(decoded[1])
+                    if payload is None:
+                        continue
+                    parsed = parse_session_start(payload)
                     if parsed is None:
                         continue
                     session_id, tenant_id, user_id, generation = parsed
+                    if self._stopping:
+                        continue  # shutdown: spawn nothing new
                     if generation in self._active_generations:
                         continue  # repeat announcement of a call in hand
                     if generation in self._finished_generations:
@@ -285,10 +316,8 @@ class PipecatVoiceService:
 
     async def _publish_out(self, session_id, generation: str, payload: dict) -> None:
         with contextlib.suppress(Exception):
-            await self._redis.publish(
-                out_channel(session_id, generation),
-                encode_json({**payload, "generation": generation}),
-            )
+            for message in encode_json_messages({**payload, "generation": generation}):
+                await self._redis.publish(out_channel(session_id, generation), message)
 
     # -- claim ownership --------------------------------------------------
 
@@ -368,6 +397,20 @@ class PipecatVoiceService:
                     generation,
                 )
                 await self._claim_compare_act(session_id, foreign, renew=False)
+                if time.monotonic() >= deadline:
+                    # The foreign value keeps changing (or the delete
+                    # keeps losing): this loop obeys the same deadline
+                    # as every other takeover wait, never spins past it.
+                    await self._publish_out(
+                        session_id,
+                        generation,
+                        {
+                            "type": "ended",
+                            "reason": "busy: the previous connection did not release the session",
+                        },
+                    )
+                    return False
+                await asyncio.sleep(0.25)
                 continue
             if incumbent is not None and incumbent[0] == generation:
                 logger.info(
@@ -439,9 +482,24 @@ class PipecatVoiceService:
         """Claim, gate, build, run one call. Every refusal is published."""
         owner_token = uuid.uuid4().hex
         expected = claim_value(generation, owner_token)
+        owned_claim = False
         try:
+            # A finished incarnation stays finished on EVERY workers
+            # process, not only the one that ran it: a delayed
+            # duplicate announcement landing elsewhere must not
+            # resurrect it. (Local memory alone could not promise
+            # that once the service scales past one process.)
+            with contextlib.suppress(Exception):
+                if await self._redis.get(finished_key(generation)) is not None:
+                    logger.info(
+                        "voice.pipecat_finished_generation_refused session=%s generation=%s",
+                        session_id,
+                        generation,
+                    )
+                    return
             if not await self._acquire_claim(session_id, generation, owner_token):
                 return
+            owned_claim = True
             # Subscribe to this incarnation's in-channel BEFORE any gate
             # or build work: a ``close`` published while the pipeline is
             # still building (relay ready-timeout, takeover) is buffered
@@ -466,6 +524,8 @@ class PipecatVoiceService:
                 self._run_claimed_call(session_id, tenant_id, user_id, generation, pubsub),
                 name=f"pipecat-pipeline-{session_id}",
             )
+            self._inner_call_tasks.add(call_task)
+            call_task.add_done_callback(self._inner_call_tasks.discard)
             heartbeat = asyncio.create_task(
                 self._heartbeat_claim(session_id, generation, expected, call_task),
                 name=f"pipecat-claim-heartbeat-{session_id}",
@@ -496,6 +556,18 @@ class PipecatVoiceService:
             ]
             for gen in stale:
                 del self._finished_generations[gen]
+            if owned_claim:
+                # Mark finished on the bus too, for other processes.
+                # Only the owner marks it: a duplicate that was
+                # refused (claimed elsewhere, superseded) must not
+                # poison a generation that is still legitimately
+                # retrying.
+                with contextlib.suppress(Exception):
+                    await self._redis.set(
+                        finished_key(generation),
+                        "1",
+                        ex=int(FINISHED_GENERATION_MEMORY_SECONDS),
+                    )
             # Compare-and-delete: only our own claim is ever released.
             with contextlib.suppress(Exception):
                 await self._claim_compare_act(session_id, expected, renew=False)
@@ -535,7 +607,9 @@ class PipecatVoiceService:
         finally:
             self._semaphore.release()
 
-    async def _drain_pending_control(self, pubsub, generation: str, visual: dict) -> bool:
+    async def _drain_pending_control(
+        self, pubsub, generation: str, visual: dict, reassembler
+    ) -> bool:
         """True when a ``close`` for this incarnation is already queued.
 
         Runs between build stages: the subscription was live throughout,
@@ -549,7 +623,9 @@ class PipecatVoiceService:
             decoded = decode_message(message.get("data"))
             if decoded is None or decoded[0] != "json":
                 continue
-            payload = decoded[1]
+            payload = reassembler.feed(decoded[1])
+            if payload is None:
+                continue
             if payload.get("generation") != generation:
                 continue
             if payload.get("type") == "close":
@@ -559,17 +635,26 @@ class PipecatVoiceService:
 
     async def _run_pipeline(self, session_id, tenant_id, user_id, generation, pubsub) -> None:
         visual: dict = {"ref": None}
+        reassembler = JsonReassembler()
+        end_reason = "closed"
 
         async def send_audio(pcm: bytes) -> None:
-            await self._redis.publish(out_channel(session_id, generation), encode_audio(pcm))
+            # Split at the sender: one message never exceeds the
+            # protocol cap, so answer audio cannot be dropped whole
+            # at the relay for being a long sentence.
+            for message in encode_audio_messages(pcm):
+                await self._redis.publish(out_channel(session_id, generation), message)
 
         async def send_transcript(frame: dict) -> None:
-            await self._redis.publish(
-                out_channel(session_id, generation),
-                encode_json({**frame, "generation": generation}),
-            )
+            # Chunked at the sender: a long answer with render blocks
+            # arrives intact instead of vanishing over the JSON cap.
+            for message in encode_json_messages({**frame, "generation": generation}):
+                await self._redis.publish(out_channel(session_id, generation), message)
 
-        if await self._drain_pending_control(pubsub, generation, visual):
+        async def send_playback_stop() -> None:
+            await self._publish_out(session_id, generation, {"type": "playback_stop"})
+
+        if await self._drain_pending_control(pubsub, generation, visual, reassembler):
             logger.info(
                 "voice.pipecat_call_closed_before_build session=%s generation=%s",
                 session_id,
@@ -585,6 +670,7 @@ class PipecatVoiceService:
                 visual=visual,
                 send_audio=send_audio,
                 send_transcript=send_transcript,
+                send_playback_stop=send_playback_stop,
             )
         except VoiceUnitUnavailable as exc:
             await self._publish_out(session_id, generation, {"type": "ended", "reason": str(exc)})
@@ -601,7 +687,7 @@ class PipecatVoiceService:
             # timeout: its close is queued on the subscription made
             # before building. Honour it instead of saying ready to a
             # caller who already left and holding the slot until idle.
-            if await self._drain_pending_control(pubsub, generation, visual):
+            if await self._drain_pending_control(pubsub, generation, visual, reassembler):
                 logger.info(
                     "voice.pipecat_call_closed_during_build session=%s generation=%s",
                     session_id,
@@ -622,7 +708,7 @@ class PipecatVoiceService:
                 )
                 return
             await session.start()
-            if await self._drain_pending_control(pubsub, generation, visual):
+            if await self._drain_pending_control(pubsub, generation, visual, reassembler):
                 logger.info(
                     "voice.pipecat_call_closed_during_start session=%s generation=%s",
                     session_id,
@@ -642,20 +728,84 @@ class PipecatVoiceService:
             await self._publish_out(session_id, generation, {"type": "ready"})
             self.counts["calls"] = self.counts.get("calls", 0) + 1
             logger.info("voice.pipecat_call_ready session=%s generation=%s", session_id, generation)
-            await self._relay_in(session_id, generation, session, visual, pubsub)
+            end_reason = await self._relay_with_watchers(
+                session_id, generation, session, visual, pubsub, reassembler, send_playback_stop
+            )
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 - one call dies, the unit lives
             logger.exception("voice.pipecat_call_failed session=%s", session_id)
-            await self._publish_out(
-                session_id, generation, {"type": "ended", "reason": "pipeline_failed"}
-            )
+            end_reason = "pipeline_failed"
         finally:
             with contextlib.suppress(Exception):
                 await session.close()
-            await self._publish_out(session_id, generation, {"type": "ended", "reason": "closed"})
+            await self._publish_out(
+                session_id, generation, {"type": "ended", "reason": end_reason}
+            )
 
-    async def _relay_in(self, session_id, generation, session, visual: dict, pubsub) -> None:
+    async def _relay_with_watchers(
+        self, session_id, generation, session, visual, pubsub, reassembler, send_playback_stop
+    ) -> str:
+        """Relay caller frames until close/idle, a fatal provider
+        failure, or memory pressure during the call. Returns the
+        named reason the call ended."""
+        relay_task = asyncio.create_task(
+            self._relay_in(session_id, generation, session, visual, pubsub, reassembler),
+            name=f"pipecat-relay-in-{session_id}",
+        )
+        reason: dict[str, str] = {}
+
+        async def watch_fatal() -> None:
+            wait_fatal = getattr(session, "wait_fatal", None)
+            if wait_fatal is None:
+                return
+            reason["value"] = await wait_fatal()
+            relay_task.cancel()
+
+        async def watch_memory() -> None:
+            breaches = 0
+            while True:
+                await asyncio.sleep(self._memory_check_interval)
+                refusal = self._memory_refusal(stage="post_build")
+                if refusal is None:
+                    breaches = 0
+                    continue
+                breaches += 1
+                logger.warning(
+                    "voice.pipecat_memory_pressure session=%s breaches=%s refusal=%s",
+                    session_id,
+                    breaches,
+                    refusal,
+                )
+                if breaches >= MEMORY_BREACH_LIMIT:
+                    self.counts["ended_memory"] = self.counts.get("ended_memory", 0) + 1
+                    reason["value"] = f"memory_pressure: {refusal}"
+                    with contextlib.suppress(Exception):
+                        await send_playback_stop()
+                    relay_task.cancel()
+                    return
+
+        watchers = [
+            asyncio.create_task(watch_fatal(), name="pipecat-fatal-watch"),
+            asyncio.create_task(watch_memory(), name="pipecat-memory-watch"),
+        ]
+        try:
+            await relay_task
+        except asyncio.CancelledError:
+            if asyncio.current_task().cancelling():
+                relay_task.cancel()
+                raise
+            # A watcher cancelled the relay: the call ends by the
+            # watcher's named reason, not as a shutdown.
+        finally:
+            for watcher in watchers:
+                watcher.cancel()
+            await asyncio.gather(*watchers, return_exceptions=True)
+        return reason.get("value", "closed")
+
+    async def _relay_in(
+        self, session_id, generation, session, visual: dict, pubsub, reassembler
+    ) -> None:
         """Caller frames from the bus into the pipeline, until close/idle."""
         last_traffic = time.monotonic()
         while True:
@@ -672,6 +822,9 @@ class PipecatVoiceService:
             kind, payload = decoded
             if kind == "audio":
                 await session.queue_audio(payload)
+                continue
+            payload = reassembler.feed(payload)
+            if payload is None:
                 continue
             if payload.get("generation") != generation:
                 # Another incarnation's control, however it arrived:
@@ -693,7 +846,15 @@ class PipecatVoiceService:
                 visual["ref"] = _visual_ref_from_payload(payload.get("ref"))
 
     def _build_session(
-        self, *, session_id, tenant_id, user_id, visual, send_audio, send_transcript
+        self,
+        *,
+        session_id,
+        tenant_id,
+        user_id,
+        visual,
+        send_audio,
+        send_transcript,
+        send_playback_stop,
     ):
         if self._session_factory is not None:
             return self._session_factory(
@@ -703,6 +864,7 @@ class PipecatVoiceService:
                 visual=visual,
                 send_audio=send_audio,
                 send_transcript=send_transcript,
+                send_playback_stop=send_playback_stop,
             )
         # Probe the native stack once: a broken Pipecat/RNNoise install
         # refuses every call with the same named reason instead of
@@ -728,6 +890,7 @@ class PipecatVoiceService:
             session_id=session_id,
             turn_runner=turn_runner,
             send_audio=send_audio,
+            send_playback_stop=send_playback_stop,
             sawtak_client=SawtakClient(SawtakConfig.from_settings(self._settings)),
             stt_client=SttClient(SttConfig.from_settings(self._settings)),
         )

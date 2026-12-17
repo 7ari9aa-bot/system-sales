@@ -7,6 +7,8 @@ import {
   createMicSource,
   openVoiceSession,
   parseTranscriptFrame,
+  parsePlaybackStopFrame,
+  createPcmPlayer,
   describeStreamState,
   floatToPcm16,
   resampleTo,
@@ -52,7 +54,7 @@ function fakeMic() {
 }
 
 function fakePlayer() {
-  return { play: vi.fn(), stop: vi.fn() };
+  return { play: vi.fn(), stop: vi.fn(), flush: vi.fn() };
 }
 
 const ticketOk = async () => ({ ticket: "the-ticket", path: `/api/v1/voice/sessions/${SESSION}/stream` });
@@ -829,5 +831,79 @@ describe("reconnect — a dropped socket is not the end of the call", () => {
 
     expect(apiFn).toHaveBeenCalledTimes(2);
     expect(call.state).toBe(STREAM_STATE.LIVE);
+  });
+});
+
+describe("playback stop", () => {
+  it("parses only the playback_stop shape", () => {
+    expect(parsePlaybackStopFrame(JSON.stringify({ type: "playback_stop" }))).toEqual({
+      type: "playback_stop",
+    });
+    expect(parsePlaybackStopFrame(JSON.stringify({ type: "transcript" }))).toBeNull();
+    expect(parsePlaybackStopFrame("not json")).toBeNull();
+    expect(parsePlaybackStopFrame(new ArrayBuffer(4))).toBeNull();
+  });
+
+  it("a server playback_stop flushes scheduled speech without ending the call", async () => {
+    const socket = fakeSocket();
+    const mic = fakeMic();
+    const player = fakePlayer();
+    const call = await startBrowserCall({
+      sessionId: SESSION,
+      apiFn: ticketOk,
+      wsFactory: async () => socket,
+      micFactory: () => mic,
+      playerFactory: () => player,
+    });
+
+    socket.onmessage({ data: JSON.stringify({ type: "playback_stop" }) });
+
+    expect(player.flush).toHaveBeenCalledTimes(1);
+    expect(player.stop).not.toHaveBeenCalled();
+    expect(socket.close).not.toHaveBeenCalled();
+    call.stop();
+  });
+
+  it("flush stops every scheduled source and keeps the context for the next answer", () => {
+    const sources = [];
+    class FakeAudioContext {
+      constructor() {
+        this.currentTime = 10;
+        this.destination = {};
+      }
+      createBuffer(_channels, length, rate) {
+        return { duration: length / rate, copyToChannel: vi.fn() };
+      }
+      createBufferSource() {
+        const source = {
+          buffer: null,
+          onended: null,
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+        };
+        sources.push(source);
+        return source;
+      }
+      close() {
+        this.closed = true;
+      }
+    }
+    const player = createPcmPlayer({ win: { AudioContext: FakeAudioContext } });
+    player.play(new Int16Array(2400).buffer);
+    player.play(new Int16Array(2400).buffer);
+    expect(sources).toHaveLength(2);
+    // Second frame scheduled after the first (0.1 s of audio).
+    expect(sources[1].start).toHaveBeenCalledWith(10.1);
+
+    player.flush();
+
+    expect(sources[0].stop).toHaveBeenCalledTimes(1);
+    expect(sources[1].stop).toHaveBeenCalledTimes(1);
+    // Next answer plays immediately, not behind the flushed schedule.
+    player.play(new Int16Array(2400).buffer);
+    expect(sources[2].start).toHaveBeenCalledWith(10);
+    player.stop();
   });
 });
