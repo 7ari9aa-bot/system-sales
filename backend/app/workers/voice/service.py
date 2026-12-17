@@ -15,16 +15,31 @@ Resource contract, sized for 0.2 vCPU / 512 MB shared with the pools:
   audio and never allowed to fan out. This is a trial bound, recorded
   in code, not a setting an operator can silently raise past the box.
 * **Memory headroom gate.** Before a pipeline is built the cgroup free
-  memory is read; under the configured floor the call is refused
-  instead of risking an OOM kill that takes the pools down with it.
+  memory is read; under the configured floor — or unknown, which is
+  refused rather than waved through — the call is refused instead of
+  risking an OOM kill that takes the pools down with it. The gate is
+  read again after the cold build and after pipeline start, against a
+  smaller reserve the pools must always keep.
 * **Lazy everything.** Pipecat, Silero, RNNoise and onnxruntime are
   imported on the first accepted call, after the config refusals
-  (Sawtak key/voice, STT credential) have had their say. With
+  (Sawtak key/voice/model, STT credential) have had their say. With
   ``VOICE_RUNTIME`` off or ``gpt_live`` this service is not even
   constructed by the entrypoint.
-* **Claim lock.** A Redis ``SET NX`` per session means exactly one
-  workers process owns a call even if the service scales later; the
-  loser stays silent and the winner's ``ready`` is the only one.
+* **Claim lock with incarnations.** A Redis ``SET NX`` per session
+  holds ``{generation}:{owner_token}``: exactly one workers process
+  owns a call even if the service scales later. The owner heartbeats
+  the claim (compare-and-renew on its token) and releases it
+  compare-and-delete, so a dead process frees the session within the
+  short TTL and an old incarnation can never delete a successor's
+  claim. A reconnect is a newer generation: it asks the incumbent
+  incarnation to close on its own in-channel and takes over; channels
+  are generation-scoped, so the old call's late frames cannot reach
+  the new one.
+* **Subscribed before building.** The unit subscribes to the call's
+  in-channel as soon as it owns the claim, before the (cold, slow)
+  pipeline build. A relay that gives up waiting for ``ready`` and
+  publishes ``close`` during that build is therefore heard, and the
+  slot is freed instead of being held until the idle timeout.
 * **Same brain.** Turns run through ``browser_call._turn_runner`` —
   ``run_voice_turn`` over the call's thread, tenant context re-resolved
   per turn under the same permissions as chat. No second brain, no
@@ -36,18 +51,22 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
 import uuid
 from collections.abc import Callable
 
 from app.modules.voice.runtime.pipecat_protocol import (
     SESSIONS_CHANNEL,
     claim_key,
+    claim_value,
     decode_message,
     encode_audio,
     encode_json,
+    generation_is_newer,
     in_channel,
     make_voice_redis,
     out_channel,
+    parse_claim_value,
     parse_session_start,
 )
 from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
@@ -58,13 +77,30 @@ logger = logging.getLogger(__name__)
 #: One call at a time in this process. Fixed, not a setting: the box is
 #: shared with the pools and this bound is the trial's safety contract.
 MAX_CONCURRENT_CALLS = 1
-#: Claim lock lifetime; renewed by the call's own lifetime, released on
-#: close. Long enough for the longest call cap, short enough that a
-#: dead workers process frees the session for a reconnect.
-CLAIM_TTL_SECONDS = 3600
+#: Claim lock lifetime, heartbeat-renewed by the owning incarnation.
+#: Short on purpose: a workers process that dies mid-call frees the
+#: session for a reconnect within seconds (the relay's ready timeout
+#: can still win), instead of blocking it for the longest call cap.
+CLAIM_TTL_SECONDS = 15
+#: How often the owner renews its claim. Well under the TTL, so one
+#: lost renewal (a Redis blip) does not hand the session away.
+CLAIM_HEARTBEAT_SECONDS = 5.0
+#: How long a newer generation waits to take over from an incumbent
+#: (asking it to close, or for its claim to expire if its process is
+#: gone) before refusing the reconnect by name. Under the relay's
+#: ready timeout, so the refusal — not a hang — is what the caller gets.
+TAKEOVER_WAIT_SECONDS = 18.0
 #: A call with no relay traffic for this long is over (tab died, API
 #: restarted): the pipeline is closed and the slot freed.
 IDLE_TIMEOUT_SECONDS = 120.0
+#: Free memory the pools must still have AFTER the pipeline is built
+#: and started. The pre-build floor reserves room to build; once built,
+#: only a reserve this small is demanded, so a call that legitimately
+#: consumed its reservation is not refused for having used it.
+POST_BUILD_RESERVE_MB = 64
+#: Finished generations are remembered this long so a delayed duplicate
+#: announcement cannot resurrect (or take back) a session.
+FINISHED_GENERATION_MEMORY_SECONDS = 300.0
 
 
 class VoiceUnitUnavailable(Exception):
@@ -81,6 +117,10 @@ class PipecatVoiceService:
         redis_client=None,
         free_memory_mb: Callable[[], float | None] | None = None,
         session_factory: Callable | None = None,
+        claim_ttl_seconds: int = CLAIM_TTL_SECONDS,
+        claim_heartbeat_seconds: float = CLAIM_HEARTBEAT_SECONDS,
+        takeover_wait_seconds: float = TAKEOVER_WAIT_SECONDS,
+        start_timeout_seconds: float = 10.0,
     ) -> None:
         self._settings = settings
         self._redis = redis_client if redis_client is not None else make_voice_redis()
@@ -93,10 +133,16 @@ class PipecatVoiceService:
         # Tests inject a fake pipeline session; production builds the
         # real Pipecat one (lazy import inside the factory).
         self._session_factory = session_factory
+        self._claim_ttl = claim_ttl_seconds
+        self._claim_heartbeat = claim_heartbeat_seconds
+        self._takeover_wait = takeover_wait_seconds
+        self._start_timeout = start_timeout_seconds
         self._semaphore = asyncio.Semaphore(MAX_CONCURRENT_CALLS)
         self._task: asyncio.Task | None = None
         self._subscribed = asyncio.Event()
         self._call_tasks: set[asyncio.Task] = set()
+        self._active_generations: set[str] = set()
+        self._finished_generations: dict[str, float] = {}
         self._stopping = False
         self._probe_refusal: str | None = None
         self._probed = False
@@ -111,15 +157,29 @@ class PipecatVoiceService:
         subscribes so each call attempt gets a named refusal on its out
         channel instead of a 20-second ready timeout — the operator
         sees the reason in the log and the caller is refused promptly.
+
+        A failed start leaves nothing running: the listen task is
+        cancelled and awaited before the failure propagates, so the
+        entrypoint never holds an orphan listener it believes is down.
         """
         for refusal in self._config_refusals():
             logger.warning("voice.pipecat_unit_unavailable reason=%s", refusal)
+        self._stopping = False
+        self._subscribed.clear()
         self._task = asyncio.create_task(self._listen(), name="pipecat-voice-unit")
-        # Start is not done until the subscription is live: an
-        # announcement published into the gap would be lost (pub/sub
-        # has no replay) and the caller would wait out the ready
-        # timeout for a unit that was merely still subscribing.
-        await asyncio.wait_for(self._subscribed.wait(), timeout=10.0)
+        try:
+            # Start is not done until the subscription is live: an
+            # announcement published into the gap would be lost (pub/sub
+            # has no replay) and the caller would wait out the ready
+            # timeout for a unit that was merely still subscribing.
+            await asyncio.wait_for(self._subscribed.wait(), timeout=self._start_timeout)
+        except BaseException:
+            task, self._task = self._task, None
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await task
+            raise
         logger.info("voice.pipecat_unit_started concurrency=%s", MAX_CONCURRENT_CALLS)
 
     async def stop(self) -> None:
@@ -147,15 +207,32 @@ class PipecatVoiceService:
             refusals.append(stt)
         return refusals
 
-    def _memory_refusal(self) -> str | None:
+    def _memory_refusal(self, *, stage: str = "pre_build") -> str | None:
+        """Why memory forbids this call at this stage, or None.
+
+        Unknown free memory refuses (fail closed): the gate exists to
+        protect the pools on a 512 MB box, and "could not measure" is
+        not evidence of headroom. An operator who genuinely runs
+        unbounded disables the gate explicitly with a floor of 0 —
+        a recorded choice, not an accident of a missing cgroup file.
+        """
         floor = int(getattr(self._settings, "voice_pipecat_min_free_memory_mb", 192) or 0)
         if floor <= 0:
             return None
+        required = floor if stage == "pre_build" else min(POST_BUILD_RESERVE_MB, floor)
         free = self._free_memory_mb()
-        if free is not None and free < floor:
+        if free is None:
             return (
-                f"workers memory headroom {free:.0f} MB is under the {floor} MB floor; "
-                "Pipecat voice is refused so the pools keep their memory"
+                "workers free memory is unknown; Pipecat voice is refused "
+                "rather than risking the pools (set "
+                "VOICE_PIPECAT_MIN_FREE_MEMORY_MB=0 only on a box that is "
+                "genuinely unbounded)"
+            )
+        if free < required:
+            return (
+                f"workers memory headroom {free:.0f} MB is under the {required} MB "
+                f"floor ({stage}); Pipecat voice is refused so the pools "
+                "keep their memory"
             )
         return None
 
@@ -179,9 +256,14 @@ class PipecatVoiceService:
                     parsed = parse_session_start(decoded[1])
                     if parsed is None:
                         continue
-                    session_id, tenant_id, user_id = parsed
+                    session_id, tenant_id, user_id, generation = parsed
+                    if generation in self._active_generations:
+                        continue  # repeat announcement of a call in hand
+                    if generation in self._finished_generations:
+                        continue  # delayed duplicate of a finished call
+                    self._active_generations.add(generation)
                     task = asyncio.create_task(
-                        self._handle_call(session_id, tenant_id, user_id),
+                        self._handle_call(session_id, tenant_id, user_id, generation),
                         name=f"pipecat-call-{session_id}",
                     )
                     self._call_tasks.add(task)
@@ -197,62 +279,293 @@ class PipecatVoiceService:
                     await pubsub.unsubscribe(SESSIONS_CHANNEL)
                     await pubsub.aclose()
 
-    async def _publish_out(self, session_id, payload: dict) -> None:
+    async def _publish_out(self, session_id, generation: str, payload: dict) -> None:
         with contextlib.suppress(Exception):
-            await self._redis.publish(out_channel(session_id), encode_json(payload))
-
-    async def _handle_call(self, session_id: uuid.UUID, tenant_id, user_id) -> None:
-        """Claim, gate, build, run one call. Every refusal is published."""
-        # Exactly one owner per session, even across processes.
-        try:
-            claimed = await self._redis.set(
-                claim_key(session_id), "1", nx=True, ex=CLAIM_TTL_SECONDS
+            await self._redis.publish(
+                out_channel(session_id, generation),
+                encode_json({**payload, "generation": generation}),
             )
-        except Exception:  # noqa: BLE001 - no bus, no call, named
-            logger.warning("voice.pipecat_claim_failed session=%s", session_id, exc_info=True)
-            await self._publish_out(session_id, {"type": "ended", "reason": "relay_unavailable"})
-            return
-        if not claimed:
-            logger.info("voice.pipecat_call_claimed_elsewhere session=%s", session_id)
-            return
-        try:
-            await self._run_claimed_call(session_id, tenant_id, user_id)
-        finally:
-            with contextlib.suppress(Exception):
-                await self._redis.delete(claim_key(session_id))
 
-    async def _run_claimed_call(self, session_id, tenant_id, user_id) -> None:
+    # -- claim ownership --------------------------------------------------
+
+    async def _claim_compare_act(self, session_id, expected: str, *, renew: bool) -> bool:
+        """Renew or release the claim iff it still holds ``expected``.
+
+        Compare-and-act under WATCH: an incarnation that was superseded
+        (or whose claim expired and was re-taken) must not extend or
+        delete its successor's ownership.
+        """
+        from redis.exceptions import WatchError
+
+        key = claim_key(session_id)
+        for _ in range(5):
+            try:
+                async with self._redis.pipeline() as pipe:
+                    await pipe.watch(key)
+                    current = await pipe.get(key)
+                    if isinstance(current, (bytes, bytearray)):
+                        current = bytes(current).decode("utf-8", "replace")
+                    if current != expected:
+                        await pipe.unwatch()
+                        return False
+                    pipe.multi()
+                    if renew:
+                        pipe.expire(key, self._claim_ttl)
+                    else:
+                        pipe.delete(key)
+                    await pipe.execute()
+                    return True
+            except WatchError:
+                continue
+        return False
+
+    async def _acquire_claim(self, session_id, generation: str, owner_token: str) -> bool:
+        """Own the session, taking over from an older incarnation if any.
+
+        Returns True when this incarnation owns the claim. A newer
+        generation asks the incumbent to close on the incumbent's own
+        in-channel and waits for the claim to free (or expire, if the
+        incumbent's process is gone); an older or duplicate generation
+        is refused ``superseded`` on its own out-channel and never
+        disturbs the incumbent.
+        """
+        expected = claim_value(generation, owner_token)
+        deadline = time.monotonic() + self._takeover_wait
+        while True:
+            try:
+                claimed = await self._redis.set(
+                    claim_key(session_id), expected, nx=True, ex=self._claim_ttl
+                )
+            except Exception:  # noqa: BLE001 - no bus, no call, named
+                logger.warning("voice.pipecat_claim_failed session=%s", session_id, exc_info=True)
+                await self._publish_out(
+                    session_id, generation, {"type": "ended", "reason": "relay_unavailable"}
+                )
+                return False
+            if claimed:
+                return True
+            raw_incumbent = await self._redis.get(claim_key(session_id))
+            incumbent = parse_claim_value(raw_incumbent)
+            if incumbent is None and raw_incumbent is not None:
+                # A claim this protocol did not write (the pre-generation
+                # unit held ``"1"`` for up to an hour): its owner cannot
+                # heartbeat, answer a takeover, or be identified, and
+                # waiting out its TTL would block the session long after
+                # that process is gone. Compare-and-delete exactly the
+                # foreign value seen, then retry the claim.
+                foreign = (
+                    bytes(raw_incumbent).decode("utf-8", "replace")
+                    if isinstance(raw_incumbent, (bytes, bytearray))
+                    else str(raw_incumbent)
+                )
+                logger.warning(
+                    "voice.pipecat_legacy_claim_cleared session=%s generation=%s",
+                    session_id,
+                    generation,
+                )
+                await self._claim_compare_act(session_id, foreign, renew=False)
+                continue
+            if incumbent is not None and incumbent[0] == generation:
+                logger.info(
+                    "voice.pipecat_call_claimed_elsewhere session=%s generation=%s",
+                    session_id,
+                    generation,
+                )
+                return False
+            if incumbent is not None and not generation_is_newer(generation, incumbent[0]):
+                await self._publish_out(
+                    session_id,
+                    generation,
+                    {"type": "ended", "reason": "superseded by a newer connection"},
+                )
+                return False
+            if time.monotonic() >= deadline:
+                await self._publish_out(
+                    session_id,
+                    generation,
+                    {
+                        "type": "ended",
+                        "reason": "busy: the previous connection did not release the session",
+                    },
+                )
+                return False
+            if incumbent is not None:
+                # Ask the old incarnation — on ITS channel, addressed to
+                # ITS generation — to close and release the claim.
+                with contextlib.suppress(Exception):
+                    await self._redis.publish(
+                        in_channel(session_id, incumbent[0]),
+                        encode_json(
+                            {
+                                "type": "close",
+                                "generation": incumbent[0],
+                                "reason": "superseded",
+                                "superseded_by": generation,
+                            }
+                        ),
+                    )
+            await asyncio.sleep(0.25)
+
+    async def _heartbeat_claim(self, session_id, generation: str, expected: str, call_task):
+        """Renew the claim while the call lives; end it if ownership is lost."""
+        while True:
+            await asyncio.sleep(self._claim_heartbeat)
+            try:
+                renewed = await self._claim_compare_act(session_id, expected, renew=True)
+            except Exception:  # noqa: BLE001 - a blip is not a takeover
+                logger.warning(
+                    "voice.pipecat_claim_heartbeat_failed session=%s generation=%s",
+                    session_id,
+                    generation,
+                    exc_info=True,
+                )
+                continue
+            if not renewed:
+                logger.warning(
+                    "voice.pipecat_claim_lost session=%s generation=%s",
+                    session_id,
+                    generation,
+                )
+                call_task.cancel()
+                return
+
+    async def _handle_call(
+        self, session_id: uuid.UUID, tenant_id, user_id, generation: str
+    ) -> None:
+        """Claim, gate, build, run one call. Every refusal is published."""
+        owner_token = uuid.uuid4().hex
+        expected = claim_value(generation, owner_token)
+        try:
+            if not await self._acquire_claim(session_id, generation, owner_token):
+                return
+            # Subscribe to this incarnation's in-channel BEFORE any gate
+            # or build work: a ``close`` published while the pipeline is
+            # still building (relay ready-timeout, takeover) is buffered
+            # by the subscription instead of being lost until idle.
+            pubsub = self._redis.pubsub()
+            try:
+                await pubsub.subscribe(in_channel(session_id, generation))
+            except Exception:  # noqa: BLE001 - no bus, no call, named
+                logger.warning(
+                    "voice.pipecat_subscribe_failed session=%s generation=%s",
+                    session_id,
+                    generation,
+                    exc_info=True,
+                )
+                await self._publish_out(
+                    session_id, generation, {"type": "ended", "reason": "relay_unavailable"}
+                )
+                with contextlib.suppress(Exception):
+                    await pubsub.aclose()
+                return
+            call_task = asyncio.create_task(
+                self._run_claimed_call(session_id, tenant_id, user_id, generation, pubsub),
+                name=f"pipecat-pipeline-{session_id}",
+            )
+            heartbeat = asyncio.create_task(
+                self._heartbeat_claim(session_id, generation, expected, call_task),
+                name=f"pipecat-claim-heartbeat-{session_id}",
+            )
+            try:
+                await call_task
+            except asyncio.CancelledError:
+                # The heartbeat cancelling the call (claim lost) is a
+                # normal end for this incarnation; only a cancellation
+                # of THIS task (shutdown) propagates.
+                if asyncio.current_task().cancelling():
+                    raise
+            finally:
+                heartbeat.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await heartbeat
+                with contextlib.suppress(Exception):
+                    await pubsub.unsubscribe(in_channel(session_id, generation))
+                    await pubsub.aclose()
+        finally:
+            self._active_generations.discard(generation)
+            now = time.monotonic()
+            self._finished_generations[generation] = now
+            stale = [
+                gen
+                for gen, finished_at in self._finished_generations.items()
+                if now - finished_at > FINISHED_GENERATION_MEMORY_SECONDS
+            ]
+            for gen in stale:
+                del self._finished_generations[gen]
+            # Compare-and-delete: only our own claim is ever released.
+            with contextlib.suppress(Exception):
+                await self._claim_compare_act(session_id, expected, renew=False)
+
+    async def _run_claimed_call(self, session_id, tenant_id, user_id, generation, pubsub) -> None:
         refusals = self._config_refusals()
         if refusals:
             self.counts["refused_config"] = self.counts.get("refused_config", 0) + 1
-            await self._publish_out(session_id, {"type": "ended", "reason": refusals[0]})
+            await self._publish_out(
+                session_id, generation, {"type": "ended", "reason": refusals[0]}
+            )
             return
         if self._semaphore.locked():
             self.counts["refused_busy"] = self.counts.get("refused_busy", 0) + 1
             logger.info("voice.pipecat_call_busy session=%s", session_id)
             await self._publish_out(
                 session_id,
+                generation,
                 {"type": "ended", "reason": "busy: one Pipecat call at a time on workers"},
             )
             return
-        memory_refusal = self._memory_refusal()
+        memory_refusal = self._memory_refusal(stage="pre_build")
         if memory_refusal:
             self.counts["refused_memory"] = self.counts.get("refused_memory", 0) + 1
             logger.warning("voice.pipecat_call_refused_memory session=%s", session_id)
-            await self._publish_out(session_id, {"type": "ended", "reason": memory_refusal})
+            await self._publish_out(
+                session_id, generation, {"type": "ended", "reason": memory_refusal}
+            )
             return
         async with self._semaphore:
-            await self._run_pipeline(session_id, tenant_id, user_id)
+            await self._run_pipeline(session_id, tenant_id, user_id, generation, pubsub)
 
-    async def _run_pipeline(self, session_id, tenant_id, user_id) -> None:
+    async def _drain_pending_control(self, pubsub, generation: str, visual: dict) -> bool:
+        """True when a ``close`` for this incarnation is already queued.
+
+        Runs between build stages: the subscription was live throughout,
+        so a close published during the cold build or pipeline start is
+        waiting here. A queued visual reference is kept, not dropped.
+        """
+        while True:
+            message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=0.01)
+            if message is None:
+                return False
+            decoded = decode_message(message.get("data"))
+            if decoded is None or decoded[0] != "json":
+                continue
+            payload = decoded[1]
+            if payload.get("generation") != generation:
+                continue
+            if payload.get("type") == "close":
+                return True
+            if payload.get("type") == "visual_context":
+                visual["ref"] = _visual_ref_from_payload(payload.get("ref"))
+
+    async def _run_pipeline(self, session_id, tenant_id, user_id, generation, pubsub) -> None:
         visual: dict = {"ref": None}
 
         async def send_audio(pcm: bytes) -> None:
-            await self._redis.publish(out_channel(session_id), encode_audio(pcm))
+            await self._redis.publish(out_channel(session_id, generation), encode_audio(pcm))
 
         async def send_transcript(frame: dict) -> None:
-            await self._redis.publish(out_channel(session_id), encode_json(frame))
+            await self._redis.publish(
+                out_channel(session_id, generation),
+                encode_json({**frame, "generation": generation}),
+            )
 
+        if await self._drain_pending_control(pubsub, generation, visual):
+            logger.info(
+                "voice.pipecat_call_closed_before_build session=%s generation=%s",
+                session_id,
+                generation,
+            )
+            await self._publish_out(session_id, generation, {"type": "ended", "reason": "closed"})
+            return
         try:
             session = self._build_session(
                 session_id=session_id,
@@ -263,40 +576,76 @@ class PipecatVoiceService:
                 send_transcript=send_transcript,
             )
         except VoiceUnitUnavailable as exc:
-            await self._publish_out(session_id, {"type": "ended", "reason": str(exc)})
+            await self._publish_out(session_id, generation, {"type": "ended", "reason": str(exc)})
             return
         except Exception:  # noqa: BLE001 - refused, named, pools safe
             logger.exception("voice.pipecat_build_failed session=%s", session_id)
-            await self._publish_out(session_id, {"type": "ended", "reason": "pipeline_unavailable"})
+            await self._publish_out(
+                session_id, generation, {"type": "ended", "reason": "pipeline_unavailable"}
+            )
             return
 
-        pubsub = self._redis.pubsub()
         try:
-            # Subscribe BEFORE ready: no caller frame lands in a channel
-            # nobody is listening to yet.
-            await pubsub.subscribe(in_channel(session_id))
+            # The cold build may have outlasted the relay's ready
+            # timeout: its close is queued on the subscription made
+            # before building. Honour it instead of saying ready to a
+            # caller who already left and holding the slot until idle.
+            if await self._drain_pending_control(pubsub, generation, visual):
+                logger.info(
+                    "voice.pipecat_call_closed_during_build session=%s generation=%s",
+                    session_id,
+                    generation,
+                )
+                await self._publish_out(
+                    session_id, generation, {"type": "ended", "reason": "closed"}
+                )
+                return
+            memory_refusal = self._memory_refusal(stage="post_build")
+            if memory_refusal:
+                self.counts["refused_memory"] = self.counts.get("refused_memory", 0) + 1
+                logger.warning(
+                    "voice.pipecat_call_refused_memory_post_build session=%s", session_id
+                )
+                await self._publish_out(
+                    session_id, generation, {"type": "ended", "reason": memory_refusal}
+                )
+                return
             await session.start()
-            await self._publish_out(session_id, {"type": "ready"})
+            if await self._drain_pending_control(pubsub, generation, visual):
+                logger.info(
+                    "voice.pipecat_call_closed_during_start session=%s generation=%s",
+                    session_id,
+                    generation,
+                )
+                await self._publish_out(
+                    session_id, generation, {"type": "ended", "reason": "closed"}
+                )
+                return
+            memory_refusal = self._memory_refusal(stage="post_build")
+            if memory_refusal:
+                self.counts["refused_memory"] = self.counts.get("refused_memory", 0) + 1
+                await self._publish_out(
+                    session_id, generation, {"type": "ended", "reason": memory_refusal}
+                )
+                return
+            await self._publish_out(session_id, generation, {"type": "ready"})
             self.counts["calls"] = self.counts.get("calls", 0) + 1
-            logger.info("voice.pipecat_call_ready session=%s", session_id)
-            await self._relay_in(session_id, session, visual, pubsub)
+            logger.info("voice.pipecat_call_ready session=%s generation=%s", session_id, generation)
+            await self._relay_in(session_id, generation, session, visual, pubsub)
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 - one call dies, the unit lives
             logger.exception("voice.pipecat_call_failed session=%s", session_id)
-            await self._publish_out(session_id, {"type": "ended", "reason": "pipeline_failed"})
+            await self._publish_out(
+                session_id, generation, {"type": "ended", "reason": "pipeline_failed"}
+            )
         finally:
             with contextlib.suppress(Exception):
                 await session.close()
-            with contextlib.suppress(Exception):
-                await pubsub.unsubscribe(in_channel(session_id))
-                await pubsub.aclose()
-            await self._publish_out(session_id, {"type": "ended", "reason": "closed"})
+            await self._publish_out(session_id, generation, {"type": "ended", "reason": "closed"})
 
-    async def _relay_in(self, session_id, session, visual: dict, pubsub) -> None:
+    async def _relay_in(self, session_id, generation, session, visual: dict, pubsub) -> None:
         """Caller frames from the bus into the pipeline, until close/idle."""
-        import time
-
         last_traffic = time.monotonic()
         while True:
             message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
@@ -312,6 +661,10 @@ class PipecatVoiceService:
             kind, payload = decoded
             if kind == "audio":
                 await session.queue_audio(payload)
+                continue
+            if payload.get("generation") != generation:
+                # Another incarnation's control, however it arrived:
+                # it does not interrupt, hand off, or close this call.
                 continue
             frame_type = payload.get("type")
             if frame_type == "close":

@@ -8,29 +8,44 @@ pipeline lives there — concurrency 1, memory-gated, beside the pools it
 must never starve. When the unit moves to its own service (Northflank
 upgrade), only this transport changes; the pipeline does not.
 
-Channels (one call each, so a frame can never land in another shop's
-call):
+Every relay connection is one *incarnation* of a session, named by a
+generation (creation time + random suffix) the relay mints when the
+socket opens. A reconnect or takeover of the same session is a NEW
+generation, and everything on the bus is scoped to it, so a frame from
+a dead incarnation can never land in — or kill — its replacement:
 
-* ``voice:pipecat:sessions`` — session-start announcements (JSON).
-* ``voice:pipecat:in:{session_id}`` — API -> workers: caller PCM and
-  control (interrupt, visual context, close).
-* ``voice:pipecat:out:{session_id}`` — workers -> API: answer PCM,
-  transcript frames, ready/ended.
-* ``voice:pipecat:claim:{session_id}`` — a short-lived lock key: exactly
-  one workers process owns a call even if the service is scaled later.
+* ``voice:pipecat:sessions`` — session-start announcements (JSON,
+  carrying the generation).
+* ``voice:pipecat:in:{session_id}:{generation}`` — API -> workers:
+  caller PCM and control (interrupt, visual context, close). Control
+  JSON repeats the generation and the unit drops anything else.
+* ``voice:pipecat:out:{session_id}:{generation}`` — workers -> API:
+  answer PCM, transcript frames, ready/ended. JSON repeats the
+  generation and the relay drops anything else, so a stale ``ended``
+  from the previous incarnation cannot close the new call.
+* ``voice:pipecat:claim:{session_id}`` — the session's ownership lock
+  (one per session, not per generation): its value is
+  ``{generation}:{owner_token}``. Exactly one workers process owns a
+  call; a newer generation may take over by asking the old incarnation
+  to close on its own in-channel, and the owner heartbeats the claim
+  so a dead workers process frees the session in seconds, not an hour.
+  Release and renewal are compare-and-act on the owner token: an old
+  incarnation can never delete or extend a successor's claim.
 
 Every message is one prefix byte plus a payload: ``A`` + raw PCM16 mono
 24 kHz (the rate the browser already sends and plays), or ``J`` + a JSON
 object with a ``type``. Redis pub/sub is fire-and-forget, so the API
 waits for the unit's ``ready`` before forwarding audio (buffering a
 bounded head of the caller's first words) and the unit subscribes to the
-in-channel BEFORE it says ready — no frame is published into a channel
-nobody is listening to yet.
+in-channel BEFORE it builds the pipeline or says ready — no frame (and
+no ready-timeout ``close``) is published into a channel nobody is
+listening to yet.
 """
 
 from __future__ import annotations
 
 import json
+import time
 import uuid
 from typing import Any
 
@@ -51,16 +66,78 @@ MAX_JSON_BYTES = 64 * 1024
 MAX_AUDIO_BYTES = 256 * 1024
 
 
-def in_channel(session_id: object) -> str:
-    return f"voice:pipecat:in:{session_id}"
+def new_generation() -> str:
+    """One incarnation's name: creation time first, random suffix after.
+
+    The fixed-width nanosecond prefix makes generations orderable — a
+    takeover is only ever by a strictly newer incarnation, so a delayed
+    duplicate announcement from a superseded relay cannot take the
+    session back. The random suffix keeps two relays that open in the
+    same nanosecond (or on skewed clocks) from colliding.
+    """
+    return f"{time.time_ns():020d}-{uuid.uuid4().hex}"
 
 
-def out_channel(session_id: object) -> str:
-    return f"voice:pipecat:out:{session_id}"
+def valid_generation(value: object) -> bool:
+    """Shape check for a generation off the bus; anything else is dropped."""
+    if not isinstance(value, str):
+        return False
+    stamp, sep, suffix = value.partition("-")
+    return (
+        sep == "-"
+        and len(stamp) == 20
+        and stamp.isdigit()
+        and len(suffix) == 32
+        and all(char in "0123456789abcdef" for char in suffix)
+    )
+
+
+def generation_is_newer(candidate: str, incumbent: str) -> bool:
+    """True when ``candidate`` was minted after ``incumbent``.
+
+    Compares the creation stamps only; equal stamps are not a takeover
+    (the incumbent keeps the session and the duplicate is refused).
+    """
+    if not (valid_generation(candidate) and valid_generation(incumbent)):
+        return False
+    return candidate[:20] > incumbent[:20]
+
+
+def in_channel(session_id: object, generation: str) -> str:
+    return f"voice:pipecat:in:{session_id}:{generation}"
+
+
+def out_channel(session_id: object, generation: str) -> str:
+    return f"voice:pipecat:out:{session_id}:{generation}"
 
 
 def claim_key(session_id: object) -> str:
     return f"voice:pipecat:claim:{session_id}"
+
+
+def claim_value(generation: str, owner_token: str) -> str:
+    """What the claim lock holds: whose incarnation, which owner."""
+    return f"{generation}:{owner_token}"
+
+
+def parse_claim_value(raw: object) -> tuple[str, str] | None:
+    """(generation, owner_token) from a claim value, or None if foreign.
+
+    Redis may hand back bytes (binary client) or text; a value that is
+    not a generation plus a token was not written by this protocol and
+    is treated as an incumbent nobody may take over from blindly.
+    """
+    if isinstance(raw, (bytes, bytearray)):
+        try:
+            raw = bytes(raw).decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+    if not isinstance(raw, str):
+        return None
+    generation, sep, owner_token = raw.partition(":")
+    if sep != ":" or not valid_generation(generation) or not owner_token:
+        return None
+    return generation, owner_token
 
 
 def encode_audio(pcm: bytes) -> bytes:
@@ -97,30 +174,47 @@ def decode_message(raw: object) -> tuple[str, Any] | None:
     return None
 
 
-def session_start_payload(*, session_id: object, tenant_id: object, user_id: object) -> dict:
+def session_start_payload(
+    *, session_id: object, tenant_id: object, user_id: object, generation: str
+) -> dict:
     """The announcement the API publishes; ids only, never credentials.
 
     The workers unit re-resolves the caller through the same tenant
     context builder every request uses, so this payload proves nothing
-    by itself — it names whose permissions to re-check.
+    by itself — it names whose permissions to re-check. The generation
+    names this incarnation of the session; repeat announcements of the
+    same call carry the same generation, a reconnect carries a newer
+    one.
     """
     return {
         "type": "session_start",
         "session_id": str(session_id),
         "tenant_id": str(tenant_id),
         "user_id": str(user_id),
+        "generation": generation,
     }
 
 
-def parse_session_start(payload: object) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID] | None:
-    """(session, tenant, user) UUIDs from an announcement, or None."""
+def parse_session_start(
+    payload: object,
+) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID, str] | None:
+    """(session, tenant, user, generation) from an announcement, or None.
+
+    An announcement without a well-formed generation is refused: there
+    is no incarnation to scope channels or the claim to, and guessing
+    one would re-open the stale-frame hole generations exist to close.
+    """
     if not isinstance(payload, dict) or payload.get("type") != "session_start":
+        return None
+    generation = payload.get("generation")
+    if not valid_generation(generation):
         return None
     try:
         return (
             uuid.UUID(str(payload["session_id"])),
             uuid.UUID(str(payload["tenant_id"])),
             uuid.UUID(str(payload["user_id"])),
+            generation,
         )
     except (KeyError, TypeError, ValueError):
         return None

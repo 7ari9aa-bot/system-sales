@@ -134,7 +134,10 @@ class Settings(BaseSettings):
     # VOICE_RUNTIME=gpt_live; "pipecat" runs the Pipecat pipeline inside
     # system-workers (Silero VAD + RNNoise, the same assistant turn as
     # chat, Sawtak Arabi TTS). Default "off" = no runtime opens, stream
-    # tickets are refused, and pipecat is never imported. Rolling back is
+    # tickets are refused, and pipecat is never imported. DEPLOY NOTE:
+    # shipping this code without setting VOICE_RUNTIME on BOTH services
+    # turns live voice off (GPT-Live included, HAMED's decision) — set
+    # it explicitly as part of the deploy. Rolling back is
     # one env edit in either direction; nothing is deleted. An
     # unrecognised value refuses voice loudly at resolution
     # (app/modules/voice/runtime/selector.py), never a silent fallback
@@ -152,7 +155,9 @@ class Settings(BaseSettings):
     # Pipecat unit inside system-workers (0.2 vCPU / 512 MB shared with
     # the message/webhook pools): refuse a call unless the cgroup has
     # at least this much free memory, so voice can never OOM the pools.
-    # Concurrency is fixed at one call in code, not a setting.
+    # Unknown free memory refuses too (fail closed); 0 disables the
+    # gate and is only for a genuinely unbounded box. Concurrency is
+    # fixed at one call in code, not a setting.
     voice_pipecat_min_free_memory_mb: int = 192
     access_token_ttl_seconds: int = 60 * 30
     refresh_token_ttl_seconds: int = 60 * 60 * 24 * 14

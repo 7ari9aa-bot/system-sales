@@ -120,13 +120,24 @@ class SawtakConfig:
     def refusal(self) -> str | None:
         """Why this config may not open a call, or None when it may.
 
-        Fail closed: no key, no voice, or a non-https endpoint (the key
-        would travel in plaintext) all refuse before any audio flows.
+        Fail closed: no key, no voice, a non-https endpoint (the key
+        would travel in plaintext), or a model off the egress allowlist
+        all refuse before any audio flows — the model is checked HERE,
+        at call-open, not discovered mid-sentence when the first
+        synthesis request hits the egress policy.
         """
         if not self.api_key:
             return "SAWTAK_API_KEY is not set (secret store); Pipecat voice is refused"
         if not self.voice_id:
             return "SAWTAK_VOICE_ID is not set; Pipecat voice is refused"
+        from app.modules.voice.security.data_egress import DataClass, decide
+
+        verdict = decide(provider="sawtak", data_class=DataClass.INTERNAL, model=self.model)
+        if not verdict.allowed:
+            return (
+                f"SAWTAK_MODEL={self.model!r} is not on the Sawtak egress "
+                "allowlist; Pipecat voice is refused"
+            )
         parts = urlsplit(self.base_url)
         if parts.scheme != "https" or not parts.netloc:
             return "SAWTAK_BASE_URL must be an https URL; Pipecat voice is refused"

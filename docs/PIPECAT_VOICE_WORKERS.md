@@ -12,6 +12,15 @@ services (`system-sales` API and `system-workers`):
 An unrecognised value refuses voice loudly; it never falls back to a
 runtime nobody chose.
 
+> **Deploy warning:** merging/deploying this code does **not** enable
+> Pipecat, and because the default is `off` it also **disables the
+> previously live GPT-Live path** (HAMED's decision: GPT-Live stays in
+> code, disabled). `VOICE_RUNTIME` must therefore be set explicitly on
+> **both** services as part of the deploy — `pipecat` to enable the
+> new runtime, `gpt_live` to keep the old one — or live voice stays
+> off until someone notices the silence. No secret is set by the code;
+> the Sawtak key remains an operator secret-store step below.
+
 ## Why the relay exists
 
 Workers have no public ingress, so the browser keeps its existing door
@@ -29,12 +38,26 @@ this transport changes; the pipeline does not.
 - **Memory gate** — a call is refused unless cgroup free memory is at
   least `VOICE_PIPECAT_MIN_FREE_MEMORY_MB` (default 192), so voice can
   never OOM the message/webhook pools sharing the 512 MB container.
+  Unknown free memory refuses too (fail closed); setting the floor to
+  `0` disables the gate and is only for a genuinely unbounded box.
+  The gate is re-read after the pipeline build/start against a 64 MB
+  reserve the pools must always keep.
 - **Lazy imports** — Pipecat/Silero/RNNoise/onnxruntime load on the
   first accepted call only. With the flag off they cost nothing.
 - **Failure isolation** — the unit is not a stream pool and not in the
   workers `tasks` list; a voice failure cannot crash-loop the pools.
-- **Claim lock** — a Redis `SET NX` per session: exactly one workers
-  process owns a call if the service ever scales.
+- **Claim lock + incarnations** — a Redis `SET NX` per session holding
+  `{generation}:{owner_token}`: exactly one workers process owns a
+  call if the service ever scales. Each relay connection is a
+  generation; channels and control frames are generation-scoped, so a
+  reconnect/takeover is a new incarnation the old one's late `ended`
+  cannot kill. The owner heartbeats the claim (15 s TTL, renewed every
+  5 s, compare-and-act on the token), so a dead workers process frees
+  the session in seconds; a newer generation takes over by asking the
+  incumbent to close on its own channel. The unit subscribes to the
+  call's in-channel before building the pipeline, so a relay
+  ready-timeout `close` during a cold build is heard and frees the
+  slot instead of holding it until the idle timeout.
 
 ## Sawtak Arabi TTS
 
@@ -67,9 +90,12 @@ configured `AI_STT_*` provider that already carries voice notes.
    mid-answer. Read `voice.pipecat_*` / `voice.sawtak_tts` logs for
    TTFA, refusals and cancellations.
 
-Missing key/voice/STT credential = calls refused with the named reason
-in the workers log (`voice.pipecat_unit_unavailable`), never a silent
-call.
+Missing key/voice/STT credential — or a `SAWTAK_MODEL` off the egress
+allowlist (`arabic-tts-1`) — = calls refused with the named reason
+before the call opens, in the workers log
+(`voice.pipecat_unit_unavailable`), never a silent call. A
+transcription failure mid-call is spoken to the caller as a فصحى
+failure sentence (rate-limited), never silence.
 
 ## Rollback
 

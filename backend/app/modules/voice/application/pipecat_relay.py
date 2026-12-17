@@ -37,6 +37,7 @@ from app.modules.voice.runtime.pipecat_protocol import (
     encode_json,
     in_channel,
     make_voice_redis,
+    new_generation,
     out_channel,
     session_start_payload,
 )
@@ -73,8 +74,14 @@ class PipecatRelayCall:
         send_transcript: TranscriptSender | None = None,
         redis_client=None,
         ready_timeout_seconds: float = READY_TIMEOUT_SECONDS,
+        generation: str | None = None,
     ) -> None:
         self._session_id = str(session_id)
+        #: This connection's incarnation of the session. A reconnect of
+        #: the same session mints a newer generation; channels and every
+        #: JSON frame are scoped to it, so the previous incarnation's
+        #: late ``ended``/audio can never touch this call.
+        self.generation = generation or new_generation()
         self._tenant_id = tenant_id
         self._user_id = user_id
         self._send_audio = send_audio
@@ -109,13 +116,18 @@ class PipecatRelayCall:
     async def start(self) -> None:
         """Announce the call and wait for the workers unit to claim it."""
         self._pubsub = self._redis.pubsub()
-        await self._pubsub.subscribe(out_channel(self._session_id))
+        try:
+            await self._pubsub.subscribe(out_channel(self._session_id, self.generation))
+        except Exception:
+            await self.close()
+            raise
         self._reader = asyncio.create_task(self._read_out(), name="pipecat-relay-out")
         announcement = encode_json(
             session_start_payload(
                 session_id=self._session_id,
                 tenant_id=self._tenant_id,
                 user_id=self._user_id,
+                generation=self.generation,
             )
         )
 
@@ -123,22 +135,40 @@ class PipecatRelayCall:
         # announcement lands nowhere, so it repeats until ready/ended.
         # The unit's per-session claim lock makes duplicates harmless.
         async def announce() -> None:
-            while not self._ready.is_set():
-                await self._redis.publish(SESSIONS_CHANNEL, announcement)
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(self._ready.wait(), timeout=3.0)
+            try:
+                while not self._ready.is_set():
+                    await self._redis.publish(SESSIONS_CHANNEL, announcement)
+                    with contextlib.suppress(TimeoutError):
+                        await asyncio.wait_for(self._ready.wait(), timeout=3.0)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - a dead bus refuses promptly
+                logger.warning(
+                    "voice.pipecat_relay_announce_failed session=%s",
+                    self._session_id,
+                    exc_info=True,
+                )
+                self.ended_reason = self.ended_reason or "relay_lost"
+                self._ready.set()
+                self._ended.set()
 
         announcer = asyncio.create_task(announce(), name="pipecat-relay-announce")
         try:
             await asyncio.wait_for(self._ready.wait(), timeout=self._ready_timeout)
         except TimeoutError:
-            announcer.cancel()
+            # close() publishes ``close`` on this generation's in-channel.
+            # The unit subscribes there before it builds the pipeline,
+            # so the close is heard even when the cold build outlasts
+            # this timeout — the slot is freed, not held until idle.
             await self.close()
             raise VoiceRuntimeUnavailable(
                 "the Pipecat voice unit in workers did not answer; "
                 "check VOICE_RUNTIME=pipecat and the Sawtak settings there"
             ) from None
-        announcer.cancel()
+        finally:
+            announcer.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await announcer
         if self._ended.is_set():
             reason = self.ended_reason or "unavailable"
             await self.close()
@@ -148,7 +178,11 @@ class PipecatRelayCall:
         buffered, self._buffered = self._buffered, []
         for frame in buffered:
             await self._publish_audio(frame)
-        logger.info("voice.pipecat_relay_ready session=%s", self._session_id)
+        logger.info(
+            "voice.pipecat_relay_ready session=%s generation=%s",
+            self._session_id,
+            self.generation,
+        )
 
     async def _read_out(self) -> None:
         """Answer audio and transcript frames from the unit, to the browser."""
@@ -168,17 +202,20 @@ class PipecatRelayCall:
                     self.counts["audio_out"] = self.counts.get("audio_out", 0) + 1
                     await self._send_audio(payload)
                     continue
+                if payload.get("generation") != self.generation:
+                    # A previous incarnation's frame (its ``ended`` above
+                    # all): not this call's business, however it arrived.
+                    continue
                 frame_type = payload.get("type")
                 if frame_type == "ready":
                     self._ready.set()
-                elif frame_type == "transcript":
+                elif frame_type in ("transcript", "visual_focus"):
                     if self._send_transcript is not None:
+                        # Generation is bus-internal; the browser's frame
+                        # contract does not change.
+                        frame = {k: v for k, v in payload.items() if k != "generation"}
                         with contextlib.suppress(Exception):
-                            await self._send_transcript(payload)
-                elif frame_type == "visual_focus":
-                    if self._send_transcript is not None:
-                        with contextlib.suppress(Exception):
-                            await self._send_transcript(payload)
+                            await self._send_transcript(frame)
                 elif frame_type == "ended":
                     self.ended_reason = str(payload.get("reason") or "ended")
                     self._ready.set()
@@ -195,11 +232,14 @@ class PipecatRelayCall:
             self._ended.set()
 
     async def _publish_audio(self, pcm: bytes) -> None:
-        await self._redis.publish(in_channel(self._session_id), encode_audio(pcm))
+        await self._redis.publish(in_channel(self._session_id, self.generation), encode_audio(pcm))
 
     async def _publish_control(self, payload: dict) -> None:
         with contextlib.suppress(Exception):
-            await self._redis.publish(in_channel(self._session_id), encode_json(payload))
+            await self._redis.publish(
+                in_channel(self._session_id, self.generation),
+                encode_json({**payload, "generation": self.generation}),
+            )
 
     async def push_audio(self, pcm: bytes) -> None:
         """Caller PCM to the unit. Before ready it buffers (bounded)."""
@@ -266,7 +306,7 @@ class PipecatRelayCall:
             self._reader = None
         if self._pubsub is not None:
             with contextlib.suppress(Exception):
-                await self._pubsub.unsubscribe(out_channel(self._session_id))
+                await self._pubsub.unsubscribe(out_channel(self._session_id, self.generation))
                 await self._pubsub.aclose()
             self._pubsub = None
         if self._owns_redis:

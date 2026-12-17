@@ -135,6 +135,33 @@ def install_signal_handlers(stop: asyncio.Event) -> None:
             logger.warning("signal handler unavailable for %s", sig.name)
 
 
+async def _start_voice_unit(settings, *, service_factory=None):
+    """Construct and start the Pipecat unit, or return None cleanly.
+
+    Construction is inside the guard (a constructor failure must not
+    take the pools down with it), and a failed start is stopped before
+    being dropped — never an orphaned listen task running under a
+    ``None`` the shutdown path believes is already down.
+    """
+    if service_factory is None:
+        from app.workers.voice.service import PipecatVoiceService
+
+        service_factory = PipecatVoiceService
+    voice_service = None
+    try:
+        voice_service = service_factory(settings)
+        await voice_service.start()
+    except Exception:  # noqa: BLE001 - voice down, pools still run
+        logger.exception("workers.voice_unit_start_failed")
+        if voice_service is not None:
+            try:
+                await voice_service.stop()
+            except Exception:  # noqa: BLE001 - already failing; pools run
+                logger.exception("workers.voice_unit_stop_after_failed_start_failed")
+        return None
+    return voice_service
+
+
 async def main(pools: list[str], *, stop: asyncio.Event | None = None) -> None:
     stop = stop or asyncio.Event()
     from app.modules.ai.core.registry import discover_agents, validate_registry
@@ -202,14 +229,7 @@ async def main(pools: list[str], *, stop: asyncio.Event | None = None) -> None:
         logger.warning("workers.voice_runtime_invalid reason=%s", exc)
         voice_runtime = None
     if voice_runtime is VoiceRuntime.PIPECAT:
-        from app.workers.voice.service import PipecatVoiceService
-
-        voice_service = PipecatVoiceService(get_settings())
-        try:
-            await voice_service.start()
-        except Exception:  # noqa: BLE001 - voice down, pools still run
-            logger.exception("workers.voice_unit_start_failed")
-            voice_service = None
+        voice_service = await _start_voice_unit(get_settings())
     try:
         for pool in pools:
             worker_cls = POOLS[pool]

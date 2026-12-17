@@ -5,8 +5,13 @@ Sawtak Arabi TTS replaces GPT-Live as the voice runtime, running on the
 workers for trial. The GPT-Live code is NOT deleted — it is disabled,
 and ``VOICE_RUNTIME=gpt_live`` brings it back exactly as it was. The
 default is ``off``: no runtime opens a call until an operator chooses
-one in the environment, so merging this code changes no live behaviour
-by itself and the Pipecat stack is never imported while it is off.
+one in the environment, and the Pipecat stack is never imported while
+it is off. Deploying this code WITHOUT setting ``VOICE_RUNTIME``
+therefore turns live voice off entirely — GPT-Live included, by
+HAMED's decision. Whoever deploys it sets ``VOICE_RUNTIME`` explicitly
+on BOTH services (``pipecat`` for the new runtime, ``gpt_live`` to
+keep the old one) as part of the deploy, never after discovering the
+silence.
 
 An unrecognised value is refused, never treated as a fallback: a typo in
 Northflank must not quietly resurrect a runtime nobody chose (or bill a

@@ -41,6 +41,14 @@ PIPELINE_RATE = 16000
 #: retry — the owner decides whether to ask again. Silence after a
 #: question is the failure users report as a dead agent.
 FAILURE_SENTENCE = "عذرًا، تعذّر إتمام الإجابة الآن. يمكنك إعادة السؤال."
+#: What the caller hears when transcription itself failed. Without it
+#: an STT error is an ErrorFrame nobody speaks: the caller said
+#: something, heard silence, and concludes the agent is dead.
+STT_FAILURE_SENTENCE = "عذرًا، تعذّر سماع ما قلتَه الآن. يمكنك إعادة المحاولة."
+#: Repeated transcription failures do not repeat the announcement
+#: back-to-back; one spoken failure per window is information, a loop
+#: of them is noise billed per sentence.
+STT_FAILURE_COOLDOWN_SECONDS = 10.0
 
 TurnRunner = Callable[..., Awaitable[str]]
 AudioSink = Callable[[bytes], Awaitable[None]]
@@ -130,6 +138,7 @@ def build_call_session(
     from pipecat.frames.frames import (
         CancelFrame,
         EndFrame,
+        ErrorFrame,
         Frame,
         InputAudioRawFrame,
         InterruptionFrame,
@@ -219,6 +228,7 @@ def build_call_session(
             self._turn_number = 0
             self._speaking = False
             self._handed_off = False
+            self._last_stt_failure_at = 0.0
 
         def cancel_turn(self) -> None:
             if self._turn_task is not None and not self._turn_task.done():
@@ -249,6 +259,26 @@ def build_call_session(
             if isinstance(frame, InterruptionFrame):
                 self.cancel_turn()
                 await self.push_frame(frame, direction)
+                return
+            if isinstance(frame, ErrorFrame) and direction is FrameDirection.DOWNSTREAM:
+                # An upstream failure (transcription above all) must be
+                # heard, not swallowed: speak the failure in فصحى,
+                # rate-limited, unless a human owns the call. The frame
+                # itself is not forwarded — TTS has nothing to do with it.
+                logger.warning(
+                    "voice.pipecat_upstream_error session=%s error=%s",
+                    session_id,
+                    getattr(frame, "error", frame),
+                )
+                now = time.monotonic()
+                if (
+                    not self._handed_off
+                    and now - self._last_stt_failure_at >= STT_FAILURE_COOLDOWN_SECONDS
+                ):
+                    self._last_stt_failure_at = now
+                    await self.push_frame(LLMFullResponseStartFrame())
+                    await self.push_frame(LLMTextFrame(STT_FAILURE_SENTENCE + " "))
+                    await self.push_frame(LLMFullResponseEndFrame())
                 return
             if isinstance(frame, TranscriptionFrame) and direction is FrameDirection.DOWNSTREAM:
                 if self._handed_off:
