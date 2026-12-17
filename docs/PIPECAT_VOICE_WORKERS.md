@@ -74,21 +74,34 @@ this transport changes; the pipeline does not.
   runs again after the claim is acquired, so a duplicate that waited
   out the incumbent's whole call cannot resurrect it as a zombie.
   Only the owner *at the marking instant* marks a generation
-  finished (compare-and-mark under WATCH on the claim value), so a
-  duplicate that was refused (or whose owner died mid-setup) can
-  still take over when the dead claim lapses, and an ex-owner whose
-  claim a successor took during a Redis stall cannot poison the
-  successor's live call. The ``ended`` frame rides in that same
-  transaction as the finished mark — never one without the other —
-  so an ex-owner's teardown cannot close the relay serving its
-  successor, and a Redis blip that fails the transaction publishes
-  no ``ended`` at all: teardown retries it a bounded number of
-  times while still holding the claim, and if the bus stays down
-  the relay (which never got an ``ended``) is still re-announcing,
-  so a later takeover is legitimate rather than a zombie readying
-  a closed call. A non-owner refusal (superseded, busy, already
-  finished) uses the same atomic ended+mark, aborted while an
-  owner of that generation holds the claim. Pub/sub teardown
+  finished from the unit side (compare-and-mark under WATCH on the
+  claim value), so a duplicate that was refused (or whose owner died
+  mid-setup) can still take over when the dead claim lapses, and an
+  ex-owner whose claim a successor took during a Redis stall cannot
+  poison the successor's live call. The ``ended`` frame rides in
+  that same transaction as the finished mark — never one without
+  the other — so an ex-owner's teardown cannot close the relay
+  serving its successor, and a Redis blip that fails the
+  transaction publishes no ``ended`` at all: teardown retries it a
+  bounded number of times while still holding the claim, and if
+  the bus stays down the relay (which never got an ``ended``) is
+  still re-announcing, so a later takeover is legitimate rather
+  than a zombie readying a closed call. The one exception is the
+  relay giving up meanwhile: ``close()`` (ready timeout, refusal,
+  takeover, hangup) marks its own generation finished best-effort
+  — same key, same TTL — before publishing ``close``, because that
+  frame rides pub/sub with no replay and a duplicate acquiring
+  after it passed would otherwise find no mark, subscribe too late
+  to see the close, and ready a closed call until idle. The mark
+  names only the relay's generation and a refusal ``ended`` stays
+  blocked while an owner of that generation holds the claim, so it
+  cannot kill a live successor; a failed mark write never blocks
+  the close itself. The unit also re-checks finished right after
+  subscribing, so a close published before the subscription existed
+  is caught by its mark and one published after is heard by the
+  drain — no gap between them. A non-owner refusal (superseded,
+  busy, already finished) uses the same atomic ended+mark, aborted
+  while an owner of that generation holds the claim. Pub/sub teardown
   always closes the subscription even when unsubscribe fails, so
   reconnect backoff cycles cannot strand pooled connections. The voice Redis client carries a 30 s
   socket timeout (above the unit's 15 s heartbeat): a half-dead

@@ -42,7 +42,12 @@ Resource contract, sized for 0.2 vCPU / 512 MB shared with the pools:
   holds the claim): an ex-owner whose claim a successor took can
   therefore never end the successor's call, and an ``ended`` can
   never reach the relay without the finished mark that stops a
-  delayed duplicate resurrecting the call as a zombie.
+  delayed duplicate resurrecting the call as a zombie. The relay
+  closing its own generation marks it finished too (best-effort,
+  before its no-replay ``close`` frame): if the owner's settle
+  exhausted against a Redis blip and released the claim unmarked
+  while the relay hit its ready timeout, that mark is what the
+  waiting duplicate's re-check refuses on.
 * **Subscribed before building.** The unit subscribes to the call's
   in-channel as soon as it owns the claim, before the (cold, slow)
   pipeline build. A relay that gives up waiting for ``ready`` and
@@ -66,6 +71,7 @@ from collections.abc import Callable
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from app.modules.voice.runtime.pipecat_protocol import (
+    FINISHED_MARKER_TTL_SECONDS,
     SESSIONS_CHANNEL,
     JsonReassembler,
     claim_key,
@@ -113,8 +119,9 @@ IDLE_TIMEOUT_SECONDS = 120.0
 #: consumed its reservation is not refused for having used it.
 POST_BUILD_RESERVE_MB = 64
 #: Finished generations are remembered this long so a delayed duplicate
-#: announcement cannot resurrect (or take back) a session.
-FINISHED_GENERATION_MEMORY_SECONDS = 300.0
+#: announcement cannot resurrect (or take back) a session. Same span as
+#: the bus marker's TTL (one definition, in the protocol module).
+FINISHED_GENERATION_MEMORY_SECONDS = float(FINISHED_MARKER_TTL_SECONDS)
 #: Teardown retries for the atomic ended+finished transaction when
 #: the bus fails it (not when ownership was lost — that is final).
 #: The claim is still held throughout, so a waiting duplicate cannot
@@ -431,10 +438,14 @@ class PipecatVoiceService:
         process.) Published, not silent: the relay re-announces until
         ready/ended, and a finished generation will never ready —
         silence would leave it waiting out the whole ready timeout for
-        a call already over. Only an owner marks finished, so this
-        cannot refuse a generation still legitimately running. A bus
-        error reading the marker is not proof of finished: proceed and
-        let the claim (which the bus just answered) decide.
+        a call already over. Only an owner (atomically with its
+        ``ended``) or the relay closing its own generation marks
+        finished, so this cannot refuse a generation still
+        legitimately running — and the refusal ``ended`` below is
+        blocked while an owner of this generation holds the claim,
+        so a mark landing during live service cannot kill it either.
+        A bus error reading the marker is not proof of finished:
+        proceed and let the claim (which the bus just answered) decide.
         """
         try:
             finished = await self._redis.get(finished_key(generation))
@@ -763,6 +774,17 @@ class PipecatVoiceService:
                 with contextlib.suppress(Exception):
                     await pubsub.aclose()
                 return
+            # Re-check finished once more, now subscribed: the relay
+            # marks its generation finished BEFORE publishing close,
+            # so a close published before this subscription existed
+            # (frame lost, no replay) always left its mark behind for
+            # this check, and a close published after it is heard by
+            # the drain before ready. Without this, a relay closing
+            # between the post-claim re-check and the subscribe would
+            # still zombie through the gap.
+            if await self._refuse_if_finished(session_id, generation, ownership):
+                await close_pubsub(pubsub, in_channel(session_id, generation))
+                return
             call_task = asyncio.create_task(
                 self._run_claimed_call(
                     session_id, tenant_id, user_id, generation, pubsub, ownership
@@ -818,6 +840,10 @@ class PipecatVoiceService:
                 # got an ended, is still re-announcing, and a later
                 # takeover is legitimate, not a zombie. Recording a
                 # local mark here would poison exactly that takeover.
+                # The one way that takeover stops being legitimate is
+                # the relay giving up meanwhile (ready timeout): its
+                # close() marks the generation finished itself, and
+                # the waiting duplicate's re-check refuses on that.
                 with contextlib.suppress(Exception):
                     await self._claim_compare_act(session_id, expected, renew=True)
                 for attempt in range(END_SETTLE_ATTEMPTS):

@@ -156,13 +156,24 @@ def claim_key(session_id: object) -> str:
     return f"voice:pipecat:claim:{session_id}"
 
 
+#: How long a finished marker outlives its generation. Long enough for
+#: a delayed duplicate announcement (or a duplicate parked in the claim
+#: loop) to meet it; short enough that markers never accumulate.
+#: Writers: the unit (atomically with its ``ended``) and the relay
+#: itself when it closes its own generation — one TTL, one format.
+FINISHED_MARKER_TTL_SECONDS = 300
+
+
 def finished_key(generation: str) -> str:
     """Redis marker that this incarnation already ran and finished.
 
     The unit remembers finished generations in-process, but a delayed
     duplicate announcement can land on a DIFFERENT workers process that
     never saw the call; this key (short TTL) is what stops it from
-    resurrecting a dead incarnation there.
+    resurrecting a dead incarnation there. The relay also writes it
+    when it closes: the relay is the authority on its own generation,
+    and its ``close`` frame rides pub/sub with no replay, so the mark
+    is the only trace a duplicate acquiring after the close can see.
     """
     return f"voice:pipecat:finished:{generation}"
 

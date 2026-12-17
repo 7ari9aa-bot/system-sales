@@ -2792,3 +2792,199 @@ async def test_unit_call_closes_pubsub_even_when_unsubscribe_fails():
         await call.close()
         await asyncio.sleep(0.2)
         await unit.stop()
+
+
+# ------------------------------------------- round-7 review blocker ----
+
+
+async def test_relay_close_mark_stops_settle_exhausted_zombie():
+    """Settle exhausted + relay ready-timeout close: no zombie duplicate.
+
+    The owner builds cold, is refused post-build, and a short Redis
+    outage fails every atomic ended+finished settle attempt, so it
+    releases the claim with no ended published and no finished mark —
+    on the assumption the relay is still re-announcing and a later
+    takeover is legitimate. But the relay's ready timeout fires during
+    that settle: it closes and publishes ``close`` on a pub/sub channel
+    with no replay. A duplicate parked in the claim loop then acquires,
+    subscribes after the close frame already passed, finds no finished
+    mark on its re-check, builds a pipeline and readies a call the
+    relay already closed, holding the single slot until idle.
+
+    The relay is the authority on its own generation: closing it ends
+    the generation, so ``close()`` itself marks the generation
+    finished (best-effort). The waiting duplicate's post-claim
+    re-check then refuses it ``finished`` — no pipeline, no ``ready``,
+    no slot held.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import finished_key, out_channel
+    from app.modules.voice.runtime.selector import VoiceRuntimeUnavailable
+
+    inner = _fake_redis()
+    # Pipeline calls: the post-build refusal's ended transaction (and
+    # its pipeline-teardown retry), the teardown claim renew, then all
+    # three settle attempts fail; the claim release after them
+    # succeeds (the outage was short).
+    owner_redis = _PipelineFaultRedis(inner, fail_first=6)
+    owner_sessions: list[_FakeSession] = []
+    duplicate_sessions: list[_FakeSession] = []
+
+    class SlowStartSession(_FakeSession):
+        async def start(self):
+            await asyncio.sleep(0.6)  # the cold build/start
+
+    def owner_factory(*, send_audio, **kwargs):
+        session = SlowStartSession(send_audio)
+        owner_sessions.append(session)
+        return session
+
+    def duplicate_factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        duplicate_sessions.append(session)
+        return session
+
+    readings = iter([999.0, 999.0, 10.0])  # pre-build, post-build, refuse
+    owner = _unit(
+        owner_redis,
+        owner_factory,
+        free_memory_mb=lambda: next(readings, 999.0),
+        takeover_wait_seconds=5.0,
+    )
+    duplicate = _unit(
+        inner,
+        duplicate_factory,
+        takeover_wait_seconds=5.0,
+        idle_timeout_seconds=2.0,
+    )
+    relay, _received = _relay(inner, ready_timeout_seconds=0.9)
+    generation = relay.generation
+    pubsub = inner.pubsub()
+    await pubsub.subscribe(out_channel(SESSION, generation))
+    owner_task = asyncio.create_task(owner._handle_call(SESSION, TENANT, USER, generation))
+    duplicate_task = None
+    try:
+        for _ in range(50):
+            if owner_sessions:
+                break
+            await asyncio.sleep(0.02)
+        assert owner_sessions  # owner claimed and is building cold
+        duplicate_task = asyncio.create_task(
+            duplicate._handle_call(SESSION, TENANT, USER, generation)
+        )
+        await asyncio.sleep(0.1)  # duplicate parked in the claim loop
+        with pytest.raises(VoiceRuntimeUnavailable):
+            await relay.start()  # ready timeout: relay closes mid-settle
+        await asyncio.wait_for(owner_task, timeout=5.0)
+        await asyncio.wait_for(duplicate_task, timeout=6.0)
+        frames = await _drain_out(pubsub)
+        assert duplicate_sessions == []  # never built: no zombie pipeline
+        assert await inner.get(finished_key(generation)) is not None
+        assert [f["type"] for f in frames] == ["ended"], frames  # refused, no ready
+        assert "finished" in frames[0]["reason"]
+        assert not duplicate._semaphore.locked()  # slot not held
+    finally:
+        for task in (owner_task, duplicate_task):
+            if task is not None and not task.done():
+                task.cancel()
+        await relay.close()
+        await pubsub.aclose()
+
+
+async def test_relay_close_mark_failure_still_publishes_close():
+    """A dead bus for the finished mark must not block relay close.
+
+    ``close()`` marks its generation finished best-effort before
+    publishing ``close``; if that write fails (Redis down) the close
+    frame still goes out, nothing raises, and the relay still releases
+    its subscription — the mark is a guard, never a gate on closing.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import (
+        decode_message,
+        finished_key,
+        in_channel,
+    )
+
+    inner = _fake_redis()
+    relay, _received = _relay(inner)
+    mark_attempts: list[str] = []
+
+    class MarkFailsRedis:
+        def __init__(self, wrapped):
+            self._wrapped = wrapped
+
+        async def set(self, key, *args, **kwargs):
+            if key == finished_key(relay.generation):
+                mark_attempts.append(key)
+                raise ConnectionError("redis unavailable (injected)")
+            return await self._wrapped.set(key, *args, **kwargs)
+
+        def __getattr__(self, name):
+            return getattr(self._wrapped, name)
+
+    relay._redis = MarkFailsRedis(inner)
+    pubsub = inner.pubsub()
+    await pubsub.subscribe(in_channel(SESSION, relay.generation))
+    try:
+        await relay.close()  # must not raise
+        assert mark_attempts == [finished_key(relay.generation)]
+        assert relay.closed
+        close_frames = []
+        for _ in range(10):
+            message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=0.05)
+            if message is None:
+                continue
+            decoded = decode_message(message.get("data"))
+            if decoded and decoded[0] == "json" and decoded[1].get("type") == "close":
+                close_frames.append(decoded[1])
+        assert len(close_frames) == 1
+        assert close_frames[0]["generation"] == relay.generation
+    finally:
+        await pubsub.aclose()
+
+
+async def test_relay_close_during_live_owner_ends_only_its_generation():
+    """Normal hangup while an owner serves the generation stays clean.
+
+    The relay's finished mark names only its own generation: the live
+    owner still receives ``close`` and frees the slot, and the next
+    connection (a newer generation, same session) readies normally
+    with no mark against it while it lives.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import finished_key
+
+    redis = _fake_redis()
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    unit = _unit(redis, factory)
+    await unit.start()
+    first, _received = _relay(redis)
+    second = None
+    try:
+        await first.start()
+        assert len(sessions) == 1 and not sessions[0].closed
+        await first.close()  # legitimate hangup during live service
+        for _ in range(50):
+            if sessions[0].closed and not unit._semaphore.locked():
+                break
+            await asyncio.sleep(0.05)
+        assert sessions[0].closed
+        assert not unit._semaphore.locked()
+        assert await redis.get(finished_key(first.generation)) is not None
+        ttl = await redis.ttl(finished_key(first.generation))
+        assert 0 < ttl <= 300
+
+        second, _received = _relay(redis)  # newer generation, same session
+        await second.start()
+        assert len(sessions) == 2 and not sessions[1].closed
+        assert await redis.get(finished_key(second.generation)) is None
+    finally:
+        await first.close()
+        if second is not None:
+            await second.close()
+        await asyncio.sleep(0.2)
+        await unit.stop()

@@ -34,6 +34,7 @@ from dataclasses import asdict, is_dataclass
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from app.modules.voice.runtime.pipecat_protocol import (
+    FINISHED_MARKER_TTL_SECONDS,
     MAX_AUDIO_BYTES,
     SESSIONS_CHANNEL,
     JsonReassembler,
@@ -42,6 +43,7 @@ from app.modules.voice.runtime.pipecat_protocol import (
     encode_audio_messages,
     encode_json,
     encode_json_messages,
+    finished_key,
     in_channel,
     make_voice_redis,
     new_generation,
@@ -481,10 +483,33 @@ class PipecatRelayCall:
             pass
 
     async def close(self) -> None:
-        """End the relay: tell the unit, stop reading, release the bus."""
+        """End the relay: tell the unit, stop reading, release the bus.
+
+        Closing ends this generation — every caller of ``close()``
+        (ready timeout, refusal, takeover by a newer generation,
+        normal hangup) means this incarnation will never serve again —
+        so the generation is marked finished first, best-effort, with
+        the same key/TTL the unit uses. The ``close`` frame itself
+        rides pub/sub with no replay: a duplicate unit parked in the
+        claim loop can acquire after the frame passed (the owner's
+        ended+finished settle exhausted against a Redis blip, claim
+        released, nothing marked), subscribe too late to see it, and
+        ready a call already closed, holding the single slot until
+        idle. The mark is what its post-claim re-check refuses on. It
+        cannot kill a live successor: it names only this generation,
+        and a refusal ``ended`` is blocked while an owner of this
+        generation holds the claim, so an owner still serving hears
+        the ``close`` frame and ends itself. A failed mark write
+        (bus down) never blocks or raises out of close — the frame
+        still goes out and the relay still releases its bus.
+        """
         if self._closed:
             return
         self._closed = True
+        with contextlib.suppress(Exception):
+            await self._redis.set(
+                finished_key(self.generation), "1", ex=FINISHED_MARKER_TTL_SECONDS
+            )
         await self._send_playback_stop()
         await self._publish_control({"type": "close"})
         self._ended.set()
