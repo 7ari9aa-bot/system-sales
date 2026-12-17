@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FC } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FC } from 'react'
 import type { Platform } from '@/platform'
 import { PageEmpty, PageError, PageLoading } from '@/components/PageState'
 import { serverErrorText } from '@/shared/serverError'
@@ -75,6 +75,11 @@ export const InboxView: FC<{ readonly platform: Platform }> = ({ platform }) => 
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sendError, setSendError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [channelFilter, setChannelFilter] = useState('all')
+  const [unreadOnly, setUnreadOnly] = useState(false)
+  const [attaching, setAttaching] = useState(false)
+  const fileRef = useRef<HTMLInputElement | null>(null)
   const selectedRef = useRef<string | null>(null)
   useEffect(() => {
     selectedRef.current = selectedId
@@ -139,6 +144,24 @@ export const InboxView: FC<{ readonly platform: Platform }> = ({ platform }) => 
 
   const currentConv = conversations.find((c) => c.id === selectedId)
 
+  const channelsPresent = useMemo(
+    () => [...new Set(conversations.map((c) => c.channel))],
+    [conversations],
+  )
+  const visibleConversations = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return conversations.filter((c) => {
+      if (channelFilter !== 'all' && c.channel !== channelFilter) return false
+      if (unreadOnly && (c.unread_count ?? 0) === 0) return false
+      if (!q) return true
+      return (
+        (c.customer_name ?? '').toLowerCase().includes(q) ||
+        (c.customer_phone ?? '').includes(q) ||
+        (c.last_message_preview ?? '').toLowerCase().includes(q)
+      )
+    })
+  }, [conversations, search, channelFilter, unreadOnly])
+
   const handleSendReply = async (): Promise<void> => {
     const body = replyText.trim()
     if (!body || !selectedId || sending) return
@@ -161,12 +184,57 @@ export const InboxView: FC<{ readonly platform: Platform }> = ({ platform }) => 
   }
 
   const handleClose = async (): Promise<void> => {
-    if (!selectedId) return
+    if (!selectedId || !currentConv) return
+    if (
+      !window.confirm(
+        `إغلاق محادثة ${currentConv.customer_name ?? currentConv.customer_phone ?? 'العميل'}؟ لن يمكن الرد عليها بعد الإغلاق من هذه المحطة.`,
+      )
+    ) {
+      return
+    }
     try {
       await platform.http.request(`conversations/${selectedId}/close`, { method: 'POST' })
       await loadList()
     } catch (e) {
       setSendError(serverErrorText(e, 'تعذّر إغلاق المحادثة من الخادم.'))
+    }
+  }
+
+  const handleAttachFile = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const file = event.target.files?.[0]
+    if (fileRef.current) fileRef.current.value = ''
+    if (!file || !selectedId || attaching) return
+    if (!platform.http.upload) {
+      setSendError('إرسال الملفات غير متاح في هذا الإصدار من المحطة.')
+      return
+    }
+    setAttaching(true)
+    setSendError(null)
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const uploaded = await platform.http.upload<{ media_id?: string }>(
+        `conversations/${selectedId}/media`,
+        bytes,
+        {
+          'Content-Type': file.type || 'application/octet-stream',
+          'X-Filename': encodeURIComponent(file.name),
+        },
+      )
+      if (!uploaded?.media_id) throw new Error('media_upload_missing_id')
+      const caption = replyText.trim()
+      await platform.http.request(`conversations/${selectedId}/messages`, {
+        method: 'POST',
+        body: { media_id: uploaded.media_id, ...(caption ? { body: caption } : {}) },
+      })
+      setReplyText('')
+      await loadMessages(selectedId)
+      void loadList()
+    } catch (e) {
+      setSendError(
+        serverErrorText(e, 'تعذّر إرسال الملف. لم يصل العميل — تحقق من نوع الملف وحجمه والاتصال ثم أعد المحاولة.'),
+      )
+    } finally {
+      setAttaching(false)
     }
   }
 
@@ -204,11 +272,48 @@ export const InboxView: FC<{ readonly platform: Platform }> = ({ platform }) => 
               تحديث
             </button>
           </div>
+          <div style={{ padding: '0.65rem 1rem', borderBottom: '1px solid var(--fh-line)', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <input
+              type="text"
+              className="pos-search-input"
+              placeholder="بحث باسم العميل أو رقمه أو نص الرسالة…"
+              aria-label="بحث في المحادثات"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{ width: '100%', boxSizing: 'border-box', padding: '0.5rem 0.75rem' }}
+            />
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+              <select
+                className="pos-search-input"
+                aria-label="فلتر القناة"
+                value={channelFilter}
+                onChange={(e) => setChannelFilter(e.target.value)}
+                style={{ padding: '0.4rem 0.6rem', flex: 1 }}
+              >
+                <option value="all">كل القنوات</option>
+                {channelsPresent.map((channel) => (
+                  <option key={channel} value={channel}>
+                    {channelOf(channel).label}
+                  </option>
+                ))}
+              </select>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.85rem', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={unreadOnly}
+                  onChange={(e) => setUnreadOnly(e.target.checked)}
+                />
+                غير المقروءة فقط
+              </label>
+            </div>
+          </div>
           <div style={{ flex: 1, overflowY: 'auto' }}>
             {conversations.length === 0 ? (
               <PageEmpty message="لا محادثات بعد. ستظهر هنا محادثات العملاء من القنوات المرتبطة فور وصولها." />
+            ) : visibleConversations.length === 0 ? (
+              <PageEmpty message="لا محادثات مطابقة للبحث أو الفلتر الحالي." />
             ) : (
-              conversations.map((c) => {
+              visibleConversations.map((c) => {
                 const channel = channelOf(c.channel)
                 return (
                   <div
@@ -306,6 +411,21 @@ export const InboxView: FC<{ readonly platform: Platform }> = ({ platform }) => 
                           ? 'حُذفت هذه الرسالة.'
                           : (m.body ?? (m.media_url ? 'وسائط مرفقة' : '—'))}
                       </div>
+                      {m.media_url && !m.deleted && (m.media_type === 'image' || m.content_type === 'image') && (
+                        <a href={m.media_url} target="_blank" rel="noreferrer">
+                          <img
+                            src={m.media_url}
+                            alt="صورة مرفقة في المحادثة"
+                            style={{ display: 'block', maxWidth: '100%', maxHeight: '260px', borderRadius: 'var(--fh-radius)', marginTop: '0.4rem' }}
+                          />
+                        </a>
+                      )}
+                      {m.media_url && !m.deleted && (m.media_type === 'audio' || m.content_type === 'audio') && (
+                        <audio controls src={m.media_url} style={{ display: 'block', maxWidth: '100%', marginTop: '0.4rem' }} />
+                      )}
+                      {m.media_url && !m.deleted && (m.media_type === 'video' || m.content_type === 'video') && (
+                        <video controls src={m.media_url} style={{ display: 'block', maxWidth: '100%', maxHeight: '260px', marginTop: '0.4rem' }} />
+                      )}
                       {m.media_url && !m.deleted && (
                         <a
                           href={m.media_url}
@@ -335,22 +455,44 @@ export const InboxView: FC<{ readonly platform: Platform }> = ({ platform }) => 
                 <PageError message={sendError} />
               </div>
             )}
-            <div style={{ padding: '0.85rem', borderTop: '1px solid var(--fh-line)', display: 'flex', gap: '0.5rem' }}>
+            <div style={{ padding: '0.85rem', borderTop: '1px solid var(--fh-line)', display: 'flex', gap: '0.5rem', alignItems: 'flex-end' }}>
               <input
-                type="text"
+                ref={fileRef}
+                type="file"
+                accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.xls,.xlsx"
+                onChange={(event) => void handleAttachFile(event)}
+                style={{ display: 'none' }}
+                data-testid="attach-input"
+              />
+              <button
+                type="button"
+                className="boot__button"
+                style={{ background: 'var(--fh-ink-muted)' }}
+                disabled={currentConv.status === 'closed' || sending || attaching}
+                title="إرفاق صورة أو ملف وإرساله على قناة العميل"
+                onClick={() => fileRef.current?.click()}
+              >
+                {attaching ? 'جارٍ إرسال الملف…' : 'إرفاق ملف'}
+              </button>
+              <textarea
                 className="pos-search-input"
+                rows={2}
                 placeholder={
                   currentConv.status === 'closed'
                     ? 'المحادثة مغلقة — لا يمكن الرد عليها'
-                    : 'اكتب رسالة للعميل…'
+                    : 'اكتب رسالة للعميل… (Enter للإرسال، Shift+Enter لسطر جديد)'
                 }
+                aria-label="نص الرد"
                 value={replyText}
                 disabled={currentConv.status === 'closed' || sending}
                 onChange={(e) => setReplyText(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') void handleSendReply()
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault()
+                    void handleSendReply()
+                  }
                 }}
-                style={{ flex: 1 }}
+                style={{ flex: 1, resize: 'vertical', fontFamily: 'inherit' }}
               />
               <button
                 type="button"
