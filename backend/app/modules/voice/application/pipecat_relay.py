@@ -91,6 +91,15 @@ HEARTBEAT_SECONDS = 30.0
 #: the workers process is actually gone (or the bus is) — never on a
 #: quiet caller, whose silence says nothing about the unit.
 UNIT_HEARTBEAT_TIMEOUT_SECONDS = 45.0
+#: Bounded retries for the finished mark in ``close()`` (the settle
+#: pattern): a short Redis blip must not leave a closed generation
+#: unmarked while its no-replay ``close`` frame still goes out — that
+#: pairing is exactly the zombie window for a waiting duplicate. Three
+#: attempts with short backoff before publishing, plus one more after
+#: publishing if the mark still has not landed; past that bound the
+#: close proceeds regardless (never blocked, never raising).
+FINISHED_MARK_ATTEMPTS = 3
+FINISHED_MARK_BACKOFF_SECONDS = 0.25
 
 
 class PipecatRelayCall:
@@ -482,14 +491,29 @@ class PipecatRelayCall:
         except RuntimeError:  # pragma: no cover - no loop means no call
             pass
 
+    async def _mark_finished(self) -> bool:
+        """One finished-mark attempt; True when it landed, never raises."""
+        try:
+            await self._redis.set(
+                finished_key(self.generation), "1", ex=FINISHED_MARKER_TTL_SECONDS
+            )
+        except Exception:  # noqa: BLE001 - bounded retry in close() decides
+            logger.warning(
+                "voice.pipecat_relay_finished_mark_failed generation=%s",
+                self.generation,
+                exc_info=True,
+            )
+            return False
+        return True
+
     async def close(self) -> None:
         """End the relay: tell the unit, stop reading, release the bus.
 
         Closing ends this generation — every caller of ``close()``
         (ready timeout, refusal, takeover by a newer generation,
         normal hangup) means this incarnation will never serve again —
-        so the generation is marked finished first, best-effort, with
-        the same key/TTL the unit uses. The ``close`` frame itself
+        so the generation is marked finished first, with the same
+        key/TTL the unit uses. The ``close`` frame itself
         rides pub/sub with no replay: a duplicate unit parked in the
         claim loop can acquire after the frame passed (the owner's
         ended+finished settle exhausted against a Redis blip, claim
@@ -499,19 +523,33 @@ class PipecatRelayCall:
         cannot kill a live successor: it names only this generation,
         and a refusal ``ended`` is blocked while an owner of this
         generation holds the claim, so an owner still serving hears
-        the ``close`` frame and ends itself. A failed mark write
-        (bus down) never blocks or raises out of close — the frame
-        still goes out and the relay still releases its bus.
+        the ``close`` frame and ends itself. The mark write is retried
+        a bounded number of times before the frame goes out (and once
+        more after it, if it still has not landed): a single swallowed
+        failure followed by a successful publish on a channel the
+        duplicate has not subscribed to yet would leave neither mark
+        nor frame for its re-checks. A bus that stays down past that
+        bound still never blocks or raises out of close — the frame
+        goes out and the relay releases its bus — but the guarantee is
+        exactly that bound, not absolute: if every mark attempt fails
+        AND the duplicate's final marker read then succeeds finding
+        nothing, the zombie window reopens. (That final read failing
+        is itself fail-closed on the unit side.)
         """
         if self._closed:
             return
         self._closed = True
-        with contextlib.suppress(Exception):
-            await self._redis.set(
-                finished_key(self.generation), "1", ex=FINISHED_MARKER_TTL_SECONDS
-            )
+        marked = False
+        for attempt in range(FINISHED_MARK_ATTEMPTS):
+            if attempt:
+                await asyncio.sleep(FINISHED_MARK_BACKOFF_SECONDS * attempt)
+            if await self._mark_finished():
+                marked = True
+                break
         await self._send_playback_stop()
         await self._publish_control({"type": "close"})
+        if not marked:
+            await self._mark_finished()
         self._ended.set()
         if self._heartbeat is not None:
             self._heartbeat.cancel()

@@ -2893,8 +2893,8 @@ async def test_relay_close_mark_stops_settle_exhausted_zombie():
 async def test_relay_close_mark_failure_still_publishes_close():
     """A dead bus for the finished mark must not block relay close.
 
-    ``close()`` marks its generation finished best-effort before
-    publishing ``close``; if that write fails (Redis down) the close
+    ``close()`` marks its generation finished (bounded retries) before
+    publishing ``close``; if every write fails (Redis down) the close
     frame still goes out, nothing raises, and the relay still releases
     its subscription — the mark is a guard, never a gate on closing.
     """
@@ -2926,7 +2926,8 @@ async def test_relay_close_mark_failure_still_publishes_close():
     await pubsub.subscribe(in_channel(SESSION, relay.generation))
     try:
         await relay.close()  # must not raise
-        assert mark_attempts == [finished_key(relay.generation)]
+        # Bounded: three attempts before the publish, one after it.
+        assert mark_attempts == [finished_key(relay.generation)] * 4
         assert relay.closed
         close_frames = []
         for _ in range(10):
@@ -2988,3 +2989,165 @@ async def test_relay_close_during_live_owner_ends_only_its_generation():
             await second.close()
         await asyncio.sleep(0.2)
         await unit.stop()
+
+
+# ------------------------------------------- round-8 review blockers ----
+
+
+@pytest.mark.parametrize("fail_first", [2, 3])
+async def test_relay_close_mark_retry_stops_waiting_duplicate(fail_first):
+    """A short blip on the relay's finished mark must not zombie.
+
+    ``close()`` used to try the finished mark exactly once, swallow the
+    failure, then publish ``close`` — and if that publish succeeded on a
+    channel the waiting duplicate had not subscribed to yet, the frame
+    passed unseen and no mark existed for its re-checks: it acquired,
+    built and readied a closed call, holding the single slot until
+    idle. The mark is now retried a bounded number of times before the
+    publish (and once more after it if it still has not landed), so a
+    blip that clears inside that bound leaves the mark the duplicate
+    refuses on — whether it clears before or after the publish.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import (
+        claim_key,
+        claim_value,
+        finished_key,
+        out_channel,
+    )
+
+    inner = _fake_redis()
+    relay, _received = _relay(inner)
+    generation = relay.generation
+    mark_attempts: list[str] = []
+
+    class MarkFlakyRedis:
+        def __init__(self, wrapped):
+            self._wrapped = wrapped
+
+        async def set(self, key, *args, **kwargs):
+            if key == finished_key(generation):
+                mark_attempts.append(key)
+                if len(mark_attempts) <= fail_first:
+                    raise ConnectionError("redis blip (injected)")
+            return await self._wrapped.set(key, *args, **kwargs)
+
+        def __getattr__(self, name):
+            return getattr(self._wrapped, name)
+
+    relay._redis = MarkFlakyRedis(inner)
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    duplicate = _unit(inner, factory, takeover_wait_seconds=5.0, idle_timeout_seconds=1.0)
+    # The incumbent owner holds the claim; the duplicate parks in the
+    # claim loop, not yet subscribed to the in-channel.
+    await inner.set(claim_key(SESSION), claim_value(generation, "incumbent"), ex=30)
+    pubsub = inner.pubsub()
+    await pubsub.subscribe(out_channel(SESSION, generation))
+    duplicate_task = asyncio.create_task(duplicate._handle_call(SESSION, TENANT, USER, generation))
+    try:
+        await asyncio.sleep(0.1)  # duplicate parked, pre-checks passed
+        await relay.close()  # mark blips, then lands; close frame passes
+        assert await inner.get(finished_key(generation)) is not None
+        await inner.delete(claim_key(SESSION))  # incumbent releases
+        await asyncio.wait_for(duplicate_task, timeout=6.0)
+        frames = await _drain_out(pubsub)
+        assert sessions == []  # never built: no zombie pipeline
+        assert [f["type"] for f in frames] == ["ended"], frames  # no ready
+        assert "finished" in frames[0]["reason"]
+        assert not duplicate._semaphore.locked()  # slot not held
+        assert len(mark_attempts) == fail_first + 1  # bounded retry, then landed
+    finally:
+        if not duplicate_task.done():
+            duplicate_task.cancel()
+        await relay.close()
+        await pubsub.aclose()
+
+
+async def test_post_subscribe_finished_check_fails_closed_on_bus_error():
+    """The last finished check is fail-closed; the early ones are not.
+
+    The relay closes between the post-claim re-check and the unit's
+    subscription: its finished mark lands and its ``close`` frame
+    passes before the subscription exists (no replay). The
+    post-subscribe re-check is the only thing left between that and a
+    zombie ready — so a bus error reading the marker THERE must refuse
+    by name (``relay_unavailable``), never wave the call through. The
+    earlier checks stay fail-open: a transient error there must not
+    kill a legitimate takeover, because this last check backs them.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import (
+        encode_json,
+        finished_key,
+        in_channel,
+        out_channel,
+    )
+
+    inner = _fake_redis()
+    relay, _received = _relay(inner)
+    generation = relay.generation
+    finished_gets = 0
+
+    class LastCheckBlipRedis:
+        """Marker+close land at subscribe time; the next marker GET fails."""
+
+        def __init__(self, wrapped):
+            self._wrapped = wrapped
+
+        async def get(self, key, *args, **kwargs):
+            nonlocal finished_gets
+            if key == finished_key(generation):
+                finished_gets += 1
+                if finished_gets == 3:  # the post-subscribe re-check
+                    raise ConnectionError("redis blip (injected)")
+            return await self._wrapped.get(key, *args, **kwargs)
+
+        def pubsub(self, *args, **kwargs):
+            wrapped_pubsub = self._wrapped.pubsub(*args, **kwargs)
+            outer = self
+
+            class _PubSub:
+                async def subscribe(self, channel, *a, **kw):
+                    # The relay gives up in the gap: mark first, then
+                    # the close frame — both before this subscription
+                    # exists, so the frame is lost for good.
+                    await outer._wrapped.set(finished_key(generation), "1", ex=300)
+                    await outer._wrapped.publish(
+                        in_channel(SESSION, generation),
+                        encode_json({"type": "close", "generation": generation}),
+                    )
+                    return await wrapped_pubsub.subscribe(channel, *a, **kw)
+
+                def __getattr__(self, name):
+                    return getattr(wrapped_pubsub, name)
+
+            return _PubSub()
+
+        def __getattr__(self, name):
+            return getattr(self._wrapped, name)
+
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    unit = _unit(LastCheckBlipRedis(inner), factory, idle_timeout_seconds=1.0)
+    pubsub = inner.pubsub()
+    await pubsub.subscribe(out_channel(SESSION, generation))
+    try:
+        await asyncio.wait_for(unit._handle_call(SESSION, TENANT, USER, generation), timeout=6.0)
+        frames = await _drain_out(pubsub)
+        assert finished_gets == 3
+        assert sessions == []  # never built
+        assert [f["type"] for f in frames] == ["ended"], frames  # no ready
+        assert frames[0]["reason"] == "relay_unavailable"
+        assert not unit._semaphore.locked()  # slot not held
+    finally:
+        await relay.close()
+        await pubsub.aclose()

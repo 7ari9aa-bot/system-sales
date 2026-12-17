@@ -88,18 +88,28 @@ this transport changes; the pipeline does not.
   still re-announcing, so a later takeover is legitimate rather
   than a zombie readying a closed call. The one exception is the
   relay giving up meanwhile: ``close()`` (ready timeout, refusal,
-  takeover, hangup) marks its own generation finished best-effort
-  — same key, same TTL — before publishing ``close``, because that
-  frame rides pub/sub with no replay and a duplicate acquiring
-  after it passed would otherwise find no mark, subscribe too late
-  to see the close, and ready a closed call until idle. The mark
-  names only the relay's generation and a refusal ``ended`` stays
-  blocked while an owner of that generation holds the claim, so it
-  cannot kill a live successor; a failed mark write never blocks
-  the close itself. The unit also re-checks finished right after
-  subscribing, so a close published before the subscription existed
-  is caught by its mark and one published after is heard by the
-  drain — no gap between them. A non-owner refusal (superseded,
+  takeover, hangup) marks its own generation finished — same key,
+  same TTL — before publishing ``close``, because that frame rides
+  pub/sub with no replay and a duplicate acquiring after it passed
+  would otherwise find no mark, subscribe too late to see the close,
+  and ready a closed call until idle. The mark write is retried a
+  bounded number of times before the publish (three attempts, short
+  backoff) and once more after it if it still has not landed, so a
+  short Redis blip cannot pair a swallowed mark failure with a
+  successful publish nobody was subscribed to hear. The mark names
+  only the relay's generation and a refusal ``ended`` stays blocked
+  while an owner of that generation holds the claim, so it cannot
+  kill a live successor; a bus that stays down past the retry bound
+  never blocks the close itself. The unit also re-checks finished
+  right after subscribing — that final check is fail-closed, so a
+  bus error reading the marker there refuses the call by name
+  (``relay_unavailable``) instead of building it, while the earlier
+  checks stay fail-open so a transient error cannot kill a
+  legitimate takeover. The guarantee is that bound, not absolute: a
+  close published before the subscription existed is caught by its
+  mark, and one published after is heard by the drain, unless the
+  outage exhausted every mark retry and the final read then succeeds
+  finding no mark. A non-owner refusal (superseded,
   busy, already finished) uses the same atomic ended+mark, aborted
   while an owner of that generation holds the claim. Pub/sub teardown
   always closes the subscription even when unsubscribe fails, so

@@ -43,11 +43,17 @@ Resource contract, sized for 0.2 vCPU / 512 MB shared with the pools:
   therefore never end the successor's call, and an ``ended`` can
   never reach the relay without the finished mark that stops a
   delayed duplicate resurrecting the call as a zombie. The relay
-  closing its own generation marks it finished too (best-effort,
-  before its no-replay ``close`` frame): if the owner's settle
-  exhausted against a Redis blip and released the claim unmarked
-  while the relay hit its ready timeout, that mark is what the
-  waiting duplicate's re-check refuses on.
+  closing its own generation marks it finished too (bounded retries
+  before its no-replay ``close`` frame, one more after it): if the
+  owner's settle exhausted against a Redis blip and released the
+  claim unmarked while the relay hit its ready timeout, that mark is
+  what the waiting duplicate's re-check refuses on. The duplicate's
+  final, post-subscribe re-check is fail-closed — a bus error reading
+  the marker there refuses by name instead of readying a call whose
+  close frame may already have passed — while the earlier checks stay
+  fail-open so a transient error cannot kill a legitimate takeover.
+  The residual window is a bus outage that exhausts every mark retry
+  and then answers the final read with no mark: bounded, not zero.
 * **Subscribed before building.** The unit subscribes to the call's
   in-channel as soon as it owns the claim, before the (cold, slow)
   pipeline build. A relay that gives up waiting for ``ready`` and
@@ -427,7 +433,12 @@ class PipecatVoiceService:
         return False
 
     async def _refuse_if_finished(
-        self, session_id, generation: str, ownership: _ClaimOwnership | None = None
+        self,
+        session_id,
+        generation: str,
+        ownership: _ClaimOwnership | None = None,
+        *,
+        fail_closed: bool = False,
     ) -> bool:
         """Publish ``ended: finished`` and return True if already finished.
 
@@ -444,13 +455,32 @@ class PipecatVoiceService:
         legitimately running — and the refusal ``ended`` below is
         blocked while an owner of this generation holds the claim,
         so a mark landing during live service cannot kill it either.
-        A bus error reading the marker is not proof of finished:
-        proceed and let the claim (which the bus just answered) decide.
+        A bus error reading the marker is not proof of finished, so
+        the early checks proceed and let the claim (which the bus just
+        answered) decide — a transient error there must not kill a
+        legitimate takeover, and the final check backs them. The
+        final, post-subscribe check passes ``fail_closed``: by then a
+        relay close may already have marked the generation and sent
+        its no-replay frame past the not-yet-existing subscription,
+        so unknown there refuses by name (``relay_unavailable``)
+        rather than building and readying a possibly-closed call.
         """
         try:
             finished = await self._redis.get(finished_key(generation))
-        except Exception:  # noqa: BLE001 - unknown is not finished
-            return False
+        except Exception:  # noqa: BLE001 - handled per fail_closed below
+            if not fail_closed:
+                return False
+            logger.warning(
+                "voice.pipecat_finished_check_unavailable session=%s generation=%s",
+                session_id,
+                generation,
+                exc_info=True,
+            )
+            if ownership is not None:
+                await self._end_owned_call(session_id, generation, ownership, "relay_unavailable")
+            else:
+                await self._end_unowned_generation(session_id, generation, "relay_unavailable")
+            return True
         if finished is None:
             return False
         logger.info(
@@ -775,14 +805,17 @@ class PipecatVoiceService:
                     await pubsub.aclose()
                 return
             # Re-check finished once more, now subscribed: the relay
-            # marks its generation finished BEFORE publishing close,
-            # so a close published before this subscription existed
-            # (frame lost, no replay) always left its mark behind for
-            # this check, and a close published after it is heard by
-            # the drain before ready. Without this, a relay closing
-            # between the post-claim re-check and the subscribe would
-            # still zombie through the gap.
-            if await self._refuse_if_finished(session_id, generation, ownership):
+            # marks its generation finished (bounded retries) BEFORE
+            # publishing close, so a close published before this
+            # subscription existed (frame lost, no replay) left its
+            # mark behind for this check unless the bus stayed down
+            # past every retry, and a close published after it is
+            # heard by the drain before ready. This last check is
+            # fail-closed: if reading the marker errors here, unknown
+            # is not waved through into a build — the call is refused
+            # ``relay_unavailable``. The earlier checks stay fail-open
+            # precisely because this one backs them.
+            if await self._refuse_if_finished(session_id, generation, ownership, fail_closed=True):
                 await close_pubsub(pubsub, in_channel(session_id, generation))
                 return
             call_task = asyncio.create_task(
