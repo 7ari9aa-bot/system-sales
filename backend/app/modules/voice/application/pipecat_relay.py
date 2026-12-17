@@ -26,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, is_dataclass
@@ -74,6 +75,17 @@ INTERRUPT_MUTE_SECONDS = 2.0
 #: into thousands of Redis messages would amplify one bad frame into
 #: bus and memory pressure on both processes. Dropped, counted, logged.
 MAX_CALLER_FRAME_BYTES = MAX_AUDIO_BYTES
+#: How often the relay proves it is still here. Caller PCM normally
+#: does that 50 times a second, but a muted mic sends nothing and a
+#: handed-off call sends nothing either — without a heartbeat the
+#: unit's idle bound would end both as if the tab had died. Well under
+#: that bound (120 s), so one lost beat changes nothing.
+HEARTBEAT_SECONDS = 30.0
+#: Silence from the unit past this ends the call ``relay_lost``. The
+#: unit heartbeats every 15 s during a call, so this only fires when
+#: the workers process is actually gone (or the bus is) — never on a
+#: quiet caller, whose silence says nothing about the unit.
+UNIT_HEARTBEAT_TIMEOUT_SECONDS = 45.0
 
 
 class PipecatRelayCall:
@@ -90,6 +102,8 @@ class PipecatRelayCall:
         redis_client=None,
         ready_timeout_seconds: float = READY_TIMEOUT_SECONDS,
         generation: str | None = None,
+        heartbeat_seconds: float = HEARTBEAT_SECONDS,
+        unit_heartbeat_timeout_seconds: float = UNIT_HEARTBEAT_TIMEOUT_SECONDS,
     ) -> None:
         self._session_id = str(session_id)
         #: This connection's incarnation of the session. A reconnect of
@@ -104,6 +118,11 @@ class PipecatRelayCall:
         self._redis = redis_client if redis_client is not None else make_voice_redis()
         self._owns_redis = redis_client is None
         self._ready_timeout = ready_timeout_seconds
+        self._heartbeat_seconds = heartbeat_seconds
+        self._unit_heartbeat_timeout = unit_heartbeat_timeout_seconds
+        self._heartbeat: asyncio.Task | None = None
+        self._watchdog: asyncio.Task | None = None
+        self._last_out_at = 0.0
         self._pubsub = None
         self._reader: asyncio.Task | None = None
         self._ready = asyncio.Event()
@@ -207,13 +226,60 @@ class PipecatRelayCall:
         # The unit subscribed before saying ready, so the buffered head
         # of the caller's speech can go now, in order.
         buffered, self._buffered = self._buffered, []
-        for frame in buffered:
-            await self._publish_audio(frame)
+        try:
+            for frame in buffered:
+                await self._publish_audio(frame)
+        except Exception as exc:  # noqa: BLE001 - named, never raw
+            raise VoiceRuntimeUnavailable(
+                "the Pipecat relay bus failed while opening the call"
+            ) from exc
+        self._heartbeat = asyncio.create_task(
+            self._heartbeat_loop(), name="pipecat-relay-heartbeat"
+        )
+        self._last_out_at = time.monotonic()
+        self._watchdog = asyncio.create_task(self._watchdog_loop(), name="pipecat-relay-watchdog")
         logger.info(
             "voice.pipecat_relay_ready session=%s generation=%s",
             self._session_id,
             self.generation,
         )
+
+    async def _heartbeat_loop(self) -> None:
+        """Prove the relay is alive while the caller sends no audio.
+
+        Muted mic and human handoff both stop caller PCM by design;
+        the unit's idle bound exists for a dead API/tab, and this beat
+        is what tells the two apart.
+        """
+        while not self._closed and not self._ended.is_set():
+            await asyncio.sleep(self._heartbeat_seconds)
+            if self._closed or self._ended.is_set():
+                return
+            await self._publish_control({"type": "heartbeat"})
+
+    async def _watchdog_loop(self) -> None:
+        """End the call by name when the unit goes silent.
+
+        Answer audio and transcripts are traffic too, but a quiet call
+        produces neither — the unit's heartbeat is the proof of life,
+        and its absence means workers died mid-call. Without this the
+        browser kept talking into a dead channel until the lease cap.
+        """
+        interval = max(0.05, min(5.0, self._unit_heartbeat_timeout / 3))
+        while not self._closed and not self._ended.is_set():
+            await asyncio.sleep(interval)
+            if self._closed or self._ended.is_set():
+                return
+            if time.monotonic() - self._last_out_at > self._unit_heartbeat_timeout:
+                logger.warning(
+                    "voice.pipecat_unit_silent session=%s generation=%s",
+                    self._session_id,
+                    self.generation,
+                )
+                self.ended_reason = self.ended_reason or "relay_lost"
+                self._ready.set()
+                self._ended.set()
+                return
 
     async def _read_out(self) -> None:
         """Answer audio and transcript frames from the unit, to the browser."""
@@ -224,6 +290,7 @@ class PipecatRelayCall:
                 decoded = decode_message(message.get("data"))
                 if decoded is None:
                     continue
+                self._last_out_at = time.monotonic()
                 kind, payload = decoded
                 if kind == "audio":
                     if self._handed_off or self._muted:
@@ -241,6 +308,8 @@ class PipecatRelayCall:
                     # all): not this call's business, however it arrived.
                     continue
                 frame_type = payload.get("type")
+                if frame_type == "heartbeat":
+                    continue  # proof of life; _last_out_at already moved
                 if frame_type == "ready":
                     self._ready.set()
                 elif frame_type == "playback_stop":
@@ -318,7 +387,21 @@ class PipecatRelayCall:
                 del self._buffered[0]
             return
         self.counts["audio_in"] = self.counts.get("audio_in", 0) + 1
-        await self._publish_audio(pcm)
+        try:
+            await self._publish_audio(pcm)
+        except Exception as exc:  # noqa: BLE001 - named, never raw
+            # A dead bus mid-call ends the call by name (the route
+            # closes 1011 and records it); a raw Redis exception here
+            # crashed the socket handler instead.
+            logger.warning(
+                "voice.pipecat_relay_publish_failed session=%s",
+                self._session_id,
+                exc_info=True,
+            )
+            self.ended_reason = self.ended_reason or "relay_lost"
+            self._ready.set()
+            self._ended.set()
+            raise VoiceRuntimeUnavailable("the Pipecat relay bus was lost") from exc
 
     async def pump(self) -> str:
         """Wait until the unit ends the call. The reader does the work."""
@@ -376,6 +459,16 @@ class PipecatRelayCall:
         await self._send_playback_stop()
         await self._publish_control({"type": "close"})
         self._ended.set()
+        if self._heartbeat is not None:
+            self._heartbeat.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._heartbeat
+            self._heartbeat = None
+        if self._watchdog is not None:
+            self._watchdog.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._watchdog
+            self._watchdog = None
         if self._reader is not None:
             self._reader.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):

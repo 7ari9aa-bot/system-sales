@@ -1112,6 +1112,10 @@ async def test_preview_endpoint_books_the_synthesis_into_ai_usage(db, tenant_ctx
     from app.modules.ai.models import AIUsage
     from app.modules.voice.routers import sessions as sessions_router
 
+    # Previews are the GPT-Live catalog: with VOICE_RUNTIME=off (the
+    # default) the endpoint refuses before synthesis, so this booking
+    # test opts into that runtime like every other preview test.
+    _preview_runtime_on(monkeypatch)
     sessions_router._PREVIEW_CACHE.pop("coral", None)
     sessions_router._PREVIEW_CACHED_AT.pop("coral", None)
     sessions_router._PREVIEW_UNAVAILABLE.pop("coral", None)

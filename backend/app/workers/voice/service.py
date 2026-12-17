@@ -113,6 +113,11 @@ FINISHED_GENERATION_MEMORY_SECONDS = 300.0
 #: the pools with it.
 MEMORY_CHECK_INTERVAL_SECONDS = 5.0
 MEMORY_BREACH_LIMIT = 2
+#: How often the unit proves it is alive on the call's out channel.
+#: The relay ends the call ``relay_lost`` when these stop: a workers
+#: process dying mid-call must not leave the browser talking into a
+#: channel nobody reads until the lease cap.
+UNIT_HEARTBEAT_SECONDS = 15.0
 
 
 class VoiceUnitUnavailable(Exception):
@@ -134,6 +139,8 @@ class PipecatVoiceService:
         takeover_wait_seconds: float = TAKEOVER_WAIT_SECONDS,
         start_timeout_seconds: float = 10.0,
         memory_check_interval_seconds: float = MEMORY_CHECK_INTERVAL_SECONDS,
+        idle_timeout_seconds: float = IDLE_TIMEOUT_SECONDS,
+        heartbeat_seconds: float = UNIT_HEARTBEAT_SECONDS,
     ) -> None:
         self._settings = settings
         self._redis = redis_client if redis_client is not None else make_voice_redis()
@@ -151,6 +158,8 @@ class PipecatVoiceService:
         self._takeover_wait = takeover_wait_seconds
         self._start_timeout = start_timeout_seconds
         self._memory_check_interval = memory_check_interval_seconds
+        self._idle_timeout = idle_timeout_seconds
+        self._heartbeat_seconds = heartbeat_seconds
         self._semaphore = asyncio.Semaphore(MAX_CONCURRENT_CALLS)
         #: Serialises busy-check + slot acquisition: without it two
         #: racing calls can both pass the check and one queues inside
@@ -295,7 +304,20 @@ class PipecatVoiceService:
                     if generation in self._active_generations:
                         continue  # repeat announcement of a call in hand
                     if generation in self._finished_generations:
-                        continue  # delayed duplicate of a finished call
+                        # Delayed duplicate of a finished call. Published,
+                        # not silent — on the single workers process this
+                        # branch is the ONLY place the duplicate lands, so
+                        # a silent continue leaves the relay re-announcing
+                        # until its ready timeout for a call already over.
+                        await self._publish_out(
+                            session_id,
+                            generation,
+                            {
+                                "type": "ended",
+                                "reason": "finished: this connection already ended",
+                            },
+                        )
+                        continue
                     self._active_generations.add(generation)
                     task = asyncio.create_task(
                         self._handle_call(session_id, tenant_id, user_id, generation),
@@ -377,7 +399,14 @@ class PipecatVoiceService:
                 return False
             if claimed:
                 return True
-            raw_incumbent = await self._redis.get(claim_key(session_id))
+            try:
+                raw_incumbent = await self._redis.get(claim_key(session_id))
+            except Exception:  # noqa: BLE001 - no bus, no call, named
+                logger.warning("voice.pipecat_claim_failed session=%s", session_id, exc_info=True)
+                await self._publish_out(
+                    session_id, generation, {"type": "ended", "reason": "relay_unavailable"}
+                )
+                return False
             incumbent = parse_claim_value(raw_incumbent)
             if incumbent is None and raw_incumbent is not None:
                 # A claim this protocol did not write (the pre-generation
@@ -396,7 +425,16 @@ class PipecatVoiceService:
                     session_id,
                     generation,
                 )
-                await self._claim_compare_act(session_id, foreign, renew=False)
+                try:
+                    await self._claim_compare_act(session_id, foreign, renew=False)
+                except Exception:  # noqa: BLE001 - no bus, no call, named
+                    logger.warning(
+                        "voice.pipecat_claim_failed session=%s", session_id, exc_info=True
+                    )
+                    await self._publish_out(
+                        session_id, generation, {"type": "ended", "reason": "relay_unavailable"}
+                    )
+                    return False
                 if time.monotonic() >= deadline:
                     # The foreign value keeps changing (or the delete
                     # keeps losing): this loop obeys the same deadline
@@ -413,12 +451,24 @@ class PipecatVoiceService:
                 await asyncio.sleep(0.25)
                 continue
             if incumbent is not None and incumbent[0] == generation:
-                logger.info(
-                    "voice.pipecat_call_claimed_elsewhere session=%s generation=%s",
-                    session_id,
-                    generation,
-                )
-                return False
+                # Same incarnation, another owner. If that owner is alive
+                # it readies/ends the relay itself and this duplicate
+                # must stay silent; if it died mid-setup (workers
+                # restart) its claim lapses within the TTL and THIS unit
+                # must take the call over — the relay is still
+                # re-announcing the same generation inside its ready
+                # window. Wait for the claim to free, bounded by the
+                # same takeover deadline; never publish an ending for a
+                # generation a live owner may still be opening.
+                if time.monotonic() >= deadline:
+                    logger.info(
+                        "voice.pipecat_call_claimed_elsewhere session=%s generation=%s",
+                        session_id,
+                        generation,
+                    )
+                    return False
+                await asyncio.sleep(0.25)
+                continue
             if incumbent is not None and not generation_is_newer(generation, incumbent[0]):
                 await self._publish_out(
                     session_id,
@@ -546,6 +596,20 @@ class PipecatVoiceService:
             )
             try:
                 await call_task
+            except Exception:  # noqa: BLE001 - never a silent hang
+                # A failure escaping the claimed-call path (a bus error
+                # in the first drain, a gate that raised) must still end
+                # the relay by name: silence leaves it re-announcing
+                # into a generation this unit is about to remember as
+                # finished, hanging until the ready timeout.
+                logger.exception(
+                    "voice.pipecat_call_unexpected_failure session=%s generation=%s",
+                    session_id,
+                    generation,
+                )
+                await self._publish_out(
+                    session_id, generation, {"type": "ended", "reason": "pipeline_failed"}
+                )
             except asyncio.CancelledError:
                 # The heartbeat cancelling the call (claim lost) is a
                 # normal end for this incarnation; only a cancellation
@@ -562,7 +626,21 @@ class PipecatVoiceService:
         finally:
             self._active_generations.discard(generation)
             now = time.monotonic()
-            self._finished_generations[generation] = now
+            if owned_claim:
+                # Only the owner marks finished — in local memory AND on
+                # the bus. A duplicate that was refused (claimed
+                # elsewhere, superseded, bus down) must not poison a
+                # generation that is still legitimately retrying: the
+                # local mark alone used to silence every re-announcement
+                # on this process for five minutes, including the one
+                # that should have taken over from a dead owner.
+                self._finished_generations[generation] = now
+                with contextlib.suppress(Exception):
+                    await self._redis.set(
+                        finished_key(generation),
+                        "1",
+                        ex=int(FINISHED_GENERATION_MEMORY_SECONDS),
+                    )
             stale = [
                 gen
                 for gen, finished_at in self._finished_generations.items()
@@ -570,18 +648,6 @@ class PipecatVoiceService:
             ]
             for gen in stale:
                 del self._finished_generations[gen]
-            if owned_claim:
-                # Mark finished on the bus too, for other processes.
-                # Only the owner marks it: a duplicate that was
-                # refused (claimed elsewhere, superseded) must not
-                # poison a generation that is still legitimately
-                # retrying.
-                with contextlib.suppress(Exception):
-                    await self._redis.set(
-                        finished_key(generation),
-                        "1",
-                        ex=int(FINISHED_GENERATION_MEMORY_SECONDS),
-                    )
             # Compare-and-delete: only our own claim is ever released.
             with contextlib.suppress(Exception):
                 await self._claim_compare_act(session_id, expected, renew=False)
@@ -797,9 +863,15 @@ class PipecatVoiceService:
                     relay_task.cancel()
                     return
 
+        async def watch_heartbeat() -> None:
+            while True:
+                await asyncio.sleep(self._heartbeat_seconds)
+                await self._publish_out(session_id, generation, {"type": "heartbeat"})
+
         watchers = [
             asyncio.create_task(watch_fatal(), name="pipecat-fatal-watch"),
             asyncio.create_task(watch_memory(), name="pipecat-memory-watch"),
+            asyncio.create_task(watch_heartbeat(), name="pipecat-heartbeat"),
         ]
         try:
             await relay_task
@@ -823,7 +895,7 @@ class PipecatVoiceService:
         while True:
             message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
             if message is None:
-                if time.monotonic() - last_traffic > IDLE_TIMEOUT_SECONDS:
+                if time.monotonic() - last_traffic > self._idle_timeout:
                     logger.info("voice.pipecat_call_idle session=%s", session_id)
                     return
                 continue

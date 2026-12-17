@@ -68,7 +68,19 @@ this transport changes; the pipeline does not.
   incumbent to close on its own channel. The unit subscribes to the
   call's in-channel before building the pipeline, so a relay
   ready-timeout `close` during a cold build is heard and frees the
-  slot instead of holding it until the idle timeout.
+  slot instead of holding it until the idle timeout. A finished
+  generation is refused with a published `ended` on every topology —
+  including the single workers process that ran it — and only the
+  claim owner ever marks a generation finished, so a duplicate that
+  was refused (or whose owner died mid-setup) can still take over
+  when the dead claim lapses. The relay heartbeats every 30 s, so
+  the 120 s idle bound ends only calls whose API side is actually
+  gone — a muted mic or a human handoff sends no PCM by design and
+  must not be mistaken for a dead tab. Symmetrically the unit
+  heartbeats on the out channel every 15 s and the relay ends the
+  call `relay_lost` after 45 s of unit silence, so a workers process
+  dying mid-call never leaves the browser talking into a dead
+  channel until the lease cap.
 
 ## Sawtak Arabi TTS
 

@@ -1831,3 +1831,372 @@ async def test_pipeline_close_cancels_a_stuck_run_task(monkeypatch):
     session._run_task = asyncio.create_task(asyncio.sleep(3600))
     await asyncio.wait_for(session.close(), timeout=5.0)
     assert session._run_task is None or session._run_task.done()
+
+
+# ------------------------------------------- round-4 review blockers ----
+
+
+async def test_finished_generation_refusal_published_on_same_unit():
+    """Single-workers topology: the unit that ran the call must answer a
+    delayed duplicate with ``ended``, not silence.
+
+    The published-refusal fix originally sat in ``_handle_call``, which
+    the same process never reaches for a generation in its local
+    finished memory — ``_listen`` continued silently, so a relay
+    re-announcing on the one workers process waited out the whole
+    ready timeout for a call already over.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import (
+        SESSIONS_CHANNEL,
+        decode_message,
+        encode_json,
+        out_channel,
+        session_start_payload,
+    )
+
+    redis = _fake_redis()
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    unit = _unit(redis, factory)
+    await unit.start()
+    call, _received = _relay(redis)
+    generation = call.generation
+    await call.start()
+    await call.close()
+    await asyncio.sleep(0.3)
+    assert len(sessions) == 1
+    pubsub = redis.pubsub()
+    await pubsub.subscribe(out_channel(SESSION, generation))
+    try:
+        await redis.publish(
+            SESSIONS_CHANNEL,
+            encode_json(
+                session_start_payload(
+                    session_id=SESSION, tenant_id=TENANT, user_id=USER, generation=generation
+                )
+            ),
+        )
+        ended = None
+        for _ in range(50):
+            message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=0.1)
+            if message is None:
+                continue
+            decoded = decode_message(message.get("data"))
+            if decoded and decoded[0] == "json" and decoded[1].get("type") == "ended":
+                ended = decoded[1]
+                break
+        assert ended is not None and "finished" in ended["reason"]
+        assert len(sessions) == 1  # refused, never resurrected
+    finally:
+        await pubsub.aclose()
+        await unit.stop()
+
+
+async def test_same_generation_claimed_by_dead_owner_is_taken_over():
+    """A duplicate announcement whose claim owner died before ready must
+    still open once the claim expires — not be refused silently and
+    then poisoned as ``finished`` in local memory.
+
+    Workers restarting mid-setup is the real case: the relay keeps
+    re-announcing the same generation, the dead owner's claim lapses
+    inside the ready window, and the surviving unit must claim it.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import (
+        SESSIONS_CHANNEL,
+        claim_key,
+        claim_value,
+        encode_json,
+        new_generation,
+        session_start_payload,
+    )
+
+    redis = _fake_redis()
+    generation = new_generation()
+    await redis.set(claim_key(SESSION), claim_value(generation, "dead-owner"), ex=1)
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    unit = _unit(redis, factory, takeover_wait_seconds=5.0)
+    await unit.start()
+    try:
+        await redis.publish(
+            SESSIONS_CHANNEL,
+            encode_json(
+                session_start_payload(
+                    session_id=SESSION, tenant_id=TENANT, user_id=USER, generation=generation
+                )
+            ),
+        )
+        for _ in range(60):
+            if sessions:
+                break
+            await asyncio.sleep(0.1)
+        assert len(sessions) == 1
+    finally:
+        await unit.stop()
+
+
+async def test_muted_call_survives_the_idle_bound_via_relay_heartbeat():
+    """Muting the mic stops PCM; handoff stops it too. Neither is a dead
+    call: the relay heartbeats so the unit's idle bound only fires when
+    the API side is actually gone."""
+    redis = _fake_redis()
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    unit = _unit(redis, factory, idle_timeout_seconds=0.4)
+    await unit.start()
+    from app.modules.voice.application.pipecat_relay import PipecatRelayCall
+
+    received: list[bytes] = []
+
+    async def send_audio(pcm: bytes):
+        received.append(pcm)
+
+    call = PipecatRelayCall(
+        session_id=SESSION,
+        tenant_id=TENANT,
+        user_id=USER,
+        send_audio=send_audio,
+        redis_client=redis,
+        ready_timeout_seconds=5.0,
+        heartbeat_seconds=0.05,
+    )
+    try:
+        await call.start()
+        # No caller audio at all (muted) for well past the idle bound.
+        await asyncio.sleep(1.0)
+        assert not call.closed
+        await call.push_audio(b"\x01\x00" * 480)
+        await asyncio.sleep(0.3)
+        assert sessions and sessions[0].audio
+    finally:
+        await call.close()
+        await asyncio.sleep(0.2)
+        await unit.stop()
+
+
+async def test_unexpected_call_failure_is_published_not_silent():
+    """An exception escaping the claimed-call path must still publish
+    ``ended``: silence leaves the relay re-announcing into a generation
+    the unit remembers as finished, hanging until the ready timeout."""
+    from app.modules.voice.runtime.pipecat_protocol import (
+        SESSIONS_CHANNEL,
+        decode_message,
+        encode_json,
+        new_generation,
+        out_channel,
+        session_start_payload,
+    )
+
+    redis = _fake_redis()
+    generation = new_generation()
+
+    def factory(*, send_audio, **kwargs):  # pragma: no cover - patched out
+        return _FakeSession(send_audio)
+
+    unit = _unit(redis, factory)
+
+    async def exploding_run(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    unit._run_claimed_call = exploding_run
+    await unit.start()
+    pubsub = redis.pubsub()
+    await pubsub.subscribe(out_channel(SESSION, generation))
+    try:
+        await redis.publish(
+            SESSIONS_CHANNEL,
+            encode_json(
+                session_start_payload(
+                    session_id=SESSION, tenant_id=TENANT, user_id=USER, generation=generation
+                )
+            ),
+        )
+        ended = None
+        for _ in range(50):
+            message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=0.1)
+            if message is None:
+                continue
+            decoded = decode_message(message.get("data"))
+            if decoded and decoded[0] == "json" and decoded[1].get("type") == "ended":
+                ended = decoded[1]
+                break
+        assert ended is not None
+    finally:
+        await pubsub.aclose()
+        await unit.stop()
+
+
+async def test_relay_push_audio_bus_failure_is_named_unavailable():
+    """A dead bus mid-call refuses by name (the route closes 1011), it
+    does not crash the socket handler with a raw Redis exception."""
+    from app.modules.voice.runtime.selector import VoiceRuntimeUnavailable
+
+    redis = _fake_redis()
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    unit = _unit(redis, factory)
+    await unit.start()
+    call, _received = _relay(redis)
+    try:
+        await call.start()
+
+        async def broken_publish(*args, **kwargs):
+            raise ConnectionError("bus down")
+
+        redis.publish = broken_publish
+        with pytest.raises(VoiceRuntimeUnavailable):
+            await call.push_audio(b"\x01\x00" * 480)
+    finally:
+        await call.close()
+        await unit.stop()
+
+
+async def test_stt_failure_not_spoken_while_answer_is_playing():
+    """The speaking guard must cover playback, not only the instant the
+    brain pushes text frames: an STT error landing mid-answer must not
+    queue the failure sentence behind (or inside) the answer."""
+    pytest.importorskip("pipecat")
+    from types import SimpleNamespace
+
+    spoken: list[str] = []
+
+    def sawtak_handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        spoken.append(json.loads(request.content)["input"])
+        return httpx.Response(200, content=b"\x05\x00" * 24000, headers={"x-sample-rate": "24000"})
+
+    async def turn_runner(transcript, key):
+        return "إجابة طويلة."
+
+    received: list[bytes] = []
+
+    async def send_audio(pcm: bytes):
+        received.append(pcm)
+
+    session = _pipeline_session(
+        sawtak_handler=sawtak_handler,
+        stt_handler=lambda request: httpx.Response(200, json={"text": ""}),
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+    )
+    await session.start()
+    try:
+        await _ask(session)
+        for _ in range(100):
+            if len(received) >= 5:
+                break
+            await asyncio.sleep(0.05)
+        assert len(received) >= 5  # answer audio is playing now
+        await session._handle_pipeline_error(
+            SimpleNamespace(error="STT failed: late segment", processor=session._stt)
+        )
+        await asyncio.sleep(0.5)
+        assert spoken == ["إجابة طويلة."]
+    finally:
+        await session.close()
+
+
+async def test_unit_death_mid_call_ends_the_relay_by_name():
+    """Workers dying mid-call must not leave a listening zombie: the
+    unit heartbeats on the out channel and the relay ends the call
+    ``relay_lost`` when the beats stop, instead of publishing caller
+    audio into a channel nobody reads until the lease cap."""
+    redis = _fake_redis()
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    # Unit heartbeat effectively never during this test = dead unit.
+    unit = _unit(redis, factory, heartbeat_seconds=60.0)
+    await unit.start()
+    from app.modules.voice.application.pipecat_relay import PipecatRelayCall
+
+    received: list[bytes] = []
+
+    async def send_audio(pcm: bytes):
+        received.append(pcm)
+
+    call = PipecatRelayCall(
+        session_id=SESSION,
+        tenant_id=TENANT,
+        user_id=USER,
+        send_audio=send_audio,
+        redis_client=redis,
+        ready_timeout_seconds=5.0,
+        heartbeat_seconds=0.05,
+        unit_heartbeat_timeout_seconds=0.3,
+    )
+    try:
+        await call.start()
+        for _ in range(50):
+            if call.closed:
+                break
+            await asyncio.sleep(0.1)
+        assert call.closed
+        assert call.ended_reason == "relay_lost"
+    finally:
+        await call.close()
+        await unit.stop()
+
+
+async def test_unit_heartbeat_keeps_a_quiet_call_alive():
+    """The other half: a live unit's beats keep a silent call open."""
+    redis = _fake_redis()
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    unit = _unit(redis, factory, heartbeat_seconds=0.05)
+    await unit.start()
+    from app.modules.voice.application.pipecat_relay import PipecatRelayCall
+
+    received: list[bytes] = []
+
+    async def send_audio(pcm: bytes):
+        received.append(pcm)
+
+    call = PipecatRelayCall(
+        session_id=SESSION,
+        tenant_id=TENANT,
+        user_id=USER,
+        send_audio=send_audio,
+        redis_client=redis,
+        ready_timeout_seconds=5.0,
+        heartbeat_seconds=0.05,
+        unit_heartbeat_timeout_seconds=0.3,
+    )
+    try:
+        await call.start()
+        await asyncio.sleep(0.9)
+        assert not call.closed
+    finally:
+        await call.close()
+        await asyncio.sleep(0.2)
+        await unit.stop()

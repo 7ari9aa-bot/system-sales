@@ -347,6 +347,11 @@ def build_call_session(
     # Shared per-call marks: end-of-speech -> first answer audio (TTFA
     # for the whole turn, beside Sawtak's per-sentence TTFA).
     marks: dict[str, float | None] = {"transcript_at": None, "first_audio_ms": None}
+    # Whether answer audio is actually playing (paced queue non-empty /
+    # sender mid-frame), shared Output -> Brain: the brain's own flag
+    # only covers the instant it pushes text frames, which is not when
+    # an STT error lands mid-answer.
+    playback: dict[str, bool] = {"speaking": False}
     # Caller bytes queued into the pipeline but not yet consumed by
     # InputProcessor; PipecatCallSession.queue_audio bounds it.
     pending_input: dict[str, int] = {"bytes": 0}
@@ -422,6 +427,10 @@ def build_call_session(
             self._handed_off = False
             self._closed = False
             self._last_stt_failure_at = 0.0
+            #: Serialises LLM response frames: the turn task and the
+            #: STT-failure announcement (error-handler task) must never
+            #: interleave Start/Text/End into the TTS aggregator.
+            self._push_lock = asyncio.Lock()
             #: Set after assembly: flushes paced output + playback-stop
             #: on barge-in, without waiting for the interruption frame
             #: to travel through TTS first.
@@ -453,21 +462,27 @@ def build_call_session(
             while an answer is already speaking (that speech is not
             silence) and after handoff (a human owns the call).
             """
-            if self._closed or self._handed_off or self._speaking:
-                logger.info(
-                    "voice.pipecat_stt_failure_not_spoken session=%s handed_off=%s speaking=%s",
-                    session_id,
-                    self._handed_off,
-                    self._speaking,
+            async with self._push_lock:
+                speaking = (
+                    self._speaking
+                    or playback["speaking"]
+                    or (self._turn_task is not None and not self._turn_task.done())
                 )
-                return
-            now = time.monotonic()
-            if now - self._last_stt_failure_at < STT_FAILURE_COOLDOWN_SECONDS:
-                return
-            self._last_stt_failure_at = now
-            await self.push_frame(LLMFullResponseStartFrame())
-            await self.push_frame(LLMTextFrame(STT_FAILURE_SENTENCE + " "))
-            await self.push_frame(LLMFullResponseEndFrame())
+                if self._closed or self._handed_off or speaking:
+                    logger.info(
+                        "voice.pipecat_stt_failure_not_spoken session=%s handed_off=%s speaking=%s",
+                        session_id,
+                        self._handed_off,
+                        speaking,
+                    )
+                    return
+                now = time.monotonic()
+                if now - self._last_stt_failure_at < STT_FAILURE_COOLDOWN_SECONDS:
+                    return
+                self._last_stt_failure_at = now
+                await self.push_frame(LLMFullResponseStartFrame())
+                await self.push_frame(LLMTextFrame(STT_FAILURE_SENTENCE + " "))
+                await self.push_frame(LLMFullResponseEndFrame())
 
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
@@ -540,14 +555,15 @@ def build_call_session(
                 len(sentences),
                 int((time.perf_counter() - started) * 1000),
             )
-            self._speaking = True
-            try:
-                await self.push_frame(LLMFullResponseStartFrame())
-                for sentence in sentences:
-                    await self.push_frame(LLMTextFrame(sentence + " "))
-                await self.push_frame(LLMFullResponseEndFrame())
-            finally:
-                self._speaking = False
+            async with self._push_lock:
+                self._speaking = True
+                try:
+                    await self.push_frame(LLMFullResponseStartFrame())
+                    for sentence in sentences:
+                        await self.push_frame(LLMTextFrame(sentence + " "))
+                    await self.push_frame(LLMFullResponseEndFrame())
+                finally:
+                    self._speaking = False
 
     class OutputProcessor(FrameProcessor):
         """Answer PCM to the relay, paced in real time; rest ends here.
@@ -599,11 +615,13 @@ def build_call_session(
                 )
             should_stop = self._dirty or force
             self._dirty = False
+            playback["speaking"] = False
             if should_stop and send_playback_stop is not None:
                 await send_playback_stop()
 
         def _enqueue(self, audio: bytes) -> None:
             self._dirty = True
+            playback["speaking"] = True
             for start in range(0, len(audio), OUTPUT_FRAME_BYTES):
                 chunk = audio[start : start + OUTPUT_FRAME_BYTES]
                 if self._queue.full():
@@ -658,6 +676,12 @@ def build_call_session(
                             exc_info=True,
                         )
                 next_due = due + len(chunk) / (WIRE_RATE * 2)
+                if self._queue.empty():
+                    # Paced out in real time, so an empty queue is the
+                    # browser finishing playback: the answer is over
+                    # unless the next sentence is already synthesising
+                    # (its first frame re-marks speaking on enqueue).
+                    playback["speaking"] = False
 
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
