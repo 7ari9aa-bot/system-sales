@@ -910,7 +910,7 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
     from pipecat.frames.frames import ErrorFrame
 
     from app.workers.voice.pipeline import STT_FAILURE_SENTENCE, build_call_session
-    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
+    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig, split_sentences
     from app.workers.voice.stt import SttClient, SttConfig
 
     spoken: list[str] = []
@@ -942,16 +942,19 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
     )
     await session.start()
     try:
+        # Sawtak speaks sentence by sentence, so the failure note
+        # arrives as its split sentences, in order.
+        expected = split_sentences(STT_FAILURE_SENTENCE)
         await session._worker.queue_frame(ErrorFrame(error="STT failed: HTTP 500"))
         for _ in range(50):
-            if spoken:
+            if len(spoken) >= len(expected):
                 break
             await asyncio.sleep(0.1)
-        assert spoken == [STT_FAILURE_SENTENCE]
+        assert spoken == expected
         # A second failure inside the cooldown is not spoken again.
         await session._worker.queue_frame(ErrorFrame(error="STT failed: HTTP 500"))
         await asyncio.sleep(0.5)
-        assert spoken == [STT_FAILURE_SENTENCE]
+        assert spoken == expected
     finally:
         await session.close()
 
