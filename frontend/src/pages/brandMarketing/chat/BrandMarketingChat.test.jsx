@@ -13,14 +13,19 @@ const now = new Date();
 const iso = (offsetMs) => new Date(now.getTime() - offsetMs).toISOString();
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
+// Recents group by calendar day, so thread fixtures anchor to local noon of
+// the intended day: "an hour ago" is yesterday during the first hour after
+// midnight and the grouped-recents test failed on exactly that boundary.
+const isoOnDay = (daysAgo) =>
+  new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 12).toISOString();
 
 function makeClient(overrides = {}) {
   const state = {
     threads: [
-      { id: "t-today", title: "حملة تشكيلة الشتا", status: "active", updated_at: iso(HOUR) },
-      { id: "t-yday", title: "منشور الجواكت", status: "active", updated_at: iso(DAY + HOUR) },
-      { id: "t-old", title: "أفكار رمضان", status: "active", updated_at: iso(5 * DAY) },
-      { id: "t-arch", title: "محادثة مؤرشفة", status: "archived", updated_at: iso(2 * DAY) },
+      { id: "t-today", title: "حملة تشكيلة الشتا", status: "active", updated_at: isoOnDay(0) },
+      { id: "t-yday", title: "منشور الجواكت", status: "active", updated_at: isoOnDay(1) },
+      { id: "t-old", title: "أفكار رمضان", status: "active", updated_at: isoOnDay(5) },
+      { id: "t-arch", title: "محادثة مؤرشفة", status: "archived", updated_at: isoOnDay(2) },
     ],
     messages: {
       "t-today": [
