@@ -323,6 +323,7 @@ async def resolve_scope(
                     UserLocationAccess.location_id,
                     WorkspaceMembership.workspace_id,
                 )
+                .select_from(Location)
                 .outerjoin(
                     UserLocationAccess,
                     sa.and_(
@@ -366,6 +367,7 @@ async def resolve_scope(
                     Tenant.workspace_id,
                     WorkspaceMembership.workspace_id,
                 )
+                .select_from(Workspace)
                 .outerjoin(Tenant, Tenant.id == tenant_id)
                 .outerjoin(
                     WorkspaceMembership,

@@ -368,7 +368,7 @@ class _GucSession:
 
     async def execute(self, statement, params=None):  # noqa: ANN001, ANN202
         if "set_config" in str(statement):
-            assert params["guc"] == "app.tenant_id", params
+            assert params["tenant_guc"] == "app.tenant_id", params
             self.bound_tenant = uuid.UUID(params["tenant_id"])
             return SimpleNamespace(scalar_one_or_none=lambda: None)
         assert "FROM attachments" in str(statement), str(statement)

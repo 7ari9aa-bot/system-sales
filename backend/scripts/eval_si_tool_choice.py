@@ -248,6 +248,20 @@ CASES: tuple[Case, ...] = (
         ("si_inventory",),
         note="sales and stock in parallel",
     ),
+    # ── memory and brand marketing ───────────────────────────────────
+    Case("افتكر إن المورد الرئيسي اسمه حسين", ("si_memory",), {"action": "remember"}),
+    Case("إنت فاكر عني إيه؟", ("si_memory",), {"action": "list"}),
+    Case("تسويق البراند واقف ولا شغال؟", ("si_marketing",), {"view": "status"}),
+    Case("إيه اللي هينزل الأسبوع ده؟", ("si_marketing",), {"view": "calendar"}),
+    Case("فيه تنبيهات في التسويق؟", ("si_marketing",), {"view": "alerts"}),
+    Case("وريني آخر بوست اتعمل", ("si_marketing",), {"view": "item"}),
+    Case("البوست اللي نزل امبارح عمل إيه؟", ("si_marketing",), {"view": "post"}),
+    Case("أداء التسويق آخر شهر عامل إيه؟", ("si_marketing",), {"view": "performance"}),
+    Case(
+        "اعملي بوست عن الكولكشن الجديد",
+        ("si_marketing_control",),
+        {"action": "request_post"},
+    ),
 )
 
 

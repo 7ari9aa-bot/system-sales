@@ -82,6 +82,40 @@ def tools_visible_to(tools, permission_codes) -> list:
     return shown
 
 
+#: A name that only DESCRIBES money (an info/policy page) is not a money
+#: action — unless it also carries an action verb, in which case it does
+#: something (``create_refund_policy`` writes; ``refund_policy`` only reads).
+_INFORMATIONAL_TOKENS = frozenset({"info", "policy"})
+_ACTION_VERBS = frozenset(
+    {
+        "apply",
+        "issue",
+        "create",
+        "grant",
+        "set",
+        "remove",
+        "update",
+        "change",
+        "modify",
+        "cancel",
+        "void",
+        "charge",
+        "redeem",
+        "override",
+        "collect",
+        "record",
+        "process",
+        "take",
+        "mark",
+        "adjust",
+        "waive",
+        "place",
+        "confirm",
+        "delete",
+        "edit",
+    }
+)
+
 #: Verbs that name a state change. A tool whose name starts with one is not
 #: a read, whatever its author remembered to set risk_level to.
 _MUTATING_VERBS = frozenset(
@@ -118,6 +152,12 @@ _MUTATING_VERBS = frozenset(
 
 def _mutating_verb_for_tool(name: str) -> str | None:
     tokens = name.lower().split("_")
+    # A name that only DESCRIBES a thing (``refund_policy``, ``discount_info``)
+    # is a read even when its first token is a verb elsewhere; an action verb
+    # beside it (``create_refund_policy``) makes it a write again. Same
+    # exemption _money_action_for_tool applies, for the same reason.
+    if {"info", "policy"} & set(tokens) and not (_ACTION_VERBS & set(tokens)):
+        return None
     return tokens[0] if tokens and tokens[0] in _MUTATING_VERBS else None
 
 
@@ -274,40 +314,6 @@ _MONEY_ACTION_PATTERNS: tuple[tuple[frozenset[str], str], ...] = (
     (frozenset({"waive"}), "discount"),
 )
 
-#: A name that only DESCRIBES money (an info/policy page) is not a money
-#: action — unless it also carries an action verb, in which case it does
-#: something (``create_refund_policy`` writes; ``refund_policy`` only reads).
-_INFORMATIONAL_TOKENS = frozenset({"info", "policy"})
-_ACTION_VERBS = frozenset(
-    {
-        "apply",
-        "issue",
-        "create",
-        "grant",
-        "set",
-        "remove",
-        "update",
-        "change",
-        "modify",
-        "cancel",
-        "void",
-        "charge",
-        "redeem",
-        "override",
-        "collect",
-        "record",
-        "process",
-        "take",
-        "mark",
-        "adjust",
-        "waive",
-        "place",
-        "confirm",
-        "delete",
-        "edit",
-    }
-)
-
 
 def _money_action_for_tool(name: str) -> str | None:
     """The money action a tool performs, if it performs one (registered name, else pattern).
@@ -365,15 +371,20 @@ async def requires_approval(
     if spec.risk_level not in ("LOW", "MEDIUM"):
         # Unknown risk level: fail closed, never inline.
         return True
+    action = _money_action_for_tool(spec.name)
+    if action is not None:
+        # The money gate is the specific one: Confirm-first unless the agent's
+        # autonomy explicitly allows this action. It must run before the
+        # generic mutating-name backstop below, or an explicitly autonomous
+        # refund would still park for approval and the autonomy setting would
+        # mean nothing.
+        from app.modules.ai.personality import money_action_requires_approval
+
+        return money_action_requires_approval(autonomy, action)
     if spec.risk_level == "LOW" and _mutating_verb_for_tool(spec.name) is not None:
         # Registration refuses this shape; a spec that bypassed registration
         # (built directly, restored from storage) still fails closed here.
         return True
-    action = _money_action_for_tool(spec.name)
-    if action is not None:
-        from app.modules.ai.personality import money_action_requires_approval
-
-        return money_action_requires_approval(autonomy, action)
     return False
 
 

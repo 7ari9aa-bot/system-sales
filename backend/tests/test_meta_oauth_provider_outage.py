@@ -13,7 +13,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app.core.security import create_oauth_state_token
 from tests.test_meta_oauth import (
-    ALL_FACEBOOK_PERMISSIONS,
+    ALL_GRANTED_PERMISSIONS,
     PAGE_ID,
     PAGE_TOKEN,
     _app,
@@ -51,7 +51,7 @@ def _graph(*, broken_step: str, broken: httpx.Response):
                 200,
                 json={
                     "data": [
-                        {"permission": p, "status": "granted"} for p in ALL_FACEBOOK_PERMISSIONS
+                        {"permission": p, "status": "granted"} for p in ALL_GRANTED_PERMISSIONS
                     ]
                 },
             )

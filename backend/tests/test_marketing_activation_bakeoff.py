@@ -204,16 +204,16 @@ def test_shadow_unknown_cost_and_tenant_mixing_fail_closed():
 def test_cost_quota_reserve_settle_and_run_budget():
     ledger = CostLedger(
         quota=TenantQuota(
-            max_calls_per_day=2, max_cost_usd_per_day=Decimal("1"), run_budget_usd=Decimal("0.02")
+            max_calls_per_day=2, max_cost_usd_per_day=Decimal("1"), run_budget_usd=Decimal("0.001")
         )
     )
-    usage = Usage(tokens_in=3000, tokens_out=800)  # brain: $0.014
+    usage = Usage(tokens_in=3000, tokens_out=800)  # brain (GPT-6 Luna): $0.0007
     reserved = ledger.reserve(TENANT, ModelRole.BRAIN, usage, day=DAY)
-    assert reserved == Decimal("0.014")
+    assert reserved == Decimal("0.0007")
     with pytest.raises(QuotaRefused):  # run budget hard stop
         ledger.reserve(TENANT, ModelRole.BRAIN, usage, day=DAY)
     ledger.settle(TENANT, reserved, reserved, day=DAY, accepted_post=True)
-    assert ledger.cost_per_accepted_post(TENANT) == Decimal("0.014")
+    assert ledger.cost_per_accepted_post(TENANT) == Decimal("0.0007")
 
 
 def test_unverified_price_role_cannot_reserve():
@@ -262,7 +262,7 @@ def test_bakeoff_budget_known_vs_unknown_and_approval_gate():
     budget = estimate_budget()
     # Brain 18x3 + critic (18+8)x3 + background 6x2 at registry prices.
     assert budget.known_total_usd == (
-        Decimal("0.014") * 54 + Decimal("0.00035") * 78 + Decimal("0.0336") * 12
+        Decimal("0.0007") * 54 + Decimal("0.000441") * 78 + Decimal("0.0336") * 12
     )
     assert set(budget.unknown_roles) == {ModelRole.PRODUCT_CUTOUT, ModelRole.ARABIC_OCR}
     assert budget.proposed_cap_usd == Decimal("15")

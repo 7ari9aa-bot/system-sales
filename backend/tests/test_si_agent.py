@@ -60,6 +60,17 @@ async def _seed(db, tenant_id, agent_with_tools: bool = True):
     # analytics_agent.enabled is off (its default), so a test that asserts what the model does
     # must switch the feature on exactly as an owner does. Every SI test seeds through here.
     await SettingsService(db, tenant_id).set("analytics_agent.enabled", True, scope=Scope.TENANT)
+    # One SI agent per tenant (uq_agents_tenant_kind): a test that asks
+    # twice seeds once and reuses it.
+    from sqlalchemy import select as _select
+
+    existing = (
+        await db.execute(
+            _select(Agent).where(Agent.tenant_id == tenant_id, Agent.kind == "sales_intelligence")
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return existing
     # The agent always exists (the run is addressed to it); ``agent_with_tools`` only decides
     # whether the si_* tools are granted to it.
     agent = Agent(

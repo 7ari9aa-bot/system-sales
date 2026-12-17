@@ -123,6 +123,9 @@ def _minimum(tool: str) -> dict:
         "si_shop_admin": {"view": "settings"},
         "si_expenses_profit": {"view": "expenses"},
         "si_purchasing": {"view": "purchasing"},
+        "si_memory": {"action": "list"},
+        "si_marketing": {},
+        "si_marketing_control": {"action": "view_status"},
     }[tool]
 
 

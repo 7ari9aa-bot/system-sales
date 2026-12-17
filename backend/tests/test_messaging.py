@@ -89,7 +89,11 @@ async def test_webchat_ingest_idempotent_on_client_message_id(db, tenant_ctx):
     assert first is not None
     assert second is None  # duplicate rejected
     count = len(
-        (await db.execute(select(Message).where(Message.channel_message_id == cm_id)))
+        (
+            await db.execute(
+                select(Message).where(Message.channel_message_id == message.channel_message_id)
+            )
+        )
         .scalars()
         .all()
     )

@@ -1,5 +1,5 @@
 {
- "version": "1.29976b79fd89",
+ "version": "1.869fc0d00713",
  "generated_by": "backend/scripts/generate_assistant_knowledge.py",
  "sources": [
   "backend/app/modules/settings/registry.py",
@@ -9,8 +9,8 @@
   "backend/scripts/assistant_knowledge_content.py (curated)"
  ],
  "counts": {
-  "chunks": 293,
-  "routes": 211,
+  "chunks": 289,
+  "routes": 220,
   "settings": 140
  },
  "chunks": [
@@ -467,7 +467,9 @@
     "/settings/shop/hours",
     "/settings/shop/inventory",
     "/settings/shop/policies",
-    "/settings/shop/purchasing"
+    "/settings/shop/purchasing",
+    "/settings/approvals",
+    "/settings/registry"
    ]
   },
   {
@@ -582,6 +584,7 @@
    "routes": [
     "/settings/agents",
     "/settings/ai",
+    "/settings/agents/shared",
     "/settings/agents/advanced",
     "/settings/agents/assistant",
     "/settings/agents/console",
@@ -632,6 +635,8 @@
     "اسعار"
    ],
    "routes": [
+    "/settings/plan",
+    "/settings/billing/plans",
     "/settings/advanced/billing",
     "/settings/billing",
     "/settings/usage",
@@ -656,6 +661,9 @@
     "ضريبة القيمة المضافة"
    ],
    "routes": [
+    "/settings/einvoice",
+    "/settings/einvoice/defaults",
+    "/settings/einvoice/identity",
     "/settings/advanced/einvoice",
     "/settings/einvoice/receipts",
     "/settings/advanced/einvoice/defaults",
@@ -676,6 +684,8 @@
     "barcode"
    ],
    "routes": [
+    "/settings/barcode",
+    "/settings/barcode/devices",
     "/settings/advanced/barcode",
     "/settings/advanced/barcode/devices"
    ]
@@ -694,6 +704,7 @@
     "audit"
    ],
    "routes": [
+    "/settings/activity",
     "/settings/advanced/activity"
    ]
   },
@@ -1371,11 +1382,11 @@
    ]
   },
   {
-   "id": "notbuilt-export-backup",
-   "kind": "not_built",
-   "title": "تصدير البيانات والنسخ الاحتياطي",
-   "body": "تصدير بيانات المتجر كاملة أو تنزيل نسخة احتياطية من الإعدادات مش موجود لسه. التقارير من الكاشير والتحليلات هي طريق الأرقام حاليًا.",
-   "path": "القائمة الجانبية ← التقارير",
+   "id": "settings-backup",
+   "kind": "page",
+   "title": "تصدير بيانات المحل",
+   "body": "ملف واحد ببيانات المحل الحالية للاحتفاظ بنسخة من سجلاتك، من صفحة تصدير بيانات المحل في الإعدادات.",
+   "path": "الإعدادات ← المحل والفروع ← تصدير بيانات المحل",
    "keywords": [
     "تصدير",
     "نسخة احتياطية",
@@ -1384,6 +1395,8 @@
     "تنزيل بيانات"
    ],
    "routes": [
+    "/settings/shop/backup",
+    "/settings/pos/tools/backup",
     "/cashier/reports"
    ]
   },
@@ -3852,7 +3865,7 @@
    "id": "route-plans",
    "kind": "page",
    "title": "صفحة /plans",
-   "body": "المسار /plans رابط قديم بيحوّل تلقائيًا إلى /settings/plans.",
+   "body": "المسار /plans رابط قديم بيحوّل تلقائيًا إلى /settings/plan?tab=compare.",
    "path": "/plans",
    "keywords": [
     "/plans"
@@ -3995,7 +4008,7 @@
    "id": "route-settings-billing-page",
    "kind": "page",
    "title": "صفحة /settings/billing/:page",
-   "body": "المسار /settings/billing/:page رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/billing.",
+   "body": "المسار /settings/billing/:page رابط قديم بيحوّل تلقائيًا إلى /settings/plan.",
    "path": "/settings/billing/:page",
    "keywords": [
     "/settings/billing/:page"
@@ -4008,7 +4021,7 @@
    "id": "route-settings-billing-invoices",
    "kind": "page",
    "title": "صفحة /settings/billing/invoices",
-   "body": "المسار /settings/billing/invoices رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/billing/invoices.",
+   "body": "المسار /settings/billing/invoices رابط قديم بيحوّل تلقائيًا إلى /settings/plan.",
    "path": "/settings/billing/invoices",
    "keywords": [
     "/settings/billing/invoices"
@@ -4018,23 +4031,10 @@
    ]
   },
   {
-   "id": "route-settings-billing-plans",
-   "kind": "page",
-   "title": "صفحة /settings/billing/plans",
-   "body": "المسار /settings/billing/plans رابط قديم بيحوّل تلقائيًا إلى /settings/plans.",
-   "path": "/settings/billing/plans",
-   "keywords": [
-    "/settings/billing/plans"
-   ],
-   "routes": [
-    "/settings/billing/plans"
-   ]
-  },
-  {
    "id": "route-settings-billing-renewal",
    "kind": "page",
    "title": "صفحة /settings/billing/renewal",
-   "body": "المسار /settings/billing/renewal رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/billing/renewal.",
+   "body": "المسار /settings/billing/renewal رابط قديم بيحوّل تلقائيًا إلى /settings/plan.",
    "path": "/settings/billing/renewal",
    "keywords": [
     "/settings/billing/renewal"
@@ -4044,55 +4044,16 @@
    ]
   },
   {
-   "id": "route-settings-einvoice",
-   "kind": "page",
-   "title": "صفحة /settings/einvoice",
-   "body": "المسار /settings/einvoice رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/einvoice.",
-   "path": "/settings/einvoice",
-   "keywords": [
-    "/settings/einvoice"
-   ],
-   "routes": [
-    "/settings/einvoice"
-   ]
-  },
-  {
    "id": "route-settings-einvoice-page",
    "kind": "page",
    "title": "صفحة /settings/einvoice/:page",
-   "body": "المسار /settings/einvoice/:page رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/einvoice.",
+   "body": "المسار /settings/einvoice/:page رابط قديم بيحوّل تلقائيًا إلى /settings/einvoice.",
    "path": "/settings/einvoice/:page",
    "keywords": [
     "/settings/einvoice/:page"
    ],
    "routes": [
     "/settings/einvoice/:page"
-   ]
-  },
-  {
-   "id": "route-settings-einvoice-defaults",
-   "kind": "page",
-   "title": "صفحة /settings/einvoice/defaults",
-   "body": "المسار /settings/einvoice/defaults رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/einvoice/defaults.",
-   "path": "/settings/einvoice/defaults",
-   "keywords": [
-    "/settings/einvoice/defaults"
-   ],
-   "routes": [
-    "/settings/einvoice/defaults"
-   ]
-  },
-  {
-   "id": "route-settings-einvoice-identity",
-   "kind": "page",
-   "title": "صفحة /settings/einvoice/identity",
-   "body": "المسار /settings/einvoice/identity رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/einvoice/identity.",
-   "path": "/settings/einvoice/identity",
-   "keywords": [
-    "/settings/einvoice/identity"
-   ],
-   "routes": [
-    "/settings/einvoice/identity"
    ]
   },
   {
@@ -4216,7 +4177,7 @@
    "id": "route-settings-pos-devices",
    "kind": "page",
    "title": "صفحة /settings/pos/devices",
-   "body": "المسار /settings/pos/devices رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/barcode/devices.",
+   "body": "المسار /settings/pos/devices رابط قديم بيحوّل تلقائيًا إلى /settings/barcode/devices.",
    "path": "/settings/pos/devices",
    "keywords": [
     "/settings/pos/devices"
@@ -4229,7 +4190,7 @@
    "id": "route-settings-pos-einvoice",
    "kind": "page",
    "title": "صفحة /settings/pos/einvoice",
-   "body": "المسار /settings/pos/einvoice رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/einvoice.",
+   "body": "المسار /settings/pos/einvoice رابط قديم بيحوّل تلقائيًا إلى /settings/einvoice.",
    "path": "/settings/pos/einvoice",
    "keywords": [
     "/settings/pos/einvoice"
@@ -4294,7 +4255,7 @@
    "id": "route-settings-pos-registers-and-devices",
    "kind": "page",
    "title": "صفحة /settings/pos/registers-and-devices",
-   "body": "المسار /settings/pos/registers-and-devices رابط قديم بيحوّل تلقائيًا إلى /settings/advanced/barcode/devices.",
+   "body": "المسار /settings/pos/registers-and-devices رابط قديم بيحوّل تلقائيًا إلى /settings/barcode/devices.",
    "path": "/settings/pos/registers-and-devices",
    "keywords": [
     "/settings/pos/registers-and-devices"

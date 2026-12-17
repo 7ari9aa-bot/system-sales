@@ -1,8 +1,8 @@
 {
   "measured": {
     "operations": 851,
-    "sha256": "2e9c21657065bcd290d9b310a282112be672f636455da2d2ea44e3b8fe36d6d6",
-    "typed_operations": 500
+    "sha256": "24ebf6e3640c620bf233a6d0f4760597f867c0bec9fae0b5e1b9a215d097a735",
+    "typed_operations": 501
   },
   "spec": {
     "components": {
@@ -71484,7 +71484,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/IntegrationOut"
+                  }
                 }
               },
               "description": "Successful Response"

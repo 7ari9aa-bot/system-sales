@@ -30,17 +30,25 @@ OLD = (
 FOCUSES = ("drivers", "seasonality", "customers", "fulfillment")
 # A window now ends at the question's own moment, so two calls made a microsecond apart have
 # different ends. The parity check compares CONTENT: the end is a clock reading, not an answer.
-_CLOCK = {"data_as_of", "computed_at", "period_end"}
+_CLOCK = {"data_as_of", "computed_at", "period_end", "end"}  # period.end = resolve instant
 
 
-def _same(new, old) -> bool:
+def _same(new, old, _path="") -> bool:
     """Equal in everything but the compute-time stamps (the originals differ on them too)."""
     if isinstance(new, dict) and isinstance(old, dict):
-        return new.keys() == old.keys() and all(
-            _same(new[k], old[k]) for k in new if k not in _CLOCK
-        )
+        if new.keys() != old.keys():
+            print(f"KEYS {_path}: {sorted(new.keys() ^ old.keys())}")
+            return False
+        return all(_same(new[k], old[k], f"{_path}.{k}") for k in new if k not in _CLOCK)
     if isinstance(new, list) and isinstance(old, list):
-        return len(new) == len(old) and all(_same(a, b) for a, b in zip(new, old, strict=True))
+        if len(new) != len(old):
+            print(f"LEN {_path}: {len(new)} != {len(old)}")
+            return False
+        return all(
+            _same(a, b, f"{_path}[{i}]") for i, (a, b) in enumerate(zip(new, old, strict=True))
+        )
+    if new != old:
+        print(f"DIFF {_path}: {new!r} != {old!r}")
     return new == old
 
 

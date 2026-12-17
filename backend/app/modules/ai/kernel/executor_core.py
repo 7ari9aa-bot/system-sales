@@ -233,6 +233,10 @@ class ExecutionContext:
     idempotency_key: str
     expected_data_version: str
     actor_user_id: str | None = None
+    # The kernel's clock for this execution. The domain executor must
+    # judge plan expiry against the same instant the kernel claimed
+    # with, never a second wall-clock read.
+    now: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -628,7 +632,12 @@ async def _savepoint(session: Any):
 
 
 def _context(
-    session: Any, plan: Plan, record: ExecutionRecord, request: ApprovalRequest | None
+    session: Any,
+    plan: Plan,
+    record: ExecutionRecord,
+    request: ApprovalRequest | None,
+    *,
+    now: datetime | None = None,
 ) -> ExecutionContext:
     return ExecutionContext(
         session=session,
@@ -642,6 +651,7 @@ def _context(
         idempotency_key=record.idempotency_key,
         expected_data_version=plan.data_version,
         actor_user_id=request.decided_by_user_id if request else None,
+        now=now,
     )
 
 
@@ -674,7 +684,7 @@ async def _probe_unknown(
             request=request,
             reasons=("submitted_outcome_unproven",),
         )
-    ctx = _context(session, plan, record, request)
+    ctx = _context(session, plan, record, request, now=now)
     try:
         outcome = await executor.probe(ctx)
     except Exception:  # noqa: BLE001 -- a failing probe is inconclusive, never a verdict
@@ -822,7 +832,7 @@ async def execute_approved_plan(
         # rather than submit on a half-queued intent.
         raise _deferred("execution_not_queued")
 
-    ctx = _context(session, plan, record, request)
+    ctx = _context(session, plan, record, request, now=now)
     # Concurrency / data_version hook, before submit: drift since
     # prepare refuses with proof of non-application.
     try:
@@ -879,7 +889,7 @@ async def execute_approved_plan(
 
     record = await runtime.executions.mark_submitted(tenant_id, record.record_id, now=now)
     await _audit(hook, event="execution_submitted", plan=plan, request=request)
-    ctx = _context(session, plan, record, request)
+    ctx = _context(session, plan, record, request, now=now)
     try:
         async with _savepoint(session):
             result = await executor.execute(ctx)
@@ -957,6 +967,7 @@ async def verify_approved_plan(
     tenant_id: str,
     plan_id: str,
     registry: CapabilityExecutorRegistry | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """Task VERIFYING phase: the record must be CONFIRMED and a fresh
     read-back must still find the approved effect. Anything else
@@ -975,7 +986,7 @@ async def verify_approved_plan(
     if executor is None:
         raise ExecutorRefused("executor_not_registered")
     request = await runtime.requests.for_plan(tenant_id, plan_id)
-    verdict = await executor.verify(_context(session, plan, record, request))
+    verdict = await executor.verify(_context(session, plan, record, request, now=now))
     if verdict is not ProbeOutcome.FOUND:
         raise ExecutorRefused(f"verify_{verdict.value}")
     return {"execution_record_id": record.record_id, "verified": True}
@@ -992,6 +1003,7 @@ def make_step_executor(
     registry: CapabilityExecutorRegistry | None = None,
     mode: ExecutorMode | None = None,
     execute_mode: str | None = None,
+    now: datetime | None = None,
 ) -> Callable[[Any, Any, Any], Awaitable[dict[str, Any]]]:
     """``AssistantTaskService.advance_task`` step executor.
 
@@ -1013,6 +1025,7 @@ def make_step_executor(
             registry=registry,
             mode=mode,
             execute_mode=execute_mode,
+            now=now,
         )
 
     return _step
@@ -1022,6 +1035,7 @@ def make_task_verifier(
     runtime: ApprovalShadowRuntime,
     *,
     registry: CapabilityExecutorRegistry | None = None,
+    now: datetime | None = None,
 ) -> Callable[[Any, Any, Any], Awaitable[dict[str, Any]]]:
     async def _verify(session: Any, task: Any, steps: Any) -> dict[str, Any]:
         if not task.plan_id:
@@ -1032,6 +1046,7 @@ def make_task_verifier(
             tenant_id=str(task.tenant_id),
             plan_id=str(task.plan_id),
             registry=registry,
+            now=now,
         )
 
     return _verify
