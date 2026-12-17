@@ -54,6 +54,7 @@ size, so the drop is never invisible.
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import logging
 import time
@@ -457,6 +458,26 @@ def parse_session_start(
         )
     except (KeyError, TypeError, ValueError):
         return None
+
+
+async def close_pubsub(pubsub, channel: str) -> None:
+    """Unsubscribe and ALWAYS close, releasing the pooled connection.
+
+    The two steps are independently suppressed: ``aclose`` is what
+    returns the connection to the client's pool, so a failing
+    unsubscribe (the bus is exactly what just broke) must never skip
+    it. The announcement loop resubscribes after every failure and
+    each call/relay owns a subscription, so one stranded connection
+    per cycle would accumulate in the long-lived client's pool until
+    the pool bound left the unit/relay deaf even after Redis
+    recovered — only a process restart would clear it.
+    """
+    try:
+        with contextlib.suppress(Exception):
+            await pubsub.unsubscribe(channel)
+    finally:
+        with contextlib.suppress(Exception):
+            await pubsub.aclose()
 
 
 def make_voice_redis():

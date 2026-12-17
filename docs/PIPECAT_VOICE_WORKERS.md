@@ -78,7 +78,19 @@ this transport changes; the pipeline does not.
   duplicate that was refused (or whose owner died mid-setup) can
   still take over when the dead claim lapses, and an ex-owner whose
   claim a successor took during a Redis stall cannot poison the
-  successor's live call. The voice Redis client carries a 30 s
+  successor's live call. The ``ended`` frame rides in that same
+  transaction as the finished mark — never one without the other —
+  so an ex-owner's teardown cannot close the relay serving its
+  successor, and a Redis blip that fails the transaction publishes
+  no ``ended`` at all: teardown retries it a bounded number of
+  times while still holding the claim, and if the bus stays down
+  the relay (which never got an ``ended``) is still re-announcing,
+  so a later takeover is legitimate rather than a zombie readying
+  a closed call. A non-owner refusal (superseded, busy, already
+  finished) uses the same atomic ended+mark, aborted while an
+  owner of that generation holds the claim. Pub/sub teardown
+  always closes the subscription even when unsubscribe fails, so
+  reconnect backoff cycles cannot strand pooled connections. The voice Redis client carries a 30 s
   socket timeout (above the unit's 15 s heartbeat): a half-dead
   connection fails a publish in bounded time instead of hanging the
   relay's close, the admission lock, or the call slot, and idle

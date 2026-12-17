@@ -37,6 +37,7 @@ from app.modules.voice.runtime.pipecat_protocol import (
     MAX_AUDIO_BYTES,
     SESSIONS_CHANNEL,
     JsonReassembler,
+    close_pubsub,
     decode_message,
     encode_audio_messages,
     encode_json,
@@ -503,9 +504,9 @@ class PipecatRelayCall:
                 await self._reader
             self._reader = None
         if self._pubsub is not None:
-            with contextlib.suppress(Exception):
-                await self._pubsub.unsubscribe(out_channel(self._session_id, self.generation))
-                await self._pubsub.aclose()
+            # aclose runs even when unsubscribe fails: it is what
+            # returns the connection to the pool (see close_pubsub).
+            await close_pubsub(self._pubsub, out_channel(self._session_id, self.generation))
             self._pubsub = None
         if self._owns_redis:
             with contextlib.suppress(Exception):

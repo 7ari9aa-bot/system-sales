@@ -2305,6 +2305,12 @@ async def test_ex_owner_does_not_poison_finished_for_successor():
             await asyncio.sleep(0.1)
         assert sessions[0].closed  # heartbeat saw the loss and ended us
         await asyncio.sleep(0.3)  # teardown fully done
+        # The ex-owner's teardown must not publish ``ended`` either:
+        # it rides the same generation channel the successor serves,
+        # so the relay would close the successor's live call and its
+        # ``close`` would then end the successor itself.
+        assert not call.closed
+        assert call.ended_reason is None
         assert await redis.get(finished_key(generation)) is None
         assert generation not in unit._finished_generations
         assert (await redis.get(claim_key(SESSION))).decode() == successor
@@ -2468,6 +2474,320 @@ async def test_relay_out_subscription_timeout_resubscribes_not_ends():
         await asyncio.sleep(0.3)
         assert sessions and sessions[0].audio
         assert received == [b"\x09\x00"]
+    finally:
+        await call.close()
+        await asyncio.sleep(0.2)
+        await unit.stop()
+
+
+# ------------------------------------------- round-6 review blockers ----
+
+
+class _PipelineFaultRedis:
+    """Redis proxy whose pipeline() fails while armed.
+
+    A short Redis outage landing exactly on the finished-marking
+    transaction: commands before/after it (the refusal publish, the
+    claim release) still succeed, which is precisely the interleaving
+    that used to resurrect a finished call as a zombie.
+    """
+
+    def __init__(self, inner, *, fail_first: int = 0):
+        self._inner = inner
+        self.fail_first = fail_first
+        self.armed = False
+        self.pipeline_calls = 0
+
+    def pipeline(self, *args, **kwargs):
+        self.pipeline_calls += 1
+        if self.armed or self.pipeline_calls <= self.fail_first:
+            raise ConnectionError("redis pipeline unavailable (injected)")
+        return self._inner.pipeline(*args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+
+async def _drain_out(pubsub, *, seconds: float = 0.5):
+    """Every JSON frame on an out-channel subscription within a window."""
+    from app.modules.voice.runtime.pipecat_protocol import decode_message
+
+    frames = []
+    for _ in range(max(1, int(seconds / 0.05))):
+        message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=0.05)
+        if message is None:
+            continue
+        decoded = decode_message(message.get("data"))
+        if decoded and decoded[0] == "json":
+            frames.append(decoded[1])
+    return frames
+
+
+async def test_finished_mark_failure_cannot_resurrect_a_zombie():
+    """Ended and the finished mark are one atomic act, retried in teardown.
+
+    The owner refuses (memory), and a Redis blip kills the marking
+    transaction. Before the fix the refusal ``ended`` was already on
+    the bus, the mark silently failed, the claim was released, and a
+    delayed duplicate acquired it, found no finished marker on its
+    re-check, built a pipeline and readied a call the relay had
+    already closed — holding the single slot until idle. Now the
+    ended publish rides in the same WATCH transaction as the mark,
+    teardown retries it while still holding the claim, and the
+    duplicate is refused ``finished`` without building anything.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import (
+        finished_key,
+        new_generation,
+        out_channel,
+    )
+
+    inner = _fake_redis()
+    redis = _PipelineFaultRedis(inner, fail_first=1)
+    generation = new_generation()
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    memory = {"free": 10.0}  # refuse the first call, admit any later one
+    unit = _unit(redis, factory, free_memory_mb=lambda: memory["free"])
+    pubsub = inner.pubsub()
+    await pubsub.subscribe(out_channel(SESSION, generation))
+    try:
+        await unit._handle_call(SESSION, TENANT, USER, generation)
+        frames = await _drain_out(pubsub)
+        assert [f["type"] for f in frames] == ["ended"]
+        assert "memory" in frames[0]["reason"]
+        # The mark landed (teardown retry), not just the ended.
+        assert await inner.get(finished_key(generation)) is not None
+        assert generation in unit._finished_generations
+
+        memory["free"] = 999.0
+        await unit._handle_call(SESSION, TENANT, USER, generation)
+        frames = await _drain_out(pubsub)
+        assert sessions == []  # never built, never readied: no zombie
+        assert [f["type"] for f in frames] == ["ended"]
+        assert "finished" in frames[0]["reason"]
+    finally:
+        await pubsub.aclose()
+
+
+async def test_mark_outage_publishes_no_ended_and_takeover_stays_legit():
+    """A marking outage is not ownership loss and must not poison.
+
+    While the bus transaction keeps failing, no ``ended`` may reach
+    the relay (it would close a call nothing marked finished) and no
+    local finished mark may be recorded. The relay is therefore still
+    re-announcing, so once the bus recovers and the dead claim lapses
+    a duplicate taking over is legitimate and must ready — the exact
+    opposite of the zombie above.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import (
+        finished_key,
+        new_generation,
+        out_channel,
+    )
+
+    inner = _fake_redis()
+    redis = _PipelineFaultRedis(inner)
+    redis.armed = True
+    generation = new_generation()
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    memory = {"free": 10.0}
+    unit = _unit(
+        redis,
+        factory,
+        free_memory_mb=lambda: memory["free"],
+        claim_ttl_seconds=1,
+        takeover_wait_seconds=5.0,
+        idle_timeout_seconds=2.0,
+    )
+    pubsub = inner.pubsub()
+    await pubsub.subscribe(out_channel(SESSION, generation))
+    try:
+        await unit._handle_call(SESSION, TENANT, USER, generation)
+        frames = await _drain_out(pubsub, seconds=0.3)
+        assert frames == []  # no ended without its finished mark
+        assert await inner.get(finished_key(generation)) is None
+        assert generation not in unit._finished_generations
+
+        redis.armed = False
+        memory["free"] = 999.0
+        task = asyncio.create_task(unit._handle_call(SESSION, TENANT, USER, generation))
+        frames = []
+        for _ in range(60):
+            frames += await _drain_out(pubsub, seconds=0.1)
+            if any(f["type"] == "ready" for f in frames):
+                break
+        assert any(f["type"] == "ready" for f in frames)
+        assert len(sessions) == 1
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+    finally:
+        await pubsub.aclose()
+
+
+class _UnsubscribeFailsPubSub:
+    """PubSub whose unsubscribe raises; aclose must still run."""
+
+    def __init__(self, inner=None):
+        self._inner = inner
+        self.aclose_calls = 0
+
+    async def subscribe(self, *channels):
+        if self._inner is not None:
+            return await self._inner.subscribe(*channels)
+        raise RuntimeError("subscribe unavailable (injected)")
+
+    async def unsubscribe(self, *channels):
+        raise ConnectionError("unsubscribe unavailable (injected)")
+
+    async def get_message(self, **kwargs):
+        return await self._inner.get_message(**kwargs)
+
+    async def listen(self):
+        async for message in self._inner.listen():
+            yield message
+
+    async def aclose(self):
+        self.aclose_calls += 1
+        if self._inner is not None:
+            await self._inner.aclose()
+
+
+async def test_relay_close_closes_pubsub_even_when_unsubscribe_fails():
+    """A failed unsubscribe must not leak the relay's pooled connection."""
+    from app.modules.voice.application.pipecat_relay import PipecatRelayCall
+
+    redis = _fake_redis()
+
+    async def send_audio(pcm: bytes):
+        return None
+
+    call = PipecatRelayCall(
+        session_id=SESSION,
+        tenant_id=TENANT,
+        user_id=USER,
+        send_audio=send_audio,
+        redis_client=redis,
+    )
+    pubsub = _UnsubscribeFailsPubSub()
+    call._pubsub = pubsub
+    await call.close()
+    assert pubsub.aclose_calls == 1
+    assert call._pubsub is None
+
+
+async def test_unit_listen_closes_pubsub_even_when_unsubscribe_fails():
+    """Backoff cycles must not accumulate pooled connections.
+
+    The announcement loop resubscribes after every failure; if a
+    failing unsubscribe also skipped ``aclose``, each cycle would
+    strand one connection in the long-lived unit's pool until the
+    pool bound made the unit deaf even after Redis recovered.
+    """
+    inner = _fake_redis()
+    created: list[_UnsubscribeFailsPubSub] = []
+
+    class _Redis:
+        def __init__(self):
+            self._inner = inner
+
+        def pubsub(self):
+            pubsub = _UnsubscribeFailsPubSub()  # subscribe raises at once
+            created.append(pubsub)
+            return pubsub
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+    def factory(*, send_audio, **kwargs):  # pragma: no cover - never admitted
+        return _FakeSession(send_audio)
+
+    unit = _unit(_Redis(), factory, start_timeout_seconds=0.3)
+    with pytest.raises(TimeoutError):
+        await unit.start()
+    assert created
+    assert all(pubsub.aclose_calls == 1 for pubsub in created)
+
+
+async def test_unit_call_closes_pubsub_even_when_unsubscribe_fails():
+    """The per-call in-channel subscription is released the same way."""
+    from app.modules.voice.runtime.pipecat_protocol import SESSIONS_CHANNEL
+
+    inner = _fake_redis()
+    call_pubsubs: list[_UnsubscribeFailsPubSub] = []
+    real_pubsub = inner.pubsub
+
+    def pubsub_factory():
+        # The sessions subscription is the unit's listener; wrap only
+        # the per-call in-channel subscription, identified at subscribe
+        # time by its channel.
+        holder: dict = {}
+
+        class _Dispatch:
+            async def subscribe(self, *channels):
+                if SESSIONS_CHANNEL in channels:
+                    holder["inner"] = real_pubsub()
+                    return await holder["inner"].subscribe(*channels)
+                wrapped = _UnsubscribeFailsPubSub(real_pubsub())
+                holder["wrapped"] = wrapped
+                call_pubsubs.append(wrapped)
+                return await wrapped.subscribe(*channels)
+
+            async def unsubscribe(self, *channels):
+                target = holder.get("wrapped") or holder["inner"]
+                return await target.unsubscribe(*channels)
+
+            async def get_message(self, **kwargs):
+                target = holder.get("wrapped") or holder["inner"]
+                return await target.get_message(**kwargs)
+
+            async def listen(self):
+                target = holder.get("wrapped") or holder["inner"]
+                async for message in target.listen():
+                    yield message
+
+            async def aclose(self):
+                target = holder.get("wrapped") or holder["inner"]
+                return await target.aclose()
+
+        return _Dispatch()
+
+    inner.pubsub = pubsub_factory
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    unit = _unit(inner, factory)
+    await unit.start()
+    call, _received = _relay(inner)
+    try:
+        await call.start()
+        await call.close()
+        # Both the relay's out-channel and the unit's in-channel
+        # subscriptions are wrapped; each must be closed exactly once.
+        for _ in range(50):
+            if len(call_pubsubs) >= 2 and all(p.aclose_calls == 1 for p in call_pubsubs):
+                break
+            await asyncio.sleep(0.1)
+        assert len(call_pubsubs) >= 2
+        assert all(pubsub.aclose_calls == 1 for pubsub in call_pubsubs)
     finally:
         await call.close()
         await asyncio.sleep(0.2)
