@@ -45,11 +45,18 @@ describe("ExchangeNewItemsTable matches the returns table layout", () => {
     const cols = [...html.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
     expect(cols).toHaveLength(9);
     expect(cols[2]).toBe(""); // اسم المنتج takes the flexible remainder
-    const px = (c) => Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0);
-    expect(cols.every((c, i) => i === 2 || px(c) > 0)).toBe(true); // no percentage columns
-    expect(px(cols[1])).toBeGreaterThanOrEqual(64); // الباركود
-    expect(px(cols[3])).toBeGreaterThanOrEqual(52); // المقاس header fits at 11px (live6-a screenshot)
-    expect(px(cols[5])).toBeGreaterThanOrEqual(100); // الكمية stepper
+    // Each column carries a narrow container width + a wide @min-[860px] width; the
+    // wide set keeps the roomy headers, the narrow set fits a 1024 till with no
+    // sideways scroll (headers wrap at 10px there instead of truncating).
+    const widths = (c) => [...c.matchAll(/w-\[(\d+)px\]/g)].map((m) => Number(m[1]));
+    const wide = (c) => Math.max(...widths(c), 0);
+    const narrow = (c) => Math.min(...widths(c));
+    expect(cols.every((c, i) => i === 2 || narrow(c) > 0)).toBe(true); // no percentage columns
+    expect(wide(cols[1])).toBeGreaterThanOrEqual(64); // الباركود
+    expect(wide(cols[3])).toBeGreaterThanOrEqual(52); // المقاس header fits at 11px (live6-a screenshot)
+    expect(wide(cols[5])).toBeGreaterThanOrEqual(100); // الكمية stepper
+    const narrowFixed = cols.reduce((sum, c, i) => sum + (i === 2 ? 0 : narrow(c)), 0);
+    expect(narrowFixed).toBeLessThanOrEqual(646 - 72); // 1024 till table box, name >= 72px
   });
 
   it("the page uses the shared row layout, not a viewport fill", () => {

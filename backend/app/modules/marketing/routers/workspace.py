@@ -66,19 +66,19 @@ async def _require_surface(ctx, *, write: bool = False) -> str:
 
 
 _AR_ERRORS = (
-    ("empty", "الخطة فاضية، ضيف منتجات جاهزة الأول."),
-    ("no connected account", "مفيش حساب مربوط، اربط صفحة الأول."),
-    ("needs a reason", "اكتب سبب التعديل عشان يتجهز صح."),
-    ("not found", "العنصر ده مش موجود أو اتشال."),
-    ("not activated", "فعّل التسويق الأول."),
-    ("paused", "التسويق واقف مؤقتا، كمّله الأول."),
-    ("re-approve", "الحقائق اتغيرت من وقت الموافقة، راجع ووافق تاني."),
-    ("expired", "الموافقة انتهت، راجع ووافق تاني."),
-    ("facts block", "حقائق المنتج مانعة الخطوة دي دلوقتي، راجع المنتج."),
-    ("no rendered artifact", "البوست لسه ما اتصيّرش، جهّز الصورة الأول."),
-    ("decision no longer open", "القرار على البوست ده اتقفل خلاص."),
-    ("stale decision", "البوست اتغيّر من آخر مرة شفته، راجع النسخة الحالية ووافق عليها من جديد."),
-    ("unknown", "قيمة مش معروفة، راجع الاختيار."),
+    ("empty", "الخطة فارغة، أضف منتجات جاهزة أولًا."),
+    ("no connected account", "لا يوجد حساب مرتبط، اربط صفحة أولًا."),
+    ("needs a reason", "اكتب سبب التعديل ليُجهَّز صحيحًا."),
+    ("not found", "هذا العنصر غير موجود أو أُزيل."),
+    ("not activated", "فعّل التسويق أولًا."),
+    ("paused", "التسويق متوقف مؤقتًا، أكمله أولًا."),
+    ("re-approve", "تغيّرت الحقائق منذ الموافقة، راجع ووافق مجددًا."),
+    ("expired", "انتهت الموافقة، راجع ووافق مجددًا."),
+    ("facts block", "حقائق المنتج تمنع هذه الخطوة الآن، راجع المنتج."),
+    ("no rendered artifact", "المنشور لم يُصيَّر بعد، جهّز الصورة أولًا."),
+    ("decision no longer open", "أُغلق القرار بشأن هذا المنشور."),
+    ("stale decision", "تغيّر المنشور منذ آخر مرة رأيته، راجع النسخة الحالية ووافق عليها من جديد."),
+    ("unknown", "قيمة غير معروفة، راجع الاختيار."),
 )
 
 
@@ -88,7 +88,7 @@ def _err(exc: Exception) -> HTTPException:
     message = str(exc)
     message_ar = next(
         (ar for needle, ar in _AR_ERRORS if needle in message),
-        "العملية ما كملتش، راجع البيانات وجرّب تاني.",
+        "لم تكتمل العملية، راجع البيانات وحاول مجددًا.",
     )
     return HTTPException(
         status_code=422,
@@ -189,6 +189,26 @@ class PatchProposeIn(BaseModel):
 
 class EditIn(BaseModel):
     spec: dict
+
+
+class BackdropPreviewIn(BaseModel):
+    scene_prompt: str = Field(min_length=1, max_length=500)
+    product_image_id: uuid.UUID
+    aspect_ratio: str = Field(default="4:5", pattern=r"^(1:1|4:5|3:4|9:16)$")
+
+
+class BackdropPreviewOut(BaseModel):
+    image_base64: str
+    media_type: str
+    width: int
+    height: int
+    product_sha256: str
+    backdrop_generated: bool
+    publishable: bool
+    mode: str
+    model_id: str
+    provider: str
+    note_ar: str
 
 
 def _profile_out(profile) -> dict | None:
@@ -444,7 +464,7 @@ async def schedule_post(ctx: WriteCtx, spec_id: str, body: ScheduleIn):
 @router.post("/marketing/workspace/chat", response_model=ChatOut)
 async def marketing_chat(ctx: WriteCtx, body: ChatIn):
     await _require_surface(ctx, write=True)
-    from app.modules.marketing.models.transport import build_brain
+    from app.modules.marketing.models.transport import build_brain, build_critic
 
     try:
         return await cc.chat_turn(
@@ -457,6 +477,7 @@ async def marketing_chat(ctx: WriteCtx, body: ChatIn):
             intent=body.intent,
             external_content=[e.model_dump() for e in body.external_content],
             brain=build_brain(),
+            critic=build_critic(),
             currency=ctx.currency,
         )
     except cc.ChatControlError as exc:
@@ -592,7 +613,7 @@ async def list_chat_messages(
 )
 async def send_chat_message(ctx: WriteCtx, thread_id: uuid.UUID, body: ChatSendIn):
     await _require_surface(ctx, write=True)
-    from app.modules.marketing.models.transport import build_brain
+    from app.modules.marketing.models.transport import build_brain, build_critic
 
     try:
         return await threads_svc.send_message(
@@ -606,6 +627,7 @@ async def send_chat_message(ctx: WriteCtx, thread_id: uuid.UUID, body: ChatSendI
             context=body.context.model_dump() if body.context else None,
             external_content=[e.model_dump() for e in body.external_content],
             brain=build_brain(),
+            critic=build_critic(),
             currency=ctx.currency,
         )
     except threads_svc.ChatThreadError as exc:
@@ -742,3 +764,110 @@ async def control_confirm(ctx: WriteCtx, body: ConfirmIn):
         raise HTTPException(
             status_code=422, detail={"message": str(exc), "card": exc.card}
         ) from exc
+
+
+@router.post("/marketing/workspace/studio/backdrop/preview", response_model=BackdropPreviewOut)
+async def studio_backdrop_preview(ctx: WriteCtx, body: BackdropPreviewIn):
+    """Shadow studio backdrop: generated background, locked product on top.
+
+    The product photo is fetched tenant-scoped from the catalog and
+    pinned by hash; it never enters the image model. The preview is
+    labelled synthetic and is not publishable or schedulable. No
+    adapter (flag off / kill switch / provider unselected / no
+    credentials) fails closed with 503 instead of inventing an image.
+    """
+    mode = await _require_surface(ctx, write=True)
+    import base64
+    import hashlib
+
+    from sqlalchemy import text
+
+    from app.core.storage import get_storage
+    from app.modules.marketing.media_service import MAX_IMAGE_BYTES
+    from app.modules.marketing.models.contracts import AdapterError
+    from app.modules.marketing.models.transport import build_background
+    from app.modules.marketing.screens_service import record_cost_event
+    from app.modules.marketing.studio.backdrop import generate_backdrop_preview
+
+    adapter = build_background()
+    if adapter is None:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "background_not_configured",
+                "message_ar": "توليد الخلفية غير مفعَّل أو غير مهيأ في هذه البيئة.",
+            },
+        )
+    row = (
+        (
+            await ctx.session.execute(
+                text(
+                    "SELECT id, product_id, url FROM product_images "
+                    "WHERE tenant_id = :tenant_id AND id = :image_id"
+                ),
+                {"tenant_id": ctx.tenant_id, "image_id": body.product_image_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    try:
+        fetched = await get_storage().read_product_image(
+            row["url"], tenant_id=ctx.tenant_id, max_bytes=MAX_IMAGE_BYTES
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "product_image_unreadable",
+                "message_ar": "تعذّرت قراءة صورة المنتج، ولم تُنشأ صورة بديلة.",
+                "error": type(exc).__name__,
+            },
+        ) from exc
+    product_bytes = fetched.data
+    try:
+        preview = await generate_backdrop_preview(
+            adapter=adapter,
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+            user_id=ctx.user.id,
+            scene_prompt=body.scene_prompt,
+            product_image_bytes=product_bytes,
+            product_sha256=hashlib.sha256(product_bytes).hexdigest(),
+            aspect_ratio=body.aspect_ratio,
+        )
+    except AdapterError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "background_generation_failed",
+                "message_ar": "لم يكتمل توليد الخلفية، ولم تُنشأ صورة بديلة.",
+                "error": type(exc).__name__,
+            },
+        ) from exc
+    await record_cost_event(
+        ctx.session,
+        tenant_id=ctx.tenant_id,
+        role="background_image",
+        model_id=preview.provenance.model_id,
+        cost_usd=preview.provenance.cost_usd,
+        price_verification=preview.provenance.price_verification,
+        request_ref=str(preview.provenance.request_id),
+    )
+    return {
+        "image_base64": base64.b64encode(preview.png_bytes).decode(),
+        "media_type": preview.media_type,
+        "width": preview.width,
+        "height": preview.height,
+        "product_sha256": preview.product_sha256,
+        "backdrop_generated": preview.backdrop_generated,
+        "publishable": preview.publishable,
+        "mode": mode,
+        "model_id": preview.provenance.model_id,
+        "provider": preview.provenance.provider,
+        "note_ar": (
+            "معاينة ظل: الخلفية مولّدة والمنتج الحقيقي مركّب فوقها، وغير قابلة للنشر أو الجدولة."
+        ),
+    }

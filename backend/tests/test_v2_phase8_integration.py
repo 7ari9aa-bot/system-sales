@@ -546,8 +546,14 @@ async def test_task_end_to_end_completed_and_unknown_not_failed(monkeypatch):
         FakeSession(),
         uuid.UUID(TENANT),
         task.id,
-        make_step_executor(runtime, registry=registry, mode=ExecutorMode.ON, execute_mode="on"),
-        verifier=make_task_verifier(runtime, registry=registry),
+        make_step_executor(
+            runtime,
+            registry=registry,
+            mode=ExecutorMode.ON,
+            execute_mode="on",
+            now=NOW + timedelta(minutes=1),
+        ),
+        verifier=make_task_verifier(runtime, registry=registry, now=NOW + timedelta(minutes=1)),
     )
     assert outcome.task_status.value == "completed" and len(domain.writes) == 1
 
@@ -567,8 +573,14 @@ async def test_task_end_to_end_completed_and_unknown_not_failed(monkeypatch):
         FakeSession(),
         uuid.UUID(TENANT),
         task.id,
-        make_step_executor(runtime, registry=registry, mode=ExecutorMode.ON, execute_mode="on"),
-        verifier=make_task_verifier(runtime, registry=registry),
+        make_step_executor(
+            runtime,
+            registry=registry,
+            mode=ExecutorMode.ON,
+            execute_mode="on",
+            now=NOW + timedelta(minutes=1),
+        ),
+        verifier=make_task_verifier(runtime, registry=registry, now=NOW + timedelta(minutes=1)),
         retry_failed=True,
     )
     assert first.task_status.value == "verifying" and step.status == "running"
@@ -576,8 +588,14 @@ async def test_task_end_to_end_completed_and_unknown_not_failed(monkeypatch):
         FakeSession(),
         uuid.UUID(TENANT),
         task.id,
-        make_step_executor(runtime, registry=registry, mode=ExecutorMode.ON, execute_mode="on"),
-        verifier=make_task_verifier(runtime, registry=registry),
+        make_step_executor(
+            runtime,
+            registry=registry,
+            mode=ExecutorMode.ON,
+            execute_mode="on",
+            now=NOW + timedelta(minutes=1),
+        ),
+        verifier=make_task_verifier(runtime, registry=registry, now=NOW + timedelta(minutes=1)),
         retry_failed=True,
     )
     assert second.task_status.value == "completed"
@@ -597,8 +615,14 @@ async def test_task_deferred_when_handler_flag_off_parks_queued(monkeypatch):
         FakeSession(),
         uuid.UUID(TENANT),
         task.id,
-        make_step_executor(runtime, registry=registry, mode=ExecutorMode.ON, execute_mode="off"),
-        verifier=make_task_verifier(runtime, registry=registry),
+        make_step_executor(
+            runtime,
+            registry=registry,
+            mode=ExecutorMode.ON,
+            execute_mode="off",
+            now=NOW + timedelta(minutes=1),
+        ),
+        verifier=make_task_verifier(runtime, registry=registry, now=NOW + timedelta(minutes=1)),
     )
     assert outcome.task_status.value == "queued"  # not false-FAILED
     assert step.status == "pending" and domain.writes == []

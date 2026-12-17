@@ -44,6 +44,8 @@ test("a metric the page has no word for is never shown as an identifier", async 
   await open(page, "ar", [card("brand_new_metric", "3d")]);
   const text = await chat(page).innerText();
   expect(text).not.toContain("brand_new_metric");
+  expect(text).not.toContain("brand new metric");
+  // On an Arabic surface an unknown metric gets the card's neutral word, never English internals.
   expect(text).toContain("رقم");
 });
 

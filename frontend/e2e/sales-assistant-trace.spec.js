@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { mockAssistantDay, messages, threads } from "./support/assistantDay.js";
 
-// The owner wants to see how long the assistant thought, open each step to read the model's own
-// thinking, and learn what made a slow answer slow. This plays the server's side: a running answer
-// whose steps arrive with their measured seconds, then the finished answer with its summary.
+// The owner sees what the assistant did before answering, in plain words — no stopwatch and
+// never the model's own thinking (the server strips it; timings live in Agent Settings →
+// Advanced). This plays the server's side: a running answer whose steps arrive one by one,
+// then the finished answer with its summary.
 const THREAD = threads[0].id;
 const QUESTION = "قارنلي مبيعات الشهر ده بالشهر اللي فات";
 const base = () => [...messages(THREAD)].reverse();
@@ -20,12 +21,12 @@ const row = (over) => ({
 const ev = (id, kind, phase, extra = {}) => ({ id, kind, phase, at_ms: 0, ...extra });
 const ROUND1 = [
   ev(1, "model", "start", { purpose: "answer" }),
-  ev(1, "model", "end", { ms: 4200, ok: true, tokens_out: 80, reasoning: "السؤال عن مقارنة، هنادي أداة المبيعات مرتين.", answered: false }),
+  ev(1, "model", "end", { ms: 4200, ok: true, tokens_out: 80, reasoning: "السؤال عن مقارنة، سأستدعي أداة المبيعات مرتين.", answered: false }),
 ];
-const READ = [ev(2, "tool", "start", { tool: "si_sales_metrics", step: "بقرا مبيعاتك" }), ev(2, "tool", "end", { ms: 350, ok: true })];
+const READ = [ev(2, "tool", "start", { tool: "si_sales_metrics", step: "أقرأ مبيعاتك" }), ev(2, "tool", "end", { ms: 350, ok: true })];
 const ROUND2 = [
   ev(3, "model", "start", { purpose: "answer" }),
-  ev(3, "model", "end", { ms: 6100, ok: true, tokens_out: 900, reasoning: "الرقمين جاهزين، هكتب المقارنة.", reasoning_cut: true, answered: true }),
+  ev(3, "model", "end", { ms: 6100, ok: true, tokens_out: 900, reasoning: "الرقمان جاهزان، سأكتب المقارنة.", reasoning_cut: true, answered: true }),
 ];
 const REWRITE = [
   ev(4, "model", "start", { purpose: "rewrite" }),
@@ -34,7 +35,7 @@ const REWRITE = [
 const SUMMARY = {
   id: 0, kind: "summary", phase: "end", total_ms: 17000, model_ms: 15600, tools_ms: 350, other_ms: 1050,
   rounds: 3, tool_calls: 1, tokens_in: 9000, tokens_out: 1180,
-  reasons: ["الرد اترفض في مراجعة الأرقام فاتكتب تاني (5.3 ث)", "كتب كتير في جولة واحدة (حوالي 900 توكن في 6.1 ث)"],
+  reasons: ["رُفض الرد في مراجعة الأرقام فأُعيدت كتابته", "كتب كثيراً في جولة واحدة"],
 };
 
 async function start(page) {
@@ -52,20 +53,28 @@ const ask = async (page) => {
   await box(page).press("Enter");
 };
 
-test("a running answer lists each step with its measured seconds and opens a round to its thinking", async ({ page }) => {
+test("a running answer lists each step in plain words, with no seconds and no thinking to open", async ({ page }) => {
   const api = await start(page);
   await ask(page);
   api.state.custom = [row({ trace: [...ROUND1, ...READ, ev(3, "model", "start", { purpose: "answer" })] }), userRow, ...base()];
   const steps = page.getByTestId("assistant-trace-step");
   await expect(steps).toHaveCount(3, { timeout: 6000 });
   await expect(steps.nth(0)).toContainText("تفكير 1");
+  await expect(steps.nth(1)).toContainText("أقرأ مبيعاتك");
+  // the round still running is marked not done; the finished ones are
+  await expect(steps.nth(0)).toHaveAttribute("data-done", "true");
+  await expect(steps.nth(1)).toHaveAttribute("data-done", "true");
   await expect(steps.nth(2)).toHaveAttribute("data-done", "false");
-  // no stopwatch in the client chat, and no model thinking is ever shown
-  await expect(page.getByTestId("assistant-trace")).not.toContainText("4.2");
+  // no measured seconds anywhere on the client chat, and no step opens to the model's thinking
+  const panel = page.getByTestId("assistant-trace");
+  await expect(panel).not.toContainText("4.2");
+  await expect(panel).not.toContainText("0.3");
   await expect(page.getByTestId("assistant-trace-reasoning")).toHaveCount(0);
+  await expect(steps.nth(0).getByRole("button")).toHaveCount(0);
+  await expect(panel).not.toContainText("سأستدعي أداة المبيعات");
 });
 
-test("the finished answer folds to 'thought for N s' and says why it was slow", async ({ page }) => {
+test("the finished answer folds to 'thought about the reply' and says what happened before it", async ({ page }) => {
   const api = await start(page);
   await ask(page);
   api.state.custom = [row({ trace: [...ROUND1, ...READ, ...ROUND2, ...REWRITE] }), userRow, ...base()];
@@ -76,6 +85,7 @@ test("the finished answer folds to 'thought for N s' and says why it was slow", 
   ];
   const toggle = page.getByTestId("assistant-trace-toggle");
   await expect(toggle).toContainText("فكّر في الرد", { timeout: 8000 });
+  await expect(toggle).not.toContainText("15.6");
   await expect(page.getByTestId("assistant-pending")).toHaveCount(0);
   // folded: no step list until the owner opens it
   await expect(page.getByTestId("assistant-trace-steps")).toHaveCount(0);
@@ -83,7 +93,11 @@ test("the finished answer folds to 'thought for N s' and says why it was slow", 
   const steps = page.getByTestId("assistant-trace-step");
   await expect(steps).toHaveCount(4);
   await expect(steps.nth(3)).toContainText("إعادة كتابة الرد");
-  await expect(page.getByTestId("assistant-trace-why")).toBeVisible();
+  await expect(steps.nth(3)).not.toContainText("5.3");
+  // the summary says what happened, with no total stopwatch attached
+  await expect(page.getByTestId("assistant-trace-summary")).not.toContainText("17.0");
+  await expect(page.getByTestId("assistant-trace-why")).toContainText("رُفض الرد في مراجعة الأرقام");
+  await expect(page.getByTestId("assistant-trace-why")).toContainText("كتب كثيراً");
 });
 
 test("an answer with nothing slow says so, and an old answer with no trace shows no panel", async ({ page }) => {
@@ -100,7 +114,7 @@ test("an answer with nothing slow says so, and an old answer with no trace shows
   await expect(page.getByTestId("assistant-trace")).toHaveCount(1);
 });
 
-test("the reply-speed panel shows the measured split, the causes and the slowest replies", async ({ page }) => {
+test("the reply-speed panel in agent settings shows the measured split, the causes and the slowest replies", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 800 });
   await mockAssistantDay(page, { lang: "ar" });
   const asked = [];
@@ -113,25 +127,29 @@ test("the reply-speed panel shows the measured split, the causes and the slowest
       json: {
         days: 7, answers: 12, untraced: 3, median_total_ms: 17200, avg_total_ms: 21000, avg_model_ms: 16400,
         avg_tools_ms: 600, avg_other_ms: 4000, avg_rounds: 3.1,
-        causes: [{ code: "repeat_source", text: "رجع لنفس المصدر كذا مرة بطلبات مختلفة", answers: 7 }],
-        slowest: [{ question: "قارن مبيعات الشهر", total_ms: 53900, model_ms: 48000, rounds: 5, reasons: ["رجع لنفس المصدر 6 مرات بطلبات مختلفة (si_sales_metrics)"] }],
+        causes: [{ code: "repeat_source", text: "عاد إلى المصدر نفسه مرات عدة بطلبات مختلفة", answers: 7 }],
+        slowest: [{ question: "قارن مبيعات الشهر", total_ms: 53900, model_ms: 48000, rounds: 5, reasons: ["عاد إلى المصدر نفسه 6 مرات بطلبات مختلفة"] }],
       },
     });
   });
-  await page.route("**/api/v1/ai/agents", (r) => r.fulfill({ json: [{ id: "a1", kind: "sales_intelligence", name: "Assistant", voice_id: null, personality: "" }] }));
+  // The panel is a developer diagnostic now: Settings → Agents → Advanced, folded shut
+  // until opened — it no longer sits on the client chat page.
   await page.goto("/settings/agents/advanced");
   await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: /تفاصيل إضافية/ }).click();
+  await expect(page.getByTestId("timing-panel")).toHaveCount(0);
+  await page.getByTestId("agent-advanced").getByRole("button").first().click();
   const panel = page.getByTestId("timing-panel");
   await expect(panel.getByTestId("timing-totals")).toContainText("17.2 ث");
   await expect(panel.getByTestId("timing-totals")).toContainText("16.4 ث");
-  await expect(panel).toContainText("12 رد، ومتوسط 3.1 جولة");
+  await expect(panel).toContainText("12 رد، ومتوسط 3.1 جولة تفكير للرد");
   await expect(panel.getByTestId("timing-causes")).toContainText("في 7 من 12");
   await expect(panel.getByTestId("timing-slowest")).toContainText("قارن مبيعات الشهر");
   await expect(panel.getByTestId("timing-slowest")).toContainText("53.9 ث");
-  await expect(panel).toContainText("3 ردود كُتبت قبل القياس");
+  await expect(panel).toContainText("3 ردود كُتبت قبل القياس فلم تُحتسب");
   await panel.getByTestId("timing-range-1").click();
   await expect(panel.getByTestId("timing-empty")).toBeVisible();
   expect(asked).toEqual(["7", "1"]);
-
+  // folding the section shut takes the panel away again
+  await page.getByTestId("agent-advanced").getByRole("button").first().click();
+  await expect(page.getByTestId("timing-panel")).toHaveCount(0);
 });

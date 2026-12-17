@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FC } from 'reac
 import { HttpRequestError, type Platform } from '@/platform'
 import { buildReceipt } from './escpos'
 import { OUTBOX_STATUS_AR, OutboxStore, type OutboxEntry } from './outbox'
+import { loadHeldCarts, saveHeldCarts, type HeldCartRecord } from './heldCarts'
+import { loadWorkstationPrefs } from '@/shared/workstationPrefs'
+import { decimalToCents } from '@/shared/cents'
 import {
   UNKNOWN_SHOP_MONEY,
   centsToDecimal,
@@ -36,11 +39,41 @@ export interface HeldCart {
   readonly totalCents: bigint
 }
 
+function heldTotalCents(record: HeldCartRecord): bigint {
+  return record.lines.reduce(
+    (sum, line) => sum + (decimalToCents(line.price) ?? 0n) * BigInt(line.quantity),
+    0n,
+  )
+}
+
+function toHeldCart(record: HeldCartRecord): HeldCart {
+  return {
+    id: record.id,
+    note: record.note,
+    timestamp: new Date(record.heldAt).toLocaleTimeString('ar-EG', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+    totalCents: heldTotalCents(record),
+    cart: record.lines.map((line) => ({
+      product: {
+        id: line.variantId,
+        name: line.name,
+        sku: line.sku,
+        barcode: line.barcode,
+        price: line.price,
+        category: line.category,
+      },
+      quantity: line.quantity,
+    })),
+  }
+}
+
 export interface ShiftState {
   isOpen: boolean
   cashierName: string
   openedAt: string
-  openingFloatSar: string
+  openingFloat: string
   totalSalesCents: bigint
   cashSalesCents: bigint
   cardSalesCents: bigint
@@ -66,9 +99,40 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
   const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
   const [activeRegisterId, setActiveRegisterId] = useState<string | null>(null)
-  const [heldCarts, setHeldCarts] = useState<HeldCart[]>([])
-  const [isPaymentOpen, setIsPaymentOpen] = useState(false)
   const [notice, setNotice] = useState<CashierNotice | null>(null)
+  const [heldRecords, setHeldRecords] = useState<HeldCartRecord[]>([])
+  const heldCarts = useMemo(() => heldRecords.map(toHeldCart), [heldRecords])
+  const persistHeld = useCallback(
+    (records: HeldCartRecord[]): void => {
+      setHeldRecords(records)
+      void saveHeldCarts(platform, records).catch(() => {
+        setNotice({
+          kind: 'error',
+          text: 'تعذّر حفظ السلات المعلقة على هذا الجهاز — قد لا تنجو من إعادة التشغيل.',
+        })
+      })
+    },
+    [platform],
+  )
+  useEffect(() => {
+    let alive = true
+    void loadHeldCarts(platform)
+      .then((records) => {
+        if (alive) setHeldRecords(records)
+      })
+      .catch(() => {
+        if (alive) {
+          setNotice({
+            kind: 'error',
+            text: 'تعذّرت قراءة السلات المعلقة المحفوظة على هذا الجهاز.',
+          })
+        }
+      })
+    return () => {
+      alive = false
+    }
+  }, [platform])
+  const [isPaymentOpen, setIsPaymentOpen] = useState(false)
   const [isCheckingOut, setIsCheckingOut] = useState(false)
   // One idempotency key per cart attempt: a retry after a lost response
   // replays safely on the server instead of double-selling, while a changed
@@ -89,13 +153,13 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     isOpen: false,
     cashierName: '',
     openedAt: '',
-    openingFloatSar: '0.00',
+    openingFloat: '0.00',
     totalSalesCents: 0n,
     cashSalesCents: 0n,
     cardSalesCents: 0n,
   })
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false)
-  const [openingFloatInput, setOpeningFloatInput] = useState('500.00')
+  const [openingFloatInput, setOpeningFloatInput] = useState('')
   const [countedCashInput, setCountedCashInput] = useState('')
 
   // Held Carts Modal
@@ -112,6 +176,8 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     readonly sku?: string | null
     readonly quantity: number
     readonly returned_qty?: number
+    readonly unit_price?: string | null
+    readonly discount_pct?: string | null
   }
   interface ReturnReceipt {
     readonly id: string
@@ -128,6 +194,15 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
   const [returnRefundMethod, setReturnRefundMethod] = useState('')
   const [returnBusy, setReturnBusy] = useState(false)
   const [returnError, setReturnError] = useState<string | null>(null)
+  // Exchange mode: same original receipt and return quantities, plus the
+  // replacement lines. The server settles it atomically
+  // (POST pos/sessions/{id}/exchanges) — return, replacement sale, and
+  // the difference in one transaction.
+  const [exchangeMode, setExchangeMode] = useState(false)
+  const [replacement, setReplacement] = useState<PosCartLine[]>([])
+  const [replacementSearch, setReplacementSearch] = useState('')
+  const [differenceMethod, setDifferenceMethod] = useState<'cash' | 'card'>('cash')
+  const [differenceAmount, setDifferenceAmount] = useState('')
 
   const closeReturns = (): void => {
     setIsReturnsModalOpen(false)
@@ -136,6 +211,10 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     setSelectedReturnReceipt(null)
     setReturnQuantities({})
     setReturnError(null)
+    setExchangeMode(false)
+    setReplacement([])
+    setReplacementSearch('')
+    setDifferenceAmount('')
   }
 
   const searchReturnReceipts = async (): Promise<void> => {
@@ -169,6 +248,81 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     setReturnError(
       receipt.fully_returned ? 'هذه الفاتورة مُرتجعة بالكامل، ولا شيء قابلًا للإرجاع منها.' : null,
     )
+  }
+
+  const returnCreditCents = (selectedReturnReceipt?.lines ?? []).reduce((sum, line) => {
+    const qty = line.variant_id ? (returnQuantities[line.variant_id] ?? 0) : 0
+    if (qty === 0 || !line.unit_price) return sum
+    const unit = decimalToCents(line.unit_price) ?? 0n
+    const discountPct = Number(line.discount_pct ?? 0)
+    const discounted =
+      Number.isFinite(discountPct) && discountPct > 0
+        ? (unit * BigInt(Math.round((100 - discountPct) * 100))) / 10000n
+        : unit
+    return sum + discounted * BigInt(qty)
+  }, 0n)
+  const replacementCents = replacement.reduce(
+    (sum, line) => sum + (decimalToCents(line.product.price) ?? 0n) * BigInt(line.quantity),
+    0n,
+  )
+  const estimatedNetCents = replacementCents - returnCreditCents
+
+  const submitExchange = async (): Promise<void> => {
+    if (!activeSessionId || !selectedReturnReceipt || replacement.length === 0) return
+    const returnLines = selectedReturnReceipt.lines
+      .filter((line) => line.variant_id && (returnQuantities[line.variant_id] ?? 0) > 0)
+      .map((line) => ({
+        variant_id: line.variant_id as string,
+        quantity: returnQuantities[line.variant_id as string] as number,
+      }))
+    if (returnLines.length === 0) return
+    setReturnBusy(true)
+    setReturnError(null)
+    try {
+      const collected = differenceAmount.trim()
+        ? differenceAmount.trim()
+        : estimatedNetCents > 0n
+          ? centsToDecimal(estimatedNetCents)
+          : null
+      const result = await platform.http.request<{
+        settlement?: { mode?: string; uncollected?: string }
+      }>(`pos/sessions/${activeSessionId}/exchanges`, {
+        method: 'POST',
+        body: {
+          order_id: selectedReturnReceipt.order_id,
+          return_lines: returnLines,
+          new_lines: replacement.map((line) => ({
+            variant_id: line.product.id,
+            quantity: line.quantity,
+          })),
+          ...(estimatedNetCents > 0n && collected
+            ? { payments: [{ method: differenceMethod, amount: collected }] }
+            : {}),
+          ...(estimatedNetCents < 0n && returnRefundMethod
+            ? { refund_method: returnRefundMethod }
+            : {}),
+        },
+      })
+      const mode = result?.settlement?.mode
+      setNotice({
+        kind: 'success',
+        text:
+          mode === 'exchange_only'
+            ? 'نُفّذ الاستبدال على الخادم بلا فرق نقدي.'
+            : mode === 'record_only'
+              ? `نُفّذ الاستبدال على الخادم دون تسجيل دفع على هذه المحطة${result?.settlement?.uncollected ? ` — فرق غير محصّل: ${result.settlement.uncollected}` : ''}.`
+              : 'نُفّذ الاستبدال على الخادم وسُوّي الفرق.',
+      })
+      closeReturns()
+    } catch (e) {
+      setReturnError(
+        e instanceof Error && /[\u0600-\u06FF]/.test(e.message)
+          ? `رفض الخادم الاستبدال: ${e.message.replace(/^HTTP Error \d+:\s*/, '')}`
+          : 'تعذّر تنفيذ الاستبدال على الخادم. لم يتغير شيء — تحقق من الوردية والفاتورة والبديل وحاول مجددًا.',
+      )
+    } finally {
+      setReturnBusy(false)
+    }
   }
 
   const submitReturn = async (): Promise<void> => {
@@ -260,7 +414,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
             openedAt: ws.session?.opened_at
               ? new Date(ws.session.opened_at).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })
               : prev.openedAt,
-            openingFloatSar: ws.session?.opening_float || prev.openingFloatSar,
+            openingFloat: ws.session?.opening_float || prev.openingFloat,
           }))
         }
         // started:false is a truthful closed shift; the open-shift flow asks
@@ -625,12 +779,14 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
       const hardwareProblems: string[] = []
       if (isCash) {
         try {
-          await platform.printer.openCashDrawer()
+          const prefs = await loadWorkstationPrefs(platform)
+          await platform.printer.openCashDrawer(prefs.printerName || undefined)
         } catch {
           hardwareProblems.push('تعذر فتح درج النقدية')
         }
       }
       try {
+        const prefs = await loadWorkstationPrefs(platform)
         await platform.printer.printRaw(buildReceipt({
           storeName: storeName || 'FIHRIST',
           receiptNumber: null,
@@ -641,7 +797,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
           total: centsToDecimal(totalCents),
           currency: shop.currency,
           tax: tax ? { ratePercent: tax.ratePercent, amount: centsToDecimal(tax.taxCents), included: tax.included } : null,
-        }))
+        }), prefs.printerName || undefined)
       } catch {
         hardwareProblems.push('تعذرت طباعة إيصال البيع المعلّق')
       }
@@ -663,12 +819,14 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     const hardwareProblems: string[] = []
     if (isCash) {
       try {
-        await platform.printer.openCashDrawer()
+        const prefs = await loadWorkstationPrefs(platform)
+        await platform.printer.openCashDrawer(prefs.printerName || undefined)
       } catch {
         hardwareProblems.push('تعذر فتح درج النقدية')
       }
     }
     try {
+      const prefs = await loadWorkstationPrefs(platform)
       await platform.printer.printRaw(buildReceipt({
         storeName: storeName || 'FIHRIST',
         receiptNumber: serverReceipt,
@@ -679,7 +837,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
         total: centsToDecimal(totalCents),
         currency: shop.currency,
         tax: tax ? { ratePercent: tax.ratePercent, amount: centsToDecimal(tax.taxCents), included: tax.included } : null,
-      }))
+      }), prefs.printerName || undefined)
     } catch {
       hardwareProblems.push('تعذرت طباعة الإيصال')
     }
@@ -700,23 +858,31 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     setCart([])
     setIsPaymentOpen(false)
     setIsCheckingOut(false)
-  }, [platform.printer, platform.http, activeRegisterId, shift.isOpen, shift.cashierName, cart, totalCents, tax, isCheckingOut, outbox, tenantId, shop.currency, storeName, formatCents])
+  }, [platform, activeRegisterId, shift.isOpen, shift.cashierName, cart, totalCents, tax, isCheckingOut, outbox, tenantId, shop.currency, storeName, formatCents])
 
-  // Hold current cart
+  // Hold current cart — durably, in the held-carts document, so a tab
+  // switch or restart cannot delete a customer's parked sale.
   const handleHoldCart = useCallback((): void => {
     if (cart.length === 0) return
-    const newHeld: HeldCart = {
+    const record: HeldCartRecord = {
       id: `held_${Date.now()}`,
-      note: holdNoteInput.trim() || `عميل #${heldCarts.length + 1}`,
-      cart: [...cart],
-      timestamp: new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' }),
-      totalCents,
+      note: holdNoteInput.trim() || `عميل #${heldRecords.length + 1}`,
+      heldAt: new Date().toISOString(),
+      lines: cart.map((line) => ({
+        variantId: line.product.id,
+        name: line.product.name,
+        sku: line.product.sku,
+        barcode: line.product.barcode,
+        price: line.product.price,
+        category: line.product.category,
+        quantity: line.quantity,
+      })),
     }
-    setHeldCarts((prev) => [newHeld, ...prev])
+    persistHeld([record, ...heldRecords])
     setCart([])
     setHoldNoteInput('')
-    setNotice({ kind: 'success', text: 'عُلّقت السلة على هذه المحطة (حفظ محلي فقط حتى تُستكمل أو تُلغى).' })
-  }, [cart, holdNoteInput, heldCarts.length, totalCents])
+    setNotice({ kind: 'success', text: 'عُلّقت السلة وحُفظت على هذه المحطة حتى تُستكمل أو تُلغى.' })
+  }, [cart, holdNoteInput, heldRecords, persistHeld])
 
   // POS Keyboard Shortcuts (F1: Pay, F2: Hold/Queue, F3: Return, F4: Search, F9: Shift, Esc: Close modals)
   useEffect(() => {
@@ -820,7 +986,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
   // Restore held cart
   const handleResumeCart = (held: HeldCart): void => {
     setCart(held.cart)
-    setHeldCarts((prev) => prev.filter((h) => h.id !== held.id))
+    persistHeld(heldRecords.filter((record) => record.id !== held.id))
     setIsHeldCartsModalOpen(false)
     setNotice({ kind: 'success', text: `تم استرجاع سلة: ${held.note}` })
   }
@@ -857,14 +1023,15 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
         `Opened: ${shift.openedAt}\n` +
         `Closed: ${new Date().toLocaleTimeString('ar-SA')}\n` +
         `--------------------------------\n` +
-        `Opening Float: ${shift.openingFloatSar}${shop.currency ? ` ${shop.currency}` : ''}\n` +
+        `Opening Float: ${shift.openingFloat}${shop.currency ? ` ${shop.currency}` : ''}\n` +
         `Cash Sales (this station): ${formatCents(shift.cashSalesCents)}\n` +
         `Card Sales (this station): ${formatCents(shift.cardSalesCents)}\n` +
         `Counted Cash: ${countedCashInput}${shop.currency ? ` ${shop.currency}` : ''}\n` +
         `--------------------------------\n` +
         `Shift closed on server.\n\x1D\x56\x00`
       const encoder = new TextEncoder()
-      await platform.printer.printRaw(encoder.encode(zReport))
+      const prefs = await loadWorkstationPrefs(platform)
+      await platform.printer.printRaw(encoder.encode(zReport), prefs.printerName || undefined)
     } catch {
       printProblem = true
     }
@@ -907,7 +1074,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
         isOpen: true,
         cashierName: prev.cashierName,
         openedAt: new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' }),
-        openingFloatSar: openRes.session?.opening_float || floatVal.toFixed(2),
+        openingFloat: openRes.session?.opening_float || floatVal.toFixed(2),
         totalSalesCents: 0n,
         cashSalesCents: 0n,
         cardSalesCents: 0n,
@@ -1015,7 +1182,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
             onClick={() => setIsHeldCartsModalOpen(true)}
             title="الفواتير المعلقة في الانتظار (F2)"
           >
-            📋 المعلقة ({heldCarts.length}) [F2]
+            المعلقة ({heldCarts.length}) [F2]
           </button>
 
           <button
@@ -1351,11 +1518,11 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
                   <div style={{ background: 'rgba(0,0,0,0.03)', padding: '1rem', borderRadius: 'var(--fh-radius)', fontSize: '0.9rem' }}>
                     <div><strong>الكاشير: </strong> {shift.cashierName}</div>
                     <div><strong>وقت الفتح: </strong> {shift.openedAt}</div>
-                    <div><strong>العهدة الافتتاحية: </strong> {shift.openingFloatSar}</div>
+                    <div><strong>العهدة الافتتاحية: </strong> {shift.openingFloat}</div>
                     <div><strong>مبيعات نقدية: </strong> {formatCents(shift.cashSalesCents)}</div>
                     <div><strong>مبيعات بطاقة وشبكة: </strong> {formatCents(shift.cardSalesCents)}</div>
                     <div style={{ marginTop: '0.5rem', borderTop: '1px solid var(--fh-line)', paddingTop: '0.5rem', fontWeight: 700, color: 'var(--fh-accent)' }}>
-                      النقد المفترض وجوده في الدرج: {formatCents(BigInt(Math.round(parseFloat(shift.openingFloatSar) * 100)) + shift.cashSalesCents)}
+                      النقد المفترض وجوده في الدرج: {formatCents(BigInt(Math.round(parseFloat(shift.openingFloat) * 100)) + shift.cashSalesCents)}
                     </div>
                   </div>
 
@@ -1504,7 +1671,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
         <div className="modal-overlay">
           <div className="modal-card" style={{ maxWidth: '640px', width: '100%' }}>
             <div className="modal-header">
-              <h3 style={{ margin: 0, fontSize: '1.15rem' }}>مرتجع فاتورة</h3>
+              <h3 style={{ margin: 0, fontSize: '1.15rem' }}>{exchangeMode ? 'استبدال فاتورة' : 'مرتجع فاتورة'}</h3>
               <button
                 type="button"
                 onClick={closeReturns}
@@ -1550,6 +1717,29 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
                     {returnBusy ? 'جارٍ البحث…' : 'بحث'}
                   </button>
                 </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.5rem' }} role="tablist" aria-label="نوع العملية">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!exchangeMode}
+                  className="boot__button"
+                  style={{ background: exchangeMode ? 'var(--fh-ink-muted)' : 'var(--fh-accent)' }}
+                  onClick={() => setExchangeMode(false)}
+                >
+                  مرتجع واسترداد
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={exchangeMode}
+                  className="boot__button"
+                  style={{ background: exchangeMode ? 'var(--fh-accent)' : 'var(--fh-ink-muted)' }}
+                  onClick={() => setExchangeMode(true)}
+                >
+                  استبدال بمنتج آخر
+                </button>
               </div>
 
               {returnResults.length > 0 && !selectedReturnReceipt && (
@@ -1655,6 +1845,132 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
                       <option value="wallet">محفظة</option>
                     </select>
                   </div>
+
+                  {exchangeMode && (
+                    <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                      <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600 }}>
+                        المنتج البديل (من كتالوج المحطة الحالي)
+                      </label>
+                      <input
+                        type="text"
+                        className="pos-search-input"
+                        placeholder="بحث في المنتجات بالاسم أو الكود أو الباركود…"
+                        aria-label="بحث عن المنتج البديل"
+                        value={replacementSearch}
+                        onChange={(e) => setReplacementSearch(e.target.value)}
+                        style={{ width: '100%', boxSizing: 'border-box' }}
+                      />
+                      {replacementSearch.trim() && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', maxHeight: '180px', overflowY: 'auto' }}>
+                          {products
+                            .filter((product) => {
+                              const q = replacementSearch.trim().toLowerCase()
+                              return (
+                                product.name.toLowerCase().includes(q) ||
+                                product.sku.toLowerCase().includes(q) ||
+                                product.barcode.includes(q)
+                              )
+                            })
+                            .slice(0, 8)
+                            .map((product) => (
+                              <button
+                                key={product.id}
+                                type="button"
+                                onClick={() => {
+                                  setReplacement((prev) => {
+                                    const existing = prev.find((line) => line.product.id === product.id)
+                                    return existing
+                                      ? prev.map((line) =>
+                                          line.product.id === product.id
+                                            ? { ...line, quantity: line.quantity + 1 }
+                                            : line,
+                                        )
+                                      : [...prev, { product, quantity: 1 }]
+                                  })
+                                  setReplacementSearch('')
+                                }}
+                                style={{
+                                  textAlign: 'right',
+                                  padding: '0.55rem 0.75rem',
+                                  border: '1px solid var(--fh-line)',
+                                  borderRadius: 'var(--fh-radius)',
+                                  background: 'var(--fh-surface)',
+                                  cursor: 'pointer',
+                                  font: 'inherit',
+                                }}
+                              >
+                                {product.name} — {formatShopPrice(product.price, shop)}
+                              </button>
+                            ))}
+                        </div>
+                      )}
+                      {replacement.map((line) => (
+                        <div
+                          key={line.product.id}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '1rem',
+                            padding: '0.6rem 0.75rem',
+                            border: '1px solid var(--fh-accent)',
+                            borderRadius: 'var(--fh-radius)',
+                          }}
+                        >
+                          <div style={{ fontWeight: 600 }}>
+                            {line.product.name} × {line.quantity} —{' '}
+                            {formatCents((decimalToCents(line.product.price) ?? 0n) * BigInt(line.quantity))}
+                          </div>
+                          <button
+                            type="button"
+                            className="boot__button"
+                            style={{ background: 'var(--fh-danger)', padding: '0.3rem 0.7rem', fontSize: '0.85rem' }}
+                            onClick={() =>
+                              setReplacement((prev) => prev.filter((l) => l.product.id !== line.product.id))
+                            }
+                          >
+                            إزالة
+                          </button>
+                        </div>
+                      ))}
+                      <div style={{ fontSize: '0.9rem', color: 'var(--fh-ink-muted)' }} role="status">
+                        قيمة المرتجع التقديرية {formatCents(returnCreditCents)}، وقيمة البديل{' '}
+                        {formatCents(replacementCents)}، والفرق التقديري{' '}
+                        <strong style={{ color: 'var(--fh-ink)' }}>
+                          {estimatedNetCents > 0n
+                            ? `يدفع العميل ${formatCents(estimatedNetCents)}`
+                            : estimatedNetCents < 0n
+                              ? `يُردّ للعميل ${formatCents(-estimatedNetCents)}`
+                              : 'لا فرق'}
+                        </strong>
+                        . الفرق النهائي يحسبه الخادم عند التنفيذ.
+                      </div>
+                      {estimatedNetCents > 0n && (
+                        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            className="pos-search-input"
+                            aria-label="مبلغ الفرق المحصّل"
+                            placeholder={centsToDecimal(estimatedNetCents)}
+                            value={differenceAmount}
+                            onChange={(e) => setDifferenceAmount(e.target.value)}
+                            style={{ flex: 1, minWidth: '140px' }}
+                          />
+                          <select
+                            className="pos-search-input"
+                            aria-label="طريقة دفع الفرق"
+                            value={differenceMethod}
+                            onChange={(e) => setDifferenceMethod(e.target.value as 'cash' | 'card')}
+                            style={{ flex: 1, minWidth: '140px' }}
+                          >
+                            <option value="cash">الفرق نقدي</option>
+                            <option value="card">الفرق ببطاقة</option>
+                          </select>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1669,11 +1985,18 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
                   returnBusy ||
                   !activeSessionId ||
                   !selectedReturnReceipt ||
-                  !Object.values(returnQuantities).some((qty) => qty > 0)
+                  !Object.values(returnQuantities).some((qty) => qty > 0) ||
+                  (exchangeMode && replacement.length === 0)
                 }
-                onClick={() => void submitReturn()}
+                onClick={() => void (exchangeMode ? submitExchange() : submitReturn())}
               >
-                {returnBusy ? 'جارٍ تنفيذ المرتجع…' : 'تنفيذ المرتجع والاسترداد'}
+                {returnBusy
+                  ? exchangeMode
+                    ? 'جارٍ تنفيذ الاستبدال…'
+                    : 'جارٍ تنفيذ المرتجع…'
+                  : exchangeMode
+                    ? 'تنفيذ الاستبدال وتسوية الفرق'
+                    : 'تنفيذ المرتجع والاسترداد'}
               </button>
             </div>
           </div>

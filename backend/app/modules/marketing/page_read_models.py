@@ -397,10 +397,10 @@ async def scheduling(
         "can_schedule_real": not blockers,
         "schedule_blockers": blockers,
         "schedule_note": (
-            "المواعيد دي خطة معدة للمراجعة؛ في وضع الظل مفيش جدولة حقيقية "
-            "ولا نشر هيحصل من المواعيد دي."
+            "هذه المواعيد خطة معدة للمراجعة؛ في وضع الظل لا توجد جدولة حقيقية "
+            "ولن يحدث نشر من هذه المواعيد."
             if mode == "shadow"
-            else "الجدولة الحقيقية بتعدي على موافقة التاجر وبوابة النشر."
+            else "الجدولة الحقيقية تمر بموافقة التاجر وبوابة النشر."
         ),
         "items": [_item_out(item, zone=zone, mode=mode) for item in items],
         "total": total,
@@ -517,7 +517,7 @@ async def _campaign_summary(
         "can_publish": False,
         "read_only_reason": (
             "الحملات هنا تجميع قراءة فقط لخطط الأسبوع والمحتوى؛ "
-            "مفيش تشغيل أو إيقاف أو جدولة أو نشر من الصفحة دي"
+            "لا تشغيل ولا إيقاف ولا جدولة ولا نشر من هذه الصفحة"
             + (" في وضع الظل." if mode == "shadow" else ".")
         ),
         "_items": items,
@@ -630,7 +630,7 @@ async def campaigns(
         "ungrouped_content": {
             "total": sum(ungrouped_counts.values()),
             "content_counts": ungrouped_counts,
-            "note": "محتوى مش مربوط بأي خطة أسبوع؛ معروض كملخص مش كحملة.",
+            "note": "محتوى غير مرتبط بأي خطة أسبوع؛ معروض كملخص لا كحملة.",
         },
         "read_only": True,
         "empty": total == 0 and not ungrouped_counts,
@@ -736,7 +736,7 @@ async def channels_tools(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             "مراجعة المحتوى والموافقة من الشاشة",
             available=True,
             state="available",
-            reason_ar="قرار التاجر من كارت المراجعة هو بوابة أي خطوة بعد كده.",
+            reason_ar="قرار التاجر من بطاقة المراجعة هو بوابة أي خطوة بعد ذلك.",
             route="/brand-marketing/review",
         ),
         tool(
@@ -744,7 +744,7 @@ async def channels_tools(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             "خطة الأسبوع",
             available=True,
             state="available",
-            reason_ar="تحضير ومراجعة؛ الموافقة على الخطة مش موافقة على بوست.",
+            reason_ar="تحضير ومراجعة؛ الموافقة على الخطة ليست موافقة على منشور.",
             route="/brand-marketing/scheduling",
         ),
         tool(
@@ -753,7 +753,7 @@ async def channels_tools(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             available=True,
             state="shadow_only" if shadow else "available",
             reason_ar=(
-                "المواعيد خطة معدة؛ مفيش جدولة حقيقية في وضع الظل."
+                "المواعيد خطة معدة؛ لا جدولة حقيقية في وضع الظل."
                 if shadow
                 else "الجدولة الحقيقية من موافقة التاجر وبوابة النشر."
             ),
@@ -772,7 +772,7 @@ async def channels_tools(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             "المكتبة",
             available=True,
             state="available",
-            reason_ar="أصول حقيقية بحقوقها وحالة فحصها؛ الرفع مش متاح من هنا.",
+            reason_ar="أصول حقيقية بحقوقها وحالة فحصها؛ الرفع غير متاح من هنا.",
             route="/brand-marketing/library",
         ),
         tool(
@@ -780,7 +780,7 @@ async def channels_tools(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             "الرؤى",
             available=True,
             state="available",
-            reason_ar="أرقام من سجلات التسويق؛ أداء المنصة لسه ما اتقاسش.",
+            reason_ar="أرقام من سجلات التسويق؛ أداء المنصة لم يُقَس بعد.",
             route="/brand-marketing/insights",
         ),
         tool(
@@ -790,21 +790,21 @@ async def channels_tools(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             state="available"
             if not _scheduling_blockers(flags["workspace_mode"], flags["publish_gate"])
             else "unavailable",
-            reason_ar="الجدولة الحقيقية مقفولة لحد ما وضع العمل وبوابة النشر يبقوا شغالين.",
+            reason_ar="الجدولة الحقيقية مغلقة حتى يعمل وضع العمل وبوابة النشر.",
         ),
         tool(
             "publish",
             "النشر",
             available=any(c["can_publish_now"] for c in channels),
             state="available" if any(c["can_publish_now"] for c in channels) else "unavailable",
-            reason_ar="النشر بيعدي على موافقة التاجر وبوابة النشر وحساب مربوط.",
+            reason_ar="النشر يمر بموافقة التاجر وبوابة النشر وحساب مرتبط.",
         ),
         tool(
             "link_account",
             "ربط حساب",
             available=False,
             state="unavailable",
-            reason_ar="الربط من إعدادات القنوات العامة بس؛ لا الصفحة دي ولا المساعد بيربطوا.",
+            reason_ar="الربط من إعدادات القنوات العامة فقط؛ لا هذه الصفحة ولا المساعد يربطان.",
             route=LINK_ROUTE,
         ),
         tool(
@@ -812,18 +812,18 @@ async def channels_tools(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             "تشغيل الاستقلالية",
             available=False,
             state="unavailable",
-            reason_ar="مستوى الاستقلالية محفوظ كتفضيل ولسه مالوش تنفيذ فعلي.",
+            reason_ar="مستوى الاستقلالية محفوظ كتفضيل وليس له بعد تنفيذ فعلي.",
             route="/brand-marketing/settings",
         ),
         tool(
             "model_generation",
-            "توليد بالموديل",
+            "توليد بالنموذج",
             available=bool(models_on),
             state="available" if models_on else "unavailable",
             reason_ar=(
-                "أدوار الموديل الشغالة: " + "، ".join(models_on)
+                "أدوار النموذج العاملة: " + "، ".join(models_on)
                 if models_on
-                else "كل أدوار الموديل مقفولة؛ مفيش توليد ولا نصوص جاهزة بديلة."
+                else "كل أدوار النموذج مغلقة؛ لا توليد ولا نصوص جاهزة بديلة."
             ),
         ),
         tool(
@@ -839,7 +839,7 @@ async def channels_tools(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             available=flags["catalog_events_enabled"],
             state="available" if flags["catalog_events_enabled"] else "unavailable",
             reason_ar="أحداث الكتالوج "
-            + ("شغالة." if flags["catalog_events_enabled"] else "مقفولة."),
+            + ("عاملة." if flags["catalog_events_enabled"] else "مقفولة."),
         ),
     ]
     return {
@@ -850,7 +850,7 @@ async def channels_tools(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             {
                 "platform": platform,
                 "state": "not_in_brand_marketing",
-                "reason_ar": "مش ضمن تسويق البراند حاليا؛ فيسبوك وإنستجرام بس.",
+                "reason_ar": "ليس ضمن تسويق البراند حاليًا؛ فيسبوك وإنستجرام فقط.",
             }
             for platform in ("whatsapp", "tiktok")
         ],
@@ -886,7 +886,7 @@ async def settings_read(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             # beyond, until a separately approved activation.
             "effective": False,
             "inert_reason_ar": (
-                "المستوى ده محفوظ كتفضيل ولسه مالوش تنفيذ فعلي؛ كل بوست بيعدي على موافقتك."
+                "هذا المستوى محفوظ كتفضيل وليس له بعد تنفيذ فعلي؛ كل منشور يمر بموافقتك."
             ),
             "screen_only": True,
             "assistant_can_change": False,
@@ -916,7 +916,7 @@ async def settings_read(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             "route": LINK_ROUTE,
             "screen_only": True,
             "assistant_can_link": False,
-            "note_ar": "ربط الحسابات من إعدادات القنوات العامة بس.",
+            "note_ar": "ربط الحسابات من إعدادات القنوات العامة فقط.",
         },
         "merchant_screen_only": [
             "approve",

@@ -169,7 +169,6 @@ NOT_BUILT_SAMPLES = [
     ("فيه رسائل SMS للعملاء؟", "notbuilt-sms"),
     ("أعمل دور مخصص ازاي؟", "notbuilt-custom-roles"),
     ("ازاي أحذف التطبيق؟", "notbuilt-delete-workspace"),
-    ("فيه تصدير لبيانات المتجر؟", "notbuilt-export-backup"),
 ]
 
 

@@ -22,6 +22,14 @@ from app.modules.settings import registry as reg
 _DEFAULTS = {"print.copies": 1, "print.paper_width": "80mm", "pos.exchange_max_days": 0}
 
 
+class _Session:
+    """Only the legacy ``business.city`` fallback touches the session
+    directly; it finds no legacy row here."""
+
+    async def execute(self, *_args, **_kwargs):
+        return SimpleNamespace(scalar_one_or_none=lambda: None)
+
+
 @pytest.fixture()
 def stub(monkeypatch):
     values: dict[str, object] = {}
@@ -48,7 +56,7 @@ async def test_the_four_identity_fields_come_back_with_the_shop_block(stub) -> N
     stub["business.email"] = "shop@example.com"
     stub["business.website"] = "https://example.com"
     stub["business.address.postal_code"] = "11511"
-    shop = await rs.receipt_settings(None, "tenant", register_id=None)
+    shop = await rs.receipt_settings(_Session(), "tenant", register_id=None)
     assert shop["commercial_register"] == "CR-99887"
     assert shop["email"] == "shop@example.com"
     assert shop["website"] == "https://example.com"
@@ -58,7 +66,7 @@ async def test_the_four_identity_fields_come_back_with_the_shop_block(stub) -> N
 @pytest.mark.asyncio
 async def test_blank_identity_fields_are_absent_not_empty_strings(stub) -> None:
     stub["business.commercial_register"] = "   "
-    shop = await rs.receipt_settings(None, "tenant", register_id=None)
+    shop = await rs.receipt_settings(_Session(), "tenant", register_id=None)
     assert shop["commercial_register"] is None
     assert shop["email"] is None and shop["website"] is None and shop["postal_code"] is None
 

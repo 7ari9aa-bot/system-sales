@@ -93,7 +93,9 @@ export default function InboxWorkspace({ embedded = false }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      {!embedded && error && (
+      {/* With a chat open, ChannelChat (or its send dialog) shows the error
+          once; this banner is only for when no chat is on screen. */}
+      {!embedded && error && !current && (
         <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <span>{error}</span>
           <button type="button" aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} onClick={() => setError(null)} className="grid h-6 w-6 shrink-0 place-items-center rounded-full hover:bg-[var(--ch-hover-overlay)]"><X className="h-4 w-4" /></button>
@@ -379,6 +381,7 @@ export default function InboxWorkspace({ embedded = false }) {
           pendingDecision={pendingDecision}
           error={null}
           sendError={error || ""}
+          onDismissSendError={() => setError(null)}
           t={t}
           onSend={handleSend}
           onReact={handleReact}

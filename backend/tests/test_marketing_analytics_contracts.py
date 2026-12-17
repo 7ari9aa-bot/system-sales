@@ -523,7 +523,11 @@ def test_the_published_money_fields_are_strings_everywhere() -> None:
                 money_arms = [
                     arm
                     for arm in arms
-                    if arm.get("type") == "string" and arm.get("pattern") == MONEY_PATTERN
+                    if arm.get("type") == "string"
+                    and (
+                        arm.get("pattern") == MONEY_PATTERN
+                        or (name, field) in POLYMORPHIC_NO_PATTERN
+                    )
                 ]
                 assert money_arms, (
                     f"{name}.{field} answers money among its kinds, but no arm is the "

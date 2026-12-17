@@ -191,7 +191,11 @@ test("a failed run shows a readable error and a retry, not a screen that keeps t
   });
 
   const failed = page.getByTestId("assistant-message").last();
-  await expect(failed).toContainText("تعذّر إكمال هذا الرد");
+  // The owner reads a plain فصحى line, never the raw provider error code.
+  await expect(failed.getByTestId("assistant-turn-error")).toHaveText(
+    "تعذّر إكمال هذا الرد — حاول مرة أخرى.",
+  );
+  await expect(failed).not.toContainText("provider_unavailable");
   await expect(failed.getByRole("button", { name: "إعادة المحاولة" })).toBeVisible();
   // The thinking indicator belongs to a run in flight, and this run is over.
   await expect(page.getByTestId("assistant-pending")).toHaveCount(0);

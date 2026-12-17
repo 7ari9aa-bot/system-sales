@@ -738,7 +738,11 @@ export default function FloatingVoiceCall() {
             onClick={() => voice.dismissCircle?.()}
             aria-label={t("voice.floating.hideCircle", "إخفاء الدائرة")}
             title={t("voice.floating.hideCircle", "إخفاء الدائرة")}
-            className="absolute -top-1 -right-1 z-10 grid h-6 w-6 after:absolute after:-inset-2.5 after:content-[''] place-items-center rounded-full border border-border bg-card text-[11px] text-muted-foreground shadow hover:bg-surface hover:text-foreground"
+            // Hit area expands outward (top/end) only: a uniform -inset expansion
+            // covered the circle's centre, so tapping/dragging the circle hit dismiss.
+            // 24px badge + 20px outward on each of those two sides = a real 44x44
+            // target whose inner edges (x=24, y=20) still stop short of the centre.
+            className="absolute -top-1 -right-1 z-10 grid h-6 w-6 after:absolute after:-top-5 after:-right-5 after:bottom-0 after:left-0 after:content-[''] place-items-center rounded-full border border-border bg-card text-[11px] text-muted-foreground shadow hover:bg-surface hover:text-foreground"
           >
             ✕
           </button>

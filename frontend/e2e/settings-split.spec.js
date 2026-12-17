@@ -55,8 +55,30 @@ async function openSettings(page, route) {
     return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(payload(url, r.request().method())) });
   });
   await page.goto(route, { waitUntil: "domcontentloaded" });
-  await page.locator("main h1").first().waitFor({ state: "visible", timeout: 15000 });
+  // Wait for the route's own real content, never the loading skeleton:
+  // SettingsPageSkeleton renders an <h1> with the route title, so waiting
+  // on "main h1" passes while the page is still a skeleton and the
+  // absence assertions below would pass vacuously. Each marker exists
+  // only once that page's data has landed.
+  const marker = READY_MARKERS[route];
+  if (!marker) throw new Error(`openSettings: no readiness marker for ${route} — add its real-content testid`);
+  await page.getByTestId(marker).waitFor({ state: "visible", timeout: 15000 });
+  await expect(page.getByTestId("settings-page-skeleton")).toHaveCount(0);
+  await expect(page.getByTestId("settings-content-skeleton")).toHaveCount(0);
 }
+
+// route -> testid that only the loaded page renders (not its skeleton).
+const READY_MARKERS = {
+  "/settings/channels": "rd-channels-card",
+  "/settings/channels/manual-connect": "rd-manual-meta",
+  "/settings/notifications": "rd-notif-functions",
+  "/settings/notifications/quiet-hours": "rd-notif-card-quiet",
+  "/settings/notifications/delivery": "rd-notif-card-channels",
+  "/settings/notifications/test": "rd-notif-card-test",
+  "/settings/security": "rd-security-functions",
+  "/settings/security/devices": "rd-devices",
+  "/settings/account": "rd-account-name",
+};
 
 test("channels: list page links to one page per function, nothing else crowds it", async ({ page }) => {
   await openSettings(page, "/settings/channels");
@@ -120,7 +142,11 @@ test("security: its own area; account page only links to it", async ({ page }) =
   await expect(page.getByTestId("rd-password-form")).toHaveCount(0);
 
   await openSettings(page, "/settings/account");
-  await expect(page.getByRole("link", { name: "الأمان", exact: true }).first()).toBeVisible();
+  // The account page's own door to Security (SettingsFunctionNav), not the
+  // settings sidebar's identically-named link — an unscoped role lookup
+  // matches both and trips strict mode.
+  const accountDoors = page.getByTestId("settings-function-nav");
+  await expect(accountDoors.getByRole("link", { name: "الأمان", exact: true })).toHaveAttribute("href", "/settings/security");
   await expect(page.getByTestId("rd-password-current")).toHaveCount(0);
   await expect(page.getByTestId("rd-devices")).toHaveCount(0);
 });

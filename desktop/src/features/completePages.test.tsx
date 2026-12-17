@@ -138,7 +138,7 @@ describe('<InboxView> real conversations', () => {
     const { platform, calls } = inboxSetup()
     render(<InboxView platform={platform} />)
     await waitFor(() => expect(screen.getAllByText('سارة محمود').length).toBeGreaterThan(0))
-    expect(screen.getByText('WhatsApp')).toBeTruthy()
+    expect(screen.getAllByText('WhatsApp').length).toBeGreaterThan(0)
     await waitFor(() =>
       expect(calls.some((c) => c.endpoint === 'conversations/c1/read' && c.method === 'POST')).toBe(true),
     )
@@ -290,11 +290,11 @@ describe('<TeamView> real members, invitations, matrix, activity', () => {
         return {
           roles: [
             { code: 'owner', name: 'المالك', permissions: ['*'] },
-            { code: 'cashier', name: 'كاشير', permissions: ['pos:read'] },
+            { code: 'cashier', name: 'كاشير', permissions: ['orders:read'] },
           ],
           permissions: [
-            { code: 'pos:read', resource: 'pos', action: 'read' },
-            { code: 'team:manage', resource: 'team', action: 'manage' },
+            { code: 'orders:read', resource: 'orders', action: 'read' },
+            { code: 'settings:write', resource: 'settings', action: 'write' },
           ],
         }
       if (endpoint.startsWith('activity'))
@@ -324,7 +324,7 @@ describe('<TeamView> real members, invitations, matrix, activity', () => {
     )
 
     fireEvent.click(screen.getByText('مصفوفة الصلاحيات'))
-    await waitFor(() => expect(screen.getByText('team:manage')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('تعديل الإعدادات')).toBeTruthy())
     fireEvent.click(screen.getByText('سجل النشاط'))
     await waitFor(() => expect(screen.getByText('POS-100')).toBeTruthy())
   })
@@ -382,5 +382,198 @@ describe('<CashierView> returns are real', () => {
       ).toBe(true),
     )
     await waitFor(() => expect(screen.getByText(/POS-RET-5/)).toBeTruthy())
+  })
+})
+
+describe('desktop safe batch: dashboard actions, inbox tools, multi-line orders', () => {
+  it('dashboard names what needs action, when numbers were read, and navigates', async () => {
+    const { platform } = setup((endpoint) => {
+      if (endpoint === 'analytics/dashboard')
+        return {
+          orders: { currency: 'EGP', net_revenue: '100.00', orders_count: 2, net_aov: '50.00' },
+          conversations: { open: 1, unread: 4 },
+          customers: 3,
+          products_active: 5,
+          low_stock_count: 2,
+          out_of_stock_count: 1,
+        }
+      if (endpoint.startsWith('pos/receipts')) return []
+      if (endpoint.startsWith('settings/effective')) return settingsReply
+      throw new Error(`unexpected ${endpoint}`)
+    })
+    const onNavigate = vi.fn()
+    render(<DashboardView platform={platform} onNavigate={onNavigate} />)
+    await waitFor(() => expect(screen.getByText('يحتاج إجراء')).toBeTruthy())
+    expect(screen.getByText(/1 صنف نفد من المخزون/)).toBeTruthy()
+    expect(screen.getByText(/4 محادثة غير مقروءة بانتظار الرد/)).toBeTruthy()
+    expect(screen.getByText(/الأرقام كما قرئت من الخادم في/)).toBeTruthy()
+    fireEvent.click(screen.getByText(/4 محادثة غير مقروءة بانتظار الرد/))
+    expect(onNavigate).toHaveBeenCalledWith('inbox')
+  })
+
+  it('inbox filters by search and sends media through upload then message', async () => {
+    const { platform, calls } = setup((endpoint, method) => {
+      if (endpoint.startsWith('inbox'))
+        return {
+          items: [
+            {
+              id: 'c1',
+              customer_name: 'سارة محمود',
+              channel: 'whatsapp',
+              status: 'open',
+              unread_count: 1,
+              last_message_preview: 'عايزة مقاس أكبر',
+            },
+            {
+              id: 'c2',
+              customer_name: 'عمر خالد',
+              channel: 'instagram',
+              status: 'open',
+              unread_count: 0,
+              last_message_preview: 'شكرًا',
+            },
+          ],
+        }
+      if (endpoint === 'conversations/c1/messages' && method === 'GET') return { items: [] }
+      if (endpoint === 'conversations/c1/read') return { ok: true }
+      if (endpoint === 'conversations/c1/messages' && method === 'POST') return { id: 'm9' }
+      throw new Error(`unexpected ${endpoint}`)
+    })
+    const upload = vi.fn(() => Promise.resolve({ media_id: 'media-1' }))
+    const withUpload: Platform = {
+      ...platform,
+      http: { ...platform.http, upload: upload as Platform['http']['upload'] },
+    }
+    render(<InboxView platform={withUpload} />)
+    await waitFor(() => expect(screen.getAllByText('سارة محمود').length).toBeGreaterThan(0))
+
+    fireEvent.change(screen.getByLabelText('بحث في المحادثات'), { target: { value: 'عمر' } })
+    // سارة stays in the open thread header; her list row (with its preview) goes.
+    await waitFor(() => expect(screen.queryByText('عايزة مقاس أكبر')).toBeNull())
+    expect(screen.getByText('عمر خالد')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('بحث في المحادثات'), { target: { value: '' } })
+    await waitFor(() => expect(screen.getAllByText('سارة محمود').length).toBeGreaterThan(0))
+
+    const file = new File(['png-bytes'], 'photo.png', { type: 'image/png' })
+    fireEvent.change(screen.getByTestId('attach-input'), { target: { files: [file] } })
+    await waitFor(() => expect(upload).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.endpoint === 'conversations/c1/messages' &&
+            c.method === 'POST' &&
+            (c.body as { media_id?: string })?.media_id === 'media-1',
+        ),
+      ).toBe(true),
+    )
+  })
+
+  it('purchase order refuses a silent zero cost and sends every line', async () => {
+    const { platform, calls } = setup((endpoint, method) => {
+      if (endpoint === 'suppliers')
+        return [{ id: 's1', name: 'مورد القماش', statement: { balance: '0.00' } }]
+      if (endpoint.startsWith('purchase-orders') && method === 'GET') return []
+      if (endpoint === 'pos/stock')
+        return [
+          { variant_id: 'v1', product_title: 'تيشيرت', sku: 'T1' },
+          { variant_id: 'v2', product_title: 'بنطلون', sku: 'P1' },
+        ]
+      if (endpoint === 'purchase-orders' && method === 'POST') return { id: 'po1' }
+      if (endpoint.startsWith('settings/effective')) return settingsReply
+      throw new Error(`unexpected ${endpoint}`)
+    })
+    render(<PurchasingView platform={platform} />)
+    await waitFor(() => expect(screen.getByText('أمر شراء جديد')).toBeTruthy())
+    fireEvent.click(screen.getByText('أمر شراء جديد'))
+    await waitFor(() => expect(screen.getByLabelText('كمية السطر 1')).toBeTruthy())
+    fireEvent.change(screen.getByLabelText('كمية السطر 1'), { target: { value: '5' } })
+    fireEvent.click(screen.getByText('حفظ أمر الشراء'))
+    await waitFor(() => expect(screen.getByText(/لا تُحفظ تكلفة صفر صامتة/)).toBeTruthy())
+    expect(calls.some((c) => c.endpoint === 'purchase-orders' && c.method === 'POST')).toBe(false)
+
+    fireEvent.change(screen.getByLabelText('تكلفة السطر 1'), { target: { value: '120' } })
+    fireEvent.click(screen.getByText('إضافة سطر آخر'))
+    fireEvent.change(screen.getByLabelText('صنف السطر 2'), { target: { value: 'v2' } })
+    fireEvent.change(screen.getByLabelText('كمية السطر 2'), { target: { value: '3' } })
+    fireEvent.change(screen.getByLabelText('تكلفة السطر 2'), { target: { value: '200' } })
+    fireEvent.click(screen.getByText('حفظ أمر الشراء'))
+    await waitFor(() =>
+      expect(calls.some((c) => c.endpoint === 'purchase-orders' && c.method === 'POST')).toBe(true),
+    )
+    const po = calls.find((c) => c.endpoint === 'purchase-orders' && c.method === 'POST')!
+    expect((po.body as { lines: unknown[] }).lines).toHaveLength(2)
+  })
+})
+
+describe('<CashierView> exchange settles on the atomic server path', () => {
+  it('returns one line, sells the replacement, and collects the difference', async () => {
+    const { platform, calls } = setup((endpoint, method) => {
+      if (endpoint.startsWith('pos/stock'))
+        return [
+          { variant_id: 'v1', product_title: 'قميص', sku: 'S1', barcode: '111', price: '450.00', category: 'ملابس' },
+          { variant_id: 'v2', product_title: 'هودي', sku: 'H1', barcode: '222', price: '600.00', category: 'ملابس' },
+        ]
+      if (endpoint.endsWith('/working-session'))
+        return { started: true, session: { id: 'sess-1', opened_at: '2026-12-15T06:00:00Z', opening_float: '500.00' } }
+      if (endpoint.startsWith('pos/receipts/search'))
+        return [
+          {
+            id: 'r1',
+            number: 'POS-100',
+            order_id: 'o1',
+            grand_total: '450.00',
+            customer_name: 'سارة',
+            fully_returned: false,
+            lines: [
+              {
+                variant_id: 'v1',
+                title: 'قميص',
+                sku: 'S1',
+                quantity: 1,
+                returned_qty: 0,
+                unit_price: '450.00',
+                discount_pct: '0.00',
+              },
+            ],
+          },
+        ]
+      if (endpoint === 'pos/sessions/sess-1/exchanges' && method === 'POST')
+        return { settlement: { mode: 'collected' } }
+      if (endpoint.startsWith('settings/effective')) return settingsReply
+      if (endpoint === 'pos/registers') return [{ id: 'reg-1' }]
+      throw new Error(`unexpected ${endpoint}`)
+    })
+    render(<CashierView platform={platform} />)
+    await waitFor(() => expect(screen.getByText('قميص')).toBeTruthy())
+    fireEvent.keyDown(window, { key: 'F3' })
+    await waitFor(() => expect(screen.getByText('مرتجع فاتورة')).toBeTruthy())
+    fireEvent.click(screen.getByText('استبدال بمنتج آخر'))
+    fireEvent.change(screen.getByPlaceholderText(/رقم الفاتورة أو اسم العميل/), {
+      target: { value: 'POS-100' },
+    })
+    fireEvent.click(screen.getByText('بحث'))
+    await waitFor(() => expect(screen.getByText(/POS-100/)).toBeTruthy())
+    fireEvent.click(screen.getByText(/POS-100/))
+    await waitFor(() => expect(screen.getByText(/قابل للإرجاع 1/)).toBeTruthy())
+    fireEvent.change(screen.getByLabelText(/كمية إرجاع/), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText('بحث عن المنتج البديل'), { target: { value: 'هودي' } })
+    await waitFor(() => expect(screen.getByText(/هودي —/)).toBeTruthy())
+    fireEvent.click(screen.getByText(/هودي —/))
+    await waitFor(() => expect(screen.getByText(/يدفع العميل/)).toBeTruthy())
+    fireEvent.click(screen.getByText('تنفيذ الاستبدال وتسوية الفرق'))
+    await waitFor(() =>
+      expect(
+        calls.some((c) => c.endpoint === 'pos/sessions/sess-1/exchanges' && c.method === 'POST'),
+      ).toBe(true),
+    )
+    const exchange = calls.find((c) => c.endpoint === 'pos/sessions/sess-1/exchanges')!
+    expect(exchange.body).toMatchObject({
+      order_id: 'o1',
+      return_lines: [{ variant_id: 'v1', quantity: 1 }],
+      new_lines: [{ variant_id: 'v2', quantity: 1 }],
+      payments: [{ method: 'cash', amount: '150.00' }],
+    })
+    await waitFor(() => expect(screen.getByText(/نُفّذ الاستبدال على الخادم/)).toBeTruthy())
   })
 })

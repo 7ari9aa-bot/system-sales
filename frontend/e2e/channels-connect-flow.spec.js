@@ -24,6 +24,7 @@ const postFromPopup = () => {
   };
 };
 
+
 async function open(page, { sdk, arg }) {
   const calls = [];
   await page.addInitScript(postFromPopup);

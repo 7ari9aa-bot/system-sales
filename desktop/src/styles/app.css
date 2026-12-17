@@ -552,3 +552,24 @@ body {
   font-size: 0.9375rem;
   margin: 0.5rem 0 0;
 }
+
+/* Print: a report page prints as a report, not as a screenshot of the
+   workstation — no sidebar, no topbar, no buttons. */
+@media print {
+  .workstation__sidebar,
+  .workstation__topbar,
+  .boot__button {
+    display: none !important;
+  }
+
+  .workstation,
+  .workstation__main,
+  .workstation__content {
+    height: auto;
+    overflow: visible;
+  }
+
+  body {
+    background: #fff;
+  }
+}

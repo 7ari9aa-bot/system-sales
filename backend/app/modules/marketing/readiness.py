@@ -107,15 +107,15 @@ def evaluate_readiness(facts: ProductFacts) -> ReadinessVerdict:
         blockers.append(
             ReadinessIssue(
                 "product_not_active",
-                "المنتج مش مفعّل في المتجر، فمش هيظهر للعملاء لو اتسوّق له.",
-                "فعّل المنتج الأول وبعدين سوّق له.",
+                "المنتج غير مفعَّل في المتجر، فلن يظهر للعملاء إن سُوّق له.",
+                "فعّل المنتج أولًا ثم سوّق له.",
             )
         )
     if not facts.title.strip():
         blockers.append(
             ReadinessIssue(
                 "missing_title",
-                "المنتج مالوش اسم واضح يظهر في الإعلان.",
+                "ليس للمنتج اسم واضح يظهر في الإعلان.",
                 "اكتب اسم المنتج.",
             )
         )
@@ -124,16 +124,16 @@ def evaluate_readiness(facts: ProductFacts) -> ReadinessVerdict:
         blockers.append(
             ReadinessIssue(
                 "missing_description",
-                "وصف المنتج ناقص أو قصير جدًا، فمش هنعرف نكتب عنه كلام يبيع.",
-                "اكتب وصفًا قصيرًا: الخامة والمقاسات وإيه اللي يميّزه.",
+                "وصف المنتج ناقص أو قصير جدًا، فلن نستطيع كتابة نص يبيعه.",
+                "اكتب وصفًا قصيرًا: الخامة والمقاسات وما يميّزه.",
             )
         )
     elif len(description) < GOOD_DESCRIPTION_CHARS:
         warnings.append(
             ReadinessIssue(
                 "short_description",
-                "وصف المنتج قصير، والإعلان هيبقى أضعف من غير تفاصيل.",
-                "زوّد الوصف بتفاصيل الخامة والمقاسات والألوان.",
+                "وصف المنتج قصير، وسيكون الإعلان أضعف بلا تفاصيل.",
+                "أضف إلى الوصف تفاصيل الخامة والمقاسات والألوان.",
             )
         )
 
@@ -141,7 +141,7 @@ def evaluate_readiness(facts: ProductFacts) -> ReadinessVerdict:
         blockers.append(
             ReadinessIssue(
                 "no_active_variant",
-                "المنتج مالوش أي صنف مفعّل يقدر العميل يشتريه.",
+                "ليس للمنتج أي صنف مفعَّل يستطيع العميل شراءه.",
                 "فعّل صنفًا واحدًا على الأقل (لون/مقاس).",
             )
         )
@@ -149,8 +149,8 @@ def evaluate_readiness(facts: ProductFacts) -> ReadinessVerdict:
         blockers.append(
             ReadinessIssue(
                 "missing_price",
-                "أصناف المنتج المفعّلة من غير سعر، والإعلان لازم يقول السعر.",
-                "حط سعرًا للأصناف المفعّلة.",
+                "أصناف المنتج المفعَّلة بلا سعر، والإعلان يجب أن يذكر السعر.",
+                "ضع سعرًا للأصناف المفعَّلة.",
             )
         )
 
@@ -159,16 +159,16 @@ def evaluate_readiness(facts: ProductFacts) -> ReadinessVerdict:
             warnings.append(
                 ReadinessIssue(
                     "stock_untracked",
-                    "المخزون مش متسجّل للمنتج ده، فمش متأكدين إنه متاح فعلًا.",
-                    "سجّل كمية المخزون عشان ما نعلنش عن منتج خلصان.",
+                    "المخزون غير مسجل لهذا المنتج، فلسنا متأكدين أنه متاح فعلًا.",
+                    "سجّل كمية المخزون حتى لا نعلن عن منتج نافد.",
                 )
             )
         elif facts.available_units <= 0:
             blockers.append(
                 ReadinessIssue(
                     "out_of_stock",
-                    "المنتج خلصان من المخزون، والتسويق له هيجيب طلبات مش هتتنفذ.",
-                    "زوّد المخزون الأول وبعدين سوّق له.",
+                    "المنتج نافد من المخزون، والتسويق له سيجلب طلبات لن تُنفَّذ.",
+                    "زد المخزون أولًا ثم سوّق له.",
                 )
             )
 
@@ -178,7 +178,7 @@ def evaluate_readiness(facts: ProductFacts) -> ReadinessVerdict:
         blockers.append(
             ReadinessIssue(
                 "missing_image",
-                "المنتج مالوش أي صورة، والإعلان من غير صورة مش بيتباع.",
+                "ليس للمنتج أي صورة، والإعلان بلا صورة لا يبيع.",
                 f"ارفع صورة واضحة للمنتج لا تقل عن {RECOMMENDED_SIDE}×{RECOMMENDED_SIDE}.",
             )
         )
@@ -186,8 +186,8 @@ def evaluate_readiness(facts: ProductFacts) -> ReadinessVerdict:
             True,
             True,
             "missing_image",
-            f"محتاجين صورة للمنتج «{facts.title}» لا تقل عن "
-            f"{RECOMMENDED_SIDE}×{RECOMMENDED_SIDE} عشان نقدر نسوّق له.",
+            f"نحتاج إلى صورة للمنتج «{facts.title}» لا تقل عن "
+            f"{RECOMMENDED_SIDE}×{RECOMMENDED_SIDE} لنستطيع التسويق له.",
         )
     elif best is None:
         unassessed = any(not i.assessed for i in facts.images)
@@ -195,15 +195,15 @@ def evaluate_readiness(facts: ProductFacts) -> ReadinessVerdict:
             blockers.append(
                 ReadinessIssue(
                     "image_not_assessed",
-                    "صور المنتج لسه ما اتقاستش جودتها، فمش هنسوّق على صورة مش متأكدين منها.",
-                    "شغّل قياس جودة الصور (assess/backfill) وبعدين راجع الحالة.",
+                    "صور المنتج لم تُقَس جودتها بعد، فلن نسوّق بصورة غير متأكدين منها.",
+                    "شغّل قياس جودة الصور (assess/backfill) ثم راجع الحالة.",
                 )
             )
         else:
             blockers.append(
                 ReadinessIssue(
                     "image_unreadable",
-                    "صور المنتج مش مقروءة أو مش بتتفتح، فمش هتنفع في إعلان.",
+                    "صور المنتج غير مقروءة أو لا تُفتح، فلن تصلح في إعلان.",
                     f"ارفع صورة سليمة لا تقل عن {RECOMMENDED_SIDE}×{RECOMMENDED_SIDE}.",
                 )
             )
@@ -211,14 +211,14 @@ def evaluate_readiness(facts: ProductFacts) -> ReadinessVerdict:
                 True,
                 True,
                 "image_unreadable",
-                f"صور المنتج «{facts.title}» مش مقروءة. محتاجين صورة سليمة "
+                f"صور المنتج «{facts.title}» غير مقروءة. نحتاج إلى صورة سليمة "
                 f"لا تقل عن {RECOMMENDED_SIDE}×{RECOMMENDED_SIDE}.",
             )
     elif best.quality == QUALITY_WEAK:
         blockers.append(
             ReadinessIssue(
                 "image_too_weak",
-                f"أحسن صورة للمنتج {best.width}×{best.height}، وأقل من الحد الأدنى "
+                f"أفضل صورة للمنتج {best.width}×{best.height}، وأقل من الحد الأدنى "
                 f"للنشر {MIN_PUBLISHABLE_SIDE}×{MIN_PUBLISHABLE_SIDE}، "
                 "فالمنصة هترفضها أو هتظهر مهزوزة.",
                 f"ارفع صورة أوضح لا تقل عن {RECOMMENDED_SIDE}×{RECOMMENDED_SIDE}.",
@@ -229,7 +229,7 @@ def evaluate_readiness(facts: ProductFacts) -> ReadinessVerdict:
             True,
             "image_too_weak",
             f"صورة المنتج «{facts.title}» ضعيفة ({best.width}×{best.height}). "
-            f"محتاجين صورة أوضح لا تقل عن {RECOMMENDED_SIDE}×{RECOMMENDED_SIDE} عشان نسوّق له.",
+            f"محتاجين صورة أوضح لا تقل عن {RECOMMENDED_SIDE}×{RECOMMENDED_SIDE} لنسوّق له.",
             current_best_width=best.width,
             current_best_height=best.height,
         )
@@ -237,9 +237,9 @@ def evaluate_readiness(facts: ProductFacts) -> ReadinessVerdict:
         warnings.append(
             ReadinessIssue(
                 "image_below_recommended",
-                f"أحسن صورة للمنتج {best.width}×{best.height}، تنفع للنشر بس أقل من "
-                f"المقاس الموصى به {RECOMMENDED_SIDE}×{RECOMMENDED_SIDE} فهتظهر أقل وضوحًا.",
-                "لو عندك صورة أكبر ارفعها وهتفرق في شكل الإعلان.",
+                f"أفضل صورة للمنتج {best.width}×{best.height}، تنفع للنشر بس أقل من "
+                f"المقاس الموصى به {RECOMMENDED_SIDE}×{RECOMMENDED_SIDE} فستظهر أقل وضوحًا.",
+                "إن كانت لديك صورة أكبر فارفعها وستحسّن شكل الإعلان.",
             )
         )
         image_request = BetterImageRequest(
@@ -257,16 +257,16 @@ def evaluate_readiness(facts: ProductFacts) -> ReadinessVerdict:
         warnings.append(
             ReadinessIssue(
                 "single_image",
-                "المنتج له صورة واحدة بس، والعميل بيحب يشوف أكتر من زاوية.",
-                "ارفع صورًا إضافية (من قريب، ومن الضهر، وعلى موديل لو أمكن).",
+                "للمنتج صورة واحدة فقط، والعميل يحب رؤية أكثر من زاوية.",
+                "ارفع صورًا إضافية (عن قرب، ومن الخلف، وعلى عارض إن أمكن).",
             )
         )
     if facts.duplicate_image_of_other_product:
         warnings.append(
             ReadinessIssue(
                 "duplicate_image",
-                "نفس الصورة مستخدمة لمنتج تاني في المتجر، وده ممكن يلخبط العميل.",
-                "اتأكد إن الصورة دي للمنتج الصح، أو ارفع صورة خاصة بيه.",
+                "الصورة نفسها مستخدمة لمنتج آخر في المتجر، وهذا قد يربك العميل.",
+                "تأكد أن هذه الصورة للمنتج الصحيح، أو ارفع صورة خاصة به.",
             )
         )
 

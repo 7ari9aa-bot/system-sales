@@ -301,8 +301,10 @@ async def test_notification_dispatch_gates_email_and_push(db):
         .scalars()
         .all()
     )
-    assert disabled_events == [], (
-        f"expected no notification outbox events when disabled, got {disabled_events}"
+    # The in-app bell record still lands (notification.created); email and
+    # push are the gated channels and must not be staged while disabled.
+    assert disabled_events == ["notification.created"], (
+        f"expected only the in-app event when disabled, got {disabled_events}"
     )
 
     # Enable email + push
@@ -390,6 +392,7 @@ async def test_ip_allowlist_blocks_unlisted_ip(db):
         cookies={},
         client=SimpleNamespace(host="192.168.1.99"),
         method="GET",
+        state=SimpleNamespace(),
     )
 
     with pytest.raises(PermissionDeniedError, match="not allowed"):
@@ -430,6 +433,7 @@ async def test_ip_allowlist_allows_listed_ip(db):
         cookies={},
         client=SimpleNamespace(host="10.0.0.1"),
         method="GET",
+        state=SimpleNamespace(),
     )
 
     authed = await get_current_user(request, db, authorization=f"Bearer {token}")

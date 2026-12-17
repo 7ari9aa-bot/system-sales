@@ -1,26 +1,64 @@
 # Fihrist Desktop Workstation
 
-A high-performance Tauri 2 native desktop application with a React 19 + TypeScript interface,
-delivering the full conversational-commerce Sales OS directly to store PCs, cashier terminals,
-and back-office workstations.
+A Tauri 2 native desktop application with a React 19 + TypeScript interface for store PCs,
+cashier terminals, and back-office workstations. Arabic-first, RTL, formal Arabic (فصحى)
+product copy throughout. Every page reads and writes the real shop server; a page that
+cannot reach the server says so instead of showing sample data.
 
-## Architecture Overview
+## What it actually does
 
-Fihrist Desktop runs as a standalone native workstation SPA embedded within the Tauri shell:
+- **نقطة البيع (Cashier):** live catalog search and barcode scanning (keyboard-wedge
+  bridge, layout-immune on Arabic keyboards), cash/card payment, durable offline outbox
+  (a queued sale is labelled queued until the server confirms it — no invented receipt
+  number), durable held carts, returns and one-transaction exchanges settled on the
+  current shift, shift open/close with Z-report. Currency and tax come from the shop's
+  own settings, never from this build. Apple Pay and split payment are not offered.
+- **لوحة التحكم (Dashboard):** server KPIs for the last 30 days, latest till receipts,
+  a «يحتاج إجراء» list (out of stock, low stock, unread conversations), and the time the
+  numbers were read.
+- **المخزون (Inventory):** server stock with search, stock movements on a chosen
+  warehouse, light product definition with zero quantity (quantities enter only through
+  receiving or a recorded movement), CSV import with a per-row preview before saving,
+  barcode label printing.
+- **المشتريات (Purchasing):** suppliers with server statement balances, multi-line
+  purchase orders (drafts that move no stock before receiving), approve/receive/cancel,
+  supplier payments.
+- **التقارير (Reports):** sales by shop day (period counted in the shop's timezone),
+  stock valuation, shift reports; CSV export of the rows on screen.
+- **الموظفون (Team):** members, invitations, role changes with confirmation, the
+  server's permission matrix in formal Arabic, and the activity feed.
+- **صندوق الوارد (Inbox):** the shop's real conversations with search and channel/unread
+  filters, replies and media sending on the customer's own channel (WhatsApp, Instagram,
+  Messenger, Telegram — the server enforces each channel's rules and windows), inbound
+  media preview.
+- **الإعدادات (Settings):** receipt-printer choice persisted on the device and used by
+  the cashier, drawer, and labels; server address validated and connection-tested before
+  saving; app version and updater state.
+- **Shell:** Ctrl+K command palette, Alt+1…8 navigation, unread and queued-sale badges,
+  last-tab restore, per-page error boundaries.
 
-- **Native React Workstation:** The UI is compiled into the desktop bundle (`index.html`) and loaded directly via `WebviewUrl::App`.
-- **Integrated POS & Scanner Bridge:** Built-in hardware keyboard-wedge scanner bridge (`scan_bridge.js`) injected at startup. Listens globally for USB and wireless barcode scanner bursts (`event.code` based, completely layout-immune and safe for Arabic keyboards) and dispatches DOM `fihrist:scan` events.
-- **Hardware Integration:** Native Rust commands for thermal receipt printing (ESC/POS raw bytes), cash drawer kick pulse (`open_cash_drawer`), and secondary customer-facing display window (`open_customer_display`).
-- **Secure Session Management:** Hardware-level session storage via Tauri platform commands (`read_auth_session`, `write_auth_session`, `clear_auth_session`) stored in `<app-config-dir>/fihrist-session.json`.
-- **Full Module Suite:**
-  - 🛒 **نقطة البيع (Cashier POS):** Live catalog search, hardware barcode scanning, VAT-inclusive 15% tax calculation, held carts queue, payment methods (Cash, Mada/Card, Apple Pay, Split), and shift Z-reports.
-  - 📊 **لوحة التحكم (Dashboard):** Real-time daily KPIs, average basket, stock alerts, and shift metrics.
-  - 📦 **المخزون (Inventory):** SKU/Barcode catalog, stock level tracking, low-stock warnings, and stocktake reconciliation.
-  - 🚚 **المشتريات (Purchasing):** Supplier management, purchase orders, and shipment receiving.
-  - 📈 **التقارير (Reports):** Financial summaries, sales by payment method, and margins.
-  - 👥 **الموظفون (Team):** Team directory, roles, and granular permission enforcement.
-  - 💬 **صندوق الوارد (Omnichannel Inbox):** Unified customer conversations across WhatsApp, Messenger, and web chat.
-  - ⚙️ **الإعدادات (Settings):** Workstation configuration, printer selection, cash drawer test, and server settings.
+## Session and local documents
+
+- The auth session (access + refresh tokens) is stored in the operating system's
+  credential store (Windows Credential Manager / macOS Keychain / Linux Secret Service)
+  via the `keyring` crate. A plaintext `fihrist-session.json` from an older build is
+  migrated into the credential store on first read and deleted. If the credential store
+  is unavailable, session writes fail loudly — there is no silent plaintext fallback.
+- Durable local documents (allowlisted names only, atomic writes in the app config dir):
+  `outbox.json` (queued offline sales), `held-carts.json`, `workstation.json`
+  (last tab, chosen printer).
+
+## Known limits, stated plainly
+
+- **No auto-updater is wired in this build.** There is no update endpoint and no signing
+  key; Settings says the updater is not configured instead of claiming the app is current.
+  Enabling it needs a human-generated signing key kept in CI secrets — never in chat or
+  in this repository.
+- **Printing is Windows-only** (RAW ESC/POS via winspool). Other platforms return an
+  explicit error. A real Windows printer/drawer/scanner trial is still owed.
+- The inbox polls; it does not yet consume the web inbox's live SSE stream.
+- CSP `connect-src` stays scheme-wide because the server address is runtime
+  configuration; it narrows only when an install's host is known, never by guessing.
 
 ## Platform Boundary Rule
 
@@ -40,3 +78,6 @@ npm run dev        # Vite dev server on http://127.0.0.1:5183
 npm run verify     # Full verification suite: boundary, typecheck, lint, vitest, build, host check
 npm run tauri dev  # Launch native Tauri desktop application
 ```
+
+Rust gates (fmt, clippy, `cargo test`, `tauri build` on Windows/macOS) run in
+`.github/workflows/desktop-ci.yml`; a machine without cargo cannot claim them locally.

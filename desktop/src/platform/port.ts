@@ -32,6 +32,12 @@ export interface LogPort {
 export interface RuntimePort {
   apiBaseUrl(): Promise<string | null>
   saveApiBaseUrl?(url: string): Promise<boolean>
+  /**
+   * Prove a candidate server address answers before it is saved: changing
+   * the address to a dead host cuts the till off from its shop, so Settings
+   * tests first and only saves an address that responded.
+   */
+  testApiBaseUrl?(url: string): Promise<boolean>
 }
 
 export interface PrinterDevice {
@@ -88,6 +94,8 @@ export interface AuthTenant {
   readonly name: string
   readonly subdomain: string
   readonly currency?: string
+  /** IANA zone the shop counts its days in (tenants.timezone), when set. */
+  readonly timezone?: string
 }
 
 export interface AuthBranch {
@@ -131,6 +139,16 @@ export interface HttpRequestOptions {
 
 export interface HttpPort {
   request<T = unknown>(endpoint: string, options?: HttpRequestOptions): Promise<T>
+  /**
+   * Raw-bytes upload (the inbox media path: the file IS the request body,
+   * with its content type and name in headers). Optional because the noop
+   * adapter has no server to upload to and must refuse, not pretend.
+   */
+  upload?<T = unknown>(
+    endpoint: string,
+    data: Uint8Array,
+    headers: Record<string, string>,
+  ): Promise<T>
 }
 
 /**

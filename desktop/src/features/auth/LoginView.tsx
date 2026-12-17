@@ -1,5 +1,7 @@
-import { useState, type FC, type FormEvent } from 'react'
+import { useState, type FC, type FormEvent, type KeyboardEvent } from 'react'
 import type { AuthSession, Platform } from '@/platform'
+import { ShellIcon } from '@/app/shell/icons'
+import { serverErrorText } from '@/shared/serverError'
 
 export const LoginView: FC<{
   readonly platform: Platform
@@ -12,6 +14,7 @@ export const LoginView: FC<{
   const [isLoading, setIsLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [capsLock, setCapsLock] = useState(false)
 
   const handleSubmit = (e: FormEvent): void => {
     e.preventDefault()
@@ -33,8 +36,14 @@ export const LoginView: FC<{
         onAuthenticated(session)
       })
       .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : 'فشل تسجيل الدخول، يرجى التحقق من البيانات'
-        setError(msg)
+        // The server's raw English ("Login failed (401): …") is not product
+        // copy; only a sentence written for the shop is shown as-is.
+        setError(
+          serverErrorText(
+            err,
+            'تعذّر تسجيل الدخول. تحقق من البريد الإلكتروني وكلمة المرور واسم نطاق المتجر ثم أعد المحاولة.',
+          ),
+        )
       })
       .finally(() => {
         setIsLoading(false)
@@ -45,7 +54,22 @@ export const LoginView: FC<{
     <div className="boot" dir="rtl">
       <div className="boot__card" style={{ maxWidth: '420px', width: '100%' }}>
         <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
-          <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>🛒</div>
+          <div
+            aria-hidden="true"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '56px',
+              height: '56px',
+              borderRadius: '16px',
+              background: 'rgba(15, 107, 92, 0.1)',
+              color: 'var(--fh-accent)',
+              marginBottom: '0.75rem',
+            }}
+          >
+            <ShellIcon name="cashier" size={30} />
+          </div>
           <h1 className="boot__title" style={{ fontSize: '1.5rem', margin: 0 }}>
             فهرس FIHRIST
           </h1>
@@ -76,18 +100,22 @@ export const LoginView: FC<{
               htmlFor="subdomain"
               style={{ display: 'block', fontSize: '0.85rem', color: 'var(--fh-ink)', marginBottom: '0.35rem' }}
             >
-              اسم نطاق المتجر (Subdomain)
+              اسم نطاق المتجر
             </label>
             <input
               id="subdomain"
               type="text"
               className="pos-search-input"
-              placeholder="مثال: my-store (اختياري)"
+              placeholder="مثال: my-store"
               value={subdomain}
               onChange={(e) => setSubdomain(e.target.value)}
               disabled={isLoading}
               style={{ width: '100%', boxSizing: 'border-box' }}
             />
+            <p style={{ margin: '0.35rem 0 0', fontSize: '0.8rem', color: 'var(--fh-ink-muted)' }}>
+              اتركه فارغًا إن كان حسابك مرتبطًا بمتجر واحد؛ يُحتاج فقط عند تعدد المتاجر
+              لاختيار المتجر الذي ستعمل عليه هذه المحطة.
+            </p>
           </div>
 
           <div>
@@ -125,9 +153,20 @@ export const LoginView: FC<{
               placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={(e: KeyboardEvent<HTMLInputElement>) =>
+                setCapsLock(e.getModifierState?.('CapsLock') ?? false)
+              }
+              onKeyUp={(e: KeyboardEvent<HTMLInputElement>) =>
+                setCapsLock(e.getModifierState?.('CapsLock') ?? false)
+              }
               disabled={isLoading}
               style={{ width: '100%', boxSizing: 'border-box', direction: 'ltr', textAlign: 'right' }}
             />
+            {capsLock && (
+              <p role="status" style={{ margin: '0.35rem 0 0', fontSize: '0.8rem', color: '#b45309', fontWeight: 600 }}>
+                تنبيه: مفتاح الحروف الكبيرة (Caps Lock) مفعّل.
+              </p>
+            )}
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
@@ -169,7 +208,7 @@ export const LoginView: FC<{
                 textDecoration: 'underline',
               }}
             >
-              ⚙️ تغيير عنوان خادم المنظومة (Server URL)
+              تغيير عنوان خادم المنظومة
             </button>
           </div>
         )}

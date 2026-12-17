@@ -1465,19 +1465,20 @@ async def test_memory_extraction_master_off_costs_no_llm_call(db, tenant_ctx, mo
 
 
 async def test_memory_extraction_ignores_answer_side_signals(db, tenant_ctx, monkeypatch):
-    """Round-2 (cost): the signal check reads the QUESTION only — the
-    answer's routine words ('أحب أساعدك' / 'دايماً') used to trigger a
-    pointless extraction call."""
+    """The model judges the QUESTION only: the answer's routine words
+    ('أحب أساعدك' / 'دايماً') are never sent to it, so they cannot become a
+    memory. There is no regex signal gate — the model itself says NONE."""
     from types import SimpleNamespace
 
     from app.modules.ai.gateway import AIGateway
     from app.modules.ai.memory_extract import extract_memories
 
-    seen = {"calls": 0, "alias": None}
+    seen = {"calls": 0, "alias": None, "messages": None}
 
     async def fake_chat(self, session, tenant_id, **kwargs):
         seen["calls"] += 1
         seen["alias"] = kwargs.get("alias")
+        seen["messages"] = kwargs.get("messages", [])
         return SimpleNamespace(tokens_in=1, tokens_out=1, content="NONE")
 
     monkeypatch.setattr(AIGateway, "chat", fake_chat)
@@ -1489,7 +1490,10 @@ async def test_memory_extraction_ignores_answer_side_signals(db, tenant_ctx, mon
         answer="أحب أساعدك، ودايماً موجود.",
     )
     assert saved == []
-    assert seen["calls"] == 0
+    assert seen["calls"] == 1
+    joined = json.dumps(seen["messages"], ensure_ascii=False)
+    assert "كام مبيعات الشهر ده؟" in joined
+    assert "دايماً موجود" not in joined
 
 
 async def test_memory_extraction_sends_only_the_question(db, tenant_ctx, monkeypatch):

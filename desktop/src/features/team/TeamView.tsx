@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FC, type FormEvent } from 'react
 import type { Platform } from '@/platform'
 import { PageEmpty, PageError, PageLoading, PageNotice } from '@/components/PageState'
 import { serverErrorText } from '@/shared/serverError'
+import { activityLabel, permissionLabel } from '@/shared/labels'
 
 /**
  * Team, wired to the shop: members from GET users, pending invitations
@@ -55,16 +56,18 @@ const ROLE_LABELS: Record<string, string> = {
   manager: 'مدير فرع',
   cashier: 'كاشير',
   staff: 'موظف',
-  stock_keeper: 'أمين مخزن',
-  accountant: 'محاسب',
+  billing_manager: 'مسؤول الاشتراك والفوترة',
 }
 
-const INVITABLE_ROLES = ['cashier', 'staff', 'manager'] as const
+// The roles the server seeds and accepts invitations for (owner excluded:
+// owner invitations require a platform admin). The server still enforces
+// rank — a manager cannot invite an admin — and its refusal is shown.
+const INVITABLE_ROLES = ['cashier', 'staff', 'manager', 'admin', 'billing_manager'] as const
 
 const thStyle = { padding: '0.75rem 1rem' } as const
 const tdStyle = { padding: '0.75rem 1rem' } as const
 const tableStyle = { width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '0.9rem' } as const
-const headRowStyle = { background: '#f1f5f9', borderBottom: '1px solid #cbd5e1' } as const
+const headRowStyle = { background: 'rgba(15, 107, 92, 0.06)', borderBottom: '1px solid var(--fh-line)' } as const
 const labelStyle = { display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem' } as const
 
 function roleLabel(code: string | null | undefined): string {
@@ -87,44 +90,86 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  // A source that failed to load, named — its tab must say «تعذّر» rather
+  // than render an empty list that reads as "nothing exists".
+  const [sourceErrors, setSourceErrors] = useState<Record<string, string>>({})
+  const [loadedTabs, setLoadedTabs] = useState<ReadonlySet<string>>(new Set())
+
+  // Each tab loads only its own sources, when first opened. Opening Team
+  // used to fetch members + invitations + matrix + activity at once, and
+  // a failed source rendered as an empty list — indistinguishable from
+  // "nothing there".
+  const loadTab = useCallback(
+    async (tab: typeof activeSubTab) => {
+      const session = await platform.auth.getSession().catch(() => null)
+      if (session?.tenant?.id) setTenantId(session.tenant.id)
+      const note = (source: string, result: PromiseSettledResult<unknown>): void => {
+        setSourceErrors((prev) => {
+          const next = { ...prev }
+          if (result.status === 'rejected') {
+            next[source] = serverErrorText(result.reason, 'تعذّرت قراءة هذه البيانات من الخادم.')
+          } else {
+            delete next[source]
+          }
+          return next
+        })
+      }
+      try {
+        if (tab === 'members') {
+          const [membersResult, invitesResult] = await Promise.allSettled([
+            platform.http.request<StaffMember[]>('users'),
+            platform.http.request<Invitation[]>('invitations'),
+          ])
+          note('invitations', invitesResult)
+          if (membersResult.status === 'rejected') throw membersResult.reason
+          setMembers(Array.isArray(membersResult.value) ? membersResult.value : [])
+          setInvitations(
+            invitesResult.status === 'fulfilled' && Array.isArray(invitesResult.value)
+              ? invitesResult.value
+              : [],
+          )
+        } else if (tab === 'permissions') {
+          const [matrixResult] = await Promise.allSettled([
+            platform.http.request<{ roles?: RoleOut[]; permissions?: PermissionOut[] }>(
+              'roles/matrix',
+            ),
+          ])
+          note('matrix', matrixResult)
+          const matrix = matrixResult.status === 'fulfilled' ? matrixResult.value : null
+          setRoles(Array.isArray(matrix?.roles) ? matrix.roles : [])
+          setPermissions(Array.isArray(matrix?.permissions) ? matrix.permissions : [])
+        } else {
+          const [activityResult] = await Promise.allSettled([
+            platform.http.request<{ items?: ActivityRow[] }>('activity?limit=50'),
+          ])
+          note('activity', activityResult)
+          setActivity(
+            activityResult.status === 'fulfilled' && Array.isArray(activityResult.value?.items)
+              ? activityResult.value.items
+              : [],
+          )
+        }
+        setLoadedTabs((prev) => new Set(prev).add(tab))
+        setError(null)
+      } catch (e) {
+        setError(serverErrorText(e, 'تعذّرت قراءة فريق العمل من الخادم. تحقق من الاتصال ثم أعد المحاولة.'))
+      } finally {
+        setLoading(false)
+      }
+    },
+    [platform],
+  )
 
   const load = useCallback(async () => {
-    try {
-      const session = await platform.auth.getSession()
-      if (session?.tenant?.id) setTenantId(session.tenant.id)
-      const [membersResult, invitesResult, matrixResult, activityResult] = await Promise.allSettled([
-        platform.http.request<StaffMember[]>('users'),
-        platform.http.request<Invitation[]>('invitations'),
-        platform.http.request<{ roles?: RoleOut[]; permissions?: PermissionOut[] }>('roles/matrix'),
-        platform.http.request<{ items?: ActivityRow[] }>('activity?limit=50'),
-      ])
-      if (membersResult.status === 'rejected') throw membersResult.reason
-      setMembers(Array.isArray(membersResult.value) ? membersResult.value : [])
-      setInvitations(
-        invitesResult.status === 'fulfilled' && Array.isArray(invitesResult.value)
-          ? invitesResult.value
-          : [],
-      )
-      const matrix = matrixResult.status === 'fulfilled' ? matrixResult.value : null
-      setRoles(Array.isArray(matrix?.roles) ? matrix.roles : [])
-      setPermissions(Array.isArray(matrix?.permissions) ? matrix.permissions : [])
-      setActivity(
-        activityResult.status === 'fulfilled' && Array.isArray(activityResult.value?.items)
-          ? activityResult.value.items
-          : [],
-      )
-      setError(null)
-    } catch (e) {
-      setError(serverErrorText(e, 'تعذّر قراءة فريق العمل من الخادم. تحقق من الاتصال ثم أعد المحاولة.'))
-    } finally {
-      setLoading(false)
-    }
-  }, [platform])
+    setLoadedTabs(new Set())
+    await loadTab(activeSubTab)
+  }, [loadTab, activeSubTab])
 
   useEffect(() => {
-    const timer = setTimeout(() => void load(), 0)
+    if (loadedTabs.has(activeSubTab)) return
+    const timer = setTimeout(() => void loadTab(activeSubTab), 0)
     return () => clearTimeout(timer)
-  }, [load])
+  }, [activeSubTab, loadedTabs, loadTab])
 
   async function run(action: () => Promise<void>, done: string): Promise<boolean> {
     setBusy(true)
@@ -170,8 +215,8 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
         padding: '0.75rem 1.25rem',
         border: 'none',
         background: 'none',
-        borderBottom: activeSubTab === tab ? '3px solid #0284c7' : '3px solid transparent',
-        color: activeSubTab === tab ? '#0284c7' : '#64748b',
+        borderBottom: activeSubTab === tab ? '3px solid var(--fh-accent)' : '3px solid transparent',
+        color: activeSubTab === tab ? 'var(--fh-accent)' : 'var(--fh-ink-muted)',
         fontWeight: activeSubTab === tab ? 'bold' : 'normal',
         cursor: 'pointer',
         fontSize: '1rem',
@@ -184,22 +229,19 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
   return (
     <div className="workstation__content" dir="rtl" style={{ padding: '1.5rem', overflowY: 'auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
-        <div>
-          <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold', margin: 0 }}>إدارة الموظفين والصلاحيات</h2>
-          <p style={{ color: '#64748b', fontSize: '0.9rem', margin: '0.25rem 0 0 0' }}>
-            فريق العمل والدعوات والصلاحيات وسجل النشاط — من خادم المتجر مباشرة
-          </p>
-        </div>
+        <p style={{ color: 'var(--fh-ink-muted)', fontSize: '0.9rem', margin: 0 }}>
+          فريق العمل والدعوات والصلاحيات وسجل النشاط — من خادم المتجر مباشرة
+        </p>
         <button
           type="button"
           onClick={() => setShowAddModal(true)}
-          style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: '#0284c7', color: 'white', border: 'none', borderRadius: '6px', padding: '0.6rem 1.25rem', fontWeight: 600, cursor: 'pointer' }}
+          style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: 'var(--fh-accent)', color: 'white', border: 'none', borderRadius: '6px', padding: '0.6rem 1.25rem', fontWeight: 600, cursor: 'pointer' }}
         >
           دعوة موظف جديد
         </button>
       </div>
 
-      <div style={{ display: 'flex', gap: '0.5rem', borderBottom: '2px solid #e2e8f0', marginBottom: '1.5rem' }}>
+      <div style={{ display: 'flex', gap: '0.5rem', borderBottom: '2px solid var(--fh-line)', marginBottom: '1.5rem' }}>
         {subTabButton('members', 'الأعضاء والدعوات')}
         {subTabButton('permissions', 'مصفوفة الصلاحيات')}
         {subTabButton('audit', 'سجل النشاط')}
@@ -211,10 +253,16 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
         <PageLoading label="جارٍ قراءة فريق العمل…" />
       ) : activeSubTab === 'members' ? (
         <div>
+          {sourceErrors['invitations'] && (
+            <PageError
+              message={`تعذّرت قراءة الدعوات المعلقة: ${sourceErrors['invitations']}`}
+              onRetry={() => void loadTab('members')}
+            />
+          )}
           {members.length === 0 ? (
             <PageEmpty message="لا أعضاء بعد. ادعُ أول موظف من زر «دعوة موظف جديد»." />
           ) : (
-            <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden', marginBottom: '1.5rem' }}>
+            <div style={{ border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', overflow: 'hidden', marginBottom: '1.5rem' }}>
               <table style={tableStyle}>
                 <thead style={headRowStyle}>
                   <tr>
@@ -226,7 +274,7 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
                 </thead>
                 <tbody>
                   {members.map((m) => (
-                    <tr key={m.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                    <tr key={m.id} style={{ borderBottom: '1px solid var(--fh-line)' }}>
                       <td style={{ ...tdStyle, fontWeight: 600 }}>{m.full_name ?? '—'}</td>
                       <td style={{ ...tdStyle, direction: 'ltr', textAlign: 'right' }}>{m.email}</td>
                       <td style={tdStyle}>
@@ -239,6 +287,14 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
                             aria-label={`دور ${m.full_name ?? m.email}`}
                             onChange={(e) => {
                               const nextRole = e.target.value
+                              if (
+                                !window.confirm(
+                                  `تغيير دور ${m.full_name ?? m.email} من ${roleLabel(m.role_code)} إلى ${roleLabel(nextRole)}؟ تتغير صلاحياته فورًا.`,
+                                )
+                              ) {
+                                e.target.value = m.role_code ?? ''
+                                return
+                              }
                               void run(
                                 async () => {
                                   await platform.http.request(`tenants/${tenantId}/members/${m.id}`, {
@@ -249,7 +305,7 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
                                 `غُيّر دور ${m.full_name ?? m.email} إلى ${roleLabel(nextRole)}.`,
                               )
                             }}
-                            style={{ padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                            style={{ padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid var(--fh-line)' }}
                           >
                             {m.role_code && !(INVITABLE_ROLES as readonly string[]).includes(m.role_code) && (
                               <option value={m.role_code}>{roleLabel(m.role_code)}</option>
@@ -267,7 +323,7 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
                           <button
                             type="button"
                             className="boot__button"
-                            style={{ background: '#dc2626', padding: '0.35rem 0.75rem', fontSize: '0.85rem' }}
+                            style={{ background: 'var(--fh-danger)', padding: '0.35rem 0.75rem', fontSize: '0.85rem' }}
                             disabled={busy || !tenantId}
                             onClick={() => {
                               if (!window.confirm(`إزالة ${m.full_name ?? m.email} من المتجر؟`)) return
@@ -296,7 +352,7 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
           {pendingInvitations.length === 0 ? (
             <PageEmpty message="لا دعوات معلّقة." />
           ) : (
-            <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
+            <div style={{ border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', overflow: 'hidden' }}>
               <table style={tableStyle}>
                 <thead style={headRowStyle}>
                   <tr>
@@ -308,7 +364,7 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
                 </thead>
                 <tbody>
                   {pendingInvitations.map((inv) => (
-                    <tr key={inv.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                    <tr key={inv.id} style={{ borderBottom: '1px solid var(--fh-line)' }}>
                       <td style={{ ...tdStyle, direction: 'ltr', textAlign: 'right' }}>{inv.email}</td>
                       <td style={tdStyle}>{roleLabel(inv.role_code)}</td>
                       <td style={tdStyle}>بانتظار القبول</td>
@@ -316,7 +372,7 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
                         <button
                           type="button"
                           className="boot__button"
-                          style={{ background: '#64748b', padding: '0.35rem 0.75rem', fontSize: '0.85rem' }}
+                          style={{ background: 'var(--fh-ink-muted)', padding: '0.35rem 0.75rem', fontSize: '0.85rem' }}
                           disabled={busy}
                           onClick={() => {
                             if (!window.confirm(`إلغاء دعوة ${inv.email}؟`)) return
@@ -339,10 +395,15 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
           )}
         </div>
       ) : activeSubTab === 'permissions' ? (
-        permissions.length === 0 || roles.length === 0 ? (
+        sourceErrors['matrix'] ? (
+          <PageError
+            message={`تعذّرت قراءة مصفوفة الصلاحيات: ${sourceErrors['matrix']}`}
+            onRetry={() => void loadTab('permissions')}
+          />
+        ) : permissions.length === 0 || roles.length === 0 ? (
           <PageEmpty message="لا مصفوفة صلاحيات متاحة لهذا الحساب." />
         ) : (
-          <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'auto' }}>
+          <div style={{ border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', overflow: 'auto' }}>
             <table style={tableStyle}>
               <thead style={headRowStyle}>
                 <tr>
@@ -356,8 +417,13 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
               </thead>
               <tbody>
                 {permissions.map((perm) => (
-                  <tr key={perm.code} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                    <td style={{ ...tdStyle, fontFamily: 'monospace', fontSize: '0.85rem' }}>{perm.code}</td>
+                  <tr key={perm.code} style={{ borderBottom: '1px solid var(--fh-line)' }}>
+                    <td style={tdStyle}>
+                      {permissionLabel(perm.code)}
+                      <span style={{ display: 'block', fontFamily: 'monospace', fontSize: '0.72rem', color: 'var(--fh-ink-muted)', direction: 'ltr', textAlign: 'right' }}>
+                        {perm.code}
+                      </span>
+                    </td>
                     {roles.map((role) => (
                       <td key={role.code} style={{ ...tdStyle, textAlign: 'center' }}>
                         {role.permissions.includes(perm.code) || role.permissions.includes('*')
@@ -371,10 +437,15 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
             </table>
           </div>
         )
+      ) : sourceErrors['activity'] ? (
+        <PageError
+          message={`تعذّرت قراءة سجل النشاط: ${sourceErrors['activity']}`}
+          onRetry={() => void loadTab('audit')}
+        />
       ) : activity.length === 0 ? (
         <PageEmpty message="لا نشاط مسجل بعد." />
       ) : (
-        <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
+        <div style={{ border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', overflow: 'hidden' }}>
           <table style={tableStyle}>
             <thead style={headRowStyle}>
               <tr>
@@ -387,10 +458,10 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
             </thead>
             <tbody>
               {activity.map((row, index) => (
-                <tr key={row.event_key ?? `${row.kind}-${index}`} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                <tr key={row.event_key ?? `${row.kind}-${index}`} style={{ borderBottom: '1px solid var(--fh-line)' }}>
                   <td style={tdStyle}>{new Date(row.occurred_at).toLocaleString('ar-EG')}</td>
                   <td style={tdStyle}>{row.actor_name ?? '—'}</td>
-                  <td style={tdStyle}>{row.kind}</td>
+                  <td style={tdStyle}>{activityLabel(row.kind)}</td>
                   <td style={tdStyle}>{row.detail ?? row.doc ?? '—'}</td>
                   <td style={tdStyle}>{row.amount ?? '—'}</td>
                 </tr>
@@ -448,7 +519,7 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
                     ))}
                   </select>
                 </div>
-                <p style={{ color: '#64748b', fontSize: '0.85rem', margin: 0 }}>
+                <p style={{ color: 'var(--fh-ink-muted)', fontSize: '0.85rem', margin: 0 }}>
                   تصل الموظف دعوة بالبريد الإلكتروني، ويُنشئ حسابه بنفسه عند قبولها.
                 </p>
               </div>
@@ -456,7 +527,7 @@ export const TeamView: FC<{ readonly platform: Platform }> = ({ platform }) => {
                 <button
                   type="button"
                   className="boot__button"
-                  style={{ background: '#64748b' }}
+                  style={{ background: 'var(--fh-ink-muted)' }}
                   onClick={() => setShowAddModal(false)}
                 >
                   إلغاء

@@ -91,6 +91,23 @@ const runtime: RuntimePort = {
       return false
     }
   },
+  async testApiBaseUrl(url: string): Promise<boolean> {
+    // /healthz lives at the server root; a saved address may carry the
+    // /api/v1 suffix, which is not part of the probe path.
+    const root = url.replace(/\/+$/, '').replace(/\/api\/v1$/, '')
+    try {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 8000)
+      try {
+        const res = await fetch(`${root}/healthz`, { signal: controller.signal })
+        return res.ok
+      } finally {
+        clearTimeout(timer)
+      }
+    } catch {
+      return false
+    }
+  },
 }
 
 const printer: PrinterPort = {
@@ -163,6 +180,7 @@ const authSessionSchema = z.object({
     name: z.string(),
     subdomain: z.string(),
     currency: z.string().optional(),
+    timezone: z.string().optional(),
   }),
   branch: z
     .object({
@@ -254,6 +272,7 @@ const auth: AuthPort = {
         slug: string
         role_code?: string
         currency?: string
+        timezone?: string | null
       }>
     }
 
@@ -326,6 +345,33 @@ const auth: AuthPort = {
       // Offline or initial setup fallback
     }
 
+    // The caller's real permission codes in this tenant, from the server
+    // that enforces them. This used to hardcode three invented codes
+    // (pos:read/pos:write do not exist), so the shell gated pages on
+    // grants nobody held. If the read fails the session carries no codes
+    // and the shell shows only the always-on pages — never all of them.
+    let permissions: string[] = []
+    let roleCode = chosenTenant.role_code || 'cashier'
+    try {
+      const accessRes = await fetch(buildApiUrl(baseUrl, 'roles/me'), {
+        headers: {
+          Authorization: `Bearer ${activeAccessToken}`,
+          'X-Tenant-Id': chosenTenant.id,
+          Accept: 'application/json',
+        },
+      })
+      if (accessRes.ok) {
+        const access = (await accessRes.json()) as {
+          role_code?: string
+          permissions?: string[]
+        }
+        if (Array.isArray(access.permissions)) permissions = access.permissions
+        if (access.role_code) roleCode = access.role_code
+      }
+    } catch {
+      // No codes is the honest fallback; the server still enforces its own.
+    }
+
     const session: AuthSession = {
       token: activeAccessToken,
       refreshToken: activeRefreshToken,
@@ -333,16 +379,19 @@ const auth: AuthPort = {
         id: meData.id,
         name: meData.full_name || meData.email.split('@')[0] || 'User',
         email: meData.email,
-        role: chosenTenant.role_code || 'cashier',
-        permissions: ['pos:read', 'pos:write', 'inventory:read'],
+        role: roleCode,
+        permissions,
       },
       tenant: {
         id: chosenTenant.id,
         name: chosenTenant.name,
         subdomain: chosenTenant.slug,
         currency: chosenTenant.currency || undefined,
+        timezone: chosenTenant.timezone || undefined,
       },
-      branch: { id: 'br_main', name: 'الفرع الرئيسي' },
+      // No branch is invented here: the old session claimed a branch
+      // 'br_main / الفرع الرئيسي' for every shop and sent its id as
+      // X-Branch-Id on every request.
       register: activeRegister,
     }
 
@@ -429,6 +478,32 @@ const http: HttpPort = {
       throw new HttpRequestError(res.status, errorText)
     }
 
+    return (await res.json()) as T
+  },
+
+  async upload<T = unknown>(
+    endpoint: string,
+    data: Uint8Array,
+    extraHeaders: Record<string, string>,
+  ): Promise<T> {
+    const baseUrl = (await runtime.apiBaseUrl()) || ''
+    const session = await auth.getSession()
+    const url = buildApiUrl(baseUrl, endpoint)
+    const headers: Record<string, string> = { Accept: 'application/json', ...extraHeaders }
+    if (session?.token) headers['Authorization'] = `Bearer ${session.token}`
+    if (session?.tenant?.subdomain) headers['X-Tenant-Subdomain'] = session.tenant.subdomain
+    if (session?.tenant?.id) headers['X-Tenant-Id'] = session.tenant.id
+    if (session?.branch?.id) headers['X-Branch-Id'] = session.branch.id
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: data as BodyInit,
+    })
+    if (!res.ok) {
+      if (res.status === 401) await auth.logout()
+      throw new HttpRequestError(res.status, await res.text())
+    }
     return (await res.json()) as T
   },
 }

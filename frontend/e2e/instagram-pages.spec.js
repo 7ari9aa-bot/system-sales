@@ -31,7 +31,7 @@ async function mock(page, { account = ACCOUNT } = {}) {
     if (p === "/channels/status") return send([{ provider: "instagram", connected: true, enabled_for_me: true, locked: false, lifecycle: "connected", webhook_status: "active", account_name: "shop" }]);
     if (p === "/inbox") return send({ items: u.searchParams.get("archived") === "true" ? [] : ROWS, next_cursor: null });
     if (/^\/conversations\/c\d\/messages$/.test(p)) return send({ items: [], next_cursor: null });
-    if (p === "/social/account") return account ? send(account) : send({ detail: "no" }, 500);
+    if (p === "/social/account") return account ? send(account) : send({ error: { code: "external_provider_error", message: "Instagram refused the account details", retryable: true } }, 502);
     if (p === "/social/posts") return send({ items: POSTS });
     const m = p.match(/^\/social\/posts\/([^/]+)\/comments$/);
     if (m) return send({ items: COMMENTS.filter((c) => c.post_id === m[1]) });
@@ -60,7 +60,8 @@ test("picking the Instagram tile on /inbox lands on the messages page, and All c
   await page.getByRole("button", { name: "Instagram", exact: true }).click();
   await expect(page).toHaveURL(/\/instagram\/direct\/inbox$/);
   await page.getByRole("link", { name: /All channels|كل القنوات/ }).click();
-  await expect(page).toHaveURL(/\/inbox(\?|$)/);
+  // back on the inbox; the auto-opened chat may already be in the address
+  await expect(page).toHaveURL(/\/inbox(\?conversation=[^&]+)?$/);
 });
 
 test("the side menu is Instagram's, limited to what the API allows", async ({ page }) => {
@@ -190,11 +191,16 @@ test("the channel strip stays on every Instagram page, and the app sidebar is no
   for (const lang of ["ar", "en"]) {
     await page.addInitScript((l) => localStorage.setItem("lang", l), lang);
     await page.goto("/instagram/direct/inbox", { waitUntil: "domcontentloaded", timeout: 30_000 });
-    const nav = page.locator("aside nav").filter({ has: page.getByRole("button", { name: /whatsapp/i }) }).last();
-    await expect(nav.getByRole("button", { name: /whatsapp/i })).toBeVisible({ timeout: 15_000 });
-    const box = await nav.boundingBox();
-    const viewport = page.viewportSize();
-    expect(box.x + box.width).toBeGreaterThan(viewport.width - 110);
+    // wait for the strip itself: measuring on domcontentloaded can land on
+    // the app sidebar, the only aside nav rendered so far
+    const strip = page.locator("aside nav").last();
+    await expect(strip.getByRole("button", { name: /whatsapp/i })).toBeVisible({ timeout: 15_000 });
+    const box = await strip.boundingBox();
+    // pinned to the physical right edge of the Instagram shell in either
+    // language (in Arabic the app sidebar sits right of the shell, so the
+    // strip's edge is the shell's edge, not the viewport's)
+    const app = await page.getByTestId("instagram-app").boundingBox();
+    expect(Math.abs(box.x - (app.x + app.width))).toBeLessThanOrEqual(2);
   }
   const sidebar = page.locator("aside").first();
   expect((await sidebar.boundingBox()).width).toBeGreaterThan(200);

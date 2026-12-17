@@ -93,14 +93,22 @@ class RecordingBus:
         self.gate: asyncio.Event | None = None
         self.entered: asyncio.Event | None = None
         self._calls = 0
+        self._primary_calls = 0
 
     async def publish(self, stream, payload, meta=None) -> str:
         self._calls += 1
+        # The relay fans every row out to automation.events (and catalog
+        # rows to marketing.events) after its own stream. Claim semantics
+        # are about the row's OWN publish, so death/gate/ids key on that
+        # one; the fan-out copies are recorded but never counted twice.
+        primary = stream not in ("automation.events", "marketing.events")
+        if primary:
+            self._primary_calls += 1
         if self._calls == 1 and self.entered is not None:
             self.entered.set()
-        if self.gate is not None:
+        if self.gate is not None and primary:
             await self.gate.wait()
-        if self.raise_on_call == self._calls:
+        if primary and self.raise_on_call == self._primary_calls:
             raise RelayProcessDied("relay process died")
         self.published.append({"outbox_id": (meta or {}).get("outbox_id"), "stream": stream})
         return f"{self._calls}-0"
@@ -111,7 +119,11 @@ class RecordingBus:
         return self._calls
 
     def ids(self) -> list[str]:
-        return [p["outbox_id"] for p in self.published]
+        return [
+            p["outbox_id"]
+            for p in self.published
+            if p["stream"] not in ("automation.events", "marketing.events")
+        ]
 
 
 # --------------------------------------------------------------- DB-free -----

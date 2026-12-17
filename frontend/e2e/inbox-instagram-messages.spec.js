@@ -21,6 +21,8 @@ const MESSAGES = [
 ];
 
 async function open(page) {
+  // per-test copy: the mock keeps state like the server (a hearted message stays hearted on refetch)
+  const messages = MESSAGES.map((m) => ({ ...m, reactions: [...(m.reactions || [])] }));
   await page.route(PX, (r) => r.fulfill({ status: 200, contentType: "image/gif", body: Buffer.from("R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs=", "base64") }));
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.context().addCookies([{ name: "csrf_token", value: "x", url: new URL(ORIGIN).origin }]);
@@ -28,16 +30,21 @@ async function open(page) {
     const u = new URL(route.request().url());
     const p = u.pathname.replace("/api/v1", "");
     const send = (d) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(d) });
+    if (p === "/realtime/stream-token") return send({ stream_token: "e2e" });
+    if (p === "/realtime/events") return route.fulfill({ status: 200, contentType: "text/event-stream", body: 'data: {"error":"e2e"}\n\n' });
     if (p === "/auth/me") return send({ id: "u", email: "owner@shop.com", full_name: "Owner", is_platform_admin: false, tenants: [{ id: "t", name: "T", role: "owner" }] });
     if (p === "/channels/status") return send([{ provider: "instagram", connected: true, enabled_for_me: true, locked: false, lifecycle: "connected", webhook_status: "active", account_name: "shop" }]);
-    if (p === "/inbox") return send({ items: u.searchParams.get("archived") === "true" || (u.searchParams.get("channel") && u.searchParams.get("channel") !== "instagram") ? [] : [{ id: "c1", channel: "instagram", status: "open", customer_id: "cu1", customer_name: "Sara Ahmed", customer_avatar_url: null, unread_count: 0, last_message_at: iso(20), last_message_preview: "x", last_message_direction: "outbound", last_message_content_type: "text" }], next_cursor: null });
-    if (p === "/conversations/c1/messages") return send({ items: MESSAGES, next_cursor: null });
+    // only Instagram holds this chat: answering every channel with it put the same
+    // conversation in six maps, and the local echo landed in the first (WhatsApp)
+    if (p === "/inbox") return send({ items: u.searchParams.get("archived") === "true" || u.searchParams.get("channel") !== "instagram" ? [] : [{ id: "c1", channel: "instagram", status: "open", customer_id: "cu1", customer_name: "Sara Ahmed", customer_avatar_url: null, unread_count: 0, last_message_at: iso(20), last_message_preview: "x", last_message_direction: "outbound", last_message_content_type: "text" }], next_cursor: null });
+    if (p === "/conversations/c1/messages" && route.request().method() === "GET") return send({ items: messages, next_cursor: null });
     if (p.endsWith("/refresh-profile")) return send({ updated: false });
     if (p === "/ai/agents") return send([]);
     return send({ items: [], next_cursor: null });
   });
   await page.goto("/instagram/direct/inbox", { waitUntil: "domcontentloaded", timeout: 30_000 });
   await page.getByText("Sara Ahmed").first().click();
+  return { messages };
 }
 
 test("every Instagram message type is drawn, not just text", async ({ page }) => {
@@ -89,10 +96,14 @@ test("a photo opens in the viewer", async ({ page }) => {
 // Instagram's Send API lets a business react with a heart only, so the heart is the one reaction offered, and only on
 // what the customer wrote. It goes through /reaction like WhatsApp's, and a second tap withdraws it.
 test("a customer's message can be hearted and un-hearted; our own cannot", async ({ page }) => {
-  await open(page);
+  const { messages } = await open(page);
   const calls = [];
   await page.route("**/api/v1/conversations/c1/messages/*/reaction", async (route) => {
-    calls.push({ id: route.request().url().match(/messages\/([^/]+)\/reaction/)[1], body: route.request().postDataJSON() });
+    const body = route.request().postDataJSON();
+    const id = route.request().url().match(/messages\/([^/]+)\/reaction/)[1];
+    calls.push({ id, body });
+    const target = messages.find((m) => m.id === id);
+    if (target) target.my_reaction = body.emoji;
     await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: "r1", target_id: "m1", emoji: "❤️" }) });
   });
   await page.getByText("Sara Ahmed").first().click();
@@ -110,20 +121,29 @@ test("a customer's message can be hearted and un-hearted; our own cannot", async
   await expect(mine.locator("xpath=..").getByTestId("ig-react-heart")).toHaveCount(0);
 });
 
-// Instagram has a heart where WhatsApp has a microphone. The old microphone recorded, threw the recording away and sent
-// the text "voice message (0:07)", so it is gone; the heart is a real Send API message (`like_heart`).
-test("the composer offers a heart and the heart is sent as a heart", async ({ page }) => {
-  await open(page);
+// Instagram's composer carries a heart beside the (now real) voice note; the heart is a real
+// Send API message (`like_heart`), sent only after its confirm.
+test("the composer offers a heart and a voice note, and the heart is sent as a heart", async ({ page }) => {
+  const { messages } = await open(page);
   const sent = [];
   await page.route("**/api/v1/conversations/c1/messages", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     sent.push(route.request().postDataJSON());
+    messages.push(msg("new1", 0, { direction: "outbound", sender_type: "agent", content_type: "sticker", body: "❤️", status: "sent" }));
     await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: "new1", status: "queued", created_at: new Date().toISOString() }) });
   });
   await page.getByText("Sara Ahmed").first().click();
   await expect(page.getByTestId("ig-send-heart")).toBeVisible({ timeout: 15_000 });
-  page.once("dialog", (d) => d.accept());
+  await expect(page.getByTestId("ig-send-voice")).toBeVisible();
+  let confirmSeen = null;
+  page.once("dialog", async (dialog) => {
+    confirmSeen = { type: dialog.type(), message: dialog.message() };
+    await dialog.accept();
+  });
   await page.getByTestId("ig-send-heart").click();
+  // the heart must actually ask first — a blind accept would hide a missing confirm
+  expect(confirmSeen?.type, "sending a heart must show its confirm dialog").toBe("confirm");
+  expect(confirmSeen?.message).toMatch(/Send a heart to this customer\?|إرسال قلب لهذا العميل؟/);
   await expect.poll(() => sent.at(-1)).toEqual({ instagram_heart: true });
   // it shows at once as the same heart an incoming one draws
   await expect(page.getByTestId("ig-heart")).toHaveCount(2);
@@ -134,11 +154,13 @@ test("the composer offers a heart and the heart is sent as a heart", async ({ pa
 
 // Instagram lets a text message carry up to 13 tap-to-reply buttons of 20 characters, and does not show them on desktop.
 test("quick reply buttons go with the text, are capped, and say they are mobile only", async ({ page }) => {
-  await open(page);
+  const { messages } = await open(page);
   const sent = [];
   await page.route("**/api/v1/conversations/c1/messages", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
-    sent.push(route.request().postDataJSON());
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    messages.push(msg("q1", 0, { direction: "outbound", sender_type: "agent", body: body.body, status: "sent", quick_replies: body.quick_replies }));
     await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: "q1", status: "queued", created_at: new Date().toISOString() }) });
   });
   await page.getByText("Sara Ahmed").first().click();

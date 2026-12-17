@@ -52,12 +52,17 @@ const cardStyle = {
   background: 'var(--fh-surface)',
 } as const
 
-export const DashboardView: FC<{ readonly platform: Platform }> = ({ platform }) => {
+export const DashboardView: FC<{
+  readonly platform: Platform
+  readonly onNavigate?: (tab: 'inventory' | 'inbox' | 'reports' | 'cashier') => void
+}> = ({ platform, onNavigate }) => {
   const [data, setData] = useState<DashboardData | null>(null)
   const [receipts, setReceipts] = useState<readonly ReceiptRow[]>([])
   const [shop, setShop] = useState<ShopMoney>(UNKNOWN_SHOP_MONEY)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [asOf, setAsOf] = useState<Date | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -70,6 +75,9 @@ export const DashboardView: FC<{ readonly platform: Platform }> = ({ platform })
       setReceipts(
         rowsResult.status === 'fulfilled' && Array.isArray(rowsResult.value) ? rowsResult.value : [],
       )
+      // When these numbers were read, shown on the page: a stale figure
+      // must never pose as a live one.
+      setAsOf(new Date())
       setError(null)
     } catch (e) {
       setError(serverErrorText(e, 'تعذّر قراءة مؤشرات المتجر من الخادم. تحقق من الاتصال ثم أعد المحاولة.'))
@@ -111,11 +119,83 @@ export const DashboardView: FC<{ readonly platform: Platform }> = ({ platform })
   const unread = data?.conversations?.unread ?? 0
   const openConversations = data?.conversations?.open ?? 0
 
+  const actions: readonly { label: string; tab: 'inventory' | 'inbox' }[] = [
+    ...(outOfStock > 0
+      ? [{ label: `${outOfStock} صنف نفد من المخزون — راجع المخزون واطلب بضاعة`, tab: 'inventory' as const }]
+      : []),
+    ...(lowStock > 0
+      ? [{ label: `${lowStock} صنف تحت حد التنبيه — راجع المخزون قبل أن ينفد`, tab: 'inventory' as const }]
+      : []),
+    ...(unread > 0
+      ? [{ label: `${unread} محادثة غير مقروءة بانتظار الرد`, tab: 'inbox' as const }]
+      : []),
+  ]
+
   return (
     <div className="workstation__content">
       {error && <PageError message={error} onRetry={() => { setLoading(true); void load() }} />}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+        <span style={{ fontSize: '0.85rem', color: 'var(--fh-ink-muted)' }} role="status">
+          {asOf
+            ? `الأرقام كما قرئت من الخادم في ${asOf.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+            : 'جارٍ قراءة الأرقام من الخادم…'}
+        </span>
+        <button
+          type="button"
+          className="boot__button"
+          disabled={refreshing}
+          onClick={() => {
+            setRefreshing(true)
+            void load().finally(() => setRefreshing(false))
+          }}
+        >
+          {refreshing ? 'جارٍ التحديث…' : 'تحديث الأرقام'}
+        </button>
+      </div>
+
+      {actions.length > 0 && (
+        <div
+          style={{
+            border: '1px solid var(--fh-line)',
+            borderInlineStart: '4px solid var(--fh-danger)',
+            borderRadius: 'var(--fh-radius)',
+            padding: '1rem 1.25rem',
+            background: 'var(--fh-surface)',
+          }}
+        >
+          <h3 style={{ margin: '0 0 0.6rem 0', fontSize: '1rem' }}>يحتاج إجراء</h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+            {actions.map((action) => (
+              <button
+                key={action.label}
+                type="button"
+                onClick={() => onNavigate?.(action.tab)}
+                style={{
+                  textAlign: 'start',
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  color: 'var(--fh-accent)',
+                  cursor: onNavigate ? 'pointer' : 'default',
+                  fontSize: '0.95rem',
+                  fontWeight: 600,
+                }}
+              >
+                {action.label} ←
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
-        <div style={cardStyle}>
+        <div
+          style={{ ...cardStyle, cursor: onNavigate ? 'pointer' : undefined }}
+          role={onNavigate ? 'button' : undefined}
+          tabIndex={onNavigate ? 0 : undefined}
+          title={onNavigate ? 'فتح التقارير' : undefined}
+          onClick={() => onNavigate?.('reports')}
+          onKeyDown={(e) => { if (e.key === 'Enter') onNavigate?.('reports') }}
+        >
           <div style={{ color: 'var(--fh-ink-muted)', fontSize: '0.875rem' }}>صافي المبيعات (آخر 30 يومًا)</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--fh-accent)', marginTop: '0.5rem' }}>
             {formatShopPrice(orders.net_revenue ?? '0.00', money)}
@@ -135,13 +215,20 @@ export const DashboardView: FC<{ readonly platform: Platform }> = ({ platform })
           </div>
         </div>
 
-        <div style={cardStyle}>
+        <div
+          style={{ ...cardStyle, cursor: onNavigate ? 'pointer' : undefined }}
+          role={onNavigate ? 'button' : undefined}
+          tabIndex={onNavigate ? 0 : undefined}
+          title={onNavigate ? 'فتح المخزون' : undefined}
+          onClick={() => onNavigate?.('inventory')}
+          onKeyDown={(e) => { if (e.key === 'Enter') onNavigate?.('inventory') }}
+        >
           <div style={{ color: 'var(--fh-ink-muted)', fontSize: '0.875rem' }}>تنبيهات المخزون</div>
           <div
             style={{
               fontSize: '1.75rem',
               fontWeight: 700,
-              color: lowStock + outOfStock > 0 ? '#dc2626' : 'var(--fh-accent)',
+              color: lowStock + outOfStock > 0 ? 'var(--fh-danger)' : 'var(--fh-accent)',
               marginTop: '0.5rem',
             }}
           >
@@ -152,9 +239,16 @@ export const DashboardView: FC<{ readonly platform: Platform }> = ({ platform })
           </div>
         </div>
 
-        <div style={cardStyle}>
+        <div
+          style={{ ...cardStyle, cursor: onNavigate ? 'pointer' : undefined }}
+          role={onNavigate ? 'button' : undefined}
+          tabIndex={onNavigate ? 0 : undefined}
+          title={onNavigate ? 'فتح صندوق الوارد' : undefined}
+          onClick={() => onNavigate?.('inbox')}
+          onKeyDown={(e) => { if (e.key === 'Enter') onNavigate?.('inbox') }}
+        >
           <div style={{ color: 'var(--fh-ink-muted)', fontSize: '0.875rem' }}>المحادثات</div>
-          <div style={{ fontSize: '1.75rem', fontWeight: 700, color: '#0284c7', marginTop: '0.5rem' }}>
+          <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--fh-accent)', marginTop: '0.5rem' }}>
             {unread} غير مقروءة
           </div>
           <div style={{ fontSize: '0.8rem', color: 'var(--fh-ink-muted)', marginTop: '0.25rem' }}>

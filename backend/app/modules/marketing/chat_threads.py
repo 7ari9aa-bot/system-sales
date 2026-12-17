@@ -387,6 +387,7 @@ async def send_message(
     context: dict | None = None,
     external_content: list[dict] | None = None,
     brain=None,
+    critic=None,
     currency: str = "EGP",
     now: datetime | None = None,
     secret: str | None = None,
@@ -432,6 +433,7 @@ async def send_message(
         intent=None,  # free text only on the thread path, no canned routing
         external_content=external_content,
         brain=brain,
+        critic=critic,
         now=now,
         secret=secret,
         thread_id=thread_id,

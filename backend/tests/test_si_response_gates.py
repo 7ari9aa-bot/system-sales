@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from app.modules.ai.agents.sales_intelligence.response import (
     allowed_numbers_from_facts,
     validate_answer,
+    window_days_from_evidence,
 )
 from app.modules.ai.chat.turns import build_structured_blocks
 
@@ -80,7 +81,13 @@ def test_window_length_rides_the_fact():
     payload = payload_of(fact)
     assert payload["window"] == "30d"
     allowed = allowed_numbers_from_facts([payload])
-    assert validate_answer("آخر 30 يوم", allowed, []) == []
+    # The window length rides the fact as period evidence, not as a measured
+    # figure: it may name the period («آخر 30 يوم») via window_days, and must
+    # never unlock the same digits as a count («كان 30 أوردر»).
+    window_days = window_days_from_evidence({"facts": [payload]})
+    assert window_days == {"30"}
+    assert validate_answer("آخر 30 يوم", allowed, [], window_days=window_days) == []
+    assert validate_answer("كان 30 أوردر", allowed, [], window_days=window_days) != []
 
 
 def test_kpi_block_window_falls_back_to_period_bounds():

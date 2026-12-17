@@ -69,7 +69,7 @@ def test_the_old_names_match_what_the_code_no_longer_offers() -> None:
 
     # si_data_status is offered again as its own domain tool after the split
     assert not (set(OLD) - {"si_data_status"}) & set(SI_TOOLS)
-    assert len(SI_TOOLS) == 18  # split into domain tools, + si_analytics later
+    assert len(SI_TOOLS) == 21  # domain tools + analytics + memory + marketing pair
     assert not {"si_metric", "si_shop", "si_finance"} & set(SI_TOOLS)
     # the eleven the owner had are exactly what the three replace
     assert set(ELEVEN) == set(OLD) | {"si_metric", "si_finance"}

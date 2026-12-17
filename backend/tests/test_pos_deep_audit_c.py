@@ -13,6 +13,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import text
 
 from app.modules.pos.service import PosService
 from tests._pos_sell import sell as pos_sell
@@ -122,6 +123,15 @@ async def test_the_vault_ledger_reads_back_what_was_dropped(db, tenant_ctx):
         notes="توريد خزنة",
         actor_user_id=tenant_ctx.user.id,
     )
+    # Both movements share this transaction's now(); age the drop so
+    # "newest first" is a fact, not a uuid coin flip.
+    await db.execute(
+        text(
+            "UPDATE pos_cash_movements SET created_at = created_at - interval '1 minute' "
+            "WHERE tenant_id = :t AND reason = 'cash_drop'"
+        ),
+        {"t": tenant_ctx.tenant_id},
+    )
     await PosService.add_cash_movement(
         db,
         tenant_ctx.tenant_id,
@@ -136,4 +146,5 @@ async def test_the_vault_ledger_reads_back_what_was_dropped(db, tenant_ctx):
     assert Decimal(ledger["dropped_total"]) == Decimal("300.00")
     assert Decimal(ledger["pay_in_total"]) == Decimal("50.00")
     assert Decimal(ledger["pay_out_total"]) == Decimal("0.00")
+    # Newest first, as the ledger contract states.
     assert [m["reason"] for m in ledger["movements"]] == ["pay_in", "cash_drop"]

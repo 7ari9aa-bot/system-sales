@@ -199,8 +199,8 @@ async def resolve_context(
             "selected": None,
             "clarification": _card(
                 "clarification",
-                "اختار العنصر اللي بتتكلم عنه",
-                reason="العنصر المحدد مش واضح، اختار بوست أو عنصر من الخطة الأول.",
+                "اختر العنصر الذي تتحدث عنه",
+                reason="العنصر المحدد غير واضح، اختر منشورًا أو عنصرًا من الخطة أولًا.",
                 candidates=await _candidates(session, tenant_id),
             ),
         }
@@ -211,8 +211,8 @@ async def resolve_context(
             "selected": None,
             "clarification": _card(
                 "clarification",
-                "العنصر ده مش موجود أو مش بتاع محلك",
-                reason="ما لقيناش العنصر المحدد، اختار عنصر ظاهر قدامك.",
+                "هذا العنصر غير موجود أو لا يخص متجرك",
+                reason="لم نجد العنصر المحدد، اختر عنصرًا ظاهرًا أمامك.",
                 candidates=await _candidates(session, tenant_id),
             ),
         }
@@ -229,10 +229,10 @@ async def resolve_context(
                 "selected": None,
                 "clarification": _card(
                     "clarification",
-                    "البوست اتغيّر من آخر مرة شفته",
+                    "تغيّر المنشور منذ آخر مرة رأيته",
                     reason=(
                         f"النسخة الحالية رقم {summary['revision']}، "
-                        "راجعها واختارها تاني قبل أي تعديل أو قرار."
+                        "راجعها واخترها مجددًا قبل أي تعديل أو قرار."
                     ),
                     candidates=[summary],
                 ),
@@ -394,7 +394,7 @@ async def explain_provenance(
         )
         return _card(
             "provenance",
-            "البوست ده جه منين؟",
+            "من أين جاء هذا المنشور؟",
             element=_spec_summary(row),
             authored_by=spec.provenance.authored_by,
             source=spec.provenance.source,
@@ -406,7 +406,7 @@ async def explain_provenance(
             fact_bindings=[
                 {"fact_key": b.fact_key, "policy": b.policy.value} for b in spec.facts_bindings
             ],
-            facts_note="السعر والتوفر بييجوا من الكتالوج وقت التجهيز، مش من كلام الموديل.",
+            facts_note="السعر والتوفر يأتيان من الكتالوج وقت التجهيز، لا من كلام النموذج.",
             revisions=[
                 {
                     "revision": r.revision_number,
@@ -447,16 +447,16 @@ async def explain_provenance(
             publish = _publish_summary(record) if record else None
         return _card(
             "provenance",
-            "عنصر الخطة ده جه منين؟",
+            "من أين جاء عنصر الخطة هذا؟",
             element=summary,
             publish=publish,
-            facts_note="المنتج والقناة والميعاد من خطة الأسبوع، "
-            "والنشر بس بعد موافقة على البوست نفسه.",
+            facts_note="المنتج والقناة والموعد من خطة الأسبوع، "
+            "والنشر فقط بعد الموافقة على المنشور نفسه.",
         )
     profile = await svc.get_profile(session, tenant_id)
     return _card(
         "provenance",
-        "حالة التسويق جت منين؟",
+        "من أين جاءت حالة التسويق؟",
         element=selected,
         profile_status=profile.status if profile else "inactive",
         collected=(profile.profile if profile else {}),
@@ -547,8 +547,8 @@ async def status_card(session: AsyncSession, *, tenant_id: uuid.UUID) -> dict:
         # UNKNOWN: ask status / wait for the probe. Never retry, never
         # cancel around it, never claim it published or failed.
         card["unknown_note"] = (
-            "في نشر نتيجته مش مؤكدة لسه. مش هنعيد النشر ولا نلغيه حوالين "
-            "النتيجة دي؛ استنى تأكيد الحالة من المنصة الأول."
+            "يوجد نشر لم تتأكد نتيجته بعد. لن نعيد النشر ولن نلغيه قبل تأكد "
+            "النتيجة؛ انتظر تأكيد الحالة من المنصة أولًا."
         )
         card["next_action"] = "ask_status"
     return card
@@ -567,7 +567,7 @@ async def performance_card(session: AsyncSession, *, tenant_id: uuid.UUID) -> di
     return _card(
         "performance",
         "أداء النشر",
-        scope="أرقام النشر والخطة من سجلات التسويق نفسها، مش مبيعات منسوبة.",
+        scope="أرقام النشر والخطة من سجلات التسويق نفسها، وليست مبيعات منسوبة.",
         publish_counts=counts,
         published_or_verified=published,
         blocked=counts.get("blocked", 0),
@@ -659,10 +659,10 @@ async def _guard_unknown(session, tenant_id, action, target_ref) -> None:
                 "publish outcome is unknown; ask status before changing this item",
                 card=_card(
                     "status",
-                    "نتيجة النشر مش مؤكدة",
+                    "نتيجة النشر غير مؤكدة",
                     unknown_outcomes=[_publish_summary(record)],
                     next_action="ask_status",
-                    unknown_note="مش هنلغي ولا نأجل حوالين نتيجة مش مؤكدة؛ استنى تأكيد الحالة.",
+                    unknown_note="لن نلغي ولن نؤجل قبل تأكد النتيجة؛ انتظر تأكيد الحالة.",
                 ),
             )
 
@@ -739,7 +739,7 @@ async def propose_action(
         "pause": "تأكيد إيقاف التسويق مؤقتا",
         "cancel_item": "تأكيد إلغاء عنصر الخطة",
         "postpone_item": "تأكيد تأجيل عنصر الخطة",
-        "spec_patch": "تأكيد تعديل البوست",
+        "spec_patch": "تأكيد تعديل المنشور",
     }
     return _card(
         "confirmation",
@@ -751,7 +751,7 @@ async def propose_action(
         confirmation_token=token,
         confirmation_hash=hash_canonical(payload),
         expires_at=payload["expires_at"],
-        note="مش هيتنفذ حاجة غير لما تأكد من الكارت ده، والتأكيد مرتبط بالحالة الحالية بالظبط.",
+        note="لن يُنفَّذ شيء قبل تأكيدك من هذه البطاقة، والتأكيد مرتبط بالحالة الحالية تمامًا.",
     )
 
 
@@ -887,7 +887,7 @@ async def confirm_action(
             "confirmation_hash": hash_canonical(payload),
         },
     )
-    return _card("result", "اتنفذ بعد تأكيدك", **result)
+    return _card("result", "نُفّذ بعد تأكيدك", **result)
 
 
 # --- spec patch ---------------------------------------------------------------
@@ -959,7 +959,7 @@ async def _patch_preview(session, tenant_id, spec_id, params) -> dict:
         "to_revision": row.current_revision + 1,
         "material": diff.is_material,
         "diff": diff.to_canonical(),
-        "effect": "هيتعمل نسخة جديدة، الموافقة القديمة هتقع، والبوست هيرجع لصندوق المراجعة.",
+        "effect": "ستُنشأ نسخة جديدة، وستسقط الموافقة القديمة، وسيعود المنشور إلى صندوق المراجعة.",
     }
 
 
@@ -1002,8 +1002,8 @@ async def _refuse(session, tenant_id, actor_kind, actor_id, action, target_ref=N
             f"{action} is screen-only; the assistant/chat cannot do it",
             card=_nav_card(
                 tab,
-                reason="القرار ده بيتاخد من الشاشة بضغطة منك على الكارت نفسه، "
-                "مش من الشات ولا المساعد.",
+                reason="هذا القرار يُتخذ من الشاشة بضغطة منك على البطاقة نفسها، "
+                "لا من المحادثة ولا من المساعد.",
             ),
         )
     if action in FIHRIST_DATA_EDITS:
@@ -1011,17 +1011,17 @@ async def _refuse(session, tenant_id, actor_kind, actor_id, action, target_ref=N
             "marketing chat cannot edit FIHRIST data",
             card=_card(
                 "refusal",
-                "تعديل بيانات المحل مش من شات التسويق",
-                reason="الأسعار والمخزون والمنتجات بتتعدل من شاشاتها "
-                "أو المساعد الرئيسي بصلاحياته، مش من هنا.",
+                "تعديل بيانات المتجر لا يكون من محادثة التسويق",
+                reason="الأسعار والمخزون والمنتجات تُعدَّل من شاشاتها "
+                "أو المساعد الرئيسي بصلاحياته، لا من هنا.",
             ),
         )
     if action in ASSISTANT_ALLOWED:
         # Allowed in principle but refused here = merchant revoked the
         # grant on the Accounts screen.
         raise ChatControlError(
-            "الصلاحية دي مسحوبة من المساعد من شاشة الحسابات، والتاجر يقدر يرجّعها من هناك.",
-            card=_nav_card("accounts", reason="صلاحيات المساعد بتتظبط من شاشة الحسابات."),
+            "هذه الصلاحية مسحوبة من المساعد من شاشة الحسابات، ويمكن للتاجر إعادتها من هناك.",
+            card=_nav_card("accounts", reason="صلاحيات المساعد تُضبط من شاشة الحسابات."),
         )
     raise ChatControlError(f"action {action!r} is not available on this surface")
 
@@ -1056,7 +1056,7 @@ async def request_content(
         )
         return _card(
             "request",
-            "خطة الأسبوع اتجهزت للمراجعة",
+            "جُهّزت خطة الأسبوع للمراجعة",
             request_kind="week",
             week_plan_id=str(plan.id),
             status=plan.status,
@@ -1075,8 +1075,8 @@ async def request_content(
         if len(ready) != 1:
             return _card(
                 "clarification",
-                "البوست عن أنهي منتج؟",
-                reason="اختار المنتج عشان ما نجهزش بوست عن منتج غلط.",
+                "عن أي منتج يكون المنشور؟",
+                reason="اختر المنتج حتى لا نجهّز منشورًا عن منتج خاطئ.",
                 candidates=[
                     {"kind": "product", "id": str(p["product_id"]), "title": p["title"]}
                     for p in ready
@@ -1106,14 +1106,14 @@ async def request_content(
     )
     return _card(
         "request",
-        "طلبك اتسجل في سجل التحكم" if kind == "post" else "طلب الحملة اتسجل في سجل التحكم",
+        "سُجّل طلبك في سجل التحكم" if kind == "post" else "سُجّل طلب الحملة في سجل التحكم",
         request_kind=kind,
         status="recorded",
         queued=False,
         detail=detail,
         note=(
-            "لسه مفيش قائمة تحضير شغالة، فالطلب متسجل بس ومش هيتنشر "
-            "ولا هيتجهز لوحده. أي تجهيز بيعدي على مراجعتك قبل أي نشر."
+            "لا توجد بعد قائمة تحضير عاملة، فالطلب مسجل فقط ولن يُنشر "
+            "ولن يُجهَّز تلقائيًا. أي تجهيز يمر بمراجعتك قبل أي نشر."
         ),
         navigation=_nav_card("approval"),
     )
@@ -1233,7 +1233,7 @@ def _decision_card(selected: dict | None, preview: dict | None = None) -> dict |
     targets = preview.get("targets") or []
     return _card(
         "decision",
-        "قرارك على البوست ده",
+        "قرارك بشأن هذا المنشور",
         spec_id=selected["id"],
         status=selected.get("status"),
         revision=selected["revision"],
@@ -1256,11 +1256,14 @@ def _decision_card(selected: dict | None, preview: dict | None = None) -> dict |
         backdrop_generated=preview.get("backdrop_generated"),
         preview=preview or None,
         actions=[
-            {"id": "approved", "label": "أوافق على النسخة دي"},
-            {"id": "changes_requested", "label": "عدّل وارجع لي"},
-            {"id": "rejected", "label": "ارفض ووقّف"},
+            {"id": "approved", "label": "أوافق على هذه النسخة"},
+            {"id": "changes_requested", "label": "عدّل وارجع إليّ"},
+            {"id": "rejected", "label": "ارفض وأوقف"},
         ],
-        note="الموافقة من الكارت بس ومرتبطة بالنسخة دي بالظبط؛ كلمة «أوافق» في الشات مش موافقة.",
+        note=(
+            "الموافقة من البطاقة فقط ومرتبطة بهذه النسخة تمامًا؛ "
+            "كلمة «أوافق» في المحادثة ليست موافقة."
+        ),
     )
 
 
@@ -1275,6 +1278,7 @@ async def chat_turn(
     intent: str | None = None,
     external_content: list[dict] | None = None,
     brain=None,
+    critic=None,
     now: datetime | None = None,
     secret: str | None = None,
     thread_id: uuid.UUID | None = None,
@@ -1379,7 +1383,7 @@ async def chat_turn(
     if resolved["clarification"]:
         cards.append(resolved["clarification"])
         return await _finish(
-            "محتاج تحدد العنصر الأول عشان ما نشتغلش على حاجة غلط.",
+            "يلزم تحديد العنصر أولًا حتى لا نعمل على عنصر خاطئ.",
             {"model": None, "reason": "element_ambiguous"},
         )
 
@@ -1404,9 +1408,9 @@ async def chat_turn(
         # is persisted, no copy is invented, and nothing is queued behind
         # the merchant's back. This is a state notice, not a reply.
         return await _finish(
-            "عقل التسويق مش مفعّل لسه في البيئة دي، فمش هقدر أجهز محتوى "
-            "دلوقتي. رسالتك اتحفظت في المحادثة، والنشر دايما بعد موافقتك "
-            "من كارت القرار.",
+            "عقل التسويق غير مفعَّل بعد في هذه البيئة، فلا أستطيع تجهيز محتوى "
+            "الآن. حُفظت رسالتك في المحادثة، والنشر دائمًا بعد موافقتك "
+            "من بطاقة القرار.",
             {"model": None, "reason": "brain_not_configured"},
         )
 
@@ -1470,7 +1474,8 @@ async def chat_turn(
         # merchant message stays, the failure is labelled, retry is a new
         # send with a new key (same key replays this stored outcome).
         return await _finish(
-            "حصلت مشكلة في عقل التسويق ومقدرتش أكمل الرد ده. رسالتك محفوظة، جرّب تبعت تاني.",
+            "حدثت مشكلة في عقل التسويق ولم أستطع إكمال هذا الرد. "
+            "رسالتك محفوظة، حاول الإرسال مجددًا.",
             {"model": None, "reason": "brain_error", "error": type(exc).__name__},
             status="failed",
         )
@@ -1492,6 +1497,74 @@ async def chat_turn(
         price_verification=getattr(draft.provenance, "price_verification", "unverified"),
         request_ref=str(draft.provenance.request_id),
     )
+    # Critic (different family, one structured call) reviews the brain
+    # draft advisory-only. Failure of any kind -- flag off, no key, a
+    # provider 401, an off-contract reply -- marks the draft unreviewed
+    # in the body, the card, and provenance. An unreviewed (or rejected)
+    # draft never executes a proposal and is never published or
+    # scheduled from here; there is no silent pass-through.
+    review = {"reviewed": False, "verdict": None, "reason": "critic_not_configured"}
+    if critic is not None:
+        from app.modules.marketing.models.contracts import CriticRequest
+
+        try:
+            verdict = await critic.review(
+                CriticRequest(
+                    context=CallContext(
+                        tenant_id=tenant_id,
+                        workspace_id=workspace_id or tenant_id,
+                        user_id=user_id,
+                    ),
+                    draft=draft,
+                    facts=tuple(facts),
+                )
+            )
+        except Exception as exc:  # provider/contract/quota: label, never pass
+            review = {
+                "reviewed": False,
+                "verdict": None,
+                "reason": "critic_error",
+                "error": type(exc).__name__,
+            }
+        else:
+            review = {
+                "reviewed": True,
+                "verdict": verdict.verdict,
+                "confidence": verdict.confidence,
+                "issues": [
+                    {"code": issue.code, "detail": issue.detail} for issue in verdict.issues
+                ],
+                "model": verdict.provenance.model_id,
+                "request_id": str(verdict.provenance.request_id),
+            }
+            await record_cost_event(
+                session,
+                tenant_id=tenant_id,
+                role="critic",
+                model_id=verdict.provenance.model_id,
+                cost_usd=getattr(verdict.provenance, "cost_usd", None),
+                price_verification=getattr(verdict.provenance, "price_verification", "unverified"),
+                request_ref=str(verdict.provenance.request_id),
+            )
+    if review["reviewed"]:
+        review_label = {
+            "approve": "راجعها الناقد ووافق عليها استشاريًا.",
+            "revise": "راجعها الناقد وطلب تعديلًا.",
+            "reject": "راجعها الناقد ورفضها.",
+        }.get(review["verdict"], "راجعها الناقد.")
+    else:
+        review_label = "هذه مسودة غير مراجعة: لم تكتمل مراجعة الناقد، ولن تُنشر ولن تُجدول."
+    cards.append(
+        _card(
+            "critic_review",
+            "مراجعة الناقد" if review["reviewed"] else "مسودة غير مراجعة",
+            reviewed=review["reviewed"],
+            verdict=review["verdict"],
+            reason=review.get("reason"),
+            issues=review.get("issues") or [],
+            note=review_label,
+        )
+    )
     proposal = getattr(draft, "proposal", None)
     if proposal:
         action = str(proposal.get("action") or "")
@@ -1503,7 +1576,18 @@ async def chat_turn(
             except ChatControlError as exc:
                 if exc.card:
                     cards.append(exc.card)
-                cards.append(_card("refusal", "الطلب ده مش بيتنفذ من الشات", reason=str(exc)))
+                cards.append(_card("refusal", "هذا الطلب لا يُنفَّذ من المحادثة", reason=str(exc)))
+        elif not review["reviewed"] or review["verdict"] == "reject":
+            cards.append(
+                _card(
+                    "refusal",
+                    "لم يُنفَّذ الطلب",
+                    reason=(
+                        "المسودة غير مراجعة أو مرفوضة من الناقد، فلا يُنفَّذ أي إجراء "
+                        "بناءً عليها ولا تُنشر ولا تُجدول."
+                    ),
+                )
+            )
         else:
             params = dict(proposal.get("params") or {})
             params.setdefault("selected", resolved["selected"])
@@ -1523,8 +1607,9 @@ async def chat_turn(
             except ChatControlError as exc:
                 if exc.card:
                     cards.append(exc.card)
-                cards.append(_card("refusal", "ما قدرناش نكمل الطلب", reason=str(exc)))
+                cards.append(_card("refusal", "لم نستطع إكمال الطلب", reason=str(exc)))
     body = f"{draft.headline}\n{draft.body}\n{draft.cta}".strip()
+    body = f"{body}\n\nحالة المراجعة: {review_label}"
     return await _finish(
         body,
         {
@@ -1532,6 +1617,7 @@ async def chat_turn(
             "pin": draft.provenance.model_pin,
             "request_id": str(draft.provenance.request_id),
             "untrusted_hashes": [u.sha256 for u in untrusted],
+            "critic": review,
         },
     )
 
@@ -1556,8 +1642,8 @@ async def _run_proposal(
         if not selected:
             return _card(
                 "clarification",
-                "اختار بوست أو عنصر الأول",
-                reason="عشان أقولك جه منين لازم تحدد العنصر.",
+                "اختر منشورًا أو عنصرًا أولًا",
+                reason="لأخبرك من أين جاء يلزم تحديد العنصر.",
                 candidates=await _candidates(session, tenant_id),
             )
         return await explain_provenance(session, tenant_id=tenant_id, selected=selected)

@@ -26,14 +26,14 @@ def _descriptions() -> dict[str, str]:
 
 
 def test_the_descriptions_list_every_computable_metric():
-    _, computable, _ = _metric_registry()
+    _, computable, _, _ = _metric_registry()
     for name, text in _descriptions().items():
         for metric in computable():
             assert metric in text, f"{name} does not offer {metric}"
 
 
 def test_the_descriptions_do_not_invent_a_metric():
-    _, computable, _ = _metric_registry()
+    _, computable, _, _ = _metric_registry()
     real = set(computable())
     for name, text in _descriptions().items():
         assert "orders/revenue/refunds" not in text, name
@@ -43,7 +43,7 @@ def test_the_descriptions_do_not_invent_a_metric():
 
 
 def test_a_derived_metric_is_not_offered_as_computable():
-    _, computable, _ = _metric_registry()
+    _, computable, _, _ = _metric_registry()
     for text in _descriptions().values():
         for derived in {"aov", "net_revenue"} - set(computable()):
             assert derived not in text

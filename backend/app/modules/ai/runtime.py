@@ -1474,10 +1474,18 @@ class AgentRunner:
             # never write a word, and the run would end as a silent handover.
             # With tools withdrawn it has to tell the customer what it found,
             # which for an empty search is exactly the right answer.
+            # The last-step rule only binds once a tool round has run: with
+            # max_steps=1 the single allowed step IS the tool round, and
+            # withdrawing tools there forced a second salvage call past the
+            # configured limit instead of the honest max_steps timeout.
             final_step = (
                 tool_rounds_used >= max_tool_rounds
                 or tools_exhausted
-                or (max_tool_rounds > 1 and _iteration >= limits["max_steps"] - 1)
+                or (
+                    max_tool_rounds > 1
+                    and tool_rounds_used > 0
+                    and _iteration >= limits["max_steps"] - 1
+                )
             )
             if final_step and not final_instruction_sent:
                 final_instruction_sent = True

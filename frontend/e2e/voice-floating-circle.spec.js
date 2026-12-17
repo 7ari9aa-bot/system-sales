@@ -95,17 +95,20 @@ test("the circle drags with the pointer and never covers the sidebar", async ({ 
   const before = await circle.boundingBox();
   const cx = before.x + before.width / 2;
   const cy = before.y + before.height / 2;
-  await circle.evaluate((el, [x, y]) => {
-    const opts = (dx, dy) => ({ bubbles: true, pointerId: 1, pointerType: "mouse", clientX: x + dx, clientY: y + dy });
-    el.dispatchEvent(new PointerEvent("pointerdown", opts(0, 0)));
-    el.dispatchEvent(new PointerEvent("pointermove", opts(-60, -40)));
-    el.dispatchEvent(new PointerEvent("pointermove", opts(-120, -80)));
-    el.dispatchEvent(new PointerEvent("pointerup", opts(-120, -80)));
-  }, [cx, cy]);
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx - 120, cy - 80, { steps: 8 });
+  // while dragging, the circle follows the pointer
+  const during = await circle.boundingBox();
+  expect(Math.abs(during.x - before.x), "drag moves the circle horizontally").toBeGreaterThan(50);
+  expect(Math.abs(during.y - before.y), "drag moves the circle vertically").toBeGreaterThan(30);
+  await page.mouse.up();
   const after = await circle.boundingBox();
-  // On release the circle docks into the safe gutter, so the resting spot may
-  // share the default x; what must change is where it rests overall.
-  expect(Math.abs(after.x - before.x) + Math.abs(after.y - before.y), "drag moves the circle").toBeGreaterThan(30);
+  // on release it docks back into the 96px safe gutter at the right edge, so the
+  // resting circle never covers content; the vertical choice stays the owner's
+  const viewportWidth = page.viewportSize().width;
+  expect(after.x, "released circle docks in the safe gutter").toBeGreaterThanOrEqual(viewportWidth - 96);
+  expect(Math.abs(after.y - before.y), "vertical drag choice is kept").toBeGreaterThan(30);
   expect(after.x, "dragged circle stays on screen").toBeGreaterThanOrEqual(0);
   expect(after.y, "dragged circle stays on screen").toBeGreaterThanOrEqual(0);
 });

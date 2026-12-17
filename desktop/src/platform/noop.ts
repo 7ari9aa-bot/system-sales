@@ -56,7 +56,23 @@ export function createNoopPlatform(options: NoopPlatformOptions = {}): Platform 
             name: 'أحمد سالم (مدير المتجر)',
             email: 'manager@fihrist.local',
             role: 'owner',
-            permissions: ['pos:read', 'pos:write', 'inventory:read', 'inventory:write', 'reports:read', 'team:manage'],
+            permissions: [
+              'analytics:read',
+              'conversations:read',
+              'conversations:write',
+              'customers:read',
+              'customers:write',
+              'finance:read',
+              'inventory:read',
+              'inventory:write',
+              'orders:read',
+              'orders:write',
+              'products:read',
+              'products:write',
+              'purchasing:read',
+              'settings:read',
+              'settings:write',
+            ],
           },
           tenant: {
             id: 't_mock_1',
@@ -117,6 +133,9 @@ export function createNoopPlatform(options: NoopPlatformOptions = {}): Platform 
     request: <T = unknown>(endpoint: string): Promise<T> => {
       return Promise.resolve({ success: true, endpoint } as T)
     },
+    // No server exists behind a browser tab: an upload that "succeeded"
+    // here would let the inbox claim a file reached the customer.
+    upload: () => Promise.reject(new Error('media_upload_not_available_outside_desktop_app')),
   }
 
   return {
@@ -134,6 +153,7 @@ export function createNoopPlatform(options: NoopPlatformOptions = {}): Platform 
     runtime: {
       apiBaseUrl: () => Promise.resolve(options.apiBaseUrl ?? null),
       saveApiBaseUrl: () => Promise.resolve(true),
+      testApiBaseUrl: () => Promise.resolve(false),
     },
     printer,
     storage,
