@@ -639,6 +639,16 @@ def test_register_prepare_tools_idempotent():
         assert get_tool(name) is not None
 
 
+def test_prepare_registration_does_not_leak_into_the_next_test():
+    # Runs immediately after the registration test above, in file order.
+    # The prepare tools are absent from the static SI_TOOLS surface by
+    # design, so a leaked registration makes the registry guard in
+    # test_si_agent fail depending on which shard pairs the two files.
+    # The conftest reset must have restored the flag-off registry.
+    for name in pt.PREPARE_TOOL_NAMES:
+        assert get_tool(name) is None
+
+
 async def test_decide_task_exit_tolerates_assistant_run_plan():
     """A plan prepared by the assistant caller has no task row: decide's
     task exit returns None (task_missing) instead of crashing after the
