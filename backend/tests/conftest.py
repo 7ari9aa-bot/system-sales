@@ -357,6 +357,31 @@ def admin_url() -> str:
 
 
 @pytest.fixture(autouse=True)
+def _reset_prepare_tool_registration():
+    """Undo a test's ``si_prepare_*`` registration before the next test.
+
+    The prepare tools are dynamic by design: offered only while their
+    flag is ``shadow``, deliberately absent from the static ``SI_TOOLS``
+    surface, and registered lazily into the process-global tool registry
+    the first time a shadow turn (or a test) asks. Registration has no
+    inverse because production settings are process-cached -- flipping a
+    flag is a restart, so a flag-off process simply never registers them.
+    The suite simulates both modes in one process, so without this reset
+    a registration leaks into every later test in the shard and the
+    registry guard (registered ``si_*`` == ``SI_TOOLS``) fails or passes
+    purely by shard assignment. Restore exactly the pre-test state.
+    """
+    from app.modules.ai.prepare_tools import PREPARE_TOOL_NAMES
+    from app.modules.ai.tools import TOOLS
+
+    before = {name: TOOLS[name] for name in PREPARE_TOOL_NAMES if name in TOOLS}
+    yield
+    for name in PREPARE_TOOL_NAMES:
+        TOOLS.pop(name, None)
+    TOOLS.update(before)
+
+
+@pytest.fixture(autouse=True)
 def _reset_voice_windows():
     """The voice ceilings count per process, so one test's opens must not refuse the next test's.
 
