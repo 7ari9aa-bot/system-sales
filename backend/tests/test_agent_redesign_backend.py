@@ -933,12 +933,12 @@ async def test_list_voices_returns_the_contract_shape():
     }
 
 
-
 def _preview_runtime_on(monkeypatch):
     """Previews belong to the GPT-Live catalog: route tests opt in."""
     from app.core.config import get_settings
 
     monkeypatch.setattr(get_settings(), "voice_runtime", "gpt_live", raising=False)
+
 
 async def test_preview_uses_the_cache_and_refuses_unknown_voices(monkeypatch):
     _preview_runtime_on(monkeypatch)

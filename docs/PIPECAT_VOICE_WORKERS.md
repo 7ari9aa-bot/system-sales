@@ -53,7 +53,10 @@ this transport changes; the pipeline does not.
   (flushed at 25 s even if VAD never sees silence) and its
   transcription queue (2 waiting segments) are all capped; a bound
   that bites drops/refuses with a log line, never silently and never
-  by growing without limit on the 512 MB box.
+  by growing without limit on the 512 MB box. The same discipline
+  covers one caller websocket frame (past the 256 KB protocol audio
+  cap it is dropped, not split into thousands of Redis messages) and
+  the STT provider's response body (streamed, refused past 256 KB).
 - **Claim lock + incarnations** — a Redis `SET NX` per session holding
   `{generation}:{owner_token}`: exactly one workers process owns a
   call if the service ever scales. Each relay connection is a
@@ -78,7 +81,11 @@ partial streams, so cancelled sentences are billed and never retried
 blindly. Answer audio is paced out in real time (20 ms frames), and
 barge-in/handoff/close flush the paced queue and send a
 `playback_stop` frame so the browser discards speech it already
-scheduled instead of playing it over the caller. Provider failures
+scheduled instead of playing it over the caller — one stop per
+interrupted answer, never a burst whose last stop lands after the
+next answer starts. A failed answer-audio publish drops that one
+20 ms frame (counted, logged); it never kills the pacer and silences
+every later answer. Provider failures
 arrive on Pipecat's `on_pipeline_error` (ErrorFrames travel upstream,
 never to a downstream processor): an STT failure is spoken to the
 caller in فصحى, rate-limited, and the call continues; a Sawtak

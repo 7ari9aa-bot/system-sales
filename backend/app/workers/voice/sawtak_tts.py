@@ -153,7 +153,7 @@ class SawtakConfig:
                 "allowlist; Pipecat voice is refused"
             )
         parts = urlsplit(self.base_url)
-        if parts.scheme != "https" or not parts.netloc:
+        if parts.scheme != "https" or not parts.hostname:
             return "SAWTAK_BASE_URL must be an https URL; Pipecat voice is refused"
         if parts.username or parts.password or parts.query or parts.fragment:
             return "SAWTAK_BASE_URL must not carry credentials or a query"
@@ -256,9 +256,7 @@ class SawtakClient:
                     if time.perf_counter() - started > STREAM_TIMEOUT_SECONDS:
                         raise SawtakUnavailable("sawtak sentence stream exceeded its bound")
                     if measurement.audio_bytes + len(chunk) > MAX_SENTENCE_AUDIO_BYTES:
-                        raise SawtakUnavailable(
-                            "sawtak sentence audio exceeded its size bound"
-                        )
+                        raise SawtakUnavailable("sawtak sentence audio exceeded its size bound")
                     if not chunk:
                         continue
                     if measurement.ttfa_ms is None:

@@ -31,6 +31,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import asdict, is_dataclass
 
 from app.modules.voice.runtime.pipecat_protocol import (
+    MAX_AUDIO_BYTES,
     SESSIONS_CHANNEL,
     JsonReassembler,
     decode_message,
@@ -68,6 +69,11 @@ MAX_BUFFERED_BYTES = 256 * 1024
 #: unmutes at once (audio after it is the next answer); the timer is
 #: only the fallback for a unit that never sends one.
 INTERRUPT_MUTE_SECONDS = 2.0
+#: One caller frame past this is not speech: the browser sends 20 ms
+#: frames (960 bytes), and splitting a multi-megabyte websocket frame
+#: into thousands of Redis messages would amplify one bad frame into
+#: bus and memory pressure on both processes. Dropped, counted, logged.
+MAX_CALLER_FRAME_BYTES = MAX_AUDIO_BYTES
 
 
 class PipecatRelayCall:
@@ -125,7 +131,21 @@ class PipecatRelayCall:
         return self._handed_off
 
     async def start(self) -> None:
-        """Announce the call and wait for the workers unit to claim it."""
+        """Announce the call and wait for the workers unit to claim it.
+
+        Any failure — refusal, timeout, or the socket dying and this
+        task being cancelled mid-wait — closes the relay before it
+        propagates: no call object is returned on those paths, so
+        nobody else can release the reader, the pub/sub, or the unit's
+        slot with a ``close``.
+        """
+        try:
+            await self._start()
+        except BaseException:
+            await asyncio.shield(self.close())
+            raise
+
+    async def _start(self) -> None:
         self._pubsub = self._redis.pubsub()
         try:
             await self._pubsub.subscribe(out_channel(self._session_id, self.generation))
@@ -278,6 +298,17 @@ class PipecatRelayCall:
             raise VoiceRuntimeUnavailable("the call is closed")
         if self._handed_off:
             return
+        if len(pcm) > MAX_CALLER_FRAME_BYTES:
+            self.counts["oversize_frames_dropped"] = (
+                self.counts.get("oversize_frames_dropped", 0) + 1
+            )
+            logger.warning(
+                "voice.pipecat_caller_frame_oversize session=%s bytes=%s cap=%s",
+                self._session_id,
+                len(pcm),
+                MAX_CALLER_FRAME_BYTES,
+            )
+            return
         if not self._ready.is_set():
             self._buffered.append(pcm)
             while len(self._buffered) > MAX_BUFFERED_FRAMES or (
@@ -305,6 +336,7 @@ class PipecatRelayCall:
         # waiting for the unit's own playback_stop to round-trip.
         await self._send_playback_stop()
         await self._publish_control({"type": "interrupt"})
+
         # Unmute for the NEXT answer. The unit's playback_stop ends
         # the mute the moment its queue is flushed (audio after that
         # frame is new speech); this timer is only the fallback for

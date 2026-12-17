@@ -496,6 +496,20 @@ class PipecatVoiceService:
                         session_id,
                         generation,
                     )
+                    # Published, not silent: the relay re-announces
+                    # until ready/ended, and a finished generation will
+                    # never ready — silence would leave it waiting out
+                    # the whole ready timeout for a call already over.
+                    # Only the owner marks finished, so this cannot
+                    # refuse a generation still legitimately running.
+                    await self._publish_out(
+                        session_id,
+                        generation,
+                        {
+                            "type": "ended",
+                            "reason": "finished: this connection already ended",
+                        },
+                    )
                     return
             if not await self._acquire_claim(session_id, generation, owner_token):
                 return
@@ -739,9 +753,7 @@ class PipecatVoiceService:
         finally:
             with contextlib.suppress(Exception):
                 await session.close()
-            await self._publish_out(
-                session_id, generation, {"type": "ended", "reason": end_reason}
-            )
+            await self._publish_out(session_id, generation, {"type": "ended", "reason": end_reason})
 
     async def _relay_with_watchers(
         self, session_id, generation, session, visual, pubsub, reassembler, send_playback_stop

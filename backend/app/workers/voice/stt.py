@@ -15,6 +15,7 @@ No credential resolves = the unit refuses the call up front (checked in
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from dataclasses import dataclass
@@ -39,6 +40,10 @@ MAX_QUEUED_SEGMENTS = 2
 #: WAV ceiling at the client, defence in depth behind the segment cap
 #: (25 s segment + pre-speech + trailing silence at 16 kHz PCM16).
 MAX_SEGMENT_WAV_BYTES = 1024 * 1024
+#: Transcript JSON ceiling: a segment's text is kilobytes. The body is
+#: streamed and refused past this instead of being buffered whole into
+#: a 512 MB workers process by a broken or hostile endpoint.
+MAX_TRANSCRIPT_RESPONSE_BYTES = 256 * 1024
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
@@ -74,7 +79,7 @@ class SttConfig:
             parts.scheme == "http" and (parts.hostname or "") in _LOOPBACK_HOSTS
         ):
             return "AI_STT_BASE_URL must be an https URL; Pipecat voice is refused"
-        if not parts.netloc:
+        if not parts.hostname:
             return "AI_STT_BASE_URL must be an https URL; Pipecat voice is refused"
         if parts.username or parts.password or parts.query or parts.fragment:
             return "AI_STT_BASE_URL must not carry credentials or a query"
@@ -94,19 +99,19 @@ class SttClient:
         if refusal:
             raise SttUnavailable(refusal)
         if len(wav) > MAX_SEGMENT_WAV_BYTES:
-            raise SttUnavailable(
-                f"STT segment of {len(wav)} bytes exceeds its size bound"
-            )
+            raise SttUnavailable(f"STT segment of {len(wav)} bytes exceeds its size bound")
         import httpx
 
         started = time.perf_counter()
         try:
-            async with httpx.AsyncClient(
-                timeout=TRANSCRIBE_TIMEOUT_SECONDS,
-                follow_redirects=False,
-                transport=self.transport,
-            ) as client:
-                response = await client.post(
+            async with (
+                httpx.AsyncClient(
+                    timeout=TRANSCRIBE_TIMEOUT_SECONDS,
+                    follow_redirects=False,
+                    transport=self.transport,
+                ) as client,
+                client.stream(
+                    "POST",
                     f"{self.config.base_url}/audio/transcriptions",
                     headers={"Authorization": f"Bearer {self.config.api_key}"},
                     files={
@@ -114,10 +119,19 @@ class SttClient:
                         "model": (None, self.config.model),
                         "language": (None, self.config.language),
                     },
-                )
-            if response.status_code != 200:
-                raise SttUnavailable(f"STT failed with HTTP {response.status_code}")
-            text = str(response.json().get("text") or "").strip()
+                ) as response,
+            ):
+                if response.status_code != 200:
+                    raise SttUnavailable(f"STT failed with HTTP {response.status_code}")
+                body = bytearray()
+                async for chunk in response.aiter_bytes():
+                    body.extend(chunk)
+                    if len(body) > MAX_TRANSCRIPT_RESPONSE_BYTES:
+                        raise SttUnavailable(
+                            "STT response exceeded its size bound "
+                            f"({MAX_TRANSCRIPT_RESPONSE_BYTES} bytes)"
+                        )
+            text = str(json.loads(bytes(body)).get("text") or "").strip()
         except SttUnavailable:
             raise
         except Exception as exc:  # noqa: BLE001 - named, never swallowed
@@ -216,9 +230,7 @@ def build_stt_service(client: SttClient):
                     MAX_QUEUED_SEGMENTS,
                     len(segment),
                 )
-                await self.push_error(
-                    "STT failed: transcription queue is full; segment refused"
-                )
+                await self.push_error("STT failed: transcription queue is full; segment refused")
                 return
             await super()._handle_user_stopped_speaking(frame)
 

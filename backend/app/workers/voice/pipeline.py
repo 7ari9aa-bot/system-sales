@@ -80,6 +80,11 @@ INPUT_PENDING_MAX_BYTES = WIRE_RATE * 2 * 2
 #: Caller PCM is queued into the pipeline in slices this size, so one
 #: huge websocket frame cannot become one huge queue entry.
 INPUT_FRAME_BYTES = WIRE_RATE * 2 // 10
+#: How long close waits for the pipeline task after cancelling the
+#: worker before cancelling the task itself. Releasing the unit's
+#: single slot while the old pipeline still runs would break the
+#: concurrency-1 / memory contract the slot exists to enforce.
+CLOSE_RUN_TASK_TIMEOUT_SECONDS = 10.0
 
 TurnRunner = Callable[..., Awaitable[str]]
 AudioSink = Callable[[bytes], Awaitable[None]]
@@ -140,7 +145,14 @@ class PipecatCallSession:
 
         await self._runner.add_workers(self._worker)
         self._run_task = asyncio.create_task(self._runner.run(), name="pipecat-pipeline")
-        await asyncio.wait_for(self._started.wait(), timeout=20.0)
+        try:
+            await asyncio.wait_for(self._started.wait(), timeout=20.0)
+        except BaseException:
+            # A pipeline that never started must not outlive the
+            # refusal: close it here instead of trusting every caller
+            # to clean up a session whose start just failed.
+            await asyncio.shield(self.close())
+            raise
         logger.info("voice.pipecat_pipeline_started session=%s", self._session_id)
 
     async def _handle_pipeline_error(self, frame) -> None:
@@ -157,10 +169,18 @@ class PipecatCallSession:
         """
         processor = getattr(frame, "processor", None)
         error = str(getattr(frame, "error", frame))
-        if processor is not None and processor is self._stt:
-            logger.warning(
-                "voice.pipecat_stt_error session=%s error=%s", self._session_id, error
+        if self._closed or self.fatal_reason is not None:
+            # Teardown is already in flight (or done): speaking an STT
+            # failure now would bill Sawtak for a call nobody is on,
+            # and a second fatal reason would only overwrite the first.
+            logger.info(
+                "voice.pipecat_error_after_end session=%s error=%s",
+                self._session_id,
+                error,
             )
+            return
+        if processor is not None and processor is self._stt:
+            logger.warning("voice.pipecat_stt_error session=%s error=%s", self._session_id, error)
             await self._brain.speak_stt_failure()
             return
         if processor is not None and processor is self._tts:
@@ -174,13 +194,11 @@ class PipecatCallSession:
             return
         self.fatal_reason = reason
         self._fatal.set()
-        logger.error(
-            "voice.pipecat_call_fatal session=%s reason=%s", self._session_id, reason
-        )
+        logger.error("voice.pipecat_call_fatal session=%s reason=%s", self._session_id, reason)
         self._brain.cancel_turn()
         if self._output is not None:
             with contextlib.suppress(Exception):
-                await self._output.flush()
+                await self._output.flush(force=True)
         # Tear the pipeline down without blocking the error handler's
         # own task (it runs inside the worker's upstream processing).
         asyncio.create_task(self.close(), name="pipecat-fatal-close")
@@ -229,7 +247,7 @@ class PipecatCallSession:
 
         self._brain.cancel_turn()
         if self._output is not None:
-            await self._output.flush()
+            await self._output.flush(force=True)
         await self._worker.queue_frame(InterruptionFrame())
 
     async def handoff(self) -> None:
@@ -238,7 +256,7 @@ class PipecatCallSession:
             return
         self._brain.handoff()
         if self._output is not None:
-            await self._output.flush()
+            await self._output.flush(force=True)
         from pipecat.frames.frames import InterruptionFrame
 
         await self._worker.queue_frame(InterruptionFrame())
@@ -259,15 +277,31 @@ class PipecatCallSession:
 
     async def _close_once(self) -> None:
         self._closed = True
-        self._brain.cancel_turn()
+        brain_close = getattr(self._brain, "close", None)
+        if brain_close is not None:
+            brain_close()
+        else:
+            self._brain.cancel_turn()
         if self._output is not None:
             with contextlib.suppress(Exception):
-                await self._output.flush()
+                await self._output.flush(force=True)
         with contextlib.suppress(Exception):
             await self._worker.cancel(reason="call closed")
         if self._run_task is not None:
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await asyncio.wait_for(self._run_task, timeout=10.0)
+            try:
+                await asyncio.wait_for(
+                    asyncio.shield(self._run_task),
+                    timeout=CLOSE_RUN_TASK_TIMEOUT_SECONDS,
+                )
+            except TimeoutError:
+                # The worker ignored its cancel: cancel the task itself
+                # rather than releasing the slot over a live pipeline.
+                logger.error("voice.pipecat_pipeline_close_stuck session=%s", self._session_id)
+                self._run_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await asyncio.wait_for(self._run_task, timeout=5.0)
+            except (asyncio.CancelledError, Exception):  # noqa: BLE001 - teardown
+                pass
             self._run_task = None
         logger.info("voice.pipecat_pipeline_closed session=%s", self._session_id)
 
@@ -350,9 +384,7 @@ def build_call_session(
                 # Consumed: the pending-input bound in queue_audio can
                 # admit the next slice. Decremented before filtering
                 # so a slow filter cannot wedge admission shut.
-                pending_input["bytes"] = max(
-                    0, pending_input["bytes"] - len(frame.audio or b"")
-                )
+                pending_input["bytes"] = max(0, pending_input["bytes"] - len(frame.audio or b""))
                 audio = frame.audio
                 if self._filter_ready and not self._filter_failed:
                     try:
@@ -388,6 +420,7 @@ def build_call_session(
             self._turn_number = 0
             self._speaking = False
             self._handed_off = False
+            self._closed = False
             self._last_stt_failure_at = 0.0
             #: Set after assembly: flushes paced output + playback-stop
             #: on barge-in, without waiting for the interruption frame
@@ -397,6 +430,12 @@ def build_call_session(
         def cancel_turn(self) -> None:
             if self._turn_task is not None and not self._turn_task.done():
                 self._turn_task.cancel()
+
+        def close(self) -> None:
+            # No turn, no failure sentence, no synthesis after close:
+            # frames already in flight must not bill a dead call.
+            self._closed = True
+            self.cancel_turn()
 
         def handoff(self) -> None:
             # A human owns the call now: no further turn is run and no
@@ -414,7 +453,7 @@ def build_call_session(
             while an answer is already speaking (that speech is not
             silence) and after handoff (a human owns the call).
             """
-            if self._handed_off or self._speaking:
+            if self._closed or self._handed_off or self._speaking:
                 logger.info(
                     "voice.pipecat_stt_failure_not_spoken session=%s handed_off=%s speaking=%s",
                     session_id,
@@ -464,7 +503,7 @@ def build_call_session(
                 await self.speak_stt_failure()
                 return
             if isinstance(frame, TranscriptionFrame) and direction is FrameDirection.DOWNSTREAM:
-                if self._handed_off:
+                if self._handed_off or self._closed:
                     return
                 text = (frame.text or "").strip()
                 if text:
@@ -491,6 +530,8 @@ def build_call_session(
             except Exception:  # noqa: BLE001 - spoken failure, never silence
                 logger.exception("voice.pipecat_turn_failed session=%s", session_id)
                 answer = ""
+            if self._closed or self._handed_off:
+                return
             sentences = split_sentences(answer or "") or [FAILURE_SENTENCE]
             logger.info(
                 "voice.pipecat_turn session=%s chars=%s sentences=%s turn_ms=%s",
@@ -523,15 +564,25 @@ def build_call_session(
 
         def __init__(self) -> None:
             super().__init__()
-            self._queue: asyncio.Queue[bytes] = asyncio.Queue(
-                maxsize=OUTPUT_QUEUE_MAX_FRAMES
-            )
+            self._queue: asyncio.Queue[bytes] = asyncio.Queue(maxsize=OUTPUT_QUEUE_MAX_FRAMES)
             self._sender: asyncio.Task | None = None
             self._epoch = 0
             self._dropped_frames = 0
+            self._send_failures = 0
+            #: Audio enqueued since the last playback-stop: a flush with
+            #: nothing new to silence must not send another stop, or it
+            #: lands after the next answer starts and flushes speech
+            #: the caller should hear (interrupt flushes here AND the
+            #: InterruptionFrame flushes again on its way through).
+            self._dirty = False
 
-        async def flush(self) -> None:
-            """Drop queued speech and tell the browser to stop playing."""
+        async def flush(self, *, force: bool = False) -> None:
+            """Drop queued speech and tell the browser to stop playing.
+
+            ``force`` is for terminal flushes (handoff, fatal, close):
+            the browser is told even if this unit sent nothing, because
+            no later frame will correct it. Interrupt flushes dedupe.
+            """
             self._epoch += 1
             dropped = 0
             while True:
@@ -546,10 +597,13 @@ def build_call_session(
                     session_id,
                     dropped,
                 )
-            if send_playback_stop is not None:
+            should_stop = self._dirty or force
+            self._dirty = False
+            if should_stop and send_playback_stop is not None:
                 await send_playback_stop()
 
         def _enqueue(self, audio: bytes) -> None:
+            self._dirty = True
             for start in range(0, len(audio), OUTPUT_FRAME_BYTES):
                 chunk = audio[start : start + OUTPUT_FRAME_BYTES]
                 if self._queue.full():
@@ -589,7 +643,20 @@ def build_call_session(
                         session_id,
                         marks["first_audio_ms"],
                     )
-                await send_audio(chunk)
+                try:
+                    await send_audio(chunk)
+                except Exception:  # noqa: BLE001 - one frame, not the call
+                    # A failed publish (a Redis blip) drops this frame;
+                    # letting it kill the sender would silence every
+                    # later answer while the call still looks ready.
+                    self._send_failures += 1
+                    if self._send_failures == 1 or self._send_failures % 100 == 0:
+                        logger.warning(
+                            "voice.pipecat_output_send_failed session=%s failures=%s",
+                            session_id,
+                            self._send_failures,
+                            exc_info=True,
+                        )
                 next_due = due + len(chunk) / (WIRE_RATE * 2)
 
         async def process_frame(self, frame: Frame, direction: FrameDirection):
@@ -602,7 +669,7 @@ def build_call_session(
                 await self.push_frame(frame, direction)
                 return
             if isinstance(frame, (EndFrame, CancelFrame)):
-                await self.flush()
+                await self.flush(force=True)
                 if self._sender is not None:
                     self._sender.cancel()
                     with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -619,7 +686,6 @@ def build_call_session(
                     self._enqueue(frame.audio)
                 return
             await self.push_frame(frame, direction)
-
 
     brain = BrainProcessor()
     stt = build_stt_service(stt_client)
