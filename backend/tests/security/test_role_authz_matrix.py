@@ -66,19 +66,35 @@ from app.modules.identity.deps import (
 _TRANSPORT_ONLY_MIDDLEWARE = {IdempotencyMiddleware, RateLimitMiddleware}
 
 
+_AUTHZ_APP = None
+
+
 def _authz_app():  # noqa: ANN201
     """The real mounted route graph, minus DB/redis-bound middleware.
 
     Every dependency under test (`require_permission`, the §160
     `_require_platform_admin` in-body guard) lives on the routes, not in the
     middleware — stripping them changes nothing about authorization.
+
+    Built once per process: create_app() re-derives every route's
+    dependant tree (~850 routes, seconds of CPU), and the callers that
+    drive one request per _call() were paying that per request — the
+    profit-gate file alone spent minutes rebuilding the same graph.
+    Callers set their dependency overrides after obtaining the app, so
+    clearing them here keeps each caller isolated exactly as a fresh
+    app did. Tests run sequentially in a shard; no two callers hold the
+    app at once.
     """
-    app = create_app()
-    app.user_middleware = [
-        m for m in app.user_middleware if m.cls not in _TRANSPORT_ONLY_MIDDLEWARE
-    ]
-    app.middleware_stack = None  # force Starlette to rebuild the stack
-    return app
+    global _AUTHZ_APP
+    if _AUTHZ_APP is None:
+        app = create_app()
+        app.user_middleware = [
+            m for m in app.user_middleware if m.cls not in _TRANSPORT_ONLY_MIDDLEWARE
+        ]
+        app.middleware_stack = None  # force Starlette to rebuild the stack
+        _AUTHZ_APP = app
+    _AUTHZ_APP.dependency_overrides.clear()
+    return _AUTHZ_APP
 
 
 # --- role -> permission-code sets, read straight from the provisioning seed ---
@@ -179,9 +195,10 @@ async def _status_for(app, ctx, method: str, path: str, body=None) -> int:  # no
     async def _allow_gate(application_key, ctx):  # noqa: ANN001, ANN202
         return _gate_deps.GateResult(True, "allowed (authz harness)")
 
+    original_gate = _gate_deps.workspace_gate
     patched = []
     for module in list(sys.modules.values()):
-        if getattr(module, "workspace_gate", None) is _gate_deps.workspace_gate:
+        if getattr(module, "workspace_gate", None) is original_gate:
             module.workspace_gate = _allow_gate  # type: ignore[attr-defined]
             patched.append(module)
     try:
@@ -190,8 +207,11 @@ async def _status_for(app, ctx, method: str, path: str, body=None) -> int:  # no
             response = await client.request(method, path, json=body)
         return response.status_code
     finally:
+        # Restore the captured original: the dependencies module itself is
+        # in `patched`, so reading _gate_deps.workspace_gate here would
+        # "restore" the allow-gate and leak it into every later test.
         for module in patched:
-            module.workspace_gate = _gate_deps.workspace_gate  # type: ignore[attr-defined]
+            module.workspace_gate = original_gate  # type: ignore[attr-defined]
 
 
 def _stub_db(session):  # noqa: ANN001, ANN201

@@ -46,8 +46,16 @@ class _RecordingOp:
         self._captured = captured
 
     def execute(self, sql, *args, **kwargs) -> None:
-        if isinstance(sql, str):
-            self._captured.append(sql)
+        # Plain strings and sa.text(...) alike: a migration that binds
+        # parameters goes through op.get_bind().execute(sa.text(...), {...})
+        # and its SQL must be captured for the same checks.
+        self._captured.append(sql if isinstance(sql, str) else str(sql))
+
+    def get_bind(self):
+        # The tree-wide convention: a data migration guards
+        # `if bind is None: return` because the recorder has no live
+        # catalog/rows. fe2026121602/1604 now follow it too.
+        return None
 
     def f(self, name: str) -> str:
         return name
@@ -79,6 +87,21 @@ def _strip_dollar_quoted(sql: str) -> str:
     out: list[str] = []
     i = 0
     while i < len(sql):
+        if sql[i] == "'":
+            # A single-quoted literal ('' is an escaped quote): a prompt
+            # stored by a data migration may contain semicolons that are
+            # text, not statement separators.
+            i += 1
+            while i < len(sql):
+                if sql[i] == "'":
+                    if sql[i + 1 : i + 2] == "'":
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+            out.append("''")
+            continue
         match = _DOLLAR_TAG.match(sql, i)
         if match:
             tag = match.group(0)
@@ -142,7 +165,7 @@ def test_every_executed_sql_string_parses() -> None:
         if hasattr(module, "upgrade"):
             module.upgrade()
         for sql in captured:
-            if "%s" in sql or "%(" in sql:
+            if "%s" in sql or "%(" in sql or re.search(r"(?<!:):[a-zA-Z_]\w*", sql):
                 continue  # parametrized template; the args are bound at runtime
             try:
                 pglast.parser.parse_sql(sql)
@@ -447,15 +470,34 @@ def _declared_columns() -> dict[str, set[str]]:
                 }
                 if cols:
                     helpers[fn.name] = cols
+        # `for table in ("order_items", "pos_return_lines"): op.add_column(table, ...)`
+        loop_tables: dict[str, list[str]] = {}
+        for node in _ast.walk(tree):
+            if (
+                isinstance(node, _ast.For)
+                and isinstance(node.target, _ast.Name)
+                and isinstance(node.iter, (_ast.Tuple, _ast.List))
+            ):
+                names = [
+                    str(elt.value)
+                    for elt in node.iter.elts
+                    if isinstance(elt, _ast.Constant) and isinstance(elt.value, str)
+                ]
+                if names:
+                    loop_tables[node.target.id] = names
         for node in _ast.walk(tree):
             if not isinstance(node, _ast.Call) or not node.args:
                 continue
             func = node.func
             if not isinstance(func, _ast.Attribute):
                 continue
-            if not isinstance(node.args[0], _ast.Constant):
+            if isinstance(node.args[0], _ast.Constant):
+                tables = [str(node.args[0].value)]
+            elif isinstance(node.args[0], _ast.Name) and node.args[0].id in loop_tables:
+                tables = loop_tables[node.args[0].id]
+            else:
                 continue
-            table = str(node.args[0].value)
+            table = tables[0]
             if func.attr == "create_table":
                 for arg in node.args[1:]:
                     col = _column_name(arg)
@@ -468,10 +510,15 @@ def _declared_columns() -> dict[str, set[str]]:
                     ):
                         for shared in helpers.get(arg.value.func.id, ()):
                             _add(table, shared)
+                    elif isinstance(arg, _ast.Call) and isinstance(arg.func, _ast.Name):
+                        # A helper returning ONE column: _tenant_fk(), _id().
+                        for shared in helpers.get(arg.func.id, ()):
+                            _add(table, shared)
             elif func.attr == "add_column" and len(node.args) > 1:
                 col = _column_name(node.args[1])
                 if col:
-                    _add(table, col)
+                    for each in tables:
+                        _add(each, col)
             elif func.attr == "execute":
                 # Some migrations add a column with raw DDL (ADD COLUMN IF NOT EXISTS, which
                 # alembic's add_column cannot express). The AST saw no add_column and reported the

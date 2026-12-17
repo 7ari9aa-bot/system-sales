@@ -190,7 +190,7 @@ class SettingsCapabilityExecutorAdapter:
         if caller is None:
             raise CapabilityExecutorNotApplied("permission_not_held")
         handler = self._handler(ctx)
-        outcome = await handler.execute(caller, ctx.plan)
+        outcome = await handler.execute(caller, ctx.plan, now=ctx.now)
         if outcome.status is ExecuteStatus.APPLIED:
             if not outcome.history_id or outcome.history_id == ctx.expected_data_version:
                 # Claimed applied but no new history revision: do not

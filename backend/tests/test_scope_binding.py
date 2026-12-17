@@ -363,7 +363,7 @@ async def test_resolve_scope_refuses_foreign_tenant_location(
 
 
 def _fake_request(path: str = "/api/v1/orders") -> SimpleNamespace:
-    return SimpleNamespace(url=SimpleNamespace(path=path))
+    return SimpleNamespace(url=SimpleNamespace(path=path), state=SimpleNamespace())
 
 
 async def test_get_tenant_ctx_resolves_headers_into_ctx_and_gucs(
@@ -439,7 +439,7 @@ async def test_bind_tenant_travels_as_a_bind_parameter_not_interpolated() -> Non
     await bind_tenant(_RecordSession(), tid)
     sql, params = captured[0]
     assert str(tid) not in sql
-    assert params == {"guc": "app.tenant_id", "tenant_id": str(tid)}
+    assert params == {"tenant_guc": "app.tenant_id", "tenant_id": str(tid)}
 
 
 async def test_bind_tenant_rejects_a_malformed_id_before_any_db_work() -> None:

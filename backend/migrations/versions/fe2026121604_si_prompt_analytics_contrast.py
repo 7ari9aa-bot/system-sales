@@ -183,7 +183,14 @@ _NEW = (
 
 
 def _swap(old: str, new: str) -> None:
-    op.get_bind().execute(
+    bind = op.get_bind()
+    if bind is None:
+        # tests/test_migrations.py swaps `op` for a recording stub whose
+        # get_bind() is None; there is no live row to rewrite while it
+        # parses SQL statically (the convention every data migration
+        # in this tree follows).
+        return
+    bind.execute(
         sa.text(
             "UPDATE agents "
             "   SET system_prompt = :new, "

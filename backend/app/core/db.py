@@ -17,6 +17,7 @@ module-level `engine` / `SessionLocal` names, which resolve lazily via PEP 562
 so every existing `from app.core.db import SessionLocal` keeps working.
 """
 
+import asyncio
 from uuid import UUID
 
 from sqlalchemy import text
@@ -43,6 +44,7 @@ class Base(DeclarativeBase):
 
 _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
+_engine_loop: asyncio.AbstractEventLoop | None = None
 
 
 def _create_engine() -> AsyncEngine:
@@ -67,17 +69,33 @@ def get_engine() -> AsyncEngine:
     built, so a misconfigured deploy still fails closed — just at first database
     access rather than at import.
     """
-    global _engine
+    global _engine, _session_factory, _engine_loop
+    try:
+        loop: asyncio.AbstractEventLoop | None = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+    if _engine is not None and loop is not None and _engine_loop is not loop:
+        # asyncpg connections are bound to the loop that opened them.
+        # A process that runs a second loop (the test suite: one loop
+        # per test) must not inherit pooled connections from a closed
+        # loop — pre-ping then dies with "attached to a different loop".
+        # Production runs one loop for the process lifetime, so this
+        # never fires there.
+        _engine.sync_engine.dispose(close=False)
+        _engine = None
+        _session_factory = None
     if _engine is None:
         _engine = _create_engine()
+        _engine_loop = loop
     return _engine
 
 
 def get_sessionmaker() -> async_sessionmaker[AsyncSession]:
     """Session factory bound to the lazily created engine."""
     global _session_factory
+    engine = get_engine()  # resets the factory when the loop changed
     if _session_factory is None:
-        _session_factory = async_sessionmaker(get_engine(), expire_on_commit=False)
+        _session_factory = async_sessionmaker(engine, expire_on_commit=False)
     return _session_factory
 
 
@@ -87,11 +105,28 @@ async def dispose_engine() -> None:
     Tests and scripts call this to release connections; the next get_engine()
     rebuilds from the current settings.
     """
-    global _engine, _session_factory
+    global _engine, _session_factory, _engine_loop
     if _engine is not None:
         await _engine.dispose()
     _engine = None
     _session_factory = None
+    _engine_loop = None
+
+
+class _SessionLocalProxy:
+    """Callable stand-in for the session factory.
+
+    ``from app.core.db import SessionLocal`` captures this object once;
+    resolving the real factory per call keeps it correct when the
+    engine is rebuilt for a new event loop (tests) instead of pinning
+    the first loop's pool forever.
+    """
+
+    def __call__(self, *args, **kwargs):  # noqa: ANN002, ANN003
+        return get_sessionmaker()(*args, **kwargs)
+
+
+_session_local_proxy = _SessionLocalProxy()
 
 
 def __getattr__(name: str):
@@ -103,7 +138,7 @@ def __getattr__(name: str):
     if name == "engine":
         return get_engine()
     if name == "SessionLocal":
-        return get_sessionmaker()
+        return _session_local_proxy
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 

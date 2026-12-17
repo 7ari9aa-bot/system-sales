@@ -91,8 +91,9 @@ async def test_a_spent_budget_parks_the_conversation_on_a_human(
     refreshed = await ConversationService.get(db, tenant_id, conversation.id)
     assert refreshed.status == "waiting_human"
 
-    # Exactly one event, and it is the handover: nothing was sent to the
-    # customer, so there is no `message.outbound` pretending otherwise.
+    # The handover event first, then its owner notification: nothing was
+    # sent to the customer, so there is no `message.outbound` pretending
+    # otherwise.
     events = (
         (
             await db.execute(
@@ -102,4 +103,8 @@ async def test_a_spent_budget_parks_the_conversation_on_a_human(
         .scalars()
         .all()
     )
-    assert [event.payload["event_type"] for event in events] == ["ai.handover.created"]
+    assert [event.payload["event_type"] for event in events] == [
+        "ai.handover.created",
+        "notification.created",
+        "notification.email",
+    ]

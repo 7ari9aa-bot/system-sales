@@ -717,7 +717,10 @@ def _store_cleanup(integration: Integration, outcome: dict | None) -> None:
     integration.config = config
 
 
-@platform_router.post("/integrations/{integration_id}/rotate-key")
+@platform_router.post(
+    "/integrations/{integration_id}/rotate-key",
+    response_model=schemas.IntegrationOut,
+)
 async def rotate_webchat_key(
     integration_id: UUID,
     ctx: TenantContext = Depends(require_permission("settings:write")),

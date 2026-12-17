@@ -120,7 +120,16 @@ async def test_telegram_webhook_is_registered_with_server_secret(monkeypatch) ->
         assert body == {
             "url": webhook_url,
             "secret_token": secret,
-            "allowed_updates": ["message", "edited_message"],
+            "allowed_updates": [
+                "message",
+                "edited_message",
+                "channel_post",
+                "edited_channel_post",
+                "callback_query",
+                "my_chat_member",
+                "message_reaction",
+            ],
+            "drop_pending_updates": True,
         }
         return httpx.Response(200, json={"ok": True, "result": True})
 
