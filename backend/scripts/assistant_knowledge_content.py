@@ -1019,7 +1019,12 @@ CURATED: list[tuple[str, str, str, str, str, list[str], list[str]]] = [
         "المنصة.",
         "القائمة الجانبية ← تصدير بيانات المحل",
         ["تصدير", "نسخة احتياطية", "backup", "export", "تنزيل بيانات"],
-        ["/cashier/tools/backup", "/settings/shop/backup", "/settings/pos/tools/backup", "/cashier/reports"],
+        [
+            "/cashier/tools/backup",
+            "/settings/shop/backup",
+            "/settings/pos/tools/backup",
+            "/cashier/reports",
+        ],
     ),
     (
         "notbuilt-shipping-zones",
