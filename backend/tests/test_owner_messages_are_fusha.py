@@ -144,7 +144,20 @@ _UI_EXCLUDED_DIRS = (
 )
 
 # مسارات الـAPI اللي رسائلها بتوصل للمستخدم في الشاشات.
-_API_MODULES = ("pos", "inventory", "customers", "expenses", "settings", "reports", "products")
+_API_MODULES = (
+    "pos",
+    "inventory",
+    "customers",
+    "expenses",
+    "settings",
+    "reports",
+    "products",
+    "marketing",
+)
+# Bakeoff cases are merchant-style Egyptian captions kept as scoring
+# reference material (activation/bakeoff.py docstring), never copy the
+# owner reads; everything else in marketing is owner-facing and scanned.
+_API_EXCLUDED = ("backend/app/modules/marketing/activation/bakeoff.py",)
 _WORD = r"[\u0621-\u064A\u064B-\u0652]"
 _MARKERS = [re.compile(rf"(?<!{_WORD}){w}(?!{_WORD})") for w in _COLLOQUIAL]
 
@@ -208,8 +221,10 @@ def _api_messages() -> dict[str, str]:
     messages: dict[str, str] = {}
     for name in _API_MODULES:
         for path in sorted((modules / name).rglob("*.py")):
-            text = _strip_comments(path.read_text(encoding="utf-8"))
             rel = path.relative_to(root).as_posix()
+            if rel in _API_EXCLUDED:
+                continue
+            text = _strip_comments(path.read_text(encoding="utf-8"))
             for literal in re.findall(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'', text):
                 value = literal[0] or literal[1]
                 if value and re.search(r"[\u0600-\u06FF]", value):
@@ -244,6 +259,7 @@ def test_the_guard_can_actually_see_the_messages() -> None:
     assert any(k.startswith("frontend/src/cashier/") for k in ui)
     api = _api_messages()
     assert any("/settings/registry.py" in k for k in api), "رسائل إعدادات المحل ما اتقريتش"
+    assert any("/marketing/chat_control.py" in k for k in api), "رسائل التسويق ما اتقريتش"
     # النص العامي المرفوع من الشاشات بيتمسك، والفصحى اللي فيها حروف شبه العلامات ما بتتمسكش.
     assert _colloquial_hits("الدرج اتفتح — وردية موفقة.")
     assert _colloquial_hits("اتحدّثت الصورة الشخصية.")

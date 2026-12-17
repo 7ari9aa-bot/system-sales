@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 851,
-    "sha256": "24ebf6e3640c620bf233a6d0f4760597f867c0bec9fae0b5e1b9a215d097a735",
-    "typed_operations": 501
+    "operations": 852,
+    "sha256": "f656076c2274e1f2ac94b2a28f0c4933251a5f5282df3e93785331b7f7b34e41",
+    "typed_operations": 502
   },
   "spec": {
     "components": {
@@ -3367,6 +3367,96 @@
             "label_ar"
           ],
           "title": "AutonomyOut",
+          "type": "object"
+        },
+        "BackdropPreviewIn": {
+          "properties": {
+            "aspect_ratio": {
+              "default": "4:5",
+              "pattern": "^(1:1|4:5|3:4|9:16)$",
+              "title": "Aspect Ratio",
+              "type": "string"
+            },
+            "product_image_id": {
+              "format": "uuid",
+              "title": "Product Image Id",
+              "type": "string"
+            },
+            "scene_prompt": {
+              "maxLength": 500,
+              "minLength": 1,
+              "title": "Scene Prompt",
+              "type": "string"
+            }
+          },
+          "required": [
+            "scene_prompt",
+            "product_image_id"
+          ],
+          "title": "BackdropPreviewIn",
+          "type": "object"
+        },
+        "BackdropPreviewOut": {
+          "properties": {
+            "backdrop_generated": {
+              "title": "Backdrop Generated",
+              "type": "boolean"
+            },
+            "height": {
+              "title": "Height",
+              "type": "integer"
+            },
+            "image_base64": {
+              "title": "Image Base64",
+              "type": "string"
+            },
+            "media_type": {
+              "title": "Media Type",
+              "type": "string"
+            },
+            "mode": {
+              "title": "Mode",
+              "type": "string"
+            },
+            "model_id": {
+              "title": "Model Id",
+              "type": "string"
+            },
+            "note_ar": {
+              "title": "Note Ar",
+              "type": "string"
+            },
+            "product_sha256": {
+              "title": "Product Sha256",
+              "type": "string"
+            },
+            "provider": {
+              "title": "Provider",
+              "type": "string"
+            },
+            "publishable": {
+              "title": "Publishable",
+              "type": "boolean"
+            },
+            "width": {
+              "title": "Width",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "image_base64",
+            "media_type",
+            "width",
+            "height",
+            "product_sha256",
+            "backdrop_generated",
+            "publishable",
+            "mode",
+            "model_id",
+            "provider",
+            "note_ar"
+          ],
+          "title": "BackdropPreviewOut",
           "type": "object"
         },
         "BackfillReportOut": {
@@ -86035,6 +86125,114 @@
             }
           },
           "summary": "Get Settings",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/studio/backdrop/preview": {
+        "post": {
+          "description": "Shadow studio backdrop: generated background, locked product on top.\n\nThe product photo is fetched tenant-scoped from the catalog and\npinned by hash; it never enters the image model. The preview is\nlabelled synthetic and is not publishable or schedulable. No\nadapter (flag off / kill switch / provider unselected / no\ncredentials) fails closed with 503 instead of inventing an image.",
+          "operationId": "studio_backdrop_preview_api_v1_marketing_workspace_studio_backdrop_preview_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackdropPreviewIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/BackdropPreviewOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Studio Backdrop Preview",
           "tags": [
             "marketing"
           ]
