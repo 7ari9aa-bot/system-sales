@@ -187,7 +187,10 @@ SPECS: dict[ModelRole, ModelSpec] = {
             verification="partial",
             source="third-party write-ups citing Google Gemini API pricing page",
         ),
-        quota=QuotaPolicy(max_calls_per_day=100, max_cost_usd_per_day=Decimal("5")),
+        # Shadow trial ceiling: FLUX free-tier / Nano Banana later.
+        # 20 images and $1 per tenant-day is a real trial; raising it
+        # is an operator decision, not a code default drift.
+        quota=QuotaPolicy(max_calls_per_day=20, max_cost_usd_per_day=Decimal("1")),
         flag_env="MARKETING_MODEL_BACKGROUND_IMAGE",
         kill_env="MARKETING_MODEL_KILL_BACKGROUND_IMAGE",
         alternates=(
