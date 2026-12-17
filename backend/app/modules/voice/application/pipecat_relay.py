@@ -31,6 +31,8 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, is_dataclass
 
+from redis.exceptions import TimeoutError as RedisTimeoutError
+
 from app.modules.voice.runtime.pipecat_protocol import (
     MAX_AUDIO_BYTES,
     SESSIONS_CHANNEL,
@@ -282,67 +284,93 @@ class PipecatRelayCall:
                 return
 
     async def _read_out(self) -> None:
-        """Answer audio and transcript frames from the unit, to the browser."""
-        try:
-            async for message in self._pubsub.listen():
-                if message.get("type") != "message":
-                    continue
-                decoded = decode_message(message.get("data"))
-                if decoded is None:
-                    continue
-                self._last_out_at = time.monotonic()
-                kind, payload = decoded
-                if kind == "audio":
-                    if self._handed_off or self._muted:
-                        # Barge-in/handoff silences our side immediately,
-                        # even for audio already in flight on the bus.
+        """Answer audio and transcript frames from the unit, to the browser.
+
+        An idle-read ``TimeoutError`` (the shared client's socket
+        timeout, which bounds stuck publishes) is a resubscribe, not a
+        dead bus: the out-channel is quiet between unit heartbeats by
+        design, and ending the call for it would cut healthy quiet
+        calls. Only a real bus failure ends the call ``relay_lost``
+        (the unit-silence watchdog covers a unit that truly died).
+        """
+        while not self._closed and not self._ended.is_set():
+            try:
+                if self._pubsub is None:
+                    self._pubsub = self._redis.pubsub()
+                    await self._pubsub.subscribe(out_channel(self._session_id, self.generation))
+                async for message in self._pubsub.listen():
+                    if message.get("type") != "message":
                         continue
-                    self.counts["audio_out"] = self.counts.get("audio_out", 0) + 1
-                    await self._send_audio(payload)
-                    continue
-                payload = self._reassembler.feed(payload)
-                if payload is None:
-                    continue  # chunked JSON still arriving
-                if payload.get("generation") != self.generation:
-                    # A previous incarnation's frame (its ``ended`` above
-                    # all): not this call's business, however it arrived.
-                    continue
-                frame_type = payload.get("type")
-                if frame_type == "heartbeat":
-                    continue  # proof of life; _last_out_at already moved
-                if frame_type == "ready":
-                    self._ready.set()
-                elif frame_type == "playback_stop":
-                    # The unit flushed its paced queue (barge-in,
-                    # handoff, provider failure): the browser must
-                    # discard speech it already scheduled. Audio
-                    # after this frame on the channel is the next
-                    # answer, so an interrupt's mute ends here.
-                    self._muted = False
-                    self._mute_epoch += 1
-                    await self._send_playback_stop()
-                elif frame_type in ("transcript", "visual_focus"):
-                    if self._send_transcript is not None:
-                        # Generation is bus-internal; the browser's frame
-                        # contract does not change.
-                        frame = {k: v for k, v in payload.items() if k != "generation"}
-                        with contextlib.suppress(Exception):
-                            await self._send_transcript(frame)
-                elif frame_type == "ended":
-                    await self._send_playback_stop()
-                    self.ended_reason = str(payload.get("reason") or "ended")
-                    self._ready.set()
-                    self._ended.set()
-                    return
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001 - a dead bus ends the call, visibly
-            logger.warning(
-                "voice.pipecat_relay_read_failed session=%s", self._session_id, exc_info=True
-            )
-            self.ended_reason = self.ended_reason or "relay_lost"
-            self._ready.set()
-            self._ended.set()
+                    decoded = decode_message(message.get("data"))
+                    if decoded is None:
+                        continue
+                    self._last_out_at = time.monotonic()
+                    kind, payload = decoded
+                    if kind == "audio":
+                        if self._handed_off or self._muted:
+                            # Barge-in/handoff silences our side immediately,
+                            # even for audio already in flight on the bus.
+                            continue
+                        self.counts["audio_out"] = self.counts.get("audio_out", 0) + 1
+                        await self._send_audio(payload)
+                        continue
+                    payload = self._reassembler.feed(payload)
+                    if payload is None:
+                        continue  # chunked JSON still arriving
+                    if payload.get("generation") != self.generation:
+                        # A previous incarnation's frame (its ``ended`` above
+                        # all): not this call's business, however it arrived.
+                        continue
+                    frame_type = payload.get("type")
+                    if frame_type == "heartbeat":
+                        continue  # proof of life; _last_out_at already moved
+                    if frame_type == "ready":
+                        self._ready.set()
+                    elif frame_type == "playback_stop":
+                        # The unit flushed its paced queue (barge-in,
+                        # handoff, provider failure): the browser must
+                        # discard speech it already scheduled. Audio
+                        # after this frame on the channel is the next
+                        # answer, so an interrupt's mute ends here.
+                        self._muted = False
+                        self._mute_epoch += 1
+                        await self._send_playback_stop()
+                    elif frame_type in ("transcript", "visual_focus"):
+                        if self._send_transcript is not None:
+                            # Generation is bus-internal; the browser's frame
+                            # contract does not change.
+                            frame = {k: v for k, v in payload.items() if k != "generation"}
+                            with contextlib.suppress(Exception):
+                                await self._send_transcript(frame)
+                    elif frame_type == "ended":
+                        await self._send_playback_stop()
+                        self.ended_reason = str(payload.get("reason") or "ended")
+                        self._ready.set()
+                        self._ended.set()
+                        return
+                return  # listen ended: unsubscribed, nothing more comes
+            except asyncio.CancelledError:
+                raise
+            except (TimeoutError, RedisTimeoutError):
+                # Idle socket bound, not a dead bus (see docstring):
+                # drop the timed-out subscription and resubscribe. The
+                # brief pause bounds a pathological instant-raise loop;
+                # close()/the watchdog still end the call by name.
+                if self._pubsub is not None:
+                    with contextlib.suppress(Exception):
+                        await self._pubsub.aclose()
+                    self._pubsub = None
+                await asyncio.sleep(0.25)
+            except Exception:  # noqa: BLE001 - a dead bus ends the call, visibly
+                logger.warning(
+                    "voice.pipecat_relay_read_failed session=%s",
+                    self._session_id,
+                    exc_info=True,
+                )
+                self.ended_reason = self.ended_reason or "relay_lost"
+                self._ready.set()
+                self._ended.set()
+                return
 
     async def _send_playback_stop(self) -> None:
         """Tell the browser to discard scheduled answer speech now."""

@@ -70,10 +70,20 @@ this transport changes; the pipeline does not.
   ready-timeout `close` during a cold build is heard and frees the
   slot instead of holding it until the idle timeout. A finished
   generation is refused with a published `ended` on every topology —
-  including the single workers process that ran it — and only the
-  claim owner ever marks a generation finished, so a duplicate that
-  was refused (or whose owner died mid-setup) can still take over
-  when the dead claim lapses. The relay heartbeats every 30 s, so
+  including the single workers process that ran it — and the check
+  runs again after the claim is acquired, so a duplicate that waited
+  out the incumbent's whole call cannot resurrect it as a zombie.
+  Only the owner *at the marking instant* marks a generation
+  finished (compare-and-mark under WATCH on the claim value), so a
+  duplicate that was refused (or whose owner died mid-setup) can
+  still take over when the dead claim lapses, and an ex-owner whose
+  claim a successor took during a Redis stall cannot poison the
+  successor's live call. The voice Redis client carries a 30 s
+  socket timeout (above the unit's 15 s heartbeat): a half-dead
+  connection fails a publish in bounded time instead of hanging the
+  relay's close, the admission lock, or the call slot, and idle
+  pub/sub reads that raise `TimeoutError` resubscribe rather than
+  ending anything. The relay heartbeats every 30 s, so
   the 120 s idle bound ends only calls whose API side is actually
   gone — a muted mic or a human handoff sends no PCM by design and
   must not be mistaken for a dead tab. Symmetrically the unit

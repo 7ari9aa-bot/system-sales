@@ -57,6 +57,8 @@ import time
 import uuid
 from collections.abc import Callable
 
+from redis.exceptions import TimeoutError as RedisTimeoutError
+
 from app.modules.voice.runtime.pipecat_protocol import (
     SESSIONS_CHANNEL,
     JsonReassembler,
@@ -327,6 +329,16 @@ class PipecatVoiceService:
                     task.add_done_callback(self._call_tasks.discard)
             except asyncio.CancelledError:
                 raise
+            except (TimeoutError, RedisTimeoutError):
+                # The shared client carries a socket timeout so a stuck
+                # command cannot hang forever; an idle announcement
+                # subscription therefore raises periodically. That is
+                # the bound working, not a failure: resubscribe at once
+                # (a brief pause only bounds a pathological instant-
+                # raise loop), with no backoff growth and no warning.
+                # Announcements are re-published by the relay until
+                # ready/ended, so the resubscribe gap loses nothing.
+                await asyncio.sleep(0.25)
             except Exception:  # noqa: BLE001 - reconnect, pools unaffected
                 logger.warning("voice.pipecat_unit_listen_failed", exc_info=True)
                 await asyncio.sleep(backoff)
@@ -372,6 +384,90 @@ class PipecatVoiceService:
                     return True
             except WatchError:
                 continue
+        return False
+
+    async def _refuse_if_finished(self, session_id, generation: str) -> bool:
+        """Publish ``ended: finished`` and return True if already finished.
+
+        A finished incarnation stays finished on EVERY workers process,
+        not only the one that ran it: a delayed duplicate announcement
+        landing elsewhere must not resurrect it. (Local memory alone
+        could not promise that once the service scales past one
+        process.) Published, not silent: the relay re-announces until
+        ready/ended, and a finished generation will never ready —
+        silence would leave it waiting out the whole ready timeout for
+        a call already over. Only an owner marks finished, so this
+        cannot refuse a generation still legitimately running. A bus
+        error reading the marker is not proof of finished: proceed and
+        let the claim (which the bus just answered) decide.
+        """
+        try:
+            finished = await self._redis.get(finished_key(generation))
+        except Exception:  # noqa: BLE001 - unknown is not finished
+            return False
+        if finished is None:
+            return False
+        logger.info(
+            "voice.pipecat_finished_generation_refused session=%s generation=%s",
+            session_id,
+            generation,
+        )
+        await self._publish_out(
+            session_id,
+            generation,
+            {"type": "ended", "reason": "finished: this connection already ended"},
+        )
+        return True
+
+    async def _mark_finished_if_owner(self, session_id, generation: str, expected: str) -> bool:
+        """Mark ``generation`` finished iff the claim is still ours NOW.
+
+        Compare-and-mark under WATCH on the claim value, in the same
+        transaction as the finished write: an owner that lost the
+        claim — heartbeat discovered a successor after a Redis stall
+        past the TTL, or a newer generation took over — must not
+        poison the generation. Its finished marker would make the
+        next announcement reaching any process publish
+        ``ended: finished`` and kill the legitimate successor's call.
+        Historical ownership (``owned_claim`` at acquire time) is not
+        enough; only ownership at the marking instant counts.
+        """
+        from redis.exceptions import WatchError
+
+        key = claim_key(session_id)
+        for _ in range(5):
+            try:
+                async with self._redis.pipeline() as pipe:
+                    await pipe.watch(key)
+                    current = await pipe.get(key)
+                    if isinstance(current, (bytes, bytearray)):
+                        current = bytes(current).decode("utf-8", "replace")
+                    if current != expected:
+                        await pipe.unwatch()
+                        logger.info(
+                            "voice.pipecat_finished_not_marked_not_owner session=%s generation=%s",
+                            session_id,
+                            generation,
+                        )
+                        return False
+                    pipe.multi()
+                    pipe.set(
+                        finished_key(generation),
+                        "1",
+                        ex=int(FINISHED_GENERATION_MEMORY_SECONDS),
+                    )
+                    await pipe.execute()
+                    return True
+            except WatchError:
+                continue
+            except Exception:  # noqa: BLE001 - bus down: nothing marked
+                logger.warning(
+                    "voice.pipecat_finished_mark_failed session=%s generation=%s",
+                    session_id,
+                    generation,
+                    exc_info=True,
+                )
+                return False
         return False
 
     async def _acquire_claim(self, session_id, generation: str, owner_token: str) -> bool:
@@ -534,36 +630,22 @@ class PipecatVoiceService:
         expected = claim_value(generation, owner_token)
         owned_claim = False
         try:
-            # A finished incarnation stays finished on EVERY workers
-            # process, not only the one that ran it: a delayed
-            # duplicate announcement landing elsewhere must not
-            # resurrect it. (Local memory alone could not promise
-            # that once the service scales past one process.)
-            with contextlib.suppress(Exception):
-                if await self._redis.get(finished_key(generation)) is not None:
-                    logger.info(
-                        "voice.pipecat_finished_generation_refused session=%s generation=%s",
-                        session_id,
-                        generation,
-                    )
-                    # Published, not silent: the relay re-announces
-                    # until ready/ended, and a finished generation will
-                    # never ready — silence would leave it waiting out
-                    # the whole ready timeout for a call already over.
-                    # Only the owner marks finished, so this cannot
-                    # refuse a generation still legitimately running.
-                    await self._publish_out(
-                        session_id,
-                        generation,
-                        {
-                            "type": "ended",
-                            "reason": "finished: this connection already ended",
-                        },
-                    )
-                    return
+            if await self._refuse_if_finished(session_id, generation):
+                return
             if not await self._acquire_claim(session_id, generation, owner_token):
                 return
             owned_claim = True
+            # Re-check finished AFTER acquiring: a duplicate can wait
+            # inside the claim loop for the whole takeover window while
+            # the incumbent finishes, marks the generation finished and
+            # releases the claim — the pre-wait check is stale by then.
+            # Without this, the waiter builds a pipeline and publishes
+            # ``ready`` for a call the relay already closed (zombie
+            # takeover), holding the single slot until idle if the
+            # close was lost. A legitimate takeover from a dead owner
+            # is unaffected: a dead owner never marked finished.
+            if await self._refuse_if_finished(session_id, generation):
+                return
             # Subscribe to this incarnation's in-channel BEFORE any gate
             # or build work: a ``close`` published while the pipeline is
             # still building (relay ready-timeout, takeover) is buffered
@@ -626,21 +708,19 @@ class PipecatVoiceService:
         finally:
             self._active_generations.discard(generation)
             now = time.monotonic()
-            if owned_claim:
-                # Only the owner marks finished — in local memory AND on
-                # the bus. A duplicate that was refused (claimed
-                # elsewhere, superseded, bus down) must not poison a
-                # generation that is still legitimately retrying: the
-                # local mark alone used to silence every re-announcement
-                # on this process for five minutes, including the one
-                # that should have taken over from a dead owner.
+            if owned_claim and await self._mark_finished_if_owner(session_id, generation, expected):
+                # Only the CURRENT owner marks finished — in local
+                # memory AND on the bus. A duplicate that was refused
+                # (claimed elsewhere, superseded, bus down) must not
+                # poison a generation that is still legitimately
+                # retrying, and neither may an ex-owner whose claim a
+                # successor legitimately took while Redis stalled: the
+                # local mark alone used to silence every
+                # re-announcement on this process for five minutes,
+                # including the one that should have taken over from a
+                # dead owner, and the bus mark would kill the
+                # successor's live call from a third process.
                 self._finished_generations[generation] = now
-                with contextlib.suppress(Exception):
-                    await self._redis.set(
-                        finished_key(generation),
-                        "1",
-                        ex=int(FINISHED_GENERATION_MEMORY_SECONDS),
-                    )
             stale = [
                 gen
                 for gen, finished_at in self._finished_generations.items()
@@ -697,7 +777,10 @@ class PipecatVoiceService:
         waiting here. A queued visual reference is kept, not dropped.
         """
         while True:
-            message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=0.01)
+            try:
+                message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=0.01)
+            except (TimeoutError, RedisTimeoutError):
+                return False  # idle read bound: no queued close
             if message is None:
                 return False
             decoded = decode_message(message.get("data"))
@@ -893,7 +976,10 @@ class PipecatVoiceService:
         """Caller frames from the bus into the pipeline, until close/idle."""
         last_traffic = time.monotonic()
         while True:
-            message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+            try:
+                message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+            except (TimeoutError, RedisTimeoutError):
+                message = None  # idle read bound: the idle check decides
             if message is None:
                 if time.monotonic() - last_traffic > self._idle_timeout:
                     logger.info("voice.pipecat_call_idle session=%s", session_id)

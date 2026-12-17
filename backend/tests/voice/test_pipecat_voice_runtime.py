@@ -2200,3 +2200,275 @@ async def test_unit_heartbeat_keeps_a_quiet_call_alive():
         await call.close()
         await asyncio.sleep(0.2)
         await unit.stop()
+
+
+# ------------------------------------------- round-5 review blockers ----
+
+
+async def test_waiting_duplicate_rechecks_finished_after_claiming():
+    """Zombie takeover: a duplicate waiting on the claim must not open a
+    call the incumbent already finished.
+
+    Two workers processes hear the same announcement. A claims, refuses
+    (busy/fatal), publishes ``ended``, marks the generation finished and
+    releases the claim; B was waiting inside the claim loop the whole
+    time. The finished check B ran BEFORE waiting is stale by then —
+    without a re-check after acquiring, B builds a pipeline and
+    publishes ``ready`` for a call the relay already closed, holding
+    the single slot until idle if the close was lost.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import (
+        claim_key,
+        claim_value,
+        decode_message,
+        finished_key,
+        new_generation,
+        out_channel,
+    )
+
+    redis = _fake_redis()
+    generation = new_generation()
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    unit = _unit(redis, factory, takeover_wait_seconds=5.0)
+    # Incumbent A owns the claim; B's duplicate waits on it.
+    await redis.set(claim_key(SESSION), claim_value(generation, "owner-a"), ex=30)
+    pubsub = redis.pubsub()
+    await pubsub.subscribe(out_channel(SESSION, generation))
+    task = asyncio.create_task(unit._handle_call(SESSION, TENANT, USER, generation))
+    try:
+        await asyncio.sleep(0.4)  # B is parked in the claim loop
+        assert sessions == []
+        # A finishes: marks finished, then releases the claim.
+        await redis.set(finished_key(generation), "1", ex=300)
+        await redis.delete(claim_key(SESSION))
+        await asyncio.wait_for(task, timeout=5.0)
+        assert sessions == []  # never built, never readied
+        ended = None
+        for _ in range(20):
+            message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=0.1)
+            if message is None:
+                continue
+            decoded = decode_message(message.get("data"))
+            if decoded and decoded[0] == "json":
+                assert decoded[1].get("type") != "ready"
+                if decoded[1].get("type") == "ended":
+                    ended = decoded[1]
+                    break
+        assert ended is not None and "finished" in ended["reason"]
+    finally:
+        if not task.done():
+            task.cancel()
+        await pubsub.aclose()
+
+
+async def test_ex_owner_does_not_poison_finished_for_successor():
+    """A claim owner that lost ownership must not mark finished.
+
+    Redis stalls past the claim TTL, a legitimate successor (same
+    generation, new owner) takes over, and the old owner's heartbeat
+    cancels its call. If the old owner's teardown still marks the
+    generation finished, the next announcement reaching any process
+    publishes ``ended: finished`` and kills the successor's live call.
+    Finished is marked only while the claim is still actually ours.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import (
+        claim_key,
+        claim_value,
+        finished_key,
+    )
+
+    redis = _fake_redis()
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    unit = _unit(redis, factory, claim_ttl_seconds=2, claim_heartbeat_seconds=0.2)
+    await unit.start()
+    call, _received = _relay(redis)
+    generation = call.generation
+    try:
+        await call.start()
+        successor = claim_value(generation, "successor-owner")
+        await redis.set(claim_key(SESSION), successor, ex=30)
+        for _ in range(50):
+            if sessions[0].closed and not unit._call_tasks:
+                break
+            await asyncio.sleep(0.1)
+        assert sessions[0].closed  # heartbeat saw the loss and ended us
+        await asyncio.sleep(0.3)  # teardown fully done
+        assert await redis.get(finished_key(generation)) is None
+        assert generation not in unit._finished_generations
+        assert (await redis.get(claim_key(SESSION))).decode() == successor
+    finally:
+        await call.close()
+        await asyncio.sleep(0.2)
+        await unit.stop()
+
+
+async def test_voice_redis_client_bounds_command_sockets(monkeypatch):
+    """The voice Redis client must carry a socket timeout.
+
+    Without one, a half-dead connection (Redis frozen, no RST) hangs a
+    publish forever: the relay's shielded close never returns and
+    holds its live-call slot, the unit's busy refusal hangs inside the
+    admission lock, and session close never frees the semaphore. The
+    bound stays above the unit's 15 s heartbeat so a healthy quiet
+    call is never cut by it.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import make_voice_redis
+
+    monkeypatch.setattr(
+        "app.core.config.get_settings",
+        lambda: _settings(redis_url="redis://127.0.0.1:6399/0"),
+    )
+    client = make_voice_redis()
+    try:
+        kwargs = client.connection_pool.connection_kwargs
+        assert kwargs["socket_timeout"] is not None
+        assert kwargs["socket_timeout"] > 15.0
+        assert kwargs["decode_responses"] is False
+    finally:
+        await client.aclose()
+
+
+class _TimeoutOncePubSub:
+    """PubSub stand-in whose first listen on a target channel times out.
+
+    That is what an idle subscription on a socket-timeout client does:
+    the read raises instead of yielding. Everything else delegates to
+    the real (fake) pubsub so the call itself runs for real.
+    """
+
+    def __init__(self, inner, state, target_channel):
+        self._inner = inner
+        self._state = state
+        self._target = target_channel
+        self._channels: tuple = ()
+
+    async def subscribe(self, *channels):
+        self._channels = channels
+        self._state["subscribes"] = self._state.get("subscribes", 0) + 1
+        return await self._inner.subscribe(*channels)
+
+    async def unsubscribe(self, *channels):
+        return await self._inner.unsubscribe(*channels)
+
+    async def get_message(self, **kwargs):
+        return await self._inner.get_message(**kwargs)
+
+    async def aclose(self):
+        return await self._inner.aclose()
+
+    async def listen(self):
+        from redis.exceptions import TimeoutError as RedisTimeoutError
+
+        if self._target in self._channels and not self._state.get("raised"):
+            if not self._state.get("raise_after_first"):
+                self._state["raised"] = True
+                raise RedisTimeoutError("idle subscription socket timeout")
+            async for message in self._inner.listen():
+                yield message
+                if message.get("type") == "message" and not self._state.get("raised"):
+                    # Mid-call idle timeout, after ``ready``: the ready
+                    # wait (20 s) is under the socket bound (30 s), so
+                    # this — not a pre-ready timeout — is the event a
+                    # healthy call can actually meet.
+                    self._state["raised"] = True
+                    raise RedisTimeoutError("idle subscription socket timeout")
+            return
+        async for message in self._inner.listen():
+            yield message
+
+
+async def test_idle_sessions_subscription_timeout_resubscribes(caplog):
+    """An idle sessions channel timing out is not a listen failure.
+
+    With a socket timeout on the shared client, the announcement
+    subscription raises periodically while idle. The unit must simply
+    resubscribe — no failure backoff, no warning — and the next
+    announcement must still open its call.
+    """
+    import logging
+
+    from app.modules.voice.runtime.pipecat_protocol import SESSIONS_CHANNEL
+
+    redis = _fake_redis()
+    state: dict = {}
+    real_pubsub = redis.pubsub
+    redis.pubsub = lambda: _TimeoutOncePubSub(real_pubsub(), state, SESSIONS_CHANNEL)
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    unit = _unit(redis, factory)
+    with caplog.at_level(logging.WARNING, logger="app.workers.voice.service"):
+        await unit.start()
+        try:
+            for _ in range(50):
+                if state.get("raised") and state.get("subscribes", 0) >= 2:
+                    break
+                await asyncio.sleep(0.1)
+            assert state.get("raised")
+            assert state.get("subscribes", 0) >= 2  # resubscribed
+            call, _received = _relay(redis)
+            try:
+                await call.start()
+                assert sessions and not call.closed
+            finally:
+                await call.close()
+                await asyncio.sleep(0.2)
+        finally:
+            await unit.stop()
+    assert "voice.pipecat_unit_listen_failed" not in caplog.text
+
+
+async def test_relay_out_subscription_timeout_resubscribes_not_ends():
+    """A socket timeout on the relay's out-channel must not end the call.
+
+    The relay shares the command client's socket timeout; an idle
+    read raising TimeoutError is a resubscribe, not a dead bus. Only
+    a real failure ends the call ``relay_lost``.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import out_channel
+
+    redis = _fake_redis()
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    unit = _unit(redis, factory)
+    await unit.start()
+    call, received = _relay(redis)
+    state: dict = {"raise_after_first": True}
+    real_pubsub = redis.pubsub
+    redis.pubsub = lambda: _TimeoutOncePubSub(
+        real_pubsub(), state, out_channel(SESSION, call.generation)
+    )
+    try:
+        await call.start()
+        await asyncio.sleep(0.5)  # timeout + resubscribe settle
+        assert state.get("raised")  # the timeout really happened
+        assert not call.closed
+        await call.push_audio(b"\x01\x00" * 480)
+        await asyncio.sleep(0.3)
+        assert sessions and sessions[0].audio
+        assert received == [b"\x09\x00"]
+    finally:
+        await call.close()
+        await asyncio.sleep(0.2)
+        await unit.stop()

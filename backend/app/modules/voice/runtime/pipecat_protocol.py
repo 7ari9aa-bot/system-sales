@@ -96,6 +96,14 @@ MAX_REASSEMBLED_JSON_BYTES = MAX_JSON_CHUNKS * JSON_CHUNK_RAW_BYTES
 MAX_PENDING_CHUNK_SETS = 4
 CHUNK_SET_TTL_SECONDS = 30.0
 CHUNK_TYPE = "__json_chunk__"
+#: Socket bound on the voice Redis client. A half-dead connection
+#: (Redis frozen, no RST) must fail a publish/get/set in bounded time
+#: instead of hanging it forever — a hung publish holds the relay's
+#: shielded close, the unit's admission lock, or the single call slot.
+#: Above the unit's 15 s out-channel heartbeat, so a healthy quiet
+#: call is never cut by it; idle pub/sub reads that do raise
+#: ``TimeoutError`` are resubscribed by their listeners, not fatal.
+VOICE_REDIS_SOCKET_TIMEOUT_SECONDS = 30.0
 
 
 def new_generation() -> str:
@@ -456,8 +464,13 @@ def make_voice_redis():
 
     The shared client decodes responses as text, which would corrupt (or
     refuse) PCM bytes. Same URL, same instance — only the decoding
-    differs. Pub/sub needs no socket timeout games: the health check
-    keeps the connection honest and a dead bus ends the call visibly.
+    differs. Commands carry a socket timeout (the shared client's
+    rule, ``app.core.redis``): the health check cannot interrupt a
+    publish already stuck on a half-dead connection, and an unbounded
+    publish hangs the relay's close, the unit's admission lock and
+    the call slot with it. No retry-on-timeout: a retried publish
+    would duplicate audio/control frames — a timed-out command fails
+    visibly and its caller already names that failure.
     """
     from redis.asyncio import from_url
 
@@ -466,6 +479,7 @@ def make_voice_redis():
     return from_url(
         get_settings().redis_url,
         decode_responses=False,
+        socket_timeout=VOICE_REDIS_SOCKET_TIMEOUT_SECONDS,
         socket_connect_timeout=10.0,
         health_check_interval=15,
     )
