@@ -19,7 +19,7 @@ const WORDS = {
  */
 export default function ChatHeader({
   conversation, lang = "ar", pinnedCount = 0, searchOpen = false, now,
-  onBack, onOpenInfo, onToggleSearch, onChange, AvatarComponent,
+  onBack, onOpenInfo, onToggleSearch, onChange, AvatarComponent, assignment,
 }) {
   const w = WORDS[lang] || WORDS.en;
   const [menuOpen, setMenuOpen] = useState(false);
@@ -70,6 +70,7 @@ export default function ChatHeader({
         </span>
       </button>
 
+      {assignment}
       <button type="button" onClick={onToggleSearch} aria-label={w.search} aria-pressed={searchOpen} data-testid="header-search" className={cn(iconBtn, searchOpen && "bg-[var(--wa-bg-hover)]")}>
         <SearchIcon size={20} />
       </button>

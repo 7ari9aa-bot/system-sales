@@ -93,7 +93,19 @@ describe("tabs and archive", () => {
     expect(visibleRows(rows, { tab: "approvals" }).map((r) => r.id)).toEqual(["3"]);
   });
   test("counts leave archived chats out of the tabs", () => {
-    expect(tabCounts(rows)).toEqual({ all: 3, unread: 1, waiting: 1, approvals: 1, archived: 1 });
+    expect(tabCounts(rows)).toEqual({ all: 3, unread: 1, waiting: 1, approvals: 1, mine: 0, unassigned: 3, archived: 1 });
+  });
+  test("mine and unassigned filter by assignee", () => {
+    const assigned = [
+      row({ id: "1", assigneeUserId: "me" }),
+      row({ id: "2", assigneeUserId: "mona" }),
+      row({ id: "3", assigneeUserId: null }),
+      row({ id: "4", assigneeUserId: "me", archivedAt: "2026-11-01T00:00:00Z" }),
+    ];
+    expect(visibleRows(assigned, { tab: "mine", currentUserId: "me" }).map((r) => r.id)).toEqual(["1"]);
+    expect(visibleRows(assigned, { tab: "unassigned", currentUserId: "me" }).map((r) => r.id)).toEqual(["3"]);
+    expect(visibleRows(assigned, { tab: "mine" }).map((r) => r.id)).toEqual([]);
+    expect(tabCounts(assigned, "me")).toMatchObject({ mine: 1, unassigned: 1 });
   });
 });
 

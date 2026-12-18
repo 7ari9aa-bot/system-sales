@@ -874,6 +874,41 @@ async def react_to_message(
     return {"id": str(message.id), "target_id": str(target.id), "emoji": emoji}
 
 
+@router.get("/inbox/assignees")
+async def list_assignees(
+    ctx: TenantContext = Depends(require_permission("conversations:read")),
+):
+    """Who a conversation can be assigned to: this tenant's members, by name.
+
+    The settings roster (``GET /users``) carries every teammate's email and
+    role, so it stays behind ``settings:read`` — which staff and cashiers,
+    the very people who work the inbox, do not hold. Assignment only needs
+    an id and a display name, so this answers exactly that and nothing
+    more: no email (a member with no name is shown by the part of their
+    address before the @, never the whole address), no role.
+    """
+    from sqlalchemy import select as sa_select
+
+    from app.modules.identity.models import TenantUser, User
+
+    rows = (
+        await ctx.session.execute(
+            sa_select(User.id, User.email, User.full_name)
+            .select_from(TenantUser)
+            .join(User, User.id == TenantUser.user_id)
+            .where(TenantUser.tenant_id == ctx.tenant_id)
+            .order_by(User.full_name.asc(), User.email.asc())
+        )
+    ).all()
+    return [
+        {
+            "id": str(row.id),
+            "name": (row.full_name or "").strip() or row.email.split("@")[0],
+        }
+        for row in rows
+    ]
+
+
 @router.post("/conversations/{conversation_id}/assign")
 async def assign(
     conversation_id: uuid.UUID,
@@ -910,7 +945,13 @@ async def assign(
         assigned_to_user_id=body.user_id,
         assigned_by_user_id=ctx.user.id,
     )
-    return {"id": str(assignment.id)}
+    # The new assignee rides back so the inbox redraws from the server's
+    # answer, not from what it asked for (null = unassigned).
+    return {
+        "id": str(assignment.id),
+        "conversation_id": str(conversation_id),
+        "assignee_user_id": str(body.user_id) if body.user_id else None,
+    }
 
 
 @router.post("/conversations/{conversation_id}/close")

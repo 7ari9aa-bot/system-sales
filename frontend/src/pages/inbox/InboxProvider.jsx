@@ -11,6 +11,7 @@ import { useInstagramPosts } from "@/hooks/useInstagramPosts";
 import { useProfileBackfill } from "@/hooks/useProfileBackfill";
 import { appendLocalMessage, retryMessage, sendReaction, sendReply, setMyReaction } from "@/lib/inboxSend";
 import { previewLine } from "@/lib/inboxPreview";
+import { adjustAssignmentCounts, applyAssignmentToMap, requestAssignment } from "@/lib/inboxAssignment";
 import { formatBubbleTime, formatListTime } from "@/lib/dates";
 import { customerInitials } from "@/lib/customerIdentity";
 import { normalizeSearch } from "@/components/inbox/whatsapp/chatListState";
@@ -299,6 +300,9 @@ export function InboxProvider({ children }) {
   const [messagesError, setMessagesError] = useState(null);
   const [messageRetryAttempt, setMessageRetryAttempt] = useState(0);
   const [sendingIds, setSendingIds] = useState(() => new Set());
+  const [assignees, setAssignees] = useState([]);
+  const [assigneesError, setAssigneesError] = useState("");
+  const [assigningIds, setAssigningIds] = useState(() => new Set());
   const [pendingDecision, setPendingDecision] = useState(false);
   const [error, setError] = useState(null);
   const activeMessageRequestRef = useRef({ conversationId: null, channelId: null });
@@ -703,13 +707,24 @@ export function InboxProvider({ children }) {
     status: approvalsByConversation.has(conversation.id) ? "approval" : conversation.status,
   })), [allConversations, approvalsByConversation]);
 
+  // Filter counts are the server's whole-inbox counts for this channel
+  // (summed across channels in the all-channels view), never page sums.
+  const filterCounts = isAllChannels
+    ? Object.values(countsByChannel).reduce((sum, counts) => ({
+        unread: (sum.unread || 0) + (counts?.unread || 0),
+        waiting: (sum.waiting || 0) + (counts?.waiting || 0),
+        approvals: (sum.approvals || 0) + (counts?.approvals || 0),
+        mine: (sum.mine || 0) + (counts?.mine || 0),
+        unassigned: (sum.unassigned || 0) + (counts?.unassigned || 0),
+      }), {})
+    : countsByChannel[activeChannel];
   const FILTERS = [
     { id: "all", label: t("inbox.filter.all") },
-    { id: "unread", label: lang === "ar" ? "غير مقروءة" : "Unread" },
-    { id: "waiting", label: t("inbox.filter.waiting") },
-    { id: "approvals", label: t("inbox.filter.approvals") },
-    { id: "mine", label: lang === "ar" ? "المسندة إليّ" : "Mine" },
-    { id: "unassigned", label: lang === "ar" ? "غير مسندة" : "Unassigned" },
+    { id: "unread", label: lang === "ar" ? "غير مقروءة" : "Unread", count: filterCounts?.unread },
+    { id: "waiting", label: t("inbox.filter.waiting"), count: filterCounts?.waiting },
+    { id: "approvals", label: t("inbox.filter.approvals"), count: filterCounts?.approvals },
+    { id: "mine", label: lang === "ar" ? "المسندة إليّ" : "Mine", count: filterCounts?.mine },
+    { id: "unassigned", label: lang === "ar" ? "غير مسندة" : "Unassigned", count: filterCounts?.unassigned },
   ];
 
   // The server already applied search+filter to this channel's list; the
@@ -732,7 +747,10 @@ export function InboxProvider({ children }) {
     { id: "requests", label: lang === "ar" ? "طلبات" : "Requests" },
     { id: "archived", label: lang === "ar" ? "المؤرشفة" : "Archived" },
   ];
-  const visibleWhatsAppRows = useMemo(() => visibleRows(conversations, { tab: "all", query: "", archived: false }), [conversations]);
+  const visibleWhatsAppRows = useMemo(
+    () => visibleRows(conversations, { tab: filter, query: "", archived: false, currentUserId: user?.id }),
+    [conversations, filter, user?.id],
+  );
   const visibleConversations = isInstagram
     ? instagramFolder === "archived"
       ? filtered.filter((conversation) => conversation.archivedAt)
@@ -931,6 +949,71 @@ export function InboxProvider({ children }) {
       }));
     } catch (e) {
       setError(errText(e, lang, "تعذر تحديث المحادثة.", "Could not update the conversation."));
+    }
+  }
+
+  // Who a conversation can be assigned to. Names only, from the inbox's
+  // own roster — the settings roster stays behind settings:read, which
+  // staff working this inbox do not hold. A failure never blocks
+  // assign-to-me/unassign; the menu says the roster could not load.
+  const loadAssignees = useCallback(async () => {
+    if (demoAccount) {
+      setAssignees(user?.id ? [{ id: user.id, name: user.full_name || user.name || String(user.email || "").split("@")[0] }] : []);
+      setAssigneesError("");
+      return;
+    }
+    try {
+      const rows = await api("/inbox/assignees");
+      setAssignees(Array.isArray(rows) ? rows.filter((row) => row?.id && row?.name) : []);
+      setAssigneesError("");
+    } catch {
+      setAssigneesError(lang === "ar" ? "تعذر تحميل أعضاء الفريق." : "Could not load team members.");
+    }
+  }, [demoAccount, lang, user?.email, user?.full_name, user?.id, user?.name]);
+
+  useEffect(() => { void loadAssignees(); }, [loadAssignees]);
+
+  // Assign, reassign or unassign (userId null) the open conversation. The
+  // list and the mine/unassigned counts change only from the server's
+  // answer; a refusal keeps the old assignee on screen and says why in
+  // the owner's language.
+  async function assignConversation(conversation, userId) {
+    if (!conversation?.id || assigningIds.has(conversation.id)) return false;
+    if (isDemoConversation(conversation.id)) {
+      setConvMap((previous) => {
+        const next = applyAssignmentToMap(previous, conversation.id, userId ?? null);
+        saveDemoInbox(Object.fromEntries(CHANNELS.map((channel) => [
+          channel.id,
+          (next[channel.id] || []).filter(isDemoConversationRow),
+        ])));
+        return next;
+      });
+      return true;
+    }
+    setAssigningIds((previous) => new Set(previous).add(conversation.id));
+    setError(null);
+    try {
+      const assigneeUserId = await requestAssignment(api, conversation.id, userId ?? null);
+      setConvMap((previous) => applyAssignmentToMap(previous, conversation.id, assigneeUserId));
+      setCountsByChannel((previous) => adjustAssignmentCounts(
+        previous,
+        channelOfConversation(conversation.id, conversation),
+        conversation.assigneeUserId || null,
+        assigneeUserId,
+        user?.id,
+      ));
+      return true;
+    } catch (e) {
+      setError(lang === "ar"
+        ? "تعذر إسناد المحادثة. حاول مرة أخرى."
+        : (e?.message || "Could not assign the conversation. Try again."));
+      return false;
+    } finally {
+      setAssigningIds((previous) => {
+        const next = new Set(previous);
+        next.delete(conversation.id);
+        return next;
+      });
     }
   }
 
@@ -1206,6 +1289,11 @@ export function InboxProvider({ children }) {
     setMessageRetryAttempt,
     sending: current ? sendingIds.has(current.id) : false,
     sendingIds,
+    assignees,
+    assigneesError,
+    loadAssignees,
+    assignConversation,
+    assigning: current ? assigningIds.has(current.id) : false,
     countsByChannel,
     pendingApprovalCount,
     pendingDecision,
@@ -1247,6 +1335,6 @@ export function InboxProvider({ children }) {
     handleRetryMessage,
     decideApproval,
     addInstagramPageReply,
-  }), [t, lang, user, demoAccount, activeChannel, setActiveChannel, instagramPosts, instagramMode, setInstagramMode, chatListWidth, isResizingChatList, messengerThemes, setMessengerThemes, mobileChatOpen, setMobileChatOpen, activeId, setActiveId, instagramFolder, setInstagramFolder, filter, setFilter, query, setQuery, telegramListScrolling, setTelegramListScrolling, convMap, channelStatus, channelStatusFailed, approvals, approvalLoadError, setApprovalLoadError, loadingInbox, inboxLoadError, inboxMoreError, inboxCursor, loadingMoreInbox, setInboxRetryAttempt, loadingMessages, loadingOlderMessages, messageCursor, messagesError, setMessageRetryAttempt, sendingIds, countsByChannel, pendingApprovalCount, pendingDecision, error, setError, inboxSplitRef, telegramListScrollTimerRef, handleResizePointerDown, handleResizePointerMove, finishChatListResize, handleResizeKeyDown, loadMoreConversations, reloadApprovals, reloadInbox, channels, effectiveChannel, isAllChannels, isWhatsApp, isTelegram, isInstagram, isMessenger, isFacebook, igLive, conversations, FILTERS, filtered, instagramFolders, visibleConversations, current, pendingApproval, connectedCount, unreadByChannel, instagramAccountIdentity, loadOlderMessages, selectConversation, changeListState, handleSend, handleReact, handleRetryMessage, decideApproval, addInstagramPageReply]);
+  }), [t, lang, user, demoAccount, activeChannel, setActiveChannel, instagramPosts, instagramMode, setInstagramMode, chatListWidth, isResizingChatList, messengerThemes, setMessengerThemes, mobileChatOpen, setMobileChatOpen, activeId, setActiveId, instagramFolder, setInstagramFolder, filter, setFilter, query, setQuery, telegramListScrolling, setTelegramListScrolling, convMap, channelStatus, channelStatusFailed, approvals, approvalLoadError, setApprovalLoadError, loadingInbox, inboxLoadError, inboxMoreError, inboxCursor, loadingMoreInbox, setInboxRetryAttempt, loadingMessages, loadingOlderMessages, messageCursor, messagesError, setMessageRetryAttempt, sendingIds, assignees, assigneesError, loadAssignees, assigningIds, countsByChannel, pendingApprovalCount, pendingDecision, error, setError, inboxSplitRef, telegramListScrollTimerRef, handleResizePointerDown, handleResizePointerMove, finishChatListResize, handleResizeKeyDown, loadMoreConversations, reloadApprovals, reloadInbox, channels, effectiveChannel, isAllChannels, isWhatsApp, isTelegram, isInstagram, isMessenger, isFacebook, igLive, conversations, FILTERS, filtered, instagramFolders, visibleConversations, current, pendingApproval, connectedCount, unreadByChannel, instagramAccountIdentity, loadOlderMessages, selectConversation, changeListState, handleSend, handleReact, handleRetryMessage, decideApproval, addInstagramPageReply]);
   return <InboxContext.Provider value={value}>{children}</InboxContext.Provider>;
 }

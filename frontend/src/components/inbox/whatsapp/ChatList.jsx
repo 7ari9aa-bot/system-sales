@@ -6,8 +6,8 @@ import { MAX_PINNED } from "./ChatListMenu";
 import { cn } from "@/lib/utils";
 
 const WORDS = {
-  ar: { search: "ابحث في المحادثات", all: "الكل", unread: "غير مقروءة", waiting: "بانتظار الرد", approvals: "موافقات", archived: "المؤرشفة", back: "رجوع", empty: "لا توجد محادثات", emptyArchive: "لا توجد محادثات مؤرشفة", emptyUnread: "لا توجد محادثات غير مقروءة", noMatch: "لا نتائج مطابقة", tabs: "تصفية المحادثات" },
-  en: { search: "Search conversations", all: "All", unread: "Unread", waiting: "Waiting", approvals: "Approvals", archived: "Archived", back: "Back", empty: "No conversations", emptyArchive: "No archived chats", emptyUnread: "No unread chats", noMatch: "No matching chats", tabs: "Filter chats" },
+  ar: { search: "ابحث في المحادثات", all: "الكل", unread: "غير مقروءة", waiting: "بانتظار الرد", approvals: "موافقات", mine: "المسندة إليّ", unassigned: "غير مسندة", archived: "المؤرشفة", back: "رجوع", empty: "لا توجد محادثات", emptyArchive: "لا توجد محادثات مؤرشفة", emptyUnread: "لا توجد محادثات غير مقروءة", emptyMine: "لا توجد محادثات مسندة إليك", emptyUnassigned: "لا توجد محادثات غير مسندة", noMatch: "لا نتائج مطابقة", tabs: "تصفية المحادثات" },
+  en: { search: "Search conversations", all: "All", unread: "Unread", waiting: "Waiting", approvals: "Approvals", mine: "Mine", unassigned: "Unassigned", archived: "Archived", back: "Back", empty: "No conversations", emptyArchive: "No archived chats", emptyUnread: "No unread chats", emptyMine: "No conversations assigned to you", emptyUnassigned: "No unassigned conversations", noMatch: "No matching chats", tabs: "Filter chats" },
 };
 
 /**
@@ -15,7 +15,7 @@ const WORDS = {
  * chats on top. It owns only view state (tab, query, archive view); the rows and
  * every change come from the caller, which talks to the server.
  */
-export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange, ConversationAvatar, footer, query: controlledQuery, onQueryChange, tab: controlledTab, onTabChange, serverCounts }) {
+export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange, ConversationAvatar, footer, query: controlledQuery, onQueryChange, tab: controlledTab, onTabChange, serverCounts, currentUserId = null }) {
   const w = WORDS[lang] || WORDS.en;
   const [localTab, setLocalTab] = useState("all");
   const [localQuery, setLocalQuery] = useState("");
@@ -25,17 +25,17 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
   const setQuery = onQueryChange ?? setLocalQuery;
   const [archiveView, setArchiveView] = useState(false);
 
-  const localCounts = useMemo(() => tabCounts(rows), [rows]);
+  const localCounts = useMemo(() => tabCounts(rows, currentUserId), [rows, currentUserId]);
   // Server counts over the whole channel win when provided (B-05); the
   // archived count stays local (archived rows are loaded for this view).
   const counts = serverCounts
-    ? { ...localCounts, all: serverCounts.total ?? localCounts.all, waiting: serverCounts.waiting ?? localCounts.waiting, approvals: serverCounts.approvals ?? localCounts.approvals }
+    ? { ...localCounts, all: serverCounts.total ?? localCounts.all, waiting: serverCounts.waiting ?? localCounts.waiting, approvals: serverCounts.approvals ?? localCounts.approvals, mine: serverCounts.mine ?? localCounts.mine, unassigned: serverCounts.unassigned ?? localCounts.unassigned }
     : localCounts;
-  const shown = useMemo(() => visibleRows(rows, { tab: archiveView ? "all" : tab, query, archived: archiveView }), [rows, tab, query, archiveView]);
+  const shown = useMemo(() => visibleRows(rows, { tab: archiveView ? "all" : tab, query, archived: archiveView, currentUserId }), [rows, tab, query, archiveView, currentUserId]);
   const pinnedCount = useMemo(() => rows.filter((r) => r.pinnedAt && !r.archivedAt).length, [rows]);
-  const tabs = ["all", "unread", "waiting", "approvals"];
+  const tabs = ["all", "unread", "waiting", "approvals", "mine", "unassigned"];
 
-  const emptyText = query.trim() ? w.noMatch : archiveView ? w.emptyArchive : tab === "unread" ? w.emptyUnread : w.empty;
+  const emptyText = query.trim() ? w.noMatch : archiveView ? w.emptyArchive : tab === "unread" ? w.emptyUnread : tab === "mine" ? w.emptyMine : tab === "unassigned" ? w.emptyUnassigned : w.empty;
 
   return (
     <div className="wa-scope flex min-h-0 flex-1 flex-col bg-[var(--wa-bg-panel)]" data-testid="chat-list">
