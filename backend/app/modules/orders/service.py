@@ -87,6 +87,26 @@ TRANSITIONS: dict[str, set[str]] = {
     "returned": {"refunded"},
 }
 
+#: Every status an order row can carry — the closed vocabulary the list
+#: filter validates against, so a typo'd status is a 422, not an empty page
+#: that reads as "no orders need action".
+ORDER_STATUSES = frozenset(
+    {
+        "pending",
+        "confirmed",
+        "processing",
+        "shipped",
+        "delivered",
+        "completed",
+        "cancelled",
+        "returned",
+        "refunded",
+    }
+)
+#: Manual COD collection is only honest once the parcel is out: before
+#: `shipped` no courier holds the goods, and a cancelled/returned/refunded
+#: order must not take new money through the COD door either.
+_COD_COLLECTABLE_STATUSES = frozenset({"shipped", "delivered", "completed"})
 _CANCELLABLE_STATUSES = {"pending", "confirmed"}
 #: Milestones that ring the owner's bell (gap 9). There is no ``ready``
 #: status in this machine: ``processing`` is the milestone the brief calls
@@ -352,6 +372,8 @@ class OrderService:
         tenant_id: UUID,
         *,
         status: str | None = None,
+        statuses: list[str] | None = None,
+        sort: str = "newest",
         customer_id: UUID | None = None,
         number: str | None = None,
         created_from: datetime | None = None,
@@ -361,10 +383,23 @@ class OrderService:
         before_created_at: datetime | None = None,
         before_id: UUID | None = None,
     ) -> list[Order]:
-        """Keyset-aware listing: pass before_created_at + before_id to page."""
+        """Keyset-aware listing: pass before_created_at + before_id to page.
+
+        ``statuses`` is the action-queue shape (several lifecycle steps in
+        one page, one cursor); ``status`` stays for the single-step callers.
+        ``sort="oldest"`` is the queue order — the order waiting longest is
+        the one that needs action first. The cursor comparison follows the
+        sort, or page two of an oldest-first queue would re-read page one.
+        """
+        if sort not in ("newest", "oldest"):
+            raise ValidationError(f"sort must be 'newest' or 'oldest', got {sort!r}")
+        wanted = list(statuses) if statuses else ([status] if status is not None else [])
+        unknown = [value for value in wanted if value not in ORDER_STATUSES]
+        if unknown:
+            raise ValidationError(f"unknown order status: {unknown[0]!r}")
         stmt = select(Order).where(Order.tenant_id == tenant_id)
-        if status is not None:
-            stmt = stmt.where(Order.status == status)
+        if wanted:
+            stmt = stmt.where(Order.status.in_(wanted))
         if customer_id is not None:
             # Customer 360: without this filter the record page would have to
             # pull a tenant-wide page and filter client-side, which silently
@@ -382,10 +417,15 @@ class OrderService:
         if created_to is not None:
             stmt = stmt.where(Order.created_at <= to_utc_bound(created_to))
         if before_created_at is not None and before_id is not None:
-            stmt = stmt.where(
-                tuple_(Order.created_at, Order.id) < tuple_(before_created_at, before_id)
-            )
-        stmt = stmt.order_by(Order.created_at.desc(), Order.id.desc()).limit(limit).offset(offset)
+            cursor = tuple_(Order.created_at, Order.id)
+            bound = tuple_(before_created_at, before_id)
+            stmt = stmt.where(cursor > bound if sort == "oldest" else cursor < bound)
+        ordering = (
+            (Order.created_at.asc(), Order.id.asc())
+            if sort == "oldest"
+            else (Order.created_at.desc(), Order.id.desc())
+        )
+        stmt = stmt.order_by(*ordering).limit(limit).offset(offset)
         return list((await session.execute(stmt)).scalars().all())
 
     @staticmethod
@@ -514,6 +554,77 @@ class OrderService:
             "refunded": refunded,
             "net_collected": net_collected(settled, refunded),
         }
+
+    @staticmethod
+    async def payment_positions(
+        session: AsyncSession, tenant_id: UUID, order_ids: list[UUID]
+    ) -> dict[UUID, dict[str, Decimal]]:
+        """The money position of a PAGE of orders, in two grouped queries.
+
+        The action queue draws one row per order with what is still owed and
+        what COD cash a courier is holding; asking ``refund_position`` per
+        row would be an N+1 on the exact screen that must stay fast. The
+        arithmetic is the same pair ``_settled_and_refunded`` reads, grouped:
+        settled gross over ``SETTLED_PAYMENT_STATUSES`` (which includes a
+        COD collection sitting in ``authorized``), refunds over confirmed
+        refund rows, plus the two COD stages split out so the queue can say
+        "collected, awaiting settlement" without re-deriving it client-side
+        from a payments list it does not have.
+        """
+        empty = {
+            "settled": Decimal("0.00"),
+            "refunded": Decimal("0.00"),
+            "cod_awaiting_settlement": Decimal("0.00"),
+            "cod_settled": Decimal("0.00"),
+        }
+        positions: dict[UUID, dict[str, Decimal]] = {
+            order_id: dict(empty) for order_id in order_ids
+        }
+        if not order_ids:
+            return positions
+        payment_rows = (
+            await session.execute(
+                select(
+                    OrderPayment.order_id,
+                    OrderPayment.method,
+                    OrderPayment.status,
+                    func.coalesce(func.sum(OrderPayment.amount), 0),
+                )
+                .where(
+                    OrderPayment.tenant_id == tenant_id,
+                    OrderPayment.order_id.in_(order_ids),
+                    OrderPayment.status.in_(SETTLED_PAYMENT_STATUSES),
+                )
+                .group_by(OrderPayment.order_id, OrderPayment.method, OrderPayment.status)
+            )
+        ).all()
+        for order_id, method, status, total in payment_rows:
+            amount = to_money(total, "settled")
+            positions[order_id]["settled"] += amount
+            if method == "cod" and status == "authorized":
+                positions[order_id]["cod_awaiting_settlement"] += amount
+            elif method == "cod" and status in COLLECTED_PAYMENT_STATUSES:
+                positions[order_id]["cod_settled"] += amount
+        refund_rows = (
+            await session.execute(
+                select(
+                    OrderPayment.order_id,
+                    func.coalesce(func.sum(Refund.amount), 0),
+                )
+                .select_from(Refund)
+                .join(OrderPayment, OrderPayment.id == Refund.payment_id)
+                .where(
+                    Refund.tenant_id == tenant_id,
+                    OrderPayment.tenant_id == tenant_id,
+                    OrderPayment.order_id.in_(order_ids),
+                    Refund.status.in_(CONFIRMED_REFUND_STATES),
+                )
+                .group_by(OrderPayment.order_id)
+            )
+        ).all()
+        for order_id, total in refund_rows:
+            positions[order_id]["refunded"] = to_money(total, "refunded")
+        return positions
 
     # ---------------------------------------------------------- create ----
 
@@ -1745,6 +1856,195 @@ class OrderService:
         # Money arrived, so the customer's worth is recomputed from the rows.
         await OrderService._recompute_lifetime_value(session, tenant_id, order.id)
         return payment
+
+    @staticmethod
+    async def record_cod_collection(
+        session: AsyncSession,
+        tenant_id: UUID,
+        order_id: UUID,
+        *,
+        amount: object,
+        provider_ref: str | None = None,
+        currency: str | None = None,
+        actor_user_id: UUID | None = None,
+    ) -> OrderPayment:
+        """Record cash a courier collected from the customer (manual COD).
+
+        Two money facts, kept apart on purpose: the customer has PAID (so
+        the amount joins the settled side and can never be collected twice),
+        but the shop does not hold the cash yet (so it is not collected
+        money in the lifetime-value sense). ``authorized`` is exactly that
+        state in this ledger — committed, not arrived — and
+        ``settle_cod_collection`` is the second fact, when the courier
+        hands the cash over. Recording the collection straight as
+        ``captured`` (the old ``add_payment(method="cod")`` shape) told the
+        books the shop held money still riding in a courier's bag.
+
+        The cap is the order's remaining balance under the order row lock:
+        settled gross (authorized COD included) minus refunds, so two
+        staff recording the same collection, or a collection on top of a
+        card payment, cannot over-collect. ``provider_ref`` names the
+        courier / waybill the cash sits with; the audit row names the
+        staff member who recorded it.
+        """
+        order = await OrderService.get(
+            session, tenant_id, order_id, with_items=False, for_update=True
+        )
+        if order.status not in _COD_COLLECTABLE_STATUSES:
+            raise ConflictError(
+                f"cannot record a COD collection for an order in status "
+                f"'{order.status}' — the parcel must be shipped first"
+            )
+        if currency is not None and currency.upper() != order.currency:
+            raise ConflictError(
+                f"order {order.number} is payable in {order.currency}, not "
+                f"{currency.upper()} — the amount received is not the amount owed"
+            )
+        try:
+            collected = positive_money(amount)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        settled, refunded = await OrderService._settled_and_refunded(session, tenant_id, order)
+        remaining = order_balance(order.grand_total, settled, refunded)
+        if collected > remaining:
+            raise ConflictError(
+                f"COD collection exceeds order balance: remaining={remaining}, "
+                f"requested={collected}"
+            )
+        payment = OrderPayment(
+            tenant_id=tenant_id,
+            order_id=order.id,
+            method="cod",
+            status="authorized",
+            amount=collected,
+            currency=order.currency,
+            provider="manual_cod",
+            provider_ref=(provider_ref or "").strip() or None,
+            paid_at=None,
+        )
+        session.add(payment)
+        await session.flush()
+        await write_audit_row(
+            session,
+            tenant_id,
+            actor_user_id,
+            action="order.cod_collected",
+            resource_type="order",
+            resource_id=str(order.id),
+            before={"remaining": str(remaining)},
+            after={
+                "payment_id": str(payment.id),
+                "amount": str(collected),
+                "currency": order.currency,
+                "provider_ref": payment.provider_ref,
+                "remaining": str(remaining - collected),
+            },
+        )
+        return payment
+
+    @staticmethod
+    async def settle_cod_collection(
+        session: AsyncSession,
+        tenant_id: UUID,
+        order_id: UUID,
+        payment_id: UUID,
+        *,
+        amount: object | None = None,
+        provider_ref: str | None = None,
+        actor_user_id: UUID | None = None,
+    ) -> OrderPayment:
+        """Settle courier-held COD cash into the shop (manual COD).
+
+        Only an ``authorized`` COD row can settle, and only up to what that
+        row holds: a partial handover splits the row (the settled part
+        becomes its own ``captured`` row, the rest stays ``authorized``
+        with the courier), so the ledger always says how much cash is
+        still outside. Settling an already-captured row is refused rather
+        than silently re-applied — the second click must not move money
+        twice, and the refusal tells the staff member it already landed.
+
+        The capture effects mirror ``reconcile_payment``'s captured path
+        (reservations convert, saga says paid, lifetime value recomputes):
+        settlement is the moment the money actually arrives.
+        """
+        order = await OrderService.get(
+            session, tenant_id, order_id, with_items=False, for_update=True
+        )
+        if order.status not in _COD_COLLECTABLE_STATUSES:
+            # A returned/cancelled parcel's courier cash is a refund
+            # question, not a settlement: capturing it here would book
+            # revenue for goods back on the shelf.
+            raise ConflictError(f"cannot settle COD for an order in status '{order.status}'")
+        payment = (
+            await session.execute(
+                select(OrderPayment)
+                .where(
+                    OrderPayment.id == payment_id,
+                    OrderPayment.tenant_id == tenant_id,
+                    OrderPayment.order_id == order.id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if payment is None:
+            raise NotFoundError(f"payment {payment_id} not found for order {order_id}")
+        if payment.method != "cod" or payment.status != "authorized":
+            raise ConflictError(
+                f"payment {payment_id} is {payment.method}/{payment.status} — "
+                "only a collected COD amount awaiting settlement can settle"
+            )
+        held = to_money(payment.amount, "amount")
+        try:
+            settling = held if amount is None else positive_money(amount)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        if settling > held:
+            raise ConflictError(
+                f"COD settlement exceeds the collected amount: held={held}, requested={settling}"
+            )
+        reference = (provider_ref or "").strip() or payment.provider_ref
+        if settling == held:
+            payment.status = "captured"
+            payment.paid_at = payment.paid_at or _now()
+            payment.provider_ref = reference
+            settled_row = payment
+        else:
+            payment.amount = held - settling
+            settled_row = OrderPayment(
+                tenant_id=tenant_id,
+                order_id=order.id,
+                method="cod",
+                status="captured",
+                amount=settling,
+                currency=order.currency,
+                provider="manual_cod",
+                provider_ref=reference,
+                paid_at=_now(),
+            )
+            session.add(settled_row)
+        await session.flush()
+        await OrderService._convert_reservations(session, tenant_id, order.id, actor_user_id)
+        if OrderService._saga_move(order, "paid"):
+            order.process_state = "paid"
+            await session.flush()
+        await OrderService._recompute_lifetime_value(session, tenant_id, order.id)
+        await write_audit_row(
+            session,
+            tenant_id,
+            actor_user_id,
+            action="order.cod_settled",
+            resource_type="order",
+            resource_id=str(order.id),
+            before={"payment_id": str(payment.id), "held": str(held)},
+            after={
+                "payment_id": str(settled_row.id),
+                "amount": str(settling),
+                "currency": order.currency,
+                "provider_ref": reference,
+                "still_held": str(held - settling),
+            },
+        )
+        return settled_row
 
     @staticmethod
     async def _convert_reservations(

@@ -554,8 +554,8 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
     from pipecat.transcriptions.language import Language
     from pipecat.utils.time import time_now_iso8601
 
-    from app.workers.voice.pipeline import build_call_session
-    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
+    from app.workers.voice.pipeline import GREETING_SENTENCE, build_call_session
+    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig, split_sentences
     from app.workers.voice.stt import DeepgramConfig
 
     spoken: list[str] = []
@@ -589,11 +589,15 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
         stt_service=_fake_stt_service(),
     )
     await session.start()
+    await session.greet()
     try:
         # Caller silence through RNNoise + Silero + STT: no crash, no turn.
         await session.queue_audio(b"\x00\x00" * 4800)
         await asyncio.sleep(0.5)
         assert turns == []
+        # The call opens with a greeting, never silence: the caller
+        # hears the assistant is present before saying anything.
+        assert spoken == split_sentences(GREETING_SENTENCE)
         # A transcript reaches the brain; the answer is spoken per sentence.
         await session._worker.queue_frame(
             TranscriptionFrame(
@@ -605,11 +609,15 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
             )
         )
         for _ in range(100):
-            if len(spoken) >= 2 and received:
+            if len(spoken) >= 4 and received:
                 break
             await asyncio.sleep(0.1)
         assert turns == ["مبيعات النهارده كام"]
-        assert spoken == ["مبيعات اليوم 450 جنيه.", "ده أعلى من امبارح."]
+        assert spoken == [
+            *split_sentences(GREETING_SENTENCE),
+            "مبيعات اليوم 450 جنيه.",
+            "ده أعلى من امبارح.",
+        ]
         assert received and all(len(frame) % 2 == 0 for frame in received)
     finally:
         await session.close()
@@ -1009,7 +1017,11 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
     pytest.importorskip("pipecat")
     from pipecat.frames.frames import VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame
 
-    from app.workers.voice.pipeline import STT_FAILURE_SENTENCE, build_call_session
+    from app.workers.voice.pipeline import (
+        GREETING_SENTENCE,
+        STT_FAILURE_SENTENCE,
+        build_call_session,
+    )
     from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig, split_sentences
     from app.workers.voice.stt import DeepgramConfig
 
@@ -1040,6 +1052,7 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
         stt_service=fake_stt,
     )
     await session.start()
+    await session.greet()
 
     async def speak_a_segment():
         await session._worker.queue_frame(VADUserStartedSpeakingFrame())
@@ -1049,7 +1062,10 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
         await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
 
     try:
-        expected = split_sentences(STT_FAILURE_SENTENCE)
+        expected = [
+            *split_sentences(GREETING_SENTENCE),
+            *split_sentences(STT_FAILURE_SENTENCE),
+        ]
         await speak_a_segment()
         for _ in range(50):
             if len(spoken) >= len(expected):
@@ -1125,7 +1141,13 @@ async def test_racing_calls_one_ready_one_busy_never_queued():
 
 
 def _pipeline_session(
-    *, sawtak_handler, turn_runner, send_audio, send_playback_stop=None, stt_service=None
+    *,
+    sawtak_handler,
+    turn_runner,
+    send_audio,
+    send_playback_stop=None,
+    send_transcript=None,
+    stt_service=None,
 ):
     from app.workers.voice.pipeline import build_call_session
     from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
@@ -1136,6 +1158,7 @@ def _pipeline_session(
         turn_runner=turn_runner,
         send_audio=send_audio,
         send_playback_stop=send_playback_stop,
+        send_transcript=send_transcript,
         sawtak_client=SawtakClient(
             SawtakConfig(api_key="k", voice_id="v"),
             transport=httpx.MockTransport(sawtak_handler),
@@ -1340,6 +1363,63 @@ async def test_deepgram_final_chunks_accumulate_into_one_turn():
         await session.close()
 
 
+async def test_interim_transcript_reaches_the_call_screen_as_partial_caption():
+    """The caller sees he was heard while still speaking.
+
+    Interim Deepgram text used to be swallowed: no caption, no turn,
+    nothing until finalization — speaking into apparent silence.
+    """
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import InterimTranscriptionFrame, VADUserStartedSpeakingFrame
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    captions: list[dict] = []
+
+    async def send_transcript(frame: dict):
+        captions.append(frame)
+
+    async def turn_runner(transcript, key):  # pragma: no cover
+        raise AssertionError("interim text runs no turn")
+
+    async def send_audio(pcm: bytes):
+        return None
+
+    session = _pipeline_session(
+        sawtak_handler=lambda request: httpx.Response(
+            200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"}
+        ),
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+        send_transcript=send_transcript,
+    )
+    await session.start()
+    try:
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await session._worker.queue_frame(
+            InterimTranscriptionFrame(
+                text="مبيعات النهارده",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        for _ in range(50):
+            if captions:
+                break
+            await asyncio.sleep(0.05)
+        assert captions == [
+            {
+                "type": "transcript",
+                "status": "partial",
+                "role": "user",
+                "text": "مبيعات النهارده",
+            }
+        ]
+    finally:
+        await session.close()
+
+
 async def test_missing_finalize_confirmation_flushes_pending_chunks(monkeypatch):
     """No finalize confirmation: words flush by timeout, not silence."""
     pytest.importorskip("pipecat")
@@ -1416,6 +1496,23 @@ async def test_missing_finalize_confirmation_flushes_pending_chunks(monkeypatch)
                 break
             await asyncio.sleep(0.1)
         assert turns == ["المخزون كام", "والمبيعات"]
+        # A chunk landing after the VAD-stop timer already fired on
+        # empty pending re-arms the backstop instead of hanging.
+        await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+        await asyncio.sleep(0.5)
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="والمرتجعات",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        for _ in range(50):
+            if len(turns) >= 3:
+                break
+            await asyncio.sleep(0.1)
+        assert turns == ["المخزون كام", "والمبيعات", "والمرتجعات"]
     finally:
         await session.close()
 

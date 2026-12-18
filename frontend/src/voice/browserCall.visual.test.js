@@ -23,6 +23,15 @@ function fakeSocket() {
     onmessage: null,
     onclose: null,
   };
+  let handler = null;
+  Object.defineProperty(socket, "onmessage", {
+    get: () => handler,
+    set: (fn) => {
+      handler = fn;
+      // The server's readiness word, as production sends it.
+      queueMicrotask(() => handler?.({ data: JSON.stringify({ type: "call_ready" }) }));
+    },
+  });
   return socket;
 }
 

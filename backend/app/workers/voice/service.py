@@ -1095,6 +1095,11 @@ class PipecatVoiceService:
             await self._publish_out(session_id, generation, {"type": "ready"})
             self.counts["calls"] = self.counts.get("calls", 0) + 1
             logger.info("voice.pipecat_call_ready session=%s generation=%s", session_id, generation)
+            # Greeting only now: ready is committed, so the first
+            # sound can never belong to a refused call.
+            greet = getattr(session, "greet", None)
+            if greet is not None:
+                await greet()
             end_reason = await self._relay_with_watchers(
                 session_id,
                 generation,
@@ -1287,6 +1292,7 @@ class PipecatVoiceService:
             turn_runner=turn_runner,
             send_audio=send_audio,
             send_playback_stop=send_playback_stop,
+            send_transcript=send_transcript,
             sawtak_client=SawtakClient(SawtakConfig.from_settings(self._settings)),
             stt_config=DeepgramConfig.from_settings(self._settings),
         )
