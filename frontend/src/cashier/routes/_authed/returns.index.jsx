@@ -15,6 +15,7 @@ import ReturnSettlementBar from "@/cashier/components/returns/ReturnSettlementBa
 import ReturnActionsBar from "@/cashier/components/returns/ReturnActionsBar";
 import ConfirmDialog from "@/cashier/components/ui-kit/ConfirmDialog";
 import { fmtMoney } from "@/cashier/lib/format";
+import { isPlainFunctionKey } from "@/cashier/lib/fkeys";
 import { RETURNS_VISIBLE_ROWS } from "@/cashier/components/returns/returnTableLayout";
 import { fingerprint as fingerprintOf } from "@/cashier/api/intentStore";
 import { newIntent, posApi } from "@/cashier/api/posApi";
@@ -200,7 +201,7 @@ function ReturnScreen({ session }) {
 
   useEffect(() => {
     function onKey(e) {
-      if (e.key === "F2" && canComplete && !cancelOpen) {
+      if (isPlainFunctionKey(e, "F2") && canComplete && !cancelOpen) {
         e.preventDefault();
         confirmReturn();
       }

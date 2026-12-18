@@ -306,6 +306,34 @@ describe('<CashierView> POS Cashier Workstation', () => {
     expect(screen.getByText('سلة المبيعات (1)')).toBeTruthy()
   })
 
+  it('modified chords never act: Ctrl+F2 does not pay, Alt+F4 does not hold', async () => {
+    setup()
+    await ready()
+    fireEvent.click(screen.getByText('قميص أكسفورد كلاسيك أبيض').closest('.pos-product-card')!)
+    fireEvent.keyDown(window, { key: 'F2', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'F2', metaKey: true })
+    fireEvent.keyDown(window, { key: 'F4', altKey: true })
+    fireEvent.keyDown(window, { key: 'F4', shiftKey: true })
+    expect(screen.queryByText('إتمام الدفع - الفاتورة')).toBeNull()
+    expect(screen.queryByText(/عُلّقت السلة/)).toBeNull()
+    expect(screen.getByText('سلة المبيعات (1)')).toBeTruthy()
+  })
+
+  it('F2/F4 stay inert while the Ctrl+K palette is open above the till', async () => {
+    const { platform, rerender } = setup()
+    await ready()
+    fireEvent.click(screen.getByText('قميص أكسفورد كلاسيك أبيض').closest('.pos-product-card')!)
+    rerender(<CashierView platform={platform} paletteOpen />)
+    fireEvent.keyDown(window, { key: 'F4' })
+    fireEvent.keyDown(window, { key: 'F2' })
+    expect(screen.queryByText(/عُلّقت السلة/)).toBeNull()
+    expect(screen.queryByText('إتمام الدفع - الفاتورة')).toBeNull()
+    expect(screen.getByText('سلة المبيعات (1)')).toBeTruthy()
+    rerender(<CashierView platform={platform} />)
+    fireEvent.keyDown(window, { key: 'F4' })
+    expect(screen.getByText(/عُلّقت السلة وحُفظت على هذه المحطة/)).toBeTruthy()
+  })
+
   it('F4 does not hold the cart from behind the payment modal', async () => {
     setup()
     await ready()

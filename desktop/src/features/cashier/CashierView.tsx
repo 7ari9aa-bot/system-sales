@@ -88,7 +88,12 @@ export interface CashierNotice {
 // Until they load — or if the shop never configured them — amounts are bare
 // numbers: this till used to hardwire SAR/15% for every shop.
 
-export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) => {
+export const CashierView: FC<{
+  readonly platform: Platform
+  // The shell's Ctrl+K palette sits above this screen; while it is open the
+  // till's keys must stay inert, or F4 holds / F2 executes behind it.
+  readonly paletteOpen?: boolean
+}> = ({ platform, paletteOpen = false }) => {
   const searchInputRef = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState('')
   const [cart, setCart] = useState<PosCartLine[]>([])
@@ -193,6 +198,13 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
   const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({})
   const [returnRefundMethod, setReturnRefundMethod] = useState('')
   const [returnBusy, setReturnBusy] = useState(false)
+  // Synchronous twin of returnBusy for the submit guards: state alone
+  // cannot stop a rapid double F2 in the same render from submitting twice.
+  const returnBusyRef = useRef(false)
+  const setReturnBusyBoth = (busy: boolean): void => {
+    returnBusyRef.current = busy
+    setReturnBusy(busy)
+  }
   const [returnError, setReturnError] = useState<string | null>(null)
   // Exchange mode: same original receipt and return quantities, plus the
   // replacement lines. The server settles it atomically
@@ -268,6 +280,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
   const estimatedNetCents = replacementCents - returnCreditCents
 
   const submitExchange = async (): Promise<void> => {
+    if (returnBusyRef.current) return
     if (!activeSessionId || !selectedReturnReceipt || replacement.length === 0) return
     const returnLines = selectedReturnReceipt.lines
       .filter((line) => line.variant_id && (returnQuantities[line.variant_id] ?? 0) > 0)
@@ -276,7 +289,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
         quantity: returnQuantities[line.variant_id as string] as number,
       }))
     if (returnLines.length === 0) return
-    setReturnBusy(true)
+    setReturnBusyBoth(true)
     setReturnError(null)
     try {
       const collected = differenceAmount.trim()
@@ -321,7 +334,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
           : 'تعذّر تنفيذ الاستبدال على الخادم. لم يتغير شيء — تحقق من الوردية والفاتورة والبديل وحاول مجددًا.',
       )
     } finally {
-      setReturnBusy(false)
+      setReturnBusyBoth(false)
     }
   }
 
@@ -335,6 +348,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     !(exchangeMode && replacement.length === 0)
 
   const submitReturn = async (): Promise<void> => {
+    if (returnBusyRef.current) return
     if (!activeSessionId || !selectedReturnReceipt) return
     const lines = selectedReturnReceipt.lines
       .filter((line) => line.variant_id && (returnQuantities[line.variant_id] ?? 0) > 0)
@@ -343,7 +357,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
         quantity: returnQuantities[line.variant_id as string] as number,
       }))
     if (lines.length === 0) return
-    setReturnBusy(true)
+    setReturnBusyBoth(true)
     setReturnError(null)
     try {
       const result = await platform.http.request<{ receipt_number?: string; number?: string }>(
@@ -372,7 +386,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
           : 'تعذّر تنفيذ المرتجع على الخادم. لم يُسترد شيء — تحقق من الوردية والفاتورة وحاول مجددًا.',
       )
     } finally {
-      setReturnBusy(false)
+      setReturnBusyBoth(false)
     }
   }
 
@@ -910,6 +924,10 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
   // Like the web (!dialog), F2/F4 stay inert while another modal is open.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent): void => {
+      // The palette owns the keyboard while it is open: its Escape closes
+      // only itself, and no till key acts behind it.
+      if (paletteOpen) return
+
       // Escape closes open modals
       if (e.key === 'Escape') {
         if (isPaymentOpen) {
@@ -937,8 +955,12 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
       const anyModalOpen =
         isPaymentOpen || isShiftModalOpen || isHeldCartsModalOpen || isReturnsModalOpen
 
+      // Plain F-keys only, as on the web: Ctrl+F2 / Alt+F4 are someone
+      // else's chord and must never pay or hold.
+      const modified = e.ctrlKey || e.altKey || e.metaKey || e.shiftKey
+
       // F2: complete — pay on the till, execute inside returns/exchange.
-      if (e.key === 'F2') {
+      if (e.key === 'F2' && !modified) {
         e.preventDefault()
         if (isReturnsModalOpen) {
           if (canCompleteReturn) {
@@ -951,7 +973,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
       }
 
       // F4: hold the current invoice.
-      if (e.key === 'F4') {
+      if (e.key === 'F4' && !modified) {
         e.preventDefault()
         if (!anyModalOpen && cart.length > 0) {
           handleHoldCart()
@@ -963,7 +985,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
       // payment used to be silently recorded as a plain card payment; until
       // the backend tender rules drive them, they are disabled in the UI and
       // have no shortcut.
-      if (isPaymentOpen) {
+      if (isPaymentOpen && !modified) {
         if (e.key === '1') {
           e.preventDefault()
           void handleCheckout('cash')
@@ -988,6 +1010,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     handleHoldCart,
     handleCheckout,
     canCompleteReturn,
+    paletteOpen,
   ])
 
   // Restore held cart

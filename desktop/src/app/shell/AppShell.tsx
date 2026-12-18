@@ -435,7 +435,7 @@ export const AppShell: FC<{
           {/* One boundary per page: a broken reports table must not take
               the till down with it. */}
           <ErrorBoundary key={activeTab} onFatal={() => {}}>
-            {activeTab === 'cashier' && <CashierView platform={platform} />}
+            {activeTab === 'cashier' && <CashierView platform={platform} paletteOpen={paletteOpen} />}
             {activeTab === 'dashboard' && (
               <DashboardView platform={platform} onNavigate={goTo} />
             )}

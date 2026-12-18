@@ -72,6 +72,19 @@ describe('<AppShell> navigation follows real server permissions', () => {
     )
   })
 
+  it('Escape closes the palette only, not the cashier modal beneath it', async () => {
+    setup([])
+    fireEvent.click(await screen.findByText(/↩ مرتجع/))
+    expect(await screen.findByText('مرتجع فاتورة')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    const input = await screen.findByLabelText('بحث في الأوامر')
+    fireEvent.keyDown(input, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByLabelText('بحث في الأوامر')).toBeNull())
+    expect(screen.getByText('مرتجع فاتورة')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByText('مرتجع فاتورة')).toBeNull())
+  })
+
   it('restores the last tab from workstation preferences', async () => {
     const backing = new Map<string, string>([
       ['workstation.json', JSON.stringify({ lastTab: 'dashboard' })],
