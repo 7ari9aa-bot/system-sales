@@ -626,22 +626,28 @@ async def public_draft_checkout(
     if customer is None:
         raise ValidationError("this customer cannot place an order")
 
-    order = await OrderService.create_order(
-        db,
-        tenant_id,
-        customer.id,
-        items,
-        channel="draft_cart",
-        shipping_address=body.shipping_address if body.fulfillment_type == "delivery" else None,
-        warehouse_id=warehouse_id,
-        note=body.note or draft.note,
-        fulfillment_type=body.fulfillment_type,
-        pickup_warehouse_id=pickup_point_id,
-        reserve_always=True,
-    )
-    order.external_ref = f"draft:{draft.id}"
-    draft.status = "completed"
-    draft.completed_order_id = order.id
-    draft.completed_at = _now()
-    await db.flush()
+    # A savepoint around the booking itself: create_order reserves line by
+    # line, so a basket whose last line cannot be filled must roll back the
+    # holds it already took — the refusal is whole, the draft stays open for
+    # a retry after restock, and no fillable line is left held by a checkout
+    # that booked nothing. (Same pattern as website_orders' intake.)
+    async with db.begin_nested():
+        order = await OrderService.create_order(
+            db,
+            tenant_id,
+            customer.id,
+            items,
+            channel="draft_cart",
+            shipping_address=body.shipping_address if body.fulfillment_type == "delivery" else None,
+            warehouse_id=warehouse_id,
+            note=body.note or draft.note,
+            fulfillment_type=body.fulfillment_type,
+            pickup_warehouse_id=pickup_point_id,
+            reserve_always=True,
+        )
+        order.external_ref = f"draft:{draft.id}"
+        draft.status = "completed"
+        draft.completed_order_id = order.id
+        draft.completed_at = _now()
+        await db.flush()
     return {**_order_summary(order), "already_completed": False}
