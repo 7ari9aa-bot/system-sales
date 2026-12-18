@@ -42,6 +42,10 @@ export const supplyChainApi = {
     api(`/inventory/transfers/${transferId}/ship`, { method: "POST", body }),
   receiveTransfer: (transferId, body) =>
     api(`/inventory/transfers/${transferId}/receive`, { method: "POST", body }),
+  approveTransfer: (transferId) =>
+    api(`/inventory/transfers/${transferId}/approve`, { method: "POST" }),
+  cancelTransfer: (transferId) =>
+    api(`/inventory/transfers/${transferId}/cancel`, { method: "POST" }),
 
   // Replenishment
   listPolicies: (warehouseId = "") =>
@@ -53,8 +57,10 @@ export const supplyChainApi = {
     api(`/inventory/replenishment/generate${warehouseId ? `?warehouse_id=${warehouseId}` : ""}`, {
       method: "POST",
     }),
-  approveSuggestion: (id) =>
-    api(`/inventory/replenishment/suggestions/${id}/approve`, { method: "POST" }),
+  // Approving creates the real document: a draft transfer for a transfer
+  // suggestion, a draft purchase order for a purchase one (supplier optional).
+  approveSuggestion: (id, body = {}) =>
+    api(`/inventory/replenishment/suggestions/${id}/approve`, { method: "POST", body }),
   dismissSuggestion: (id) =>
     api(`/inventory/replenishment/suggestions/${id}/dismiss`, { method: "POST" }),
 

@@ -259,6 +259,7 @@ MESSAGES: dict[str, str] = {
     "variant {v_id} is not part of this transfer": "المقاس {0} ليس من هذا التحويل",
     "variant {variant_id} not found": "المقاس {0} غير موجود",
     "nothing to ship for this transfer": "لا يوجد ما يُشحن في هذا التحويل",
+    "transfer suggestion has no source branch": "اقتراح التحويل بلا فرع مصدر",
     "nothing to receive for this transfer": "لا يوجد ما يُستلم في هذا التحويل",
     "cannot ship transfer in ": "لا يمكن شحن تحويل في حالة ",
     "cannot receive transfer in ": "لا يمكن استلام تحويل في حالة ",

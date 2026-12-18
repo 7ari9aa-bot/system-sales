@@ -66,7 +66,7 @@
 | `inventory.show_channel_allocation` | 4 | 2 | 4 | `app/modules/inventory/services/screens.py:34` | منطق |
 | `inventory.quality_check_on_receipt` | 3 | 2 | 1 | `app/modules/purchasing/service.py:632` | منطق |
 | `inventory.stocktake_approval_required` | 2 | 2 | 1 | `app/modules/inventory/services/stocktakes.py:349` | منطق |
-| `inventory.safety_stock_default` | 1 | 2 | 1 | `app/modules/inventory/services/replenishment.py:64` | منطق |
+| `inventory.safety_stock_default` | 2 | 2 | 2 | `app/modules/inventory/services/replenishment.py:81` | منطق |
 | `inventory.low_stock_threshold` | 1 | 6 | 1 | `app/modules/inventory/stock_view.py:53` | منطق + واجهة |
 | `purchasing.approval_required` | 4 | 1 | 3 | `app/modules/purchasing/service.py:538` | منطق |
 | `purchasing.approval_threshold` | 3 | 1 | 3 | `app/modules/purchasing/service.py:540` | منطق |

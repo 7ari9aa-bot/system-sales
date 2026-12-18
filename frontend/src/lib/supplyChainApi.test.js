@@ -104,6 +104,7 @@ describe("supplyChainApi client", () => {
     await supplyChainApi.approveSuggestion("sug1");
     expect(api).toHaveBeenCalledWith("/inventory/replenishment/suggestions/sug1/approve", {
       method: "POST",
+      body: {},
     });
   });
 

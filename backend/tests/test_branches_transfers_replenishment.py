@@ -1,0 +1,304 @@
+"""Branches, transfers and replenishment: one per-branch reorder truth.
+
+The engines existed (warehouses, transfer lifecycle, replenishment policies)
+but no screen could reach them, and the reorder level had two truths: the
+variant-wide level drove the screen/alerts while the policy ``min_stock``
+drove suggestions — a branch could alert low with no suggestion, or get a
+suggestion with no alert. These tests pin the unified rule and the wiring:
+
+  * per branch, the policy ``min_stock`` is the level; without a policy the
+    variant level, then the shop default (one-branch shops unchanged)
+  * the chain view sums branch policies
+  * «وارد» (incoming) is in-transit transfers + open purchase orders, scoped
+    to the branch they are travelling to, and replenishment projection
+    counts it instead of double-ordering
+  * a suggestion moves stock from a surplus branch before it buys, capped
+    at the surplus; approving it creates the real document (draft transfer
+    or draft purchase order), and generating again does not double-order
+  * generating works without any policy, from the unified level
+  * transfer views carry branch names, colour/size lines and in-transit
+"""
+
+from __future__ import annotations
+
+import uuid
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.inventory.models import Warehouse
+from app.modules.inventory.router import approve_reorder_suggestion
+from app.modules.inventory.service import (
+    InventoryReportingService,
+    InventoryService,
+    ReplenishmentService,
+)
+from app.modules.inventory.stock_view import StockLevelService, branch_level
+from app.modules.pos.stock_view import StockViewService
+from app.modules.purchasing.service import PurchaseService
+from tests.test_inventory_stock_view import _variant
+
+pytestmark = pytest.mark.asyncio
+
+
+async def _branch(db: AsyncSession, tenant_ctx, name: str = "فرع مدينة نصر") -> Warehouse:
+    warehouse = Warehouse(
+        tenant_id=tenant_ctx.tenant_id,
+        name=name,
+        code=f"WH-{uuid.uuid4().hex[:6].upper()}",
+    )
+    db.add(warehouse)
+    await db.flush()
+    return warehouse
+
+
+async def _move(db, tenant_ctx, variant_id, warehouse_id, quantity: int) -> None:
+    await InventoryService.move(
+        db,
+        tenant_ctx.tenant_id,
+        variant_id,
+        warehouse_id,
+        direction="in",
+        quantity=quantity,
+        reason="purchase",
+    )
+
+
+async def _row(db, tenant_ctx, variant, warehouse_id=None) -> dict:
+    rows = await StockViewService.list_stock(db, tenant_ctx.tenant_id, warehouse_id=warehouse_id)
+    mine = [r for r in rows if r["variant_id"] == str(variant.id)]
+    assert len(mine) == 1
+    return mine[0]
+
+
+def _ctx(db, tenant_ctx):
+    return SimpleNamespace(
+        session=db, tenant_id=tenant_ctx.tenant_id, user=SimpleNamespace(id=tenant_ctx.user.id)
+    )
+
+
+async def test_branch_level_precedence() -> None:
+    assert branch_level(10, 2, 2) == 10  # branch policy wins
+    assert branch_level(0, 2, 2) == 0  # a stored policy 0 stays quiet
+    assert branch_level(None, 5, 2) == 5  # variant level next
+    assert branch_level(None, None, 2) == 2  # shop default last
+
+
+async def test_policy_min_is_the_branch_level_and_chain_sums_policies(db, tenant_ctx) -> None:
+    _product, variant, first = await _variant(db, tenant_ctx, stock=8)
+    second = await _branch(db, tenant_ctx)
+    await _move(db, tenant_ctx, variant.id, second.id, 8)
+    await StockLevelService.set_reorder_level(db, tenant_ctx.tenant_id, variant.id, 2)
+    await ReplenishmentService.set_policy(
+        db, tenant_ctx.tenant_id, variant_id=variant.id, warehouse_id=first.id, min_stock=10
+    )
+    await ReplenishmentService.set_policy(
+        db, tenant_ctx.tenant_id, variant_id=variant.id, warehouse_id=second.id, min_stock=3
+    )
+
+    first_row = await _row(db, tenant_ctx, variant, first.id)
+    assert first_row["reorder_level"] == 10
+    assert first_row["status"] == "low"  # 8 <= the branch's own 10, not the variant's 2
+
+    second_row = await _row(db, tenant_ctx, variant, second.id)
+    assert second_row["reorder_level"] == 3
+    assert second_row["status"] == "in"
+
+    chain = await _row(db, tenant_ctx, variant)
+    assert chain["reorder_level"] == 13  # 10 + 3: what the chain's branches need
+
+
+async def test_branch_without_policy_falls_back_to_variant_level(db, tenant_ctx) -> None:
+    _product, variant, first = await _variant(db, tenant_ctx, stock=8)
+    second = await _branch(db, tenant_ctx)
+    await _move(db, tenant_ctx, variant.id, second.id, 8)
+    await StockLevelService.set_reorder_level(db, tenant_ctx.tenant_id, variant.id, 2)
+    await ReplenishmentService.set_policy(
+        db, tenant_ctx.tenant_id, variant_id=variant.id, warehouse_id=first.id, min_stock=10
+    )
+
+    assert (await _row(db, tenant_ctx, variant, second.id))["reorder_level"] == 2
+
+
+async def test_incoming_counts_transfers_and_open_orders_for_the_destination(
+    db, tenant_ctx
+) -> None:
+    _product, variant, first = await _variant(db, tenant_ctx, stock=20)
+    second = await _branch(db, tenant_ctx)
+    await _move(db, tenant_ctx, variant.id, second.id, 1)
+
+    transfer = await InventoryService.create_transfer(
+        db,
+        tenant_ctx.tenant_id,
+        from_warehouse_id=first.id,
+        to_warehouse_id=second.id,
+        lines=[{"variant_id": str(variant.id), "quantity": 6}],
+    )
+    await InventoryService.ship_transfer(db, tenant_ctx.tenant_id, transfer.id)
+
+    from app.modules.settings.registry import Scope
+    from app.modules.settings.service import SettingsService
+
+    await SettingsService(db, tenant_ctx.tenant_id).set(
+        "purchasing.approval_required", True, scope=Scope.TENANT
+    )
+    order = await PurchaseService.create(
+        db,
+        tenant_ctx.tenant_id,
+        supplier_id=None,
+        warehouse_id=second.id,
+        lines=[{"variant_id": str(variant.id), "quantity": 4, "unit_cost": "10.00"}],
+        created_by=tenant_ctx.user.id,
+    )
+    # A draft order is not ordered yet: not incoming until approved.
+    draft_row = await _row(db, tenant_ctx, variant, second.id)
+    assert draft_row["incoming_transfers"] == 6
+    assert draft_row["incoming_purchases"] == 0
+    assert draft_row["incoming"] == 6
+
+    await PurchaseService.approve(db, tenant_ctx.tenant_id, order.id, tenant_ctx.user.id)
+    row = await _row(db, tenant_ctx, variant, second.id)
+    assert row["incoming_purchases"] == 4
+    assert row["incoming"] == 10
+    assert row["on_hand"] == 1  # incoming never inflates the shelf
+
+    # The source branch does not read the travelling goods as its incoming.
+    assert (await _row(db, tenant_ctx, variant, first.id))["incoming"] == 0
+
+
+async def test_replenishment_projection_counts_incoming(db, tenant_ctx) -> None:
+    _product, variant, first = await _variant(db, tenant_ctx, stock=30)
+    second = await _branch(db, tenant_ctx)
+    await _move(db, tenant_ctx, variant.id, second.id, 2)
+    await ReplenishmentService.set_policy(
+        db, tenant_ctx.tenant_id, variant_id=variant.id, warehouse_id=second.id, min_stock=10
+    )
+    transfer = await InventoryService.create_transfer(
+        db,
+        tenant_ctx.tenant_id,
+        from_warehouse_id=first.id,
+        to_warehouse_id=second.id,
+        lines=[{"variant_id": str(variant.id), "quantity": 9}],
+    )
+    await InventoryService.ship_transfer(db, tenant_ctx.tenant_id, transfer.id)
+
+    # 2 on the shelf + 9 in transit covers the level of 10: no suggestion.
+    sugg = await ReplenishmentService.evaluate_variant(
+        db, tenant_ctx.tenant_id, variant_id=variant.id, warehouse_id=second.id
+    )
+    assert sugg is None
+
+
+async def test_surplus_branch_supplies_before_buying_and_approval_creates_transfer(
+    db, tenant_ctx
+) -> None:
+    _product, variant, first = await _variant(db, tenant_ctx, stock=30)
+    second = await _branch(db, tenant_ctx)
+    await _move(db, tenant_ctx, variant.id, second.id, 1)
+    await StockLevelService.set_reorder_level(db, tenant_ctx.tenant_id, variant.id, 5)
+    await ReplenishmentService.set_policy(
+        db, tenant_ctx.tenant_id, variant_id=variant.id, warehouse_id=second.id, min_stock=10
+    )
+
+    sugg = await ReplenishmentService.evaluate_variant(
+        db, tenant_ctx.tenant_id, variant_id=variant.id, warehouse_id=second.id
+    )
+    assert sugg is not None
+    assert sugg.source == "transfer"
+    # Surplus at the first branch: 30 - its level 5 = 25; need is 10 - 1 = 9.
+    assert sugg.suggested_quantity == 9
+    assert sugg.reason["from_warehouse_id"] == str(first.id)
+
+    result = await approve_reorder_suggestion(sugg.id, _ctx(db, tenant_ctx), body=None)
+    assert result["source"] == "transfer"
+    assert result["transfer_status"] == "draft"
+
+    views = await InventoryReportingService.transfer_views(
+        db, tenant_ctx.tenant_id, transfer_id=uuid.UUID(result["transfer_id"])
+    )
+    assert views[0]["from_warehouse_id"] == str(first.id)
+    assert views[0]["to_warehouse_id"] == str(second.id)
+    assert views[0]["lines"][0]["quantity"] == 9
+    assert views[0]["lines"][0]["color"] == "أسود"
+    assert views[0]["lines"][0]["size"] == "L"
+
+    # Generating again while the draft transfer is pending must not re-suggest.
+    again = await ReplenishmentService.generate_suggestions(
+        db, tenant_ctx.tenant_id, warehouse_id=second.id
+    )
+    assert [s for s in again if s.variant_id == variant.id] == []
+
+
+async def test_generate_without_policy_and_purchase_approval_creates_draft_order(
+    db, tenant_ctx
+) -> None:
+    _product, variant, first = await _variant(db, tenant_ctx, stock=1)
+    await StockLevelService.set_reorder_level(db, tenant_ctx.tenant_id, variant.id, 6)
+
+    suggestions = await ReplenishmentService.generate_suggestions(
+        db, tenant_ctx.tenant_id, warehouse_id=first.id
+    )
+    mine = [s for s in suggestions if s.variant_id == variant.id]
+    assert len(mine) == 1
+    sugg = mine[0]
+    assert sugg.source == "purchase"
+    assert sugg.suggested_quantity == 5  # top back up to the level of 6
+    assert sugg.reason["level_source"] == "variant"
+
+    result = await approve_reorder_suggestion(sugg.id, _ctx(db, tenant_ctx), body=None)
+    assert result["source"] == "purchase"
+    assert result["purchase_order_id"]
+    assert result["purchase_order_status"] in ("draft", "approved")
+
+    again = await ReplenishmentService.generate_suggestions(
+        db, tenant_ctx.tenant_id, warehouse_id=first.id
+    )
+    assert [s for s in again if s.variant_id == variant.id] == []
+
+
+async def test_transfer_views_carry_in_transit_totals(db, tenant_ctx) -> None:
+    _product, variant, first = await _variant(db, tenant_ctx, stock=20)
+    second = await _branch(db, tenant_ctx)
+    transfer = await InventoryService.create_transfer(
+        db,
+        tenant_ctx.tenant_id,
+        from_warehouse_id=first.id,
+        to_warehouse_id=second.id,
+        lines=[{"variant_id": str(variant.id), "quantity": 7}],
+    )
+    await InventoryService.ship_transfer(db, tenant_ctx.tenant_id, transfer.id)
+    await InventoryService.receive_transfer(
+        db,
+        tenant_ctx.tenant_id,
+        transfer.id,
+        lines=[{"variant_id": str(variant.id), "quantity": 3, "condition": "good"}],
+    )
+
+    views = await InventoryReportingService.transfer_views(
+        db, tenant_ctx.tenant_id, status="partially_received"
+    )
+    mine = [v for v in views if v["id"] == str(transfer.id)]
+    assert len(mine) == 1
+    view = mine[0]
+    assert view["total_quantity"] == 7
+    assert view["total_shipped"] == 7
+    assert view["total_received"] == 3
+    assert view["total_in_transit"] == 4
+    assert view["to_warehouse_name"] == "فرع مدينة نصر"
+
+
+async def test_low_stock_alerts_read_the_branch_policy_level(db, tenant_ctx) -> None:
+    _product, variant, first = await _variant(db, tenant_ctx, stock=8)
+    await StockLevelService.set_reorder_level(db, tenant_ctx.tenant_id, variant.id, 2)
+    await ReplenishmentService.set_policy(
+        db, tenant_ctx.tenant_id, variant_id=variant.id, warehouse_id=first.id, min_stock=10
+    )
+
+    alerts = await InventoryReportingService.low_stock_alerts(
+        db, tenant_ctx.tenant_id, warehouse_id=first.id
+    )
+    mine = [a for a in alerts if a["variant_id"] == str(variant.id)]
+    assert len(mine) == 1
+    assert mine[0]["reorder_level"] == 10
+    assert mine[0]["threshold_source"] == "branch_policy"

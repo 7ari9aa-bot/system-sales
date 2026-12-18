@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 853,
-    "sha256": "667c0e19ddd68871edfbdcc2eae3ed6c45d033bc4b271b41f6a2ffe1771319e8",
+    "operations": 855,
+    "sha256": "e6a803e9efd0ad49817bf87488d344880bbb0aa0b8cc26aefc474f024d0018a2",
     "typed_operations": 502
   },
   "spec": {
@@ -30411,6 +30411,24 @@
             "expires_in"
           ],
           "title": "StreamTokenOut",
+          "type": "object"
+        },
+        "SuggestionApproveRequest": {
+          "properties": {
+            "supplier_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Id"
+            }
+          },
+          "title": "SuggestionApproveRequest",
           "type": "object"
         },
         "SupplierIn": {
@@ -75104,6 +75122,7 @@
       },
       "/api/v1/inventory/replenishment/policies": {
         "get": {
+          "description": "Policies with product/colour/size and branch names.",
           "operationId": "list_replenishment_policies_api_v1_inventory_replenishment_policies_get",
           "parameters": [
             {
@@ -75128,7 +75147,7 @@
               "name": "limit",
               "required": false,
               "schema": {
-                "default": 100,
+                "default": 200,
                 "maximum": 500,
                 "minimum": 1,
                 "title": "Limit",
@@ -75331,6 +75350,7 @@
       },
       "/api/v1/inventory/replenishment/suggestions": {
         "get": {
+          "description": "Suggestions with product/colour/size, branch names and the arithmetic.",
           "operationId": "list_reorder_suggestions_api_v1_inventory_replenishment_suggestions_get",
           "parameters": [
             {
@@ -75471,6 +75491,7 @@
       },
       "/api/v1/inventory/replenishment/suggestions/{suggestion_id}/approve": {
         "post": {
+          "description": "Approve a suggestion into the document it means.\n\nA transfer suggestion becomes a draft transfer from the surplus branch; a\npurchase suggestion becomes a draft purchase order. Approving used to\nonly flip the status, so the merchant's approval produced nothing.",
           "operationId": "approve_reorder_suggestion_api_v1_inventory_replenishment_suggestions__suggestion_id__approve_post",
           "parameters": [
             {
@@ -75548,6 +75569,23 @@
               }
             }
           ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SuggestionApproveRequest"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Body"
+                }
+              }
+            }
+          },
           "responses": {
             "200": {
               "content": {
@@ -76819,6 +76857,7 @@
       },
       "/api/v1/inventory/transfers": {
         "get": {
+          "description": "Transfer documents with branch names, lines and in-transit totals.",
           "operationId": "list_transfers_api_v1_inventory_transfers_get",
           "parameters": [
             {
@@ -77143,6 +77182,218 @@
             }
           },
           "summary": "Get Transfer",
+          "tags": [
+            "inventory"
+          ]
+        }
+      },
+      "/api/v1/inventory/transfers/{transfer_id}/approve": {
+        "post": {
+          "description": "Approve a draft transfer so it can be shipped.",
+          "operationId": "approve_transfer_api_v1_inventory_transfers__transfer_id__approve_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "transfer_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Transfer Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Approve Transfer",
+          "tags": [
+            "inventory"
+          ]
+        }
+      },
+      "/api/v1/inventory/transfers/{transfer_id}/cancel": {
+        "post": {
+          "description": "Cancel a transfer that has not shipped yet.",
+          "operationId": "cancel_transfer_api_v1_inventory_transfers__transfer_id__cancel_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "transfer_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Transfer Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Cancel Transfer",
           "tags": [
             "inventory"
           ]

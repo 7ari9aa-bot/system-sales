@@ -2203,11 +2203,15 @@ _STOCK_SQL = (
     # Sellable is the inventory screen/dashboard low-stock basis:
     # on_hand minus quarantined, reserved does NOT subtract there.
     "  GREATEST(COALESCE(SUM(b.on_hand), 0) - COALESCE(SUM(b.quarantined), 0), 0) AS sellable,"
-    "  COALESCE(MAX(s.reorder_level), :default_level) AS reorder_level"
+    # Chain level = sum of branch policy min_stock when policies exist (the
+    # per-branch truth, branch_level), else the variant level / shop default.
+    "  COALESCE(MAX(pol.policy_min), MAX(s.reorder_level), :default_level) AS reorder_level"
     " FROM product_variants v"
     " JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id"
     " LEFT JOIN inventory_balances b ON b.variant_id = v.id AND b.tenant_id = v.tenant_id"
     " LEFT JOIN variant_stock_settings s ON s.variant_id = v.id AND s.tenant_id = v.tenant_id"
+    " LEFT JOIN (SELECT variant_id, SUM(min_stock) AS policy_min FROM inventory_policies"
+    "  WHERE tenant_id = :tenant_id GROUP BY variant_id) pol ON pol.variant_id = v.id"
     " WHERE v.tenant_id = :tenant_id AND v.is_active AND COALESCE(p.status, 'draft') <> 'archived'"
     # The season is the shop's own label on the product (SS26, FW26…), compared the way the
     # inventory screen compares it: case and surrounding spaces ignored. A shop that keeps no
@@ -2628,18 +2632,20 @@ _LOW_STOCK_SQL = (
     " COALESCE(SUM(GREATEST(b.on_hand - COALESCE(b.quarantined, 0)"
     "   - COALESCE(b.reserved, 0), 0)), 0) AS available,"
     " GREATEST(COALESCE(SUM(b.on_hand), 0) - COALESCE(SUM(b.quarantined), 0), 0) AS sellable,"
-    " COALESCE(MAX(s.reorder_level), :default_level) AS min_stock"
+    " COALESCE(MAX(pol.policy_min), MAX(s.reorder_level), :default_level) AS min_stock"
     " FROM product_variants v"
     " JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id"
     " JOIN inventory_balances b ON b.variant_id = v.id AND b.tenant_id = v.tenant_id"
     " LEFT JOIN variant_stock_settings s ON s.variant_id = v.id AND s.tenant_id = v.tenant_id"
+    " LEFT JOIN (SELECT variant_id, SUM(min_stock) AS policy_min FROM inventory_policies"
+    "  WHERE tenant_id = :tenant_id GROUP BY variant_id) pol ON pol.variant_id = v.id"
     " WHERE v.tenant_id = :tenant_id AND v.is_active"
     "  AND COALESCE(p.status, 'draft') <> 'archived'"
     " GROUP BY v.id, v.sku, p.title, v.title"
     " HAVING GREATEST(COALESCE(SUM(b.on_hand), 0) - COALESCE(SUM(b.quarantined), 0), 0) > 0"
     "  AND GREATEST(COALESCE(SUM(b.on_hand), 0) - COALESCE(SUM(b.quarantined), 0), 0)"
-    "   <= COALESCE(MAX(s.reorder_level), :default_level)"
-    "  AND COALESCE(MAX(s.reorder_level), :default_level) > 0"
+    "   <= COALESCE(MAX(pol.policy_min), MAX(s.reorder_level), :default_level)"
+    "  AND COALESCE(MAX(pol.policy_min), MAX(s.reorder_level), :default_level) > 0"
     " ORDER BY sellable ASC"
 )
 

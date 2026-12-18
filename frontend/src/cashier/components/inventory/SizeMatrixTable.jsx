@@ -6,12 +6,14 @@ import { Badge } from "@/cashier/components/ui/badge";
 import { sizeRank } from "@/cashier/lib/variantPicker";
 import { arabicCount, fmtInt } from "@/cashier/lib/format";
 import { TableFillerRows } from "@/lib/tableDensity";
+import { useOptionalT } from "@/lib/i18n";
 
 /**
  * مصفوفة المقاسات والنواقص لتجار الملابس.
  * تتيح فحص الموديلات بنظرة واحدة، وتحديد المقاسات المكسورة (Broken Curves) التي نفدت من الرف.
  */
 export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = "", matchedOnly = false }) {
+  const t = useOptionalT();
   const [filterBrokenOnly, setFilterBrokenOnly] = useState(false);
   const [shown, setShown] = useState(40);
 
@@ -34,6 +36,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
           colors: new Set(),
           variantsBySize: new Map(),
           totalStock: 0,
+          totalIncoming: 0,
           outCount: 0,
           lowCount: 0,
           totalVariants: 0,
@@ -49,6 +52,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
 
       const st = Number(v.stock) || 0;
       item.totalStock += st;
+      item.totalIncoming += Number(v.incoming) || 0;
       item.totalVariants += 1;
       if (st <= 0) item.outCount += 1;
       else if (v.threshold && st <= Number(v.threshold)) item.lowCount += 1;
@@ -133,17 +137,18 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
           <thead className="sticky top-0 z-10">
             <tr className="border-b border-border bg-muted text-muted-foreground">
               <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-semibold">م</th>
-              <th className="h-8 px-2.5 py-0 text-start font-semibold">الموديل والمواصفات</th>
-              <th className="h-8 px-2.5 py-0 text-start font-semibold">اكتمال المقاسات</th>
-              <th className="h-8 px-2.5 py-0 text-start font-semibold">المقاسات والكميات المتوفرة في المتجر</th>
-              <th className="h-8 px-2.5 py-0 text-center font-semibold">{matchedOnly ? "قطع المطابق فقط" : "إجمالي القطع"}</th>
-              <th className="h-8 px-2.5 py-0 text-end font-semibold">الإجراءات</th>
+              <th className="h-8 px-2.5 py-0 text-start font-semibold">{t("cashier.branch.matrixModelSpecs", "الموديل والمواصفات")}</th>
+              <th className="h-8 px-2.5 py-0 text-start font-semibold">{t("cashier.branch.matrixSizeCompleteness", "اكتمال المقاسات")}</th>
+              <th className="h-8 px-2.5 py-0 text-start font-semibold">{t("cashier.branch.matrixSizesQty", "المقاسات والكميات المتوفرة في المتجر")}</th>
+              <th className="h-8 px-2.5 py-0 text-center font-semibold">{matchedOnly ? t("cashier.branch.matrixMatchedPieces", "قطع المطابق فقط") : t("cashier.branch.matrixTotalPieces", "إجمالي القطع")}</th>
+              <th className="h-8 px-2.5 py-0 text-center font-semibold" title={t("cashier.branch.incomingHint", "في الطريق إلى هذا الفرع: تحويلات مشحونة وأوامر شراء مفتوحة، ولا تُحسب على الرف حتى تصل")}>{t("cashier.branch.incomingShort", "وارد")}</th>
+              <th className="h-8 px-2.5 py-0 text-end font-semibold">{t("cashier.branch.matrixActions", "الإجراءات")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={6} className="h-[34px] px-2.5 py-0 text-center text-muted-foreground">
+                <td colSpan={7} className="h-[34px] px-2.5 py-0 text-center text-muted-foreground">
                   {filterBrokenOnly
                     ? "جميع الموديلات مكتملة المقاسات حاليًا ولا توجد أي مجموعة مقاسات ناقصة!"
                     : emptyHint
@@ -205,24 +210,38 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                       {m.sortedSizes.map((sz) => {
                         const vars = m.variantsBySize.get(sz) || [];
                         const sizeStock = vars.reduce((acc, x) => acc + (Number(x.stock) || 0), 0);
+                        const sizeIncoming = vars.reduce(
+                          (acc, x) => acc + (Number(x.incoming) || 0),
+                          0,
+                        );
                         const isOut = sizeStock <= 0;
                         const isLow = !isOut && vars.some((x) => x.threshold && Number(x.stock) <= Number(x.threshold));
 
-                        let badgeStyle = "bg-emerald-500/10 text-emerald-700 border-emerald-500/20";
+                        let badgeStyle = "bg-success/10 text-success border-emerald-500/20";
                         if (isOut) {
                           badgeStyle = "bg-destructive/10 text-destructive border-destructive/20 font-bold line-through";
                         } else if (isLow) {
-                          badgeStyle = "bg-amber-500/10 text-amber-700 border-amber-500/20";
+                          badgeStyle = "bg-info/10 text-info border-amber-500/20";
                         }
 
                         return (
                           <div
                             key={sz}
-                            title={`المقاس: ${sz} • الرصيد على الرف: ${fmtInt(sizeStock)} قطعة`}
+                            title={t("cashier.branch.sizeStockTitle", {
+                              size: sz,
+                              stock: fmtInt(sizeStock),
+                              incomingPart: sizeIncoming
+                                ? t("cashier.branch.sizeIncomingPart", { n: fmtInt(sizeIncoming), _fallback: " • وارد في الطريق: {n}" })
+                                : "",
+                              _fallback: "المقاس: {size} • الرصيد على الرف: {stock} قطعة{incomingPart}",
+                            })}
                             className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11.5px] tabular-nums ${badgeStyle}`}
                           >
                             <span className="font-bold">{sz}:</span>
                             <span>{fmtInt(sizeStock)}</span>
+                            {sizeIncoming > 0 && (
+                              <span className="text-info">{t("cashier.branch.incomingChip", { n: fmtInt(sizeIncoming), _fallback: "+{n} وارد" })}</span>
+                            )}
                           </div>
                         );
                       })}
@@ -232,6 +251,11 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                   {/* إجمالي القطع */}
                   <td className="num h-[34px] px-2.5 py-0 text-center text-sm font-bold text-foreground">
                     {fmtInt(m.totalStock)}
+                  </td>
+
+                  {/* وارد: في الطريق إلى الفرع، لا على الرف بعد */}
+                  <td className="num h-[34px] px-2.5 py-0 text-center text-sm font-semibold text-info">
+                    {m.totalIncoming > 0 ? fmtInt(m.totalIncoming) : "—"}
                   </td>
 
                   {/* إجراءات */}
@@ -259,7 +283,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
             )}
             <TableFillerRows
               rowCount={filtered.length === 0 ? 1 : Math.min(filtered.length, shown)}
-              columns={5}
+              columns={7}
             />
           </tbody>
         </table>

@@ -141,6 +141,51 @@ VariantStockSetting = table(  # noqa: N816
     column("variant_id"),
     column("reorder_level"),
 )
+# The per-branch reorder truth (inventory.stock_view.branch_level): a policy's
+# min_stock for the picked branch, summed across branches for the chain view.
+InventoryPolicy = table(  # noqa: N816
+    "inventory_policies",
+    column("tenant_id"),
+    column("variant_id"),
+    column("warehouse_id"),
+    column("min_stock"),
+)
+# Incoming stock («وارد»): goods already on their way to the shelf — shipped
+# transfers not yet received, and open purchase orders not yet fully received.
+# Declared light like the tables above; inventory/purchasing own the schema.
+InventoryTransfer = table(  # noqa: N816
+    "inventory_transfers",
+    column("id"),
+    column("tenant_id"),
+    column("to_warehouse_id"),
+    column("status"),
+)
+InventoryTransferLine = table(  # noqa: N816
+    "inventory_transfer_lines",
+    column("tenant_id"),
+    column("transfer_id"),
+    column("variant_id"),
+    column("quantity_shipped"),
+    column("quantity_received"),
+)
+PurchaseOrder = table(  # noqa: N816
+    "purchase_orders",
+    column("id"),
+    column("tenant_id"),
+    column("warehouse_id"),
+    column("status"),
+)
+PurchaseOrderLine = table(  # noqa: N816
+    "purchase_order_lines",
+    column("tenant_id"),
+    column("purchase_order_id"),
+    column("variant_id"),
+    column("quantity"),
+    column("quantity_received"),
+)
+#: Purchase orders that are really on their way. A draft is not ordered yet and
+#: a received/cancelled order has nothing left to arrive.
+OPEN_PO_STATUSES = ("approved", "sent", "partially_received")
 # inventory's warehouses, declared light for the same reason: a warehouse id typed into the filter
 # has to be checked against THIS shop's branches, and that is not worth a pos -> inventory.models
 # edge. Only the columns the check reads are declared.
@@ -241,6 +286,78 @@ class StockViewService:
         return held.subquery()
 
     @staticmethod
+    def _policy_level(tenant_id: UUID, warehouse_id: UUID | None):
+        """Policy ``min_stock`` per variant: the picked branch's, or the chain sum.
+
+        ``NULL`` when no policy covers the scope, so the caller falls back to the
+        variant level / shop default (``branch_level``). A policy stored as 0 is
+        a real answer (stay quiet at that branch) and sums as 0, never as NULL.
+        """
+        level = (
+            select(
+                InventoryPolicy.c.variant_id.label("variant_id"),
+                func.sum(InventoryPolicy.c.min_stock).label("policy_min"),
+            )
+            .where(InventoryPolicy.c.tenant_id == tenant_id)
+            .group_by(InventoryPolicy.c.variant_id)
+        )
+        if warehouse_id is not None:
+            level = level.where(InventoryPolicy.c.warehouse_id == warehouse_id)
+        return level.subquery()
+
+    @staticmethod
+    def _incoming(tenant_id: UUID, warehouse_id: UUID | None):
+        """Incoming («وارد») per variant: in-transit transfers + open purchase orders.
+
+        Scoped to the picked branch when one is picked — goods travelling to
+        another branch are not this branch's incoming. The two sources stay
+        separate columns so the screen can say where the goods are coming from.
+        """
+        transfers = (
+            select(
+                InventoryTransferLine.c.variant_id.label("variant_id"),
+                func.coalesce(
+                    func.sum(
+                        InventoryTransferLine.c.quantity_shipped
+                        - InventoryTransferLine.c.quantity_received
+                    ),
+                    0,
+                ).label("qty"),
+            )
+            .join(
+                InventoryTransfer,
+                InventoryTransfer.c.id == InventoryTransferLine.c.transfer_id,
+            )
+            .where(
+                InventoryTransferLine.c.tenant_id == tenant_id,
+                InventoryTransfer.c.tenant_id == tenant_id,
+                InventoryTransfer.c.status.in_(("in_transit", "partially_received")),
+            )
+            .group_by(InventoryTransferLine.c.variant_id)
+        )
+        if warehouse_id is not None:
+            transfers = transfers.where(InventoryTransfer.c.to_warehouse_id == warehouse_id)
+        purchases = (
+            select(
+                PurchaseOrderLine.c.variant_id.label("variant_id"),
+                func.coalesce(
+                    func.sum(PurchaseOrderLine.c.quantity - PurchaseOrderLine.c.quantity_received),
+                    0,
+                ).label("qty"),
+            )
+            .join(PurchaseOrder, PurchaseOrder.c.id == PurchaseOrderLine.c.purchase_order_id)
+            .where(
+                PurchaseOrderLine.c.tenant_id == tenant_id,
+                PurchaseOrder.c.tenant_id == tenant_id,
+                PurchaseOrder.c.status.in_(OPEN_PO_STATUSES),
+            )
+            .group_by(PurchaseOrderLine.c.variant_id)
+        )
+        if warehouse_id is not None:
+            purchases = purchases.where(PurchaseOrder.c.warehouse_id == warehouse_id)
+        return transfers.subquery(), purchases.subquery()
+
+    @staticmethod
     def _stock_query(
         tenant_id: UUID,
         *,
@@ -273,7 +390,13 @@ class StockViewService:
         wanted_color = (color or "").strip()
 
         held = StockViewService._held(tenant_id, warehouse_id)
-        level = func.coalesce(VariantStockSetting.c.reorder_level, default_reorder_level)
+        policy = StockViewService._policy_level(tenant_id, warehouse_id)
+        incoming_transfers, incoming_purchases = StockViewService._incoming(tenant_id, warehouse_id)
+        # The per-branch truth first (policy min_stock), then the variant level,
+        # then the shop default — branch_level, in SQL.
+        level = func.coalesce(
+            policy.c.policy_min, VariantStockSetting.c.reorder_level, default_reorder_level
+        )
         on_hand = func.coalesce(held.c.on_hand, 0)
         quarantined = func.coalesce(held.c.quarantined, 0)
         sellable = func.greatest(0, on_hand - quarantined)
@@ -288,10 +411,15 @@ class StockViewService:
                 sellable.label("sellable"),
                 level.label("reorder_level"),
                 VariantCost.c.avg_cost.label("avg_cost"),
+                func.coalesce(incoming_transfers.c.qty, 0).label("incoming_transfers"),
+                func.coalesce(incoming_purchases.c.qty, 0).label("incoming_purchases"),
             )
             .join(Product, Product.id == ProductVariant.product_id)
             .outerjoin(Category, Category.id == Product.category_id)
             .outerjoin(held, held.c.variant_id == ProductVariant.id)
+            .outerjoin(policy, policy.c.variant_id == ProductVariant.id)
+            .outerjoin(incoming_transfers, incoming_transfers.c.variant_id == ProductVariant.id)
+            .outerjoin(incoming_purchases, incoming_purchases.c.variant_id == ProductVariant.id)
             .outerjoin(
                 VariantStockSetting,
                 (VariantStockSetting.c.variant_id == ProductVariant.id)
@@ -345,12 +473,15 @@ class StockViewService:
         # returned nothing for a colour the title does not carry.
         for token in (term or "").split():
             query = query.where(variant_token_condition(tenant_id, token))
+        # The status filter reads SELLABLE, the same quantity _row judges: a
+        # quarantined shelf is not stock the shop can sell, and filtering on
+        # on_hand hid it from the "out" list the row itself was labelled with.
         if status == "out":
-            query = query.where(on_hand <= 0)
+            query = query.where(sellable <= 0)
         elif status == "low":
-            query = query.where(on_hand > 0, on_hand <= level)
+            query = query.where(sellable > 0, sellable <= level)
         elif status == "in":
-            query = query.where(on_hand > 0, on_hand > level)
+            query = query.where(sellable > 0, sellable > level)
         return query
 
     @staticmethod
@@ -554,6 +685,8 @@ class StockViewService:
             sellable,
             level,
             avg_cost,
+            incoming_transfers,
+            incoming_purchases,
         ) = r
         on_hand, reserved, quarantined, sellable, level = (
             int(on_hand),
@@ -562,6 +695,7 @@ class StockViewService:
             int(sellable),
             int(level),
         )
+        incoming_transfers, incoming_purchases = int(incoming_transfers), int(incoming_purchases)
         price = Decimal(variant.price)
         cost_value = None if avg_cost is None else to_money(Decimal(avg_cost) * on_hand)
         available = max(0, sellable - reserved)
@@ -584,6 +718,11 @@ class StockViewService:
             "sellable": sellable,
             "reserved": reserved,
             "available": available,
+            # «وارد»: already on its way to this shelf (in-transit transfers +
+            # open purchase orders), never counted in on_hand until it lands.
+            "incoming": incoming_transfers + incoming_purchases,
+            "incoming_transfers": incoming_transfers,
+            "incoming_purchases": incoming_purchases,
             "reorder_level": level,
             "status": stock_status(sellable, level),
             "stock_cost_value": None if cost_value is None else str(cost_value),
@@ -614,10 +753,14 @@ class StockViewService:
         if warehouse_id is not None:
             await StockViewService.ensure_warehouse(session, tenant_id, warehouse_id)
         held = StockViewService._held(tenant_id, warehouse_id)
+        policy = StockViewService._policy_level(tenant_id, warehouse_id)
+        incoming_transfers, incoming_purchases = StockViewService._incoming(tenant_id, warehouse_id)
         on_hand = func.coalesce(held.c.on_hand, 0)
         quarantined = func.coalesce(held.c.quarantined, 0)
         sellable = func.greatest(0, on_hand - quarantined)
-        level = func.coalesce(VariantStockSetting.c.reorder_level, default_reorder_level)
+        level = func.coalesce(
+            policy.c.policy_min, VariantStockSetting.c.reorder_level, default_reorder_level
+        )
         base = (
             select(
                 ProductVariant.id.label("variant_id"),
@@ -626,9 +769,16 @@ class StockViewService:
                 level.label("reorder_level"),
                 VariantCost.c.avg_cost.label("avg_cost"),
                 ProductVariant.price.label("price"),
+                (
+                    func.coalesce(incoming_transfers.c.qty, 0)
+                    + func.coalesce(incoming_purchases.c.qty, 0)
+                ).label("incoming"),
             )
             .join(Product, Product.id == ProductVariant.product_id)
             .outerjoin(held, held.c.variant_id == ProductVariant.id)
+            .outerjoin(policy, policy.c.variant_id == ProductVariant.id)
+            .outerjoin(incoming_transfers, incoming_transfers.c.variant_id == ProductVariant.id)
+            .outerjoin(incoming_purchases, incoming_purchases.c.variant_id == ProductVariant.id)
             .outerjoin(
                 VariantStockSetting,
                 (VariantStockSetting.c.variant_id == ProductVariant.id)
@@ -661,6 +811,7 @@ class StockViewService:
                     ),
                     func.coalesce(func.sum(b.avg_cost * b.on_hand), 0).label("cost_value"),
                     func.coalesce(func.sum(b.price * b.on_hand), 0).label("retail_value"),
+                    func.coalesce(func.sum(b.incoming), 0).label("incoming"),
                 ).select_from(base)
             )
         ).one()
@@ -671,6 +822,7 @@ class StockViewService:
             "out": out_count,
             "low": low_count,
             "alerts": out_count + low_count,
+            "incoming": int(row.incoming),
             # The default that was actually applied (the owner's
             # ``inventory.low_stock_threshold`` setting when the caller passed none):
             # the analytics band reads it back instead of resolving it a second time.

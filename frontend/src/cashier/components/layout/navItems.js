@@ -2,8 +2,10 @@
 // الإعدادات ليست هنا: قسم الإعدادات واحد فقط في النظام الرئيسي.
 
 import {
+  ArrowLeftRight,
   BarChart3,
   Boxes,
+  Building2,
   ClipboardList,
   HardDriveDownload,
   List,
@@ -12,6 +14,7 @@ import {
   ReceiptText,
   RefreshCw,
   RotateCcw,
+  PackagePlus,
   ScanBarcode,
   Shirt,
   ShoppingBag,
@@ -54,6 +57,9 @@ export const navGroups = [
           { to: "/inventory/movements", label: "حركة الأصناف", labelKey: "nav.stockMovements", icon: ClipboardList },
           { to: "/inventory/stocktake", label: "الجرد الفعلي", labelKey: "nav.stocktake", icon: List },
           { to: "/inventory/import", label: "استيراد الأصناف", labelKey: "nav.importItems", icon: RefreshCw },
+          { to: "/inventory/warehouses", label: "الفروع والمخازن", labelKey: "nav.warehouses", icon: Building2 },
+          { to: "/inventory/transfers", label: "تحويلات الفروع", labelKey: "nav.branchTransfers", icon: ArrowLeftRight },
+          { to: "/inventory/replenishment", label: "إعادة التموين", labelKey: "nav.replenishment", icon: PackagePlus },
         ],
       },
     ],
@@ -145,6 +151,9 @@ export function pageTitle(pathname) {
   if (pathname.startsWith("/products/") && pathname.endsWith("/edit")) return "تعديل منتج";
   if (pathname === "/inventory/movements") return "حركة الأصناف";
   if (pathname === "/inventory/stocktake") return "الجرد الفعلي";
+  if (pathname === "/inventory/warehouses") return "الفروع والمخازن";
+  if (pathname === "/inventory/transfers") return "تحويلات الفروع";
+  if (pathname === "/inventory/replenishment") return "إعادة التموين";
   if (pathname === "/returns/log") return "سجل المرتجعات";
   if (pathname === "/exchanges/log") return "سجل الاستبدال";
   const match = flatNav

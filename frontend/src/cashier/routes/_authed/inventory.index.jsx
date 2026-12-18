@@ -50,6 +50,7 @@ const EXPORT_COLUMNS = [
   { header: "الرصيد على الرف", key: "stock" },
   { header: "المتاح للبيع", value: (v) => v.available ?? v.stock },
   { header: "المحجوز", key: "reserved" },
+  { header: "وارد في الطريق", key: "incoming" },
   { header: "حد إعادة الطلب", key: "threshold" },
   { header: "متوسط تكلفة الشراء", value: (v) => costLabel(v.buyPrice, (n) => n.toFixed(2)) },
   { header: "حالة التوفر", value: (v) => INVENTORY_STATUS[v.status]?.label ?? "—" },
@@ -74,7 +75,7 @@ export default function InventoryPage() {
     size: "",
     color: "",
     status: statusFromSearch(search),
-    warehouse: "",
+    warehouse: new URLSearchParams(search).get("warehouse") ?? "",
   });
   const { term, category, brand, season, material, size, color, status, warehouse } = filters;
   // Search lives in the URL (?q=بيج) like the products page.
@@ -203,6 +204,24 @@ export default function InventoryPage() {
                 تخفيض موسم
               </DropdownMenuItem>
               <DropdownMenuItem asChild className="gap-3">
+                <Link to="/cashier/inventory/warehouses">
+                  <Layers className="h-4 w-4" />
+                  الفروع والمخازن
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild className="gap-3">
+                <Link to="/cashier/inventory/transfers">
+                  <History className="h-4 w-4" />
+                  تحويلات الفروع
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild className="gap-3">
+                <Link to="/cashier/inventory/replenishment">
+                  <Percent className="h-4 w-4" />
+                  إعادة التموين
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild className="gap-3">
                 <Link to="/cashier/labels">
                   <Printer className="h-4 w-4" />
                   طباعة الباركود
@@ -256,6 +275,11 @@ export default function InventoryPage() {
             hint={totals?.unknownCost ? `${arabicCount(totals.unknownCost, { zero: "لا أصناف", one: "صنف واحد", two: "صنفان", few: "أصناف", many: "صنفًا" })} بدون تسجيل سعر التكلفة` : undefined}
           />
           <Stat label={t("inv.saleAll", "قيمة البيع المتوقعة")} value={totals ? fmtMoneyShort(totals.retailValue) : "…"} />
+          <Stat
+            label={t("cashier.branch.incoming", "وارد في الطريق")}
+            value={totals ? fmtInt(totals.incoming) : "…"}
+            hint="تحويلات مشحونة وأوامر شراء مفتوحة لم تصل بعد"
+          />
           <Stat
             label={t("inv.lowAll", "أصناف قاربت على النفاد")}
             value={totals ? fmtInt(totals.alerts) : "…"}

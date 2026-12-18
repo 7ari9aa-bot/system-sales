@@ -31,13 +31,16 @@ describe("the cashier sidebar", () => {
 
   it("has one entry per page, not one page holding several", () => {
     const stock = navGroups.flatMap((g) => g.items).find((i) => i.to === "/inventory");
-    expect(stock?.children).toHaveLength(3);
-    expect(new Set(stock.children.map((c) => c.to)).size).toBe(3);
+    expect(stock?.children).toHaveLength(6);
+    expect(new Set(stock.children.map((c) => c.to)).size).toBe(6);
   });
 
   it("names the page you are on", () => {
     expect(pageTitle("/inventory/stocktake")).toBe("الجرد الفعلي");
     expect(pageTitle("/inventory/movements")).toBe("حركة الأصناف");
+    expect(pageTitle("/inventory/warehouses")).toBe("الفروع والمخازن");
+    expect(pageTitle("/inventory/transfers")).toBe("تحويلات الفروع");
+    expect(pageTitle("/inventory/replenishment")).toBe("إعادة التموين");
     expect(pageTitle("/pos")).toBe("الكاشير");
   });
 
@@ -53,6 +56,9 @@ describe("the cashier sidebar", () => {
       "/cashier/inventory/movements",
       "/cashier/inventory/stocktake",
       "/cashier/inventory/import",
+      "/cashier/inventory/warehouses",
+      "/cashier/inventory/transfers",
+      "/cashier/inventory/replenishment",
     ]);
     expect(nav.flatMap((g) => g.items).every((i) => i.to.startsWith("/cashier/"))).toBe(true);
   });
