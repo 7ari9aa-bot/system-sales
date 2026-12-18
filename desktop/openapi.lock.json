@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 852,
-    "sha256": "00cc60df3c5edc689ca4b216b26a24aa13fdfd164cc43b9de2cae12da38aefed",
+    "sha256": "467cd2a85266eb70cd44445eab704d66284ab9f0eb415904c4fc75063a344f8d",
     "typed_operations": 502
   },
   "spec": {
@@ -11268,6 +11268,7 @@
             "usage_limit": {
               "anyOf": [
                 {
+                  "maximum": 1000000.0,
                   "minimum": 1.0,
                   "type": "integer"
                 },
@@ -11280,6 +11281,7 @@
             "usage_limit_per_customer": {
               "anyOf": [
                 {
+                  "maximum": 1000000.0,
                   "minimum": 1.0,
                   "type": "integer"
                 },
