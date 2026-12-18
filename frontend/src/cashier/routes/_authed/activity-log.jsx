@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Image } from "@/cashier/components/ui/image";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
@@ -17,6 +18,8 @@ import { exportCsv } from "@/cashier/lib/exportCsv";
 import { useOptionalT } from "@/lib/i18n";
 import { localize } from "@/cashier/lib/reportText";
 
+const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/9bf26342a_generated_image.png";
+const HERO_ALT = "سجل عمليات المحل";
 
 export default function ActivityLogPage() {
   const t = useOptionalT();
@@ -86,7 +89,7 @@ export default function ActivityLogPage() {
   return (
     <LedgerPage
       hero={
-        <PageHero title={L("pageTitle", "سجل العمليات")}
+        <PageHero image={HERO_IMAGE} imageAlt={HERO_ALT} title={L("pageTitle", "سجل العمليات")}
           description={L("pageDesc", "خط زمني لكل ما يحدث في المحل: البيع والمرتجعات والتوريد ودفعات الموردين والمصروفات وحركات المخزون والورديات")}>
           <Button
             className={BTN}
@@ -189,6 +192,7 @@ export default function ActivityLogPage() {
         }
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
+            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />
             <span>
               {L("shown", "{n} عملية معروضة • مرتبة من الأحدث للأقدم", { n: fmtInt(rows.length) })}
               {feed.hasNextPage ? L("more", " • يوجد المزيد") : ""}

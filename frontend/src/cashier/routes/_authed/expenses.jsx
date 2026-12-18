@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Image } from "@/cashier/components/ui/image";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
@@ -19,6 +20,8 @@ import { EXPENSE_METHODS, expenseErrorMessage, filterExpenses, summarize } from 
 import { useCreateExpenseCategory, useExpenseCategories, useExpenseUsers, useExpenses, usePostExpense, useVoidExpense } from "@/cashier/api/useExpenses";
 import { useWorkingSession } from "@/cashier/api/useShifts";
 import { INVENTORY_WRITE, ORDERS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
+const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/2115fad41_generated_image.png";
+const HERO_ALT = "درج نقدية مفتوح على منضدة المحل مع فواتير";
 
 
 
@@ -117,7 +120,7 @@ export default function ExpensesPage() {
   return (
     <LedgerPage
       hero={
-        <PageHero title="المصروفات" description="تسجيل مصروفات المحل حسب التصنيف والتاريخ والمبلغ وطريقة الدفع">
+        <PageHero image={HERO_IMAGE} imageAlt={HERO_ALT} title="المصروفات" description="تسجيل مصروفات المحل حسب التصنيف والتاريخ والمبلغ وطريقة الدفع">
           <Button
             className={BTN}
             onClick={() => {
@@ -247,6 +250,7 @@ export default function ExpensesPage() {
         }
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
+            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />
             <span>
               {fmtInt(filtered.length)} مصروفًا • الإجمالي {fmtMoney(shownTotal)}
             </span>

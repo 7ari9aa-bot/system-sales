@@ -5,8 +5,9 @@
  * (BatchProductIntake deleted); inventory has one primary action plus a
  * «المزيد» menu, filters ordered by merchant importance, and a summary
  * strip instead of four equal cards.
- * P5: no generated banner images, gradients, glow, glass, or decorative
- * Sparkles outside the assistant; the full-width page banner stays, solid.
+ * P5: no glow, glass, or decorative Sparkles outside the assistant; the
+ * full-width page banner stays with its image and scrim (restored after
+ * PR #403 removed the banner images outside the approved scope).
  * Protected: inbox and POS/returns/exchange screens (and their logs'
  * banners) are untouched; «موقعي»/«النظرة العامة» stay (P1 guard).
  */
@@ -17,37 +18,15 @@ import path from "node:path";
 const SRC = (rel) => fs.readFileSync(path.resolve(__dirname, rel), "utf8");
 const exists = (rel) => fs.existsSync(path.resolve(__dirname, rel));
 
-const LEDGER_PAGES = [
-  "../cashier/components/products/ProductsCatalogPage.jsx",
-  "../cashier/components/products/ProductEditorHero.jsx",
-  "../cashier/components/labels/LabelsHero.jsx",
-  "../cashier/routes/_authed/activity-log.jsx",
-  "../cashier/routes/_authed/expenses.jsx",
-  "../cashier/routes/_authed/inventory.movements.jsx",
-  "../cashier/routes/_authed/purchases.jsx",
-  "../cashier/routes/_authed/reports.jsx",
-  "../cashier/routes/_authed/shifts.jsx",
-  "../cashier/routes/_authed/supplier-returns.jsx",
-  "../cashier/routes/_authed/suppliers.jsx",
-  "../cashier/routes/_authed/labels.jsx",
-];
-
-describe("P5 identity — no AI-looking banners", () => {
-  it("ledger/product pages carry no generated banner image", () => {
-    for (const rel of LEDGER_PAGES) {
-      expect(SRC(rel), rel).not.toContain("base44");
-      expect(SRC(rel), rel).not.toContain("generated_");
-    }
-  });
-
-  it("the full-width banner stays, solid, with a real title size", () => {
+describe("P5 identity — banner images restored, no decorative glow/Sparkles", () => {
+  it("the full-width banner image and scrim stay, with a real title size", () => {
     const hero = SRC("../cashier/components/ui-kit/PageHero.jsx");
-    expect(hero).toContain("min-h-[132px]");
+    expect(hero).toContain("min-h-[150px]");
     expect(hero).toContain('text-[22px]');
-    expect(hero).not.toContain("linear-gradient");
+    expect(hero).toContain("absolute inset-0 h-full w-full");
+    expect(hero).toContain("rgba(51,50,46,0.88)");
     const styles = SRC("../cashier/components/products/formStyles.js");
     expect(styles).not.toContain("radial-gradient");
-    expect(styles).not.toContain("linear-gradient");
     expect(styles).not.toContain("GLOW");
   });
 
