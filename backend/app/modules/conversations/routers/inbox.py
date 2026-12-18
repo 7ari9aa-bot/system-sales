@@ -189,7 +189,8 @@ async def inbox_query(
     unassigned: bool = False,
     channel: str | None = None,
     customer_id: uuid.UUID | None = None,
-    archived: bool = False,
+    conversation_id: uuid.UUID | None = None,
+    archived: bool | None = None,
     search: str | None = None,
     unread_only: bool = False,
     waiting_only: bool = False,
@@ -203,6 +204,14 @@ async def inbox_query(
     predicates. Before this endpoint had a read model of its own it answered
     none of the last-message or SLA columns and the browser joined ``/sla/risk``
     into it; the filters it does have now are why "My Inbox" can page correctly.
+
+    ``conversation_id`` reads ONE row back by id — the open conversation the
+    poll refreshes even when the current filter excludes it (a colleague
+    reassigned it away, it was archived). The channel allowlist still
+    applies, so a row on a channel the caller may not see answers empty,
+    exactly as the list does; and with no ``archived`` named, that one row
+    answers archived or not. Every other caller keeps the old default:
+    no ``archived`` means the unarchived list.
     """
     before_at, before_id = decode_keyset(cursor) if cursor else (None, None)
     rows = await InboxQuery.page(
@@ -214,7 +223,8 @@ async def inbox_query(
         channel=channel,
         channels=await _allowed_channels(ctx),
         customer_id=customer_id,
-        archived=archived,
+        conversation_id=conversation_id,
+        archived=archived if archived is not None else (None if conversation_id else False),
         search=search,
         unread_only=unread_only,
         waiting_only=waiting_only,
@@ -225,7 +235,9 @@ async def inbox_query(
     page, next_cursor = _inbox_page(rows, limit)
     # Whole-inbox per-channel counts ride along (B-05): badges/filter counts
     # must not be sums of this page. Only on the first page — a cursor page
-    # does not need them and polling refreshes them with the first page.
+    # does not need them and polling refreshes them with the first page. A
+    # one-row read-back is not a page either: its caller already holds the
+    # counts from the list poll beside it.
     counts = (
         await InboxQuery.counts(
             ctx.session,
@@ -233,7 +245,7 @@ async def inbox_query(
             channels=await _allowed_channels(ctx),
             user_id=ctx.user.id,
         )
-        if cursor is None
+        if cursor is None and conversation_id is None
         else None
     )
     return {
@@ -919,7 +931,22 @@ async def list_assignees(
     who could open the conversation are listed; ``channel`` (the open
     conversation's channel, when the menu asks) applies their channel
     access too.
+
+    The named channel is the caller's word, so it is checked before it
+    narrows anything: an invented name would answer with exactly the
+    all-access members (owner/manager pass every channel check, nobody
+    else passes a channel that does not exist) — a role oracle — and a
+    real channel the caller themselves is locked out of would let them
+    enumerate who else is locked out of it by subtraction. Unknown name:
+    refused. Known but not theirs: the same refusal opening a
+    conversation on it earns.
     """
+    if channel is not None:
+        if channel not in _channel_access.known_providers():
+            raise ValidationError("unknown channel")
+        allowed = await _allowed_channels(ctx)
+        if allowed is not None and channel not in allowed:
+            raise PermissionDeniedError("channel is not enabled for this user")
     return [
         {"id": str(member["id"]), "name": member["name"]}
         for member in await _eligible_assignees(ctx, channel)

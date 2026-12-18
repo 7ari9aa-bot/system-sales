@@ -11,7 +11,15 @@ import { useInstagramPosts } from "@/hooks/useInstagramPosts";
 import { useProfileBackfill } from "@/hooks/useProfileBackfill";
 import { appendLocalMessage, retryMessage, sendReaction, sendReply, setMyReaction } from "@/lib/inboxSend";
 import { previewLine } from "@/lib/inboxPreview";
-import { adjustAssignmentCounts, applyAssignmentToMap, requestAssignment } from "@/lib/inboxAssignment";
+import {
+  adjustAssignmentCounts,
+  applyAssignmentToMap,
+  applyOpenRowToMap,
+  assignmentVersionsChanged,
+  createAssigneeLoader,
+  preserveNewerAssignments,
+  requestAssignment,
+} from "@/lib/inboxAssignment";
 import { formatBubbleTime, formatListTime } from "@/lib/dates";
 import { customerInitials } from "@/lib/customerIdentity";
 import { normalizeSearch } from "@/components/inbox/whatsapp/chatListState";
@@ -319,6 +327,12 @@ export function InboxProvider({ children }) {
   const [assignees, setAssignees] = useState([]);
   const [assigneesError, setAssigneesError] = useState("");
   const [assigningIds, setAssigningIds] = useState(() => new Set());
+  // One version per conversation, bumped when the server confirms an
+  // assignment made here. List/poll answers snapshot it when they leave;
+  // an answer that left before the confirmation must not write the old
+  // assignee (or the old counts) back over it when it lands.
+  const assignmentVersionRef = useRef(new Map());
+  const openRowRequestRef = useRef(0);
   const [pendingDecision, setPendingDecision] = useState(false);
   const [error, setError] = useState(null);
   const activeMessageRequestRef = useRef({ conversationId: null, channelId: null });
@@ -397,6 +411,10 @@ export function InboxProvider({ children }) {
   const loadChannelPage = useCallback(async (channelId, { cursor = null, replace = false, search = "", viewFilter = "all" } = {}) => {
     const requestSeq = (channelRequestRef.current[channelId] || 0) + 1;
     channelRequestRef.current[channelId] = requestSeq;
+    // The assignment generation this answer belongs to: an assignment the
+    // server confirms while the request is in flight is newer than
+    // anything this answer can say about that conversation.
+    const assignmentVersionsAtStart = new Map(assignmentVersionRef.current);
     const params = channelParams(channelId, { cursor, search, viewFilter });
     const activeRequest = api(`/inbox?${params.toString()}`);
     // Archived rows ride along on an unfiltered first page so the Archived
@@ -407,7 +425,13 @@ export function InboxProvider({ children }) {
     const response = await activeRequest;
     const archivedResponse = archivedRequest ? await archivedRequest : null;
     if (channelRequestRef.current[channelId] !== requestSeq) return null;
-    if (response?.counts) setCountsByChannel(response.counts);
+    // Counts from an answer that left before a confirmed assignment are
+    // the old mine/unassigned split; the assignment already adjusted the
+    // chips from the server's answer, and the next poll re-reads them.
+    if (response?.counts
+      && !assignmentVersionsChanged(assignmentVersionsAtStart, assignmentVersionRef.current)) {
+      setCountsByChannel(response.counts);
+    }
     const seen = new Set();
     const rows = [];
     for (const row of [...(response?.items ?? []), ...(archivedResponse?.items ?? [])]) {
@@ -417,10 +441,15 @@ export function InboxProvider({ children }) {
     }
     setConvMap((previous) => {
       const existing = previous[channelId] || [];
+      // Rows assigned here since this answer left keep the assignee the
+      // server confirmed; every other field still refreshes.
+      const freshRows = preserveNewerAssignments(
+        rows, existing, assignmentVersionsAtStart, assignmentVersionRef.current,
+      );
       const demoRows = demoAccount ? loadDemoInbox()[channelId] || [] : [];
       const next = replace
-        ? mergeConversations([...demoRows, ...existing.filter((r) => !demoRows.some((d) => d.id === r.id))], rows)
-        : mergeConversations(existing, [...existing.filter((r) => !rows.some((n) => n.id === r.id)), ...rows]);
+        ? mergeConversations([...demoRows, ...existing.filter((r) => !demoRows.some((d) => d.id === r.id))], freshRows)
+        : mergeConversations(existing, [...existing.filter((r) => !freshRows.some((n) => n.id === r.id)), ...freshRows]);
       // A replace under search/filter is the server's answer for that view:
       // rows outside it must disappear, not linger from the unfiltered list.
       // The one exception is the conversation on screen: switching to
@@ -430,7 +459,7 @@ export function InboxProvider({ children }) {
       // still filters it out locally; only the open pane reads it.
       const finalRows = replace && (search.trim() || viewFilter !== "all")
         ? (() => {
-            const mapped = rows.map((row) => {
+            const mapped = freshRows.map((row) => {
               const old = existing.find((r) => r.id === row.id);
               return old?.messages?.length ? { ...row, messages: old.messages } : row;
             });
@@ -629,6 +658,28 @@ export function InboxProvider({ children }) {
       reloadApprovals().catch(() => {});
       const open = activeMessageRequestRef.current;
       if (open.conversationId && !isDemoConversation(open.conversationId)) {
+        // The open row itself, read back by id: when the current filter
+        // excludes it (a colleague reassigned it away, it was archived),
+        // the list answer above preserves the row verbatim — without this
+        // read its header would keep the old assignee until the filter
+        // changed. Only the row's fields move; the open conversation and
+        // its loaded messages stay. Sequenced like the list, and an
+        // assignment confirmed here while the read was in flight keeps
+        // its assignee over this answer's older snapshot.
+        const openRowSeq = (openRowRequestRef.current += 1);
+        const assignmentVersionsAtStart = new Map(assignmentVersionRef.current);
+        api(`/inbox?${new URLSearchParams({ conversation_id: open.conversationId, limit: "1" }).toString()}`)
+          .then((response) => {
+            if (openRowRequestRef.current !== openRowSeq) return;
+            const row = (response?.items || []).find((item) => item.id === open.conversationId);
+            if (!row) return;
+            const freshRow = toConversation(row, getChannel(open.channelId), t, lang);
+            setConvMap((previous) => applyOpenRowToMap(
+              previous, open.channelId, freshRow,
+              assignmentVersionsAtStart, assignmentVersionRef.current,
+            ));
+          })
+          .catch(() => {});
         api(`/conversations/${open.conversationId}/messages?limit=${MESSAGE_PAGE_SIZE}`)
           .then((response) => {
             const fresh = (response?.items || []).map((m) => toMessage(m, lang));
@@ -675,7 +726,7 @@ export function InboxProvider({ children }) {
       unsubscribe();
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [lang, loadChannelPage, reloadApprovals]);
+  }, [lang, loadChannelPage, reloadApprovals, t]);
 
   // Customers page deep-link: /inbox?customer=<id> opens that customer's
   // conversation (B-30), fetching it directly when it is not on a loaded page.
@@ -998,26 +1049,45 @@ export function InboxProvider({ children }) {
   // Who a conversation can be assigned to. Names only, from the inbox's
   // own roster — the settings roster stays behind settings:read, which
   // staff working this inbox do not hold. A failure never blocks
-  // assign-to-me/unassign; the menu says the roster could not load.
+  // assign-to-me/unassign; the menu says the roster could not load. The
+  // roster is channel-scoped (only members who could open THIS chat), so
+  // loads are sequenced: switching the open conversation's channel — or
+  // opening the menu — reloads it, and a slow answer for the channel just
+  // left must not land over the new channel's roster.
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  const assigneesLoaderRef = useRef(null);
+  if (!assigneesLoaderRef.current) {
+    assigneesLoaderRef.current = createAssigneeLoader(
+      (channel) => api(channel ? `/inbox/assignees?channel=${encodeURIComponent(channel)}` : "/inbox/assignees"),
+      {
+        onRows: (rows) => {
+          setAssignees(Array.isArray(rows) ? rows.filter((row) => row?.id && row?.name) : []);
+          setAssigneesError("");
+        },
+        onError: () => {
+          setAssigneesError(langRef.current === "ar" ? "تعذر تحميل أعضاء الفريق." : "Could not load team members.");
+        },
+      },
+    );
+  }
   const loadAssignees = useCallback(async (channel) => {
     if (demoAccount) {
+      assigneesLoaderRef.current.invalidate();
       setAssignees(user?.id ? [{ id: user.id, name: user.full_name || user.name || String(user.email || "").split("@")[0] }] : []);
       setAssigneesError("");
       return;
     }
-    try {
-      // The menu asks with the open conversation's channel, so the roster
-      // is only members who could open THIS chat (active, permitted, and
-      // not locked out of the channel); the mount load has no channel yet.
-      const rows = await api(channel ? `/inbox/assignees?channel=${encodeURIComponent(channel)}` : "/inbox/assignees");
-      setAssignees(Array.isArray(rows) ? rows.filter((row) => row?.id && row?.name) : []);
-      setAssigneesError("");
-    } catch {
-      setAssigneesError(lang === "ar" ? "تعذر تحميل أعضاء الفريق." : "Could not load team members.");
-    }
-  }, [demoAccount, lang, user?.email, user?.full_name, user?.id, user?.name]);
+    await assigneesLoaderRef.current(channel);
+  }, [demoAccount, user?.email, user?.full_name, user?.id, user?.name]);
 
-  useEffect(() => { void loadAssignees(); }, [loadAssignees]);
+  // The roster follows the open conversation's channel: a roster narrowed
+  // for WhatsApp left standing over a Messenger chat hides the assignee's
+  // name (she may be locked out of WhatsApp, not Messenger) and offers
+  // the wrong members until the menu happens to reload it. The previous
+  // roster stays on screen until the new answer lands, so the name does
+  // not blink out; the loader's sequence keeps the answers in order.
+  useEffect(() => { void loadAssignees(effectiveChannelId); }, [effectiveChannelId, loadAssignees]);
 
   // Assign, reassign or unassign (userId null) the open conversation. The
   // list and the mine/unassigned counts change only from the server's
@@ -1026,6 +1096,9 @@ export function InboxProvider({ children }) {
   async function assignConversation(conversation, userId) {
     if (!conversation?.id || assigningIds.has(conversation.id)) return false;
     if (isDemoConversation(conversation.id)) {
+      assignmentVersionRef.current.set(
+        conversation.id, (assignmentVersionRef.current.get(conversation.id) || 0) + 1,
+      );
       setConvMap((previous) => {
         const next = applyAssignmentToMap(previous, conversation.id, userId ?? null);
         saveDemoInbox(Object.fromEntries(CHANNELS.map((channel) => [
@@ -1040,6 +1113,12 @@ export function InboxProvider({ children }) {
     setError(null);
     try {
       const assigneeUserId = await requestAssignment(api, conversation.id, userId ?? null);
+      // Bump only on the server's confirmation: a poll that left before
+      // it carries the old assignee and must not write it back, while a
+      // poll that leaves after it reads the new one from the server.
+      assignmentVersionRef.current.set(
+        conversation.id, (assignmentVersionRef.current.get(conversation.id) || 0) + 1,
+      );
       setConvMap((previous) => applyAssignmentToMap(previous, conversation.id, assigneeUserId));
       // Server counts exclude archived chats, so assigning one must not
       // move the local mine/unassigned counts either.

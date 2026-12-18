@@ -110,6 +110,7 @@ class InboxQuery:
         channel: str | None = None,
         channels: list[str] | None = None,
         customer_id: UUID | None = None,
+        conversation_id: UUID | None = None,
         archived: bool | None = False,
         pinned_only: bool = False,
         search: str | None = None,
@@ -160,6 +161,11 @@ class InboxQuery:
         if customer_id is not None:
             where.append("c.customer_id = :customer_id")
             params["customer_id"] = str(customer_id)
+        if conversation_id is not None:
+            # One row by id, still inside this tenant and the caller's
+            # channel allowlist above — never a way around either.
+            where.append("c.id = :conversation_id")
+            params["conversation_id"] = str(conversation_id)
         if unread_only:
             where.append("(c.unread_count > 0 OR c.marked_unread)")
         if waiting_only:

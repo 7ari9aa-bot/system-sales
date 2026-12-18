@@ -109,6 +109,18 @@ async def access_rows(
     return {row.provider: row for row in rows}
 
 
+def known_providers() -> set[str]:
+    """The closed set of channel names a caller may name.
+
+    Anything outside it is not a channel: a roster narrowed by an invented
+    name would answer with exactly the all-access members (owner/manager),
+    because ``allowed_providers`` returns None for them and a made-up
+    provider is in nobody else's allowlist — a role oracle by query string.
+    Callers that accept a channel from the wire check membership here first.
+    """
+    return {spec.name for spec in list_connection_specs()}
+
+
 async def allowed_providers(
     session: AsyncSession,
     tenant_id: uuid.UUID,

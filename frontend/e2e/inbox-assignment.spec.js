@@ -52,6 +52,11 @@ async function boot(page, { failAssign = false, rows: initialRows = null } = {})
     }
     if (url.pathname === "/api/v1/inbox") {
       inboxUrls.push(url.search);
+      // The poll's one-row read-back of the open conversation.
+      const conversationId = url.searchParams.get("conversation_id");
+      if (conversationId) {
+        return send({ items: rows.filter((x) => x.id === conversationId), next_cursor: null, counts: null });
+      }
       const archived = url.searchParams.get("archived") === "true";
       let items = rows.filter((x) => Boolean(x.archived_at) === archived);
       if (url.searchParams.get("unassigned") === "true") items = items.filter((x) => !x.assignee_user_id);
@@ -185,4 +190,32 @@ test("the poll after reassigning the open chat away does not swap it either", as
   // Omar is still open — the replacement narrowed the list, not the pane.
   await expect(button).toContainText("مسندة إلى منى سامي");
   await expect(page.getByTestId("header-name")).toHaveText("Omar");
+});
+
+test("the poll refreshes the open chat a colleague reassigned outside the filter", async ({ page }) => {
+  test.setTimeout(60_000);
+  const rows = makeRows();
+  rows[0].assignee_user_id = MONA; // Sara, the open one, belongs to a colleague
+  rows[1].assignee_user_id = ME; // Omar is mine
+  const { inboxUrls } = await boot(page, { rows });
+  const button = page.getByTestId("assignment-button");
+
+  await page.getByTestId("chat-row").filter({ hasText: "Sara" }).click();
+  await expect(button).toContainText("مسندة إلى منى سامي");
+  await page.getByTestId("tab-mine").click();
+  await expect(page.getByTestId("chat-row")).toHaveCount(1);
+  await page.waitForTimeout(700);
+  await expect(button).toContainText("مسندة إلى منى سامي");
+
+  // A colleague unassigns Sara on the server. She stays outside the mine
+  // filter, so the list answer never carries her row again — the poll's
+  // one-row read-back is what must move the header, without swapping the
+  // open conversation.
+  rows[0].assignee_user_id = null;
+  const readBacks = () => inboxUrls.filter((search) => search.includes("conversation_id=")).length;
+  const before = readBacks();
+  await expect.poll(readBacks, { timeout: 25_000 }).toBeGreaterThan(before);
+  await expect(button).toContainText("غير مسندة");
+  await expect(page.getByTestId("header-name")).toHaveText("Sara");
+  await expect(page.getByTestId("chat-row")).toHaveCount(1);
 });

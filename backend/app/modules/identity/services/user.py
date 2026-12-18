@@ -19,7 +19,6 @@ from app.modules.identity.models import (
     Tenant,
     TenantUser,
     User,
-    WorkspaceMembership,
     role_permissions,
 )
 from app.modules.identity.services.settings import timezone_refusal
@@ -73,27 +72,38 @@ class UserService:
         the address itself never leaves identity. ``role_code`` is for the
         caller's own server-side gates (channel access treats owner/manager
         as all-access); it is not part of any wire shape.
+
+        Colleagues' grants are read through
+        ``public._workspace_grants_for_tenant`` (fe2026121801), not the
+        table: under RLS a grant row is visible to a colleague only when
+        it carries this tenant_id, so a tenant-less grant — or one stamped
+        with a sister store of the same workspace — was invisible here
+        while ``deps`` resolved that same member from it through the
+        self-access branch. The eligible member vanished from the roster,
+        or the divergent legacy mirror answered in the grant's place. The
+        function is the narrow trusted path: it re-checks that the bound
+        tenant is this tenant and that the bound caller's own effective
+        role holds ``permission_code``, and returns only ``(user_id,
+        role_id)`` for grants on this store's owning workspace.
         """
         workspace_role = sa.orm.aliased(Role)
         legacy_role = sa.orm.aliased(Role)
+        grant = sa.func.public._workspace_grants_for_tenant(
+            tenant_id, permission_code
+        ).table_valued("user_id", "role_id", name="workspace_grant")
         effective_role_id = sa.case(
-            (WorkspaceMembership.workspace_id.is_not(None), WorkspaceMembership.role_id),
+            (grant.c.user_id.is_not(None), grant.c.role_id),
             else_=TenantUser.role_id,
         )
         effective_role_code = sa.case(
-            (WorkspaceMembership.workspace_id.is_not(None), workspace_role.code),
+            (grant.c.user_id.is_not(None), workspace_role.code),
             else_=legacy_role.code,
         )
         # A member is whoever holds a workspace grant on this store's
         # workspace OR a legacy tenant row — the same union
-        # ``tenant_ids_for_user`` walks from the other direction. Under RLS a
-        # colleague's grant row is visible when it carries this tenant_id;
-        # a tenant-less grant row stays invisible and the synced legacy row
-        # answers instead, which is the fallback deps already relies on.
+        # ``tenant_ids_for_user`` walks from the other direction.
         member_ids = sa.union(
-            select(WorkspaceMembership.user_id)
-            .join(Tenant, Tenant.workspace_id == WorkspaceMembership.workspace_id)
-            .where(Tenant.id == tenant_id),
+            select(grant.c.user_id),
             select(TenantUser.user_id).where(TenantUser.tenant_id == tenant_id),
         ).subquery()
         permitted_roles = (
@@ -112,13 +122,7 @@ class UserService:
                 .select_from(member_ids)
                 .join(User, User.id == member_ids.c.user_id)
                 .join(Tenant, Tenant.id == tenant_id)
-                .outerjoin(
-                    WorkspaceMembership,
-                    sa.and_(
-                        WorkspaceMembership.workspace_id == Tenant.workspace_id,
-                        WorkspaceMembership.user_id == User.id,
-                    ),
-                )
+                .outerjoin(grant, grant.c.user_id == User.id)
                 .outerjoin(
                     TenantUser,
                     sa.and_(
@@ -126,7 +130,7 @@ class UserService:
                         TenantUser.user_id == User.id,
                     ),
                 )
-                .outerjoin(workspace_role, workspace_role.id == WorkspaceMembership.role_id)
+                .outerjoin(workspace_role, workspace_role.id == grant.c.role_id)
                 .outerjoin(legacy_role, legacy_role.id == TenantUser.role_id)
                 .where(
                     User.is_active.is_(True),

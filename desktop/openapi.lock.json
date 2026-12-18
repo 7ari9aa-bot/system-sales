@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 853,
-    "sha256": "312fa6220405367f20a365ef4ebab8d10d70a3a8c308fad788e82b34871d09ba",
+    "sha256": "8ea715c23cff00580a34c2388933f748db4b65c2290ea06aa82713fd56c66e8e",
     "typed_operations": 502
   },
   "spec": {
@@ -69749,7 +69749,7 @@
       },
       "/api/v1/inbox": {
         "get": {
-          "description": "§137 ``InboxQuery``: the whole inbox page in one read.\n\nConversation + customer + last message + assignment + unread + SLA clock,\nwith §99's views (``my`` / ``unassigned`` / status slices) expressed as SQL\npredicates. Before this endpoint had a read model of its own it answered\nnone of the last-message or SLA columns and the browser joined ``/sla/risk``\ninto it; the filters it does have now are why \"My Inbox\" can page correctly.",
+          "description": "§137 ``InboxQuery``: the whole inbox page in one read.\n\nConversation + customer + last message + assignment + unread + SLA clock,\nwith §99's views (``my`` / ``unassigned`` / status slices) expressed as SQL\npredicates. Before this endpoint had a read model of its own it answered\nnone of the last-message or SLA columns and the browser joined ``/sla/risk``\ninto it; the filters it does have now are why \"My Inbox\" can page correctly.\n\n``conversation_id`` reads ONE row back by id — the open conversation the\npoll refreshes even when the current filter excludes it (a colleague\nreassigned it away, it was archived). The channel allowlist still\napplies, so a row on a channel the caller may not see answers empty,\nexactly as the list does; and with no ``archived`` named, that one row\nanswers archived or not. Every other caller keeps the old default:\nno ``archived`` means the unarchived list.",
           "operationId": "inbox_query_api_v1_inbox_get",
           "parameters": [
             {
@@ -69830,12 +69830,35 @@
             },
             {
               "in": "query",
+              "name": "conversation_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Conversation Id"
+              }
+            },
+            {
+              "in": "query",
               "name": "archived",
               "required": false,
               "schema": {
-                "default": false,
-                "title": "Archived",
-                "type": "boolean"
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Archived"
               }
             },
             {
@@ -69995,7 +70018,7 @@
       },
       "/api/v1/inbox/assignees": {
         "get": {
-          "description": "Who a conversation can be assigned to: eligible members, by name.\n\nThe settings roster (``GET /users``) carries every teammate's email and\nrole, so it stays behind ``settings:read`` — which staff and cashiers,\nthe very people who work the inbox, do not hold. Assignment only needs\nan id and a display name, so this answers exactly that and nothing\nmore: no email (a member with no name is shown by the part of their\naddress before the @, never the whole address), no role. Only members\nwho could open the conversation are listed; ``channel`` (the open\nconversation's channel, when the menu asks) applies their channel\naccess too.",
+          "description": "Who a conversation can be assigned to: eligible members, by name.\n\nThe settings roster (``GET /users``) carries every teammate's email and\nrole, so it stays behind ``settings:read`` — which staff and cashiers,\nthe very people who work the inbox, do not hold. Assignment only needs\nan id and a display name, so this answers exactly that and nothing\nmore: no email (a member with no name is shown by the part of their\naddress before the @, never the whole address), no role. Only members\nwho could open the conversation are listed; ``channel`` (the open\nconversation's channel, when the menu asks) applies their channel\naccess too.\n\nThe named channel is the caller's word, so it is checked before it\nnarrows anything: an invented name would answer with exactly the\nall-access members (owner/manager pass every channel check, nobody\nelse passes a channel that does not exist) — a role oracle — and a\nreal channel the caller themselves is locked out of would let them\nenumerate who else is locked out of it by subtraction. Unknown name:\nrefused. Known but not theirs: the same refusal opening a\nconversation on it earns.",
           "operationId": "list_assignees_api_v1_inbox_assignees_get",
           "parameters": [
             {
