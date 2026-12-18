@@ -4,12 +4,12 @@ import { ShellIcon, type ShellIconName } from './icons'
 /**
  * Ctrl+K: every workstation destination and the cashier's standing actions
  * from one keyboard-first list — type to filter, arrows to move, Enter to
- * go, Escape to close. The till already speaks F1/F2/F3/F9; this is the
+ * go, Escape to close. The till already speaks F2/F4, as on the web; this is the
  * same idea for the whole shell, so a cashier never hunts the sidebar
  * with a customer waiting.
  *
  * Actions are only the ones the shell can truly perform: switching tabs.
- * Cashier actions (pay, hold, return, shift) keep their F-keys inside the
+ * Cashier actions keep their web F-keys (F2 pay, F4 hold) inside the
  * cashier screen, where their state lives — the palette takes you there
  * and names the key, it does not fake the action from outside.
  */

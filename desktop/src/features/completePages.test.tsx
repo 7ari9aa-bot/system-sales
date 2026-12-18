@@ -359,7 +359,7 @@ describe('<CashierView> returns are real', () => {
     })
     render(<CashierView platform={platform} />)
     await waitFor(() => expect(screen.getByText('قميص')).toBeTruthy())
-    fireEvent.keyDown(window, { key: 'F3' })
+    fireEvent.click(screen.getByText(/↩ مرتجع/))
     await waitFor(() => expect(screen.getByText('مرتجع فاتورة')).toBeTruthy())
     fireEvent.change(screen.getByPlaceholderText(/رقم الفاتورة أو اسم العميل/), {
       target: { value: 'POS-100' },
@@ -369,7 +369,7 @@ describe('<CashierView> returns are real', () => {
     fireEvent.click(screen.getByText(/POS-100/))
     await waitFor(() => expect(screen.getByText(/قابل للإرجاع 2/)).toBeTruthy())
     fireEvent.change(screen.getByLabelText(/كمية إرجاع/), { target: { value: '1' } })
-    fireEvent.click(screen.getByText('تنفيذ المرتجع والاسترداد'))
+    fireEvent.keyDown(window, { key: 'F2' })
     await waitFor(() =>
       expect(
         calls.some(
@@ -546,7 +546,7 @@ describe('<CashierView> exchange settles on the atomic server path', () => {
     })
     render(<CashierView platform={platform} />)
     await waitFor(() => expect(screen.getByText('قميص')).toBeTruthy())
-    fireEvent.keyDown(window, { key: 'F3' })
+    fireEvent.click(screen.getByText(/↩ مرتجع/))
     await waitFor(() => expect(screen.getByText('مرتجع فاتورة')).toBeTruthy())
     fireEvent.click(screen.getByText('استبدال بمنتج آخر'))
     fireEvent.change(screen.getByPlaceholderText(/رقم الفاتورة أو اسم العميل/), {
@@ -561,7 +561,7 @@ describe('<CashierView> exchange settles on the atomic server path', () => {
     await waitFor(() => expect(screen.getByText(/هودي —/)).toBeTruthy())
     fireEvent.click(screen.getByText(/هودي —/))
     await waitFor(() => expect(screen.getByText(/يدفع العميل/)).toBeTruthy())
-    fireEvent.click(screen.getByText('تنفيذ الاستبدال وتسوية الفرق'))
+    fireEvent.click(screen.getByText('تنفيذ الاستبدال وتسوية الفرق [F2]'))
     await waitFor(() =>
       expect(
         calls.some((c) => c.endpoint === 'pos/sessions/sess-1/exchanges' && c.method === 'POST'),

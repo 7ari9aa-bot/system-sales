@@ -325,6 +325,15 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     }
   }
 
+  // The web till completes a return/exchange with F2 exactly when its
+  // complete button is enabled; the desktop modal mirrors that one gate.
+  const canCompleteReturn =
+    !returnBusy &&
+    !!activeSessionId &&
+    !!selectedReturnReceipt &&
+    Object.values(returnQuantities).some((qty) => qty > 0) &&
+    !(exchangeMode && replacement.length === 0)
+
   const submitReturn = async (): Promise<void> => {
     if (!activeSessionId || !selectedReturnReceipt) return
     const lines = selectedReturnReceipt.lines
@@ -860,6 +869,16 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     setIsCheckingOut(false)
   }, [platform, activeRegisterId, shift.isOpen, shift.cashierName, cart, totalCents, tax, isCheckingOut, outbox, tenantId, shop.currency, storeName, formatCents])
 
+  // Latest return/exchange completion for the F2 handler below: the submit
+  // functions close over quantities/replacement, so the handler reads them
+  // through this ref instead of a stale effect closure.
+  const completeReturnRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    completeReturnRef.current = () => {
+      void (exchangeMode ? submitExchange() : submitReturn())
+    }
+  })
+
   // Hold current cart — durably, in the held-carts document, so a tab
   // switch or restart cannot delete a customer's parked sale.
   const handleHoldCart = useCallback((): void => {
@@ -884,7 +903,11 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     setNotice({ kind: 'success', text: 'عُلّقت السلة وحُفظت على هذه المحطة حتى تُستكمل أو تُلغى.' })
   }, [cart, holdNoteInput, heldRecords, persistHeld])
 
-  // POS Keyboard Shortcuts (F1: Pay, F2: Hold/Queue, F3: Return, F4: Search, F9: Shift, Esc: Close modals)
+  // POS F-keys mirror the web till exactly (frontend pos/returns/exchanges):
+  // F2 completes — payment here, return/exchange inside that modal — and
+  // F4 holds the invoice. No other F-key does anything: a cashier moving
+  // between web and desktop must never collect when they meant to hold.
+  // Like the web (!dialog), F2/F4 stay inert while another modal is open.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent): void => {
       // Escape closes open modals
@@ -911,45 +934,28 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
         }
       }
 
-      // F1: Checkout / Payment
-      if (e.key === 'F1') {
+      const anyModalOpen =
+        isPaymentOpen || isShiftModalOpen || isHeldCartsModalOpen || isReturnsModalOpen
+
+      // F2: complete — pay on the till, execute inside returns/exchange.
+      if (e.key === 'F2') {
         e.preventDefault()
-        if (shift.isOpen && cart.length > 0) {
+        if (isReturnsModalOpen) {
+          if (canCompleteReturn) {
+            completeReturnRef.current()
+          }
+        } else if (!anyModalOpen && shift.isOpen && cart.length > 0) {
           setIsPaymentOpen(true)
         }
         return
       }
 
-      // F2: Hold cart / View held carts
-      if (e.key === 'F2') {
-        e.preventDefault()
-        if (cart.length > 0) {
-          handleHoldCart()
-        } else {
-          setIsHeldCartsModalOpen((prev) => !prev)
-        }
-        return
-      }
-
-      // F3: Returns & Refunds
-      if (e.key === 'F3') {
-        e.preventDefault()
-        setIsReturnsModalOpen(true)
-        return
-      }
-
-      // F4: Search input focus
+      // F4: hold the current invoice.
       if (e.key === 'F4') {
         e.preventDefault()
-        searchInputRef.current?.focus()
-        searchInputRef.current?.select()
-        return
-      }
-
-      // F9: Shifts management
-      if (e.key === 'F9') {
-        e.preventDefault()
-        setIsShiftModalOpen(true)
+        if (!anyModalOpen && cart.length > 0) {
+          handleHoldCart()
+        }
         return
       }
 
@@ -981,6 +987,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     isReturnsModalOpen,
     handleHoldCart,
     handleCheckout,
+    canCompleteReturn,
   ])
 
   // Restore held cart
@@ -1142,7 +1149,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
             ref={searchInputRef}
             type="text"
             className="pos-search-input"
-            placeholder="امسح الباركود أو ابحث بالاسم، الكود، SKU ثم Enter للإضافة... [F4]"
+            placeholder="امسح الباركود أو ابحث بالاسم، الكود، SKU ثم Enter للإضافة..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
@@ -1170,9 +1177,9 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
             className="boot__button"
             style={{ background: shift.isOpen ? '#0f766e' : '#b91c1c', fontSize: '0.85rem', whiteSpace: 'nowrap' }}
             onClick={() => setIsShiftModalOpen(true)}
-            title="إدارة الوردية ومطابقة النقدية (F9)"
+            title="إدارة الوردية ومطابقة النقدية"
           >
-            {shift.isOpen ? 'الوردية مفتوحة [F9]' : 'فتح وردية [F9]'}
+            {shift.isOpen ? 'الوردية مفتوحة' : 'فتح وردية'}
           </button>
 
           <button
@@ -1180,9 +1187,9 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
             className="boot__button"
             style={{ background: '#475569', fontSize: '0.85rem', whiteSpace: 'nowrap' }}
             onClick={() => setIsHeldCartsModalOpen(true)}
-            title="الفواتير المعلقة في الانتظار (F2)"
+            title="الفواتير المعلقة في الانتظار"
           >
-            المعلقة ({heldCarts.length}) [F2]
+            المعلقة ({heldCarts.length})
           </button>
 
           <button
@@ -1190,9 +1197,9 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
             className="boot__button"
             style={{ background: '#b45309', fontSize: '0.85rem', whiteSpace: 'nowrap' }}
             onClick={() => setIsReturnsModalOpen(true)}
-            title="استرجاع واستبدال فاتورة (F3)"
+            title="استرجاع واستبدال فاتورة"
           >
-            ↩ مرتجع [F3]
+            ↩ مرتجع
           </button>
 
           <button
@@ -1326,10 +1333,10 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
                 <button
                   type="button"
                   onClick={handleHoldCart}
-                  title="تعليق الفاتورة لحين خدمة عميل آخر"
+                  title="تعليق الفاتورة لحين خدمة عميل آخر (F4)"
                   style={{ background: 'none', border: 'none', color: '#0284c7', cursor: 'pointer', font: 'inherit', fontSize: '0.85rem', fontWeight: 600 }}
                 >
-                  تعليق
+                  تعليق [F4]
                 </button>
                 <button
                   type="button"
@@ -1411,9 +1418,9 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
             disabled={cart.length === 0 || !shift.isOpen}
             style={{ opacity: cart.length === 0 || !shift.isOpen ? 0.5 : 1 }}
             onClick={() => setIsPaymentOpen(true)}
-            title="إتمام الدفع واختيار الطريقة (F1)"
+            title="إتمام الدفع واختيار الطريقة (F2)"
           >
-            {shift.isOpen ? `دفع [F1] (${formatCents(totalCents)})` : 'الوردية مغلقة - افتح الوردية أولاً'}
+            {shift.isOpen ? `دفع [F2] (${formatCents(totalCents)})` : 'الوردية مغلقة - افتح الوردية أولاً'}
           </button>
         </div>
       </div>
@@ -1981,13 +1988,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
               <button
                 type="button"
                 className="boot__button"
-                disabled={
-                  returnBusy ||
-                  !activeSessionId ||
-                  !selectedReturnReceipt ||
-                  !Object.values(returnQuantities).some((qty) => qty > 0) ||
-                  (exchangeMode && replacement.length === 0)
-                }
+                disabled={!canCompleteReturn}
                 onClick={() => void (exchangeMode ? submitExchange() : submitReturn())}
               >
                 {returnBusy
@@ -1995,8 +1996,8 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
                     ? 'جارٍ تنفيذ الاستبدال…'
                     : 'جارٍ تنفيذ المرتجع…'
                   : exchangeMode
-                    ? 'تنفيذ الاستبدال وتسوية الفرق'
-                    : 'تنفيذ المرتجع والاسترداد'}
+                    ? 'تنفيذ الاستبدال وتسوية الفرق [F2]'
+                    : 'تنفيذ المرتجع والاسترداد [F2]'}
               </button>
             </div>
           </div>

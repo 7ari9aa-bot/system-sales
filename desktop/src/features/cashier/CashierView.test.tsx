@@ -111,7 +111,7 @@ describe('<CashierView> POS Cashier Workstation', () => {
   it('does not invent an open shift when the server says the day is not started', async () => {
     setup({ shiftStarted: false })
     await waitFor(() => expect(screen.getByText('قميص أكسفورد كلاسيك أبيض')).toBeTruthy())
-    expect(screen.getByText(/فتح وردية \[F9\]/)).toBeTruthy()
+    expect(screen.getByText('فتح وردية')).toBeTruthy()
     expect(screen.queryByText(/الوردية مفتوحة/)).toBeNull()
   })
 
@@ -141,7 +141,7 @@ describe('<CashierView> POS Cashier Workstation', () => {
     setup()
     await ready()
     fireEvent.click(screen.getByText('بنطال جينز سليم كحلي').closest('.pos-product-card')!)
-    fireEvent.click(screen.getByText('تعليق'))
+    fireEvent.click(screen.getByText('تعليق [F4]'))
     expect(screen.getByText(/السلة فارغة/)).toBeTruthy()
     expect(screen.getByText(/عُلّقت السلة وحُفظت على هذه المحطة/)).toBeTruthy()
     fireEvent.click(screen.getByText(/المعلقة \(1\)/))
@@ -208,7 +208,7 @@ describe('<CashierView> POS Cashier Workstation', () => {
     const { openCashDrawer, printRaw } = setup()
     await ready()
     fireEvent.click(screen.getByText('تي شيرت قطن مصري أسود').closest('.pos-product-card')!)
-    fireEvent.click(screen.getByRole('button', { name: /دفع \[F1\]/ }))
+    fireEvent.click(screen.getByRole('button', { name: /دفع \[F2\]/ }))
     expect(screen.getByText('إتمام الدفع - الفاتورة')).toBeTruthy()
     expect(screen.getByText<HTMLButtonElement>(/Apple Pay — غير مفعّل/).disabled).toBe(true)
     expect(screen.getByText<HTMLButtonElement>(/دفع مجزأ — غير مفعّل/).disabled).toBe(true)
@@ -224,7 +224,7 @@ describe('<CashierView> POS Cashier Workstation', () => {
     const { printRaw } = setup({ saleFails: true })
     await ready()
     fireEvent.click(screen.getByText('تي شيرت قطن مصري أسود').closest('.pos-product-card')!)
-    fireEvent.click(screen.getByRole('button', { name: /دفع \[F1\]/ }))
+    fireEvent.click(screen.getByRole('button', { name: /دفع \[F2\]/ }))
     fireEvent.click(screen.getByText(/💵 نقدي/))
 
     await waitFor(() => expect(screen.getByText(/البيع معلّق أوفلاين/)).toBeTruthy())
@@ -251,7 +251,7 @@ describe('<CashierView> POS Cashier Workstation', () => {
     const { openCashDrawer, printRaw } = setup()
     await ready()
     fireEvent.click(screen.getByText('تي شيرت قطن مصري أسود').closest('.pos-product-card')!)
-    fireEvent.click(screen.getByRole('button', { name: /دفع \[F1\]/ }))
+    fireEvent.click(screen.getByRole('button', { name: /دفع \[F2\]/ }))
     fireEvent.click(screen.getByText(/💳 مدى \/ بطاقة/))
     await waitFor(() => expect(screen.getByText(/حُفظت الفاتورة REC-9001/)).toBeTruthy())
     expect(printRaw).toHaveBeenCalled()
@@ -268,5 +268,53 @@ describe('<CashierView> POS Cashier Workstation', () => {
     expect(screen.queryByText(/المرتجع غير مفعّل/)).toBeNull()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByText('مرتجع فاتورة')).toBeNull()
+  })
+
+  // The F-key map is the web till's, exactly: F2 pays/completes, F4 holds,
+  // and no other F-key acts — a cashier switching between web and desktop
+  // must never collect payment when they meant to hold the invoice.
+  it('F2 opens payment (never holds) and F4 holds the invoice', async () => {
+    setup()
+    await ready()
+    fireEvent.click(screen.getByText('قميص أكسفورد كلاسيك أبيض').closest('.pos-product-card')!)
+    fireEvent.keyDown(window, { key: 'F2' })
+    expect(screen.getByText('إتمام الدفع - الفاتورة')).toBeTruthy()
+    expect(screen.queryByText(/عُلّقت السلة/)).toBeNull()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByText('إتمام الدفع - الفاتورة')).toBeNull()
+    expect(screen.getByText('سلة المبيعات (1)')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'F4' })
+    expect(screen.getByText(/السلة فارغة/)).toBeTruthy()
+    expect(screen.getByText(/عُلّقت السلة وحُفظت على هذه المحطة/)).toBeTruthy()
+    expect(screen.getByText(/المعلقة \(1\)/)).toBeTruthy()
+  })
+
+  it('F1, F3 and F9 do nothing, and F2/F4 stay inert on an empty cart', async () => {
+    setup()
+    await ready()
+    fireEvent.keyDown(window, { key: 'F2' })
+    expect(screen.queryByText('إتمام الدفع - الفاتورة')).toBeNull()
+    fireEvent.keyDown(window, { key: 'F4' })
+    expect(screen.queryByText(/الفواتير المعلقة في الانتظار/)).toBeNull()
+    fireEvent.click(screen.getByText('قميص أكسفورد كلاسيك أبيض').closest('.pos-product-card')!)
+    for (const key of ['F1', 'F3', 'F9']) {
+      fireEvent.keyDown(window, { key })
+    }
+    expect(screen.queryByText('إتمام الدفع - الفاتورة')).toBeNull()
+    expect(screen.queryByText('مرتجع فاتورة')).toBeNull()
+    expect(screen.queryByText(/إقفال الوردية ومطابقة النقدية/)).toBeNull()
+    expect(screen.getByText('سلة المبيعات (1)')).toBeTruthy()
+  })
+
+  it('F4 does not hold the cart from behind the payment modal', async () => {
+    setup()
+    await ready()
+    fireEvent.click(screen.getByText('قميص أكسفورد كلاسيك أبيض').closest('.pos-product-card')!)
+    fireEvent.keyDown(window, { key: 'F2' })
+    expect(screen.getByText('إتمام الدفع - الفاتورة')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'F4' })
+    expect(screen.queryByText(/عُلّقت السلة/)).toBeNull()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByText('سلة المبيعات (1)')).toBeTruthy()
   })
 })
