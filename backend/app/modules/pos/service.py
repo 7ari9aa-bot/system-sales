@@ -1059,6 +1059,77 @@ class PosService(PosReceiptReads):
     # -------------------------------------------------------------- quote ----
 
     @staticmethod
+    async def _evaluate_offers(
+        session: AsyncSession,
+        tenant_id: UUID,
+        items: list[dict],
+        *,
+        coupon_code: str | None,
+        customer_id: UUID | None,
+        warehouse_id: UUID | None,
+        typed_discount: Decimal,
+        prospective_customer_has_phone: bool | None = None,
+    ) -> tuple[Decimal, Decimal, Decimal, list[dict]]:
+        """Price the cart and ask the pricing engine what the offers take off.
+
+        Returns (gross subtotal, line discounts, offer discount, applied).
+        The same composition ``create_order`` will perform — offers on the
+        line-net basket, clamped to the room the typed discount leaves — so
+        the quote, the payment pre-check and the recorded sale agree. This
+        evaluation does not lock or redeem; the order creation re-evaluates
+        under lock and writes the ledger.
+        """
+        subtotal, prepared, line_discounts = await PosService._price_lines(
+            session, tenant_id, items
+        )
+        CatalogService = _catalog_service().CatalogService
+        variants = await CatalogService.get_variants_by_ids(
+            session, tenant_id, sorted({vid for vid, _q, _p, _pct in prepared})
+        )
+        products = await CatalogService.get_products_by_ids(
+            session, tenant_id, sorted({v.product_id for v in variants.values()})
+        )
+        offer_lines = []
+        for variant_id, quantity, price, pct in prepared:
+            variant = variants.get(variant_id)
+            product = products.get(variant.product_id) if variant else None
+            line_net = to_money(price * quantity, "line gross") - to_money(
+                price * quantity * pct / Decimal("100"), "line discount"
+            )
+            offer_lines.append(
+                {
+                    "variant_id": variant_id,
+                    "category_id": product.category_id if product else None,
+                    "unit_price": price,
+                    "line_total": line_net,
+                    "quantity": quantity,
+                }
+            )
+        from app.modules.pricing.service import PricingService
+
+        evaluated = await PricingService(session, tenant_id).evaluate_offers(
+            lines=offer_lines,
+            code=coupon_code,
+            customer_id=customer_id,
+            prospective_customer_has_phone=prospective_customer_has_phone,
+            warehouse_id=warehouse_id,
+        )
+        applied = evaluated["applied"]
+        offer_discount = evaluated["discount"]
+        room = subtotal - line_discounts - typed_discount
+        if offer_discount > room:
+            excess = offer_discount - max(room, Decimal("0.00"))
+            for entry in reversed(applied):
+                if excess <= 0:
+                    break
+                cut = min(entry["amount"], excess)
+                entry["amount"] -= cut
+                excess -= cut
+            applied = [a for a in applied if a["amount"] > 0]
+            offer_discount = sum((a["amount"] for a in applied), Decimal("0.00"))
+        return subtotal, line_discounts, offer_discount, applied
+
+    @staticmethod
     async def quote(
         session: AsyncSession,
         tenant_id: UUID,
@@ -1066,6 +1137,10 @@ class PosService(PosReceiptReads):
         *,
         items: list[dict],
         discount_total: object = None,
+        coupon_code: str | None = None,
+        customer_id: UUID | None = None,
+        customer_phone: str | None = None,
+        customer_name: str | None = None,
         actor_user_id: UUID | None = None,
         override: bool = False,
     ) -> dict:
@@ -1076,6 +1151,12 @@ class PosService(PosReceiptReads):
         percentage on a piece) compose with the caller's invoice-level
         discount into one discount_total — unless the shop owner set a discount
         ceiling on the profile, in which case a discount above it is refused (a manager is exempt).
+
+        Offer eligibility is judged against the customer the SALE will
+        resolve — picked, else the typed phone/name's owner (or the row the
+        sale will create), else the till's default/walk-in — resolved here
+        read-only, so a segment or per-customer coupon typed with a phone
+        but no pick is neither refused in the quote nor sprung at payment.
         """
 
         pos_session = await PosService._get_session(session, tenant_id, session_id)
@@ -1091,22 +1172,42 @@ class PosService(PosReceiptReads):
             raise ValidationError("a quote must contain at least one item")
 
         await PosService._ensure_cart_in_scope(session, tenant_id, pos_session, items)
+        profile = await PosService.resolve_profile(session, tenant_id, pos_session)
         await PosService._ensure_within_discount_ceiling(
             session,
             tenant_id,
-            await PosService.resolve_profile(session, tenant_id, pos_session),
+            profile,
             items,
             discount_total,
             override=override,
         )
-        subtotal, _lines, line_discounts = await PosService._price_lines(session, tenant_id, items)
+        register = await PosService._get_register(session, tenant_id, pos_session.register_id)
+        typed = to_money(discount_total or 0, "discount_total")
+        (
+            resolved_customer_id,
+            prospective_has_phone,
+        ) = await PosService._resolve_quote_customer(
+            session,
+            tenant_id,
+            profile,
+            customer_id=customer_id,
+            customer_phone=customer_phone,
+            customer_name=customer_name,
+        )
+        subtotal, line_discounts, offer_discount, applied = await PosService._evaluate_offers(
+            session,
+            tenant_id,
+            items,
+            coupon_code=coupon_code,
+            customer_id=resolved_customer_id,
+            prospective_customer_has_phone=prospective_has_phone,
+            warehouse_id=register.warehouse_id,
+            typed_discount=typed,
+        )
         composed = (
             None
-            if discount_total is None and line_discounts == 0
-            else to_money(
-                to_money(discount_total or 0, "discount_total") + line_discounts,
-                "discount_total",
-            )
+            if discount_total is None and line_discounts == 0 and offer_discount == 0
+            else to_money(typed + line_discounts + offer_discount, "discount_total")
         )
         try:
             totals = compute_totals(subtotal=subtotal, discount=composed)
@@ -1117,6 +1218,18 @@ class PosService(PosReceiptReads):
             "subtotal": str(totals["subtotal"]),
             "discount_total": str(totals["discount_total"]),
             "grand_total": str(totals["grand_total"]),
+            # The offers' share of discount_total, named, so the till can
+            # show «خصم العرض» before payment instead of one unexplained sum.
+            "offer_discount": str(offer_discount),
+            "applied_offers": [
+                {
+                    "rule_id": str(a["rule_id"]),
+                    "name": a["name"],
+                    "code": a["code"],
+                    "amount": str(a["amount"]),
+                }
+                for a in applied
+            ],
         }
 
     @staticmethod
@@ -1675,6 +1788,7 @@ class PosService(PosReceiptReads):
         customer_phone: str | None = None,
         customer_name: str | None = None,
         discount_total: object = None,
+        coupon_code: str | None = None,
         note: str | None = None,
         actor_user_id: UUID | None = None,
         discount_override: bool = False,
@@ -1811,11 +1925,25 @@ class PosService(PosReceiptReads):
                 # A zero-total sale owes nothing and needs no payment line;
                 # anything still owed does. Priced the same way create_order
                 # will price it, so the refusal still lands before any row.
-                _subtotal, _lines, _line_discounts = await PosService._price_lines(
-                    session, tenant_id, items
+                (
+                    _subtotal,
+                    _line_discounts,
+                    _offer_discount,
+                    _applied,
+                ) = await PosService._evaluate_offers(
+                    session,
+                    tenant_id,
+                    items,
+                    coupon_code=coupon_code,
+                    customer_id=resolved_customer_id,
+                    warehouse_id=register.warehouse_id,
+                    typed_discount=to_money(discount_total or 0, "discount_total"),
                 )
                 _owed = (
-                    _subtotal - _line_discounts - to_money(discount_total or 0, "discount_total")
+                    _subtotal
+                    - _line_discounts
+                    - to_money(discount_total or 0, "discount_total")
+                    - _offer_discount
                 )
                 if _owed > 0:
                     raise ValidationError(
@@ -1849,6 +1977,7 @@ class PosService(PosReceiptReads):
             channel="pos",
             warehouse_id=register.warehouse_id,
             discount_total=discount_total,
+            coupon_code=coupon_code,
             note=note,
             prescription=prescription,
         )
@@ -1974,6 +2103,16 @@ class PosService(PosReceiptReads):
             "receipt_id": receipt.id,
             "receipt_number": receipt.number,
             "grand_total": str(order.grand_total),
+            "offer_discount": str(getattr(order, "offer_discount", "0.00")),
+            "applied_offers": [
+                {
+                    "rule_id": str(a["rule_id"]),
+                    "name": a["name"],
+                    "code": a["code"],
+                    "amount": str(a["amount"]),
+                }
+                for a in getattr(order, "applied_offers", [])
+            ],
             "customer_notice": customer_notice,
             "paid": str(tender.paid) if tender is not None else None,
             "change": str(tender.change) if has_cash else None,
@@ -2014,11 +2153,21 @@ class PosService(PosReceiptReads):
         # needs somewhere to book the sale — the tenant's shared walk-in
         # customer, bootstrapped once and reused (the get_default_warehouse
         # pattern). Profile-scoped tills keep their own default.
-        from app.modules.customers.models import Customer
-
+        walk_in = await PosService._walk_in_customer_id(session, tenant_id)
+        if walk_in is not None:
+            return walk_in
         CustomerService = _customers_service().CustomerService
 
-        walk_in = (
+        created = await CustomerService.create_from_import(
+            session, tenant_id, name="زبون نقدي", source="pos"
+        )
+        return created.id
+
+    @staticmethod
+    async def _walk_in_customer_id(session: AsyncSession, tenant_id: UUID) -> UUID | None:
+        from app.modules.customers.models import Customer
+
+        return (
             await session.execute(
                 select(Customer.id)
                 .where(
@@ -2030,12 +2179,53 @@ class PosService(PosReceiptReads):
                 .limit(1)
             )
         ).scalar_one_or_none()
-        if walk_in is not None:
-            return walk_in
-        created = await CustomerService.create_from_import(
-            session, tenant_id, name="زبون نقدي", source="pos"
+
+    @staticmethod
+    async def _resolve_quote_customer(
+        session: AsyncSession,
+        tenant_id: UUID,
+        profile: PosProfile | None,
+        *,
+        customer_id: UUID | None,
+        customer_phone: str | None,
+        customer_name: str | None,
+    ) -> tuple[UUID | None, bool | None]:
+        """The customer a sale would resolve, resolved read-only for a quote.
+
+        Mirrors ``record_sale``'s order exactly — picked customer, typed
+        phone, typed name, then the till default/walk-in — but writes
+        nothing: a customer the sale would create comes back as
+        ``(None, has_phone)`` for the pricing engine to judge as that new
+        row. The one deliberate difference: a till that requires a customer
+        refuses the SALE, not the quote (the screen already blocks payment
+        until one is identified), so an unidentified quote judges offers
+        against nobody instead of erroring before the cashier has typed.
+        """
+        if customer_id is not None:
+            return customer_id, None
+        CustomerService = _customers_service().CustomerService
+
+        found, prospective_has_phone = await CustomerService.peek_till_customer(
+            session, tenant_id, phone=customer_phone, name=customer_name
         )
-        return created.id
+        if found is not None:
+            return found.id, None
+        if prospective_has_phone is not None:
+            return None, prospective_has_phone
+        SettingsService = _settings_service().SettingsService
+
+        shop_requires = bool(
+            await SettingsService(session, tenant_id).value("pos.require_customer")
+        )
+        if (profile is not None and profile.require_customer) or shop_requires:
+            return None, None
+        if profile is not None and profile.default_customer_id is not None:
+            return profile.default_customer_id, None
+        walk_in = await PosService._walk_in_customer_id(session, tenant_id)
+        if walk_in is not None:
+            return walk_in, None
+        # The sale bootstraps the walk-in row; judge as that new customer.
+        return None, False
 
     #: A receipt prefix the owner typed: letters, digits, dash, underscore, at most 15.
     _RECEIPT_PREFIX_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,14}$")
@@ -5006,8 +5196,12 @@ class PosService(PosReceiptReads):
             )
 
         # The order is no longer a sale: every report that reads order status must drop it, and a
-        # second void must find it already reversed.
-        order.status = "cancelled"
+        # second void must find it already reversed. Through the orders
+        # transition, not a direct assignment, so the history, saga, event
+        # and offer-redemption reversal happen as a cancellation's do.
+        await PosService._order_service().mark_cancelled(
+            session, tenant_id, order, by_user_id=actor_user_id
+        )
 
         # Settle the WHOLE sale value, not only what was collected: the tenders
         # give back what they took, and the part the sale never collected (put
@@ -6237,6 +6431,10 @@ class PosService(PosReceiptReads):
             warehouse_id=register.warehouse_id,
             # …and its conversation, when the original order came from a chat.
             conversation_id=order.conversation_id,
+            # No fresh offer on the replacement leg: the customer already
+            # had the original sale's offers, and the exchange difference
+            # below is priced from this order's total.
+            apply_offers=False,
         )
         await OrderService.confirm_sale(
             session,

@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 853,
-    "sha256": "8ea715c23cff00580a34c2388933f748db4b65c2290ea06aa82713fd56c66e8e",
+    "sha256": "667c0e19ddd68871edfbdcc2eae3ed6c45d033bc4b271b41f6a2ffe1771319e8",
     "typed_operations": 502
   },
   "spec": {
@@ -7868,6 +7868,18 @@
               ],
               "title": "Conversation Id"
             },
+            "coupon_code": {
+              "anyOf": [
+                {
+                  "maxLength": 31,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Coupon Code"
+            },
             "customer_id": {
               "format": "uuid",
               "title": "Customer Id",
@@ -11217,6 +11229,18 @@
               "title": "Scope",
               "type": "string"
             },
+            "segment_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Segment Id"
+            },
             "starts_on": {
               "anyOf": [
                 {
@@ -11241,11 +11265,49 @@
               ],
               "title": "Target Id"
             },
+            "usage_limit": {
+              "anyOf": [
+                {
+                  "maximum": 1000000.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Usage Limit"
+            },
+            "usage_limit_per_customer": {
+              "anyOf": [
+                {
+                  "maximum": 1000000.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Usage Limit Per Customer"
+            },
             "value": {
               "description": "An amount as a decimal string at the money scale (ADR-001/§47). A percentage for kind=\"percent\" is written the same way.",
               "pattern": "^\\d+(\\.\\d{1,2})?$",
               "title": "Value",
               "type": "string"
+            },
+            "warehouse_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warehouse Id"
             }
           },
           "required": [
@@ -11332,6 +11394,18 @@
               "title": "Scope",
               "type": "string"
             },
+            "segment_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Segment Id"
+            },
             "starts_on": {
               "anyOf": [
                 {
@@ -11360,11 +11434,45 @@
               ],
               "title": "Target Id"
             },
+            "usage_limit": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Usage Limit"
+            },
+            "usage_limit_per_customer": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Usage Limit Per Customer"
+            },
             "value": {
               "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47).",
               "pattern": "^-?\\d+\\.\\d{2}$",
               "title": "Value",
               "type": "string"
+            },
+            "warehouse_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warehouse Id"
             }
           },
           "required": [
@@ -11381,7 +11489,11 @@
             "priority",
             "status",
             "starts_on",
-            "ends_on"
+            "ends_on",
+            "usage_limit",
+            "usage_limit_per_customer",
+            "warehouse_id",
+            "segment_id"
           ],
           "title": "DiscountRuleOut",
           "type": "object"
@@ -24450,10 +24562,12 @@
           "type": "object"
         },
         "QuoteIn": {
+          "additionalProperties": false,
           "properties": {
             "code": {
               "anyOf": [
                 {
+                  "maxLength": 31,
                   "type": "string"
                 },
                 {
@@ -24462,35 +24576,7 @@
               ],
               "title": "Code"
             },
-            "lines": {
-              "items": {
-                "$ref": "#/components/schemas/QuoteLineIn"
-              },
-              "title": "Lines",
-              "type": "array"
-            },
-            "on_date": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "On Date"
-            }
-          },
-          "required": [
-            "lines"
-          ],
-          "title": "QuoteIn",
-          "type": "object"
-        },
-        "QuoteLineIn": {
-          "properties": {
-            "category_id": {
+            "customer_id": {
               "anyOf": [
                 {
                   "format": "uuid",
@@ -24500,26 +24586,46 @@
                   "type": "null"
                 }
               ],
-              "title": "Category Id"
+              "title": "Customer Id"
             },
+            "lines": {
+              "items": {
+                "$ref": "#/components/schemas/QuoteLineIn"
+              },
+              "maxItems": 1000,
+              "minItems": 1,
+              "title": "Lines",
+              "type": "array"
+            },
+            "warehouse_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warehouse Id"
+            }
+          },
+          "required": [
+            "lines"
+          ],
+          "title": "QuoteIn",
+          "type": "object"
+        },
+        "QuoteLineIn": {
+          "additionalProperties": false,
+          "description": "One basket line. The price is NOT the caller's to state.\n\nThe quote used to accept ``unit_price`` and ``on_date`` from the request,\nso anyone could price a basket at a pound or backdate it into an expired\noffer's window. Both fields are gone and ``extra=\"forbid\"`` refuses a\nclient that still sends them: the server prices every line from the\ncatalogue ladder and dates the quote by the shop's own clock.",
+          "properties": {
             "quantity": {
               "default": 1,
+              "maximum": 100000.0,
               "minimum": 1.0,
               "title": "Quantity",
               "type": "integer"
-            },
-            "unit_price": {
-              "anyOf": [
-                {
-                  "minimum": 0.0,
-                  "type": "number"
-                },
-                {
-                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-                  "type": "string"
-                }
-              ],
-              "title": "Unit Price"
             },
             "variant_id": {
               "format": "uuid",
@@ -24528,14 +24634,62 @@
             }
           },
           "required": [
-            "variant_id",
-            "unit_price"
+            "variant_id"
           ],
           "title": "QuoteLineIn",
           "type": "object"
         },
         "QuoteRequest": {
+          "additionalProperties": false,
           "properties": {
+            "coupon_code": {
+              "anyOf": [
+                {
+                  "maxLength": 31,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Coupon Code"
+            },
+            "customer_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customer Id"
+            },
+            "customer_name": {
+              "anyOf": [
+                {
+                  "maxLength": 127,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customer Name"
+            },
+            "customer_phone": {
+              "anyOf": [
+                {
+                  "maxLength": 31,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customer Phone"
+            },
             "discount_total": {
               "anyOf": [
                 {
@@ -24841,6 +24995,15 @@
         },
         "RecordSaleOut": {
           "properties": {
+            "applied_offers": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Applied Offers",
+              "type": "array"
+            },
             "change": {
               "anyOf": [
                 {
@@ -24876,6 +25039,11 @@
             },
             "grand_total": {
               "title": "Grand Total",
+              "type": "string"
+            },
+            "offer_discount": {
+              "default": "0.00",
+              "title": "Offer Discount",
               "type": "string"
             },
             "on_account": {
@@ -24933,6 +25101,18 @@
           "additionalProperties": false,
           "description": "A counter sale. The cashier records WHAT was sold and, if the shop turned it on, HOW it\nwas paid.\n\n``extra=\"forbid\"``: a client that sends an unknown field or a seller id is refused rather\nthan ignored; the seller is always the authenticated caller, never a body field. ``payments``\nis accepted only when the shop's ``pos.take_payments`` is on, and required then. Ignoring a\npayment field would let the client believe money was handled, so a till that does not record\npayments refuses it.",
           "properties": {
+            "coupon_code": {
+              "anyOf": [
+                {
+                  "maxLength": 31,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Coupon Code"
+            },
             "customer_id": {
               "anyOf": [
                 {
@@ -106345,7 +106525,7 @@
       },
       "/api/v1/pricing/quote": {
         "post": {
-          "description": "What this basket costs after the offers allowed to run today.",
+          "description": "What this basket costs after the offers allowed to run today.\n\nEvery line is priced by the service from the catalogue's own ladder —\nthe same price a sale would charge — and the date is the shop's today.\nThe caller names only variants, quantities and, optionally, a coupon\ncode, the customer and the branch.",
           "operationId": "quote_api_v1_pricing_quote_post",
           "parameters": [
             {

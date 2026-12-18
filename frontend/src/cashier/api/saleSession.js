@@ -11,10 +11,12 @@ import { newIntent, posApi } from "./posApi";
 import { cartItems } from "./checkout";
 import { fromMinor, toMinor } from "./money";
 
-const saleFingerprint = ({ cart, discountTotal, customerId, customerPhone, customerName, note, payments, onAccount }) =>
+const saleFingerprint = ({ cart, discountTotal, couponCode, customerId, customerPhone, customerName, note, payments, onAccount }) =>
   JSON.stringify([
     cart.map((l) => [l.variantId, l.qty, (Number(l.discountPct) || 0).toFixed(2)]),
     discountTotal ? fromMinor(toMinor(discountTotal)) : "",
+    // another coupon is another sale: a retry must replay the SAME redemption
+    String(couponCode ?? "").trim().toUpperCase(),
     customerId ?? "",
     // another phone is another customer on the invoice: a retry must replay the SAME sale
     String(customerPhone ?? "").trim(),
@@ -28,12 +30,13 @@ const saleFingerprint = ({ cart, discountTotal, customerId, customerPhone, custo
   ]);
 
 /** The body `recordSale` takes. ONE builder for the online tap and the offline queue, so they cannot drift apart. */
-const salePayload = ({ cart, discountTotal, customerId, customerPhone, customerName, note, payments, onAccount }) => ({
+const salePayload = ({ cart, discountTotal, couponCode, customerId, customerPhone, customerName, note, payments, onAccount }) => ({
   items: cartItems(cart),
   customerId: customerId || undefined,
   customerPhone: customerId ? undefined : customerPhone,
   customerName: customerId ? undefined : customerName,
   discountTotal: discountTotal || undefined,
+  couponCode: String(couponCode ?? "").trim() || undefined,
   note,
   // only a till that records payments sends these (see tenderPlan.js)
   payments: payments?.length ? payments : undefined,
@@ -62,10 +65,25 @@ export function createSaleSession(sessionId, registerId) {
       return { payload: salePayload(sale), intentKey: intent.key };
     },
 
-    async quote({ cart, discountTotal }) {
-      if (!cart?.length) return { subtotal: "0.00", discountTotal: "0.00", total: "0.00" };
-      const r = await posApi.quote(sessionId, { items: cartItems(cart), discountTotal });
-      return { subtotal: r.subtotal, discountTotal: r.discount_total, total: r.grand_total };
+    async quote({ cart, discountTotal, couponCode, customerId, customerPhone, customerName }) {
+      if (!cart?.length) return { subtotal: "0.00", discountTotal: "0.00", total: "0.00", offerDiscount: "0.00", appliedOffers: [] };
+      // Same identity rule as the sale payload: a picked customer wins and
+      // the typed phone/name are not sent beside them.
+      const r = await posApi.quote(sessionId, {
+        items: cartItems(cart),
+        discountTotal,
+        couponCode,
+        customerId,
+        customerPhone: customerId ? undefined : customerPhone,
+        customerName: customerId ? undefined : customerName,
+      });
+      return {
+        subtotal: r.subtotal,
+        discountTotal: r.discount_total,
+        total: r.grand_total,
+        offerDiscount: r.offer_discount ?? "0.00",
+        appliedOffers: r.applied_offers ?? [],
+      };
     },
 
     /**
@@ -73,9 +91,9 @@ export function createSaleSession(sessionId, registerId) {
      * Same retry rule as `pay`: the key lives until sale AND receipt are in hand, a changed cart
      * (or a changed line discount) is a new sale, and a second tap joins the request in flight.
      */
-    async confirm({ cart, discountTotal, customerId, customerPhone, customerName, note, payments, onAccount }) {
+    async confirm({ cart, discountTotal, couponCode, customerId, customerPhone, customerName, note, payments, onAccount }) {
       if (!cart?.length) throw new RangeError("checkout: the cart is empty");
-      const fp = saleFingerprint({ cart, discountTotal, customerId, customerPhone, customerName, note, payments, onAccount });
+      const fp = saleFingerprint({ cart, discountTotal, couponCode, customerId, customerPhone, customerName, note, payments, onAccount });
       if (inflight && inflightFor === fp) return inflight;
       if (!intent || intentFor !== fp) {
         intent = newIntent();
@@ -84,7 +102,7 @@ export function createSaleSession(sessionId, registerId) {
       const sent = intent;
       inflightFor = fp;
       inflight = posApi
-        .recordSale(registerId, salePayload({ cart, discountTotal, customerId, customerPhone, customerName, note, payments, onAccount }), sent)
+        .recordSale(registerId, salePayload({ cart, discountTotal, couponCode, customerId, customerPhone, customerName, note, payments, onAccount }), sent)
         .then(async (sold) => {
           const detail = await posApi.receipt(sold.receipt_id);
           intent = null;

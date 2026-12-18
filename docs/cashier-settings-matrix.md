@@ -23,7 +23,7 @@
 | `business.setup_state` | 1 | 2 | 1 | `app/core/activity_setup.py:40` | منطق + واجهة |
 | `reports.managers_see_profit` | 1 | 9 | 1 | `app/core/profit_report.py:501` | منطق + واجهة |
 | `business.terms_accepted_at` | 1 | 0 | 1 | `app/core/activity_setup.py:41` | منطق |
-| `pos.require_customer` | 3 | 5 | 1 | `app/modules/pos/service.py:1766` | منطق + واجهة |
+| `pos.require_customer` | 4 | 5 | 2 | `app/modules/pos/service.py:2146` | منطق + واجهة |
 | `einvoice.eta_enabled` | 1 | 21 | 0 | `app/modules/pos/eta_adapter.py:66` | مخرج + واجهة |
 | `einvoice.settings_confirmed` | 1 | 17 | 1 | `app/modules/pos/eta_adapter.py:74` | منطق + واجهة |
 | `einvoice.prices_include_vat` | 1 | 15 | 0 | `app/modules/pos/eta_adapter.py:67` | مخرج + واجهة |
@@ -75,13 +75,13 @@
 | `purchasing.centralized` | 2 | 1 | 2 | `app/modules/purchasing/service.py:541` | منطق |
 | `orders.reserve_on` | 4 | 3 | 2 | `app/modules/orders/service.py:666` | منطق |
 | `orders.deduct_stock_on` | 5 | 3 | 4 | `app/modules/orders/service.py:1190` | منطق |
-| `pricing.price_lists_enabled` | 2 | 2 | 1 | `app/modules/pricing/service.py:48` | منطق |
-| `pricing.quantity_tiers_enabled` | 3 | 2 | 2 | `app/modules/pricing/service.py:49` | منطق |
-| `pricing.round_prices_to` | 2 | 4 | 1 | `app/modules/pricing/service.py:50` | منطق |
-| `pricing.allow_price_below_cost` | 2 | 3 | 1 | `app/modules/pricing/service.py:51` | منطق |
-| `pricing.auto_apply_offers` | 2 | 5 | 2 | `app/modules/pricing/service.py:52` | منطق + واجهة |
-| `pricing.stacked_discounts` | 2 | 5 | 2 | `app/modules/pricing/service.py:53` | منطق + واجهة |
-| `pricing.max_order_discount_pct` | 2 | 5 | 2 | `app/modules/pricing/service.py:54` | منطق + واجهة |
+| `pricing.price_lists_enabled` | 2 | 2 | 1 | `app/modules/pricing/service.py:50` | منطق |
+| `pricing.quantity_tiers_enabled` | 3 | 2 | 2 | `app/modules/pricing/service.py:51` | منطق |
+| `pricing.round_prices_to` | 2 | 4 | 1 | `app/modules/pricing/service.py:52` | منطق |
+| `pricing.allow_price_below_cost` | 2 | 3 | 1 | `app/modules/pricing/service.py:53` | منطق |
+| `pricing.auto_apply_offers` | 2 | 5 | 2 | `app/modules/pricing/service.py:54` | منطق + واجهة |
+| `pricing.stacked_discounts` | 2 | 5 | 2 | `app/modules/pricing/service.py:55` | منطق + واجهة |
+| `pricing.max_order_discount_pct` | 2 | 5 | 2 | `app/modules/pricing/service.py:56` | منطق + واجهة |
 | `print.paper_width` | 5 | 9 | 3 | `app/modules/pos/receipt_settings.py:30` | منطق + واجهة |
 | `print.show_logo` | 2 | 7 | 1 | `app/modules/pos/receipt_settings.py:31` | منطق + واجهة |
 | `print.header_text` | 3 | 8 | 2 | `app/modules/pos/receipt_settings.py:32` | منطق + واجهة |

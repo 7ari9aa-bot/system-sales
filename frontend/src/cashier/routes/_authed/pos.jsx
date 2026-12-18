@@ -91,6 +91,17 @@ function PosScreen({ user, session }) {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [pickedCustomer, setPickedCustomer] = useState(null); // a picked customer; a typed name alone also books the sale to that customer (server find-or-create by name, finding 6)
+  useEffect(() => {
+    // The quote judges offers against the customer the sale will resolve:
+    // the pick, else the typed phone/name exactly as confirmSale sends
+    // them (the walk-in label is not a typed name).
+    const typedName = customerName.trim();
+    sale.setQuoteCustomer({
+      customerId: pickedCustomer?.id ?? null,
+      customerPhone,
+      customerName: typedName === "عميل نقدي" ? "" : typedName,
+    });
+  }, [pickedCustomer, customerPhone, customerName]);
   const profile = useShiftProfile(session.profile_id);
   const requireCustomer = Boolean(profile.data?.require_customer);
   const customerSearch = useCustomerSearch(pickedCustomer ? "" : customerName);
@@ -146,6 +157,10 @@ function PosScreen({ user, session }) {
     Math.max(0, +(subtotalNumber - lineDiscountsTotal).toFixed(2)),
     typedInvoiceDiscount,
   );
+  const offerNote =
+    Number(sale.quote.offerDiscount) > 0
+      ? `خصم العرض ${fmtMoney(Number(sale.quote.offerDiscount))}${sale.quote.appliedOffers?.length ? `: ${sale.quote.appliedOffers.map((a) => a.name).join("، ")}` : ""}`
+      : "";
   const discountCapNote =
     typedInvoiceDiscount > appliedInvoiceDiscount + 0.004
       ? `الخصم المطبّق ${fmtMoney(appliedInvoiceDiscount)} فقط: خصومات الأصناف أخذت الباقي من قيمة الفاتورة.`
@@ -635,6 +650,9 @@ function PosScreen({ user, session }) {
             onAmountChange={applyInvoiceAmount}
             disabled={!hasLines}
             note={discountCapNote}
+            couponCode={sale.couponCode}
+            onCouponChange={sale.setCouponCode}
+            offerNote={offerNote}
           />
 
           <PosCustomerFields
@@ -653,7 +671,7 @@ function PosScreen({ user, session }) {
           />
           {hasLines && needCustomer ? <p role="alert" className="max-w-[230px] text-[11px] font-bold text-destructive">{needCustomer}</p> : null}
 
-          <PosInvoiceSummary subTotal={finalTotals.subTotal} discount={+(lineDiscountsTotal + finalTotals.invoiceDiscount).toFixed(2)} total={finalTotals.total} />
+          <PosInvoiceSummary subTotal={finalTotals.subTotal} discount={finalTotals.invoiceDiscount} total={finalTotals.total} />
         </div>
       </PosInvoiceTable>
 
@@ -688,7 +706,7 @@ function PosScreen({ user, session }) {
         pending={sale.paying}
         error={sale.payError}
         rules={session.tender}
-        saleKey={sale.lines.map((l) => `${l.variantId}:${l.qty}:${l.discountPct}`).join("|")}
+        saleKey={`${sale.lines.map((l) => `${l.variantId}:${l.qty}:${l.discountPct}`).join("|")}#${sale.couponCode.trim().toUpperCase()}`}
         customer={{ customerId: pickedCustomer?.id, customerPhone }}
       />
 

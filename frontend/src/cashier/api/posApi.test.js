@@ -50,6 +50,24 @@ describe("a recorded sale carries no payment and never a bad figure", () => {
     expect(body.tendered_cash).toBeUndefined();
   });
 
+  it("quote and recordSale carry the coupon code only when one was entered", async () => {
+    const items = [{ variant_id: "v", quantity: 1 }];
+    await posApi.quote("s1", { items, couponCode: " EID10 ", customerId: "c1" });
+    expect(calls[0].path).toBe("/pos/sessions/s1/quote");
+    expect(calls[0].body.coupon_code).toBe("EID10");
+    expect(calls[0].body.customer_id).toBe("c1");
+    await posApi.quote("s1", { items });
+    expect(calls[1].body).not.toHaveProperty("coupon_code");
+    // A typed phone/name travel with the quote as they do with the sale.
+    await posApi.quote("s1", { items, customerPhone: " 01012345678 ", customerName: " عميل جديد " });
+    expect(calls[2].body.customer_phone).toBe("01012345678");
+    expect(calls[2].body.customer_name).toBe("عميل جديد");
+    await posApi.recordSale("r1", { items, couponCode: "EID10" }, newIntent());
+    expect(calls[3].body.coupon_code).toBe("EID10");
+    await posApi.recordSale("r1", { items, couponCode: "  " }, newIntent());
+    expect(calls[4].body).not.toHaveProperty("coupon_code");
+  });
+
   it("refuses a negative discount before any request is made", async () => {
     await expect(
       posApi.recordSale("r1", { items: [{ variant_id: "v", quantity: 1 }], discountTotal: -5 }, newIntent()),

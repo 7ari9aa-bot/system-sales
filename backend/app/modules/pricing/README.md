@@ -10,8 +10,11 @@ both read their policy from the settings engine instead of hard-coding a rule.
 ## Where things are
 
 - `router.py` — the HTTP surface
-- `service.py` — resolution, tiers, discounts, the quote
-- `models.py` — `price_lists`, `price_list_items`, `discount_rules`
+- `service.py` — resolution, tiers, discounts, the quote, offer evaluation
+  (`evaluate_offers`, shared by the till quote, the counter sale and order
+  creation) and the redemption ledger writes
+- `models.py` — `price_lists`, `price_list_items`, `discount_rules`,
+  `discount_redemptions`
 
 ## HTTP
 
@@ -22,7 +25,12 @@ Registered in `app/main.py`.
 
 - `price_lists`
 - `price_list_items`
-- `discount_rules`
+- `discount_rules` — with usage limits (`usage_limit`,
+  `usage_limit_per_customer`) and eligibility pins (`warehouse_id` branch,
+  `segment_id` customer segment), all NULL = unlimited / everywhere
+- `discount_redemptions` — one row per offer taken off one order, written in
+  the order's transaction; limits are counted from here, cancelling the
+  order flips rows to `reversed`
 
 ## Settings this module reads
 
@@ -55,4 +63,21 @@ new cross-module imports without a reason, and never raise that baseline yoursel
 2. Money is `Decimal` end to end (ADR-001); nothing here goes through `float()`.
 3. A tie between two lists is broken in the customer's favour, never by insertion order.
 4. Clamp rather than refuse: a smaller discount than promised is a smaller problem than a sale
-   that cannot be completed.
+   that cannot be completed. The one refusal is a coupon code the customer presented that
+   cannot run (expired, exhausted, ineligible): that is refused in Arabic with the reason,
+   because silently charging full price after a code was typed loses the customer.
+5. The caller never states a price or a date. The quote wire takes variants, quantities, an
+   optional code/customer/branch; lines are priced from the catalogue ladder and dated by
+   the shop's clock.
+6. A redemption is recorded once per order (`(tenant, order, rule)` unique) in the order's
+   own transaction; the sale path locks the limited rule rows — and the presented code's
+   row, limited or not — before counting the ledger, so a limited coupon's last use goes
+   to exactly one concurrent sale and archiving the presented coupon serialises against
+   the sale. An automatic unlimited offer is not locked: archiving one mid-sale can still
+   let that in-flight sale take it.
+7. One code, one live holder: creating (or reactivating) a rule whose code another
+   active rule already holds in an overlapping window is refused, so seasonal reuse
+   means archiving last season's rule first. Evaluation still picks the eligible holder
+   of a presented code, so a dead holder never shadows a live one.
+8. Applied rows always sum to the discount actually given: the basket itself caps
+   stacked offers even with no configured ceiling, and the rows are trimmed to match.

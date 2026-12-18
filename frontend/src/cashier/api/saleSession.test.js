@@ -21,6 +21,54 @@ describe("quote", () => {
     expect(q.total).toBe("42.50");
     expect(pos.quote).toHaveBeenCalledWith("sess-1", { items: [{ variant_id: "v1", quantity: 2 }], discountTotal: "7.50" });
   });
+  it("carries the coupon code and picked customer, and surfaces the offer discount", async () => {
+    pos.quote.mockResolvedValue({
+      subtotal: "100.00",
+      discount_total: "10.00",
+      grand_total: "90.00",
+      offer_discount: "10.00",
+      applied_offers: [{ rule_id: "r1", name: "خصم العيد", code: "EID10", amount: "10.00" }],
+    });
+    const q = await createSaleSession("sess-1").quote({ cart, couponCode: "EID10", customerId: "c1" });
+    expect(q.total).toBe("90.00");
+    expect(q.offerDiscount).toBe("10.00");
+    expect(q.appliedOffers[0].code).toBe("EID10");
+    expect(pos.quote).toHaveBeenCalledWith("sess-1", {
+      items: [{ variant_id: "v1", quantity: 2 }],
+      discountTotal: undefined,
+      couponCode: "EID10",
+      customerId: "c1",
+    });
+  });
+  it("carries the typed phone/name so eligibility matches the sale, unless picked", async () => {
+    pos.quote.mockResolvedValue({ subtotal: "100.00", discount_total: "10.00", grand_total: "90.00" });
+    await createSaleSession("sess-1").quote({
+      cart,
+      couponCode: "MINE",
+      customerPhone: "01012345678",
+      customerName: "عميل جديد",
+    });
+    expect(pos.quote).toHaveBeenLastCalledWith("sess-1", {
+      items: [{ variant_id: "v1", quantity: 2 }],
+      discountTotal: undefined,
+      couponCode: "MINE",
+      customerId: undefined,
+      customerPhone: "01012345678",
+      customerName: "عميل جديد",
+    });
+    // A picked customer wins: the typed fields are not sent beside them,
+    // exactly as in the sale payload.
+    await createSaleSession("sess-1").quote({
+      cart,
+      customerId: "c1",
+      customerPhone: "01012345678",
+      customerName: "عميل جديد",
+    });
+    expect(pos.quote).toHaveBeenLastCalledWith(
+      "sess-1",
+      expect.objectContaining({ customerId: "c1", customerPhone: undefined, customerName: undefined }),
+    );
+  });
   it("an empty cart has a zero total without calling the backend", async () => {
     const q = await createSaleSession("sess-1").quote({ cart: [] });
     expect(q.total).toBe("0.00");
@@ -72,6 +120,19 @@ describe("confirm: a sale is recorded, never paid", () => {
     const keys = pos.recordSale.mock.calls.map((c) => c[2].key);
     expect(keys[0]).not.toBe(keys[1]); // changed phone -> new intent
     expect(keys[1]).toBe(keys[2]); // same phone retried -> same intent
+  });
+
+  it("sends the coupon code with the sale, and a changed code is a new intent", async () => {
+    const sale = createSaleSession("sess-1", "reg-1");
+    await sale.confirm({ ...sale0, couponCode: "EID10" });
+    expect(pos.recordSale.mock.calls[0][1].couponCode).toBe("EID10");
+    pos.recordSale.mockRejectedValue(Object.assign(new Error("network"), { status: 0 }));
+    await expect(sale.confirm({ ...sale0, couponCode: "EID10" })).rejects.toThrow();
+    await expect(sale.confirm({ ...sale0, couponCode: "EID10" })).rejects.toThrow();
+    await expect(sale.confirm({ ...sale0, couponCode: "OTHER" })).rejects.toThrow();
+    const keys = pos.recordSale.mock.calls.map((c) => c[2].key);
+    expect(keys[1]).toBe(keys[2]); // same coupon retried -> same intent, one redemption
+    expect(keys[2]).not.toBe(keys[3]); // changed coupon -> new intent
   });
 
   it("hands the server's phone notice back to the till", async () => {

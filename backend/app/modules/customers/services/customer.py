@@ -650,7 +650,23 @@ class CustomerService:
         label = (name or "").strip()
         if not label:
             return None, None
-        matches = (
+        matches = await CustomerService._live_name_matches(session, tenant_id, label)
+        if len(matches) == 1:
+            found = matches[0]
+            if found.is_blocked:
+                return None, "customer_unavailable"
+            return found, None
+        created = await CustomerService.create_from_import(
+            session, tenant_id, name=label, source=source
+        )
+        return created, ("name_duplicate_created" if matches else None)
+
+    @staticmethod
+    async def _live_name_matches(
+        session: AsyncSession, tenant_id: UUID, label: str
+    ) -> list[Customer]:
+        """Up to two live customers carrying this exact name (trimmed, case-folded)."""
+        return list(
             (
                 await session.execute(
                     select(Customer)
@@ -667,15 +683,57 @@ class CustomerService:
             .scalars()
             .all()
         )
-        if len(matches) == 1:
-            found = matches[0]
-            if found.is_blocked:
-                return None, "customer_unavailable"
-            return found, None
-        created = await CustomerService.create_from_import(
-            session, tenant_id, name=label, source=source
-        )
-        return created, ("name_duplicate_created" if matches else None)
+
+    @staticmethod
+    async def peek_till_customer(
+        session: AsyncSession,
+        tenant_id: UUID,
+        *,
+        phone: str | None,
+        name: str | None,
+    ) -> tuple[Customer | None, bool | None]:
+        """Who a sale WOULD book to from a typed phone/name, writing nothing.
+
+        The read-only mirror of ``find_or_create_by_phone`` then
+        ``find_or_create_by_name``, for the till quote: eligibility (segment
+        pins, per-customer limits) must be judged against the same person
+        the sale resolves, but a quote runs on every keystroke and must not
+        create customers for half-typed names.
+
+        Returns ``(customer, prospective_has_phone)``:
+
+        - an existing live, unblocked customer: ``(customer, None)``;
+        - nobody yet, but the sale will create one (a usable new phone, or
+          a name with zero/several live matches): ``(None, has_phone)`` —
+          whether the created row will carry a phone;
+        - identification that fails outright (unusable or blocked phone
+          with no usable name, a single blocked name match, nothing typed):
+          ``(None, None)`` — the sale falls through to the till's default
+          or walk-in customer, and so does the quote.
+        """
+        if phone and phone.strip():
+            try:
+                normalize_phone(phone)
+            except ContactNormalizationError:
+                pass  # unusable: the sale falls through to the typed name
+            else:
+                found = await CustomerService._resolve_live_by_contact(
+                    session, tenant_id, Customer.phone, phone_candidates(phone)
+                )
+                if found is None:
+                    return None, True
+                if not found.is_blocked:
+                    return found, None
+                # Blocked holder: the sale falls through to the typed name.
+        label = (name or "").strip()
+        if label:
+            matches = await CustomerService._live_name_matches(session, tenant_id, label)
+            if len(matches) == 1:
+                if matches[0].is_blocked:
+                    return None, None
+                return matches[0], None
+            return None, False
+        return None, None
 
     @staticmethod
     async def create_customer(

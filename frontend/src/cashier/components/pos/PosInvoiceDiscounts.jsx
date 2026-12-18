@@ -13,6 +13,9 @@ export default function PosInvoiceDiscounts({
   maxDiscount = 100,
   disabled = false,
   note = "",
+  couponCode = "",
+  onCouponChange,
+  offerNote = "",
 }) {
   return (
     <div className="flex shrink-0 flex-col gap-1 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-1.5">
@@ -52,6 +55,25 @@ export default function PosInvoiceDiscounts({
           />
         </div>
       </div>
+      {onCouponChange ? (
+        <div className="mt-1 flex flex-col gap-0.5">
+          <Label htmlFor="invoice-coupon-code" className="text-[11px] font-medium text-muted-foreground">
+            رمز الخصم
+          </Label>
+          <Input
+            id="invoice-coupon-code"
+            type="text"
+            autoComplete="off"
+            maxLength={31}
+            value={couponCode}
+            disabled={disabled}
+            onChange={(e) => onCouponChange(e.target.value)}
+            placeholder="أدخل الرمز إن وُجد"
+            className="num h-8 w-[180px] text-center font-bold uppercase"
+          />
+        </div>
+      ) : null}
+      {offerNote ? <p role="status" className="max-w-[210px] text-[11px] font-semibold text-success">{offerNote}</p> : null}
       {note ? <p role="status" className="max-w-[210px] text-[11px] font-semibold text-amber-700">{note}</p> : null}
     </div>
   );

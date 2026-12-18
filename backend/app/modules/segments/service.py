@@ -19,7 +19,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Index, String, text
+from sqlalchemy import DateTime, Index, String, select, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -205,6 +205,85 @@ class SegmentService:
         segment.last_count = len(rows)
         await session.flush()
         return list(rows)
+
+    @staticmethod
+    async def customer_in_segment(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        segment_id: uuid.UUID,
+        customer_id: uuid.UUID,
+    ) -> bool:
+        """Is this one customer in the segment right now?
+
+        The same DSL compile as :meth:`evaluate`, narrowed to one customer,
+        so an eligibility check at the till never disagrees with the segment
+        screen about who is in. A segment that no longer exists (or belongs
+        to another shop) matches nobody — an offer pinned to it simply does
+        not run, rather than the sale failing on a dangling pin.
+        """
+        segment = (
+            await session.execute(
+                select(Segment).where(Segment.tenant_id == tenant_id, Segment.id == segment_id)
+            )
+        ).scalar_one_or_none()
+        if segment is None or not segment.is_active:
+            return False
+        validate_dsl(segment.definition)
+        params: dict = {"t": tenant_id, "cid": customer_id}
+        where = _compile_where(segment.definition, params)
+        sql = (
+            "SELECT 1 FROM customers WHERE tenant_id = :t AND id = :cid "
+            f"AND deleted_at IS NULL AND {where}"
+        )
+        await bind_tenant(session, tenant_id)
+        return (await session.execute(text(sql), params)).first() is not None
+
+    @staticmethod
+    async def prospective_customer_in_segment(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        segment_id: uuid.UUID,
+        *,
+        has_phone: bool,
+    ) -> bool:
+        """Would the customer a sale is about to create be in this segment?
+
+        The till quote must judge the same person the sale will book — a
+        typed phone that creates the customer at payment time — without
+        writing that row on every quote. So the DSL is compiled by the same
+        compiler and run against a synthetic ``customers`` row (a CTE
+        shadowing the table) carrying exactly what a newly created customer
+        holds: no orders, no lifetime value, no touchpoint (source
+        ``direct``), not blocked, no email, and a phone only when the typed
+        number will be stored. The aggregates in ``_field_sql`` read zero
+        for the synthetic id, the way they will for the real row a moment
+        after creation.
+        """
+        segment = (
+            await session.execute(
+                select(Segment).where(Segment.tenant_id == tenant_id, Segment.id == segment_id)
+            )
+        ).scalar_one_or_none()
+        if segment is None or not segment.is_active:
+            return False
+        validate_dsl(segment.definition)
+        params: dict = {
+            "t": tenant_id,
+            "cid": uuid.uuid4(),
+            "phone": "+000000000000" if has_phone else None,
+        }
+        where = _compile_where(segment.definition, params)
+        sql = (
+            "WITH customers AS ("
+            "SELECT CAST(:cid AS uuid) AS id, CAST(:t AS uuid) AS tenant_id, "
+            "CAST(:phone AS text) AS phone, CAST(NULL AS text) AS email, "
+            "false AS is_blocked, CAST(0 AS numeric) AS lifetime_value, "
+            "CAST(NULL AS timestamptz) AS deleted_at) "
+            "SELECT 1 FROM customers WHERE tenant_id = :t AND id = :cid "
+            f"AND deleted_at IS NULL AND {where}"
+        )
+        await bind_tenant(session, tenant_id)
+        return (await session.execute(text(sql), params)).first() is not None
 
     @staticmethod
     async def list_segment_customers(

@@ -110,9 +110,16 @@ const lineOf = (v) => ({
 export function usePosSale({ sessionId, registerId, catalog = [], onSold, loadFreshCatalog }) {
   const [lines, setLines] = useState([]);
   const [invoiceDiscount, setInvoiceDiscount] = useState("");
+  // The coupon code the customer presented; the server validates it in the
+  // quote (refusing in Arabic when it cannot run) and redeems it in the sale.
+  const [couponCode, setCouponCode] = useState("");
+  // The customer the sale will resolve — picked, or typed by phone/name —
+  // for offers pinned to a segment or a per-customer limit. The quote is
+  // judged against the same person the sale books to.
+  const [quoteCustomer, setQuoteCustomer] = useState({ customerId: null, customerPhone: "", customerName: "" });
   // A free-text remark on the invoice; it travels with the sale and is emptied when the invoice is.
   const [note, setNote] = useState("");
-  const [quote, setQuote] = useState({ subtotal: "0.00", discountTotal: "0.00", total: "0.00", loading: false, error: null });
+  const [quote, setQuote] = useState({ subtotal: "0.00", discountTotal: "0.00", total: "0.00", offerDiscount: "0.00", appliedOffers: [], loading: false, error: null });
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState(null);
   const sale = useMemo(() => (sessionId ? createSaleSession(sessionId, registerId) : null), [sessionId, registerId]);
@@ -148,16 +155,19 @@ export function usePosSale({ sessionId, registerId, catalog = [], onSold, loadFr
   useEffect(() => {
     if (!sale || cart.length === 0) {
       runQuote.cancel();
-      setQuote({ subtotal: "0.00", discountTotal: "0.00", total: "0.00", loading: false, error: null });
+      setQuote({ subtotal: "0.00", discountTotal: "0.00", total: "0.00", offerDiscount: "0.00", appliedOffers: [], loading: false, error: null });
       return;
     }
     setQuote((q) => ({ ...q, loading: true, error: null }));
     // Coalesce rapid cart edits (qty steppers, scans) into one quote request:
     // a round-trip per keystroke made the till feel slower than it is. The
     // loading flag is already up, so the total never looks final while stale.
-    const timer = setTimeout(() => runQuote(() => sale.quote({ cart, discountTotal })), 200);
+    const timer = setTimeout(
+      () => runQuote(() => sale.quote({ cart, discountTotal, couponCode, ...quoteCustomer })),
+      200,
+    );
     return () => clearTimeout(timer);
-  }, [sale, cart, discountTotal, runQuote]);
+  }, [sale, cart, discountTotal, couponCode, quoteCustomer, runQuote]);
 
   // The verdict is computed from the CURRENT lines (not inside setState, which runs later), so the
   // cashier is told right away why a click did nothing.
@@ -191,6 +201,7 @@ export function usePosSale({ sessionId, registerId, catalog = [], onSold, loadFr
   const clear = useCallback(() => {
     setLines([]);
     setInvoiceDiscount("");
+    setCouponCode("");
     setNote("");
     setPayError(null);
   }, []);
@@ -203,6 +214,9 @@ export function usePosSale({ sessionId, registerId, catalog = [], onSold, loadFr
       const saved = await posApi.holdCart(sessionId, holdPayload({ cart, customerId, discountTotal, label }));
       setLines([]);
       setInvoiceDiscount("");
+      // A held cart does not park the coupon: it is re-entered when the
+      // invoice resumes, so a limited code is judged then, not now.
+      setCouponCode("");
       return saved;
     },
     [sessionId, cart, discountTotal],
@@ -237,8 +251,8 @@ export function usePosSale({ sessionId, registerId, catalog = [], onSold, loadFr
    */
   const offlineSale = useCallback(
     ({ customerId, customerPhone, customerName } = {}) =>
-      sale.offlineSnapshot({ cart, discountTotal, customerId, customerPhone, customerName, note }),
-    [sale, cart, discountTotal, note],
+      sale.offlineSnapshot({ cart, discountTotal, couponCode, customerId, customerPhone, customerName, note }),
+    [sale, cart, discountTotal, couponCode, note],
   );
 
   /** Record the sale. `payments`/`onAccount` are sent only by a till that records payments (see tenderPlan.js). */
@@ -251,6 +265,7 @@ export function usePosSale({ sessionId, registerId, catalog = [], onSold, loadFr
         const { detail, customerNotice } = await sale.confirm({
           cart,
           discountTotal,
+          couponCode,
           customerId,
           customerPhone,
           customerName,
@@ -262,6 +277,7 @@ export function usePosSale({ sessionId, registerId, catalog = [], onSold, loadFr
         const receipt = receiptFromApi(detail, { cashier, customerName, names });
         setLines([]);
         setInvoiceDiscount("");
+        setCouponCode("");
         setNote("");
         onSold?.(receipt);
         // The sale is recorded either way; the notice only says the typed phone was not attached.
@@ -273,12 +289,12 @@ export function usePosSale({ sessionId, registerId, catalog = [], onSold, loadFr
         setPaying(false);
       }
     },
-    [sale, cart, discountTotal, catalog, onSold, note],
+    [sale, cart, discountTotal, couponCode, catalog, onSold, note],
   );
 
   const scan = useCallback((value) => posApi.scan(sessionId, { identifierType: "barcode", value }), [sessionId]);
 
-  return { lines, scan, hold, restore, quote, discountTotal, invoiceDiscount, setInvoiceDiscount, note, setNote, add, setQty, stepQty, setLineDiscount, remove, restoreLine, clear, confirm, offlineSale, paying, payError, searchCatalog };
+  return { lines, scan, hold, restore, quote, discountTotal, invoiceDiscount, setInvoiceDiscount, couponCode, setCouponCode, setQuoteCustomer, note, setNote, add, setQty, stepQty, setLineDiscount, remove, restoreLine, clear, confirm, offlineSale, paying, payError, searchCatalog };
 }
 
 /**
