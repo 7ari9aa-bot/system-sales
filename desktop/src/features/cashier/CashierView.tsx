@@ -90,10 +90,12 @@ export interface CashierNotice {
 
 export const CashierView: FC<{
   readonly platform: Platform
-  // The shell's Ctrl+K palette sits above this screen; while it is open the
-  // till's keys must stay inert, or F4 holds / F2 executes behind it.
+  // The shell's Ctrl+K palette and account menu sit above this screen;
+  // while either is open the till's keys must stay inert, or F4 holds /
+  // F2 executes behind it.
   readonly paletteOpen?: boolean
-}> = ({ platform, paletteOpen = false }) => {
+  readonly accountMenuOpen?: boolean
+}> = ({ platform, paletteOpen = false, accountMenuOpen = false }) => {
   const searchInputRef = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState('')
   const [cart, setCart] = useState<PosCartLine[]>([])
@@ -924,9 +926,10 @@ export const CashierView: FC<{
   // Like the web (!dialog), F2/F4 stay inert while another modal is open.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent): void => {
-      // The palette owns the keyboard while it is open: its Escape closes
-      // only itself, and no till key acts behind it.
-      if (paletteOpen) return
+      // The palette and the account menu own the keyboard while open:
+      // their Escape closes only themselves, and no till key acts
+      // behind them.
+      if (paletteOpen || accountMenuOpen) return
 
       // Escape closes open modals
       if (e.key === 'Escape') {
@@ -1011,6 +1014,7 @@ export const CashierView: FC<{
     handleCheckout,
     canCompleteReturn,
     paletteOpen,
+    accountMenuOpen,
   ])
 
   // Restore held cart

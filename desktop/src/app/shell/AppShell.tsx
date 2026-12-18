@@ -204,16 +204,30 @@ export const AppShell: FC<{
         setAccountOpen(false)
       }
     }
-    const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setAccountOpen(false)
-    }
     window.addEventListener('mousedown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown)
+    // Layer order for Escape: palette above account menu above the cashier
+    // modal — one Escape closes only the top layer. While the palette is
+    // open its own capture handler owns Escape, so the menu stands down:
+    // a menu capture listener registered earlier would otherwise fire
+    // first and close the menu from behind the palette. With no palette,
+    // the menu is the top layer (zIndex 1100 over the modal overlay), so
+    // it captures Escape and stops it before the cashier's window handler
+    // can also close the payment/returns modal beneath it.
+    if (paletteOpen) {
+      return () => window.removeEventListener('mousedown', onPointerDown)
+    }
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      setAccountOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
     return () => {
       window.removeEventListener('mousedown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [accountOpen])
+  }, [accountOpen, paletteOpen])
 
   const commands: readonly PaletteCommand[] = useMemo(
     () => [
@@ -435,7 +449,9 @@ export const AppShell: FC<{
           {/* One boundary per page: a broken reports table must not take
               the till down with it. */}
           <ErrorBoundary key={activeTab} onFatal={() => {}}>
-            {activeTab === 'cashier' && <CashierView platform={platform} paletteOpen={paletteOpen} />}
+            {activeTab === 'cashier' && (
+              <CashierView platform={platform} paletteOpen={paletteOpen} accountMenuOpen={accountOpen} />
+            )}
             {activeTab === 'dashboard' && (
               <DashboardView platform={platform} onNavigate={goTo} />
             )}
