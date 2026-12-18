@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { Image } from "@/cashier/components/ui/image";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
@@ -40,6 +41,8 @@ import { useWarehouses } from "@/cashier/api/useCatalogWrite";
 import { fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
 import { useOptionalT } from "@/lib/i18n";
+const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/eb4cf191f_generated_image.png";
+const HERO_ALT = "صناديق بضاعة جديدة تصل إلى مخزن البوتيك";
 
 
 const EXPORT_COLUMNS = [
@@ -203,6 +206,8 @@ export default function PurchasesPage() {
     <LedgerPage
       hero={
         <PageHero
+          image={HERO_IMAGE}
+          imageAlt={HERO_ALT}
           title="جدول فواتير التوريد"
           description="البضاعة الداخلة للمحل: البنود والقطع، تكلفة كل فاتورة، وما سُدَّد وما تبقّى للموردين"
         >
@@ -300,6 +305,7 @@ export default function PurchasesPage() {
         }
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
+            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />
             <span>
               {fmtInt(visible.length)} فاتورة معروضة • إجمالي المستلم {fmtMoney(summary.total)} • المستحق {fmtMoney(summary.balance)}
             </span>
