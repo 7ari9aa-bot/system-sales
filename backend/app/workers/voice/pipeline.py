@@ -629,6 +629,19 @@ def build_call_session(
                     self._pending_transcript.append(text)
                 if getattr(frame, "finalized", False):
                     self._flush_pending_transcript()
+                elif (
+                    text
+                    and not self._user_speaking
+                    and self._pending_flush_task is None
+                ):
+                    # A final chunk landing after speech ended and
+                    # after the VAD-stop timer already fired (pending
+                    # was empty then) must not hang unflushed until
+                    # the next utterance: re-arm the same backstop.
+                    self._pending_flush_task = asyncio.create_task(
+                        self._flush_pending_after_timeout(),
+                        name="pipecat-transcript-finalize-timeout",
+                    )
                 return
             if (
                 isinstance(frame, TranscriptionFinalizedFrame)

@@ -1395,7 +1395,6 @@ async def test_missing_finalize_confirmation_flushes_pending_chunks(monkeypatch)
                 user_id="",
                 timestamp=time_now_iso8601(),
                 language=Language.AR_EG,
-                finalized=True,
             )
         )
         await asyncio.sleep(0.5)
@@ -1416,6 +1415,23 @@ async def test_missing_finalize_confirmation_flushes_pending_chunks(monkeypatch)
                 break
             await asyncio.sleep(0.1)
         assert turns == ["المخزون كام", "والمبيعات"]
+        # A chunk landing after the VAD-stop timer already fired on
+        # empty pending re-arms the backstop instead of hanging.
+        await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+        await asyncio.sleep(0.5)
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="والمرتجعات",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        for _ in range(50):
+            if len(turns) >= 3:
+                break
+            await asyncio.sleep(0.1)
+        assert turns == ["المخزون كام", "والمبيعات", "والمرتجعات"]
     finally:
         await session.close()
 
