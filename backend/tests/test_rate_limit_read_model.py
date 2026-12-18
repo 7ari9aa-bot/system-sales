@@ -65,12 +65,20 @@ def test_every_path_the_classifier_can_answer_is_in_the_reported_table() -> None
         "/api/v1/webchat/session",
         "/api/v1/webhooks/whatsapp",
         "/api/v1/public/telemetry",
+        "/api/v1/public/draft-carts/some-token/checkout",
         "/api/v1/orders",
         "/healthz",
     ):
         bucket, limit = _bucket_for(path)
         assert bucket in known, f"{path} classified as {bucket}, which the table does not report"
         assert dict(RATE_LIMIT_BUCKETS)[bucket] == limit
+
+
+def test_the_draft_cart_checkout_link_is_anonymous_ingress_not_api() -> None:
+    """The customer opening a checkout link has no account: guessing/abuse
+    traffic against it gets the public bucket, never the API one."""
+    assert _bucket_for("/api/v1/public/draft-carts/some-token", "GET")[0] == "public"
+    assert _bucket_for("/api/v1/public/draft-carts/some-token/checkout", "POST")[0] == "public"
 
 
 # --------------------------------------------------------- the delivery log --
