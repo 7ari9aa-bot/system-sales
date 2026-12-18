@@ -210,6 +210,9 @@ class PipecatCallSession:
         self.fatal_reason = reason
         self._fatal.set()
         logger.error("voice.pipecat_call_fatal session=%s reason=%s", self._session_id, reason)
+        discard = getattr(self._brain, "discard_pending_transcript", None)
+        if discard is not None:
+            discard()
         self._brain.cancel_turn()
         if self._output is not None:
             with contextlib.suppress(Exception):

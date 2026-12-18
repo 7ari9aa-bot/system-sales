@@ -132,7 +132,7 @@ def build_deepgram_stt_service(config: DeepgramConfig, *, service_factory=None):
     )
     service = service_factory(
         api_key=config.api_key,
-        base_url=config.base_url,
+        base_url=config.base_url.rstrip("/"),
         sample_rate=SAMPLE_RATE,
         mip_opt_out=True,
         audio_passthrough=False,
