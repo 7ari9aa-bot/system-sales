@@ -63,6 +63,15 @@ LIVE: dict[str, str] = {
     "app.modules.voice.application.client_delegation": "client-side tool delegation from the loop",
     "app.modules.voice.application.transport": "transport abstraction used by the stream",
     "app.modules.voice.application.voice_profile": "shop persona -> provider session config",
+    "app.modules.voice.runtime.selector": (
+        "VOICE_RUNTIME resolution: off by default, gpt_live reversible, pipecat on workers"
+    ),
+    "app.modules.voice.runtime.pipecat_protocol": (
+        "Redis relay wire between the API socket and the workers Pipecat unit"
+    ),
+    "app.modules.voice.application.pipecat_relay": (
+        "API half of a Pipecat call, same interface as LiveCallLoop"
+    ),
     "app.modules.voice.runtime.gpt_live": "the GPT-Live realtime provider",
     "app.modules.voice.runtime.gpt_live_transport": "provider websocket transport",
     "app.modules.voice.runtime.livekit": "livekit room plumbing for the browser",

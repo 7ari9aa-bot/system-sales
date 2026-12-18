@@ -12,6 +12,8 @@ handover the guardrail and messaging-window paths already used.
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 from sqlalchemy import select
 
@@ -91,9 +93,20 @@ async def test_a_spent_budget_parks_the_conversation_on_a_human(
     refreshed = await ConversationService.get(db, tenant_id, conversation.id)
     assert refreshed.status == "waiting_human"
 
-    # The handover event first, then its owner notification: nothing was
-    # sent to the customer, so there is no `message.outbound` pretending
-    # otherwise.
+    # Exactly these three events, each once: the handover, then its owner
+    # notification and that notification's email. Nothing was sent to the
+    # customer, so there is no `message.outbound` pretending otherwise.
+    #
+    # Creation order is sequential in one transaction (handover event,
+    # then `notification.created`, then `notification.email`), but the
+    # outbox records no order a query can sort by: `created_at` is the
+    # transaction timestamp — identical for all three rows — `id` is a
+    # random uuid, and the relay itself claims `ORDER BY created_at`, so
+    # neither this query nor delivery guarantees that sequence. Asserting
+    # the raw row order therefore flakes on the planner's whim. What the
+    # rows do record is each envelope's `occurred_at`, stamped when the
+    # event was created: assert the exact set, and that those stamps are
+    # non-decreasing in creation order.
     events = (
         (
             await db.execute(
@@ -103,8 +116,11 @@ async def test_a_spent_budget_parks_the_conversation_on_a_human(
         .scalars()
         .all()
     )
-    assert [event.payload["event_type"] for event in events] == [
-        "ai.handover.created",
-        "notification.created",
-        "notification.email",
+    expected = ["ai.handover.created", "notification.created", "notification.email"]
+    by_type = {event.payload["event_type"]: event for event in events}
+    assert len(events) == len(expected)
+    assert sorted(by_type) == sorted(expected)
+    occurred = [
+        datetime.fromisoformat(by_type[event_type].meta["occurred_at"]) for event_type in expected
     ]
+    assert occurred == sorted(occurred)

@@ -68,6 +68,14 @@ def _signature(token: str, secret: str) -> str:
     )
 
 
+@pytest.fixture(autouse=True)
+def _voice_runtime_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """LiveKit tokens exist only while a voice runtime is chosen."""
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "voice_runtime", "gpt_live", raising=False)
+
+
 @pytest.fixture()
 def manager(monkeypatch: pytest.MonkeyPatch) -> VoiceSessionManager:
     built = VoiceSessionManager(InMemorySessionStore())
@@ -201,3 +209,15 @@ class TestTheEndpoint:
         record = await _open(manager)
         with pytest.raises(StorageUnavailableError):
             await api.open_transport(_ctx(), record.session_id)
+
+
+async def test_no_livekit_token_while_voice_runtime_off(
+    transport: VoiceTransportService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """VOICE_RUNTIME=off closes every door, the media plane included."""
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "voice_runtime", "off", raising=False)
+    record = await _open(VoiceSessionManager(InMemorySessionStore()))
+    with pytest.raises(MediaPlaneUnavailable, match="off"):
+        transport.issue_for(record)

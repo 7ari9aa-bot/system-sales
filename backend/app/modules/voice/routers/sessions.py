@@ -60,6 +60,7 @@ from app.modules.voice.infrastructure.stream_grants import (
 )
 from app.modules.voice.runtime.gpt_live import GptLiveProtocolError, GptLiveUnavailable
 from app.modules.voice.runtime.livekit import MediaPlaneUnavailable
+from app.modules.voice.runtime.selector import VoiceRuntimeUnavailable
 from app.modules.voice.runtime.stream_ticket import (
     StreamTicketInvalid,
     StreamTicketIssuer,
@@ -331,6 +332,14 @@ async def open_stream_ticket(ctx: VoiceCtx, session_id: uuid.UUID) -> StreamTick
     a minute — long enough to open one stream, too short to be worth stealing.
     """
     record = await _authorized(ctx, session_id)
+    # No runtime chosen (VOICE_RUNTIME=off, the default) = no door minted:
+    # a ticket to a call that will be refused is a lie the screen repeats.
+    from app.modules.voice.runtime.selector import require_voice_runtime
+
+    try:
+        require_voice_runtime()
+    except VoiceRuntimeUnavailable as exc:
+        raise StorageUnavailableError(str(exc)) from exc
     # A ticket is a door to a paid provider session, so it is minted at a human rate, not a loop's.
     if not ticket_mints.allow(caller_key(ctx.tenant_id, ctx.user.id)):
         raise RateLimitExceededError("too many stream tickets requested in the last minute")
@@ -540,6 +549,27 @@ def _preview_lock(voice_id: str) -> asyncio.Lock:
     return lock
 
 
+def _require_preview_runtime() -> None:
+    """Previews exist only under GPT-Live — cache hits included.
+
+    The catalog is GPT-Live's; with VOICE_RUNTIME=off|pipecat a preview
+    refuses honestly instead of serving yesterday's cached sample of a
+    disabled runtime (or quietly opening its provider). The route
+    checks this BEFORE the cache, and synthesis checks it again.
+    """
+    from app.modules.voice.runtime.selector import VoiceRuntime, resolve_voice_runtime
+
+    try:
+        runtime = resolve_voice_runtime()
+    except VoiceRuntimeUnavailable as exc:
+        raise StorageUnavailableError(str(exc)) from exc
+    if runtime is not VoiceRuntime.GPT_LIVE:
+        raise StorageUnavailableError(
+            "voice previews belong to the GPT-Live catalog, which is disabled "
+            f"(VOICE_RUNTIME={runtime.value})"
+        )
+
+
 async def _synthesize_preview(voice_id: str) -> tuple[bytes, str]:
     """One short sample for ``voice_id``, by whichever provider speaks it.
 
@@ -548,6 +578,7 @@ async def _synthesize_preview(voice_id: str) -> tuple[bytes, str]:
     so a voice no provider can speak is reported as unavailable rather than
     faked with another voice.
     """
+    _require_preview_runtime()
     if voice_id in _TTS_VOICES:
         return await _synthesize_preview_tts(voice_id)
     return await _synthesize_preview_realtime(voice_id)
@@ -970,6 +1001,9 @@ async def preview_voice(ctx: VoiceCtx, voice_id: str) -> Response:
 
     if voice_id not in VOICES_BY_ID:
         raise NotFoundError(f"voice {voice_id} not found")
+    # Before the cache: a sample synthesised while GPT-Live was on
+    # must not keep serving after the runtime is switched off.
+    _require_preview_runtime()
     audio = _preview_cache_get(voice_id)
     if audio is None:
         refused_at = _PREVIEW_UNAVAILABLE.get(voice_id)
@@ -1385,7 +1419,7 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
             # carries the audio, so the call screen is not an orb with no words on it.
             send_transcript=_transcript_sender(websocket),
         )
-    except (GptLiveUnavailable, MediaPlaneUnavailable):
+    except (GptLiveUnavailable, MediaPlaneUnavailable, VoiceRuntimeUnavailable):
         live_calls.release(session_id, token)
         await websocket.close(code=1011)
         return
@@ -1460,7 +1494,7 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
                 continue
             try:
                 await call.push_audio(chunk)
-            except GptLiveProtocolError:
+            except (GptLiveProtocolError, VoiceRuntimeUnavailable):
                 # The model answered with something that is not the protocol. The call cannot be
                 # continued and it must not be left looking like a tab that went quiet, so the
                 # reason is recorded, the session is closed, and the browser is told 1011.

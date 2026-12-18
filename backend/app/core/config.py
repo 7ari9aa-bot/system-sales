@@ -128,6 +128,37 @@ class Settings(BaseSettings):
     gpt_live_url: str = "wss://ai-gateway.vercel.sh/v1/live/sessions"
     gpt_live_model: str = "openai/gpt-live-1.1"
     gpt_live_voice: str = "marin"
+
+    # Which live-voice runtime may open a call (2026-12-16, HAMED): the
+    # GPT-Live path stays in code but is DISABLED unless an operator sets
+    # VOICE_RUNTIME=gpt_live; "pipecat" runs the Pipecat pipeline inside
+    # system-workers (Silero VAD + RNNoise, the same assistant turn as
+    # chat, Sawtak Arabi TTS). Default "off" = no runtime opens, stream
+    # tickets are refused, and pipecat is never imported. DEPLOY NOTE:
+    # shipping this code without setting VOICE_RUNTIME on BOTH services
+    # turns live voice off (GPT-Live included, HAMED's decision) — set
+    # it explicitly as part of the deploy. Rolling back is
+    # one env edit in either direction; nothing is deleted. An
+    # unrecognised value refuses voice loudly at resolution
+    # (app/modules/voice/runtime/selector.py), never a silent fallback
+    # to a runtime nobody chose.
+    voice_runtime: str = "off"
+    # Sawtak Arabi TTS (Pipecat runtime only). The key is a secret-store
+    # value (Northflank), never committed and never logged; empty key or
+    # voice id = the Pipecat runtime refuses to open a call (fail
+    # closed) instead of answering silently. The voice id is a ready
+    # voice from Sawtak's catalog, chosen by the operator.
+    sawtak_api_key: str = ""
+    sawtak_base_url: str = "https://api.sawtakarabi.ai/v1"
+    sawtak_voice_id: str = ""
+    sawtak_model: str = "arabic-tts-1"
+    # Pipecat unit inside system-workers (0.2 vCPU / 512 MB shared with
+    # the message/webhook pools): refuse a call unless the cgroup has
+    # at least this much free memory, so voice can never OOM the pools.
+    # Unknown free memory refuses too (fail closed); 0 disables the
+    # gate and is only for a genuinely unbounded box. Concurrency is
+    # fixed at one call in code, not a setting.
+    voice_pipecat_min_free_memory_mb: int = 192
     access_token_ttl_seconds: int = 60 * 30
     refresh_token_ttl_seconds: int = 60 * 60 * 24 * 14
     # HttpOnly cookie auth (the XSS-hardening wave). None means AUTO:

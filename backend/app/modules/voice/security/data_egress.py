@@ -87,7 +87,27 @@ PROVIDER_POLICIES: Final[MappingProxyType[str, ProviderPolicy]] = MappingProxyTy
                 "merchant assistant only; tenant-owned aggregate metrics, no customer records. "
                 "Widening to confidential/pii requires a signed DPA recorded in this table."
             ),
-        )
+        ),
+        # Sawtak Arabi TTS (Pipecat runtime, 2026-12-16): the assistant's
+        # spoken words leave as TEXT to be synthesised. Same reviewed
+        # basis as gpt_live — merchant assistant only, PUBLIC catalogue
+        # facts and INTERNAL aggregate numbers; CONFIDENTIAL/PII stay
+        # denied until a DPA is recorded here, PAYMENT never leaves.
+        # Caller audio does NOT go to Sawtak (STT is the separately
+        # configured AI_STT provider that already carries voice notes).
+        "sawtak": ProviderPolicy(
+            provider="sawtak",
+            allowed_classes=frozenset({DataClass.PUBLIC, DataClass.INTERNAL}),
+            regions=frozenset({"eu", "us", "me"}),
+            model_allowlist=frozenset({"arabic-tts-1"}),
+            requires_dpa=False,
+            dpa_signed=False,
+            notes=(
+                "merchant assistant spoken text only; tenant-owned aggregate metrics, "
+                "no customer records, no caller audio. Widening to confidential/pii "
+                "requires a signed DPA recorded in this table."
+            ),
+        ),
     }
 )
 

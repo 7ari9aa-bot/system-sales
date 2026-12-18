@@ -48,6 +48,7 @@ still binds (`decision`), or a snapshot of a moment that has passed (`history`).
 |---|---|---|
 | [SUPABASE_RUNTIME.md](SUPABASE_RUNTIME.md) | What Supabase is responsible for at runtime. | live |
 | [PRODUCT_SEARCH_CONTRACT.md](PRODUCT_SEARCH_CONTRACT.md) | One product-search contract for every surface: Exact Attribute Engine + BM25/RRF behind two closed flags, surface migration state, migration fe2026121211. | integrated, flags off |
+| [PIPECAT_VOICE_WORKERS.md](PIPECAT_VOICE_WORKERS.md) | Pipecat live voice inside system-workers (Silero VAD + RNNoise, same assistant turn, Sawtak Arabi TTS): VOICE_RUNTIME=off\|gpt_live\|pipecat, resource contract, enabling/rollback. Default off. | integrated, flag off |
 | [PP_OCR_WORKERS.md](PP_OCR_WORKERS.md) | PP-OCRv5 Arabic Mobile logical unit inside system-workers: resource contract, model fetch, enabling/rollback. Flag off. | live |
 | [ACCOUNT_RECOVERY.md](ACCOUNT_RECOVERY.md) | Account-recovery email setup. | live |
 | [RAILWAY_TOKEN_GUIDE.md](RAILWAY_TOKEN_GUIDE.md), [RAILWAY_ACCOUNT_TOKEN_GUIDE.md](RAILWAY_ACCOUNT_TOKEN_GUIDE.md) | How to call the Railway API. Describe the calls only; the token itself is never written down. | live |

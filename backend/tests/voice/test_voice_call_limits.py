@@ -193,6 +193,10 @@ async def test_stream_tickets_are_minted_at_a_human_rate(monkeypatch) -> None:
     monkeypatch.setattr(voice_routes, "_stream_issuer", lambda: _Issuer())
     monkeypatch.setattr(voice_routes, "_grant_store", lambda: _Grants())
     monkeypatch.setattr(voice_routes, "ticket_mints", SlidingWindow(limit=2))
+    from app.core.config import get_settings
+
+    # Tickets mint only while a runtime is chosen (default off).
+    monkeypatch.setattr(get_settings(), "voice_runtime", "pipecat", raising=False)
 
     for _ in range(2):
         await voice_routes.open_stream_ticket(_ctx(), uuid.uuid4())

@@ -63,6 +63,18 @@ class VoiceTransportService:
         return cls(build)
 
     def issue_for(self, record: VoiceSessionRecord) -> TransportCredential:
+        # No media credential while live voice is off: a LiveKit token
+        # is a door into a call, and VOICE_RUNTIME=off means no call
+        # may open through any door.
+        from app.modules.voice.runtime.selector import (
+            VoiceRuntimeUnavailable,
+            require_voice_runtime,
+        )
+
+        try:
+            require_voice_runtime()
+        except VoiceRuntimeUnavailable as exc:
+            raise MediaPlaneUnavailable(str(exc)) from exc
         channel = record.capability.channel
         if channel not in REALTIME_CHANNELS:
             raise ConflictError(f"channel {channel.value} carries voice as a file, not as a room")

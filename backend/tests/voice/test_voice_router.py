@@ -206,6 +206,10 @@ class TestStreamTicket:
         )
         monkeypatch.setattr(api, "_stream_issuer", lambda: _TicketIssuer())
         monkeypatch.setattr(api, "_grant_store", lambda: _GrantStub())
+        from app.core.config import get_settings
+
+        # Tickets mint only while a runtime is chosen (default off).
+        monkeypatch.setattr(get_settings(), "voice_runtime", "pipecat", raising=False)
 
         response = await api.open_stream_ticket(_ctx(), record.session_id)
 
