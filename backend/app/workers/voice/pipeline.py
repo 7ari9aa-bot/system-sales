@@ -629,11 +629,7 @@ def build_call_session(
                     self._pending_transcript.append(text)
                 if getattr(frame, "finalized", False):
                     self._flush_pending_transcript()
-                elif (
-                    text
-                    and not self._user_speaking
-                    and self._pending_flush_task is None
-                ):
+                elif text and not self._user_speaking and self._pending_flush_task is None:
                     # A final chunk landing after speech ended and
                     # after the VAD-stop timer already fired (pending
                     # was empty then) must not hang unflushed until
