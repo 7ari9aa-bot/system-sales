@@ -33,6 +33,9 @@ GROUP_APPLICATIONS: dict[str, str] = {
     "website-platform": "retail.core",
     "expenses": "retail.core",
     "orders": "retail.core",
+    # The draft-cart checkout link books an order for the base shop; its
+    # handler already runs the retail.core storefront gate before any read.
+    "public": "retail.core",
     "shipments": "retail.core",
     # A workflow is shop configuration: activating one lets it act on the tenant's own data
     # on business events. The product is the base shop, and the writes already need settings:write.

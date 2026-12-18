@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 859,
-    "sha256": "1cc5646f6f3256ba2adda6df89786647990cc175f7f3ab797e039de688f7b571",
+    "sha256": "4324f73d1c3e291102e739d971d31cd7f3941e2fbfdab4dc8f304318b279613c",
     "typed_operations": 502
   },
   "spec": {
@@ -35594,8 +35594,7 @@
                 {
                   "type": "null"
                 }
-              ],
-              "title": "Fulfillment"
+              ]
             },
             "items": {
               "items": {
