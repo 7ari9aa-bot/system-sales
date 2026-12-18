@@ -7,6 +7,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
+from app.modules.errors import ValidationError
+
 from ._deps import (
     OrderService,
     OrdersReadCtx,
@@ -30,6 +32,27 @@ class PaymentCreateRequest(BaseModel):
     # the order's is refused rather than converted, so passing it can only
     # catch a mistake — never settle one.
     currency: str | None = Field(default=None, pattern="^[A-Za-z]{3}$")
+
+
+class CodCollectionRequest(BaseModel):
+    """Cash a courier collected from the customer, recorded by staff.
+
+    No provider, no gateway: ``provider_ref`` is the courier / waybill
+    name the cash sits with, kept on the ledger row and the audit row.
+    """
+
+    amount: Decimal = Field(gt=0)
+    provider_ref: str | None = Field(default=None, max_length=255)
+    currency: str | None = Field(default=None, pattern="^[A-Za-z]{3}$")
+
+
+class CodSettlementRequest(BaseModel):
+    """Courier-held COD cash handed to the shop. ``amount`` absent settles
+    the whole collected row; a smaller amount is a partial handover."""
+
+    payment_id: uuid.UUID
+    amount: Decimal | None = Field(default=None, gt=0)
+    provider_ref: str | None = Field(default=None, max_length=255)
 
 
 class RefundCreateRequest(BaseModel):
@@ -81,6 +104,14 @@ async def create_payment(
 ):
     """Record a captured payment (cash/POS/manual). A paid pending order is
     confirmed and its stock reservations convert into a sale."""
+    if body.method == "cod":
+        # COD cash is two facts (courier collected, shop settled); writing
+        # it straight to captured here would claim the shop holds money
+        # still in a courier's bag. The COD doors record each fact.
+        raise ValidationError(
+            "method 'cod' is recorded through /orders/{id}/cod/collection "
+            "and /cod/settlement, not as a captured payment"
+        )
     payment = await OrderService.add_payment(
         ctx.session,
         ctx.tenant_id,
@@ -120,3 +151,43 @@ async def create_refund(
         "status": refund.status,
         "amount": str(refund.amount),
     }
+
+
+@router.post("/orders/{order_id}/cod/collection", status_code=201)
+async def record_cod_collection(
+    order_id: uuid.UUID,
+    body: CodCollectionRequest,
+    ctx: OrdersWriteCtx,
+):
+    """Record manual COD collection: customer paid the courier, shop has
+    not received it yet (`authorized`, capped at the remaining balance)."""
+    payment = await OrderService.record_cod_collection(
+        ctx.session,
+        ctx.tenant_id,
+        order_id,
+        amount=body.amount,
+        provider_ref=body.provider_ref,
+        currency=body.currency,
+        actor_user_id=ctx.user.id,
+    )
+    return _payment_out(payment)
+
+
+@router.post("/orders/{order_id}/cod/settlement", status_code=201)
+async def settle_cod_collection(
+    order_id: uuid.UUID,
+    body: CodSettlementRequest,
+    ctx: OrdersWriteCtx,
+):
+    """Settle collected COD cash into the shop (`authorized` -> `captured`,
+    partial handovers split the row; never more than the courier holds)."""
+    payment = await OrderService.settle_cod_collection(
+        ctx.session,
+        ctx.tenant_id,
+        order_id,
+        body.payment_id,
+        amount=body.amount,
+        provider_ref=body.provider_ref,
+        actor_user_id=ctx.user.id,
+    )
+    return _payment_out(payment)

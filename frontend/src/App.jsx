@@ -39,6 +39,7 @@ const FacebookActivityPage = lazy(() => import('@/pages/facebook/FacebookActivit
 const FacebookInsightsPage = lazy(() => import('@/pages/facebook/FacebookInsightsPage'));
 const FacebookReelsPage = lazy(() => import('@/pages/facebook/FacebookReelsPage'));
 const Customers = lazy(() => import('@/pages/Customers'));
+const Orders = lazy(() => import('@/pages/Orders'));
 const Notifications = lazy(() => import('@/pages/Notifications'));
 const BrandMarketing = lazy(() => import('@/pages/brandMarketing/BrandMarketingShell'));
 const CashierApp = lazy(() => import('@/cashier/CashierApp'));
@@ -183,10 +184,11 @@ const DashboardRoutes = () => (
         <Route path="/products/:productId/edit" element={<LegacyProductEditRedirect />} />
         <Route path="/inventory" element={<Navigate to="/cashier/inventory" replace />} />
         <Route path="/pos" element={<Navigate to="/cashier/pos" replace />} />
-        {/* The manual sales workspace is gone; the cashier took its place. Old
-            links (bookmarks, cached ?s=new|returns|exchanges) redirect there
-            instead of landing on the 404 screen. */}
-        <Route path="/orders" element={<Navigate to="/cashier/sales" replace />} />
+        {/* The apparel order work queue («يحتاج إجراء»): confirm, prepare,
+            manual shipment, COD collection/settlement. The cashier sales
+            log stays the record of completed sales; old /orders/<id>
+            invoice links still land on that invoice there. */}
+        <Route path="/orders" element={<Orders />} />
         <Route path="/orders/:rest" element={<LegacyOrderRedirect />} />
         {/* Brand Marketing workspace: chat home + independent pages in one
             shell; the backend flag (MARKETING_BRAND_WORKSPACE, off by
