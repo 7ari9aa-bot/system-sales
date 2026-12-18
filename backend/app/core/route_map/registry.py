@@ -122,6 +122,10 @@ GROUPS: dict[str, Group] = {
     # --- expenses / orders / customers ---
     "expenses": Group("expenses"),
     "orders": Group("orders"),
+    "public": Group(
+        "orders",
+        note="the draft-cart checkout link the customer opens; token-scoped, no account",
+    ),
     "shipments": Group("orders"),
     "customers": Group("customers"),
     "invitations": Group("customers"),

@@ -60,7 +60,20 @@ $$;"""
 
 
 def upgrade() -> None:
-    op.drop_constraint("uq_discount_rules_tenant_code", "discount_rules", type_="unique")
+    # Production diverged from fe2026112614: the (tenant_id, code) unique
+    # constraint is absent there and a unique INDEX
+    # ``uq_discount_rules_tenant_workspace_code`` on
+    # (tenant_id, workspace_id, code) NULLS NOT DISTINCT stands in its
+    # place. Both forbid seasonal code reuse, so both go; IF EXISTS keeps
+    # fresh databases (constraint only) and production (index only) on the
+    # same path. Without this the migration dies on its first statement,
+    # the API deploy never completes, and workers crash-loop on the schema
+    # guard — which also silences Pipecat voice, since it lives in workers.
+    op.execute(
+        "ALTER TABLE discount_rules "
+        "DROP CONSTRAINT IF EXISTS uq_discount_rules_tenant_code"
+    )
+    op.execute("DROP INDEX IF EXISTS uq_discount_rules_tenant_workspace_code")
     op.add_column("discount_rules", sa.Column("usage_limit", sa.Integer(), nullable=True))
     op.add_column(
         "discount_rules", sa.Column("usage_limit_per_customer", sa.Integer(), nullable=True)
