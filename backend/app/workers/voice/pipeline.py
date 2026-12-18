@@ -73,6 +73,49 @@ GREETING_SENTENCE = "أهلًا بك في فهرست. تفضّل بسؤالك."
 #: arrives far sooner; this is the lost-confirmation backstop.
 TRANSCRIPT_FINALIZE_TIMEOUT_SECONDS = 2.0
 
+#: The Silero analyzer and RNNoise filter the probe constructed, kept
+#: for the first pipeline build to consume. Probing used to construct
+#: both, throw them away, and let the build construct them again — two
+#: Silero model loads inside one cold build on a 512 MB box (seen in
+#: production logs 2026-12-18). The probed instances have never been
+#: fed audio, so handing them to the first call carries no state from
+#: anywhere; consumption is one-shot, so no analyzer or filter is ever
+#: shared between two calls.
+_probed_vad_analyzer = None
+_probed_rnnoise_filter = None
+
+
+def _vad_params():
+    from pipecat.audio.vad.vad_analyzer import VADParams
+
+    # stop_secs above Pipecat's 0.2 default: Egyptian Arabic pauses
+    # mid-sentence longer than that, and a cut turn costs a whole
+    # extra round.
+    return VADParams(confidence=0.7, start_secs=0.2, stop_secs=0.4, min_volume=0.6)
+
+
+def _take_probed_vad_analyzer():
+    """The probed Silero analyzer, once; a fresh one afterwards."""
+    global _probed_vad_analyzer
+    analyzer, _probed_vad_analyzer = _probed_vad_analyzer, None
+    if analyzer is None:
+        from pipecat.audio.vad.silero import SileroVADAnalyzer
+
+        analyzer = SileroVADAnalyzer(sample_rate=PIPELINE_RATE, params=_vad_params())
+    return analyzer
+
+
+def _take_probed_rnnoise_filter():
+    """The probed RNNoise filter, once; a fresh one afterwards."""
+    global _probed_rnnoise_filter
+    rnnoise_filter, _probed_rnnoise_filter = _probed_rnnoise_filter, None
+    if rnnoise_filter is None:
+        from pipecat.audio.filters.rnnoise_filter import RNNoiseFilter
+
+        rnnoise_filter = RNNoiseFilter()
+    return rnnoise_filter
+
+
 #: Answer audio leaves in 20 ms frames at real-time pace. Publishing a
 #: whole sentence the moment Sawtak streams it would let the browser
 #: schedule seconds of speech ahead — barge-in could then cancel
@@ -349,10 +392,7 @@ def build_call_session(
     stt_service=None,
 ) -> PipecatCallSession:
     """Assemble the pipeline. Imports Pipecat — call only for a real call."""
-    from pipecat.audio.filters.rnnoise_filter import RNNoiseFilter
     from pipecat.audio.utils import create_stream_resampler
-    from pipecat.audio.vad.silero import SileroVADAnalyzer
-    from pipecat.audio.vad.vad_analyzer import VADParams
     from pipecat.frames.frames import (
         CancelFrame,
         EndFrame,
@@ -403,7 +443,7 @@ def build_call_session(
 
         def __init__(self) -> None:
             super().__init__()
-            self._filter = RNNoiseFilter()
+            self._filter = _take_probed_rnnoise_filter()
             self._filter_ready = False
             self._filter_failed = False
             self._resampler = create_stream_resampler()
@@ -975,15 +1015,7 @@ def build_call_session(
     pipeline = Pipeline(
         [
             InputProcessor(),
-            VADProcessor(
-                vad_analyzer=SileroVADAnalyzer(
-                    sample_rate=PIPELINE_RATE,
-                    # stop_secs above Pipecat's 0.2 default: Egyptian
-                    # Arabic pauses mid-sentence longer than that, and a
-                    # cut turn costs a whole extra round.
-                    params=VADParams(confidence=0.7, start_secs=0.2, stop_secs=0.4, min_volume=0.6),
-                )
-            ),
+            VADProcessor(vad_analyzer=_take_probed_vad_analyzer()),
             stt,
             brain,
             tts,
@@ -1021,18 +1053,23 @@ def probe_audio_stack() -> str | None:
     missing/broken native dependency into a refused call with a named
     reason, instead of a pipeline that dies after the caller said hello.
     """
+    global _probed_vad_analyzer, _probed_rnnoise_filter
     try:
+        # pyrnnoise is imported by the filter module; None means absent.
+        from pipecat.audio.filters import rnnoise_filter
         from pipecat.audio.filters.rnnoise_filter import RNNoiseFilter
         from pipecat.audio.vad.silero import SileroVADAnalyzer
         from pipecat.services.deepgram.stt import DeepgramSTTService  # noqa: F401
 
-        SileroVADAnalyzer(sample_rate=PIPELINE_RATE)
-        RNNoiseFilter()
-        # pyrnnoise is imported by the filter module; None means absent.
-        from pipecat.audio.filters import rnnoise_filter
-
         if rnnoise_filter.RNNoise is None:
             return "pyrnnoise is not installed (pipecat-ai[rnnoise]); Pipecat voice is refused"
+        # Constructed with the call's real parameters and kept for the
+        # first build to consume: one Silero load per cold start, not
+        # a probe load plus a build load.
+        _probed_vad_analyzer = SileroVADAnalyzer(sample_rate=PIPELINE_RATE, params=_vad_params())
+        _probed_rnnoise_filter = RNNoiseFilter()
     except Exception as exc:  # noqa: BLE001 - the refusal names it
+        _probed_vad_analyzer = None
+        _probed_rnnoise_filter = None
         return f"Pipecat audio stack unavailable: {type(exc).__name__}: {exc}"
     return None

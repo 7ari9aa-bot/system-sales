@@ -982,6 +982,158 @@ async def test_memory_gate_unknown_refuses_and_post_build_reserve():
         await unit.stop()
 
 
+def test_cgroup_free_memory_is_working_set_not_page_cache(tmp_path):
+    """2026-12-18 regression: the cold build filled page cache, raw
+    ``limit - memory.current`` collapsed under the 64 MB post-build
+    reserve, and a call that fit was refused. Free memory is measured
+    against the working set (current - inactive_file)."""
+    from app.workers.ocr.service import cgroup_memory_snapshot
+
+    mib = 1024 * 1024
+    (tmp_path / "memory.max").write_text(str(512 * mib))
+    # current 460 MB of which 180 MB is inactive file cache: raw free
+    # would be 52 MB (a refusal); working set is 280 MB, free 232 MB.
+    (tmp_path / "memory.current").write_text(str(460 * mib))
+    (tmp_path / "memory.stat").write_text(
+        f"anon {260 * mib}\ninactive_file {180 * mib}\nactive_file {20 * mib}\n"
+    )
+    status = tmp_path / "status"
+    status.write_text("Name:\tpython\nVmRSS:\t  204800 kB\n")
+    snapshot = cgroup_memory_snapshot(tmp_path, status_path=status)
+    assert snapshot is not None
+    assert snapshot.limit_mb == 512
+    assert snapshot.current_mb == 460
+    assert snapshot.inactive_file_mb == 180
+    assert snapshot.working_set_mb == 280
+    assert snapshot.free_mb == 232
+    assert snapshot.process_rss_mb == 200
+    assert "free_mb=232" in snapshot.describe()
+
+    # No stat file: no invented headroom — cache counts as usage.
+    (tmp_path / "memory.stat").unlink()
+    snapshot = cgroup_memory_snapshot(tmp_path, status_path=status)
+    assert snapshot is not None and snapshot.free_mb == 52
+
+    # Unbounded stays unknown, never a fabricated number.
+    (tmp_path / "memory.max").write_text("max")
+    assert cgroup_memory_snapshot(tmp_path, status_path=status) is None
+
+
+def test_memory_refusal_carries_the_numeric_reading():
+    """A refusal names limit/current/cache/working set/free/RSS/required,
+    so the next refusal is diagnosable from the log line alone."""
+    from app.workers.ocr.service import CgroupMemory
+    from app.workers.voice.service import PipecatVoiceService
+
+    snapshot = CgroupMemory(
+        limit_mb=512,
+        current_mb=500,
+        inactive_file_mb=10,
+        working_set_mb=490,
+        free_mb=22,
+        process_rss_mb=300,
+    )
+    unit = PipecatVoiceService(
+        _pipecat_settings(),
+        redis_client=_fake_redis(),
+        session_factory=lambda **kwargs: None,
+        memory_snapshot=lambda: snapshot,
+    )
+    refusal = unit._memory_refusal(stage="post_build")
+    assert refusal is not None
+    for fragment in (
+        "limit_mb=512",
+        "current_mb=500",
+        "inactive_file_mb=10",
+        "working_set_mb=490",
+        "free_mb=22",
+        "process_rss_mb=300",
+        "required_mb=64",
+    ):
+        assert fragment in refusal
+    # The same snapshot above the reserve admits: the gate reads the
+    # working-set free figure, not raw current.
+    roomy = CgroupMemory(
+        limit_mb=512,
+        current_mb=460,
+        inactive_file_mb=180,
+        working_set_mb=280,
+        free_mb=232,
+        process_rss_mb=300,
+    )
+    unit = PipecatVoiceService(
+        _pipecat_settings(),
+        redis_client=_fake_redis(),
+        session_factory=lambda **kwargs: None,
+        memory_snapshot=lambda: roomy,
+    )
+    assert unit._memory_refusal(stage="pre_build") is None
+    assert unit._memory_refusal(stage="post_build") is None
+
+
+def test_probe_constructs_silero_and_rnnoise_once_for_first_build(monkeypatch):
+    """The probe's analyzer/filter are consumed by the first build —
+    one Silero load per cold start — and never shared with a second."""
+    import types
+
+    import app.workers.voice.pipeline as pipeline
+
+    counts = {"vad": 0, "rnnoise": 0}
+
+    class FakeVADParams:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    class FakeSilero:
+        def __init__(self, sample_rate, params=None):
+            counts["vad"] += 1
+            self.sample_rate = sample_rate
+            self.params = params
+
+    class FakeRNNoiseFilter:
+        def __init__(self):
+            counts["rnnoise"] += 1
+
+    def module(name, **attrs):
+        mod = types.ModuleType(name)
+        for key, value in attrs.items():
+            setattr(mod, key, value)
+        monkeypatch.setitem(sys.modules, name, mod)
+        return mod
+
+    module("pipecat")
+    module("pipecat.audio")
+    module("pipecat.audio.filters")
+    rnnoise_mod = module(
+        "pipecat.audio.filters.rnnoise_filter", RNNoiseFilter=FakeRNNoiseFilter, RNNoise=object()
+    )
+    monkeypatch.setattr(
+        sys.modules["pipecat.audio.filters"], "rnnoise_filter", rnnoise_mod, raising=False
+    )
+    module("pipecat.audio.vad")
+    module("pipecat.audio.vad.silero", SileroVADAnalyzer=FakeSilero)
+    module("pipecat.audio.vad.vad_analyzer", VADParams=FakeVADParams)
+    module("pipecat.services")
+    module("pipecat.services.deepgram")
+    module("pipecat.services.deepgram.stt", DeepgramSTTService=object)
+
+    monkeypatch.setattr(pipeline, "_probed_vad_analyzer", None)
+    monkeypatch.setattr(pipeline, "_probed_rnnoise_filter", None)
+    assert pipeline.probe_audio_stack() is None
+    assert counts == {"vad": 1, "rnnoise": 1}
+    analyzer = pipeline._take_probed_vad_analyzer()
+    rnnoise_filter = pipeline._take_probed_rnnoise_filter()
+    # Consumed, not reconstructed, and built with the call's parameters.
+    assert counts == {"vad": 1, "rnnoise": 1}
+    assert analyzer.sample_rate == pipeline.PIPELINE_RATE
+    assert analyzer.params.kwargs["stop_secs"] == 0.4
+    assert isinstance(rnnoise_filter, FakeRNNoiseFilter)
+    # A second call constructs fresh instances: nothing is shared.
+    pipeline._take_probed_vad_analyzer()
+    pipeline._take_probed_rnnoise_filter()
+    assert counts == {"vad": 2, "rnnoise": 2}
+
+
 async def test_unit_refuses_sawtak_model_off_allowlist_before_opening():
     from app.modules.voice.runtime.selector import VoiceRuntimeUnavailable
 

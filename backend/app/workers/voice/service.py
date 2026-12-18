@@ -15,9 +15,14 @@ Resource contract, sized for 0.2 vCPU / 512 MB shared with the pools:
   audio and never allowed to fan out. This is a trial bound, recorded
   in code, not a setting an operator can silently raise past the box.
 * **Memory headroom gate.** Before a pipeline is built the cgroup free
-  memory is read; under the configured floor — or unknown, which is
-  refused rather than waved through — the call is refused instead of
-  risking an OOM kill that takes the pools down with it. The gate is
+  memory is read — free against the working set
+  (``current - inactive_file``), because ``memory.current`` counts the
+  reclaimable page cache the cold Pipecat/onnxruntime import fills as
+  usage and a gate on it refuses calls that fit. Under the configured
+  floor — or unknown, which is refused rather than waved through —
+  the call is refused instead of risking an OOM kill that takes the
+  pools down with it, and the refusal logs the numeric reading
+  (limit/current/cache/working set/free/RSS/required). The gate is
   read again after the cold build and after pipeline start, against a
   smaller reserve the pools must always keep, and then DURING the
   call: two consecutive readings under the reserve end the call
@@ -190,6 +195,7 @@ class PipecatVoiceService:
         *,
         redis_client=None,
         free_memory_mb: Callable[[], float | None] | None = None,
+        memory_snapshot: Callable | None = None,
         session_factory: Callable | None = None,
         claim_ttl_seconds: int = CLAIM_TTL_SECONDS,
         claim_heartbeat_seconds: float = CLAIM_HEARTBEAT_SECONDS,
@@ -202,11 +208,16 @@ class PipecatVoiceService:
         self._settings = settings
         self._redis = redis_client if redis_client is not None else make_voice_redis()
         self._owns_redis = redis_client is None
-        if free_memory_mb is None:
-            from app.workers.ocr.service import cgroup_free_memory_mb
+        if free_memory_mb is None and memory_snapshot is None:
+            # Production reads the full cgroup snapshot so a refusal
+            # logs the numbers behind it (limit/current/cache/working
+            # set/RSS), not just a verdict. Tests inject the bare
+            # free-memory callable and keep the same gate arithmetic.
+            from app.workers.ocr.service import cgroup_memory_snapshot
 
-            free_memory_mb = cgroup_free_memory_mb
+            memory_snapshot = cgroup_memory_snapshot
         self._free_memory_mb = free_memory_mb
+        self._memory_snapshot = memory_snapshot
         # Tests inject a fake pipeline session; production builds the
         # real Pipecat one (lazy import inside the factory).
         self._session_factory = session_factory
@@ -315,21 +326,37 @@ class PipecatVoiceService:
         if floor <= 0:
             return None
         required = floor if stage == "pre_build" else min(POST_BUILD_RESERVE_MB, floor)
-        free = self._free_memory_mb()
+        snapshot = self._memory_snapshot() if self._memory_snapshot is not None else None
+        if snapshot is not None:
+            free = snapshot.free_mb
+            detail = f" [{snapshot.describe()} required_mb={required}]"
+        elif self._memory_snapshot is not None:
+            free = None
+            detail = f" [snapshot=unknown required_mb={required}]"
+        else:
+            free = self._free_memory_mb()
+            detail = f" [required_mb={required}]"
         if free is None:
             return (
                 "workers free memory is unknown; Pipecat voice is refused "
                 "rather than risking the pools (set "
                 "VOICE_PIPECAT_MIN_FREE_MEMORY_MB=0 only on a box that is "
-                "genuinely unbounded)"
+                f"genuinely unbounded){detail}"
             )
         if free < required:
             return (
                 f"workers memory headroom {free:.0f} MB is under the {required} MB "
                 f"floor ({stage}); Pipecat voice is refused so the pools "
-                "keep their memory"
+                f"keep their memory{detail}"
             )
         return None
+
+    def _memory_snapshot_detail(self) -> str:
+        """The numeric memory reading for an admission log line."""
+        if self._memory_snapshot is None:
+            return "snapshot=injected"
+        snapshot = self._memory_snapshot()
+        return snapshot.describe() if snapshot is not None else "snapshot=unknown"
 
     # -- announcement loop ----------------------------------------------
 
@@ -935,7 +962,11 @@ class PipecatVoiceService:
         memory_refusal = self._memory_refusal(stage="pre_build")
         if memory_refusal:
             self.counts["refused_memory"] = self.counts.get("refused_memory", 0) + 1
-            logger.warning("voice.pipecat_call_refused_memory session=%s", session_id)
+            logger.warning(
+                "voice.pipecat_call_refused_memory session=%s refusal=%s",
+                session_id,
+                memory_refusal,
+            )
             await self._end_owned_call(session_id, generation, ownership, memory_refusal)
             return
         async with self._admission_lock:
@@ -1056,7 +1087,9 @@ class PipecatVoiceService:
             if memory_refusal:
                 self.counts["refused_memory"] = self.counts.get("refused_memory", 0) + 1
                 logger.warning(
-                    "voice.pipecat_call_refused_memory_post_build session=%s", session_id
+                    "voice.pipecat_call_refused_memory_post_build session=%s refusal=%s",
+                    session_id,
+                    memory_refusal,
                 )
                 await self._end_owned_call(session_id, generation, ownership, memory_refusal)
                 return
@@ -1072,6 +1105,11 @@ class PipecatVoiceService:
             memory_refusal = self._memory_refusal(stage="post_build")
             if memory_refusal:
                 self.counts["refused_memory"] = self.counts.get("refused_memory", 0) + 1
+                logger.warning(
+                    "voice.pipecat_call_refused_memory_post_start session=%s refusal=%s",
+                    session_id,
+                    memory_refusal,
+                )
                 await self._end_owned_call(session_id, generation, ownership, memory_refusal)
                 return
             if ownership.lost:
@@ -1094,7 +1132,12 @@ class PipecatVoiceService:
                 return
             await self._publish_out(session_id, generation, {"type": "ready"})
             self.counts["calls"] = self.counts.get("calls", 0) + 1
-            logger.info("voice.pipecat_call_ready session=%s generation=%s", session_id, generation)
+            logger.info(
+                "voice.pipecat_call_ready session=%s generation=%s memory=%s",
+                session_id,
+                generation,
+                self._memory_snapshot_detail(),
+            )
             # Greeting only now: ready is committed, so the first
             # sound can never belong to a refused call.
             greet = getattr(session, "greet", None)
