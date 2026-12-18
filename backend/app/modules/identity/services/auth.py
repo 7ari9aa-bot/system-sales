@@ -557,7 +557,8 @@ class AuthService:
             except IntegrityError:
                 if base is None or _slug_attempt == 5:
                     raise
-                session.expunge(tenant)
+                # No expunge: the savepoint rollback already detached the
+                # failed row, and expunging a detached object raises.
                 tenant = Tenant(
                     slug=f"{base}-{uuid.uuid4().hex[:6]}",
                     name=tenant_name,
