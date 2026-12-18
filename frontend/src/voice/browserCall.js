@@ -55,7 +55,10 @@ export function streamStateForStatus(status) {
  */
 export function stateForUnexpectedClose({ code = null, wasLive = false } = {}) {
   if (FATAL_CLOSE_CODES.has(code)) return streamStateForClose(code);
-  return wasLive ? STREAM_STATE.DROPPED : streamStateForClose(code);
+  // Never-live is a setup failure, not a caller hangup: CLOSED's
+  // wording («تم إنهاء المكالمة») blames the caller for a socket
+  // that died before the call ever opened.
+  return wasLive ? STREAM_STATE.DROPPED : STREAM_STATE.FAILED;
 }
 
 /** close codes من الـwebsocket: 1008 رفض صلاحية، 1011 الرانتايم مش مظبّط. */
@@ -879,6 +882,12 @@ export async function startBrowserCall({
         onSocket({ type: "error" });
         done(false);
       };
+      // Close-before-open settles the wait now, not at open timeout.
+      const handleClose = next.onclose;
+      next.onclose = (event) => {
+        handleClose(event);
+        done(false);
+      };
       if (next.readyState === 1) {
         onSocket({ type: "reopen" });
         done(true);
@@ -887,6 +896,10 @@ export async function startBrowserCall({
     if (!isOpen || stale()) {
       if (!stale() && socket === next) socket = null;
       try {
+        // Our own close must not overwrite the real close code:
+        // a never-opened call ends FAILED, not «تم إنهاء المكالمة».
+        next.onmessage = null;
+        next.onclose = null;
         if (next.readyState !== 3) next.close(1000);
       } catch {
         /* socket already gone */

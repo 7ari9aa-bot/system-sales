@@ -896,6 +896,49 @@ describe("reconnect — a dropped socket is not the end of the call", () => {
     expect(apiFn).toHaveBeenCalledTimes(2);
     expect(call.state).toBe(STREAM_STATE.LIVE);
   });
+
+  it("initial retry open-timeout ends FAILED, not caller-closed", async () => {
+    const first = { ...fakeSocket(), readyState: 0 };
+    const second = { ...fakeSocket(), readyState: 0 };
+    second.close = (code) => second.onclose?.({ code });
+    const queue = [first, second];
+    const pending = startBrowserCall({
+      sessionId: SESSION,
+      apiFn: vi.fn(ticketOk),
+      wsFactory: async () => queue.shift(),
+      micFactory: () => fakeMic(),
+      playerFactory: () => fakePlayer(),
+      reconnectDelayMs: 0,
+      reconnectAttempts: 1,
+      openTimeoutMs: 10,
+    });
+    await tick(0);
+    first.onclose({ code: 1006 });
+    const call = await pending;
+    expect(call.state).toBe(STREAM_STATE.FAILED);
+  });
+
+  it("close-before-open during reopen settles without the open timeout", async () => {
+    const first = { ...fakeSocket(), readyState: 0 };
+    const second = { ...fakeSocket(), readyState: 0 };
+    const queue = [first, second];
+    const pending = startBrowserCall({
+      sessionId: SESSION,
+      apiFn: vi.fn(ticketOk),
+      wsFactory: async () => queue.shift(),
+      micFactory: () => fakeMic(),
+      playerFactory: () => fakePlayer(),
+      reconnectDelayMs: 0,
+      reconnectAttempts: 1,
+      openTimeoutMs: 60000,
+    });
+    await tick(0);
+    first.onclose({ code: 1006 });
+    await tick(20);
+    second.onclose({ code: 1006 });
+    const call = await pending;
+    expect(call.state).toBe(STREAM_STATE.FAILED);
+  });
 });
 
 describe("playback stop", () => {
