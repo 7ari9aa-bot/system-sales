@@ -23,9 +23,10 @@ function makeRows() {
   ];
 }
 
-async function boot(page, { failAssign = false } = {}) {
-  const rows = makeRows();
+async function boot(page, { failAssign = false, rows: initialRows = null } = {}) {
+  const rows = initialRows || makeRows();
   const calls = [];
+  const inboxUrls = [];
   await page.context().addCookies([{ name: "csrf_token", value: "ui-test", url: new URL(ORIGIN).origin }]);
   // The e2e environment defaults to English; this spec asserts the Arabic
   // assignment copy, so it pins the language like the other Arabic specs.
@@ -50,6 +51,7 @@ async function boot(page, { failAssign = false } = {}) {
       return send({ id: "assignment-1", conversation_id: row.id, assignee_user_id: body.user_id });
     }
     if (url.pathname === "/api/v1/inbox") {
+      inboxUrls.push(url.search);
       const archived = url.searchParams.get("archived") === "true";
       let items = rows.filter((x) => Boolean(x.archived_at) === archived);
       if (url.searchParams.get("unassigned") === "true") items = items.filter((x) => !x.assignee_user_id);
@@ -73,7 +75,7 @@ async function boot(page, { failAssign = false } = {}) {
   await page.goto("/inbox", { waitUntil: "domcontentloaded", timeout: 30_000 });
   await expect(page.getByTestId("chat-list")).toBeVisible();
   await expect(page.getByTestId("assignment-button")).toBeVisible();
-  return { rows, calls };
+  return { rows, calls, inboxUrls };
 }
 
 test("assigning to me updates the header, the counts and the mine/unassigned tabs", async ({ page }) => {
@@ -97,6 +99,11 @@ test("assigning to me updates the header, the counts and the mine/unassigned tab
   await page.getByTestId("tab-unassigned").click();
   await expect(page.getByTestId("chat-row")).toHaveCount(1);
   await expect(page.getByTestId("chat-row").first()).toContainText("Omar");
+  // The list narrowed; the open conversation did not move — not on the
+  // click, and not when the debounced server answer replaced the rows.
+  await page.waitForTimeout(700);
+  await expect(button).toContainText("مسندة إليّ");
+  await expect(page.getByTestId("header-name")).toHaveText("Sara");
 });
 
 test("assigning to a colleague names her, and unassigning clears it", async ({ page }) => {
@@ -127,4 +134,55 @@ test("a refused assignment keeps the old assignee and says why in فصحى", asy
   await expect(button).toContainText("غير مسندة");
   // The menu stays open next to the error, so the choice can be retried.
   await expect(page.getByTestId("assignment-menu")).toBeVisible();
+});
+
+test("switching to mine never swaps the open conversation for the filter's first row", async ({ page }) => {
+  const rows = makeRows();
+  rows[0].assignee_user_id = MONA; // Sara, the open one, belongs to a colleague
+  rows[1].assignee_user_id = ME; // Omar is mine
+  await boot(page, { rows });
+  const button = page.getByTestId("assignment-button");
+
+  await page.getByTestId("chat-row").filter({ hasText: "Sara" }).click();
+  await expect(button).toContainText("مسندة إلى منى سامي");
+
+  await page.getByTestId("tab-mine").click();
+  // The server's filtered answer replaces the list with Omar alone…
+  await expect(page.getByTestId("chat-row")).toHaveCount(1);
+  await expect(page.getByTestId("chat-row").first()).toContainText("Omar");
+  // …and after that replacement lands, Sara is still the open conversation.
+  await page.waitForTimeout(700);
+  await expect(button).toContainText("مسندة إلى منى سامي");
+  await expect(page.getByTestId("header-name")).toHaveText("Sara");
+});
+
+test("the poll after reassigning the open chat away does not swap it either", async ({ page }) => {
+  test.setTimeout(60_000);
+  const rows = makeRows();
+  rows[0].assignee_user_id = ME; // Sara mine
+  rows[1].assignee_user_id = ME; // Omar mine, and the one we open
+  const { inboxUrls } = await boot(page, { rows });
+  const button = page.getByTestId("assignment-button");
+
+  await page.getByTestId("tab-mine").click();
+  await expect(page.getByTestId("chat-row")).toHaveCount(2);
+  await page.getByTestId("chat-row").filter({ hasText: "Omar" }).click();
+  await expect(button).toContainText("مسندة إليّ");
+
+  const mineFetches = () => inboxUrls.filter((search) => search.includes("assignee_user_id")).length;
+  await button.click();
+  await page.getByTestId(`assign-to-${MONA}`).click();
+  await expect(button).toContainText("مسندة إلى منى سامي");
+  await expect(page.getByTestId("chat-row")).toHaveCount(1); // Omar leaves the mine list at once
+  const before = mineFetches();
+
+  // Wait for the 15s poll (or a realtime tick) to fetch the mine view again:
+  // its server answer no longer contains Omar at all.
+  await expect.poll(mineFetches, { timeout: 25_000 }).toBeGreaterThan(before);
+  await page.waitForTimeout(700);
+  await expect(page.getByTestId("chat-row")).toHaveCount(1);
+  await expect(page.getByTestId("chat-row").first()).toContainText("Sara");
+  // Omar is still open — the replacement narrowed the list, not the pane.
+  await expect(button).toContainText("مسندة إلى منى سامي");
+  await expect(page.getByTestId("header-name")).toHaveText("Omar");
 });

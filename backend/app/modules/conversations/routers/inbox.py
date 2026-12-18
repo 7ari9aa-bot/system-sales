@@ -874,38 +874,55 @@ async def react_to_message(
     return {"id": str(message.id), "target_id": str(target.id), "emoji": emoji}
 
 
+async def _eligible_assignees(ctx: TenantContext, channel: str | None = None) -> list[dict]:
+    """Members who could actually open a conversation — the assignment pool.
+
+    Identity answers who is an active member holding ``conversations:read``
+    (its read model, so this module never reaches into identity's tables);
+    when a channel is named, the per-user channel-access grant narrows it
+    further, through the same predicate ``_ensure_channel_access`` enforces
+    on the assignee's own requests. Someone deactivated, without the
+    permission, or locked out of the channel would never see the
+    conversation handed to them, so they are not offered — and ``assign``
+    refuses them from this same pool.
+    """
+    from app.modules.identity.services.user import UserService
+
+    members = await UserService.members_with_permission(
+        ctx.session, ctx.tenant_id, "conversations:read"
+    )
+    if channel is None:
+        return members
+    eligible = []
+    for member in members:
+        allowed = await _channel_access.allowed_providers(
+            ctx.session, ctx.tenant_id, member["id"], member["role_code"]
+        )
+        if allowed is None or channel in allowed:
+            eligible.append(member)
+    return eligible
+
+
 @router.get("/inbox/assignees")
 async def list_assignees(
+    channel: str | None = None,
     ctx: TenantContext = Depends(require_permission("conversations:read")),
 ):
-    """Who a conversation can be assigned to: this tenant's members, by name.
+    """Who a conversation can be assigned to: eligible members, by name.
 
     The settings roster (``GET /users``) carries every teammate's email and
     role, so it stays behind ``settings:read`` — which staff and cashiers,
     the very people who work the inbox, do not hold. Assignment only needs
     an id and a display name, so this answers exactly that and nothing
     more: no email (a member with no name is shown by the part of their
-    address before the @, never the whole address), no role.
+    address before the @, never the whole address), no role. Only members
+    who could open the conversation are listed; ``channel`` (the open
+    conversation's channel, when the menu asks) applies their channel
+    access too.
     """
-    from sqlalchemy import select as sa_select
-
-    from app.modules.identity.models import TenantUser, User
-
-    rows = (
-        await ctx.session.execute(
-            sa_select(User.id, User.email, User.full_name)
-            .select_from(TenantUser)
-            .join(User, User.id == TenantUser.user_id)
-            .where(TenantUser.tenant_id == ctx.tenant_id)
-            .order_by(User.full_name.asc(), User.email.asc())
-        )
-    ).all()
     return [
-        {
-            "id": str(row.id),
-            "name": (row.full_name or "").strip() or row.email.split("@")[0],
-        }
-        for row in rows
+        {"id": str(member["id"]), "name": member["name"]}
+        for member in await _eligible_assignees(ctx, channel)
     ]
 
 
@@ -917,26 +934,19 @@ async def assign(
 ):
     # S11 (IDOR): any user id used to be accepted — including one belonging to
     # another tenant — and the resulting FK error told the caller whether that
-    # user exists (a cross-tenant existence oracle). Resolve the assignee
-    # through tenant_users instead, which is exactly "is this person on my
-    # team"; tenant_users RLS makes other tenants' rows invisible here.
+    # user exists (a cross-tenant existence oracle). The assignee must come
+    # from the eligible pool the roster offers: an active member holding
+    # conversations:read with access to this conversation's channel.
+    # Non-member and ineligible member get the SAME refusal, so the answer
+    # never distinguishes "not on this team" from "on it but cannot open
+    # this chat". Assigning to oneself needs no pool lookup: the caller just
+    # passed conversations:write and this channel's access check above.
     conversation = await ConversationService.get(ctx.session, ctx.tenant_id, conversation_id)
     await _ensure_channel_access(ctx, conversation)
     if body.user_id is not None and body.user_id != ctx.user.id:
-        from sqlalchemy import select as sa_select
-
-        from app.modules.identity.models import TenantUser
-
-        member = (
-            await ctx.session.execute(
-                sa_select(TenantUser.user_id).where(
-                    TenantUser.tenant_id == ctx.tenant_id,
-                    TenantUser.user_id == body.user_id,
-                )
-            )
-        ).scalar_one_or_none()
-        if member is None:
-            raise NotFoundError("assignee is not a member of this tenant")
+        eligible = await _eligible_assignees(ctx, conversation.channel)
+        if body.user_id not in {member["id"] for member in eligible}:
+            raise NotFoundError("assignee cannot be assigned this conversation")
 
     assignment = await ConversationService.assign(
         ctx.session,

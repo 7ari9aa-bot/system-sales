@@ -493,7 +493,7 @@ export default function ChannelChat({
           lang={lang}
           assigning={assigning}
           onAssign={onAssign}
-          onOpen={onLoadAssignees}
+          onOpen={() => onLoadAssignees?.(conversation?.channel || channel?.id)}
         />
 
         {(
@@ -543,7 +543,7 @@ export default function ChannelChat({
             lang={lang}
             assigning={assigning}
             onAssign={onAssign}
-            onOpen={onLoadAssignees}
+            onOpen={() => onLoadAssignees?.(conversation?.channel || channel?.id)}
           />
         </div>
       )}

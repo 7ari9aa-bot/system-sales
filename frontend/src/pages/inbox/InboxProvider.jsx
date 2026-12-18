@@ -187,6 +187,12 @@ export function InboxProvider({ children }) {
   // navigates from render closures resurrected the old ?q= (clear-all and
   // channel switch each navigated twice, the stale second one won).
   const listStateRef = useRef(listStateFromSearch(location.search));
+  // The conversation on screen right now, mirrored for the callbacks that
+  // run before `current` is computed below (filter/search setters, the
+  // server page loader). Switching a filter must never change which
+  // conversation is open: the setters pin this id, and a filtered server
+  // replace keeps its row (see loadChannelPage).
+  const openConversationIdRef = useRef(null);
   const [storedChannel, setStoredChannel] = useState(() => channelFromSearch(location.search) || "whatsapp");
   const activeChannel = forcedChannel || storedChannel;
   const setActiveChannel = (id) => {
@@ -266,8 +272,18 @@ export function InboxProvider({ children }) {
     if (!location.pathname.startsWith("/inbox")) return;
     navigate(inboxPathWithListState(location.search, listStateRef.current), { replace: true });
   };
-  const setFilter = (value) => { setFilterState(value); syncListUrl({ filter: value }); };
-  const setQuery = (value) => { setQueryState(value); syncListUrl({ query: value }); };
+  // Pin the open conversation before the list view changes: with no id in
+  // the address, `current` is the first row, so a filter/search switch
+  // would silently open a different chat (and the debounced server replace
+  // then dropped the old one from the map entirely). Pinning is local only
+  // — the address keeps saying exactly what it said.
+  const pinOpenConversation = () => {
+    if (!activeId && openConversationIdRef.current) {
+      setLocalActiveId(openConversationIdRef.current);
+    }
+  };
+  const setFilter = (value) => { pinOpenConversation(); setFilterState(value); syncListUrl({ filter: value }); };
+  const setQuery = (value) => { pinOpenConversation(); setQueryState(value); syncListUrl({ query: value }); };
   const setInstagramFolder = (value) => { setInstagramFolderState(value); syncListUrl({ folder: value }); };
   useEffect(() => {
     if (!location.pathname.startsWith("/inbox")) return;
@@ -407,11 +423,23 @@ export function InboxProvider({ children }) {
         : mergeConversations(existing, [...existing.filter((r) => !rows.some((n) => n.id === r.id)), ...rows]);
       // A replace under search/filter is the server's answer for that view:
       // rows outside it must disappear, not linger from the unfiltered list.
+      // The one exception is the conversation on screen: switching to
+      // «المسندة إليّ» (or a poll landing after it was reassigned away)
+      // must never swap the open chat for the filter's first row, so its
+      // row — messages included — survives the replace. The list itself
+      // still filters it out locally; only the open pane reads it.
       const finalRows = replace && (search.trim() || viewFilter !== "all")
-        ? rows.map((row) => {
-            const old = existing.find((r) => r.id === row.id);
-            return old?.messages?.length ? { ...row, messages: old.messages } : row;
-          })
+        ? (() => {
+            const mapped = rows.map((row) => {
+              const old = existing.find((r) => r.id === row.id);
+              return old?.messages?.length ? { ...row, messages: old.messages } : row;
+            });
+            const openId = openConversationIdRef.current;
+            const openRow = openId && !mapped.some((row) => row.id === openId)
+              ? existing.find((row) => row.id === openId)
+              : null;
+            return openRow ? [...mapped, openRow] : mapped;
+          })()
         : next;
       return { ...previous, [channelId]: finalRows };
     });
@@ -764,13 +792,17 @@ export function InboxProvider({ children }) {
   const currentPool = isWhatsApp ? visibleWhatsAppRows : visibleConversations;
   // On the Instagram pages the open chat comes from the address only: no address, no chat,
   // and a chat in another folder (General, Requests) is still the one that opens.
+  // Elsewhere the open chat is resolved from the UNFILTERED rows by id: a
+  // filter/search switch (or a poll after reassigning it away) narrows the
+  // list, never the pane — the first row is only the landing fallback when
+  // nothing is open yet.
   const current = forcedChannel
     ? (activeId ? conversations.find((conversation) => conversation.id === activeId) || null : null)
-    : currentPool.find((conversation) => conversation.id === activeId)
-      || (isWhatsApp ? conversations.find((conversation) => conversation.id === activeId) : null)
+    : (activeId ? conversations.find((conversation) => conversation.id === activeId) : null)
       || currentPool[0] || null;
   const effectiveChannelId = isAllChannels ? (current?.channel || "webchat") : activeChannel;
   const effectiveChannel = getChannel(effectiveChannelId);
+  openConversationIdRef.current = current?.id ?? null;
   activeMessageRequestRef.current = { conversationId: current?.id ?? null, channelId: effectiveChannelId };
   const pendingApproval = current?.approval || null;
   const pendingApprovalCount = current?.approvalCount || 0;
@@ -967,14 +999,17 @@ export function InboxProvider({ children }) {
   // own roster — the settings roster stays behind settings:read, which
   // staff working this inbox do not hold. A failure never blocks
   // assign-to-me/unassign; the menu says the roster could not load.
-  const loadAssignees = useCallback(async () => {
+  const loadAssignees = useCallback(async (channel) => {
     if (demoAccount) {
       setAssignees(user?.id ? [{ id: user.id, name: user.full_name || user.name || String(user.email || "").split("@")[0] }] : []);
       setAssigneesError("");
       return;
     }
     try {
-      const rows = await api("/inbox/assignees");
+      // The menu asks with the open conversation's channel, so the roster
+      // is only members who could open THIS chat (active, permitted, and
+      // not locked out of the channel); the mount load has no channel yet.
+      const rows = await api(channel ? `/inbox/assignees?channel=${encodeURIComponent(channel)}` : "/inbox/assignees");
       setAssignees(Array.isArray(rows) ? rows.filter((row) => row?.id && row?.name) : []);
       setAssigneesError("");
     } catch {
@@ -1018,10 +1053,12 @@ export function InboxProvider({ children }) {
         ));
       }
       return true;
-    } catch (e) {
+    } catch {
+      // A fixed sentence in the owner's language — never the server's raw
+      // error text, which is an internal message, not copy.
       setError(lang === "ar"
         ? "تعذر إسناد المحادثة. حاول مرة أخرى."
-        : (e?.message || "Could not assign the conversation. Try again."));
+        : "Could not assign the conversation. Try again.");
       return false;
     } finally {
       setAssigningIds((previous) => {

@@ -8,11 +8,20 @@ from __future__ import annotations
 import re
 import uuid
 
+import sqlalchemy as sa
 from sqlalchemy import select
 
 from app.core.errors import NotFoundError, PermissionDeniedError, ValidationError
 from app.core.security import decode_token
-from app.modules.identity.models import User
+from app.modules.identity.models import (
+    Permission,
+    Role,
+    Tenant,
+    TenantUser,
+    User,
+    WorkspaceMembership,
+    role_permissions,
+)
 from app.modules.identity.services.settings import timezone_refusal
 
 #: The closed sets the preferences screen offers. They are duplicated in the
@@ -43,6 +52,97 @@ class UserService:
             return {}
         rows = await session.execute(select(User.id, User.full_name).where(User.id.in_(ids)))
         return {row.id: row.full_name for row in rows}
+
+    @staticmethod
+    async def members_with_permission(
+        session, tenant_id: uuid.UUID, permission_code: str
+    ) -> list[dict]:
+        """Active members of this tenant whose role grants ``permission_code``.
+
+        The read model other modules ask instead of reaching into identity's
+        tables (the inbox assignee roster is the first caller). Membership
+        and the effective role mirror ``deps._membership_row`` exactly: a
+        grant on the store's workspace wins — even a grant with no role,
+        which is a member with no permissions — and the legacy
+        ``tenant_users`` row is only the fallback for grants the backfill
+        could not see. A deactivated account is never listed: it cannot
+        sign in, so work handed to it would sit unseen.
+
+        Each row is ``{id, name, role_code}``. ``name`` is the display name,
+        or the part of the address before the @ when no name is on file —
+        the address itself never leaves identity. ``role_code`` is for the
+        caller's own server-side gates (channel access treats owner/manager
+        as all-access); it is not part of any wire shape.
+        """
+        workspace_role = sa.orm.aliased(Role)
+        legacy_role = sa.orm.aliased(Role)
+        effective_role_id = sa.case(
+            (WorkspaceMembership.workspace_id.is_not(None), WorkspaceMembership.role_id),
+            else_=TenantUser.role_id,
+        )
+        effective_role_code = sa.case(
+            (WorkspaceMembership.workspace_id.is_not(None), workspace_role.code),
+            else_=legacy_role.code,
+        )
+        # A member is whoever holds a workspace grant on this store's
+        # workspace OR a legacy tenant row — the same union
+        # ``tenant_ids_for_user`` walks from the other direction. Under RLS a
+        # colleague's grant row is visible when it carries this tenant_id;
+        # a tenant-less grant row stays invisible and the synced legacy row
+        # answers instead, which is the fallback deps already relies on.
+        member_ids = sa.union(
+            select(WorkspaceMembership.user_id)
+            .join(Tenant, Tenant.workspace_id == WorkspaceMembership.workspace_id)
+            .where(Tenant.id == tenant_id),
+            select(TenantUser.user_id).where(TenantUser.tenant_id == tenant_id),
+        ).subquery()
+        permitted_roles = (
+            select(role_permissions.c.role_id)
+            .join(Permission, Permission.id == role_permissions.c.permission_id)
+            .where(Permission.code == permission_code)
+        )
+        rows = (
+            await session.execute(
+                select(
+                    User.id,
+                    User.email,
+                    User.full_name,
+                    effective_role_code.label("role_code"),
+                )
+                .select_from(member_ids)
+                .join(User, User.id == member_ids.c.user_id)
+                .join(Tenant, Tenant.id == tenant_id)
+                .outerjoin(
+                    WorkspaceMembership,
+                    sa.and_(
+                        WorkspaceMembership.workspace_id == Tenant.workspace_id,
+                        WorkspaceMembership.user_id == User.id,
+                    ),
+                )
+                .outerjoin(
+                    TenantUser,
+                    sa.and_(
+                        TenantUser.tenant_id == Tenant.id,
+                        TenantUser.user_id == User.id,
+                    ),
+                )
+                .outerjoin(workspace_role, workspace_role.id == WorkspaceMembership.role_id)
+                .outerjoin(legacy_role, legacy_role.id == TenantUser.role_id)
+                .where(
+                    User.is_active.is_(True),
+                    effective_role_id.in_(permitted_roles),
+                )
+                .order_by(User.full_name.asc(), User.email.asc())
+            )
+        ).all()
+        return [
+            {
+                "id": row.id,
+                "name": (row.full_name or "").strip() or row.email.split("@")[0],
+                "role_code": row.role_code,
+            }
+            for row in rows
+        ]
 
     @staticmethod
     async def update_profile(

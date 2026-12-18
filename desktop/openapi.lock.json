@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 852,
-    "sha256": "665822a6fec6cfecf3256915e41eff27e14eeb7eb59831874b8e8d2fb5f167fa",
+    "operations": 853,
+    "sha256": "312fa6220405367f20a365ef4ebab8d10d70a3a8c308fad788e82b34871d09ba",
     "typed_operations": 502
   },
   "spec": {
@@ -69988,6 +69988,118 @@
             }
           },
           "summary": "Inbox Query",
+          "tags": [
+            "inbox"
+          ]
+        }
+      },
+      "/api/v1/inbox/assignees": {
+        "get": {
+          "description": "Who a conversation can be assigned to: eligible members, by name.\n\nThe settings roster (``GET /users``) carries every teammate's email and\nrole, so it stays behind ``settings:read`` — which staff and cashiers,\nthe very people who work the inbox, do not hold. Assignment only needs\nan id and a display name, so this answers exactly that and nothing\nmore: no email (a member with no name is shown by the part of their\naddress before the @, never the whole address), no role. Only members\nwho could open the conversation are listed; ``channel`` (the open\nconversation's channel, when the menu asks) applies their channel\naccess too.",
+          "operationId": "list_assignees_api_v1_inbox_assignees_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "channel",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Channel"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "List Assignees",
           "tags": [
             "inbox"
           ]
