@@ -1387,6 +1387,35 @@ async def test_missing_finalize_confirmation_flushes_pending_chunks(monkeypatch)
                 break
             await asyncio.sleep(0.1)
         assert turns == ["المخزون كام"]
+        # A late chunk for the already-answered utterance (no new
+        # speech) must not start a fragment turn.
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="يا لونا",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+                finalized=True,
+            )
+        )
+        await asyncio.sleep(0.5)
+        assert turns == ["المخزون كام"]
+        # New speech clears the guard and runs normally.
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="والمبيعات",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+                finalized=True,
+            )
+        )
+        for _ in range(50):
+            if len(turns) >= 2:
+                break
+            await asyncio.sleep(0.1)
+        assert turns == ["المخزون كام", "والمبيعات"]
     finally:
         await session.close()
 

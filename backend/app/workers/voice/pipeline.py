@@ -461,6 +461,12 @@ def build_call_session(
             #: start exactly one brain turn with all chunks joined.
             self._pending_transcript: list[str] = []
             self._pending_flush_task: asyncio.Task | None = None
+            #: True after a timeout flush answered without Deepgram's
+            #: finalize confirmation: a late chunk for that same
+            #: utterance must not start a second fragment turn or leak
+            #: into the next one. Cleared by new speech (VAD start).
+            self._awaiting_late_finalize = False
+            self._user_speaking = False
             #: Serialises LLM response frames: the turn task and the
             #: STT-failure announcement (error-handler task) must never
             #: interleave Start/Text/End into the TTS aggregator.
@@ -477,6 +483,7 @@ def build_call_session(
         def discard_pending_transcript(self) -> None:
             """Drop unfinalized chunks so they cannot leak into a turn."""
             self._pending_transcript = []
+            self._awaiting_late_finalize = False
             if self._pending_flush_task is not None:
                 self._pending_flush_task.cancel()
                 self._pending_flush_task = None
@@ -530,6 +537,8 @@ def build_call_session(
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
             if isinstance(frame, VADUserStartedSpeakingFrame):
+                self._user_speaking = True
+                self._awaiting_late_finalize = False
                 # Unfinalized chunks still pending are words the
                 # caller already said whose finalize confirmation has
                 # not landed; keep them and let this speech continue
@@ -571,6 +580,7 @@ def build_call_session(
                 await self.speak_stt_failure()
                 return
             if isinstance(frame, VADUserStoppedSpeakingFrame):
+                self._user_speaking = False
                 marks["speech_ended_at"] = time.perf_counter()
                 if self._pending_flush_task is not None:
                     self._pending_flush_task.cancel()
@@ -603,6 +613,18 @@ def build_call_session(
                     self.discard_pending_transcript()
                     return
                 text = (frame.text or "").strip()
+                if self._awaiting_late_finalize and not self._user_speaking:
+                    # Late tail of an utterance already answered by
+                    # the timeout flush: log its size, never run it
+                    # as a fragment turn.
+                    logger.warning(
+                        "voice.pipecat_late_transcript_chunk session=%s chars=%s",
+                        session_id,
+                        len(text),
+                    )
+                    if getattr(frame, "finalized", False):
+                        self._awaiting_late_finalize = False
+                    return
                 if text:
                     self._pending_transcript.append(text)
                 if getattr(frame, "finalized", False):
@@ -614,6 +636,9 @@ def build_call_session(
             ):
                 if self._handed_off or self._closed:
                     self.discard_pending_transcript()
+                    return
+                if self._awaiting_late_finalize and not self._user_speaking:
+                    self._awaiting_late_finalize = False
                     return
                 self._flush_pending_transcript()
                 return
@@ -632,6 +657,7 @@ def build_call_session(
                     sum(len(chunk) for chunk in self._pending_transcript),
                     len(self._pending_transcript),
                 )
+                self._awaiting_late_finalize = True
                 self._flush_pending_transcript()
 
         def _flush_pending_transcript(self) -> None:
