@@ -3,7 +3,7 @@
 # Update policy: bump deliberately, run the full suite, then re-pin here.
 # CI installs with: pip install -e '.[dev]' -c constraints.txt
 # The backend image installs '.[ocr,voice]' (onnxruntime/numpy for the
-# PP-OCR unit, pipecat-ai[rnnoise] for the voice unit, both in
+# PP-OCR unit, pipecat-ai[deepgram,rnnoise] for the voice unit, both in
 # system-workers) against these same pins.
 
 
@@ -31,6 +31,7 @@ colorama==0.4.6
 contourpy==1.4.0
 coverage==7.16.2
 cryptography==50.0.2
+deepgram-sdk==7.24.0
 cycler==0.12.1
 dnspython==2.9.2
 docopt==0.6.2

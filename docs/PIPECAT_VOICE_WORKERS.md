@@ -7,7 +7,7 @@ services (`system-sales` API and `system-workers`):
 |---|---|
 | `off` (**default**) | No live-voice runtime opens a call. Stream tickets are refused (503), the audio socket is refused, GPT-Live previews refuse. Pipecat is never imported. |
 | `gpt_live` | The original GPT-Live path, exactly as before. The code was never deleted — this value re-enables it. |
-| `pipecat` | Pipecat pipeline inside `system-workers`: RNNoise → Silero VAD → segmented STT (`AI_STT_*`, Arabic) → the same assistant turn as chat (`run_voice_turn`, same tools/memory/permissions) → Sawtak Arabi TTS, sentence by sentence. |
+| `pipecat` | Pipecat pipeline inside `system-workers`: RNNoise → Silero VAD → Deepgram streaming STT (Nova-3, `ar-EG`, EU endpoint) → the same assistant turn as chat (`run_voice_turn`, same tools/memory/permissions) → Sawtak Arabi TTS, sentence by sentence. |
 
 An unrecognised value refuses voice loudly; it never falls back to a
 runtime nobody chose.
@@ -19,7 +19,7 @@ runtime nobody chose.
 > **both** services as part of the deploy — `pipecat` to enable the
 > new runtime, `gpt_live` to keep the old one — or live voice stays
 > off until someone notices the silence. No secret is set by the code;
-> the Sawtak key remains an operator secret-store step below.
+> the Sawtak and Deepgram keys remain operator secret-store steps below.
 
 ## Why the relay exists
 
@@ -49,14 +49,12 @@ this transport changes; the pipeline does not.
 - **Failure isolation** — the unit is not a stream pool and not in the
   workers `tasks` list; a voice failure cannot crash-loop the pools.
 - **Bounded queues** — caller audio waiting to enter the pipeline
-  (~2 s), paced answer audio (5 s of 20 ms frames), the STT segment
-  (flushed at 25 s even if VAD never sees silence) and its
-  transcription queue (2 waiting segments) are all capped; a bound
-  that bites drops/refuses with a log line, never silently and never
-  by growing without limit on the 512 MB box. The same discipline
-  covers one caller websocket frame (past the 256 KB protocol audio
-  cap it is dropped, not split into thousands of Redis messages) and
-  the STT provider's response body (streamed, refused past 256 KB).
+  (~2 s) and paced answer audio (5 s of 20 ms frames) are capped; a
+  bound that bites drops/refuses with a log line, never silently and
+  never by growing without limit on the 512 MB box. The same
+  discipline covers one caller websocket frame (past the 256 KB
+  protocol audio cap it is dropped, not split into thousands of Redis
+  messages).
 - **Claim lock + incarnations** — a Redis `SET NX` per session holding
   `{generation}:{owner_token}`: exactly one workers process owns a
   call if the service ever scales. Each relay connection is a
@@ -144,9 +142,12 @@ next answer starts. A failed answer-audio publish drops that one
 20 ms frame (counted, logged); it never kills the pacer and silences
 every later answer. Provider failures
 arrive on Pipecat's `on_pipeline_error` (ErrorFrames travel upstream,
-never to a downstream processor): an STT failure is spoken to the
-caller in فصحى, rate-limited, and the call continues; a Sawtak
-failure ends the call with a named `tts_provider_failed` reason.
+never to a downstream processor): a transient STT failure is spoken
+to the caller in فصحى, rate-limited, and the call continues; a
+permanent STT failure (rejected key / unusable processor) ends the
+call with a named `stt_provider_failed` reason instead of leaving a
+deaf call alive; a Sawtak failure ends the call with a named
+`tts_provider_failed` reason.
 Relay messages are size-capped at the sender — audio split into
 bounded messages, large transcript JSON chunked and reassembled — so
 nothing is dropped whole at a receiver cap. Per-sentence TTFA and transcript→first-audio latency are
@@ -155,8 +156,31 @@ live TTFA number only exists after a real call with the real key.
 
 Egress: spoken text may carry PUBLIC/INTERNAL only, model
 `arabic-tts-1`, recorded in `voice/security/data_egress.py` and checked
-per request. Caller audio never goes to Sawtak; STT is the separately
-configured `AI_STT_*` provider that already carries voice notes.
+per request. Caller audio never goes to Sawtak.
+
+## Deepgram streaming STT
+
+Pipecat's official `DeepgramSTTService`, Nova-3, Egyptian Arabic
+(`ar-EG`), interim results on, 300 ms endpointing, punctuation and
+numerals on, smart formatting off. Interim text never starts a turn;
+final chunks accumulate and exactly one turn runs when the utterance
+is finalized. First-interim and speech-end→finalized latency are
+logged (`voice.pipecat_stt_first_interim`,
+`voice.pipecat_transcript_finalized`) without transcript text.
+
+Privacy/cost posture, fixed in code: EU endpoint only
+(`https://api.eu.deepgram.com` — the global endpoint has no
+data-residency guarantee) and `mip_opt_out=true` on every connection,
+so audio/transcripts are not retained for Deepgram's Model
+Improvement Program. Request metadata/usage logs still exist under
+Deepgram's terms and **no DPA is recorded** in
+`voice/security/data_egress.py`: this is a merchant-assistant trial
+basis (PUBLIC/INTERNAL), not approval for customer PII at scale.
+Streaming bills audio sent to Deepgram, including silence/echo while
+the connection is open, and add-ons (diarization, redaction, keyterms)
+cost extra — none are enabled. `AI_STT_*` remains the separate
+voice-note transcription config; the live runtime no longer falls
+back to it.
 
 ## Enabling (operator steps)
 
@@ -164,20 +188,27 @@ configured `AI_STT_*` provider that already carries voice notes.
    `system-workers` as `SAWTAK_API_KEY`. Never commit it, never paste
    it into chat/logs. Choose a ready voice id from Sawtak's catalog as
    `SAWTAK_VOICE_ID` (same service).
-2. Confirm `AI_STT_API_KEY`/`AI_STT_BASE_URL` (or the primary AI
-   fallback) resolve on workers — STT reuses that config.
+2. Put the Deepgram key in the Northflank **secret store** on
+   `system-workers` only as `DEEPGRAM_API_KEY` (a workers-restricted
+   secret group; never on the API service, never committed, never
+   pasted into chat/logs). `DEEPGRAM_MODEL=nova-3`,
+   `DEEPGRAM_LANGUAGE=ar-EG` and the EU `DEEPGRAM_BASE_URL` are the
+   only values the code accepts.
 3. Set `VOICE_RUNTIME=pipecat` on **both** services (API relays,
    workers run the pipeline) and redeploy/restart both.
 4. Trial on a real device: open the voice page, speak, interrupt
    mid-answer. Read `voice.pipecat_*` / `voice.sawtak_tts` logs for
    TTFA, refusals and cancellations.
 
-Missing key/voice/STT credential — or a `SAWTAK_MODEL` off the egress
+Missing Sawtak key/voice, missing Deepgram key, a Deepgram
+model/language/endpoint outside the reviewed record — or a
+`SAWTAK_MODEL` off the egress
 allowlist (`arabic-tts-1`) — = calls refused with the named reason
 before the call opens, in the workers log
 (`voice.pipecat_unit_unavailable`), never a silent call. A
-transcription failure mid-call is spoken to the caller as a فصحى
-failure sentence (rate-limited), never silence.
+transient transcription failure mid-call is spoken to the caller as
+a فصحى failure sentence (rate-limited), never silence; a permanent
+one ends the call named `stt_provider_failed`.
 
 ## Rollback
 
@@ -194,5 +225,7 @@ voice is the operator's Sawtak voice id).
   GPT-Live to paraphrase and cannot be read aloud raw, so Sawtak speaks
   the final answer (sentence-chunked). First-audio latency therefore
   includes the full turn until live measurement says otherwise.
-- Segmented (per-utterance) STT, not streaming partial transcripts.
+- Deepgram streaming STT is a merchant-assistant trial: no DPA is
+  recorded yet, and Egyptian accuracy/latency must be proven on a
+  real call before widening.
 - Krisp is not used (licence later); RNNoise is the noise filter.
