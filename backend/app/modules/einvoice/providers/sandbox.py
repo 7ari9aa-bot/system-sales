@@ -1,11 +1,17 @@
-"""Deterministic sandbox provider for automated testing and staging environments."""
+"""Deterministic sandbox provider for automated testing and staging environments.
+
+It builds and stamps documents locally so tests can exercise the lifecycle
+and hash chain, but it talks to no fiscal authority: ``submit`` and
+``check_status`` fail explicitly as not activated instead of minting a
+"cleared" document that could land in a production database through a
+default or fallback.
+"""
 
 from __future__ import annotations
 
 import base64
 import hashlib
 import json
-import uuid
 from typing import TYPE_CHECKING
 
 from app.modules.einvoice.ports import (
@@ -14,17 +20,23 @@ from app.modules.einvoice.ports import (
     GeneratedPayload,
     SignedPayload,
     SubmissionResult,
+    not_activated_result,
 )
 
 if TYPE_CHECKING:
     from app.modules.einvoice.models import EInvoiceDevice
+
+NOT_ACTIVATED_MESSAGE = (
+    "مزود البيئة التجريبية غير مفعّل للإرسال إلى أي جهة ضريبية؛ "
+    "لم تُرسل الفاتورة، ولم تُعتمد لدى أي جهة."
+)
 
 # Standard initial PIH (Previous Invoice Hash) for the first document of a till
 INITIAL_PIH_SEED = base64.b64encode(hashlib.sha256(b"0").digest()).decode("utf-8")
 
 
 class SandboxEInvoiceProvider(EInvoiceProvider):
-    """Sandbox provider implementing the full cryptographic and lifecycle contract."""
+    """Sandbox provider for local document building; transmission is not activated."""
 
     @property
     def provider_type(self) -> str:
@@ -113,27 +125,13 @@ class SandboxEInvoiceProvider(EInvoiceProvider):
         signed: SignedPayload,
         device: EInvoiceDevice,
     ) -> SubmissionResult:
-        """Simulate authority clearance or reporting."""
-        authority_id = str(uuid.uuid4())
-        return SubmissionResult(
-            success=True,
-            status="cleared",
-            authority_uuid=authority_id,
-            warnings=[],
-            errors=[],
-            raw_response={"status": "CLEARED", "uuid": authority_id, "mode": "sandbox"},
-        )
+        """Refuse explicitly: the sandbox is not connected to any authority."""
+        return not_activated_result(NOT_ACTIVATED_MESSAGE)
 
     async def check_status(
         self,
         authority_uuid: str,
         device: EInvoiceDevice,
     ) -> SubmissionResult:
-        return SubmissionResult(
-            success=True,
-            status="cleared",
-            authority_uuid=authority_uuid,
-            warnings=[],
-            errors=[],
-            raw_response={"status": "CLEARED", "uuid": authority_uuid},
-        )
+        """Refuse explicitly: nothing was ever submitted to query about."""
+        return not_activated_result(NOT_ACTIVATED_MESSAGE)

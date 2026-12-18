@@ -100,14 +100,39 @@ class SignedPayload:
 
 @dataclass(frozen=True)
 class SubmissionResult:
-    """Result of transmitting the document to the fiscal authority."""
+    """Result of transmitting the document to the fiscal authority.
+
+    ``success=True`` and the accepted statuses (``cleared`` / ``reported`` /
+    ``submitted``) may only be returned when the authority itself accepted the
+    document in a real exchange. A provider whose transmission is not activated
+    yet must fail explicitly via :func:`not_activated_result` — it must never
+    invent an ``authority_uuid``, a clearance/reporting status, or a raw
+    response the authority never sent.
+    """
 
     success: bool
-    status: str  # cleared | reported | rejected | submitted | failed
+    status: str  # cleared | reported | rejected | submitted | failed | signed (stored only)
     authority_uuid: str | None = None
     warnings: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     raw_response: dict = field(default_factory=dict)
+
+
+def not_activated_result(message: str) -> SubmissionResult:
+    """Explicit failure for a provider with no real transmission behind it.
+
+    The document may still be built and stored locally, but nothing was sent
+    to any authority, so there is no authority UUID and no accepted status to
+    report. ``message`` is merchant-facing product copy (فصحى) saying the
+    integration is not activated yet.
+    """
+    return SubmissionResult(
+        success=False,
+        status="failed",
+        authority_uuid=None,
+        errors=[message],
+        raw_response={},
+    )
 
 
 class EInvoiceProvider(ABC):

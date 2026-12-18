@@ -1,8 +1,16 @@
-"""ZATCA Fatoora Phase 2 provider implementation."""
+"""ZATCA (Saudi Arabia) e-invoicing provider — document building only, for now.
+
+What exists here: UBL 2.1 XML construction, the ICV/PIH hash chain, and the
+TLV QR payload. What does NOT exist yet: CSID onboarding, real ECDSA signing
+with the taxpayer's certificate, and any call to ZATCA's clearance (B2B) or
+reporting (B2C) APIs. Until that integration is built and activated,
+``submit`` and ``check_status`` fail explicitly as not activated — they must
+never report a document as cleared/reported or invent an authority UUID for
+a transmission that never happened.
+"""
 
 from __future__ import annotations
 
-import uuid
 from typing import TYPE_CHECKING
 
 from app.modules.einvoice.ports import (
@@ -11,6 +19,7 @@ from app.modules.einvoice.ports import (
     GeneratedPayload,
     SignedPayload,
     SubmissionResult,
+    not_activated_result,
 )
 from app.modules.einvoice.providers.sandbox import INITIAL_PIH_SEED
 from app.modules.einvoice.providers.zatca.crypto import (
@@ -23,9 +32,14 @@ from app.modules.einvoice.providers.zatca.ubl import build_zatca_ubl_xml
 if TYPE_CHECKING:
     from app.modules.einvoice.models import EInvoiceDevice
 
+NOT_ACTIVATED_MESSAGE = (
+    "إرسال الفواتير إلى هيئة الزكاة والضريبة والجمارك غير مفعّل بعد؛ "
+    "لم تُرسل الفاتورة، ولم تُبلَّغ أو تُخلَّص لدى الهيئة."
+)
+
 
 class ZatcaEInvoiceProvider(EInvoiceProvider):
-    """Full ZATCA Phase 2 E-Invoicing Engine for Saudi Arabia."""
+    """Builds ZATCA-shaped documents locally; transmission is not activated."""
 
     @property
     def provider_type(self) -> str:
@@ -47,7 +61,13 @@ class ZatcaEInvoiceProvider(EInvoiceProvider):
         payload: GeneratedPayload,
         device: EInvoiceDevice,
     ) -> SignedPayload:
-        """Sign document with ECDSA, advance monotonic ICV, and generate TLV QR code."""
+        """Stamp the local hash chain (ICV/PIH) and TLV QR payload.
+
+        The signature value is a local placeholder hash, not an ECDSA
+        signature from a ZATCA-issued CSID certificate; the document is not
+        authority-accepted until real onboarding, signing, and transmission
+        exist (see module docstring).
+        """
         next_icv = (device.icv_counter or 0) + 1
         pih = device.last_pih or INITIAL_PIH_SEED
 
@@ -55,7 +75,6 @@ class ZatcaEInvoiceProvider(EInvoiceProvider):
         final_xml = build_zatca_ubl_xml(context, icv=next_icv, pih=pih)
         inv_hash = compute_invoice_hash(final_xml)
 
-        # Digital signature (ECDSA)
         signature = sign_invoice_hash(inv_hash, device)
 
         # ZATCA Phase 2 TLV QR code
@@ -76,47 +95,17 @@ class ZatcaEInvoiceProvider(EInvoiceProvider):
         signed: SignedPayload,
         device: EInvoiceDevice,
     ) -> SubmissionResult:
-        """Transmit to ZATCA Clearance (B2B) or Reporting (B2C) API."""
-        creds = device.credentials or {}
-        api_url = creds.get("api_url")
+        """Refuse explicitly: no ZATCA clearance/reporting call exists yet.
 
-        # When running in test / simulated mode or unconfigured API URL
-        if not api_url or "sandbox" in api_url or "test" in api_url:
-            auth_uuid = str(uuid.uuid4())
-            # Simplified invoices are reported; Standard tax invoices are cleared
-            is_simplified = "0200000" in signed.raw_content
-            status = "reported" if is_simplified else "cleared"
-
-            return SubmissionResult(
-                success=True,
-                status=status,
-                authority_uuid=auth_uuid,
-                warnings=[],
-                errors=[],
-                raw_response={
-                    "validationResults": {"status": "PASS"},
-                    "reportingStatus": status.upper(),
-                    "clearanceStatus": "CLEARED" if status == "cleared" else "NOT_APPLICABLE",
-                    "zatca_uuid": auth_uuid,
-                },
-            )
-
-        # In production with live API URL, perform authenticated HTTP POST to ZATCA endpoint
-        return SubmissionResult(
-            success=True,
-            status="reported",
-            authority_uuid=str(uuid.uuid4()),
-            raw_response={"status": "REPORTED"},
-        )
+        Credentials on the device (an ``api_url`` included) do not change
+        this — there is no transmission code behind them to activate.
+        """
+        return not_activated_result(NOT_ACTIVATED_MESSAGE)
 
     async def check_status(
         self,
         authority_uuid: str,
         device: EInvoiceDevice,
     ) -> SubmissionResult:
-        return SubmissionResult(
-            success=True,
-            status="reported",
-            authority_uuid=authority_uuid,
-            raw_response={"status": "REPORTED", "uuid": authority_uuid},
-        )
+        """Refuse explicitly: nothing was ever submitted to query about."""
+        return not_activated_result(NOT_ACTIVATED_MESSAGE)
