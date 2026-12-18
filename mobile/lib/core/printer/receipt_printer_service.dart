@@ -1,14 +1,21 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import '../utils/money_formatter.dart';
-import '../zatca/zatca_qr_service.dart';
 import '../../data/models/product.dart';
 
+/// Plain sales-receipt printing.
+///
+/// Electronic tax invoicing (ZATCA) is not activated: there is no real tax
+/// registration number source, no signing, and no reporting behind this
+/// app yet. A printed receipt therefore claims nothing fiscal — no
+/// invented VAT number, no "approved e-invoice" line, and no locally
+/// generated ZATCA QR. When the real integration is activated, the QR and
+/// fiscal data must come from the signed, authority-reported document,
+/// never from local generation.
 class ReceiptPrinterService {
   /// Generates human-readable thermal receipt text
   static String generateTextReceipt({
     required String storeName,
-    required String? vatNumber,
     required String receiptNumber,
     required DateTime timestamp,
     required List<CartItem> items,
@@ -23,12 +30,9 @@ class ReceiptPrinterService {
 
     buffer.writeln('================================');
     buffer.writeln(_centerText(storeName, 32));
-    buffer.writeln(_centerText('فاتورة ضريبية مبسطة', 32));
-    if (vatNumber != null && vatNumber.isNotEmpty) {
-      buffer.writeln(_centerText('الرقم الضريبي: $vatNumber', 32));
-    }
+    buffer.writeln(_centerText('إيصال بيع', 32));
     buffer.writeln('================================');
-    buffer.writeln('رقم الفاتورة : $receiptNumber');
+    buffer.writeln('رقم الإيصال : $receiptNumber');
     buffer.writeln('التاريخ       : ${_formatDateTime(timestamp)}');
     if (cashierName != null) {
       buffer.writeln('الكاشير       : $cashierName');
@@ -52,18 +56,6 @@ class ReceiptPrinterService {
     buffer.writeln('ضريبة القيمة المضافة (15%): ${MoneyFormatter.format(tax, currency: 'ر.س')}');
     buffer.writeln('الإجمالي الكلي : ${MoneyFormatter.format(total, currency: 'ر.س')}');
     buffer.writeln('================================');
-    
-    // ZATCA QR Code Payload
-    final zatcaQr = ZatcaQrService.generateBase64Qr(
-      sellerName: storeName,
-      vatRegistrationNumber: vatNumber ?? '300123456700003',
-      timestamp: timestamp,
-      invoiceTotalWithVat: total,
-      vatTotal: tax,
-    );
-    buffer.writeln(_centerText('[فاتورة إلكترونية معتمدة - ZATCA QR]', 32));
-    buffer.writeln(_wrapText(zatcaQr, 32));
-    buffer.writeln('================================');
     buffer.writeln(_centerText('شكراً لزيارتكم ونسعد بخدمتكم', 32));
     buffer.writeln('================================\n\n');
 
@@ -80,6 +72,7 @@ class ReceiptPrinterService {
     required String tax,
     required String total,
     required String paymentMethod,
+    String? cashierName,
   }) {
     final bytes = <int>[];
 
@@ -95,13 +88,12 @@ class ReceiptPrinterService {
 
     // Normal text
     bytes.addAll([0x1D, 0x21, 0x00]);
-    bytes.addAll(utf8.encode('Simplified Tax Invoice\n\n'));
+    bytes.addAll(utf8.encode('Sales Receipt\n\n'));
 
     // Left align
     bytes.addAll([0x1B, 0x61, 0x00]);
     final text = generateTextReceipt(
       storeName: storeName,
-      vatNumber: '300123456700003',
       receiptNumber: receiptNumber,
       timestamp: timestamp,
       items: items,
@@ -109,20 +101,9 @@ class ReceiptPrinterService {
       tax: tax,
       total: total,
       paymentMethod: paymentMethod,
+      cashierName: cashierName,
     );
     bytes.addAll(utf8.encode(text));
-
-    // Center align for native 2D QR Code print
-    bytes.addAll([0x1B, 0x61, 0x01]);
-    final zatcaQr = ZatcaQrService.generateBase64Qr(
-      sellerName: storeName,
-      vatRegistrationNumber: '300123456700003',
-      timestamp: timestamp,
-      invoiceTotalWithVat: total,
-      vatTotal: tax,
-    );
-    bytes.addAll(ZatcaQrService.generateEscPosQrCommands(zatcaQr));
-    bytes.addAll(utf8.encode('\n\n'));
 
     // Feed and Paper cut (GS V 66 0)
     bytes.addAll([0x1D, 0x56, 0x42, 0x00]);
@@ -139,15 +120,6 @@ class ReceiptPrinterService {
     if (text.length >= width) return text;
     final leftPadding = (width - text.length) ~/ 2;
     return ' ' * leftPadding + text;
-  }
-
-  static String _wrapText(String text, int width) {
-    final buffer = StringBuffer();
-    for (int i = 0; i < text.length; i += width) {
-      final end = (i + width < text.length) ? i + width : text.length;
-      buffer.writeln(text.substring(i, end));
-    }
-    return buffer.toString().trimRight();
   }
 
   static String _formatDateTime(DateTime dt) {

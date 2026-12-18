@@ -151,10 +151,9 @@ class ThermalPrinterManager extends ChangeNotifier {
     }
   }
 
-  /// Prints a simplified tax receipt
+  /// Prints a plain sales receipt (electronic tax invoicing is not activated)
   Future<bool> printReceipt({
     required String storeName,
-    required String? vatNumber,
     required String receiptNumber,
     required DateTime timestamp,
     required List<CartItem> items,
@@ -173,6 +172,7 @@ class ThermalPrinterManager extends ChangeNotifier {
       tax: tax,
       total: total,
       paymentMethod: paymentMethod,
+      cashierName: cashierName,
     );
 
     final success = await sendRawBytes(bytes);
@@ -207,7 +207,6 @@ class ThermalPrinterManager extends ChangeNotifier {
 
     return await printReceipt(
       storeName: storeName,
-      vatNumber: '300123456700003',
       receiptNumber: 'TEST-${DateTime.now().millisecondsSinceEpoch}',
       timestamp: DateTime.now(),
       items: [testItem],
