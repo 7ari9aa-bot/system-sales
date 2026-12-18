@@ -40,11 +40,18 @@ async def _shipped_order(db: AsyncSession, tenant_id: uuid.UUID):
     )
     await CatalogService.update_product(db, tenant_id, product.id, status="active")
     variant = await CatalogService.add_variant(db, tenant_id, product.id, price=str(PRICE))
-    warehouse = Warehouse(
-        tenant_id=tenant_id, name="COD WH", code=f"WH-{uuid.uuid4().hex[:6].upper()}"
-    )
-    db.add(warehouse)
-    await db.flush()
+    # One warehouse per tenant, reused: create_order reserves in the
+    # shop's default warehouse, so stocking a fresh warehouse per order
+    # leaves the second order reserving against an empty default.
+    warehouse = (
+        await db.execute(
+            select(Warehouse).where(Warehouse.tenant_id == tenant_id, Warehouse.code == "COD-WH")
+        )
+    ).scalar_one_or_none()
+    if warehouse is None:
+        warehouse = Warehouse(tenant_id=tenant_id, name="COD WH", code="COD-WH")
+        db.add(warehouse)
+        await db.flush()
     await InventoryService.move(
         db,
         tenant_id,
@@ -284,33 +291,20 @@ async def test_settlement_refused_after_return(db: AsyncSession, tenant_ctx):
         )
 
 
-async def test_generic_payment_door_refuses_cod(db: AsyncSession, tenant_ctx):
-    """COD through the captured-payment door would skip the courier stage."""
-    from httpx import ASGITransport, AsyncClient
+async def test_generic_payment_door_refuses_cod():
+    """COD through the captured-payment door would skip the courier stage.
 
-    from app.main import create_app
-    from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
+    Called at the endpoint function: through the full stack the workspace
+    entitlement gate answers 403 for the bare test tenant before this
+    refusal is reached, which would pin the wrong fact.
+    """
+    from types import SimpleNamespace
 
-    ctx = TenantContext(
-        session=db,
-        user=AuthedUser(
-            id=tenant_ctx.user.id,
-            tenant_id=tenant_ctx.tenant_id,
-            role_code="owner",
-        ),
-        tenant_id=tenant_ctx.tenant_id,
-        role_code="owner",
-        permission_codes={"orders:write"},
-    )
+    from app.modules.orders.router import PaymentCreateRequest, create_payment
 
-    async def _fake_ctx() -> TenantContext:
-        return ctx
-
-    app = create_app()
-    app.dependency_overrides[get_tenant_ctx] = _fake_ctx
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        response = await client.post(
-            f"/api/v1/orders/{uuid.uuid4()}/payments",
-            json={"method": "cod", "amount": "10.00"},
+    with pytest.raises(ValidationError):
+        await create_payment(
+            uuid.uuid4(),
+            PaymentCreateRequest(method="cod", amount=Decimal("10.00")),
+            SimpleNamespace(),
         )
-        assert response.status_code == 400, response.text
