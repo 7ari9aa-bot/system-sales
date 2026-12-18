@@ -1287,6 +1287,7 @@ class PipecatVoiceService:
             turn_runner=turn_runner,
             send_audio=send_audio,
             send_playback_stop=send_playback_stop,
+            send_transcript=send_transcript,
             sawtak_client=SawtakClient(SawtakConfig.from_settings(self._settings)),
             stt_config=DeepgramConfig.from_settings(self._settings),
         )

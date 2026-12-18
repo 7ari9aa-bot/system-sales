@@ -243,7 +243,10 @@ async def test_the_caller_is_told_when_the_model_ends_the_call(monkeypatch) -> N
     await asyncio.wait_for(voice_routes.stream_audio(ws, SESSION, ticket="t"), timeout=5)
 
     assert len(opened) == 1, "مكالمة واحدة عند المزوّد"
-    assert ws.frames == [{"type": "call_ended", "reason": "provider_closed"}]
+    assert ws.frames == [
+        {"type": "call_ready"},
+        {"type": "call_ended", "reason": "provider_closed"},
+    ]
     assert ws.close_code == 1000
     assert ended == ["provider_closed"]
     assert call.closed is True
@@ -256,6 +259,9 @@ async def test_a_broken_provider_tells_the_caller_and_closes_with_1011(monkeypat
 
     await asyncio.wait_for(voice_routes.stream_audio(ws, SESSION, ticket="t"), timeout=5)
 
-    assert ws.frames == [{"type": "call_ended", "reason": "provider_protocol_error"}]
+    assert ws.frames == [
+        {"type": "call_ready"},
+        {"type": "call_ended", "reason": "provider_protocol_error"},
+    ]
     assert ws.close_code == 1011
     assert ended == ["provider_protocol_error"]

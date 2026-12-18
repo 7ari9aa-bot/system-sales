@@ -61,6 +61,12 @@ STT_FAILURE_SENTENCE = "عذرًا، تعذّر سماع ما قلتَه الآ�
 #: back-to-back; one spoken failure per window is information, a loop
 #: of them is noise billed per sentence.
 STT_FAILURE_COOLDOWN_SECONDS = 10.0
+#: The first sound of a Pipecat call. A silent open reads as a broken
+#: call (HAMED, 2026-12-18: «مفيش صوت»): the caller must hear that the
+#: assistant is present and be invited to speak, exactly as the
+#: GPT-Live path greets on open. Gender-neutral فصحى, so it stays true
+#: whichever Sawtak voice the operator selected.
+GREETING_SENTENCE = "أهلًا بك في فهرست. تفضّل بسؤالك."
 #: If Deepgram never confirms finalization after VAD stop, pending
 #: final chunks flush as one turn after this bound instead of being
 #: silently discarded by the next speech start. Finalization normally
@@ -94,6 +100,7 @@ CLOSE_RUN_TASK_TIMEOUT_SECONDS = 10.0
 TurnRunner = Callable[..., Awaitable[str]]
 AudioSink = Callable[[bytes], Awaitable[None]]
 PlaybackStopSink = Callable[[], Awaitable[None]]
+TranscriptSink = Callable[[dict], Awaitable[None]]
 
 
 class PipecatCallSession:
@@ -332,6 +339,7 @@ def build_call_session(
     sawtak_client: SawtakClient,
     stt_config: DeepgramConfig,
     send_playback_stop: PlaybackStopSink | None = None,
+    send_transcript: TranscriptSink | None = None,
     stt_service=None,
 ) -> PipecatCallSession:
     """Assemble the pipeline. Imports Pipecat — call only for a real call."""
@@ -467,6 +475,9 @@ def build_call_session(
             #: into the next one. Cleared by new speech (VAD start).
             self._awaiting_late_finalize = False
             self._user_speaking = False
+            self._greeted = False
+            self._last_interim_text = ""
+            self._interim_tasks: set[asyncio.Task] = set()
             #: Serialises LLM response frames: the turn task and the
             #: STT-failure announcement (error-handler task) must never
             #: interleave Start/Text/End into the TTS aggregator.
@@ -536,6 +547,20 @@ def build_call_session(
 
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
+            if isinstance(frame, StartFrame) and direction is FrameDirection.DOWNSTREAM:
+                await self.push_frame(frame, direction)
+                if not self._greeted and not self._closed and not self._handed_off:
+                    self._greeted = True
+                    logger.info("voice.pipecat_greeting session=%s", session_id)
+                    async with self._push_lock:
+                        self._speaking = True
+                        try:
+                            await self.push_frame(LLMFullResponseStartFrame())
+                            await self.push_frame(LLMTextFrame(GREETING_SENTENCE + " "))
+                            await self.push_frame(LLMFullResponseEndFrame())
+                        finally:
+                            self._speaking = False
+                return
             if isinstance(frame, VADUserStartedSpeakingFrame):
                 self._user_speaking = True
                 self._awaiting_late_finalize = False
@@ -594,8 +619,34 @@ def build_call_session(
                 and direction is FrameDirection.DOWNSTREAM
             ):
                 # Interim text never starts a turn and never reaches
-                # TTS; only its first arrival is measured (no text is
-                # logged).
+                # TTS. It DOES reach the call screen as a partial
+                # caption: without it the caller speaks into silence
+                # with no evidence of being heard until the final
+                # transcript lands. No text is logged.
+                interim_text = (frame.text or "").strip()
+                if (
+                    interim_text
+                    and interim_text != self._last_interim_text
+                    and send_transcript is not None
+                    and not self._closed
+                    and not self._handed_off
+                ):
+                    self._last_interim_text = interim_text
+
+                    async def _send_interim(text: str = interim_text) -> None:
+                        with contextlib.suppress(Exception):
+                            await send_transcript(
+                                {
+                                    "type": "transcript",
+                                    "status": "partial",
+                                    "role": "user",
+                                    "text": text,
+                                }
+                            )
+
+                    task = asyncio.create_task(_send_interim(), name="pipecat-interim-caption")
+                    self._interim_tasks.add(task)
+                    task.add_done_callback(self._interim_tasks.discard)
                 if marks["first_interim_at"] is None:
                     marks["first_interim_at"] = time.perf_counter()
                     started_at = marks["speech_started_at"]
