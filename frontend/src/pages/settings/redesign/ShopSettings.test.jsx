@@ -165,7 +165,7 @@ describe("ShopSettings", () => {
     setupApi();
     renderPage("branches");
     expect(await screen.findByText("الفرع الرئيسي")).toBeTruthy();
-    fireEvent.change(screen.getByPlaceholderText("اسم الفرع الجديد — مثلاً: فرع المعادي"), {
+    fireEvent.change(screen.getByPlaceholderText("اسم الفرع الجديد — مثلًا: فرع المعادي"), {
       target: { value: "فرع المعادي" },
     });
     fireEvent.click(screen.getByText("إضافة فرع"));

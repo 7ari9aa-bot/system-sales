@@ -8,7 +8,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 from app.modules.identity.deps import TenantContext, require_permission
 from app.modules.pricing.service import PricingService
@@ -160,13 +160,15 @@ class QuoteLineIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     variant_id: uuid.UUID
-    quantity: int = Field(default=1, ge=1)
+    # The till's own bound: an unbounded quantity (10**30) reached Decimal
+    # quantisation and answered 500 instead of refusing the request.
+    quantity: StrictInt = Field(default=1, ge=1, le=100000)
 
 
 class QuoteIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    lines: list[QuoteLineIn] = Field(min_length=1)
+    lines: list[QuoteLineIn] = Field(min_length=1, max_length=1000)
     code: str | None = Field(default=None, max_length=31)
     customer_id: uuid.UUID | None = None
     warehouse_id: uuid.UUID | None = None

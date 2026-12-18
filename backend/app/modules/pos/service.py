@@ -1068,6 +1068,7 @@ class PosService(PosReceiptReads):
         customer_id: UUID | None,
         warehouse_id: UUID | None,
         typed_discount: Decimal,
+        prospective_customer_has_phone: bool | None = None,
     ) -> tuple[Decimal, Decimal, Decimal, list[dict]]:
         """Price the cart and ask the pricing engine what the offers take off.
 
@@ -1110,6 +1111,7 @@ class PosService(PosReceiptReads):
             lines=offer_lines,
             code=coupon_code,
             customer_id=customer_id,
+            prospective_customer_has_phone=prospective_customer_has_phone,
             warehouse_id=warehouse_id,
         )
         applied = evaluated["applied"]
@@ -1137,6 +1139,8 @@ class PosService(PosReceiptReads):
         discount_total: object = None,
         coupon_code: str | None = None,
         customer_id: UUID | None = None,
+        customer_phone: str | None = None,
+        customer_name: str | None = None,
         actor_user_id: UUID | None = None,
         override: bool = False,
     ) -> dict:
@@ -1147,6 +1151,12 @@ class PosService(PosReceiptReads):
         percentage on a piece) compose with the caller's invoice-level
         discount into one discount_total — unless the shop owner set a discount
         ceiling on the profile, in which case a discount above it is refused (a manager is exempt).
+
+        Offer eligibility is judged against the customer the SALE will
+        resolve — picked, else the typed phone/name's owner (or the row the
+        sale will create), else the till's default/walk-in — resolved here
+        read-only, so a segment or per-customer coupon typed with a phone
+        but no pick is neither refused in the quote nor sprung at payment.
         """
 
         pos_session = await PosService._get_session(session, tenant_id, session_id)
@@ -1162,22 +1172,35 @@ class PosService(PosReceiptReads):
             raise ValidationError("a quote must contain at least one item")
 
         await PosService._ensure_cart_in_scope(session, tenant_id, pos_session, items)
+        profile = await PosService.resolve_profile(session, tenant_id, pos_session)
         await PosService._ensure_within_discount_ceiling(
             session,
             tenant_id,
-            await PosService.resolve_profile(session, tenant_id, pos_session),
+            profile,
             items,
             discount_total,
             override=override,
         )
         register = await PosService._get_register(session, tenant_id, pos_session.register_id)
         typed = to_money(discount_total or 0, "discount_total")
+        (
+            resolved_customer_id,
+            prospective_has_phone,
+        ) = await PosService._resolve_quote_customer(
+            session,
+            tenant_id,
+            profile,
+            customer_id=customer_id,
+            customer_phone=customer_phone,
+            customer_name=customer_name,
+        )
         subtotal, line_discounts, offer_discount, applied = await PosService._evaluate_offers(
             session,
             tenant_id,
             items,
             coupon_code=coupon_code,
-            customer_id=customer_id,
+            customer_id=resolved_customer_id,
+            prospective_customer_has_phone=prospective_has_phone,
             warehouse_id=register.warehouse_id,
             typed_discount=typed,
         )
@@ -2130,11 +2153,21 @@ class PosService(PosReceiptReads):
         # needs somewhere to book the sale — the tenant's shared walk-in
         # customer, bootstrapped once and reused (the get_default_warehouse
         # pattern). Profile-scoped tills keep their own default.
-        from app.modules.customers.models import Customer
-
+        walk_in = await PosService._walk_in_customer_id(session, tenant_id)
+        if walk_in is not None:
+            return walk_in
         CustomerService = _customers_service().CustomerService
 
-        walk_in = (
+        created = await CustomerService.create_from_import(
+            session, tenant_id, name="زبون نقدي", source="pos"
+        )
+        return created.id
+
+    @staticmethod
+    async def _walk_in_customer_id(session: AsyncSession, tenant_id: UUID) -> UUID | None:
+        from app.modules.customers.models import Customer
+
+        return (
             await session.execute(
                 select(Customer.id)
                 .where(
@@ -2146,12 +2179,53 @@ class PosService(PosReceiptReads):
                 .limit(1)
             )
         ).scalar_one_or_none()
-        if walk_in is not None:
-            return walk_in
-        created = await CustomerService.create_from_import(
-            session, tenant_id, name="زبون نقدي", source="pos"
+
+    @staticmethod
+    async def _resolve_quote_customer(
+        session: AsyncSession,
+        tenant_id: UUID,
+        profile: PosProfile | None,
+        *,
+        customer_id: UUID | None,
+        customer_phone: str | None,
+        customer_name: str | None,
+    ) -> tuple[UUID | None, bool | None]:
+        """The customer a sale would resolve, resolved read-only for a quote.
+
+        Mirrors ``record_sale``'s order exactly — picked customer, typed
+        phone, typed name, then the till default/walk-in — but writes
+        nothing: a customer the sale would create comes back as
+        ``(None, has_phone)`` for the pricing engine to judge as that new
+        row. The one deliberate difference: a till that requires a customer
+        refuses the SALE, not the quote (the screen already blocks payment
+        until one is identified), so an unidentified quote judges offers
+        against nobody instead of erroring before the cashier has typed.
+        """
+        if customer_id is not None:
+            return customer_id, None
+        CustomerService = _customers_service().CustomerService
+
+        found, prospective_has_phone = await CustomerService.peek_till_customer(
+            session, tenant_id, phone=customer_phone, name=customer_name
         )
-        return created.id
+        if found is not None:
+            return found.id, None
+        if prospective_has_phone is not None:
+            return None, prospective_has_phone
+        SettingsService = _settings_service().SettingsService
+
+        shop_requires = bool(
+            await SettingsService(session, tenant_id).value("pos.require_customer")
+        )
+        if (profile is not None and profile.require_customer) or shop_requires:
+            return None, None
+        if profile is not None and profile.default_customer_id is not None:
+            return profile.default_customer_id, None
+        walk_in = await PosService._walk_in_customer_id(session, tenant_id)
+        if walk_in is not None:
+            return walk_in, None
+        # The sale bootstraps the walk-in row; judge as that new customer.
+        return None, False
 
     #: A receipt prefix the owner typed: letters, digits, dash, underscore, at most 15.
     _RECEIPT_PREFIX_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,14}$")

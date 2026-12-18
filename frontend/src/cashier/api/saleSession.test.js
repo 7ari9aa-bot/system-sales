@@ -40,6 +40,35 @@ describe("quote", () => {
       customerId: "c1",
     });
   });
+  it("carries the typed phone/name so eligibility matches the sale, unless picked", async () => {
+    pos.quote.mockResolvedValue({ subtotal: "100.00", discount_total: "10.00", grand_total: "90.00" });
+    await createSaleSession("sess-1").quote({
+      cart,
+      couponCode: "MINE",
+      customerPhone: "01012345678",
+      customerName: "عميل جديد",
+    });
+    expect(pos.quote).toHaveBeenLastCalledWith("sess-1", {
+      items: [{ variant_id: "v1", quantity: 2 }],
+      discountTotal: undefined,
+      couponCode: "MINE",
+      customerId: undefined,
+      customerPhone: "01012345678",
+      customerName: "عميل جديد",
+    });
+    // A picked customer wins: the typed fields are not sent beside them,
+    // exactly as in the sale payload.
+    await createSaleSession("sess-1").quote({
+      cart,
+      customerId: "c1",
+      customerPhone: "01012345678",
+      customerName: "عميل جديد",
+    });
+    expect(pos.quote).toHaveBeenLastCalledWith(
+      "sess-1",
+      expect.objectContaining({ customerId: "c1", customerPhone: undefined, customerName: undefined }),
+    );
+  });
   it("an empty cart has a zero total without calling the backend", async () => {
     const q = await createSaleSession("sess-1").quote({ cart: [] });
     expect(q.total).toBe("0.00");

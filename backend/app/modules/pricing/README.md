@@ -70,5 +70,14 @@ new cross-module imports without a reason, and never raise that baseline yoursel
    optional code/customer/branch; lines are priced from the catalogue ladder and dated by
    the shop's clock.
 6. A redemption is recorded once per order (`(tenant, order, rule)` unique) in the order's
-   own transaction; the sale path locks the rule rows before counting the ledger, so a
-   limited coupon's last use goes to exactly one concurrent sale.
+   own transaction; the sale path locks the limited rule rows — and the presented code's
+   row, limited or not — before counting the ledger, so a limited coupon's last use goes
+   to exactly one concurrent sale and archiving the presented coupon serialises against
+   the sale. An automatic unlimited offer is not locked: archiving one mid-sale can still
+   let that in-flight sale take it.
+7. One code, one live holder: creating (or reactivating) a rule whose code another
+   active rule already holds in an overlapping window is refused, so seasonal reuse
+   means archiving last season's rule first. Evaluation still picks the eligible holder
+   of a presented code, so a dead holder never shadows a live one.
+8. Applied rows always sum to the discount actually given: the basket itself caps
+   stacked offers even with no configured ceiling, and the rows are trimmed to match.

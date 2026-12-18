@@ -113,8 +113,10 @@ export function usePosSale({ sessionId, registerId, catalog = [], onSold, loadFr
   // The coupon code the customer presented; the server validates it in the
   // quote (refusing in Arabic when it cannot run) and redeems it in the sale.
   const [couponCode, setCouponCode] = useState("");
-  // The picked customer, for offers pinned to a segment or a per-customer limit.
-  const [quoteCustomerId, setQuoteCustomerId] = useState(null);
+  // The customer the sale will resolve — picked, or typed by phone/name —
+  // for offers pinned to a segment or a per-customer limit. The quote is
+  // judged against the same person the sale books to.
+  const [quoteCustomer, setQuoteCustomer] = useState({ customerId: null, customerPhone: "", customerName: "" });
   // A free-text remark on the invoice; it travels with the sale and is emptied when the invoice is.
   const [note, setNote] = useState("");
   const [quote, setQuote] = useState({ subtotal: "0.00", discountTotal: "0.00", total: "0.00", offerDiscount: "0.00", appliedOffers: [], loading: false, error: null });
@@ -161,11 +163,11 @@ export function usePosSale({ sessionId, registerId, catalog = [], onSold, loadFr
     // a round-trip per keystroke made the till feel slower than it is. The
     // loading flag is already up, so the total never looks final while stale.
     const timer = setTimeout(
-      () => runQuote(() => sale.quote({ cart, discountTotal, couponCode, customerId: quoteCustomerId })),
+      () => runQuote(() => sale.quote({ cart, discountTotal, couponCode, ...quoteCustomer })),
       200,
     );
     return () => clearTimeout(timer);
-  }, [sale, cart, discountTotal, couponCode, quoteCustomerId, runQuote]);
+  }, [sale, cart, discountTotal, couponCode, quoteCustomer, runQuote]);
 
   // The verdict is computed from the CURRENT lines (not inside setState, which runs later), so the
   // cashier is told right away why a click did nothing.
@@ -292,7 +294,7 @@ export function usePosSale({ sessionId, registerId, catalog = [], onSold, loadFr
 
   const scan = useCallback((value) => posApi.scan(sessionId, { identifierType: "barcode", value }), [sessionId]);
 
-  return { lines, scan, hold, restore, quote, discountTotal, invoiceDiscount, setInvoiceDiscount, couponCode, setCouponCode, setQuoteCustomerId, note, setNote, add, setQty, stepQty, setLineDiscount, remove, restoreLine, clear, confirm, offlineSale, paying, payError, searchCatalog };
+  return { lines, scan, hold, restore, quote, discountTotal, invoiceDiscount, setInvoiceDiscount, couponCode, setCouponCode, setQuoteCustomer, note, setNote, add, setQty, stepQty, setLineDiscount, remove, restoreLine, clear, confirm, offlineSale, paying, payError, searchCatalog };
 }
 
 /**

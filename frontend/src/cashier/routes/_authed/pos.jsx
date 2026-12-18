@@ -91,8 +91,16 @@ function PosScreen({ user, session }) {
   const [customerPhone, setCustomerPhone] = useState("");
   const [pickedCustomer, setPickedCustomer] = useState(null); // a picked customer; a typed name alone also books the sale to that customer (server find-or-create by name, finding 6)
   useEffect(() => {
-    sale.setQuoteCustomerId(pickedCustomer?.id ?? null);
-  }, [pickedCustomer]);
+    // The quote judges offers against the customer the sale will resolve:
+    // the pick, else the typed phone/name exactly as confirmSale sends
+    // them (the walk-in label is not a typed name).
+    const typedName = customerName.trim();
+    sale.setQuoteCustomer({
+      customerId: pickedCustomer?.id ?? null,
+      customerPhone,
+      customerName: typedName === "عميل نقدي" ? "" : typedName,
+    });
+  }, [pickedCustomer, customerPhone, customerName]);
   const profile = useShiftProfile(session.profile_id);
   const requireCustomer = Boolean(profile.data?.require_customer);
   const customerSearch = useCustomerSearch(pickedCustomer ? "" : customerName);

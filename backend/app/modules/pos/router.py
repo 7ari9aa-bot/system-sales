@@ -348,10 +348,14 @@ class QuoteRequest(BaseModel):
 
     items: list[CartLine] = Field(min_length=1)
     discount_total: str | None = Field(default=None, pattern=_MONEY)
-    # The coupon code the customer presented, and the picked customer (a
-    # segment- or per-customer-limited offer is judged against them).
+    # The coupon code the customer presented, and the customer the sale
+    # will resolve — picked, or typed by phone/name exactly as on the sale
+    # — so a segment- or per-customer-limited offer is judged in the quote
+    # against the same person it will be judged against at payment.
     coupon_code: str | None = Field(default=None, max_length=31)
     customer_id: UUID | None = None
+    customer_phone: str | None = Field(default=None, max_length=31)
+    customer_name: str | None = Field(default=None, max_length=127)
 
 
 class PaymentLine(BaseModel):
@@ -711,6 +715,8 @@ async def quote(session_id: UUID, body: QuoteRequest, ctx: PosWriteCtx, override
         discount_total=body.discount_total,
         coupon_code=body.coupon_code,
         customer_id=body.customer_id,
+        customer_phone=body.customer_phone,
+        customer_name=body.customer_name,
         actor_user_id=ctx.user.id,
         override=override.active,
     )

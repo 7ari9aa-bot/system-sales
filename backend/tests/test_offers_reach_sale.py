@@ -69,7 +69,9 @@ LINE = {"variant_id": uuid.uuid4(), "unit_price": Decimal("100.00"), "quantity":
 TODAY = date(2026, 12, 18)
 
 
-def _service(rules, *, redeemed=None, in_segment=False, settings=None):
+def _service(
+    rules, *, redeemed=None, in_segment=False, prospective_in_segment=False, settings=None
+):
     service = PricingService.__new__(PricingService)
     service.tenant_id = uuid.uuid4()
     values = {**DEFAULTS, **(settings or {})}
@@ -86,10 +88,14 @@ def _service(rules, *, redeemed=None, in_segment=False, settings=None):
     async def _segment(segment_id, customer_id):
         return in_segment
 
+    async def _prospective_segment(segment_id, *, has_phone):
+        return prospective_in_segment
+
     service._settings = _settings  # type: ignore[method-assign]
     service.list_discount_rules = _rules  # type: ignore[method-assign]
     service._redemption_count = _count  # type: ignore[method-assign]
     service._in_segment = _segment  # type: ignore[method-assign]
+    service._prospective_in_segment = _prospective_segment  # type: ignore[method-assign]
     return service
 
 
@@ -235,6 +241,156 @@ def test_the_quote_wire_refuses_a_forged_price_or_date() -> None:
     body = QuoteIn(lines=[{"variant_id": variant, "quantity": 2}], code="EID10")
     assert body.lines[0].quantity == 2
     assert body.code == "EID10"
+
+
+def test_a_dead_holder_of_a_code_never_shadows_the_live_one() -> None:
+    # Seasonal reuse: last season's EID10 (archived, expired, or exhausted,
+    # and higher priority) beside this season's live EID10. The live holder
+    # answers; the dead one must not refuse the sale.
+    live = _Rule(name="عيد هذا العام", kind="percent", value=10, code="EID10", requires_code=True)
+    for dead in (
+        _Rule(
+            name="عيد العام الماضي",
+            kind="percent",
+            value=50,
+            code="EID10",
+            requires_code=True,
+            priority=9,
+            status="archived",
+        ),
+        _Rule(
+            name="عيد العام الماضي",
+            kind="percent",
+            value=50,
+            code="EID10",
+            requires_code=True,
+            priority=9,
+            ends_on=TODAY - timedelta(days=1),
+        ),
+    ):
+        result = _evaluate(_service([dead, live]), code="EID10")
+        assert result["discount"] == Decimal("10.00")
+        assert result["applied"][0]["rule_id"] == live.id
+
+    exhausted = _Rule(
+        name="عيد العام الماضي",
+        kind="percent",
+        value=50,
+        code="EID10",
+        requires_code=True,
+        priority=9,
+        usage_limit=1,
+    )
+    service = _service([exhausted, live], redeemed={(exhausted.id, None): 1})
+    result = _evaluate(service, code="EID10")
+    assert result["applied"][0]["rule_id"] == live.id
+
+
+def test_two_live_holders_of_a_code_answer_in_priority_order() -> None:
+    # The create guard refuses this, but rows that already exist (or raced
+    # past it) still answer deterministically: priority first.
+    first = _Rule(kind="percent", value=10, code="EID10", requires_code=True, priority=5)
+    second = _Rule(kind="percent", value=20, code="EID10", requires_code=True, priority=1)
+    result = _evaluate(_service([first, second]), code="EID10")
+    assert result["applied"][0]["rule_id"] == first.id
+    assert result["discount"] == Decimal("10.00")
+
+
+def test_a_refused_code_reports_the_live_holders_reason() -> None:
+    # No holder can run: the merchant hears why the LIVE rule refused
+    # (segment), not that last season's archived rule is stopped.
+    archived = _Rule(
+        kind="percent", value=50, code="VIP", requires_code=True, priority=9, status="archived"
+    )
+    live = _Rule(kind="percent", value=10, code="VIP", requires_code=True, segment_id=uuid.uuid4())
+    with pytest.raises(ValidationError, match="غير متاح لهذا العميل"):
+        _evaluate(
+            _service([archived, live], in_segment=False), code="VIP", customer_id=uuid.uuid4()
+        )
+
+
+def test_stacked_offers_never_promise_more_than_the_basket() -> None:
+    # No ceiling configured: 80% + 80% of 100 discounts 100, and the applied
+    # rows — what the ledger records — sum to 100, not 160.
+    rules = [_Rule(name="أ", kind="percent", value=80), _Rule(name="ب", kind="percent", value=80)]
+    service = _service(
+        rules,
+        settings={"pricing.stacked_discounts": True, "pricing.max_order_discount_pct": None},
+    )
+    result = _evaluate(service)
+    assert result["discount"] == Decimal("100.00")
+    assert sum(a["amount"] for a in result["applied"]) == Decimal("100.00")
+    assert all(a["amount"] > 0 for a in result["applied"])
+
+
+def test_a_prospective_customer_is_judged_as_the_row_the_sale_creates() -> None:
+    # A typed phone with no customer yet: registered by redemption time, no
+    # prior uses, and in a segment only as a new row would be.
+    per_customer = _Rule(
+        kind="percent", value=10, code="MINE", requires_code=True, usage_limit_per_customer=1
+    )
+    result = _evaluate(_service([per_customer]), code="MINE", prospective_customer_has_phone=True)
+    assert result["discount"] == Decimal("10.00")
+    # Nobody identified at all is still refused as unregistered.
+    with pytest.raises(ValidationError, match="المسجّلين فقط"):
+        _evaluate(_service([per_customer]), code="MINE")
+
+    segment_rule = _Rule(
+        kind="percent", value=10, code="VIP", requires_code=True, segment_id=uuid.uuid4()
+    )
+    result = _evaluate(
+        _service([segment_rule], prospective_in_segment=True),
+        code="VIP",
+        prospective_customer_has_phone=True,
+    )
+    assert result["discount"] == Decimal("10.00")
+    with pytest.raises(ValidationError, match="غير متاح لهذا العميل"):
+        _evaluate(
+            _service([segment_rule], prospective_in_segment=False),
+            code="VIP",
+            prospective_customer_has_phone=False,
+        )
+
+
+def test_the_quote_wire_bounds_quantity_and_lines() -> None:
+    from pydantic import ValidationError as PydanticValidationError
+
+    from app.modules.pricing.router import QuoteIn
+
+    variant = str(uuid.uuid4())
+    with pytest.raises(PydanticValidationError):
+        QuoteIn(lines=[{"variant_id": variant, "quantity": 10**30}])
+    with pytest.raises(PydanticValidationError):
+        QuoteIn(lines=[{"variant_id": variant, "quantity": 1}] * 1001)
+    body = QuoteIn(lines=[{"variant_id": variant, "quantity": 100000}])
+    assert body.lines[0].quantity == 100000
+
+
+def test_the_sale_lock_covers_the_presented_code_even_unlimited() -> None:
+    # Archiving the presented coupon mid-sale must serialise against the
+    # sale: its row is locked whether or not it carries a usage limit.
+    service = PricingService.__new__(PricingService)
+    service.tenant_id = uuid.uuid4()
+    captured = {}
+
+    async def _rules():
+        return []
+
+    class _Result:
+        def scalars(self):
+            return []
+
+    class _Session:
+        async def execute(self, statement):
+            captured["statement"] = statement
+            return _Result()
+
+    service.list_discount_rules = _rules  # type: ignore[method-assign]
+    service.session = _Session()  # type: ignore[assignment]
+    asyncio.run(service._rules_for_evaluation(lock=True, code="EID10"))
+    sql = str(captured["statement"].compile(compile_kwargs={"literal_binds": True}))
+    assert "discount_rules.code = 'EID10'" in sql
+    assert "FOR UPDATE" in sql
 
 
 # ----------------------------------------------------------- DB-backed ----
@@ -502,3 +658,140 @@ async def test_voiding_the_sale_gives_the_coupon_back(db, tenant_ctx) -> None:
         payments=[{"method": "cash", "amount": "90.00"}],
     )
     assert again["grand_total"] == "90.00"
+
+
+async def test_a_code_is_reused_seasonally_but_never_live_twice(db, tenant_ctx) -> None:
+    svc = PricingService(db, tenant_ctx.tenant_id)
+    old = await _rule(db, tenant_ctx, name="عيد العام الماضي", code="EID10", requires_code=True)
+    # A second live holder of the same code is refused at creation...
+    with pytest.raises(ValidationError, match="رمز الخصم نفسه"):
+        await _rule(db, tenant_ctx, name="عيد هذا العام", code="eid10", requires_code=True)
+    # ...until the merchant stops last season's, then the code is free.
+    await svc.set_rule_status(old.id, "archived")
+    new = await _rule(
+        db, tenant_ctx, name="عيد هذا العام", code="EID10", requires_code=True, value=Decimal("20")
+    )
+    # Reactivating the old one beside the live replacement is refused too.
+    with pytest.raises(ValidationError, match="رمز الخصم نفسه"):
+        await svc.set_rule_status(old.id, "active")
+    # And evaluation answers with the live holder, not the archived one.
+    result = await svc.evaluate_offers(lines=[LINE], code="EID10")
+    assert result["discount"] == Decimal("20.00")
+    assert result["applied"][0]["rule_id"] == new.id
+
+
+async def test_a_non_overlapping_window_may_reuse_a_code(db, tenant_ctx) -> None:
+    await _rule(
+        db,
+        tenant_ctx,
+        name="عيد العام الماضي",
+        code="EID10",
+        requires_code=True,
+        ends_on=date.today() - timedelta(days=1),
+    )
+    # Still status=active, but its window has ended: the new season's rule
+    # with the same code is a different window, not a duplicate.
+    new = await _rule(db, tenant_ctx, name="عيد هذا العام", code="EID10", requires_code=True)
+    assert new.code == "EID10"
+
+
+async def test_the_quote_judges_a_typed_phone_like_the_sale(db, tenant_ctx) -> None:
+    """Segment offer, customer typed by phone but never picked.
+
+    The quote used to judge nobody (offer missing, total higher) and the
+    sale then applied it; both must now answer for the phone's owner.
+    """
+    from app.modules.customers.service import CustomerService
+    from app.modules.pos.service import PosService
+    from app.modules.segments.service import SegmentService
+    from app.modules.settings.service import SettingsService
+
+    shift, variant, _customer = await _till(db, tenant_ctx)
+    owner = await CustomerService.create_from_import(
+        db, tenant_ctx.tenant_id, name="صاحب الرقم", phone="01012345678", source="pos"
+    )
+    segment = await SegmentService.create(
+        db,
+        tenant_ctx.tenant_id,
+        name="أصحاب الهواتف",
+        definition={"all": [{"field": "has_phone", "op": "eq", "value": True}]},
+    )
+    await _rule(db, tenant_ctx, name="عرض الشريحة", segment_id=segment.id)
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
+    items = [{"variant_id": str(variant.id), "quantity": 1}]
+
+    quote = await PosService.quote(
+        db, tenant_ctx.tenant_id, shift.id, items=items, customer_phone="01012345678"
+    )
+    assert quote["grand_total"] == "90.00"
+    assert quote["offer_discount"] == "10.00"
+
+    sold = await PosService.record_sale(
+        db,
+        tenant_ctx.tenant_id,
+        shift.register_id,
+        items=items,
+        customer_phone="01012345678",
+    )
+    assert sold["grand_total"] == quote["grand_total"]
+    rows = await _ledger(db, tenant_ctx)
+    assert len(rows) == 1
+    assert rows[0].customer_id == owner.id
+
+
+async def test_the_quote_accepts_a_per_customer_coupon_for_a_new_phone(db, tenant_ctx) -> None:
+    """Per-customer coupon, phone typed, customer not yet created.
+
+    The quote used to refuse («للمسجّلين فقط») and block payment although
+    the sale creates the customer and accepts; both must agree, and the
+    quote must not create the customer as a side effect.
+    """
+    from sqlalchemy import func, select
+
+    from app.modules.customers.models import Customer
+    from app.modules.pos.service import PosService
+    from app.modules.settings.service import SettingsService
+
+    shift, variant, _customer = await _till(db, tenant_ctx)
+    await _rule(db, tenant_ctx, code="MINE", requires_code=True, usage_limit_per_customer=1)
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
+    items = [{"variant_id": str(variant.id), "quantity": 1}]
+
+    async def _phone_rows() -> int:
+        return int(
+            (
+                await db.execute(
+                    select(func.count())
+                    .select_from(Customer)
+                    .where(
+                        Customer.tenant_id == tenant_ctx.tenant_id,
+                        Customer.phone == "+201012345678",
+                    )
+                )
+            ).scalar_one()
+        )
+
+    quote = await PosService.quote(
+        db,
+        tenant_ctx.tenant_id,
+        shift.id,
+        items=items,
+        coupon_code="MINE",
+        customer_phone="01012345678",
+        customer_name="عميل جديد",
+    )
+    assert quote["grand_total"] == "90.00"
+    assert await _phone_rows() == 0  # the quote wrote nothing
+
+    sold = await PosService.record_sale(
+        db,
+        tenant_ctx.tenant_id,
+        shift.register_id,
+        items=items,
+        coupon_code="MINE",
+        customer_phone="01012345678",
+        customer_name="عميل جديد",
+    )
+    assert sold["grand_total"] == quote["grand_total"]
+    assert await _phone_rows() == 1
+    assert len(await _ledger(db, tenant_ctx)) == 1

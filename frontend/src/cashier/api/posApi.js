@@ -211,7 +211,7 @@ export const posApi = {
   /* ---- cart ---- */
   scan: (id, { identifierType, value }) =>
     post(`/pos/sessions/${seg(id)}/scan`, { identifier_type: identifierType, value: String(value) }),
-  quote: async (id, { items, discountTotal, couponCode, customerId }) =>
+  quote: async (id, { items, discountTotal, couponCode, customerId, customerPhone, customerName }) =>
     post(
       `/pos/sessions/${seg(id)}/quote`,
       compact({
@@ -219,6 +219,11 @@ export const posApi = {
         discount_total: opt(discountTotal),
         coupon_code: String(couponCode ?? "").trim() || undefined,
         customer_id: customerId || undefined,
+        // The typed phone/name travel with the quote exactly as with the
+        // sale, so offer eligibility is judged against the customer the
+        // sale will resolve — not only against a picked one.
+        customer_phone: String(customerPhone ?? "").trim() || undefined,
+        customer_name: String(customerName ?? "").trim() || undefined,
       }),
     ),
   holdCart: async (id, { items, customerId, discountTotal, label }) =>

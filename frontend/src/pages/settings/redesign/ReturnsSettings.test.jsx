@@ -116,7 +116,7 @@ describe("ReturnsSettings", () => {
   it("adding a return reason appends it to the stored list", async () => {
     setupApi();
     renderPage();
-    fireEvent.change(await screen.findByPlaceholderText("سبب جديد — مثلاً: خامة غير مناسبة"), {
+    fireEvent.change(await screen.findByPlaceholderText("سبب جديد — مثلًا: خامة غير مناسبة"), {
       target: { value: "خامة غير مناسبة" },
     });
     fireEvent.click(screen.getByText("إضافة سبب"));
@@ -138,7 +138,7 @@ describe("ReturnsSettings", () => {
     setupApi();
     renderPage("discounts");
     expect(await screen.findByText("خصم الفساتين")).toBeTruthy();
-    fireEvent.change(screen.getByPlaceholderText("اسم الخصم — مثلاً: خصم العيد"), {
+    fireEvent.change(screen.getByPlaceholderText("اسم الخصم — مثلًا: خصم العيد"), {
       target: { value: "خصم العيد" },
     });
     fireEvent.change(screen.getByLabelText("نسبة الخصم %"), { target: { value: "20" } });
@@ -252,7 +252,7 @@ describe("ReturnsSettings owner-facing Arabic (settings-quality slice C)", () =>
       return {};
     });
     const { container } = renderPage("discounts");
-    fireEvent.change(await screen.findByPlaceholderText("اسم الخصم — مثلاً: خصم العيد"), {
+    fireEvent.change(await screen.findByPlaceholderText("اسم الخصم — مثلًا: خصم العيد"), {
       target: { value: "خصم اختبار" },
     });
     fireEvent.change(screen.getByLabelText("نسبة الخصم %"), { target: { value: "5" } });

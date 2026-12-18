@@ -65,9 +65,18 @@ export function createSaleSession(sessionId, registerId) {
       return { payload: salePayload(sale), intentKey: intent.key };
     },
 
-    async quote({ cart, discountTotal, couponCode, customerId }) {
+    async quote({ cart, discountTotal, couponCode, customerId, customerPhone, customerName }) {
       if (!cart?.length) return { subtotal: "0.00", discountTotal: "0.00", total: "0.00", offerDiscount: "0.00", appliedOffers: [] };
-      const r = await posApi.quote(sessionId, { items: cartItems(cart), discountTotal, couponCode, customerId });
+      // Same identity rule as the sale payload: a picked customer wins and
+      // the typed phone/name are not sent beside them.
+      const r = await posApi.quote(sessionId, {
+        items: cartItems(cart),
+        discountTotal,
+        couponCode,
+        customerId,
+        customerPhone: customerId ? undefined : customerPhone,
+        customerName: customerId ? undefined : customerName,
+      });
       return {
         subtotal: r.subtotal,
         discountTotal: r.discount_total,
