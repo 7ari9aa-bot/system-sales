@@ -32,14 +32,16 @@ Deliberate modelling decisions:
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Date,
+    DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -51,6 +53,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.db import Base
 from app.core.model_kit import (
     MONEY,
+    AppendOnlyCreatedAtMixin,
     IdMixin,
     TenantMixin,
     TimestampMixin,
@@ -131,6 +134,26 @@ class DiscountRule(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Ba
     min_subtotal: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
     max_discount: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
     requires_code: Mapped[bool] = mapped_column(Boolean, server_default="false", nullable=False)
+    # Usage limits, counted from the redemption ledger (never a counter column:
+    # a counter drifts the first time a sale rolls back, the ledger cannot).
+    # NULL = unlimited. A limit of 0 would mean "never", which archiving
+    # already says, so the checks below refuse it.
+    usage_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    usage_limit_per_customer: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Eligibility pins, NULL = everywhere / everyone. The branch is the
+    # warehouse the sale leaves from (a register's warehouse at the till, the
+    # order's warehouse online); the segment is the shared CRM segment whose
+    # DSL decides membership at sale time.
+    warehouse_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("warehouses.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    segment_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("segments.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     priority: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
     status: Mapped[str] = mapped_column(String(16), server_default="active", nullable=False)
     starts_on: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -154,5 +177,68 @@ class DiscountRule(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Ba
         CheckConstraint(
             "ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on",
             name="ck_discount_rules_window",
+        ),
+        CheckConstraint(
+            "usage_limit IS NULL OR usage_limit >= 1", name="ck_discount_rules_usage_limit"
+        ),
+        CheckConstraint(
+            "usage_limit_per_customer IS NULL OR usage_limit_per_customer >= 1",
+            name="ck_discount_rules_usage_limit_per_customer",
+        ),
+    )
+
+
+class DiscountRedemption(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, IdMixin, Base):
+    """One row per offer actually taken off one order — the redemption ledger.
+
+    Written in the same transaction as the order it discounted, so a rolled
+    back sale leaves no redemption and a committed one always has its row.
+    Usage limits are counted from here. ``(tenant, order, rule)`` is unique:
+    an idempotent replay of the sale never reaches a second insert, and even
+    a caller that bypassed the replay could not redeem the same rule twice
+    on the same order. Cancelling the order flips ``status`` to ``reversed``
+    (the row stays: the ledger records that the offer was given and taken
+    back, and only ``redeemed`` rows count against a limit).
+    """
+
+    __tablename__ = "discount_redemptions"
+
+    discount_rule_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("discount_rules.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    order_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("orders.id", ondelete="CASCADE"), nullable=False
+    )
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("customers.id", ondelete="SET NULL"), nullable=True
+    )
+    # Snapshots: the code as entered and the money as taken, frozen at the
+    # sale. The rule may be renamed, repriced or archived tomorrow; what the
+    # customer actually got must not move with it.
+    code: Mapped[str | None] = mapped_column(String(31), nullable=True)
+    amount: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
+    # Where the redemption happened: pos | dashboard | website | ... (the
+    # order's channel, copied so the ledger reads on its own).
+    channel: Mapped[str | None] = mapped_column(String(31), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), server_default="redeemed", nullable=False)
+    reversed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "order_id", "discount_rule_id", name="uq_discount_redemptions_order_rule"
+        ),
+        Index("ix_discount_redemptions_tenant_rule", "tenant_id", "discount_rule_id", "status"),
+        Index(
+            "ix_discount_redemptions_tenant_rule_customer",
+            "tenant_id",
+            "discount_rule_id",
+            "customer_id",
+            "status",
+        ),
+        CheckConstraint("amount >= 0", name="ck_discount_redemptions_amount"),
+        CheckConstraint(
+            "status IN ('redeemed', 'reversed')", name="ck_discount_redemptions_status"
         ),
     )

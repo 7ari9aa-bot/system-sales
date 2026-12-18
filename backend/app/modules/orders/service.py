@@ -65,6 +65,12 @@ def _notifications_service():
     return service
 
 
+def _pricing_service():
+    from app.modules.pricing import service
+
+    return service
+
+
 logger = logging.getLogger(__name__)
 
 # pending -> confirmed -> processing -> shipped -> delivered -> completed -> refunded
@@ -674,6 +680,13 @@ class OrderService:
         # honest "not captured"; a named conversation must be this tenant's.
         conversation_id: UUID | None = None,
         discount_ceiling_pct: object = None,
+        # The coupon code the customer presented, if any. Automatic offers
+        # run whether or not a code is given (pricing.auto_apply_offers);
+        # a code that cannot run refuses the order with the reason.
+        coupon_code: str | None = None,
+        # False only where a new offer must not ride: the replacement leg of
+        # an exchange, whose customer already had the original sale's offers.
+        apply_offers: bool = True,
         # §8: function-scope imports — avoids module-scope service coupling.
     ) -> Order:
         from app.core.tenancy import resolve_tenant_currency
@@ -865,10 +878,64 @@ class OrderService:
             raise ValidationError(str(exc)) from exc
         if typed_discount < 0:
             raise ValidationError("discount_total must not be negative")
+
+        # Offers and coupons, evaluated by the pricing engine on THIS
+        # order's server-priced lines, net of the per-line discounts (an
+        # offer never discounts money a line discount already took). The
+        # rule rows are locked before the redemption ledger is counted, so
+        # a limited coupon's last use goes to exactly one concurrent order.
+        # The typed discount is the cashier's own and stays outside the
+        # offer ceiling; the offer is clamped to what is left of the basket
+        # after line and typed discounts, so the three can never add past
+        # the subtotal.
+        applied_offers: list[dict] = []
+        offer_discount = Decimal("0.00")
+        if apply_offers:
+            PricingService = _pricing_service().PricingService
+
+            offer_lines = []
+            for variant, quantity, price, pct in prepared:
+                product = products.get(variant.product_id)
+                line_net = to_money(price * quantity, "line gross") - to_money(
+                    price * quantity * pct / Decimal("100"), "line discount"
+                )
+                offer_lines.append(
+                    {
+                        "variant_id": variant.id,
+                        "category_id": product.category_id if product else None,
+                        "unit_price": price,
+                        "line_total": line_net,
+                        "quantity": quantity,
+                    }
+                )
+            evaluated = await PricingService(session, tenant_id).evaluate_offers(
+                lines=offer_lines,
+                code=coupon_code,
+                customer_id=customer_id,
+                warehouse_id=warehouse.id,
+                lock=True,
+            )
+            applied_offers = evaluated["applied"]
+            offer_discount = evaluated["discount"]
+            room = subtotal - line_discounts - typed_discount
+            if offer_discount > room:
+                excess = offer_discount - max(room, Decimal("0.00"))
+                for entry in reversed(applied_offers):
+                    if excess <= 0:
+                        break
+                    cut = min(entry["amount"], excess)
+                    entry["amount"] -= cut
+                    excess -= cut
+                applied_offers = [a for a in applied_offers if a["amount"] > 0]
+                offer_discount = sum((a["amount"] for a in applied_offers), Decimal("0.00"))
+            # A valid code beaten by a stronger automatic offer for the
+            # single slot is simply absent from applied_offers: the customer
+            # gets the bigger discount and the coupon is not consumed,
+            # because no ledger row is written for it below.
         discount_total = (
             None
-            if discount_total is None and line_discounts == 0
-            else to_money(typed_discount + line_discounts, "discount_total")
+            if discount_total is None and line_discounts == 0 and offer_discount == 0
+            else to_money(typed_discount + line_discounts + offer_discount, "discount_total")
         )
         # §47/the money gap: checkout used to write `grand_total = subtotal` and
         # leave the three components at zero, so a discount or a shipping charge
@@ -896,7 +963,11 @@ class OrderService:
         # discount_total subtracted every line discount from the VAT base twice
         # (and a >50% line discount made allocate_discount refuse the checkout).
         tax_plan = await OrderService._plan_included_tax(
-            session, tenant_id, prepared, products, order_discount=typed_discount
+            session,
+            tenant_id,
+            prepared,
+            products,
+            order_discount=typed_discount + offer_discount,
         )
         # Shelf prices already carry VAT for a registered shop, so a caller
         # tax_total added on top charges the tax twice. Refuse it rather
@@ -940,8 +1011,40 @@ class OrderService:
                 "warehouse_id": str(warehouse.id),
                 **({"note": note} if note else {}),
                 **({"prescription": prescription} if prescription else {}),
+                # The offers as taken, frozen on the order beside the ledger
+                # rows: a receipt reprint shows the same names and amounts
+                # even after the rule is renamed or archived.
+                **(
+                    {
+                        "offers": [
+                            {
+                                "rule_id": str(a["rule_id"]),
+                                "name": a["name"],
+                                "code": a["code"],
+                                "amount": str(a["amount"]),
+                            }
+                            for a in applied_offers
+                        ]
+                    }
+                    if applied_offers
+                    else {}
+                ),
             },
         )
+
+        if applied_offers:
+            PricingService = _pricing_service().PricingService
+
+            await PricingService(session, tenant_id).record_redemptions(
+                order_id=order.id,
+                customer_id=customer_id,
+                applied=applied_offers,
+                channel=channel,
+            )
+        # What the offers took, for the caller's response. Transient: the
+        # durable record is the ledger + the extra snapshot above.
+        order.applied_offers = applied_offers  # type: ignore[attr-defined]
+        order.offer_discount = offer_discount  # type: ignore[attr-defined]
 
         # §140: durable reservation rows next to the balance hold — one per
         # line, expiring in 15 minutes unless the order completes.
@@ -1128,6 +1231,11 @@ class OrderService:
                 f"order {order_id} cannot be cancelled from status '{order.status}'"
             )
         await OrderService._release_order_stock(session, tenant_id, order)
+        # The offers come back with the stock: a cancelled order must not
+        # keep a limited coupon spent.
+        PricingService = _pricing_service().PricingService
+
+        await PricingService(session, tenant_id).reverse_redemptions(order_id=order.id)
         await OrderService._transition(
             session,
             tenant_id,

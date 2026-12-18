@@ -211,8 +211,16 @@ export const posApi = {
   /* ---- cart ---- */
   scan: (id, { identifierType, value }) =>
     post(`/pos/sessions/${seg(id)}/scan`, { identifier_type: identifierType, value: String(value) }),
-  quote: async (id, { items, discountTotal }) =>
-    post(`/pos/sessions/${seg(id)}/quote`, compact({ items: lines(items), discount_total: opt(discountTotal) })),
+  quote: async (id, { items, discountTotal, couponCode, customerId }) =>
+    post(
+      `/pos/sessions/${seg(id)}/quote`,
+      compact({
+        items: lines(items),
+        discount_total: opt(discountTotal),
+        coupon_code: String(couponCode ?? "").trim() || undefined,
+        customer_id: customerId || undefined,
+      }),
+    ),
   holdCart: async (id, { items, customerId, discountTotal, label }) =>
     post(
       `/pos/sessions/${seg(id)}/held-carts`,
@@ -315,7 +323,7 @@ export const posApi = {
 
   /* ---- money (intent required) ---- */
   /** Record a sale: what was sold, to whom, at what discount. `payments` and `onAccount` go only when the till records payments. */
-  recordSale: async (registerId, { items, customerId, customerPhone, customerName, discountTotal, note, payments, onAccount }, intent) =>
+  recordSale: async (registerId, { items, customerId, customerPhone, customerName, discountTotal, couponCode, note, payments, onAccount }, intent) =>
     post(
       `/pos/registers/${seg(registerId)}/sales`,
       compact({
@@ -325,6 +333,7 @@ export const posApi = {
         customer_phone: String(customerPhone ?? "").trim() || undefined,
         customer_name: String(customerName ?? "").trim() || undefined,
         discount_total: opt(discountTotal),
+        coupon_code: String(couponCode ?? "").trim() || undefined,
         note: String(note ?? "").trim() || undefined,
         // Only for a till that records payments (see tenderPlan.js); the server refuses them otherwise.
         payments: payments?.length ? payments : undefined,

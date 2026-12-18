@@ -344,8 +344,14 @@ def _lines(items: list[CartLine]) -> list[dict]:
 
 
 class QuoteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     items: list[CartLine] = Field(min_length=1)
     discount_total: str | None = Field(default=None, pattern=_MONEY)
+    # The coupon code the customer presented, and the picked customer (a
+    # segment- or per-customer-limited offer is judged against them).
+    coupon_code: str | None = Field(default=None, max_length=31)
+    customer_id: UUID | None = None
 
 
 class PaymentLine(BaseModel):
@@ -393,6 +399,9 @@ class RecordSaleRequest(BaseModel):
     customer_phone: str | None = Field(default=None, max_length=31)
     customer_name: str | None = Field(default=None, max_length=127)
     discount_total: str | None = Field(default=None, pattern=_MONEY)
+    # The coupon code the customer presented; the server validates and
+    # redeems it. Automatic offers need no code.
+    coupon_code: str | None = Field(default=None, max_length=31)
     # A free-text remark on the invoice (e.g. "gift", "deliver tomorrow"); blank counts as none.
     note: str | None = Field(default=None, max_length=512)
     payments: list[PaymentLine] | None = Field(default=None, max_length=8)
@@ -422,6 +431,9 @@ class RecordSaleOut(BaseModel):
     receipt_id: UUID
     receipt_number: str
     grand_total: str
+    # The offers' share of the discount, named (empty when none ran).
+    offer_discount: str = "0.00"
+    applied_offers: list[dict] = []
     # None when the sale is booked as asked. "phone_not_recorded" when a phone was typed but could
     # not be attached to the invoice: the sale itself still went through, but the customer will not
     # be able to follow it from a chat. The till shows a notice and the cashier can fix it.
@@ -697,6 +709,8 @@ async def quote(session_id: UUID, body: QuoteRequest, ctx: PosWriteCtx, override
         session_id,
         items=_lines(body.items),
         discount_total=body.discount_total,
+        coupon_code=body.coupon_code,
+        customer_id=body.customer_id,
         actor_user_id=ctx.user.id,
         override=override.active,
     )
@@ -782,6 +796,7 @@ async def record_sale(
         customer_phone=body.customer_phone,
         customer_name=body.customer_name,
         discount_total=body.discount_total,
+        coupon_code=body.coupon_code,
         note=(body.note or "").strip() or None,
         actor_user_id=ctx.user.id,
         discount_override=override.active,

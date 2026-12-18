@@ -8,7 +8,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.modules.identity.deps import TenantContext, require_permission
 from app.modules.pricing.service import PricingService
@@ -88,6 +88,10 @@ class DiscountRuleOut(BaseModel):
     status: str
     starts_on: date | None
     ends_on: date | None
+    usage_limit: int | None
+    usage_limit_per_customer: int | None
+    warehouse_id: uuid.UUID | None
+    segment_id: uuid.UUID | None
 
 
 #: An amount on the wire. Money is a Decimal STRING at the money scale (ADR-001/§47):
@@ -118,6 +122,10 @@ class DiscountRuleIn(BaseModel):
     priority: int = 0
     starts_on: date | None = None
     ends_on: date | None = None
+    usage_limit: int | None = Field(default=None, ge=1)
+    usage_limit_per_customer: int | None = Field(default=None, ge=1)
+    warehouse_id: uuid.UUID | None = None
+    segment_id: uuid.UUID | None = None
 
     @field_validator("value", "min_subtotal", "max_discount", mode="before")
     @classmethod
@@ -140,16 +148,28 @@ class StatusIn(BaseModel):
 
 
 class QuoteLineIn(BaseModel):
+    """One basket line. The price is NOT the caller's to state.
+
+    The quote used to accept ``unit_price`` and ``on_date`` from the request,
+    so anyone could price a basket at a pound or backdate it into an expired
+    offer's window. Both fields are gone and ``extra="forbid"`` refuses a
+    client that still sends them: the server prices every line from the
+    catalogue ladder and dates the quote by the shop's own clock.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
     variant_id: uuid.UUID
-    unit_price: Decimal = Field(ge=0)
     quantity: int = Field(default=1, ge=1)
-    category_id: uuid.UUID | None = None
 
 
 class QuoteIn(BaseModel):
-    lines: list[QuoteLineIn]
-    code: str | None = None
-    on_date: date | None = None
+    model_config = ConfigDict(extra="forbid")
+
+    lines: list[QuoteLineIn] = Field(min_length=1)
+    code: str | None = Field(default=None, max_length=31)
+    customer_id: uuid.UUID | None = None
+    warehouse_id: uuid.UUID | None = None
 
 
 def _list_out(row) -> PriceListOut:
@@ -193,6 +213,10 @@ def _rule_out(row) -> DiscountRuleOut:
         status=row.status,
         starts_on=row.starts_on,
         ends_on=row.ends_on,
+        usage_limit=row.usage_limit,
+        usage_limit_per_customer=row.usage_limit_per_customer,
+        warehouse_id=row.warehouse_id,
+        segment_id=row.segment_id,
     )
 
 
@@ -291,12 +315,32 @@ async def quote(
     body: QuoteIn,
     ctx: ReadCtx,
 ) -> dict:
-    """What this basket costs after the offers allowed to run today."""
+    """What this basket costs after the offers allowed to run today.
+
+    Every line is priced by the service from the catalogue's own ladder —
+    the same price a sale would charge — and the date is the shop's today.
+    The caller names only variants, quantities and, optionally, a coupon
+    code, the customer and the branch.
+    """
     svc = PricingService(ctx.session, ctx.tenant_id)
-    result = await svc.quote(
-        lines=[ln.model_dump() for ln in body.lines], code=body.code, on_date=body.on_date
+    result = await svc.quote_basket(
+        items=[(ln.variant_id, ln.quantity) for ln in body.lines],
+        code=body.code,
+        customer_id=body.customer_id,
+        warehouse_id=body.warehouse_id,
     )
     return {
-        **result,
-        "applied": [{**a, "rule_id": str(a["rule_id"])} for a in result["applied"]],
+        "subtotal": f"{result['subtotal']:.2f}",
+        "discount": f"{result['discount']:.2f}",
+        "total": f"{result['total']:.2f}",
+        "capped": result["capped"],
+        "applied": [
+            {
+                "rule_id": str(a["rule_id"]),
+                "name": a["name"],
+                "code": a["code"],
+                "amount": f"{a['amount']:.2f}",
+            }
+            for a in result["applied"]
+        ],
     }

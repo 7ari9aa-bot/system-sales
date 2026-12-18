@@ -52,6 +52,9 @@ class CreateOrderRequest(BaseModel):
     # and `grand_total` is computed from them rather than copied from the
     # subtotal, so what the merchant states is what the customer is charged.
     discount_total: Decimal | None = Field(default=None, ge=0)
+    # The coupon code the customer presented. Automatic offers apply with
+    # or without it; a code that cannot run refuses the order (Arabic).
+    coupon_code: str | None = Field(default=None, max_length=31)
     shipping_total: Decimal | None = Field(default=None, ge=0)
     tax_total: Decimal | None = Field(default=None, ge=0)
 
@@ -203,6 +206,7 @@ async def create_order(
         shipping_address=body.shipping_address,
         currency=ctx.currency,
         discount_total=body.discount_total,
+        coupon_code=body.coupon_code,
         shipping_total=body.shipping_total,
         tax_total=body.tax_total,
         discount_ceiling_pct=ceiling,
@@ -213,6 +217,16 @@ async def create_order(
         "status": order.status,
         "subtotal": str(order.subtotal),
         "discount_total": str(order.discount_total),
+        "offer_discount": str(getattr(order, "offer_discount", "0.00")),
+        "applied_offers": [
+            {
+                "rule_id": str(a["rule_id"]),
+                "name": a["name"],
+                "code": a["code"],
+                "amount": str(a["amount"]),
+            }
+            for a in getattr(order, "applied_offers", [])
+        ],
         "shipping_total": str(order.shipping_total),
         "tax_total": str(order.tax_total),
         "grand_total": str(order.grand_total),

@@ -28,16 +28,18 @@ discount than promised is a smaller problem than a sale that cannot be completed
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ValidationError
 from app.modules.pricing.models import (
     DISCOUNT_KINDS,
     DISCOUNT_SCOPES,
+    DiscountRedemption,
     DiscountRule,
     PriceList,
     PriceListItem,
@@ -64,6 +66,19 @@ def _money(value: object) -> Decimal | None:
         return Decimal(str(value))
     except (ArithmeticError, ValueError):
         return None
+
+
+def _line_amount(line: dict) -> Decimal:
+    """What one basket line is worth to an offer.
+
+    ``line_total`` when the caller already netted the line (a sale line
+    after its own percentage discount — dividing that back into a unit
+    price would invent fractions of a piaster), else unit price x quantity.
+    """
+    total = _money(line.get("line_total"))
+    if total is not None:
+        return total
+    return (_money(line.get("unit_price")) or Decimal("0")) * int(line.get("quantity", 1))
 
 
 def _offer_is_live(rule: DiscountRule, on_date: date) -> bool:
@@ -120,6 +135,13 @@ def _round_to(value: Decimal, step: str) -> Decimal:
         return value.quantize(_CENTS, rounding=ROUND_HALF_UP)
     unit = Decimal(step)
     return (value / unit).quantize(Decimal("1"), rounding=ROUND_HALF_UP) * unit
+
+
+def _catalog_service():
+    """The catalogue seam, one lazy import site (module-boundary ratchet)."""
+    from app.modules.catalog import services
+
+    return services
 
 
 class PricingService:
@@ -312,6 +334,10 @@ class PricingService:
         priority: int = 0,
         starts_on: date | None = None,
         ends_on: date | None = None,
+        usage_limit: int | None = None,
+        usage_limit_per_customer: int | None = None,
+        warehouse_id: uuid.UUID | None = None,
+        segment_id: uuid.UUID | None = None,
     ) -> DiscountRule:
         name = (name or "").strip()
         if not name:
@@ -333,6 +359,19 @@ class PricingService:
             raise ValidationError("An offer cannot end before it starts")
         if requires_code and not (code or "").strip():
             raise ValidationError("An offer that requires a code needs one")
+        for field, limit in (
+            ("usage_limit", usage_limit),
+            ("usage_limit_per_customer", usage_limit_per_customer),
+        ):
+            if limit is not None and int(limit) < 1:
+                raise ValidationError(f"{field} must be at least 1, or left unset for unlimited")
+        # The eligibility pins must name this shop's own branch / segment: a
+        # pin to another tenant's row would silently never match, which reads
+        # as "the offer is broken" instead of the typo it is.
+        if warehouse_id is not None and not await self._owns("warehouses", warehouse_id):
+            raise ValidationError("warehouse_id is not a branch of this shop")
+        if segment_id is not None and not await self._owns("segments", segment_id):
+            raise ValidationError("segment_id is not a segment of this shop")
         row = DiscountRule(
             tenant_id=self.tenant_id,
             name=name,
@@ -350,6 +389,12 @@ class PricingService:
             status="active",
             starts_on=starts_on,
             ends_on=ends_on,
+            usage_limit=None if usage_limit is None else int(usage_limit),
+            usage_limit_per_customer=(
+                None if usage_limit_per_customer is None else int(usage_limit_per_customer)
+            ),
+            warehouse_id=warehouse_id,
+            segment_id=segment_id,
         )
         self.session.add(row)
         await self.session.flush()
@@ -374,6 +419,34 @@ class PricingService:
         elif was_live and not is_live:
             await _stage_offer_event(self.session, self.tenant_id, row, "offers.ended", "archived")
         return row
+
+    async def _owns(self, table: str, row_id: uuid.UUID) -> bool:
+        """Does this tenant own that row? Parameter-bound SQL, no cross-module model import."""
+        found = (
+            await self.session.execute(
+                text(f"SELECT 1 FROM {table} WHERE id = :id AND tenant_id = :tid"),
+                {"id": str(row_id), "tid": str(self.tenant_id)},
+            )
+        ).first()
+        return found is not None
+
+    async def _today(self) -> date:
+        """Today in the shop's own timezone — the server's clock, never the caller's.
+
+        An offer that ends on the 30th ends at the shop's midnight, not UTC's.
+        A tenant with no timezone set counts its days in UTC.
+        """
+        tz_name = (
+            await self.session.execute(
+                text("SELECT timezone FROM tenants WHERE id = :tid"),
+                {"tid": str(self.tenant_id)},
+            )
+        ).scalar_one_or_none()
+        try:
+            zone = ZoneInfo(tz_name) if tz_name else UTC
+        except (ZoneInfoNotFoundError, ValueError):
+            zone = UTC
+        return datetime.now(zone).date()
 
     # ----------------------------------------------------------------- resolution
 
@@ -462,8 +535,8 @@ class PricingService:
         ever changed currency could be quoted from a ladder it can no longer sell.
         """
         from app.core.tenancy import resolve_tenant_currency
-        from app.modules.catalog.services import CatalogService
 
+        CatalogService = _catalog_service().CatalogService
         currency = await resolve_tenant_currency(self.session, self.tenant_id)
         ladders = await CatalogService.price_tiers_for_many(
             self.session, self.tenant_id, [variant_id], currency=currency
@@ -473,50 +546,158 @@ class PricingService:
                 return unit_price
         return None
 
+    async def quote_basket(
+        self,
+        *,
+        items: list[tuple[uuid.UUID, int]],
+        code: str | None = None,
+        customer_id: uuid.UUID | None = None,
+        warehouse_id: uuid.UUID | None = None,
+    ) -> dict:
+        """Quote a basket named only by variant and quantity.
+
+        The prices come from the catalogue ladder in the tenant's currency
+        and the date from the shop's clock — the caller states neither, so
+        a basket cannot be priced at a pound or backdated into an expired
+        offer's window.
+        """
+        from app.core.tenancy import resolve_tenant_currency
+
+        CatalogService = _catalog_service().CatalogService
+        variant_ids = sorted({variant_id for variant_id, _qty in items})
+        variants = await CatalogService.get_variants_by_ids(
+            self.session, self.tenant_id, variant_ids
+        )
+        currency = await resolve_tenant_currency(self.session, self.tenant_id)
+        ladders = await CatalogService.price_tiers_for_many(
+            self.session, self.tenant_id, variant_ids, currency=currency
+        )
+        products = await CatalogService.get_products_by_ids(
+            self.session,
+            self.tenant_id,
+            sorted({v.product_id for v in variants.values()}),
+        )
+        lines = []
+        for variant_id, quantity in items:
+            variant = variants.get(variant_id)
+            if variant is None or not variant.is_active:
+                raise ValidationError("أحد الأصناف في السلة غير متاح.")
+            product = products.get(variant.product_id)
+            lines.append(
+                {
+                    "variant_id": variant.id,
+                    "category_id": product.category_id if product else None,
+                    "unit_price": CatalogService.tiered_unit_price(
+                        variant.price, ladders.get(variant.id, []), quantity
+                    ),
+                    "quantity": quantity,
+                }
+            )
+        return await self.quote(
+            lines=lines, code=code, customer_id=customer_id, warehouse_id=warehouse_id
+        )
+
     async def quote(
         self,
         *,
         lines: list[dict],
         code: str | None = None,
+        customer_id: uuid.UUID | None = None,
+        warehouse_id: uuid.UUID | None = None,
         on_date: date | None = None,
     ) -> dict:
-        """What the order costs after the offers that are allowed to run today.
+        """What the basket costs after the offers allowed to run today.
 
-        ``lines`` are dicts with ``variant_id``, ``unit_price``, ``quantity`` and optionally
-        ``category_id``. The reply carries the discount per rule so the till can show why.
+        ``lines`` are SERVER-priced dicts (``variant_id``, ``unit_price``,
+        ``quantity``, optionally ``category_id``): the HTTP surface prices
+        them from the catalogue and never accepts a price or a date from the
+        caller. ``on_date`` exists for tests only; no route passes it.
+        """
+        subtotal = sum((_line_amount(ln) for ln in lines), Decimal("0")).quantize(
+            _CENTS, rounding=ROUND_HALF_UP
+        )
+        result = await self.evaluate_offers(
+            lines=lines,
+            code=code,
+            customer_id=customer_id,
+            warehouse_id=warehouse_id,
+            on_date=on_date,
+        )
+        discount = result["discount"]
+        return {
+            "subtotal": subtotal,
+            "discount": discount,
+            "total": (subtotal - discount).quantize(_CENTS, rounding=ROUND_HALF_UP),
+            "applied": result["applied"],
+            "capped": result["capped"],
+            "allows_below_cost": result["allows_below_cost"],
+        }
+
+    async def evaluate_offers(
+        self,
+        *,
+        lines: list[dict],
+        code: str | None = None,
+        customer_id: uuid.UUID | None = None,
+        warehouse_id: uuid.UUID | None = None,
+        lock: bool = False,
+        on_date: date | None = None,
+    ) -> dict:
+        """Which offers run on this basket, and what each takes off.
+
+        The one evaluation every surface shares — till quote, counter sale,
+        order creation — so the discount shown before payment is the discount
+        charged. ``lines`` carry server prices (net of any per-line discount
+        the cashier typed); the date is the shop's today from the server
+        clock. An automatic offer that is ineligible or exhausted simply
+        does not run. A CODE the customer presented is different: if it
+        cannot run, the sale is refused with the reason in Arabic, because
+        silently charging full price after a code was typed is how a shop
+        loses the customer at the till.
+
+        ``lock=True`` (the sale path) takes the rule rows FOR UPDATE in id
+        order before counting redemptions, so two tills racing for the last
+        use of a limited coupon serialise: one redeems, the other is told
+        the offer is exhausted. The quote path does not lock.
         """
         resolved = await self._settings()
         values = {k: r.value for k, r in resolved.items()}
-        today = on_date or date.today()
-
-        subtotal = sum(
-            (_money(ln.get("unit_price")) or Decimal("0")) * int(ln.get("quantity", 1))
-            for ln in lines
+        today = on_date or await self._today()
+        subtotal = sum((_line_amount(ln) for ln in lines), Decimal("0")).quantize(
+            _CENTS, rounding=ROUND_HALF_UP
         )
-        subtotal = subtotal.quantize(_CENTS, rounding=ROUND_HALF_UP)
-
-        rules = await self.list_discount_rules()
-        applies: list[dict] = []
         wanted = (code or "").strip().upper()
+
+        rules = await self._rules_for_evaluation(lock=lock)
+        coded = next((r for r in rules if wanted and (r.code or "") == wanted), None)
+        if wanted and coded is None:
+            raise ValidationError("رمز الخصم غير صحيح. تحقّق من الرمز وحاول مرة أخرى.")
+
+        applies: list[dict] = []
         for rule in rules:
-            if rule.status != "active":
+            is_coded = coded is not None and rule.id == coded.id
+            if not is_coded and rule.requires_code:
                 continue
-            if rule.starts_on and rule.starts_on > today:
-                continue
-            if rule.ends_on and rule.ends_on < today:
-                continue
-            if rule.requires_code and (rule.code or "") != wanted:
-                continue
-            if rule.min_subtotal is not None and subtotal < rule.min_subtotal:
+            refusal = await self._offer_refusal(
+                rule,
+                today=today,
+                subtotal=subtotal,
+                lines=lines,
+                customer_id=customer_id,
+                warehouse_id=warehouse_id,
+            )
+            if refusal is not None:
+                if is_coded:
+                    raise ValidationError(refusal)
                 continue
             base = self._scope_amount(rule, lines, subtotal)
-            if base <= 0:
-                continue
             amount = base * rule.value / Decimal("100") if rule.kind == "percent" else rule.value
             if rule.max_discount is not None:
                 amount = min(amount, rule.max_discount)
             amount = min(amount, base).quantize(_CENTS, rounding=ROUND_HALF_UP)
             if amount <= 0:
+                if is_coded:
+                    raise ValidationError("لا يمنح هذا العرض خصمًا على هذه الفاتورة.")
                 continue
             applies.append(
                 {
@@ -525,12 +706,13 @@ class PricingService:
                     "code": rule.code,
                     "amount": amount,
                     "priority": rule.priority,
+                    "coded": is_coded,
                 }
             )
 
         if not bool(values.get("pricing.auto_apply_offers")):
             # Without auto-apply, only an offer the customer asked for by code runs.
-            applies = [a for a in applies if a["code"] and a["code"] == wanted]
+            applies = [a for a in applies if a["coded"]]
 
         applies.sort(key=lambda a: (-a["priority"], -a["amount"]))
         if not bool(values.get("pricing.stacked_discounts")):
@@ -541,18 +723,163 @@ class PricingService:
         ceiling = (subtotal * ceiling_pct / Decimal("100")).quantize(_CENTS, rounding=ROUND_HALF_UP)
         capped = False
         if ceiling > 0 and discount > ceiling:
+            # Clamp the applied rows themselves, last one first, so the ledger
+            # records what was actually given — never a promised figure the
+            # ceiling then took back.
+            excess = discount - ceiling
+            for entry in reversed(applies):
+                if excess <= 0:
+                    break
+                cut = min(entry["amount"], excess)
+                entry["amount"] -= cut
+                excess -= cut
+            applies = [a for a in applies if a["amount"] > 0]
             discount = ceiling
             capped = True
         discount = min(discount, subtotal)
 
         return {
-            "subtotal": subtotal,
             "discount": discount,
-            "total": (subtotal - discount).quantize(_CENTS, rounding=ROUND_HALF_UP),
             "applied": applies,
             "capped": capped,
             "allows_below_cost": bool(values.get("pricing.allow_price_below_cost")),
         }
+
+    async def _rules_for_evaluation(self, *, lock: bool) -> list[DiscountRule]:
+        rules = await self.list_discount_rules()
+        if not lock or not any(
+            getattr(r, "usage_limit", None) is not None
+            or getattr(r, "usage_limit_per_customer", None) is not None
+            for r in rules
+        ):
+            # No limited rule: nothing to serialise, so an ordinary sale
+            # never queues behind another till's offer evaluation.
+            return rules
+        rows = await self.session.execute(
+            select(DiscountRule)
+            .where(DiscountRule.tenant_id == self.tenant_id)
+            .order_by(DiscountRule.id)
+            .with_for_update()
+        )
+        return list(rows.scalars())
+
+    async def _offer_refusal(
+        self,
+        rule: DiscountRule,
+        *,
+        today: date,
+        subtotal: Decimal,
+        lines: list[dict],
+        customer_id: uuid.UUID | None,
+        warehouse_id: uuid.UUID | None,
+    ) -> str | None:
+        """Why this rule cannot run on this basket, in Arabic, or None if it can."""
+        if rule.status != "active":
+            return "هذا العرض متوقّف حاليًا ولا يمكن استخدامه."
+        if rule.starts_on is not None and today < rule.starts_on:
+            return "لم يبدأ هذا العرض بعد."
+        if rule.ends_on is not None and today > rule.ends_on:
+            return "انتهت صلاحية رمز الخصم."
+        if getattr(rule, "warehouse_id", None) is not None and rule.warehouse_id != warehouse_id:
+            return "هذا العرض غير متاح في هذا الفرع."
+        if getattr(rule, "segment_id", None) is not None:
+            if customer_id is None or not await self._in_segment(rule.segment_id, customer_id):
+                return "هذا العرض غير متاح لهذا العميل."
+        if rule.min_subtotal is not None and subtotal < rule.min_subtotal:
+            return f"هذا العرض يتطلّب حدًّا أدنى لقيمة الفاتورة قدره {rule.min_subtotal:.2f}."
+        if self._scope_amount(rule, lines, subtotal) <= 0:
+            return "لا ينطبق هذا العرض على الأصناف في هذه الفاتورة."
+        usage_limit = getattr(rule, "usage_limit", None)
+        if usage_limit is not None:
+            used = await self._redemption_count(rule.id)
+            if used >= int(usage_limit):
+                return "استُنفدت مرّات استخدام هذا العرض."
+        per_customer = getattr(rule, "usage_limit_per_customer", None)
+        if per_customer is not None:
+            if customer_id is None:
+                return "هذا العرض متاح للعملاء المسجّلين فقط."
+            used = await self._redemption_count(rule.id, customer_id=customer_id)
+            if used >= int(per_customer):
+                return "بلغتَ الحدّ الأقصى لاستخدام هذا العرض."
+        return None
+
+    async def _in_segment(self, segment_id: uuid.UUID, customer_id: uuid.UUID) -> bool:
+        # Function scope: pricing does not import segments at module scope
+        # (module-boundary ratchet), same precedent as the settings read.
+        from app.modules.segments.service import SegmentService
+
+        return await SegmentService.customer_in_segment(
+            self.session, self.tenant_id, segment_id, customer_id
+        )
+
+    async def _redemption_count(
+        self, rule_id: uuid.UUID, *, customer_id: uuid.UUID | None = None
+    ) -> int:
+        """Live redemptions of a rule, from the ledger — reversed rows never count."""
+        query = (
+            select(func.count())
+            .select_from(DiscountRedemption)
+            .where(
+                DiscountRedemption.tenant_id == self.tenant_id,
+                DiscountRedemption.discount_rule_id == rule_id,
+                DiscountRedemption.status == "redeemed",
+            )
+        )
+        if customer_id is not None:
+            query = query.where(DiscountRedemption.customer_id == customer_id)
+        return int((await self.session.execute(query)).scalar_one())
+
+    async def record_redemptions(
+        self,
+        *,
+        order_id: uuid.UUID,
+        customer_id: uuid.UUID | None,
+        applied: list[dict],
+        channel: str | None,
+    ) -> None:
+        """Write the ledger rows for the offers an order actually took.
+
+        Same transaction as the order (the caller owns it): the sale and its
+        redemptions commit or roll back together, and the unique
+        (tenant, order, rule) constraint makes a second redemption of the
+        same rule on the same order impossible even outside the idempotency
+        replay that normally prevents the retry from reaching here.
+        """
+        for entry in applied:
+            if entry["amount"] <= 0:
+                continue
+            self.session.add(
+                DiscountRedemption(
+                    tenant_id=self.tenant_id,
+                    discount_rule_id=entry["rule_id"],
+                    order_id=order_id,
+                    customer_id=customer_id,
+                    code=entry.get("code"),
+                    amount=entry["amount"],
+                    channel=channel,
+                    status="redeemed",
+                )
+            )
+        await self.session.flush()
+
+    async def reverse_redemptions(self, *, order_id: uuid.UUID) -> None:
+        """Give the offers back when their order is cancelled.
+
+        The rows stay, flipped to ``reversed``, so the ledger still shows
+        the offer was given and returned; limits count only live rows, so a
+        cancelled order frees its coupon for a real sale.
+        """
+        rows = await self.session.execute(
+            select(DiscountRedemption).where(
+                DiscountRedemption.tenant_id == self.tenant_id,
+                DiscountRedemption.order_id == order_id,
+                DiscountRedemption.status == "redeemed",
+            )
+        )
+        for row in rows.scalars():
+            row.status = "reversed"
+            row.reversed_at = datetime.now(UTC)
+        await self.session.flush()
 
     @staticmethod
     def _scope_amount(rule: DiscountRule, lines: list[dict], subtotal: Decimal) -> Decimal:
@@ -564,5 +891,5 @@ class PricingService:
         for line in lines:
             if str(line.get(key)) != str(rule.target_id):
                 continue
-            total += (_money(line.get("unit_price")) or Decimal("0")) * int(line.get("quantity", 1))
+            total += _line_amount(line)
         return total

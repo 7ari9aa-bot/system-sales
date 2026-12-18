@@ -398,7 +398,14 @@ MODULES_DIR = pathlib.Path(__file__).resolve().parent.parent / "app" / "modules"
 # edge is counted once; no
 # coupling moved into app.core or behind a string import. Measured with
 # the counter in this file.
-BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 389
+# 389 -> 392 on 2026-12-18 (HAMED-approved offers batch): offers reach the
+# sale. Three function-scope service edges, one import site each:
+# orders -> pricing (create_order evaluates offers and writes the
+# redemption ledger; cancel reverses it), pos -> pricing (the till quote
+# shows the offer discount before payment), pricing -> segments (a
+# segment-pinned offer asks the segment owner who is in, never a copy of
+# the DSL). Each is a service call, never another module's tables.
+BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 392
 # 209 -> 235 on 2026-10-21 (owner-approved raise): the cashier POS build-out (pos, expenses,
 # purchasing, inventory stocktake, activity log, sales report) added ~24 function-scope reads of
 # the owning modules' services and models: pos -> orders/catalog/inventory/customers/identity,
@@ -588,7 +595,14 @@ BASELINE_CYCLIC_SCCS: frozenset[frozenset[str]] = frozenset(
                 "orders",
                 "platform",
                 "pos",
+                # 2026-12-18 (offers reach the sale): pricing joins through
+                # orders/pos -> pricing and pricing -> segments, and segments
+                # joins through pricing -> segments. The offer engine has to
+                # be called by the sale and has to ask who is in a segment;
+                # both edges are service calls, one import site each.
+                "pricing",
                 "purchasing",
+                "segments",
                 "settings",
                 "taxation",
                 "voice",

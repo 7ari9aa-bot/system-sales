@@ -173,6 +173,8 @@ export function ReturnsSettings({ page = "returns" }) {
   const [ruleName, setRuleName] = React.useState("");
   const [rulePct, setRulePct] = React.useState("");
   const [ruleEnds, setRuleEnds] = React.useState("");
+  const [ruleCode, setRuleCode] = React.useState("");
+  const [ruleUsageLimit, setRuleUsageLimit] = React.useState("");
   const [ruleBusy, setRuleBusy] = React.useState(false);
   const [ruleNotice, setRuleNotice] = React.useState("");
 
@@ -242,12 +244,20 @@ export function ReturnsSettings({ page = "returns" }) {
           value: String(pct),
           scope: "order",
           ...(ruleEnds ? { ends_on: ruleEnds } : {}),
+          // A code makes it a coupon the customer presents; without one the
+          // offer applies by itself. The limit caps total redemptions.
+          ...(ruleCode.trim()
+            ? { code: ruleCode.trim().toUpperCase(), requires_code: true }
+            : {}),
+          ...(Number(ruleUsageLimit) > 0 ? { usage_limit: Number(ruleUsageLimit) } : {}),
         },
       });
       const addedName = ruleName.trim();
       setRuleName("");
       setRulePct("");
       setRuleEnds("");
+      setRuleCode("");
+      setRuleUsageLimit("");
       await loadRules();
       setRuleNotice(t("rd.returns.discountLive", { name: addedName }));
     } catch (e) {
@@ -317,7 +327,7 @@ export function ReturnsSettings({ page = "returns" }) {
         onNavigate={(event) =>
           guardUnsavedNavigation(
             event,
-            Boolean(ruleName.trim() || rulePct || ruleEnds || newReason.trim()),
+            Boolean(ruleName.trim() || rulePct || ruleEnds || ruleCode.trim() || ruleUsageLimit || newReason.trim()),
             t,
           )
         }
@@ -438,6 +448,8 @@ export function ReturnsSettings({ page = "returns" }) {
                   {r.kind === "percent" ? t("rd.returns.discountPct", { pct: formatPercent(Number(r.value)) }) : ""}
                   {r.status === "active" ? t("rd.returns.discountActive") : t("rd.returns.discountStopped")}
                   {r.ends_on ? t("rd.returns.discountUntil", { date: formatArabicDate(r.ends_on, lang) }) : ""}
+                  {r.code ? t("rd.returns.discountCodeIs", { code: r.code }) : ""}
+                  {r.usage_limit ? t("rd.returns.discountUsageLimitIs", { limit: r.usage_limit }) : ""}
                 </p>
               </div>
               {r.status === "active" ? (
@@ -500,6 +512,23 @@ export function ReturnsSettings({ page = "returns" }) {
               {t("rd.returns.discountEnds", { date: formatArabicDate(ruleEnds, lang) })}
             </span>
           ) : null}
+          <input
+            aria-label={t("rd.returns.discountCodeLabel")}
+            value={ruleCode}
+            onChange={(e) => setRuleCode(e.target.value.toUpperCase().slice(0, 31))}
+            placeholder={t("rd.returns.discountCodePlaceholder")}
+            className="h-[38px] w-[min(200px,100%)] min-w-[120px] rounded-lg border border-border bg-background px-3 text-[14px] uppercase"
+          />
+          <input
+            aria-label={t("rd.returns.discountUsageLimitLabel")}
+            type="number"
+            min={1}
+            inputMode="numeric"
+            value={ruleUsageLimit}
+            onChange={(e) => setRuleUsageLimit(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            placeholder={t("rd.returns.discountUsageLimitPlaceholder")}
+            className="h-[38px] w-[min(200px,100%)] min-w-[120px] rounded-lg border border-border bg-background px-3 text-[14px]"
+          />
           <button
             type="button"
             id="discount-add"
