@@ -25,13 +25,20 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.saga import Saga, SagaManager, SagaStatus, SagaStepHandler
 from app.modules.errors import ConflictError, ValidationError
 from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
 from app.modules.orders.service import OrderService, _now, reservation_ttl
+
+
+def _inventory_service():
+    from app.modules.inventory import service
+
+    return service
+
 
 #: The saga type registered on :class:`app.core.saga.SagaManager`.
 RETURN_SAGA_TYPE = "order_return"
@@ -49,15 +56,13 @@ async def _active_reservation_variant_ids(
     session: AsyncSession, tenant_id: uuid.UUID, order_id: uuid.UUID
 ) -> set[uuid.UUID]:
     """Variants this order still HOLDS (ACTIVE) rather than has sold."""
-    from app.modules.inventory.models import InventoryReservation
-
     rows = (
         await session.execute(
-            select(InventoryReservation.variant_id).where(
-                InventoryReservation.tenant_id == tenant_id,
-                InventoryReservation.order_id == order_id,
-                InventoryReservation.status == "ACTIVE",
-            )
+            text(
+                "SELECT variant_id FROM inventory_reservations "
+                "WHERE tenant_id = :tid AND order_id = :oid AND status = 'ACTIVE'"
+            ),
+            {"tid": tenant_id, "oid": order_id},
         )
     ).all()
     return {r[0] for r in rows}
@@ -69,7 +74,7 @@ async def _order_warehouse_id(
     raw = (order.extra or {}).get("warehouse_id")
     if raw:
         return uuid.UUID(str(raw))
-    from app.modules.inventory.service import InventoryService
+    InventoryService = _inventory_service().InventoryService
 
     return (await InventoryService.get_default_warehouse(session, tenant_id)).id
 
@@ -84,10 +89,9 @@ class RestockReturnedLines(SagaStepHandler):
         saga: Saga,
         context: dict,
     ) -> dict:
-        from app.modules.inventory.service import (
-            InventoryReservationService,
-            InventoryService,
-        )
+        inventory = _inventory_service()
+        InventoryReservationService = inventory.InventoryReservationService
+        InventoryService = inventory.InventoryService
 
         order = await OrderService.get(
             session, tenant_id, saga.aggregate_id, with_items=True, for_update=True
@@ -151,7 +155,7 @@ class RestockReturnedLines(SagaStepHandler):
         """Take back exactly what `execute` put back — the same lines, the same
         warehouse, in the opposite direction.
         """
-        from app.modules.inventory.service import InventoryService
+        InventoryService = _inventory_service().InventoryService
 
         warehouse_id = uuid.UUID(str(context["warehouse_id"]))
         for line in context.get("restocked", []):

@@ -9,20 +9,41 @@ user-JWT: each tenant has a per-tenant key stored in settings
 Golden rule: this is a READ-ONLY projection — the catalog stays the single
 source of truth; the website never owns product data.
 
-Fields added for the website's own checkout (all ADDITIVE, nothing existing changed):
+The contract a storefront can actually SELL from:
 
-* ``stock`` — units a customer could buy now: sum over warehouses of
-  ``max(on_hand - reserved, 0)``, over the product's active variants. ``null``
-  means "no inventory record exists", NOT zero: a product nobody has counted yet
-  must not be advertised as sold out.
-* ``sizes`` / ``colors`` — the distinct ``size`` / ``color`` values of the active
-  variants' ``option_values`` (the catalog's own option vocabulary).
+* ``variants`` — every ACTIVE variant of the product, each with the
+  ``variant_id`` the order endpoint (``POST /website-platform/orders``)
+  requires, its own ``price`` / ``compareAtPrice``, its ``optionValues``
+  (plus the ``size`` / ``color`` read out of them) and its own ``stock``.
+  Before this, the catalog exposed sizes/colors with NO variant id and one
+  product-level price, so a storefront could display a size it could never
+  order, and differently-priced sizes had to be hidden entirely.
+* Money is in the TENANT's currency (``Tenant.currency``, resolved the same
+  way order creation resolves it), never a hard-coded pound: a Saudi shop's
+  catalog used to quote EGP while its orders booked SAR.
+* ``stock`` (product and per variant) — units a customer could buy now:
+  sum over warehouses of ``max(on_hand - quarantined - reserved, 0)``.
+  ``null`` means "no inventory record exists", NOT zero: a product nobody
+  has counted yet must not be advertised as sold out. Quarantined units are
+  physically present but not sellable, so they are subtracted like every
+  other availability reader does.
+* ``sizes`` / ``colors`` — the distinct ``size`` / ``color`` values of the
+  active variants' ``option_values``. They are always exposed now that each
+  variant carries its own price; ``priceVaries`` still says whether the
+  product-level ``price`` (the cheapest variant, kept for existing
+  renderers) is the only price or merely the floor.
 * ``category`` — the category name, or ``null``.
+* Top-level ``currency`` and ``pickupPoints`` — the shop's currency and the
+  active warehouses a customer may collect from (buy online, pick up in
+  store). A pickup point is a warehouse because that is the grain stock is
+  held at: the order reserves at exactly the point the customer chose.
+  ``id`` is what the order endpoint takes as ``pickup_point_id``.
 
-Stock is read with one grouped SQL statement instead of importing the inventory
-module: catalog -> inventory at module scope would add a cross-module edge (and
-risk a cycle), and ``tests/test_module_boundaries.py`` is a ratchet. Same approach
-as ``inventory.stock_view``, which also reads across tables with ``text()``.
+Stock and pickup points are read with grouped SQL instead of importing the
+inventory module: catalog -> inventory at module scope would add a
+cross-module edge (and risk a cycle), and ``tests/test_module_boundaries.py``
+is a ratchet. Same approach as ``inventory.stock_view``, which also reads
+across tables with ``text()``.
 """
 
 from __future__ import annotations
@@ -37,6 +58,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.db import bind_tenant
 from app.core.storage import get_storage
+from app.core.tenancy import resolve_tenant_currency
 from app.modules.applications.dependencies import tenant_gate
 from app.modules.catalog.models import Category, Product, ProductImage, ProductVariant
 from app.modules.identity.deps import get_db
@@ -63,40 +85,65 @@ def _resolve_tenant_key(x_wp_key: str = Header(...)) -> UUID:
         ) from exc
 
 
+def _option_value(variant: ProductVariant, *names: str) -> str | None:
+    """One option of one variant (``size`` / ``color``), trimmed, or ``None``."""
+    values = variant.option_values if isinstance(variant.option_values, dict) else {}
+    for name in names:
+        raw = values.get(name)
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip()[:40]
+    return None
+
+
 def _distinct_option(variants: list[ProductVariant], *names: str) -> list[str]:
     """Distinct, trimmed values of one option across active variants, in first-seen order."""
     seen: dict[str, None] = {}
     for v in variants:
-        values = v.option_values if isinstance(v.option_values, dict) else {}
-        for name in names:
-            raw = values.get(name)
-            if isinstance(raw, str) and raw.strip():
-                seen.setdefault(raw.strip()[:40], None)
-                break
+        value = _option_value(v, *names)
+        if value is not None:
+            seen.setdefault(value, None)
     return list(seen)[:30]
 
 
-async def _available_stock(db: AsyncSession, product_ids: list[UUID]) -> dict[UUID, int]:
-    """Sellable units per product.
+async def _available_stock(db: AsyncSession, variant_ids: list[UUID]) -> dict[UUID, int]:
+    """Sellable units per VARIANT, summed over warehouses.
 
-    Sum over warehouses and ACTIVE variants of ``max(on_hand - reserved, 0)``.
+    ``max(on_hand - quarantined - reserved, 0)`` per balance row. A variant
+    with no balance row at all is simply absent from the result (the caller
+    maps that to ``null`` = unknown), which is different from a variant whose
+    balances add up to zero (sold out). Tenant isolation is the session's RLS
+    binding (``bind_tenant``), not a filter written here.
+    """
+    if not variant_ids:
+        return {}
+    rows = await db.execute(
+        text(
+            "SELECT b.variant_id AS variant_id, "
+            "COALESCE(SUM(GREATEST(b.on_hand - b.quarantined - b.reserved, 0)), 0) "
+            "AS available "
+            "FROM inventory_balances b "
+            "WHERE b.variant_id = ANY(:ids) "
+            "GROUP BY b.variant_id"
+        ),
+        {"ids": variant_ids},
+    )
+    return {r.variant_id: int(r.available) for r in rows}
 
-    A product with no balance row at all is simply absent from the result (the caller maps that to
-    ``null`` = unknown), which is different from a product whose balances add up to zero (sold out).
-    Tenant isolation is the session's RLS binding (``bind_tenant``), not a filter written here.
+
+async def _pickup_points(db: AsyncSession) -> list[dict]:
+    """The active warehouses a customer may collect an order from.
+
+    Read as SQL for the same boundary reason as stock. RLS scopes the rows to
+    the bound tenant. ``id`` is the ``pickup_point_id`` the order endpoint
+    accepts; name/address are what the storefront shows the customer.
     """
     rows = await db.execute(
         text(
-            "SELECT v.product_id AS product_id, "
-            "COALESCE(SUM(GREATEST(b.on_hand - b.reserved, 0)), 0) AS available "
-            "FROM inventory_balances b "
-            "JOIN product_variants v ON v.id = b.variant_id AND v.is_active "
-            "WHERE v.product_id = ANY(:ids) "
-            "GROUP BY v.product_id"
-        ),
-        {"ids": product_ids},
+            "SELECT id, name, address FROM warehouses "
+            "WHERE is_active ORDER BY created_at ASC, name ASC"
+        )
     )
-    return {r.product_id: int(r.available) for r in rows}
+    return [{"id": str(r.id), "name": r.name, "address": r.address} for r in rows]
 
 
 async def _storefront_gate(
@@ -129,6 +176,8 @@ async def website_platform_products(
     """
     await bind_tenant(db, key_tenant)
     capped = max(1, min(limit, 500))
+    currency = await resolve_tenant_currency(db, key_tenant)
+    pickup_points = await _pickup_points(db)
 
     product_rows = (
         (
@@ -143,7 +192,7 @@ async def website_platform_products(
         .all()
     )
     if not product_rows:
-        return {"products": []}
+        return {"products": [], "currency": currency, "pickupPoints": pickup_points}
 
     product_ids = [p.id for p in product_rows]
     variant_rows = (
@@ -153,7 +202,7 @@ async def website_platform_products(
                 .where(
                     ProductVariant.product_id.in_(product_ids), ProductVariant.is_active.is_(True)
                 )
-                .order_by(ProductVariant.price.asc())
+                .order_by(ProductVariant.price.asc(), ProductVariant.created_at.asc())
             )
         )
         .scalars()
@@ -180,7 +229,7 @@ async def website_platform_products(
             .scalars()
             .all()
         }
-    available = await _available_stock(db, product_ids)
+    variant_stock = await _available_stock(db, [v.id for v in variant_rows])
 
     first_variant: dict[UUID, ProductVariant] = {}
     variants_by_product: dict[UUID, list[ProductVariant]] = {}
@@ -192,18 +241,45 @@ async def website_platform_products(
         first_image.setdefault(img.product_id, img)
 
     def _money(value: Decimal | None) -> dict:
-        return {"amount": f"{value:.2f}" if value is not None else "0.00", "currency": "EGP"}
+        return {
+            "amount": f"{value:.2f}" if value is not None else "0.00",
+            "currency": currency,
+        }
+
+    def _variant_out(v: ProductVariant) -> dict:
+        stock = variant_stock.get(v.id)
+        return {
+            # Both spellings: ``id`` is the resource id every other field in
+            # this contract uses, ``variant_id`` is the exact field name the
+            # order endpoint requires, so a storefront never has to guess
+            # which one to send back.
+            "id": str(v.id),
+            "variant_id": str(v.id),
+            "sku": v.sku,
+            "title": v.title,
+            "optionValues": v.option_values if isinstance(v.option_values, dict) else {},
+            "size": _option_value(v, *_SIZE_KEYS),
+            "color": _option_value(v, *_COLOR_KEYS),
+            "price": _money(v.price),
+            "compareAtPrice": (
+                _money(v.compare_at_price) if v.compare_at_price is not None else None
+            ),
+            "stock": stock,
+            "availability": {
+                "status": "available" if stock is None or stock > 0 else "unavailable"
+            },
+        }
 
     products = []
     for p in product_rows:
         variant = first_variant.get(p.id)
         image = first_image.get(p.id)
         variants = variants_by_product.get(p.id, [])
-        # The website prices a product with ONE price. If the variants are priced differently,
-        # offering sizes would let a customer see the cheapest size's price and pay for another,
-        # so sizes/colors are only exposed when every active variant costs the same;
-        # `priceVaries` says why they are empty.
         price_varies = len({v.price for v in variants}) > 1
+        # Product stock is the sum of the variants that HAVE a balance; it is
+        # unknown (null) only when no variant has ever been counted.
+        counted = [variant_stock[v.id] for v in variants if v.id in variant_stock]
+        stock = sum(counted) if counted else None
         products.append(
             {
                 "id": str(p.id),
@@ -213,7 +289,7 @@ async def website_platform_products(
                 "status": p.status,
                 "price": _money(variant.price if variant else None),
                 "compareAtPrice": (
-                    {"amount": f"{variant.compare_at_price:.2f}", "currency": "EGP"}
+                    _money(variant.compare_at_price)
                     if variant and variant.compare_at_price is not None
                     else None
                 ),
@@ -222,12 +298,19 @@ async def website_platform_products(
                     if image
                     else None
                 ),
-                "availability": {"status": "available" if variant is not None else "unavailable"},
-                "stock": available.get(p.id),
-                "sizes": [] if price_varies else _distinct_option(variants, *_SIZE_KEYS),
-                "colors": [] if price_varies else _distinct_option(variants, *_COLOR_KEYS),
+                "availability": {
+                    "status": (
+                        "available"
+                        if variant is not None and (stock is None or stock > 0)
+                        else "unavailable"
+                    )
+                },
+                "stock": stock,
+                "sizes": _distinct_option(variants, *_SIZE_KEYS),
+                "colors": _distinct_option(variants, *_COLOR_KEYS),
                 "priceVaries": price_varies,
                 "category": category_names.get(p.category_id) if p.category_id else None,
+                "variants": [_variant_out(v) for v in variants],
             }
         )
-    return {"products": products}
+    return {"products": products, "currency": currency, "pickupPoints": pickup_points}

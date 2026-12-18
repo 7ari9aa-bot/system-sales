@@ -95,6 +95,8 @@ async def list_orders(
                 "status": o.status,
                 "grand_total": str(o.grand_total),
                 "currency": o.currency,
+                "fulfillment_type": getattr(o, "fulfillment_type", None),
+                "pickup_point_name": getattr(o, "pickup_point_name", None),
                 "placed_at": o.placed_at.isoformat() if o.placed_at else None,
                 "created_at": o.created_at.isoformat(),
             }

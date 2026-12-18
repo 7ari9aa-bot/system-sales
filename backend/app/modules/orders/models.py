@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -62,6 +63,22 @@ class Order(TenantMixin, TimestampMixin, WorkspaceScopeMixin, VersionMixin, Base
     # allowed: whatsapp | instagram | messenger | telegram | webchat | dashboard
     channel: Mapped[str | None] = mapped_column(String(31))
     shipping_address: Mapped[dict | None] = mapped_column(JSONB)
+    # How the customer receives the goods. allowed: pickup | delivery.
+    # NULL = not recorded (every order before this column, and surfaces that
+    # never asked) — never guessed as "delivery", because a till sale is
+    # neither. ``pickup`` is buy-online-pick-up-in-store: the stock is
+    # reserved AT ``pickup_warehouse_id`` (the warehouse is the grain stock
+    # is held at, so it is the pickup point), and the point's name/address
+    # are snapshotted so renaming a warehouse never rewrites where a
+    # customer was told to collect.
+    fulfillment_type: Mapped[str | None] = mapped_column(String(15), nullable=True)
+    pickup_warehouse_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("warehouses.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    pickup_point_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    pickup_point_address: Mapped[str | None] = mapped_column(Text, nullable=True)
     placed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     extra: Mapped[dict] = mapped_column(JSONB, server_default="{}")
     # The id an outside storefront (Fihrist Sites) gave this order. With the channel it makes a
@@ -78,6 +95,14 @@ class Order(TenantMixin, TimestampMixin, WorkspaceScopeMixin, VersionMixin, Base
     deletion_reason: Mapped[str | None] = mapped_column(String(512), nullable=True)
 
     __table_args__ = (
+        CheckConstraint(
+            "fulfillment_type IS NULL OR fulfillment_type IN ('pickup', 'delivery')",
+            name="ck_orders_fulfillment_type",
+        ),
+        CheckConstraint(
+            "NOT (pickup_warehouse_id IS NOT NULL AND fulfillment_type IS DISTINCT FROM 'pickup')",
+            name="ck_orders_pickup_point_only_for_pickup",
+        ),
         UniqueConstraint("tenant_id", "number", name="uq_orders_tenant_number"),
         Index(
             "uq_orders_tenant_channel_external_ref",
@@ -255,4 +280,72 @@ class DepositPolicy(TenantMixin, TimestampMixin, IdMixin, Base):
         # tenant advisory lock; this is the backstop that makes the race
         # impossible even for a writer that skips the lock.
         UniqueConstraint("tenant_id", "version", name="uq_deposit_policies_tenant_version"),
+    )
+
+
+class DraftCart(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
+    """A basket the merchant builds and sends to the customer as a link.
+
+    The merchant picks the lines; the customer opens ``/checkout/<token>``,
+    confirms who they are and how they receive the goods, and the checkout
+    books a real order through ``OrderService.create_order`` — priced and
+    reserved by the server at that moment, never from anything the link or
+    the browser claims.
+
+    Only the token's SHA-256 hash is stored: the link is a bearer credential
+    for this one basket, so a database read must not hand out live links.
+    The draft itself holds NO stock — the atomic reservation happens at
+    checkout — so expiring or cancelling a draft can never leak a hold, and
+    a draft that outlives the stock simply refuses at checkout, whole.
+
+    ``items`` is ``[{"variant_id": str, "quantity": int}]`` validated against
+    the catalog at creation and again at checkout (a variant deactivated in
+    between refuses the checkout rather than selling a withdrawn line).
+    """
+
+    __tablename__ = "draft_carts"
+
+    token_hash: Mapped[str] = mapped_column(String(64))
+    # allowed: open | completed | cancelled | expired
+    status: Mapped[str] = mapped_column(String(15), server_default="open")
+    items: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    # Who the merchant built it for, when they know (prefill only — the
+    # customer confirms/edits at checkout, and the order books to the
+    # confirmed phone).
+    customer_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    customer_phone: Mapped[str | None] = mapped_column(String(31), nullable=True)
+    # The merchant's preset; the customer may still choose at checkout.
+    # allowed: pickup | delivery (NULL = no preset)
+    fulfillment_type: Mapped[str | None] = mapped_column(String(15), nullable=True)
+    pickup_warehouse_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("warehouses.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    completed_order_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("orders.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('open', 'completed', 'cancelled', 'expired')",
+            name="ck_draft_carts_status",
+        ),
+        CheckConstraint(
+            "fulfillment_type IS NULL OR fulfillment_type IN ('pickup', 'delivery')",
+            name="ck_draft_carts_fulfillment_type",
+        ),
+        UniqueConstraint("token_hash", name="uq_draft_carts_token_hash"),
+        Index("ix_draft_carts_tenant_status", "tenant_id", "status", "created_at"),
     )

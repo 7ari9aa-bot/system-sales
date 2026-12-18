@@ -3,7 +3,7 @@ import { Suspense, useEffect, useState } from 'react';
 // one transient chunk GET used to crash the whole app to the root
 // boundary and auto-reload (see lib/routeResilience).
 import { lazyWithRetry as lazy } from '@/lib/routeResilience';
-import { isMarketingPath, legacyMarketingTarget, DASHBOARD_ROUTE_PREFIXES, AUTH_ROUTE_PREFIXES } from '@/lib/routeKind';
+import { isMarketingPath, legacyMarketingTarget, DASHBOARD_ROUTE_PREFIXES, AUTH_ROUTE_PREFIXES, CHECKOUT_ROUTE_PREFIXES } from '@/lib/routeKind';
 import { BrowserRouter as Router, Route, Routes, Navigate, useLocation, useParams } from 'react-router-dom';
 const PageNotFound = lazy(() => import('./lib/PageNotFound'));
 import { LanguageProvider } from '@/lib/marketing-i18n';
@@ -54,6 +54,8 @@ const PlansSettings = lazy(() => import('@/pages/settings/redesign/PlansSettings
 const OwnerConsole = lazy(() => import('@/pages/OwnerConsole'));
 // «My Website» — a pointer to the standalone Fihrist Sites platform (Fihrist no longer builds sites).
 const Websites = lazy(() => import('@/pages/Websites'));
+const DraftCarts = lazy(() => import('@/pages/DraftCarts'));
+const DraftCheckout = lazy(() => import('@/pages/DraftCheckout'));
 // Lazy like every other route: the settings shell (sidebar, search,
 // access context, settings CSS) was the only eager layout besides the
 // dashboard, so every dashboard/analytics first load downloaded and
@@ -121,6 +123,13 @@ const AuthRoutes = () => (
       <Route path="*" element={<PageNotFound />} />
     </Routes>
   </LanguageProvider>
+);
+
+const CheckoutRoutes = () => (
+  <Routes>
+    <Route path="/checkout/:token" element={<DraftCheckout />} />
+    <Route path="*" element={<PageNotFound />} />
+  </Routes>
 );
 
 const DashboardRoutes = () => (
@@ -204,6 +213,7 @@ const DashboardRoutes = () => (
         <Route path="/owner" element={<OwnerConsole />} />
         <Route path="/usage" element={<Navigate to="/settings/usage" replace />} />
         <Route path="/website" element={<Websites />} />
+        <Route path="/website/draft-carts" element={<DraftCarts />} />
       </Route>
       <Route element={<ProtectedRoute />}>
         {/* Sign-in/apps layer, outside the dashboard shell: the one-click
@@ -491,6 +501,9 @@ function PathRouter() {
   }
   if (AUTH_ROUTE_PREFIXES.some(under)) {
     return <AuthRoutes />;
+  }
+  if (CHECKOUT_ROUTE_PREFIXES.some(under)) {
+    return <CheckoutRoutes />;
   }
   return <MarketingRoutes />;
 }

@@ -1,5 +1,6 @@
 import React from "react";
-import { ExternalLink, Globe, LayoutDashboard, Palette } from "lucide-react";
+import { ExternalLink, Globe, LayoutDashboard, Link2, Palette } from "lucide-react";
+import { Link } from "react-router-dom";
 import { PageHeader, SectionCard } from "@/components/dashboard/ui";
 import { useI18n } from "@/lib/i18n";
 
@@ -85,6 +86,24 @@ export default function Websites() {
             </li>
           ))}
         </ol>
+      </SectionCard>
+
+      <SectionCard title={L("سلال مسودة برابط إتمام", "Draft carts with a checkout link")}>
+        <Link
+          to="/website/draft-carts"
+          className="group block rounded-xl border border-border p-4 transition-colors hover:bg-surface"
+        >
+          <div className="flex items-center gap-3 font-medium">
+            <Link2 className="h-4 w-4 text-primary" />
+            {L("إنشاء سلة وإرسال رابطها إلى العميل", "Build a basket and send its link to the customer")}
+          </div>
+          <p className="mt-1.5 text-[12.5px] leading-5 text-muted-foreground">
+            {L(
+              "اختر المنتجات، ثم أرسل رابط الإتمام إلى العميل ليؤكد الطلب ويختار الاستلام من الفرع أو التوصيل. تُحسب الأسعار ويُحجز المخزون من الخادم عند الإتمام.",
+              "Pick the products, then send the checkout link so the customer confirms the order and chooses in-store pickup or delivery. Prices are computed and stock is reserved by the server at checkout."
+            )}
+          </p>
+        </Link>
       </SectionCard>
 
       <SectionCard title={L("منصة Fihrist Sites", "Fihrist Sites")}>

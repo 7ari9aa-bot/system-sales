@@ -687,6 +687,19 @@ class OrderService:
         # False only where a new offer must not ride: the replacement leg of
         # an exchange, whose customer already had the original sale's offers.
         apply_offers: bool = True,
+        # How the customer receives the goods: "pickup" (collect at
+        # ``pickup_warehouse_id`` — buy online, pick up in store) or
+        # "delivery". None = the surface never asked (till, chat order) and
+        # the order honestly records that. A pickup order is a promise that
+        # the goods wait at that point, so it reserves there atomically at
+        # creation whatever the shop's reserve timing says.
+        fulfillment_type: str | None = None,
+        pickup_warehouse_id: UUID | None = None,
+        # True where the customer was promised the goods at checkout (a
+        # draft-cart link): reserve at creation even if this shop normally
+        # reserves on confirmation, so two checkouts cannot both take the
+        # last unit. Pickup implies it.
+        reserve_always: bool = False,
         # §8: function-scope imports — avoids module-scope service coupling.
     ) -> Order:
         from app.core.tenancy import resolve_tenant_currency
@@ -732,11 +745,31 @@ class OrderService:
         if customer.is_blocked:
             raise ConflictError("customer is blocked and cannot place orders")
 
+        if fulfillment_type not in (None, "pickup", "delivery"):
+            raise ValidationError("fulfillment_type must be 'pickup' or 'delivery'")
+        if fulfillment_type == "pickup":
+            if pickup_warehouse_id is None:
+                raise ValidationError("a pickup order needs a pickup point")
+            if warehouse_id is not None and warehouse_id != pickup_warehouse_id:
+                raise ValidationError(
+                    "the pickup point is where the stock is held; warehouse_id "
+                    "cannot name a different warehouse"
+                )
+            warehouse_id = pickup_warehouse_id
+            if shipping_address:
+                raise ValidationError("a pickup order has no shipping address")
+        elif pickup_warehouse_id is not None:
+            raise ValidationError("only a pickup order names a pickup point")
+
         warehouse = (
             await InventoryService.get_warehouse(session, tenant_id, warehouse_id)
             if warehouse_id is not None
             else await InventoryService.get_default_warehouse(session, tenant_id)
         )
+        if fulfillment_type == "pickup" and not warehouse.is_active:
+            raise ConflictError(
+                "this pickup point is not active; the customer cannot collect there"
+            )
 
         # The price is CAPTURED here, once, and everything downstream — the
         # line totals, the order total, the outbox payload — reads that
@@ -836,7 +869,13 @@ class OrderService:
         # build, not a switch.
         auto_reserve = await SettingsService(session, tenant_id).value("inventory.auto_reserve")
         reserve_on = await SettingsService(session, tenant_id).value("orders.reserve_on")
-        reserve_at_create = auto_reserve and reserve_on == "create"
+        # A pickup promise (and a draft-cart checkout, which passes
+        # reserve_always) is made to the customer at creation, so the hold
+        # is taken then, atomically, even in a shop that otherwise reserves
+        # on confirmation — otherwise the last unit could be promised twice.
+        reserve_at_create = (auto_reserve and reserve_on == "create") or (
+            reserve_always or fulfillment_type == "pickup"
+        )
         if reserve_at_create:
             for variant, quantity, _price, _pct in sorted(prepared, key=lambda item: item[0].id):
                 try:
@@ -1003,6 +1042,10 @@ class OrderService:
             tax_included=tax_plan.total,
             channel=channel,
             shipping_address=shipping_address,
+            fulfillment_type=fulfillment_type,
+            pickup_warehouse_id=warehouse.id if fulfillment_type == "pickup" else None,
+            pickup_point_name=warehouse.name if fulfillment_type == "pickup" else None,
+            pickup_point_address=warehouse.address if fulfillment_type == "pickup" else None,
             conversation_id=conversation_id,
             placed_at=_now(),
             # The invoice remark rides in `extra` beside the warehouse: it is a label on the
@@ -1113,6 +1156,10 @@ class OrderService:
                 "number": order.number,
                 "customer_id": str(customer_id),
                 "warehouse_id": str(warehouse.id),
+                "fulfillment_type": fulfillment_type,
+                "pickup_warehouse_id": (
+                    str(warehouse.id) if fulfillment_type == "pickup" else None
+                ),
                 "status": order.status,
                 "currency": order.currency,
                 # Decimal, like every other money value on the wire — the

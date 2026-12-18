@@ -405,7 +405,13 @@ MODULES_DIR = pathlib.Path(__file__).resolve().parent.parent / "app" / "modules"
 # shows the offer discount before payment), pricing -> segments (a
 # segment-pinned offer asks the segment owner who is in, never a copy of
 # the DSL). Each is a service call, never another module's tables.
-BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 392
+# 392 -> 390 on 2026-12-18 (website catalog / BOPIS / draft carts): the draft
+# cart preview reads the catalog's price ladder through its service (+1,
+# orders -> catalog, a pair that already existed), paid for by consolidating
+# orders/returns.py's three function-scope inventory imports into one
+# accessor and reading reservation variant ids as SQL (-3). Net -2, no new
+# edge pair, no new cycle.
+BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 390
 # 209 -> 235 on 2026-10-21 (owner-approved raise): the cashier POS build-out (pos, expenses,
 # purchasing, inventory stocktake, activity log, sales report) added ~24 function-scope reads of
 # the owning modules' services and models: pos -> orders/catalog/inventory/customers/identity,

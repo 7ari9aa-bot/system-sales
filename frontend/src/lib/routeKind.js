@@ -10,6 +10,10 @@ export const DASHBOARD_ROUTE_PREFIXES = [
   '/analytics', '/owner', '/usage', '/website', '/settings', '/choose-app',
   '/apps/new', '/setup', '/orders', '/plans', '/design-system',
 ];
+// The customer's draft-cart checkout link: public (no account), but it is
+// an app surface — it needs the dashboard dictionary/providers, not the
+// marketing shell.
+export const CHECKOUT_ROUTE_PREFIXES = ['/checkout'];
 export const AUTH_ROUTE_PREFIXES = [
   '/login', '/register', '/forgot-password', '/reset-password',
   '/verify-email', '/accept-invitation', '/confirm-email-change',
@@ -20,7 +24,7 @@ const under = (path, base) => path === base || path.startsWith(`${base}/`);
 /** Marketing = everything that is not a dashboard or auth screen. */
 export function isMarketingPath(pathname) {
   const path = pathname || '/';
-  return ![...DASHBOARD_ROUTE_PREFIXES, ...AUTH_ROUTE_PREFIXES].some((base) => under(path, base));
+  return ![...DASHBOARD_ROUTE_PREFIXES, ...AUTH_ROUTE_PREFIXES, ...CHECKOUT_ROUTE_PREFIXES].some((base) => under(path, base));
 }
 
 /**

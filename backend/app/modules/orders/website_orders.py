@@ -69,6 +69,22 @@ class WebsiteOrderCustomer(BaseModel):
     email: str | None = Field(default=None, max_length=320)
 
 
+class WebsiteFulfillmentIn(BaseModel):
+    """How the customer receives the goods.
+
+    ``pickup`` is buy-online-pick-up-in-store: ``pickup_point_id`` is one of
+    the catalog contract's ``pickupPoints`` and the stock is reserved at
+    exactly that point. ``delivery`` names no point. There is no shipping
+    fee field: Fihrist does not run the storefront's delivery, so it never
+    invents a charge for it.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: str = Field(pattern=r"^(pickup|delivery)$")
+    pickup_point_id: UUID | None = None
+
+
 class WebsiteOrderIn(BaseModel):
     """An order as the storefront knows it. There is deliberately no price field: ``extra=forbid``
     turns a storefront that tries to name one into a 422 instead of a silently ignored number."""
@@ -80,6 +96,10 @@ class WebsiteOrderIn(BaseModel):
     items: list[WebsiteOrderLine] = Field(min_length=1, max_length=_MAX_LINES)
     shipping_address: dict[str, str] | None = None
     note: str | None = Field(default=None, max_length=500)
+    # Optional so a storefront built before fulfillment existed keeps
+    # booking exactly as before (fulfillment unrecorded); a storefront that
+    # offers pickup sends it and gets the reservation at the chosen point.
+    fulfillment: WebsiteFulfillmentIn | None = None
 
 
 class WebsiteOrderOut(BaseModel):
@@ -91,6 +111,13 @@ class WebsiteOrderOut(BaseModel):
     grand_total: Decimal
     # True when this ref had already been accepted and the stored order is returned unchanged.
     already_received: bool = False
+    # How the customer receives the goods, as recorded on the order. A
+    # pickup order names the point (id + the name/address snapshotted at
+    # booking) so the storefront can tell the customer where to collect.
+    fulfillment_type: str | None = None
+    pickup_point_id: UUID | None = None
+    pickup_point_name: str | None = None
+    pickup_point_address: str | None = None
 
 
 def _order_out(order, *, already_received: bool) -> WebsiteOrderOut:
@@ -102,6 +129,10 @@ def _order_out(order, *, already_received: bool) -> WebsiteOrderOut:
         subtotal=Decimal(str(order.subtotal)),
         grand_total=Decimal(str(order.grand_total)),
         already_received=already_received,
+        fulfillment_type=getattr(order, "fulfillment_type", None),
+        pickup_point_id=getattr(order, "pickup_warehouse_id", None),
+        pickup_point_name=getattr(order, "pickup_point_name", None),
+        pickup_point_address=getattr(order, "pickup_point_address", None),
     )
 
 
@@ -171,6 +202,10 @@ async def website_platform_create_order(
                 channel="website",
                 shipping_address=body.shipping_address,
                 note=body.note,
+                fulfillment_type=body.fulfillment.type if body.fulfillment else None,
+                pickup_warehouse_id=(
+                    body.fulfillment.pickup_point_id if body.fulfillment else None
+                ),
             )
             order.external_ref = body.external_ref
             await db.flush()

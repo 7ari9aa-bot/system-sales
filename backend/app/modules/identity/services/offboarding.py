@@ -252,6 +252,7 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.deposit_policies", "delete"),
     ("public.discount_redemptions", "delete"),
     ("public.discount_rules", "delete"),
+    ("public.draft_carts", "delete"),
     ("public.document_counters", "delete"),
     ("public.effect_ledger", "guarded"),
     ("public.einvoice_documents", "delete"),

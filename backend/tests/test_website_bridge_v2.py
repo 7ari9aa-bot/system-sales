@@ -6,9 +6,11 @@ What these tests pin, because a mistake in any of them is customer-visible:
   brand-new product as sold out) and a real number once it has inventory.
 - ``stock`` is what can be SOLD: on_hand minus reserved, summed over warehouses, never negative,
   counting active variants only.
-- ``sizes`` / ``colors`` come from the variants' option values, de-duplicated and trimmed, and are
-  withheld (with ``priceVaries``) when the variants are priced differently, so the website can
-  never show one size's price and charge for another.
+- ``sizes`` / ``colors`` come from the variants' option values, de-duplicated and trimmed.
+  Differently-priced variants used to have their sizes withheld because the catalog carried
+  one product-level price and no variant id; now every variant carries its own id and price
+  (``test_website_catalog_variants.py``), so sizes are always exposed and ``priceVaries``
+  only says the product-level price is a floor.
 - Every field the website already relied on is unchanged.
 """
 
@@ -136,18 +138,22 @@ async def test_arabic_option_names_are_understood(db, tenant_ctx, monkeypatch) -
     assert served["colors"] == ["أسود"]
 
 
-async def test_sizes_are_withheld_when_variants_are_priced_differently(
-    db, tenant_ctx, monkeypatch
-) -> None:
+async def test_sizes_are_exposed_with_each_variants_own_price(db, tenant_ctx, monkeypatch) -> None:
     t = tenant_ctx.tenant_id
     product = await _active_product(db, t)
-    await CatalogService.add_variant(db, t, product.id, price="10.00", option_values={"size": "S"})
-    await CatalogService.add_variant(db, t, product.id, price="15.00", option_values={"size": "XL"})
+    small = await CatalogService.add_variant(
+        db, t, product.id, price="10.00", option_values={"size": "S"}
+    )
+    xl = await CatalogService.add_variant(
+        db, t, product.id, price="15.00", option_values={"size": "XL"}
+    )
     served = (await _serve(db, tenant_ctx, monkeypatch))[str(product.id)]
     assert served["priceVaries"] is True
-    assert served["sizes"] == []
-    assert served["colors"] == []
-    assert served["price"]["amount"] == "10.00"  # the existing field is unchanged
+    assert sorted(served["sizes"]) == ["S", "XL"]
+    assert served["price"]["amount"] == "10.00"  # the existing field is the floor
+    by_id = {v["variant_id"]: v for v in served["variants"]}
+    assert by_id[str(small.id)]["price"]["amount"] == "10.00"
+    assert by_id[str(xl.id)]["price"]["amount"] == "15.00"
 
 
 async def test_category_name_is_served_or_none(db, tenant_ctx, monkeypatch) -> None:
