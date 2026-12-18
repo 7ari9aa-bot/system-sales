@@ -96,8 +96,13 @@ UNIT_HEARTBEAT_TIMEOUT_SECONDS = 45.0
 #: unmarked while its no-replay ``close`` frame still goes out — that
 #: pairing is exactly the zombie window for a waiting duplicate. Three
 #: attempts with short backoff before publishing, plus one more after
-#: publishing if the mark still has not landed; past that bound the
-#: close proceeds regardless (never blocked, never raising).
+#: publishing if the mark still has not landed. ``close`` is always
+#: published twice — the second publish follows that post-publish
+#: marker attempt when one was needed — so one suppressed publish
+#: failure, or a duplicate subscribing/reaching its pre-ready check
+#: in the gap, does not leave a closed generation readying as a
+#: zombie. Past that bound the close proceeds regardless (never
+#: blocked, never raising).
 FINISHED_MARK_ATTEMPTS = 3
 FINISHED_MARK_BACKOFF_SECONDS = 0.25
 
@@ -528,13 +533,23 @@ class PipecatRelayCall:
         more after it, if it still has not landed): a single swallowed
         failure followed by a successful publish on a channel the
         duplicate has not subscribed to yet would leave neither mark
-        nor frame for its re-checks. A bus that stays down past that
-        bound still never blocks or raises out of close — the frame
-        goes out and the relay releases its bus — but the guarantee is
-        exactly that bound, not absolute: if every mark attempt fails
-        AND the duplicate's final marker read then succeeds finding
-        nothing, the zombie window reopens. (That final read failing
-        is itself fail-closed on the unit side.)
+        nor frame for its re-checks. The ``close`` frame is always
+        published a second time — after that post-publish attempt
+        when one was needed, whether it landed or not: a duplicate
+        that subscribed in the gap hears the close directly, and one
+        suppressed publish failure (including when the marker landed
+        before the first publish, after the duplicate's pre-``ready``
+        check) does not strand it. A bus that stays down past that
+        bound still never blocks or raises out of close — the frames
+        go out and the relay releases its bus — but the guarantee is
+        exactly that bound, not absolute. The residual windows are:
+        the marker landing after the duplicate's pre-``ready`` check
+        AND both ``close`` publishes failing or being missed; or
+        every marker attempt failing and both ``close`` publishes
+        failing or being missed while that pre-``ready`` read succeeds
+        finding no marker.
+        (The pre-``ready`` read itself failing is fail-closed on the
+        unit side.)
         """
         if self._closed:
             return
@@ -550,6 +565,13 @@ class PipecatRelayCall:
         await self._publish_control({"type": "close"})
         if not marked:
             await self._mark_finished()
+        # Always publish close a second time — after the post-publish
+        # marker attempt when one was needed. The first frame may have
+        # failed silently (publish failures are suppressed) or passed
+        # before the duplicate subscribed, and the marker may have
+        # landed only after the duplicate's pre-ready check; this
+        # second frame is what a duplicate in that gap hears.
+        await self._publish_control({"type": "close"})
         self._ended.set()
         if self._heartbeat is not None:
             self._heartbeat.cancel()

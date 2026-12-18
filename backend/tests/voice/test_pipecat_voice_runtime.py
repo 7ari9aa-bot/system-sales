@@ -2895,8 +2895,9 @@ async def test_relay_close_mark_failure_still_publishes_close():
 
     ``close()`` marks its generation finished (bounded retries) before
     publishing ``close``; if every write fails (Redis down) the close
-    frame still goes out, nothing raises, and the relay still releases
-    its subscription — the mark is a guard, never a gate on closing.
+    frame still goes out — twice, the second after the post-publish
+    marker attempt — nothing raises, and the relay still releases its
+    subscription: the mark is a guard, never a gate on closing.
     """
     from app.modules.voice.runtime.pipecat_protocol import (
         decode_message,
@@ -2937,8 +2938,8 @@ async def test_relay_close_mark_failure_still_publishes_close():
             decoded = decode_message(message.get("data"))
             if decoded and decoded[0] == "json" and decoded[1].get("type") == "close":
                 close_frames.append(decoded[1])
-        assert len(close_frames) == 1
-        assert close_frames[0]["generation"] == relay.generation
+        assert len(close_frames) == 2
+        assert all(frame["generation"] == relay.generation for frame in close_frames)
     finally:
         await pubsub.aclose()
 
@@ -3069,16 +3070,17 @@ async def test_relay_close_mark_retry_stops_waiting_duplicate(fail_first):
 
 
 async def test_post_subscribe_finished_check_fails_closed_on_bus_error():
-    """The last finished check is fail-closed; the early ones are not.
+    """The post-subscribe finished check is fail-closed; early ones are not.
 
     The relay closes between the post-claim re-check and the unit's
-    subscription: its finished mark lands and its ``close`` frame
-    passes before the subscription exists (no replay). The
-    post-subscribe re-check is the only thing left between that and a
-    zombie ready — so a bus error reading the marker THERE must refuse
-    by name (``relay_unavailable``), never wave the call through. The
-    earlier checks stay fail-open: a transient error there must not
-    kill a legitimate takeover, because this last check backs them.
+    subscription: its finished mark lands and its ``close`` frames
+    pass before the subscription exists (no replay). A bus error
+    reading the marker at the post-subscribe re-check must refuse by
+    name (``relay_unavailable``) rather than build on unknown state;
+    the pre-ready re-check is the later backstop for a marker landing
+    during build/start. The earlier checks stay fail-open: a
+    transient error there must not kill a legitimate takeover,
+    because these later checks back them.
     """
     from app.modules.voice.runtime.pipecat_protocol import (
         encode_json,
@@ -3148,6 +3150,214 @@ async def test_post_subscribe_finished_check_fails_closed_on_bus_error():
         assert [f["type"] for f in frames] == ["ended"], frames  # no ready
         assert frames[0]["reason"] == "relay_unavailable"
         assert not unit._semaphore.locked()  # slot not held
+    finally:
+        await relay.close()
+        await pubsub.aclose()
+
+
+# ------------------------------------------- round-9 review blocker ----
+
+
+async def test_finished_mark_landing_during_start_refuses_before_ready():
+    """Marker after the post-subscribe check still cannot zombie-ready.
+
+    The relay's pre-publish finished-mark attempts fail, its first
+    ``close`` frame is missed, and the post-publish attempt lands only
+    while the duplicate is already building/starting — after every
+    earlier finished check has passed. The last re-check therefore
+    sits immediately before publishing ``ready`` and is fail-closed:
+    this interleaving ends ``finished`` with the session closed and
+    the single slot freed, never ``ready`` for a closed call.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import (
+        finished_key,
+        new_generation,
+        out_channel,
+    )
+
+    inner = _fake_redis()
+    generation = new_generation()
+    sessions: list[_FakeSession] = []
+
+    class MarkLandsDuringStartSession(_FakeSession):
+        async def start(self):
+            # The relay gave up during the build/start: its marker
+            # lands now, and no close frame reaches the drain.
+            await inner.set(finished_key(generation), "1", ex=300)
+
+    def factory(*, send_audio, **kwargs):
+        session = MarkLandsDuringStartSession(send_audio)
+        sessions.append(session)
+        return session
+
+    unit = _unit(inner, factory, idle_timeout_seconds=1.0)
+    pubsub = inner.pubsub()
+    await pubsub.subscribe(out_channel(SESSION, generation))
+    try:
+        await asyncio.wait_for(unit._handle_call(SESSION, TENANT, USER, generation), timeout=6.0)
+        frames = await _drain_out(pubsub)
+        assert len(sessions) == 1  # it built/started before the mark landed
+        assert sessions[0].closed
+        assert [f["type"] for f in frames] == ["ended"], frames  # no ready
+        assert "finished" in frames[0]["reason"]
+        assert not unit._semaphore.locked()  # slot not held until idle
+    finally:
+        await pubsub.aclose()
+
+
+async def test_relay_republishes_close_after_post_publish_mark_lands():
+    """A subscriber arriving in the mark gap hears the second close.
+
+    The relay's three pre-publish finished-mark attempts fail, so the
+    first ``close`` goes out unmarked and passes before the duplicate
+    subscribes. The post-publish attempt then lands — after the
+    duplicate may already have passed its finished checks — so
+    ``close()`` publishes ``close`` a second time after that attempt.
+    A subscription created in exactly that gap receives the republished
+    frame (and only that one), instead of readying a closed call.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import (
+        decode_message,
+        finished_key,
+        in_channel,
+    )
+
+    inner = _fake_redis()
+    relay, _received = _relay(inner)
+    generation = relay.generation
+    pubsub = inner.pubsub()
+    mark_attempts: list[str] = []
+
+    class MarkLandsAfterPublishRedis:
+        def __init__(self, wrapped):
+            self._wrapped = wrapped
+
+        async def set(self, key, *args, **kwargs):
+            if key == finished_key(generation):
+                mark_attempts.append(key)
+                if len(mark_attempts) <= 3:
+                    raise ConnectionError("redis blip (injected)")
+                # The duplicate subscribes in the gap: after the first
+                # close frame passed, before this marker attempt lands.
+                await pubsub.subscribe(in_channel(SESSION, generation))
+            return await self._wrapped.set(key, *args, **kwargs)
+
+        def __getattr__(self, name):
+            return getattr(self._wrapped, name)
+
+    relay._redis = MarkLandsAfterPublishRedis(inner)
+    try:
+        await relay.close()
+        assert mark_attempts == [finished_key(generation)] * 4
+        assert await inner.get(finished_key(generation)) is not None
+        close_frames = []
+        for _ in range(10):
+            message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=0.05)
+            if message is None:
+                continue
+            decoded = decode_message(message.get("data"))
+            if decoded and decoded[0] == "json" and decoded[1].get("type") == "close":
+                close_frames.append(decoded[1])
+        # Exactly the republished frame: the first passed unheard.
+        assert len(close_frames) == 1
+        assert close_frames[0]["generation"] == generation
+    finally:
+        await relay.close()
+        await pubsub.aclose()
+
+
+async def test_pre_ready_finished_check_fails_closed_on_bus_error():
+    """The pre-ready finished check itself is fail-closed, not just placed.
+
+    Earlier checks may fail open because later ones back them, but by
+    the last check — immediately before ``ready`` — a bus error reading
+    the marker means the relay may already have closed this generation
+    and missed us with its frame. Unknown there refuses
+    ``relay_unavailable`` instead of readying a possibly-closed call.
+    The GET count pins the failure to that fourth, pre-ready check:
+    pre-claim, post-claim and post-subscribe reads all succeed first.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import (
+        finished_key,
+        new_generation,
+        out_channel,
+    )
+
+    inner = _fake_redis()
+    generation = new_generation()
+    finished_gets = 0
+
+    class PreReadyBlipRedis:
+        def __init__(self, wrapped):
+            self._wrapped = wrapped
+
+        async def get(self, key, *args, **kwargs):
+            nonlocal finished_gets
+            if key == finished_key(generation):
+                finished_gets += 1
+                if finished_gets == 4:  # the pre-ready re-check
+                    raise ConnectionError("redis blip (injected)")
+            return await self._wrapped.get(key, *args, **kwargs)
+
+        def __getattr__(self, name):
+            return getattr(self._wrapped, name)
+
+    sessions: list[_FakeSession] = []
+
+    def factory(*, send_audio, **kwargs):
+        session = _FakeSession(send_audio)
+        sessions.append(session)
+        return session
+
+    unit = _unit(PreReadyBlipRedis(inner), factory, idle_timeout_seconds=1.0)
+    pubsub = inner.pubsub()
+    await pubsub.subscribe(out_channel(SESSION, generation))
+    try:
+        await asyncio.wait_for(unit._handle_call(SESSION, TENANT, USER, generation), timeout=6.0)
+        frames = await _drain_out(pubsub)
+        assert finished_gets == 4
+        assert len(sessions) == 1  # built/started; refused only at pre-ready
+        assert sessions[0].closed
+        assert [f["type"] for f in frames] == ["ended"], frames  # no ready
+        assert frames[0]["reason"] == "relay_unavailable"
+        assert not unit._semaphore.locked()  # slot not held until idle
+    finally:
+        await pubsub.aclose()
+
+
+async def test_relay_close_publishes_twice_when_mark_lands_before_publish():
+    """The second close is unconditional, not only after a late mark.
+
+    If the finished marker lands before the first publish but after a
+    duplicate's pre-ready check, one suppressed publish failure must
+    not strand that duplicate readying a closed call: ``close()``
+    publishes the frame twice in this ordinary marked path too, so
+    the residual window really requires both publishes to fail or be
+    missed.
+    """
+    from app.modules.voice.runtime.pipecat_protocol import (
+        decode_message,
+        finished_key,
+        in_channel,
+    )
+
+    inner = _fake_redis()
+    relay, _received = _relay(inner)
+    pubsub = inner.pubsub()
+    await pubsub.subscribe(in_channel(SESSION, relay.generation))
+    try:
+        await relay.close()
+        assert await inner.get(finished_key(relay.generation)) is not None
+        close_frames = []
+        for _ in range(10):
+            message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=0.05)
+            if message is None:
+                continue
+            decoded = decode_message(message.get("data"))
+            if decoded and decoded[0] == "json" and decoded[1].get("type") == "close":
+                close_frames.append(decoded[1])
+        assert len(close_frames) == 2
+        assert all(frame["generation"] == relay.generation for frame in close_frames)
     finally:
         await relay.close()
         await pubsub.aclose()

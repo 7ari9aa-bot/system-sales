@@ -48,12 +48,17 @@ Resource contract, sized for 0.2 vCPU / 512 MB shared with the pools:
   owner's settle exhausted against a Redis blip and released the
   claim unmarked while the relay hit its ready timeout, that mark is
   what the waiting duplicate's re-check refuses on. The duplicate's
-  final, post-subscribe re-check is fail-closed — a bus error reading
-  the marker there refuses by name instead of readying a call whose
-  close frame may already have passed — while the earlier checks stay
-  fail-open so a transient error cannot kill a legitimate takeover.
-  The residual window is a bus outage that exhausts every mark retry
-  and then answers the final read with no mark: bounded, not zero.
+  post-subscribe re-check and its last re-check immediately before
+  publishing ``ready`` are fail-closed — a bus error reading the
+  marker at either point refuses by name instead of readying a call
+  whose close frame may already have passed — while the earlier
+  checks stay fail-open so a transient error cannot kill a legitimate
+  takeover. The residual windows are narrower, not zero: the marker
+  lands after that pre-``ready`` check and both of the relay's
+  ``close`` publishes fail or are missed; or every relay marker
+  attempt fails and both ``close`` publishes fail or are missed
+  while the pre-``ready`` read succeeds finding no marker. Either
+  leaves the ready call to end by idle instead.
 * **Subscribed before building.** The unit subscribes to the call's
   in-channel as soon as it owns the claim, before the (cold, slow)
   pipeline build. A relay that gives up waiting for ``ready`` and
@@ -458,12 +463,15 @@ class PipecatVoiceService:
         A bus error reading the marker is not proof of finished, so
         the early checks proceed and let the claim (which the bus just
         answered) decide — a transient error there must not kill a
-        legitimate takeover, and the final check backs them. The
-        final, post-subscribe check passes ``fail_closed``: by then a
-        relay close may already have marked the generation and sent
-        its no-replay frame past the not-yet-existing subscription,
-        so unknown there refuses by name (``relay_unavailable``)
-        rather than building and readying a possibly-closed call.
+        legitimate takeover, and the later checks back them. The
+        post-subscribe check and the last check immediately before
+        ``ready`` pass ``fail_closed``: by then a relay close may
+        already have marked the generation and sent its no-replay
+        frame past the not-yet-existing subscription, or the marker
+        may have landed during the build/start after that frame was
+        missed, so unknown there refuses by name
+        (``relay_unavailable``) rather than readying a possibly-closed
+        call.
         """
         try:
             finished = await self._redis.get(finished_key(generation))
@@ -804,17 +812,20 @@ class PipecatVoiceService:
                 with contextlib.suppress(Exception):
                     await pubsub.aclose()
                 return
-            # Re-check finished once more, now subscribed: the relay
-            # marks its generation finished (bounded retries) BEFORE
-            # publishing close, so a close published before this
-            # subscription existed (frame lost, no replay) left its
-            # mark behind for this check unless the bus stayed down
-            # past every retry, and a close published after it is
-            # heard by the drain before ready. This last check is
-            # fail-closed: if reading the marker errors here, unknown
-            # is not waved through into a build — the call is refused
-            # ``relay_unavailable``. The earlier checks stay fail-open
-            # precisely because this one backs them.
+            # Re-check finished once more, now subscribed: a relay
+            # close before this subscription existed (frames lost, no
+            # replay) usually left its finished mark behind for this
+            # check, but its pre-publish mark attempts may have failed
+            # with the post-publish attempt landing only later — that
+            # interleaving is caught by the pre-ready re-check, not
+            # here. A close after this check is heard by a drain
+            # before ready, refused by that pre-ready re-check if it
+            # lands after the last drain, or heard by the relay loop
+            # after ready. This check is fail-closed: if reading the
+            # marker errors here, unknown is not waved through into a
+            # build — the call is refused ``relay_unavailable``. The
+            # earlier checks stay fail-open precisely because this
+            # check and the pre-ready re-check back them.
             if await self._refuse_if_finished(session_id, generation, ownership, fail_closed=True):
                 await close_pubsub(pubsub, in_channel(session_id, generation))
                 return
@@ -1061,6 +1072,22 @@ class PipecatVoiceService:
             if memory_refusal:
                 self.counts["refused_memory"] = self.counts.get("refused_memory", 0) + 1
                 await self._end_owned_call(session_id, generation, ownership, memory_refusal)
+                return
+            if ownership.lost:
+                return
+            # Last finished re-check, immediately before ready and
+            # fail-closed: the relay's marker can land after the
+            # post-subscribe check — including after its first close
+            # frame, when the pre-publish mark attempts failed and the
+            # post-publish attempt succeeds — while that close frame
+            # is missed. Without this, the duplicate builds through
+            # every earlier check and readies a closed call, holding
+            # the single slot until idle. A marker landing after this
+            # check is inside the documented residual windows only if
+            # both relay close publishes also fail or are missed (or
+            # every marker attempt fails and both closes fail or are
+            # missed while this read succeeds finding no marker).
+            if await self._refuse_if_finished(session_id, generation, ownership, fail_closed=True):
                 return
             if ownership.lost:
                 return
