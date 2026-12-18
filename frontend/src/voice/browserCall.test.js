@@ -376,6 +376,8 @@ describe("startBrowserCall", () => {
     expect(wsFactory).not.toHaveBeenCalled();
     expect(socket.closed).toEqual([]);
     expect(mic.stop).toHaveBeenCalledTimes(1);
+    // The primed speaker context must not leak across denied attempts.
+    expect(player.stop).toHaveBeenCalledTimes(1);
     expect(onMicError).toHaveBeenCalledWith({ code: "mic_failed" });
   });
 
@@ -825,6 +827,50 @@ describe("reconnect — a dropped socket is not the end of the call", () => {
     expect(mic.start).toHaveBeenCalledTimes(1);
     expect(mic.stop).not.toHaveBeenCalled();
     expect(call.state).toBe(STREAM_STATE.LIVE);
+  });
+
+  it("hangup during the reconnect delay opens no zombie socket", async () => {
+    const first = fakeSocket();
+    const second = fakeSocket();
+    const sockets = [first, second];
+    const { call, apiFn } = await started({ sockets });
+
+    first.readyState = 3;
+    first.onclose({ code: 1006 });
+    call.stop();
+    await tick(20);
+
+    expect(apiFn).toHaveBeenCalledTimes(1);
+    expect(sockets).toEqual([second]); // never dialled
+    expect(call.state).toBe(STREAM_STATE.CLOSED);
+  });
+
+  it("close-before-ready during reconnect ends terminally, no third socket", async () => {
+    const first = fakeSocket();
+    const second = fakeSocket();
+    // This server never readies the reopened socket.
+    Object.defineProperty(second, "onmessage", {
+      get: () => second._handler,
+      set: (fn) => {
+        second._handler = fn;
+      },
+    });
+    const third = fakeSocket();
+    const sockets = [first, second, third];
+    const { call, apiFn } = await started({ sockets, reconnectAttempts: 1 });
+
+    first.readyState = 3;
+    first.onclose({ code: 1006 });
+    await tick(20);
+    expect(apiFn).toHaveBeenCalledTimes(2);
+
+    second.readyState = 3;
+    second.onclose({ code: 1006 });
+    await tick(20);
+
+    expect(call.state).toBe(STREAM_STATE.DROPPED);
+    expect(apiFn).toHaveBeenCalledTimes(2);
+    expect(sockets).toEqual([third]); // no zombie reopen after cleanup
   });
 
   it("reconnects the very first socket too, before it ever opened", async () => {

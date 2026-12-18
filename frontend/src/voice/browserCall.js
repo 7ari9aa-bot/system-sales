@@ -560,6 +560,18 @@ export async function startBrowserCall({
   }
   let socket = null;
   let stopped = false;
+  // One retry owner: every close/cleanup bumps the generation, and a
+  // scheduled reopen that wakes under a newer generation does nothing.
+  // Without it, close-before-ready during a reconnect scheduled a
+  // second reopen while the first failure path cleaned up — a zombie
+  // paid pipeline no handle could close.
+  let generation = 0;
+  let reopening = false;
+  const readyWaiters = new Set();
+  const settleReadyWaiters = (value) => {
+    for (const resolve of readyWaiters) resolve(value);
+    readyWaiters.clear();
+  };
   // Muted means the mic still runs but its chunks never leave the browser: the
   // caller stays in the call and can unmute without re-asking for the mic.
   let muted = false;
@@ -622,12 +634,19 @@ export async function startBrowserCall({
       MIC_ERROR_TEXT[code] ?? describeStreamState(STREAM_STATE.FAILED),
     );
     mic.stop();
+    try {
+      player.stop();
+    } catch {
+      /* primed context must not leak across mic-denied attempts */
+    }
     return { stop: () => mic.stop(), interrupt: () => {}, sendVisualContext: () => {}, get state() { return state.value; } };
   }
 
   const cleanup = () => {
     if (stopped) return;
     stopped = true;
+    generation += 1;
+    settleReadyWaiters(false);
     try {
       mic.stop();
     } catch {
@@ -639,10 +658,13 @@ export async function startBrowserCall({
       /* نفس الحكاية للسمّاعة */
     }
     try {
-      if (socket && socket.readyState === 1) socket.close(1000);
+      // CONNECTING too: a socket left to finish its handshake after
+      // FAILED/CLOSED opens a paid pipeline nobody owns.
+      if (socket && socket.readyState !== 3) socket.close(1000);
     } catch {
       /* القفل مش هيفشل المكالمة */
     }
+    socket = null;
   };
 
   try {
@@ -662,13 +684,11 @@ export async function startBrowserCall({
   // after the upgrade; announcing LIVE at socket-open had the caller
   // talking into a bounded buffer nobody was draining yet.
   let callReady = false;
-  const readyWaiters = new Set();
   const markReady = (from) => {
-    if (from && socket && from !== socket) return;
+    if (stopped || (from && socket && from !== socket)) return;
     if (callReady) return;
     callReady = true;
-    for (const resolve of readyWaiters) resolve(true);
-    readyWaiters.clear();
+    settleReadyWaiters(true);
   };
   const waitForReady = (from) => {
     if (callReady && (!from || from === socket)) return Promise.resolve(true);
@@ -723,7 +743,8 @@ export async function startBrowserCall({
       onLevel({ assistant: pcm16Level(event.data) });
     }
   };
-  socket.onmessage = (event) => onMessage(event, socket);
+  const firstSocket = socket;
+  socket.onmessage = (event) => onMessage(event, firstSocket);
   socket.binaryType = "arraybuffer";
 
   // مكالمة "شغالة" معناها السوكت مفتوح فعلاً. قبل كده كنا بنعلن LIVE بعد ما المايك
@@ -759,46 +780,83 @@ export async function startBrowserCall({
     if (stopped || from !== socket) return;
     socket = null;
     callReady = false;
-    for (const resolve of readyWaiters) resolve(false);
-    readyWaiters.clear();
+    settleReadyWaiters(false);
+    if (reopening) {
+      // The in-flight reopen owns the retry decision: its ready/open
+      // wait just resolved false, and scheduleReconnect's callback
+      // decides whether another attempt remains. Scheduling here too
+      // is how a second reopen outlived terminal cleanup.
+      return;
+    }
     if (FATAL_CLOSE_CODES.has(closeCode) || reconnectsLeft <= 0) {
       cleanup();
       setState(stateForUnexpectedClose({ code: closeCode, wasLive }));
+      resolveRetry?.(false);
       return;
     }
+    scheduleReconnect();
+  };
+
+  const scheduleReconnect = () => {
     // نفس الجلسة: تذكرة جديدة ومسار صوت جديد، والترانسكريبت والسياق زي ما هما.
     reconnectsLeft -= 1;
     retryPending = true;
     setState(STREAM_STATE.OPENING);
+    const gen = generation;
     setTimeout(async () => {
-      const back = await reopen();
-      resolveRetry?.(Boolean(back) && !stopped);
-      if (stopped) return;
+      if (stopped || gen !== generation) return;
+      reopening = true;
+      let back = false;
+      try {
+        back = await reopen(gen);
+      } finally {
+        reopening = false;
+      }
+      if (stopped || gen !== generation) return;
       if (back) {
+        retryPending = false;
         wasLive = true;
         setState(STREAM_STATE.LIVE);
+        resolveRetry?.(true);
         return;
       }
+      if (!FATAL_CLOSE_CODES.has(closeCode) && reconnectsLeft > 0) {
+        scheduleReconnect();
+        return;
+      }
+      retryPending = false;
       cleanup();
       setState(stateForUnexpectedClose({ code: closeCode, wasLive }));
+      resolveRetry?.(false);
     }, reconnectDelayMs);
   };
 
   /** فتح سوكت جديد على نفس الجلسة، بنفس المايك ونفس السمّاعة. */
-  async function reopen() {
+  async function reopen(gen) {
+    const stale = () => stopped || gen !== generation;
     let granted = null;
     try {
       granted = await requestStreamTicket(sessionId, { apiFn });
     } catch {
       return false;
     }
-    if (!granted) return false;
+    if (!granted || stale()) return false;
     let next;
     try {
       next = await wsFactory(
         `${websocketUrl(granted.path)}?ticket=${encodeURIComponent(granted.ticket)}`
       );
     } catch {
+      return false;
+    }
+    if (stale()) {
+      try {
+        next.onmessage = null;
+        next.onclose = null;
+        if (next.readyState !== 3) next.close(1000);
+      } catch {
+        /* socket already gone */
+      }
       return false;
     }
     socket = next;
@@ -826,10 +884,28 @@ export async function startBrowserCall({
         done(true);
       }
     });
-    if (!isOpen) return false;
+    if (!isOpen || stale()) {
+      if (!stale() && socket === next) socket = null;
+      try {
+        if (next.readyState !== 3) next.close(1000);
+      } catch {
+        /* socket already gone */
+      }
+      return false;
+    }
     // Socket-open is not listening: the rebuilt unit must say ready
     // (or speak) before this call is LIVE again.
-    if (!(await waitForReady(next))) return false;
+    if (!(await waitForReady(next)) || stale()) {
+      if (!stale() && socket === next) socket = null;
+      try {
+        next.onmessage = null;
+        next.onclose = null;
+        if (next.readyState !== 3) next.close(1000);
+      } catch {
+        /* socket already gone */
+      }
+      return false;
+    }
     // الاتصال رجع: محاولات الإعادة بتترجع كاملة للمرة الجاية.
     reconnectsLeft = reconnectAttempts;
     // والتركيز البصري بيتبعت تاني على السوكت الجديد، وإلا المساعد يفقد
@@ -844,17 +920,17 @@ export async function startBrowserCall({
     return true;
   }
 
-  socket.onopen = () => {
+  firstSocket.onopen = () => {
     onSocket({ type: "open" });
     settle(true);
   };
-  socket.onerror = () => {
+  firstSocket.onerror = () => {
     onSocket({ type: "error" });
     settle(false);
   };
-  socket.onclose = (event) => {
+  firstSocket.onclose = (event) => {
     settle(false);
-    onSocketClose(socket, event?.code ?? null);
+    onSocketClose(firstSocket, event?.code ?? null);
   };
   // سوكت اتبنى مفتوح خلاص (بينضرب في التستات وفي متصفحات نادرة): مفيش استنى.
   if (socket.readyState === 1) {

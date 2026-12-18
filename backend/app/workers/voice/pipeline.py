@@ -143,6 +143,12 @@ class PipecatCallSession:
         await self._fatal.wait()
         return self.fatal_reason or "pipeline_failed"
 
+    async def greet(self) -> None:
+        """Opening greeting, called by the unit after ready commits."""
+        greet = getattr(self._brain, "greet", None)
+        if greet is not None and not self._closed:
+            await greet()
+
     async def start(self) -> None:
         """Start the pipeline and wait until it can take audio."""
         from pipecat.frames.frames import InputAudioRawFrame  # noqa: F401 - import probe
@@ -478,6 +484,7 @@ def build_call_session(
             self._greeted = False
             self._last_interim_text = ""
             self._interim_tasks: set[asyncio.Task] = set()
+            self._interim_lock = asyncio.Lock()
             #: Serialises LLM response frames: the turn task and the
             #: STT-failure announcement (error-handler task) must never
             #: interleave Start/Text/End into the TTS aggregator.
@@ -499,10 +506,17 @@ def build_call_session(
                 self._pending_flush_task.cancel()
                 self._pending_flush_task = None
 
+        def _cancel_interim(self) -> None:
+            for task in self._interim_tasks:
+                task.cancel()
+            self._interim_tasks.clear()
+            self._last_interim_text = ""
+
         def close(self) -> None:
             # No turn, no failure sentence, no synthesis after close:
             # frames already in flight must not bill a dead call.
             self._closed = True
+            self._cancel_interim()
             self.discard_pending_transcript()
             self.cancel_turn()
 
@@ -511,8 +525,34 @@ def build_call_session(
             # further synthesis is billed for a conversation the
             # assistant no longer owns.
             self._handed_off = True
+            self._cancel_interim()
             self.discard_pending_transcript()
             self.cancel_turn()
+
+        async def greet(self) -> None:
+            """Speak the opening greeting, once, after ready commits.
+
+            NOT on StartFrame: the unit publishes ``ready`` only after
+            its post-start close-drain, memory gate and fail-closed
+            finished re-check, and a greeting synthesised before that
+            commitment bills Sawtak (and flips the screen LIVE) for a
+            call that may still be refused. The service calls this
+            immediately after publishing ready.
+            """
+            if self._greeted or self._closed or self._handed_off:
+                return
+            self._greeted = True
+            logger.info("voice.pipecat_greeting session=%s", session_id)
+            async with self._push_lock:
+                if self._closed or self._handed_off:
+                    return
+                self._speaking = True
+                try:
+                    await self.push_frame(LLMFullResponseStartFrame())
+                    await self.push_frame(LLMTextFrame(GREETING_SENTENCE + " "))
+                    await self.push_frame(LLMFullResponseEndFrame())
+                finally:
+                    self._speaking = False
 
         async def speak_stt_failure(self) -> None:
             """Speak the فصحى STT-failure sentence, rate-limited.
@@ -547,22 +587,11 @@ def build_call_session(
 
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
-            if isinstance(frame, StartFrame) and direction is FrameDirection.DOWNSTREAM:
-                await self.push_frame(frame, direction)
-                if not self._greeted and not self._closed and not self._handed_off:
-                    self._greeted = True
-                    logger.info("voice.pipecat_greeting session=%s", session_id)
-                    async with self._push_lock:
-                        self._speaking = True
-                        try:
-                            await self.push_frame(LLMFullResponseStartFrame())
-                            await self.push_frame(LLMTextFrame(GREETING_SENTENCE + " "))
-                            await self.push_frame(LLMFullResponseEndFrame())
-                        finally:
-                            self._speaking = False
-                return
             if isinstance(frame, VADUserStartedSpeakingFrame):
                 self._user_speaking = True
+                # A new utterance may repeat the last one's words;
+                # its caption must not be deduped away.
+                self._last_interim_text = ""
                 self._awaiting_late_finalize = False
                 # Unfinalized chunks still pending are words the
                 # caller already said whose finalize confirmation has
@@ -634,15 +663,21 @@ def build_call_session(
                     self._last_interim_text = interim_text
 
                     async def _send_interim(text: str = interim_text) -> None:
-                        with contextlib.suppress(Exception):
-                            await send_transcript(
-                                {
-                                    "type": "transcript",
-                                    "status": "partial",
-                                    "role": "user",
-                                    "text": text,
-                                }
-                            )
+                        # Serialised: concurrent publishes can land out
+                        # of order and a stale partial after the final
+                        # would re-show a dead caption.
+                        async with self._interim_lock:
+                            if self._closed or self._handed_off:
+                                return
+                            with contextlib.suppress(Exception):
+                                await send_transcript(
+                                    {
+                                        "type": "transcript",
+                                        "status": "partial",
+                                        "role": "user",
+                                        "text": text,
+                                    }
+                                )
 
                     task = asyncio.create_task(_send_interim(), name="pipecat-interim-caption")
                     self._interim_tasks.add(task)
@@ -731,6 +766,7 @@ def build_call_session(
                 self._pending_flush_task = None
             chunks = self._pending_transcript
             self._pending_transcript = []
+            self._last_interim_text = ""
             text = " ".join(chunks).strip()
             if not text or self._handed_off or self._closed:
                 return

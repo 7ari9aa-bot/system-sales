@@ -589,6 +589,7 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
         stt_service=_fake_stt_service(),
     )
     await session.start()
+    await session.greet()
     try:
         # Caller silence through RNNoise + Silero + STT: no crash, no turn.
         await session.queue_audio(b"\x00\x00" * 4800)
@@ -1012,7 +1013,11 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
     pytest.importorskip("pipecat")
     from pipecat.frames.frames import VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame
 
-    from app.workers.voice.pipeline import GREETING_SENTENCE, STT_FAILURE_SENTENCE, build_call_session
+    from app.workers.voice.pipeline import (
+        GREETING_SENTENCE,
+        STT_FAILURE_SENTENCE,
+        build_call_session,
+    )
     from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig, split_sentences
     from app.workers.voice.stt import DeepgramConfig
 
@@ -1043,6 +1048,7 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
         stt_service=fake_stt,
     )
     await session.start()
+    await session.greet()
 
     async def speak_a_segment():
         await session._worker.queue_frame(VADUserStartedSpeakingFrame())
@@ -1910,11 +1916,7 @@ async def test_stt_error_after_close_is_not_spoken_or_billed():
             SimpleNamespace(error="STT failed: late", processor=session._stt)
         )
         await asyncio.sleep(0.5)
-        # Only the opening greeting was synthesised; the late STT
-        # error after teardown billed nothing.
-        from app.workers.voice.pipeline import GREETING_SENTENCE
-
-        assert spoken == [GREETING_SENTENCE]
+        assert spoken == []
     finally:
         await session.close()
 
@@ -2428,9 +2430,7 @@ async def test_stt_failure_not_spoken_while_answer_is_playing():
             SimpleNamespace(error="STT failed: late segment", processor=session._stt)
         )
         await asyncio.sleep(0.5)
-        from app.workers.voice.pipeline import GREETING_SENTENCE
-
-        assert spoken == [GREETING_SENTENCE, "إجابة طويلة."]
+        assert spoken == ["إجابة طويلة."]
     finally:
         await session.close()
 
