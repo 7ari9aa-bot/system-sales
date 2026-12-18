@@ -555,7 +555,7 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
     from pipecat.utils.time import time_now_iso8601
 
     from app.workers.voice.pipeline import GREETING_SENTENCE, build_call_session
-    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
+    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig, split_sentences
     from app.workers.voice.stt import DeepgramConfig
 
     spoken: list[str] = []
@@ -597,7 +597,7 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
         assert turns == []
         # The call opens with a greeting, never silence: the caller
         # hears the assistant is present before saying anything.
-        assert spoken == [GREETING_SENTENCE]
+        assert spoken == split_sentences(GREETING_SENTENCE)
         # A transcript reaches the brain; the answer is spoken per sentence.
         await session._worker.queue_frame(
             TranscriptionFrame(
@@ -609,11 +609,15 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
             )
         )
         for _ in range(100):
-            if len(spoken) >= 3 and received:
+            if len(spoken) >= 4 and received:
                 break
             await asyncio.sleep(0.1)
         assert turns == ["مبيعات النهارده كام"]
-        assert spoken == [GREETING_SENTENCE, "مبيعات اليوم 450 جنيه.", "ده أعلى من امبارح."]
+        assert spoken == [
+            *split_sentences(GREETING_SENTENCE),
+            "مبيعات اليوم 450 جنيه.",
+            "ده أعلى من امبارح.",
+        ]
         assert received and all(len(frame) % 2 == 0 for frame in received)
     finally:
         await session.close()
@@ -1058,7 +1062,10 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
         await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
 
     try:
-        expected = [GREETING_SENTENCE, *split_sentences(STT_FAILURE_SENTENCE)]
+        expected = [
+            *split_sentences(GREETING_SENTENCE),
+            *split_sentences(STT_FAILURE_SENTENCE),
+        ]
         await speak_a_segment()
         for _ in range(50):
             if len(spoken) >= len(expected):
