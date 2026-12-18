@@ -24,7 +24,8 @@ Resource contract, sized for 0.2 vCPU / 512 MB shared with the pools:
   safely with a named ``memory_pressure`` reason.
 * **Lazy everything.** Pipecat, Silero, RNNoise and onnxruntime are
   imported on the first accepted call, after the config refusals
-  (Sawtak key/voice/model, STT credential) have had their say. With
+  (Sawtak key/voice/model, Deepgram key/model/language/endpoint)
+  have had their say. With
   ``VOICE_RUNTIME`` off or ``gpt_live`` this service is not even
   constructed by the entrypoint.
 * **Claim lock with incarnations.** A Redis ``SET NX`` per session
@@ -101,7 +102,7 @@ from app.modules.voice.runtime.pipecat_protocol import (
     parse_session_start,
 )
 from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
-from app.workers.voice.stt import SttClient, SttConfig
+from app.workers.voice.stt import DeepgramConfig
 
 logger = logging.getLogger(__name__)
 
@@ -239,7 +240,7 @@ class PipecatVoiceService:
     async def start(self) -> None:
         """Subscribe for session announcements. Refusals are logged now.
 
-        A misconfigured unit (no Sawtak key, no STT credential) still
+        A misconfigured unit (no Sawtak key, no Deepgram key) still
         subscribes so each call attempt gets a named refusal on its out
         channel instead of a 20-second ready timeout — the operator
         sees the reason in the log and the caller is refused promptly.
@@ -296,7 +297,7 @@ class PipecatVoiceService:
         sawtak = SawtakConfig.from_settings(self._settings).refusal()
         if sawtak:
             refusals.append(sawtak)
-        stt = SttConfig.from_settings(self._settings).refusal()
+        stt = DeepgramConfig.from_settings(self._settings).refusal()
         if stt:
             refusals.append(stt)
         return refusals
@@ -1287,7 +1288,7 @@ class PipecatVoiceService:
             send_audio=send_audio,
             send_playback_stop=send_playback_stop,
             sawtak_client=SawtakClient(SawtakConfig.from_settings(self._settings)),
-            stt_client=SttClient(SttConfig.from_settings(self._settings)),
+            stt_config=DeepgramConfig.from_settings(self._settings),
         )
 
 

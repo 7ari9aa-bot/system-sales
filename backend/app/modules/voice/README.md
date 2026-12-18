@@ -36,7 +36,8 @@ included, by design (see the deployment note in
 `docs/PIPECAT_VOICE_WORKERS.md`). `gpt_live` is the original GPT-Live
 path, kept in code and re-enabled by that env value alone. `pipecat`
 runs the Pipecat pipeline in `system-workers` (`app/workers/voice/`:
-RNNoise, Silero VAD, segmented STT on the existing `AI_STT_*` config,
+RNNoise, Silero VAD, Deepgram streaming STT (Nova-3, `ar-EG`, EU
+endpoint, `mip_opt_out=true` in code),
 the same `run_voice_turn` brain as chat, Sawtak Arabi TTS sentence by
 sentence), relayed from this module's websocket over Redis because
 workers have no public ingress. Concurrency 1, memory-gated, lazy

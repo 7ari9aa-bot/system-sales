@@ -7,9 +7,10 @@ by sentence with TTFA measured and interruption cancelling synthesis),
 concurrency 1, a memory gate, and lazy Pipecat imports — importing the
 workers package or opening a call with the flag off never imports it.
 
-DB-free and network-free: Sawtak/STT are httpx MockTransports, Redis is
-fakeredis, and the pipeline test drives the real Pipecat classes with
-those fakes (CI installs the voice extra into dev for exactly this).
+DB-free and network-free: Sawtak is an httpx MockTransport, Deepgram
+is an injected fake processor (CI never opens a Deepgram connection),
+Redis is fakeredis, and the pipeline test drives the real Pipecat
+classes with those fakes (CI installs the voice extra into dev).
 """
 
 from __future__ import annotations
@@ -235,24 +236,84 @@ def test_sawtak_egress_policy_is_recorded_and_narrow():
 # ------------------------------------------------------------- STT ----
 
 
-async def test_stt_transcribes_segment_with_existing_config():
-    from app.workers.voice.stt import SttClient, SttConfig
+def test_deepgram_config_fails_closed_and_egress_is_narrow():
+    from app.modules.voice.security.data_egress import DataClass, decide
+    from app.workers.voice.stt import DeepgramConfig
+
+    assert DeepgramConfig().refusal() is not None  # no key, no call
+    assert DeepgramConfig(api_key="test-key").refusal() is None
+    assert "test-key" not in repr(DeepgramConfig(api_key="test-key"))
+    assert DeepgramConfig(api_key="test-key", model="nova-2").refusal() is not None
+    assert DeepgramConfig(api_key="test-key", language="ar").refusal() is not None
+    assert (
+        DeepgramConfig(api_key="test-key", base_url="https://api.deepgram.com").refusal()
+        is not None
+    )
+    assert decide(
+        provider="deepgram", data_class=DataClass.INTERNAL, region="eu", model="nova-3"
+    ).allowed
+    assert not decide(
+        provider="deepgram", data_class=DataClass.PII, region="eu", model="nova-3"
+    ).allowed
+    assert not decide(
+        provider="deepgram", data_class=DataClass.INTERNAL, region="us", model="nova-3"
+    ).allowed
+    assert not decide(provider="deepgram", data_class=DataClass.PAYMENT).allowed
+
+
+def test_deepgram_service_construction_is_eu_ar_eg_and_mip_opt_out():
+    """The official service is built with the reviewed settings only."""
+    from app.workers.voice.stt import DeepgramConfig, build_deepgram_stt_service
 
     seen = {}
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen["url"] = str(request.url)
-        seen["body"] = request.content
-        return httpx.Response(200, json={"text": "مبيعات النهارده كام"})
+    class FakeSettings:
+        def __init__(self, **kwargs):
+            seen["settings"] = kwargs
 
-    client = SttClient(
-        SttConfig(api_key="k", base_url="https://stt.example/v1", model="whisper-1"),
-        transport=httpx.MockTransport(handler),
+    class FakeDeepgramService:
+        Settings = FakeSettings
+
+        def __init__(self, **kwargs):
+            seen["init"] = kwargs
+
+    service = build_deepgram_stt_service(
+        DeepgramConfig(api_key="test-key"), service_factory=FakeDeepgramService
     )
-    assert await client.transcribe_wav(b"RIFF....") == "مبيعات النهارده كام"
-    assert seen["url"] == "https://stt.example/v1/audio/transcriptions"
-    assert b"whisper-1" in seen["body"] and b"ar" in seen["body"]
-    assert SttConfig().refusal() is not None
+    assert isinstance(service, FakeDeepgramService)
+    assert seen["settings"] == {
+        "model": "nova-3",
+        "language": "ar-EG",
+        "interim_results": True,
+        "endpointing": 300,
+        "punctuate": True,
+        "numerals": True,
+        "smart_format": False,
+    }
+    init = seen["init"]
+    assert init["base_url"] == "https://api.eu.deepgram.com"
+    assert init["sample_rate"] == 16000
+    assert init["mip_opt_out"] is True
+    assert init["audio_passthrough"] is False
+    assert isinstance(init["settings"], FakeSettings)
+
+
+def test_deepgram_eu_client_verification_fails_closed():
+    """Pipecat's silent global-endpoint fallback must refuse the call."""
+    from types import SimpleNamespace
+
+    from app.workers.voice.stt import DeepgramUnavailable, _verify_eu_client
+
+    def service_with(base, production):
+        environment = SimpleNamespace(base=base, production=production)
+        wrapper = SimpleNamespace(get_environment=lambda: environment)
+        return SimpleNamespace(_client=SimpleNamespace(_client_wrapper=wrapper))
+
+    _verify_eu_client(service_with("https://api.eu.deepgram.com", "wss://api.eu.deepgram.com"))
+    with pytest.raises(DeepgramUnavailable, match="EU endpoint"):
+        _verify_eu_client(service_with("https://api.deepgram.com", "wss://api.deepgram.com"))
+    with pytest.raises(DeepgramUnavailable, match="EU endpoint"):
+        _verify_eu_client(SimpleNamespace(_client=None))
 
 
 # --------------------------------------------------- relay + service ----
@@ -287,6 +348,40 @@ class _FakeSession:
         self.closed = True
 
 
+def _fake_stt_service(*, fail_on_stop=False, permanent=False):
+    """Injected Deepgram stand-in: passes control/transcript frames on.
+
+    Caller audio is swallowed (Deepgram would consume it), VAD and
+    transcript frames travel downstream to the brain exactly as the
+    official service pushes them, and a stop can raise the same
+    upstream ErrorFrame a provider failure produces.
+    """
+    from pipecat.frames.frames import InputAudioRawFrame, VADUserStoppedSpeakingFrame
+    from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
+
+    class FakeDeepgramSTTService(FrameProcessor):
+        def __init__(self):
+            super().__init__()
+            self.audio_bytes = 0
+            self.failures = 0
+
+        async def process_frame(self, frame, direction):
+            await super().process_frame(frame, direction)
+            if isinstance(frame, InputAudioRawFrame) and direction is FrameDirection.DOWNSTREAM:
+                self.audio_bytes += len(frame.audio or b"")
+                return
+            if (
+                fail_on_stop
+                and isinstance(frame, VADUserStoppedSpeakingFrame)
+                and direction is FrameDirection.DOWNSTREAM
+            ):
+                self.failures += 1
+                await self.push_error("STT failed: HTTP 500", force_treat_as_permanent=permanent)
+            await self.push_frame(frame, direction)
+
+    return FakeDeepgramSTTService()
+
+
 async def test_relay_and_unit_carry_one_call_end_to_end():
     """API relay -> Redis -> workers unit -> answer audio + transcript back."""
     from app.modules.voice.application.pipecat_relay import PipecatRelayCall
@@ -304,8 +399,7 @@ async def test_relay_and_unit_carry_one_call_end_to_end():
         voice_runtime="pipecat",
         sawtak_api_key="k",
         sawtak_voice_id="v",
-        ai_stt_api_key="k",
-        ai_stt_base_url="https://stt.example/v1",
+        deepgram_api_key="test-key",
     )
     unit = PipecatVoiceService(
         settings, redis_client=redis, session_factory=factory, free_memory_mb=lambda: 999.0
@@ -362,8 +456,7 @@ async def test_unit_refuses_second_call_and_low_memory():
         voice_runtime="pipecat",
         sawtak_api_key="k",
         sawtak_voice_id="v",
-        ai_stt_api_key="k",
-        ai_stt_base_url="https://stt.example/v1",
+        deepgram_api_key="test-key",
         voice_pipecat_min_free_memory_mb=192,
     )
 
@@ -463,7 +556,7 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
 
     from app.workers.voice.pipeline import build_call_session
     from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
-    from app.workers.voice.stt import SttClient, SttConfig
+    from app.workers.voice.stt import DeepgramConfig
 
     spoken: list[str] = []
 
@@ -492,10 +585,8 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
             SawtakConfig(api_key="k", voice_id="v"),
             transport=httpx.MockTransport(sawtak_handler),
         ),
-        stt_client=SttClient(
-            SttConfig(api_key="k", base_url="https://stt.example/v1"),
-            transport=httpx.MockTransport(lambda request: httpx.Response(200, json={"text": ""})),
-        ),
+        stt_config=DeepgramConfig(api_key="test-key"),
+        stt_service=_fake_stt_service(),
     )
     await session.start()
     try:
@@ -510,6 +601,7 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
                 user_id="",
                 timestamp=time_now_iso8601(),
                 language=Language.AR_EG,
+                finalized=True,
             )
         )
         for _ in range(100):
@@ -531,8 +623,7 @@ def _pipecat_settings(**overrides):
         voice_runtime="pipecat",
         sawtak_api_key="k",
         sawtak_voice_id="v",
-        ai_stt_api_key="k",
-        ai_stt_base_url="https://stt.example/v1",
+        deepgram_api_key="test-key",
     )
     base.update(overrides)
     return _settings(**base)
@@ -909,8 +1000,8 @@ async def test_unit_refuses_sawtak_model_off_allowlist_before_opening():
 async def test_stt_failure_is_spoken_in_fusha_not_silence():
     """A real STT-service failure is spoken, rate-limited, call alive.
 
-    Driven through the STT service itself (VAD segment -> provider
-    500 -> ErrorFrame upstream -> on_pipeline_error), NOT by injecting
+    Driven through the STT service itself (VAD stop -> provider
+    failure -> ErrorFrame upstream -> on_pipeline_error), NOT by injecting
     an ErrorFrame downstream into the brain: Pipecat pushes error
     frames upstream, so the downstream injection this test used to do
     proved a path production never takes.
@@ -920,21 +1011,16 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
 
     from app.workers.voice.pipeline import STT_FAILURE_SENTENCE, build_call_session
     from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig, split_sentences
-    from app.workers.voice.stt import SttClient, SttConfig
+    from app.workers.voice.stt import DeepgramConfig
 
     spoken: list[str] = []
-    stt_calls = 0
+    fake_stt = _fake_stt_service(fail_on_stop=True)
 
     def sawtak_handler(request: httpx.Request) -> httpx.Response:
         import json
 
         spoken.append(json.loads(request.content)["input"])
         return httpx.Response(200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"})
-
-    def stt_handler(request: httpx.Request) -> httpx.Response:
-        nonlocal stt_calls
-        stt_calls += 1
-        return httpx.Response(500, json={})
 
     async def turn_runner(transcript: str, idempotency_key: str) -> str:  # pragma: no cover
         raise AssertionError("a transcription failure runs no turn")
@@ -950,10 +1036,8 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
             SawtakConfig(api_key="k", voice_id="v"),
             transport=httpx.MockTransport(sawtak_handler),
         ),
-        stt_client=SttClient(
-            SttConfig(api_key="k", base_url="https://stt.example/v1"),
-            transport=httpx.MockTransport(stt_handler),
-        ),
+        stt_config=DeepgramConfig(api_key="test-key"),
+        stt_service=fake_stt,
     )
     await session.start()
 
@@ -971,7 +1055,7 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
             if len(spoken) >= len(expected):
                 break
             await asyncio.sleep(0.1)
-        assert stt_calls >= 1
+        assert fake_stt.failures >= 1
         assert spoken == expected
         assert session.fatal_reason is None  # STT failure does not end the call
         # A second failure inside the cooldown is not spoken again.
@@ -1041,11 +1125,11 @@ async def test_racing_calls_one_ready_one_busy_never_queued():
 
 
 def _pipeline_session(
-    *, sawtak_handler, stt_handler, turn_runner, send_audio, send_playback_stop=None
+    *, sawtak_handler, turn_runner, send_audio, send_playback_stop=None, stt_service=None
 ):
     from app.workers.voice.pipeline import build_call_session
     from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
-    from app.workers.voice.stt import SttClient, SttConfig
+    from app.workers.voice.stt import DeepgramConfig
 
     return build_call_session(
         session_id=SESSION,
@@ -1056,10 +1140,8 @@ def _pipeline_session(
             SawtakConfig(api_key="k", voice_id="v"),
             transport=httpx.MockTransport(sawtak_handler),
         ),
-        stt_client=SttClient(
-            SttConfig(api_key="k", base_url="https://stt.example/v1"),
-            transport=httpx.MockTransport(stt_handler),
-        ),
+        stt_config=DeepgramConfig(api_key="test-key"),
+        stt_service=stt_service if stt_service is not None else _fake_stt_service(),
     )
 
 
@@ -1070,7 +1152,11 @@ async def _ask(session, text="مبيعات النهارده كام"):
 
     await session._worker.queue_frame(
         TranscriptionFrame(
-            text=text, user_id="", timestamp=time_now_iso8601(), language=Language.AR_EG
+            text=text,
+            user_id="",
+            timestamp=time_now_iso8601(),
+            language=Language.AR_EG,
+            finalized=True,
         )
     )
 
@@ -1096,7 +1182,6 @@ async def test_tts_failure_ends_the_call_by_name_not_silence():
 
     session = _pipeline_session(
         sawtak_handler=lambda request: httpx.Response(500, json={}),
-        stt_handler=lambda request: httpx.Response(200, json={"text": ""}),
         turn_runner=turn_runner,
         send_audio=send_audio,
         send_playback_stop=send_playback_stop,
@@ -1135,7 +1220,6 @@ async def test_answer_audio_is_paced_in_small_frames_and_flush_stops_it():
         sawtak_handler=lambda request: httpx.Response(
             200, content=b"\x05\x00" * 24000, headers={"x-sample-rate": "24000"}
         ),
-        stt_handler=lambda request: httpx.Response(200, json={"text": ""}),
         turn_runner=turn_runner,
         send_audio=send_audio,
         send_playback_stop=send_playback_stop,
@@ -1161,23 +1245,31 @@ async def test_answer_audio_is_paced_in_small_frames_and_flush_stops_it():
         await session.close()
 
 
-async def test_long_stt_segment_is_split_instead_of_growing(monkeypatch):
-    """Continuous speech/noise flushes segments at the cap."""
+async def test_deepgram_final_chunks_accumulate_into_one_turn():
+    """Streaming finals are chunks, not turns: one finalized utterance.
+
+    Interim text starts nothing, non-finalized final chunks start
+    nothing, and the finalized frame runs exactly one turn with every
+    chunk joined. A second utterance confirmed by
+    TranscriptionFinalizedFrame (no text on the confirmation) also
+    runs exactly once.
+    """
     pytest.importorskip("pipecat")
-    from pipecat.frames.frames import VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame
+    from pipecat.frames.frames import (
+        InterimTranscriptionFrame,
+        TranscriptionFinalizedFrame,
+        TranscriptionFrame,
+        VADUserStartedSpeakingFrame,
+        VADUserStoppedSpeakingFrame,
+    )
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
 
-    from app.workers.voice import stt as stt_module
+    turns: list[str] = []
 
-    monkeypatch.setattr(stt_module, "MAX_SEGMENT_SECONDS", 0.3)
-    stt_calls = 0
-
-    def stt_handler(request):
-        nonlocal stt_calls
-        stt_calls += 1
-        return httpx.Response(200, json={"text": ""})
-
-    async def turn_runner(transcript, key):  # pragma: no cover
-        raise AssertionError("empty transcripts run no turn")
+    async def turn_runner(transcript, key):
+        turns.append(transcript)
+        return "تمام."
 
     async def send_audio(pcm: bytes):
         return None
@@ -1186,22 +1278,173 @@ async def test_long_stt_segment_is_split_instead_of_growing(monkeypatch):
         sawtak_handler=lambda request: httpx.Response(
             200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"}
         ),
-        stt_handler=stt_handler,
         turn_runner=turn_runner,
         send_audio=send_audio,
     )
     await session.start()
     try:
         await session._worker.queue_frame(VADUserStartedSpeakingFrame())
-        for _ in range(20):  # ~2 s of caller audio, never a VAD stop
-            await session.queue_audio(b"\x10\x00" * 2400)
-            await asyncio.sleep(0.02)
+        await session._worker.queue_frame(
+            InterimTranscriptionFrame(
+                text="مبيعات النهارده",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="مبيعات النهارده",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        await asyncio.sleep(0.3)
+        assert turns == []
         await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="كام يا لونا؟",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+                finalized=True,
+            )
+        )
         for _ in range(50):
-            if stt_calls >= 3:
+            if turns:
                 break
             await asyncio.sleep(0.1)
-        assert stt_calls >= 3
+        assert turns == ["مبيعات النهارده كام يا لونا؟"]
+
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="والمخزون",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+        await session._worker.queue_frame(
+            TranscriptionFinalizedFrame(user_id="", timestamp=time_now_iso8601())
+        )
+        for _ in range(50):
+            if len(turns) >= 2:
+                break
+            await asyncio.sleep(0.1)
+        assert turns == ["مبيعات النهارده كام يا لونا؟", "والمخزون"]
+    finally:
+        await session.close()
+
+
+async def test_missing_finalize_confirmation_flushes_pending_chunks(monkeypatch):
+    """No finalize confirmation: words flush by timeout, not silence."""
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import (
+        TranscriptionFrame,
+        VADUserStartedSpeakingFrame,
+        VADUserStoppedSpeakingFrame,
+    )
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    from app.workers.voice import pipeline as pipeline_module
+
+    monkeypatch.setattr(pipeline_module, "TRANSCRIPT_FINALIZE_TIMEOUT_SECONDS", 0.2)
+    turns: list[str] = []
+
+    async def turn_runner(transcript, key):
+        turns.append(transcript)
+        return "تمام."
+
+    async def send_audio(pcm: bytes):
+        return None
+
+    session = _pipeline_session(
+        sawtak_handler=lambda request: httpx.Response(
+            200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"}
+        ),
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+    )
+    await session.start()
+    try:
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="المخزون كام",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+        for _ in range(50):
+            if turns:
+                break
+            await asyncio.sleep(0.1)
+        assert turns == ["المخزون كام"]
+        # A late chunk for the already-answered utterance (no new
+        # speech) must not start a fragment turn.
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="يا لونا",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+                finalized=True,
+            )
+        )
+        await asyncio.sleep(0.5)
+        assert turns == ["المخزون كام"]
+        # New speech clears the guard and runs normally.
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="والمبيعات",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+                finalized=True,
+            )
+        )
+        for _ in range(50):
+            if len(turns) >= 2:
+                break
+            await asyncio.sleep(0.1)
+        assert turns == ["المخزون كام", "والمبيعات"]
+    finally:
+        await session.close()
+
+
+async def test_permanent_deepgram_failure_ends_call_by_name():
+    """A rejected/unusable STT processor is not a deaf live call."""
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame
+
+    async def turn_runner(transcript, key):  # pragma: no cover
+        raise AssertionError("a permanent STT failure runs no turn")
+
+    async def send_audio(pcm: bytes):
+        return None
+
+    session = _pipeline_session(
+        sawtak_handler=lambda request: httpx.Response(
+            200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"}
+        ),
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+        stt_service=_fake_stt_service(fail_on_stop=True, permanent=True),
+    )
+    await session.start()
+    try:
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+        reason = await asyncio.wait_for(session.wait_fatal(), timeout=10.0)
+        assert reason.startswith("stt_provider_failed")
     finally:
         await session.close()
 
@@ -1221,7 +1464,6 @@ async def test_input_pending_bound_drops_stale_audio_loudly():
         sawtak_handler=lambda request: httpx.Response(
             200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"}
         ),
-        stt_handler=lambda request: httpx.Response(200, json={"text": ""}),
         turn_runner=turn_runner,
         send_audio=send_audio,
     )
@@ -1515,13 +1757,15 @@ async def test_stop_cancels_the_inner_call_task():
         await call.close()
 
 
-def test_stt_config_requires_https_except_loopback():
-    from app.workers.voice.stt import SttConfig
+def test_deepgram_config_refuses_non_eu_endpoint():
+    from app.workers.voice.stt import DeepgramConfig
 
-    assert SttConfig(api_key="k", base_url="http://stt.example/v1").refusal() is not None
-    assert SttConfig(api_key="k", base_url="https://stt.example/v1").refusal() is None
-    assert SttConfig(api_key="k", base_url="http://localhost:8000/v1").refusal() is None
-    assert SttConfig(api_key="k", base_url="https://user:pass@stt.example/v1").refusal() is not None
+    assert DeepgramConfig(api_key="test-key", base_url="http://api.eu.deepgram.com").refusal()
+    assert DeepgramConfig(api_key="test-key", base_url="https://api.deepgram.com").refusal()
+    assert (
+        DeepgramConfig(api_key="test-key", base_url="https://api.eu.deepgram.com/").refusal()
+        is None
+    )
 
 
 async def test_preview_cache_does_not_serve_while_runtime_off(monkeypatch):
@@ -1570,7 +1814,6 @@ async def test_stt_error_after_close_is_not_spoken_or_billed():
 
     session = _pipeline_session(
         sawtak_handler=sawtak_handler,
-        stt_handler=lambda request: httpx.Response(500, json={}),
         turn_runner=turn_runner,
         send_audio=send_audio,
     )
@@ -1608,7 +1851,6 @@ async def test_pacer_survives_one_send_failure():
         sawtak_handler=lambda request: httpx.Response(
             200, content=b"\x05\x00" * 24000, headers={"x-sample-rate": "24000"}
         ),
-        stt_handler=lambda request: httpx.Response(200, json={"text": ""}),
         turn_runner=turn_runner,
         send_audio=send_audio,
     )
@@ -1648,7 +1890,6 @@ async def test_interrupt_sends_one_playback_stop_not_a_burst():
         sawtak_handler=lambda request: httpx.Response(
             200, content=b"\x05\x00" * 24000, headers={"x-sample-rate": "24000"}
         ),
-        stt_handler=lambda request: httpx.Response(200, json={"text": ""}),
         turn_runner=turn_runner,
         send_audio=send_audio,
         send_playback_stop=send_playback_stop,
@@ -1738,23 +1979,11 @@ async def test_relay_drops_an_oversize_caller_frame():
         await unit.stop()
 
 
-async def test_stt_response_body_is_capped_and_host_required():
-    """A provider body is bounded; an https URL needs a real host."""
+def test_provider_config_host_required():
+    """An https provider URL needs a real host (Sawtak side)."""
     from app.workers.voice.sawtak_tts import SawtakConfig
-    from app.workers.voice.stt import SttClient, SttConfig, SttUnavailable
 
-    assert SttConfig(api_key="k", base_url="https://:443/v1").refusal() is not None
-    assert SawtakConfig(api_key="k", voice_id="v", base_url="https://:443/v1").refusal() is not None
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"text": "كلمة " * 200_000})
-
-    client = SttClient(
-        SttConfig(api_key="k", base_url="https://stt.example/v1"),
-        transport=httpx.MockTransport(handler),
-    )
-    with pytest.raises(SttUnavailable, match="bound"):
-        await client.transcribe_wav(b"RIFF....")
+    assert SawtakConfig(api_key="test-key", voice_id="v", base_url="https://:443/v1").refusal()
 
 
 async def test_finished_generation_refusal_is_published_not_silent():
@@ -2096,7 +2325,6 @@ async def test_stt_failure_not_spoken_while_answer_is_playing():
 
     session = _pipeline_session(
         sawtak_handler=sawtak_handler,
-        stt_handler=lambda request: httpx.Response(200, json={"text": ""}),
         turn_runner=turn_runner,
         send_audio=send_audio,
     )

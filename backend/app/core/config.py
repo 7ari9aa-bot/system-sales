@@ -152,6 +152,16 @@ class Settings(BaseSettings):
     sawtak_base_url: str = "https://api.sawtakarabi.ai/v1"
     sawtak_voice_id: str = ""
     sawtak_model: str = "arabic-tts-1"
+    # Deepgram streaming STT (Pipecat runtime only). The key is a
+    # secret-store value on system-workers, never committed or logged;
+    # empty key = Pipecat refuses to open a call. Nova-3 Egyptian Arabic
+    # through Deepgram's EU endpoint only; the workers STT config refuses
+    # any other model/language/endpoint, and every connection opts out of
+    # Deepgram's model-improvement retention in code.
+    deepgram_api_key: str = ""
+    deepgram_base_url: str = "https://api.eu.deepgram.com"
+    deepgram_model: str = "nova-3"
+    deepgram_language: str = "ar-EG"
     # Pipecat unit inside system-workers (0.2 vCPU / 512 MB shared with
     # the message/webhook pools): refuse a call unless the cgroup has
     # at least this much free memory, so voice can never OOM the pools.

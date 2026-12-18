@@ -93,8 +93,8 @@ PROVIDER_POLICIES: Final[MappingProxyType[str, ProviderPolicy]] = MappingProxyTy
         # basis as gpt_live — merchant assistant only, PUBLIC catalogue
         # facts and INTERNAL aggregate numbers; CONFIDENTIAL/PII stay
         # denied until a DPA is recorded here, PAYMENT never leaves.
-        # Caller audio does NOT go to Sawtak (STT is the separately
-        # configured AI_STT provider that already carries voice notes).
+        # Caller audio does NOT go to Sawtak; Deepgram below is the
+        # separately reviewed live-call STT provider.
         "sawtak": ProviderPolicy(
             provider="sawtak",
             allowed_classes=frozenset({DataClass.PUBLIC, DataClass.INTERNAL}),
@@ -106,6 +106,31 @@ PROVIDER_POLICIES: Final[MappingProxyType[str, ProviderPolicy]] = MappingProxyTy
                 "merchant assistant spoken text only; tenant-owned aggregate metrics, "
                 "no customer records, no caller audio. Widening to confidential/pii "
                 "requires a signed DPA recorded in this table."
+            ),
+        ),
+        # Deepgram streaming STT (Pipecat runtime, 2026-12-18, HAMED's
+        # choice): caller audio leaves to Deepgram's EU endpoint only,
+        # Nova-3 Egyptian Arabic only, with mip_opt_out=true hard-coded
+        # in the workers STT construction so audio/transcripts are not
+        # retained for Deepgram's Model Improvement Program. Same
+        # reviewed basis as the other merchant-assistant providers —
+        # PUBLIC/INTERNAL only. This is NOT a signed DPA: request
+        # metadata/usage logs remain under Deepgram's terms, caller
+        # speech can incidentally contain PII even in a merchant-owner
+        # assistant call, and CONFIDENTIAL/PII widening (or customer
+        # calls at scale) requires a recorded DPA and the owner's
+        # explicit decision in this table first. PAYMENT never leaves.
+        "deepgram": ProviderPolicy(
+            provider="deepgram",
+            allowed_classes=frozenset({DataClass.PUBLIC, DataClass.INTERNAL}),
+            regions=frozenset({"eu"}),
+            model_allowlist=frozenset({"nova-3"}),
+            requires_dpa=False,
+            dpa_signed=False,
+            notes=(
+                "merchant assistant caller audio only; EU endpoint, ar-EG, "
+                "mip_opt_out=true in code; no DPA recorded. Widening to "
+                "confidential/pii requires a signed DPA recorded in this table."
             ),
         ),
     }
