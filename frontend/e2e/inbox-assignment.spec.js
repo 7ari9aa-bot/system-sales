@@ -27,6 +27,9 @@ async function boot(page, { failAssign = false } = {}) {
   const rows = makeRows();
   const calls = [];
   await page.context().addCookies([{ name: "csrf_token", value: "ui-test", url: new URL(ORIGIN).origin }]);
+  // The e2e environment defaults to English; this spec asserts the Arabic
+  // assignment copy, so it pins the language like the other Arabic specs.
+  await page.addInitScript(() => localStorage.setItem("salesos.lang", "ar"));
   await page.route("**/api/v1/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());

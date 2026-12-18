@@ -411,18 +411,6 @@ export default function ChannelChat({
           onOpenInfo={() => setContactDrawerOpen(true)}
           onToggleSearch={() => { setSearchOpen((open) => !open); setSearchQuery(""); }}
           onChange={(body) => onListStateChange?.(conversation, body)}
-          assignment={(
-            <AssignmentMenu
-              conversation={conversation}
-              assignees={assignees}
-              assigneesError={assigneesError}
-              currentUserId={currentUserId}
-              lang={lang}
-              assigning={assigning}
-              onAssign={onAssign}
-              onOpen={onLoadAssignees}
-            />
-          )}
         />
       ) : (
       <>
@@ -533,6 +521,31 @@ export default function ChannelChat({
       </div>
 
       </>
+      )}
+
+      {isWhatsApp && (
+        // Assignment is FIHRIST's, not WhatsApp's: it lives in this thin
+        // row OUTSIDE the platform header, whose buttons stay exactly
+        // identity/search/more (the fidelity contract).
+        <div
+          dir={lang === "ar" ? "rtl" : "ltr"}
+          data-testid="assignment-row"
+          className="flex shrink-0 items-center gap-2 border-b border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)] px-4 py-1.5"
+        >
+          <span className="text-[12px] font-medium text-[color:var(--wa-text-secondary)]">
+            {lang === "ar" ? "المسؤول عن المحادثة" : "Conversation owner"}
+          </span>
+          <AssignmentMenu
+            conversation={conversation}
+            assignees={assignees}
+            assigneesError={assigneesError}
+            currentUserId={currentUserId}
+            lang={lang}
+            assigning={assigning}
+            onAssign={onAssign}
+            onOpen={onLoadAssignees}
+          />
+        </div>
       )}
 
       {/* Messenger Theme Dialog */}

@@ -747,9 +747,12 @@ export function InboxProvider({ children }) {
     { id: "requests", label: lang === "ar" ? "طلبات" : "Requests" },
     { id: "archived", label: lang === "ar" ? "المؤرشفة" : "Archived" },
   ];
+  // The fallback pool is deliberately NOT the filtered view: switching a
+  // tab must never change which conversation is open (or mark the first
+  // row of the new filter read and drop ?filter= from the address).
   const visibleWhatsAppRows = useMemo(
-    () => visibleRows(conversations, { tab: filter, query: "", archived: false, currentUserId: user?.id }),
-    [conversations, filter, user?.id],
+    () => visibleRows(conversations, { tab: "all", query: "", archived: false }),
+    [conversations],
   );
   const visibleConversations = isInstagram
     ? instagramFolder === "archived"
@@ -786,14 +789,22 @@ export function InboxProvider({ children }) {
   // B-12: the auto-opened first conversation is on screen, so it is read —
   // the unread badge must not stay lit while the owner is looking at it.
   const autoReadRef = useRef(new Set());
+  const autoReadFilterRef = useRef(filter);
   useEffect(() => {
+    // A filter change alone is not opening a chat: the fallback row it
+    // surfaces must not be marked read (nor selected, which rewrote the
+    // address and lost the filter). Only a conversation that is open
+    // without a filter change behind it earns the auto-read.
+    const filterChanged = autoReadFilterRef.current !== filter;
+    autoReadFilterRef.current = filter;
+    if (filterChanged) return;
     if (!current?.id || activeId || current.unread <= 0) return;
     if (autoReadRef.current.has(current.id)) return;
     autoReadRef.current.add(current.id);
     selectConversation(current);
     // selectConversation is stable enough for this one-shot; current identity
     // changes every render, so depend on the id/unread pair only.
-  }, [current?.id, current?.unread, activeId]);
+  }, [current?.id, current?.unread, activeId, filter]);
 
   useEffect(() => {
     if (!current?.id) {
@@ -995,13 +1006,17 @@ export function InboxProvider({ children }) {
     try {
       const assigneeUserId = await requestAssignment(api, conversation.id, userId ?? null);
       setConvMap((previous) => applyAssignmentToMap(previous, conversation.id, assigneeUserId));
-      setCountsByChannel((previous) => adjustAssignmentCounts(
-        previous,
-        channelOfConversation(conversation.id, conversation),
-        conversation.assigneeUserId || null,
-        assigneeUserId,
-        user?.id,
-      ));
+      // Server counts exclude archived chats, so assigning one must not
+      // move the local mine/unassigned counts either.
+      if (!conversation.archivedAt) {
+        setCountsByChannel((previous) => adjustAssignmentCounts(
+          previous,
+          channelOfConversation(conversation.id, conversation),
+          conversation.assigneeUserId || null,
+          assigneeUserId,
+          user?.id,
+        ));
+      }
       return true;
     } catch (e) {
       setError(lang === "ar"
