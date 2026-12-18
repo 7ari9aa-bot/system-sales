@@ -320,7 +320,27 @@ export function createPcmPlayer({ win = typeof window !== "undefined" ? window :
       context = new Ctx();
       playhead = context.currentTime;
     }
+    // A context created on the first answer frame is far from the
+    // click that opened the call, so strict autoplay policies leave
+    // it suspended: frames schedule, the orb lights, and the caller
+    // hears nothing. Resume on every ensure — a no-op once running.
+    if (context.state === "suspended") {
+      try {
+        context.resume()?.catch?.(() => {});
+      } catch {
+        /* the gesture prompt is the fallback, not a crash */
+      }
+    }
     return context;
+  }
+
+  /** Create + resume the speaker inside the call-opening gesture. */
+  function prime() {
+    try {
+      return ensure().resume?.() ?? Promise.resolve();
+    } catch {
+      return Promise.resolve();
+    }
   }
 
   function play(arrayBuffer) {
@@ -368,7 +388,14 @@ export function createPcmPlayer({ win = typeof window !== "undefined" ? window :
     playhead = 0;
   }
 
-  return { play, stop, flush };
+  return {
+    play,
+    stop,
+    flush,
+    prime,
+    resume: prime,
+    isSuspended: () => Boolean(context && context.state === "suspended"),
+  };
 }
 
 /** سطر من الكلام اللي السيرفر بيبعته على نفس سوكت الصوت.
@@ -420,6 +447,20 @@ export function parseVisualFocusFrame(data) {
   const itemId =
     payload.item_id == null || payload.item_id === "" ? null : String(payload.item_id);
   return { deck, itemId };
+}
+
+/** إطار الجاهزية من السيرفر: السوكت فتح لا يعني أن أحدًا يسمع بعد —
+ *  وحدة الصوت قد تكون ما زالت تُبنى. LIVE لا تُعلن إلا بهذا الإطار. */
+export function parseCallReadyFrame(data) {
+  if (typeof data !== "string") return null;
+  let payload;
+  try {
+    payload = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!payload || payload.type !== "call_ready") return null;
+  return { type: "call_ready" };
 }
 
 /** إطار إيقاف التشغيل من السيرفر: المقاطعة/التسليم/القفل فضّى طابور
@@ -479,6 +520,7 @@ export async function startBrowserCall({
   onTranscript = () => {},
   onVisualFocusRequest = () => {},
   openTimeoutMs = 8000,
+  readyTimeoutMs = 25000,
   reconnectAttempts = RECONNECT_ATTEMPTS,
   reconnectDelayMs = RECONNECT_DELAY_MS,
 } = {}) {
@@ -508,8 +550,28 @@ export async function startBrowserCall({
 
   const mic = micFactory();
   const player = playerFactory();
+  // Prime the speaker now, while the opening click is still the
+  // document's freshest gesture; waiting for the first answer frame
+  // is how a suspended context silently swallows the greeting.
+  try {
+    player.prime?.()?.catch?.(() => {});
+  } catch {
+    /* play() resumes again on the first frame */
+  }
   let socket = null;
   let stopped = false;
+  // One retry owner: every close/cleanup bumps the generation, and a
+  // scheduled reopen that wakes under a newer generation does nothing.
+  // Without it, close-before-ready during a reconnect scheduled a
+  // second reopen while the first failure path cleaned up — a zombie
+  // paid pipeline no handle could close.
+  let generation = 0;
+  let reopening = false;
+  const readyWaiters = new Set();
+  const settleReadyWaiters = (value) => {
+    for (const resolve of readyWaiters) resolve(value);
+    readyWaiters.clear();
+  };
   // Muted means the mic still runs but its chunks never leave the browser: the
   // caller stays in the call and can unmute without re-asking for the mic.
   let muted = false;
@@ -572,12 +634,19 @@ export async function startBrowserCall({
       MIC_ERROR_TEXT[code] ?? describeStreamState(STREAM_STATE.FAILED),
     );
     mic.stop();
+    try {
+      player.stop();
+    } catch {
+      /* primed context must not leak across mic-denied attempts */
+    }
     return { stop: () => mic.stop(), interrupt: () => {}, sendVisualContext: () => {}, get state() { return state.value; } };
   }
 
   const cleanup = () => {
     if (stopped) return;
     stopped = true;
+    generation += 1;
+    settleReadyWaiters(false);
     try {
       mic.stop();
     } catch {
@@ -589,10 +658,13 @@ export async function startBrowserCall({
       /* نفس الحكاية للسمّاعة */
     }
     try {
-      if (socket && socket.readyState === 1) socket.close(1000);
+      // CONNECTING too: a socket left to finish its handshake after
+      // FAILED/CLOSED opens a paid pipeline nobody owns.
+      if (socket && socket.readyState !== 3) socket.close(1000);
     } catch {
       /* القفل مش هيفشل المكالمة */
     }
+    socket = null;
   };
 
   try {
@@ -606,9 +678,40 @@ export async function startBrowserCall({
   // صوت المساعد: كل دلتا PCM16 بتتعدّ قبل ما تتشغّل. العدّاد هو الدليل إن الصوت راجع
   // فعلاً — من غيره "أنت تتحدث الآن" بتثبت إن السوكت فتح بس، مش إن حد سمع حاجة.
   const audio = { frames: 0, bytes: 0 };
-  const onMessage = (event) => {
+  // Readiness is the server's word, not the socket's: call_ready (or
+  // the first audio/transcript, which proves the same thing) is what
+  // turns OPENING into LIVE. A cold voice unit takes seconds to build
+  // after the upgrade; announcing LIVE at socket-open had the caller
+  // talking into a bounded buffer nobody was draining yet.
+  let callReady = false;
+  const markReady = (from) => {
+    if (stopped || (from && socket && from !== socket)) return;
+    if (callReady) return;
+    callReady = true;
+    settleReadyWaiters(true);
+  };
+  const waitForReady = (from) => {
+    if (callReady && (!from || from === socket)) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        readyWaiters.delete(done);
+        resolve(false);
+      }, readyTimeoutMs);
+      const done = (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      };
+      readyWaiters.add(done);
+    });
+  };
+  const onMessage = (event, from) => {
     if (typeof event?.data === "string") {
       // إطار نصي: كلام مش صوت. ما بيدخلش السمّاعة ولا بيتحسب في عدّاد الحزم.
+      if (parseCallReadyFrame(event.data)) {
+        markReady(from);
+        onSocket({ type: "ready" });
+        return;
+      }
       if (parsePlaybackStopFrame(event.data)) {
         try {
           if (typeof player.flush === "function") player.flush();
@@ -620,6 +723,7 @@ export async function startBrowserCall({
       }
       const line = parseTranscriptFrame(event.data);
       if (line) {
+        markReady(from);
         onTranscript(line);
         return;
       }
@@ -628,6 +732,7 @@ export async function startBrowserCall({
       return;
     }
     if (!(event?.data instanceof ArrayBuffer)) return;
+    markReady(from);
     audio.frames += 1;
     audio.bytes += event.data.byteLength;
     try {
@@ -638,7 +743,8 @@ export async function startBrowserCall({
       onLevel({ assistant: pcm16Level(event.data) });
     }
   };
-  socket.onmessage = onMessage;
+  const firstSocket = socket;
+  socket.onmessage = (event) => onMessage(event, firstSocket);
   socket.binaryType = "arraybuffer";
 
   // مكالمة "شغالة" معناها السوكت مفتوح فعلاً. قبل كده كنا بنعلن LIVE بعد ما المايك
@@ -673,38 +779,68 @@ export async function startBrowserCall({
     onSocket({ type: "close", code: closeCode });
     if (stopped || from !== socket) return;
     socket = null;
+    callReady = false;
+    settleReadyWaiters(false);
+    if (reopening) {
+      // The in-flight reopen owns the retry decision: its ready/open
+      // wait just resolved false, and scheduleReconnect's callback
+      // decides whether another attempt remains. Scheduling here too
+      // is how a second reopen outlived terminal cleanup.
+      return;
+    }
     if (FATAL_CLOSE_CODES.has(closeCode) || reconnectsLeft <= 0) {
       cleanup();
       setState(stateForUnexpectedClose({ code: closeCode, wasLive }));
+      resolveRetry?.(false);
       return;
     }
+    scheduleReconnect();
+  };
+
+  const scheduleReconnect = () => {
     // نفس الجلسة: تذكرة جديدة ومسار صوت جديد، والترانسكريبت والسياق زي ما هما.
     reconnectsLeft -= 1;
     retryPending = true;
     setState(STREAM_STATE.OPENING);
+    const gen = generation;
     setTimeout(async () => {
-      const back = await reopen();
-      resolveRetry?.(Boolean(back) && !stopped);
-      if (stopped) return;
+      if (stopped || gen !== generation) return;
+      reopening = true;
+      let back = false;
+      try {
+        back = await reopen(gen);
+      } finally {
+        reopening = false;
+      }
+      if (stopped || gen !== generation) return;
       if (back) {
+        retryPending = false;
         wasLive = true;
         setState(STREAM_STATE.LIVE);
+        resolveRetry?.(true);
         return;
       }
+      if (!FATAL_CLOSE_CODES.has(closeCode) && reconnectsLeft > 0) {
+        scheduleReconnect();
+        return;
+      }
+      retryPending = false;
       cleanup();
       setState(stateForUnexpectedClose({ code: closeCode, wasLive }));
+      resolveRetry?.(false);
     }, reconnectDelayMs);
   };
 
   /** فتح سوكت جديد على نفس الجلسة، بنفس المايك ونفس السمّاعة. */
-  async function reopen() {
+  async function reopen(gen) {
+    const stale = () => stopped || gen !== generation;
     let granted = null;
     try {
       granted = await requestStreamTicket(sessionId, { apiFn });
     } catch {
       return false;
     }
-    if (!granted) return false;
+    if (!granted || stale()) return false;
     let next;
     try {
       next = await wsFactory(
@@ -713,9 +849,20 @@ export async function startBrowserCall({
     } catch {
       return false;
     }
+    if (stale()) {
+      try {
+        next.onmessage = null;
+        next.onclose = null;
+        if (next.readyState !== 3) next.close(1000);
+      } catch {
+        /* socket already gone */
+      }
+      return false;
+    }
     socket = next;
+    callReady = false;
     next.binaryType = "arraybuffer";
-    next.onmessage = onMessage;
+    next.onmessage = (event) => onMessage(event, next);
     next.onerror = () => onSocket({ type: "error" });
     next.onclose = (event) => onSocketClose(next, event?.code ?? null);
     const isOpen = await new Promise((resolve) => {
@@ -737,7 +884,28 @@ export async function startBrowserCall({
         done(true);
       }
     });
-    if (!isOpen) return false;
+    if (!isOpen || stale()) {
+      if (!stale() && socket === next) socket = null;
+      try {
+        if (next.readyState !== 3) next.close(1000);
+      } catch {
+        /* socket already gone */
+      }
+      return false;
+    }
+    // Socket-open is not listening: the rebuilt unit must say ready
+    // (or speak) before this call is LIVE again.
+    if (!(await waitForReady(next)) || stale()) {
+      if (!stale() && socket === next) socket = null;
+      try {
+        next.onmessage = null;
+        next.onclose = null;
+        if (next.readyState !== 3) next.close(1000);
+      } catch {
+        /* socket already gone */
+      }
+      return false;
+    }
     // الاتصال رجع: محاولات الإعادة بتترجع كاملة للمرة الجاية.
     reconnectsLeft = reconnectAttempts;
     // والتركيز البصري بيتبعت تاني على السوكت الجديد، وإلا المساعد يفقد
@@ -752,17 +920,17 @@ export async function startBrowserCall({
     return true;
   }
 
-  socket.onopen = () => {
+  firstSocket.onopen = () => {
     onSocket({ type: "open" });
     settle(true);
   };
-  socket.onerror = () => {
+  firstSocket.onerror = () => {
     onSocket({ type: "error" });
     settle(false);
   };
-  socket.onclose = (event) => {
+  firstSocket.onclose = (event) => {
     settle(false);
-    onSocketClose(socket, event?.code ?? null);
+    onSocketClose(firstSocket, event?.code ?? null);
   };
   // سوكت اتبنى مفتوح خلاص (بينضرب في التستات وفي متصفحات نادرة): مفيش استنى.
   if (socket.readyState === 1) {
@@ -770,64 +938,7 @@ export async function startBrowserCall({
     settle(true);
   }
 
-  if (!(await opened)) {
-    // السوكت قفل قبل ما يفتح وفي محاولة إعادة مجدولة: بنستناها بدل ما نعلن الفشل.
-    if (retryPending && (await retryDone)) {
-      wasLive = true;
-      setState(STREAM_STATE.LIVE);
-      return {
-        stop: () => {
-          cleanup();
-          setState(STREAM_STATE.CLOSED);
-        },
-        resumeMic: async () => {
-          try {
-            await mic.resume?.();
-          } catch {
-            /* الفشل هنا معناه المايك لسه ساكت، والشاشة بتفضل تقول كده */
-          }
-          return !mic.isSuspended?.();
-        },
-        get audio() {
-          return { frames: audio.frames, bytes: audio.bytes };
-        },
-        mute: setMuted,
-        sendVisualContext,
-        get muted() {
-          return muted;
-        },
-        interrupt: () => {
-          try {
-            player.stop();
-          } catch {
-            /* الصوت بيتوقف حتى لو حصل خطأ */
-          }
-          try {
-            if (socket && socket.readyState === 1) {
-              socket.send(JSON.stringify({ type: "interrupt" }));
-            }
-          } catch {
-            /* لو الإرسال فشل، المكالمة مكمّلة زي ما هي */
-          }
-        },
-        get state() {
-          return state.value;
-        },
-      };
-    }
-    onSocket({ type: "unopened", code: closeCode });
-    if (!stopped) setState(closeCode === null ? STREAM_STATE.FAILED : streamStateForClose(closeCode));
-    cleanup();
-    return { stop: cleanup, interrupt: () => {}, sendVisualContext: () => {}, get state() { return state.value; } };
-  }
-
-  // المتصفح بيعلّق الـAudioContext قبل أي تفاعل، فالمايك بيفضل ساكت من غير أي خطأ.
-  // الإشارة دي بتخلّي الشاشة تطلب دوسة بدل ما تعلن إن المكالمة شغالة وصوت المستخدم مش واصل.
-  if (mic.isSuspended?.()) onNeedsGesture({ reason: "suspended" });
-
-  wasLive = true;
-  setState(STREAM_STATE.LIVE);
-  return {
+  const makeHandle = () => ({
     stop: () => {
       cleanup();
       setState(STREAM_STATE.CLOSED);
@@ -838,7 +949,12 @@ export async function startBrowserCall({
       } catch {
         /* الفشل هنا معناه المايك لسه ساكت، والشاشة بتفضل تقول كده */
       }
-      return !mic.isSuspended?.();
+      try {
+        await player.resume?.();
+      } catch {
+        /* السمّاعة كذلك: المحاولة التالية مع أول إطار صوت */
+      }
+      return !mic.isSuspended?.() && !player.isSuspended?.();
     },
     get audio() {
       return { frames: audio.frames, bytes: audio.bytes };
@@ -852,7 +968,7 @@ export async function startBrowserCall({
       // Barge-in: silence the speaker now, and tell the server to drop the rest
       // of the model's turn. The call stays open — the caller is still talking.
       try {
-        player.stop();
+        player.flush ? player.flush() : player.stop();
       } catch {
         /* الصوت بيتوقف حتى لو حصل خطأ */
       }
@@ -867,5 +983,37 @@ export async function startBrowserCall({
     get state() {
       return state.value;
     },
-  };
+  });
+
+  const openedOk = await opened;
+  // LIVE means the unit is listening, not that the upgrade completed.
+  const readyOk = openedOk ? await waitForReady(socket) : false;
+  if (!readyOk) {
+    // السوكت قفل قبل الجاهزية وفي محاولة إعادة مجدولة: بنستناها بدل ما نعلن الفشل.
+    if (retryPending && (await retryDone)) {
+      wasLive = true;
+      setState(STREAM_STATE.LIVE);
+      return makeHandle();
+    }
+    onSocket({ type: "unopened", code: closeCode });
+    if (!stopped) {
+      setState(
+        closeCode === null && openedOk
+          ? STREAM_STATE.UNAVAILABLE
+          : closeCode === null
+            ? STREAM_STATE.FAILED
+            : streamStateForClose(closeCode),
+      );
+    }
+    cleanup();
+    return { stop: cleanup, interrupt: () => {}, sendVisualContext: () => {}, get state() { return state.value; } };
+  }
+
+  // المتصفح بيعلّق الـAudioContext قبل أي تفاعل، فالمايك بيفضل ساكت من غير أي خطأ.
+  // الإشارة دي بتخلّي الشاشة تطلب دوسة بدل ما تعلن إن المكالمة شغالة وصوت المستخدم مش واصل.
+  if (mic.isSuspended?.() || player.isSuspended?.()) onNeedsGesture({ reason: "suspended" });
+
+  wasLive = true;
+  setState(STREAM_STATE.LIVE);
+  return makeHandle();
 }

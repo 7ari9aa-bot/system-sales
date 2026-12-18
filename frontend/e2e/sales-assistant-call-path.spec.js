@@ -50,6 +50,9 @@ async function mockCallDay(page, { withThread = false } = {}) {
   // The socket the page opens for a session. The server side of it is the test's.
   await page.routeWebSocket(/\/api\/v1\/voice\/sessions\/[^/]+\/stream/, (ws) => {
     state.lines.push("open");
+    // The real server proves readiness with call_ready once the call
+    // factory returns; socket-open alone no longer says LIVE.
+    ws.send(JSON.stringify({ type: "call_ready" }));
     ws.onMessage((message) => {
       // The microphone sends PCM16 forever; only the JSON control frames matter here.
       if (typeof message !== "string") return;
