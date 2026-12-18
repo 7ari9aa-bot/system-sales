@@ -182,6 +182,45 @@ describe('<AppShell> navigation follows real server permissions', () => {
     expect(screen.getByText('إتمام الدفع - الفاتورة')).toBeTruthy()
   })
 
+  it('a click inside the palette card does not close the account menu beneath it', async () => {
+    setup([])
+    fireEvent.click(screen.getByRole('button', { name: /منى/ }))
+    expect(screen.getByRole('menu')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    const input = await screen.findByLabelText('بحث في الأوامر')
+    // Pressing inside the top layer must not reach the menu underneath:
+    // the palette stays, and so does the menu behind it.
+    fireEvent.mouseDown(input)
+    expect(screen.getByLabelText('بحث في الأوامر')).toBeTruthy()
+    expect(screen.getByRole('menu')).toBeTruthy()
+    // Closing the palette re-arms the menu: the next outside press
+    // closes the menu, one layer at a time.
+    fireEvent.keyDown(input, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByLabelText('بحث في الأوامر')).toBeNull())
+    expect(screen.getByRole('menu')).toBeTruthy()
+    fireEvent.mouseDown(document.body)
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+  })
+
+  it('an overlay click closes the palette only; the next outside click closes the menu', async () => {
+    setup([])
+    fireEvent.click(screen.getByRole('button', { name: /منى/ }))
+    const menu = screen.getByRole('menu')
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    const palette = await screen.findByRole('dialog', { name: 'لوحة الأوامر' })
+    // The palette is the top layer visually too: it must paint (and
+    // take clicks) above the account menu, never under it.
+    expect(Number(palette.style.zIndex)).toBeGreaterThan(Number(menu.style.zIndex))
+    // One full click on the dimmed overlay closes the palette alone —
+    // mousedown must not also close the menu beneath it.
+    fireEvent.mouseDown(palette)
+    fireEvent.click(palette)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'لوحة الأوامر' })).toBeNull())
+    expect(screen.getByRole('menu')).toBeTruthy()
+    fireEvent.mouseDown(document.body)
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+  })
+
   it('restores the last tab from workstation preferences', async () => {
     const backing = new Map<string, string>([
       ['workstation.json', JSON.stringify({ lastTab: 'dashboard' })],

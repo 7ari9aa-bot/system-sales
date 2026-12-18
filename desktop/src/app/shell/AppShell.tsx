@@ -198,24 +198,24 @@ export const AppShell: FC<{
   }, [visibleNav, goTo])
 
   useEffect(() => {
-    if (!accountOpen) return
+    // Layer order: palette (zIndex 1200) above account menu (1100) above
+    // the cashier modal (.modal-overlay's 1000) — one Escape or one click
+    // closes only the top layer the user sees. While the palette is open
+    // it owns both, so the menu stands down entirely: no Escape capture
+    // (a listener registered earlier would fire first and close the menu
+    // from behind the palette) and no outside-mousedown (a press inside
+    // the palette card would close the menu underneath it, and a press on
+    // its overlay would close both layers at once). Closing the palette
+    // re-runs this effect and re-arms the menu. With no palette, the menu
+    // is the top layer, so it captures Escape and stops it before the
+    // cashier's window handler can also close the modal beneath it.
+    if (!accountOpen || paletteOpen) return
     const onPointerDown = (e: MouseEvent): void => {
       if (accountRef.current && !accountRef.current.contains(e.target as Node)) {
         setAccountOpen(false)
       }
     }
     window.addEventListener('mousedown', onPointerDown)
-    // Layer order for Escape: palette above account menu above the cashier
-    // modal — one Escape closes only the top layer. While the palette is
-    // open its own capture handler owns Escape, so the menu stands down:
-    // a menu capture listener registered earlier would otherwise fire
-    // first and close the menu from behind the palette. With no palette,
-    // the menu is the top layer (zIndex 1100 over the modal overlay), so
-    // it captures Escape and stops it before the cashier's window handler
-    // can also close the payment/returns modal beneath it.
-    if (paletteOpen) {
-      return () => window.removeEventListener('mousedown', onPointerDown)
-    }
     const onKeyDown = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return
       e.preventDefault()

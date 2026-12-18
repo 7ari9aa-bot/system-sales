@@ -68,8 +68,14 @@ export const CommandPalette: FC<{
   }
 
   return (
+    // Layer order, top to bottom: palette (1200) above the account menu
+    // (1100) above the cashier modal (.modal-overlay's 1000). The shared
+    // overlay class stays at the modal layer for every other dialog; the
+    // palette alone is raised, so the menu can never paint or take clicks
+    // above the palette's dimmed backdrop.
     <div
       className="modal-overlay"
+      style={{ zIndex: 1200 }}
       role="dialog"
       aria-modal="true"
       aria-label="لوحة الأوامر"
