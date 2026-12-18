@@ -14,6 +14,14 @@ needs:
 - ``discount_rules.warehouse_id`` / ``segment_id`` eligibility pins
   (NULL = every branch / every customer), SET NULL so deleting a branch or
   a segment widens the offer instead of deleting it.
+- ``uq_discount_rules_tenant_code`` (from fe2026112614) is dropped. It made
+  a code single-use for the life of the shop: creating this season's EID10
+  after archiving or expiring last season's died on the unique constraint,
+  although the service deliberately allows seasonal reuse and refuses only a
+  second ACTIVE holder whose window overlaps. No partial unique index
+  replaces it — one on active rows would also refuse a future
+  non-overlapping window — so "one live holder at a time" stays a service
+  check, with evaluation picking the eligible holder deterministically.
 - ``discount_redemptions``: one row per offer taken off one order, written
   in the order's own transaction. ``(tenant_id, order_id, discount_rule_id)``
   is unique, so the same rule cannot redeem twice on the same order even
@@ -52,6 +60,7 @@ $$;"""
 
 
 def upgrade() -> None:
+    op.drop_constraint("uq_discount_rules_tenant_code", "discount_rules", type_="unique")
     op.add_column("discount_rules", sa.Column("usage_limit", sa.Integer(), nullable=True))
     op.add_column(
         "discount_rules", sa.Column("usage_limit_per_customer", sa.Integer(), nullable=True)
@@ -176,6 +185,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Recreating uq_discount_rules_tenant_code at the end of this downgrade
+    # FAILS if seasonal reuse has already produced two rules carrying the
+    # same code for one tenant (archived/expired beside live). That is the
+    # honest outcome: the old schema cannot represent those rows, so the
+    # operator must merge or rename the duplicates before downgrading past
+    # this revision. Nothing is deleted here to force it through.
     op.drop_table("discount_redemptions")
     op.drop_constraint(
         "ck_discount_rules_usage_limit_per_customer", "discount_rules", type_="check"
@@ -185,3 +200,6 @@ def downgrade() -> None:
     op.drop_column("discount_rules", "warehouse_id")
     op.drop_column("discount_rules", "usage_limit_per_customer")
     op.drop_column("discount_rules", "usage_limit")
+    op.create_unique_constraint(
+        "uq_discount_rules_tenant_code", "discount_rules", ["tenant_id", "code"]
+    )

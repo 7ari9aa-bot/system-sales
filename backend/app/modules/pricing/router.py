@@ -122,8 +122,12 @@ class DiscountRuleIn(BaseModel):
     priority: int = 0
     starts_on: date | None = None
     ends_on: date | None = None
-    usage_limit: int | None = Field(default=None, ge=1)
-    usage_limit_per_customer: int | None = Field(default=None, ge=1)
+    # Bounded like QuoteLineIn.quantity: the columns are Integer, so an
+    # unbounded limit (10**30) reached the database and answered an overflow
+    # 500 instead of refusing the request with 422. A million redemptions is
+    # beyond any single shop's campaign; NULL still means unlimited.
+    usage_limit: int | None = Field(default=None, ge=1, le=1_000_000)
+    usage_limit_per_customer: int | None = Field(default=None, ge=1, le=1_000_000)
     warehouse_id: uuid.UUID | None = None
     segment_id: uuid.UUID | None = None
 

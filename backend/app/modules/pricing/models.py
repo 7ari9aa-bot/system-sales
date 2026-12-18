@@ -159,8 +159,13 @@ class DiscountRule(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Ba
     starts_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     ends_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 
+    # No unique constraint on (tenant_id, code): a code is reused seasonally,
+    # so last season's archived/expired EID10 and this season's live one are
+    # two rows with the same code. "One live holder at a time" is enforced by
+    # PricingService._refuse_duplicate_live_code, whose window-overlap rule no
+    # plain or partial unique index can express (a partial index on active
+    # rows would also refuse a future non-overlapping window).
     __table_args__ = (
-        UniqueConstraint("tenant_id", "code", name="uq_discount_rules_tenant_code"),
         CheckConstraint("kind IN ('percent', 'amount')", name="ck_discount_rules_kind"),
         CheckConstraint(
             "scope IN ('order', 'category', 'variant')", name="ck_discount_rules_scope"

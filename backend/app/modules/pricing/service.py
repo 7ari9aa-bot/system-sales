@@ -428,9 +428,12 @@ class PricingService:
         window end before the new one starts) and the same code may be
         created again. What is refused is a second ACTIVE rule whose window
         overlaps the first, because the till would have two live answers to
-        one presented code. This is a check, not a database constraint — two
-        creations racing in the same instant can both pass it — so evaluation
-        still picks the eligible holder deterministically (see
+        one presented code. This is a check, deliberately not a database
+        constraint: a unique (tenant_id, code) would forbid seasonal reuse
+        outright, and a partial unique index on active rows would also refuse
+        a future window that does not overlap. The cost is that two creations
+        racing in the same instant can both pass it, so evaluation still
+        picks the eligible holder deterministically (see
         :meth:`evaluate_offers`) instead of assuming this guard held.
         """
         rows = await self.session.execute(

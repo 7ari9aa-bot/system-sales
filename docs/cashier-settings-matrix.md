@@ -23,7 +23,7 @@
 | `business.setup_state` | 1 | 2 | 1 | `app/core/activity_setup.py:40` | منطق + واجهة |
 | `reports.managers_see_profit` | 1 | 9 | 1 | `app/core/profit_report.py:501` | منطق + واجهة |
 | `business.terms_accepted_at` | 1 | 0 | 1 | `app/core/activity_setup.py:41` | منطق |
-| `pos.require_customer` | 3 | 5 | 1 | `app/modules/pos/service.py:1766` | منطق + واجهة |
+| `pos.require_customer` | 4 | 5 | 2 | `app/modules/pos/service.py:2146` | منطق + واجهة |
 | `einvoice.eta_enabled` | 1 | 21 | 0 | `app/modules/pos/eta_adapter.py:66` | مخرج + واجهة |
 | `einvoice.settings_confirmed` | 1 | 17 | 1 | `app/modules/pos/eta_adapter.py:74` | منطق + واجهة |
 | `einvoice.prices_include_vat` | 1 | 15 | 0 | `app/modules/pos/eta_adapter.py:67` | مخرج + واجهة |
