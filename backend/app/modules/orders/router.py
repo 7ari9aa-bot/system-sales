@@ -34,6 +34,8 @@ from app.modules.orders.routers.orders import (
     return_order,
 )
 from app.modules.orders.routers.payments import (
+    CodCollectionRequest,
+    CodSettlementRequest,
     PaymentCreateRequest,
     PaymentReconciliationRequest,
     RefundCreateRequest,
@@ -42,6 +44,8 @@ from app.modules.orders.routers.payments import (
     list_order_payments,
     list_order_status_history,
     reconcile_payment,
+    record_cod_collection,
+    settle_cod_collection,
 )
 from app.modules.orders.routers.shipments import (
     ShipmentCreateRequest,
@@ -66,6 +70,8 @@ for _endpoint in (
     list_order_status_history,
     create_payment,
     create_refund,
+    record_cod_collection,
+    settle_cod_collection,
     cancel_order,
     return_order,
     list_shipments,
@@ -77,6 +83,8 @@ for _endpoint in (
     _endpoint.__module__ = "app.modules.orders.router"
 
 __all__ = [
+    "CodCollectionRequest",
+    "CodSettlementRequest",
     "CreateOrderRequest",
     "DepositPolicyCreateRequest",
     "OrderItemRequest",
@@ -110,7 +118,9 @@ __all__ = [
     "list_orders",
     "list_shipments",
     "reconcile_payment",
+    "record_cod_collection",
     "return_order",
+    "settle_cod_collection",
     "router",
     "set_shipment_status",
     "update_shipping",

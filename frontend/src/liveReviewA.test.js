@@ -7,9 +7,13 @@ import { formatAxisValue, formatDayLabel } from "./components/dashboard/sections
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 
 describe("live-review A", () => {
-  it("orders links land on the sales log, not a new-sale POS screen", () => {
+  it("orders is the action queue; old invoice links still land on the sales log", () => {
     const app = read("./App.jsx");
-    expect(app).toContain('<Route path="/orders" element={<Navigate to="/cashier/sales" replace />} />');
+    // /orders became the apparel work queue («يحتاج إجراء») — it is a real
+    // page now, not a redirect. The live-review pin that survives is the
+    // deep link: an old /orders/<invoiceId> still lands on that invoice
+    // in the sales log, never on a new-sale POS screen.
+    expect(app).toContain('<Route path="/orders" element={<Orders />} />');
     expect(app).toContain("`/cashier/sales/${rest}`");
     expect(app).not.toContain('path="/orders" element={<Navigate to="/cashier/pos"');
   });
