@@ -217,6 +217,16 @@ async def test_action_queue_list_oldest_first_multi_status(db: AsyncSession, ten
     tenant_id = tenant_ctx.tenant_id
     first = await _shipped_order(db, tenant_id)
     second = await _shipped_order(db, tenant_id)
+    # Both orders are born in this test's one transaction, so the server
+    # default stamps them with the SAME created_at and the queue's UUID
+    # tie-break decides their order at random. Real queue rows arrive in
+    # separate transactions; pin that fact instead of asserting on a coin
+    # flip.
+    await db.execute(
+        text("UPDATE orders SET created_at = created_at - interval '1 hour' WHERE id = :id"),
+        {"id": str(first.id)},
+    )
+    await db.flush()
     await OrderService.change_status(db, tenant_id, second.id, "delivered")
     rows = await OrderService.list_orders(
         db,

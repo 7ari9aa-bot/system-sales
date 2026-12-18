@@ -154,31 +154,124 @@ def _pid_exists(pid: int) -> bool:
     return True
 
 
-def cgroup_free_memory_mb() -> float | None:
-    """Free memory under the cgroup limit, or None when unbounded/unknown.
+@dataclass(frozen=True)
+class CgroupMemory:
+    """One cgroup memory reading, in MiB.
 
-    Reads cgroup v2 (``memory.max``/``memory.current``) with a v1 fallback.
-    Unknown means "do not gate" — the child's own rlimit still applies.
+    ``free_mb`` is measured against the *working set*
+    (``current - inactive_file``), the same definition Kubernetes /
+    cAdvisor use for container memory usage. ``memory.current`` alone
+    counts reclaimable page cache as used: importing a large native
+    stack (Pipecat + onnxruntime) fills the cache with library and
+    model pages the kernel drops under pressure, so ``limit - current``
+    collapses toward zero on a box whose anonymous memory is nowhere
+    near the limit — and a gate reading it refuses work that fits
+    (2026-12-18: a voice call passed the 192 MB pre-build floor, then
+    "lost" over 128 MB during the cold build and was refused
+    post-build while the platform reported ~52% memory use).
+    Inactive file cache is the part the kernel reclaims first, so it
+    is headroom, not usage. Active file pages stay counted — the
+    conservative side.
     """
-    for max_path, cur_path in (
-        ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory.current"),
+
+    limit_mb: float
+    current_mb: float
+    inactive_file_mb: float
+    working_set_mb: float
+    free_mb: float
+    process_rss_mb: float | None
+
+    def describe(self) -> str:
+        rss = f"{self.process_rss_mb:.0f}" if self.process_rss_mb is not None else "unknown"
+        return (
+            f"limit_mb={self.limit_mb:.0f} current_mb={self.current_mb:.0f} "
+            f"inactive_file_mb={self.inactive_file_mb:.0f} "
+            f"working_set_mb={self.working_set_mb:.0f} free_mb={self.free_mb:.0f} "
+            f"process_rss_mb={rss}"
+        )
+
+
+def _process_rss_mb(status_path: Path = Path("/proc/self/status")) -> float | None:
+    try:
+        for line in status_path.read_text().splitlines():
+            if line.startswith("VmRSS:"):
+                return int(line.split()[1]) / 1024
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+
+def _stat_value_mb(stat_path: Path, key: str) -> float:
+    """One ``memory.stat`` counter in MiB; 0 when unreadable.
+
+    A missing stat file must not invent headroom: inactive cache is
+    then counted as usage, exactly the pre-fix reading.
+    """
+    try:
+        for line in stat_path.read_text().splitlines():
+            name, _, value = line.partition(" ")
+            if name == key:
+                return int(value) / (1024 * 1024)
+    except (OSError, ValueError):
+        return 0.0
+    return 0.0
+
+
+def cgroup_memory_snapshot(
+    root: Path = Path("/sys/fs/cgroup"),
+    *,
+    status_path: Path = Path("/proc/self/status"),
+) -> CgroupMemory | None:
+    """The cgroup memory reading, or None when unbounded/unknown.
+
+    Reads cgroup v2 (``memory.max``/``memory.current``/``memory.stat``)
+    with a v1 fallback (``memory.limit_in_bytes`` /
+    ``memory.usage_in_bytes`` / ``total_inactive_file``).
+    """
+    layouts = (
+        (root / "memory.max", root / "memory.current", root / "memory.stat", "inactive_file"),
         (
-            "/sys/fs/cgroup/memory/memory.limit_in_bytes",
-            "/sys/fs/cgroup/memory/memory.usage_in_bytes",
+            root / "memory" / "memory.limit_in_bytes",
+            root / "memory" / "memory.usage_in_bytes",
+            root / "memory" / "memory.stat",
+            "total_inactive_file",
         ),
-    ):
+    )
+    for max_path, cur_path, stat_path, inactive_key in layouts:
         try:
-            raw_max = Path(max_path).read_text().strip()
+            raw_max = max_path.read_text().strip()
             if raw_max == "max":
                 return None
             limit = int(raw_max)
             if limit >= 1 << 60:  # v1 "unlimited" sentinel territory
                 return None
-            current = int(Path(cur_path).read_text().strip())
+            current = int(cur_path.read_text().strip())
         except (OSError, ValueError):
             continue
-        return max(0.0, (limit - current) / (1024 * 1024))
+        limit_mb = limit / (1024 * 1024)
+        current_mb = current / (1024 * 1024)
+        inactive_mb = min(_stat_value_mb(stat_path, inactive_key), current_mb)
+        working_set_mb = max(0.0, current_mb - inactive_mb)
+        return CgroupMemory(
+            limit_mb=limit_mb,
+            current_mb=current_mb,
+            inactive_file_mb=inactive_mb,
+            working_set_mb=working_set_mb,
+            free_mb=max(0.0, limit_mb - working_set_mb),
+            process_rss_mb=_process_rss_mb(status_path),
+        )
     return None
+
+
+def cgroup_free_memory_mb() -> float | None:
+    """Free working-set memory under the cgroup limit.
+
+    None when unbounded/unknown. For OCR that means "do not gate" —
+    the child's own rlimit still applies; the voice unit treats
+    unknown as a refusal of its own.
+    """
+    snapshot = cgroup_memory_snapshot()
+    return snapshot.free_mb if snapshot is not None else None
 
 
 class OcrService:
