@@ -114,7 +114,7 @@ structlog==26.1.0
 tqdm==4.70.2
 truststore==0.10.5
 typing-extensions==4.16.0
-typing-inspection==0.4.2
+typing-inspection==0.4.5
 tzdata==2026.5
 urllib3==2.8.0
 uvicorn==0.54.0
