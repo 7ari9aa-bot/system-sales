@@ -61,13 +61,11 @@ class DeepgramConfig:
     def from_settings(cls, settings) -> DeepgramConfig:
         return cls(
             api_key=str(getattr(settings, "deepgram_api_key", "") or "").strip(),
-            base_url=str(
-                getattr(settings, "deepgram_base_url", "") or DEEPGRAM_EU_BASE_URL
-            ).strip().rstrip("/"),
+            base_url=str(getattr(settings, "deepgram_base_url", "") or DEEPGRAM_EU_BASE_URL)
+            .strip()
+            .rstrip("/"),
             model=str(getattr(settings, "deepgram_model", "") or DEEPGRAM_MODEL).strip(),
-            language=str(
-                getattr(settings, "deepgram_language", "") or DEEPGRAM_LANGUAGE
-            ).strip(),
+            language=str(getattr(settings, "deepgram_language", "") or DEEPGRAM_LANGUAGE).strip(),
         )
 
     def refusal(self) -> str | None:

@@ -358,9 +358,7 @@ def _fake_stt_service(*, fail_on_stop=False, permanent=False):
                 and direction is FrameDirection.DOWNSTREAM
             ):
                 self.failures += 1
-                await self.push_error(
-                    "STT failed: HTTP 500", force_treat_as_permanent=permanent
-                )
+                await self.push_error("STT failed: HTTP 500", force_treat_as_permanent=permanent)
             await self.push_frame(frame, direction)
 
     return FakeDeepgramSTTService()
