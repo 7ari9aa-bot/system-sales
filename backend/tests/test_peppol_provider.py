@@ -88,8 +88,11 @@ async def test_peppol_provider_lifecycle():
     signed = await provider.sign_document(context, payload, device)
     assert signed.icv == 1
 
-    # 3. Submit
+    # 3. Submit: Peppol transmission is not activated, so this must fail
+    # explicitly — never "submitted" with an invented message id.
     submission = await provider.submit(signed, device)
-    assert submission.success is True
-    assert submission.status == "submitted"
-    assert submission.authority_uuid is not None
+    assert submission.success is False
+    assert submission.status == "failed"
+    assert submission.authority_uuid is None
+    assert any("غير مفعّل" in e for e in submission.errors)
+    assert submission.raw_response == {}

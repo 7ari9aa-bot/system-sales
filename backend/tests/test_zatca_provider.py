@@ -160,8 +160,11 @@ async def test_zatca_provider_lifecycle():
     assert decoded_qr[1].decode("utf-8") == "شركة المتجر السعودي للتجارة"
     assert decoded_qr[2].decode("utf-8") == "310123456700003"
 
-    # 3. Submit
+    # 3. Submit: ZATCA transmission is not activated, so this must fail
+    # explicitly — never "reported" with an invented authority UUID.
     submission = await provider.submit(signed, device)
-    assert submission.success is True
-    assert submission.status == "reported"  # Simplified B2C reported to ZATCA
-    assert submission.authority_uuid is not None
+    assert submission.success is False
+    assert submission.status == "failed"
+    assert submission.authority_uuid is None
+    assert any("غير مفعّل" in e for e in submission.errors)
+    assert submission.raw_response == {}

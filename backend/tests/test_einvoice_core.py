@@ -85,11 +85,13 @@ async def test_sandbox_provider_lifecycle():
     assert len(signed.signature) > 0
     assert len(signed.qr_code) > 0
 
-    # 3. Submit
+    # 3. Submit: the sandbox talks to no authority, so it must fail
+    # explicitly instead of minting a "cleared" document.
     submission = await provider.submit(signed, device)
-    assert submission.success is True
-    assert submission.status == "cleared"
-    assert submission.authority_uuid is not None
+    assert submission.success is False
+    assert submission.status == "failed"
+    assert submission.authority_uuid is None
+    assert any("غير مفعّل" in e for e in submission.errors)
 
 
 @pytest.mark.asyncio
@@ -140,9 +142,16 @@ def test_provider_registry_resolution():
     assert isinstance(sandbox, SandboxEInvoiceProvider)
     assert sandbox.provider_type == "sandbox"
 
-    # Default fallback
-    fallback = get_einvoice_provider(country_code="XX")
-    assert isinstance(fallback, SandboxEInvoiceProvider)
+    # No silent sandbox fallback: an unknown country or provider is an
+    # explicit refusal, never a simulated success.
+    from app.core.errors import ValidationError
+
+    with pytest.raises(ValidationError):
+        get_einvoice_provider(country_code="XX")
+    with pytest.raises(ValidationError):
+        get_einvoice_provider("no_such_provider")
+    with pytest.raises(ValidationError):
+        get_einvoice_provider()
 
 
 @pytest.mark.asyncio

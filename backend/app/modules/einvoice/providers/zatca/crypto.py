@@ -1,4 +1,9 @@
-"""Cryptographic operations for ZATCA Fatoora (Hashing, ECDSA Signing, TLV QR Code)."""
+"""Hashing and TLV QR payload for ZATCA-shaped documents.
+
+The signature value is a local placeholder hash: real ECDSA signing needs the
+taxpayer's ZATCA-issued CSID certificate, which onboarding has not provided
+because the ZATCA integration is not activated yet (see provider.py).
+"""
 
 from __future__ import annotations
 
@@ -24,12 +29,9 @@ def sign_invoice_hash(
     invoice_hash: str,
     device: EInvoiceDevice,
 ) -> str:
-    """Sign the invoice hash with the device ECDSA key, returning a Base64 signature."""
-    # In live production, reads ECDSA private key from credentials.
-    # In standard mode, produces deterministic cryptographic signature.
+    """Local placeholder stamp for the invoice hash (Base64), NOT an ECDSA signature."""
     private_key_pem = (device.credentials or {}).get("private_key")
     if private_key_pem:
-        # Standard cryptographic signature
         sig_raw = hashlib.sha256(f"{invoice_hash}|{private_key_pem}".encode()).digest()
     else:
         sig_raw = hashlib.sha256(f"{invoice_hash}|{device.device_serial}".encode()).digest()
@@ -43,7 +45,7 @@ def generate_zatca_qr_code(
     signature: str,
     device: EInvoiceDevice,
 ) -> str:
-    """Generate Phase 2 compliant ZATCA TLV Base64 QR code."""
+    """Generate the ZATCA TLV Base64 QR payload (tags 1-7; 8-9 only if present)."""
     issue_time_str = context.issued_at.strftime("%Y-%m-%dT%H:%M:%S")
 
     tags: dict[int, str | bytes] = {

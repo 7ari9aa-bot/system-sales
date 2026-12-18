@@ -1,10 +1,18 @@
-"""UAE FTA E-Invoicing Peppol PINT AE provider implementation."""
+"""UAE Peppol PINT AE provider — document building only, for now.
+
+What exists here: PINT AE UBL 2.1 XML construction and the local ICV/PIH
+chain. What does NOT exist yet: any Accredited Service Provider (ASP)
+integration, so no document is dispatched into the Peppol network. Until
+that integration is built and activated, ``submit`` and ``check_status``
+fail explicitly as not activated — they must never report a document as
+submitted/delivered or invent a Peppol message id for a transmission that
+never happened.
+"""
 
 from __future__ import annotations
 
 import base64
 import hashlib
-import uuid
 from typing import TYPE_CHECKING
 
 from app.modules.einvoice.ports import (
@@ -13,6 +21,7 @@ from app.modules.einvoice.ports import (
     GeneratedPayload,
     SignedPayload,
     SubmissionResult,
+    not_activated_result,
 )
 from app.modules.einvoice.providers.peppol_ae.pint import build_pint_ae_xml
 from app.modules.einvoice.providers.sandbox import INITIAL_PIH_SEED
@@ -20,9 +29,13 @@ from app.modules.einvoice.providers.sandbox import INITIAL_PIH_SEED
 if TYPE_CHECKING:
     from app.modules.einvoice.models import EInvoiceDevice
 
+NOT_ACTIVATED_MESSAGE = (
+    "إرسال الفواتير عبر شبكة Peppol غير مفعّل بعد؛ لم تُرسل الفاتورة إلى أي جهة، ولم تُسلَّم عبر الشبكة."
+)
+
 
 class PeppolAeEInvoiceProvider(EInvoiceProvider):
-    """Peppol PINT AE 5-Corner E-Invoicing Provider for UAE."""
+    """Builds PINT AE documents locally; Peppol transmission is not activated."""
 
     @property
     def provider_type(self) -> str:
@@ -45,7 +58,7 @@ class PeppolAeEInvoiceProvider(EInvoiceProvider):
         payload: GeneratedPayload,
         device: EInvoiceDevice,
     ) -> SignedPayload:
-        """Apply signature, advance monotonic ICV, and return signed payload."""
+        """Stamp the local hash chain (ICV/PIH); the stamp is not an ASP signature."""
         next_icv = (device.icv_counter or 0) + 1
         pih = device.last_pih or INITIAL_PIH_SEED
 
@@ -67,39 +80,17 @@ class PeppolAeEInvoiceProvider(EInvoiceProvider):
         signed: SignedPayload,
         device: EInvoiceDevice,
     ) -> SubmissionResult:
-        """Transmit to Accredited Service Provider (ASP) Peppol gateway."""
-        creds = device.credentials or {}
-        asp_endpoint = creds.get("asp_endpoint")
+        """Refuse explicitly: no ASP/Peppol transmission exists yet.
 
-        if not asp_endpoint or "sandbox" in asp_endpoint or "test" in asp_endpoint:
-            tracking_id = str(uuid.uuid4())
-            return SubmissionResult(
-                success=True,
-                status="submitted",
-                authority_uuid=tracking_id,
-                warnings=[],
-                errors=[],
-                raw_response={
-                    "peppolMessageId": tracking_id,
-                    "routingStatus": "DISPATCHED_TO_CORNER_2",
-                },
-            )
-
-        return SubmissionResult(
-            success=True,
-            status="submitted",
-            authority_uuid=str(uuid.uuid4()),
-            raw_response={"status": "SUBMITTED"},
-        )
+        Credentials on the device (an ``asp_endpoint`` included) do not change
+        this — there is no transmission code behind them to activate.
+        """
+        return not_activated_result(NOT_ACTIVATED_MESSAGE)
 
     async def check_status(
         self,
         authority_uuid: str,
         device: EInvoiceDevice,
     ) -> SubmissionResult:
-        return SubmissionResult(
-            success=True,
-            status="cleared",
-            authority_uuid=authority_uuid,
-            raw_response={"status": "DELIVERED_TO_CORNER_4", "uuid": authority_uuid},
-        )
+        """Refuse explicitly: nothing was ever dispatched to query about."""
+        return not_activated_result(NOT_ACTIVATED_MESSAGE)
