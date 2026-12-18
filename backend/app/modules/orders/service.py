@@ -1231,11 +1231,6 @@ class OrderService:
                 f"order {order_id} cannot be cancelled from status '{order.status}'"
             )
         await OrderService._release_order_stock(session, tenant_id, order)
-        # The offers come back with the stock: a cancelled order must not
-        # keep a limited coupon spent.
-        PricingService = _pricing_service().PricingService
-
-        await PricingService(session, tenant_id).reverse_redemptions(order_id=order.id)
         await OrderService._transition(
             session,
             tenant_id,
@@ -1317,6 +1312,30 @@ class OrderService:
         return await InventoryService.get_default_warehouse(session, tenant_id)
 
     @staticmethod
+    async def mark_cancelled(
+        session: AsyncSession,
+        tenant_id: UUID,
+        order: Order,
+        *,
+        by_user_id: UUID | None = None,
+    ) -> None:
+        """Move an order to cancelled through the one transition path.
+
+        For callers that cancel as part of a bigger document (the till's
+        void): the status, history, saga, event and offer-redemption
+        reversal all happen exactly as a plain cancellation's do, instead
+        of a direct ``order.status = ...`` assignment that skips them.
+        """
+        await OrderService._transition(
+            session,
+            tenant_id,
+            order,
+            "cancelled",
+            by_user_id=by_user_id,
+            event_type="order.cancelled",
+        )
+
+    @staticmethod
     async def _transition(
         session: AsyncSession,
         tenant_id: UUID,
@@ -1371,6 +1390,15 @@ class OrderService:
             # when If-Match was supplied; otherwise the row's current version).
             aggregate_version=order.version,
         )
+
+        if to_status == "cancelled" and from_status != "cancelled":
+            # The offers come back with the cancellation, on EVERY path
+            # that lands here — cancel_order, change_status, the till's
+            # void (mark_cancelled) — so a limited coupon is never left
+            # spent on an order that no longer exists.
+            PricingService = _pricing_service().PricingService
+
+            await PricingService(session, tenant_id).reverse_redemptions(order_id=order.id)
 
         # Gap 9: the bell hears the milestones — confirmed / being prepared
         # ("ready") / shipped / delivered. Anything else (cancelled, refunded,

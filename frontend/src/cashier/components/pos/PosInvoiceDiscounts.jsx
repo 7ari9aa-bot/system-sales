@@ -73,7 +73,7 @@ export default function PosInvoiceDiscounts({
           />
         </div>
       ) : null}
-      {offerNote ? <p role="status" className="max-w-[210px] text-[11px] font-semibold text-emerald-700">{offerNote}</p> : null}
+      {offerNote ? <p role="status" className="max-w-[210px] text-[11px] font-semibold text-success">{offerNote}</p> : null}
       {note ? <p role="status" className="max-w-[210px] text-[11px] font-semibold text-amber-700">{note}</p> : null}
     </div>
   );

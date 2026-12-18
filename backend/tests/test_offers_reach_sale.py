@@ -191,6 +191,36 @@ def test_the_ceiling_clamps_the_applied_rows_themselves() -> None:
     assert result["capped"] is True
 
 
+def test_a_zero_ceiling_means_no_offer_discount_not_no_ceiling() -> None:
+    # max_order_discount_pct=0 is the merchant saying "no offer discount".
+    # It used to fall through the ceiling>0 check and let the offer run.
+    auto = _Rule(kind="percent", value=40)
+    service = _service([auto], settings={"pricing.max_order_discount_pct": 0})
+    result = _evaluate(service)
+    assert result["discount"] == Decimal("0.00")
+    assert result["applied"] == []
+    assert result["capped"] is True
+
+    coded = _Rule(kind="percent", value=40, code="EID", requires_code=True)
+    service = _service([coded], settings={"pricing.max_order_discount_pct": 0})
+    with pytest.raises(ValidationError, match="لا يمنح هذا العرض"):
+        _evaluate(service, code="EID")
+
+
+def test_a_ceiling_that_rounds_to_zero_clamps_to_zero() -> None:
+    # 0.004% of 100.00 is 0.004, which rounds to 0.00: the clamp binds at
+    # 0.00 instead of being skipped as "no ceiling".
+    rule = _Rule(kind="percent", value=40)
+    service = _service([rule], settings={"pricing.max_order_discount_pct": "0.004"})
+    assert _evaluate(service)["discount"] == Decimal("0.00")
+
+
+def test_an_unset_ceiling_is_uncapped() -> None:
+    rule = _Rule(kind="percent", value=40)
+    service = _service([rule], settings={"pricing.max_order_discount_pct": None})
+    assert _evaluate(service)["discount"] == Decimal("40.00")
+
+
 def test_the_quote_wire_refuses_a_forged_price_or_date() -> None:
     from pydantic import ValidationError as PydanticValidationError
 
@@ -408,3 +438,67 @@ async def test_cancelling_the_order_gives_the_coupon_back(db, tenant_ctx) -> Non
         db, tenant_ctx.tenant_id, customer.id, items, channel="dashboard", coupon_code="ONE"
     )
     assert Decimal(str(again.grand_total)) == Decimal("90.00")
+
+
+async def test_change_status_to_cancelled_gives_the_coupon_back(db, tenant_ctx) -> None:
+    """POST /orders/{id}/status cancelling must reverse like cancel_order."""
+    from app.modules.orders.service import OrderService
+
+    _shift, variant, customer = await _till(db, tenant_ctx)
+    await _rule(db, tenant_ctx, code="ONE", requires_code=True, usage_limit=1)
+    items = [{"variant_id": variant.id, "quantity": 1}]
+
+    order = await OrderService.create_order(
+        db, tenant_ctx.tenant_id, customer.id, items, channel="dashboard", coupon_code="ONE"
+    )
+    await OrderService.change_status(db, tenant_ctx.tenant_id, order.id, "cancelled")
+    rows = await _ledger(db, tenant_ctx)
+    assert [r.status for r in rows] == ["reversed"]
+
+    again = await OrderService.create_order(
+        db, tenant_ctx.tenant_id, customer.id, items, channel="dashboard", coupon_code="ONE"
+    )
+    assert Decimal(str(again.grand_total)) == Decimal("90.00")
+
+
+async def test_voiding_the_sale_gives_the_coupon_back(db, tenant_ctx) -> None:
+    """PosService.void_sale cancelling must reverse like cancel_order."""
+    from app.modules.pos.service import PosService
+    from app.modules.settings.service import SettingsService
+
+    shift, variant, customer = await _till(db, tenant_ctx)
+    await _rule(db, tenant_ctx, code="ONE", requires_code=True, usage_limit=1)
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", True)
+
+    sold = await PosService.record_sale(
+        db,
+        tenant_ctx.tenant_id,
+        shift.register_id,
+        items=[{"variant_id": str(variant.id), "quantity": 1}],
+        customer_id=customer.id,
+        coupon_code="ONE",
+        payments=[{"method": "cash", "amount": "90.00"}],
+    )
+    assert sold["grand_total"] == "90.00"
+    await PosService.void_sale(
+        db,
+        tenant_ctx.tenant_id,
+        shift.id,
+        order_id=sold["order_id"],
+        reason="أُلغيت الفاتورة",
+        actor_user_id=tenant_ctx.user.id,
+        shift_override=True,
+    )
+    rows = await _ledger(db, tenant_ctx)
+    assert [r.status for r in rows] == ["reversed"]
+
+    again = await PosService.record_sale(
+        db,
+        tenant_ctx.tenant_id,
+        shift.register_id,
+        items=[{"variant_id": str(variant.id), "quantity": 1}],
+        customer_id=customer.id,
+        coupon_code="ONE",
+        payments=[{"method": "cash", "amount": "90.00"}],
+    )
+    assert again["grand_total"] == "90.00"

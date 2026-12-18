@@ -719,10 +719,19 @@ class PricingService:
             applies = applies[:1]
 
         discount = sum((a["amount"] for a in applies), Decimal("0.00"))
-        ceiling_pct = _money(values.get("pricing.max_order_discount_pct")) or Decimal("0")
-        ceiling = (subtotal * ceiling_pct / Decimal("100")).quantize(_CENTS, rounding=ROUND_HALF_UP)
+        # A configured ceiling binds even at zero: max_order_discount_pct=0
+        # is the merchant saying "no offer discount", not "no ceiling".
+        # Only a genuinely unset value (None) means uncapped. A small
+        # ceiling that rounds to 0.00 clamps to 0.00 the same way.
+        ceiling_pct = _money(values.get("pricing.max_order_discount_pct"))
         capped = False
-        if ceiling > 0 and discount > ceiling:
+        if ceiling_pct is not None:
+            ceiling = (subtotal * ceiling_pct / Decimal("100")).quantize(
+                _CENTS, rounding=ROUND_HALF_UP
+            )
+        else:
+            ceiling = None
+        if ceiling is not None and discount > ceiling:
             # Clamp the applied rows themselves, last one first, so the ledger
             # records what was actually given — never a promised figure the
             # ceiling then took back.
@@ -733,9 +742,15 @@ class PricingService:
                 cut = min(entry["amount"], excess)
                 entry["amount"] -= cut
                 excess -= cut
+            coded_clamped_away = any(a["coded"] and a["amount"] <= 0 for a in applies)
             applies = [a for a in applies if a["amount"] > 0]
             discount = ceiling
             capped = True
+            if coded_clamped_away and not any(a["coded"] for a in applies):
+                # The presented code was valid but the shop's ceiling took
+                # its whole discount: say so instead of silently charging
+                # full price after a code was typed.
+                raise ValidationError("لا يمنح هذا العرض خصمًا على هذه الفاتورة.")
         discount = min(discount, subtotal)
 
         return {
@@ -747,21 +762,32 @@ class PricingService:
 
     async def _rules_for_evaluation(self, *, lock: bool) -> list[DiscountRule]:
         rules = await self.list_discount_rules()
-        if not lock or not any(
-            getattr(r, "usage_limit", None) is not None
-            or getattr(r, "usage_limit_per_customer", None) is not None
-            for r in rules
-        ):
-            # No limited rule: nothing to serialise, so an ordinary sale
-            # never queues behind another till's offer evaluation.
+        if not lock:
             return rules
+        # Lock ONLY the limited rules: they are the ones whose redemption
+        # count must serialise. Locking every rule of the shop until the
+        # sale commits would queue every till behind any limited coupon.
+        # The predicate is read fresh (a rule limited a moment ago is
+        # locked too) and populate_existing refreshes the identity map, so
+        # a coupon archived between the list read and the lock is seen
+        # archived, never redeemed from stale fields.
         rows = await self.session.execute(
             select(DiscountRule)
-            .where(DiscountRule.tenant_id == self.tenant_id)
+            .where(
+                DiscountRule.tenant_id == self.tenant_id,
+                (DiscountRule.usage_limit.is_not(None))
+                | (DiscountRule.usage_limit_per_customer.is_not(None)),
+            )
             .order_by(DiscountRule.id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
-        return list(rows.scalars())
+        locked = {row.id: row for row in rows.scalars()}
+        if not locked:
+            return rules
+        merged = [locked.pop(rule.id, rule) for rule in rules]
+        merged.extend(locked.values())
+        return merged
 
     async def _offer_refusal(
         self,

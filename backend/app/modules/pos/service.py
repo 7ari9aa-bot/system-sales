@@ -5122,8 +5122,12 @@ class PosService(PosReceiptReads):
             )
 
         # The order is no longer a sale: every report that reads order status must drop it, and a
-        # second void must find it already reversed.
-        order.status = "cancelled"
+        # second void must find it already reversed. Through the orders
+        # transition, not a direct assignment, so the history, saga, event
+        # and offer-redemption reversal happen as a cancellation's do.
+        await PosService._order_service().mark_cancelled(
+            session, tenant_id, order, by_user_id=actor_user_id
+        )
 
         # Settle the WHOLE sale value, not only what was collected: the tenders
         # give back what they took, and the part the sale never collected (put
