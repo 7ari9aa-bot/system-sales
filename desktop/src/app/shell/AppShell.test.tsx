@@ -85,6 +85,25 @@ describe('<AppShell> navigation follows real server permissions', () => {
     await waitFor(() => expect(screen.queryByText('مرتجع فاتورة')).toBeNull())
   })
 
+  it('Escape closes the palette from any focus inside it, leaking to nothing beneath', async () => {
+    setup([])
+    fireEvent.click(await screen.findByText(/↩ مرتجع/))
+    expect(await screen.findByText('مرتجع فاتورة')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /منى/ }))
+    expect(screen.getByRole('menu')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    await screen.findByLabelText('بحث في الأوامر')
+    // Focus sits on an option (Tab/click), not the search input: Escape
+    // must still close the top layer only — not the cashier modal, and
+    // not the account menu behind the palette.
+    const option = screen.getAllByRole('option')[0] as HTMLElement
+    option.focus()
+    fireEvent.keyDown(option, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByLabelText('بحث في الأوامر')).toBeNull())
+    expect(screen.getByText('مرتجع فاتورة')).toBeTruthy()
+    expect(screen.getByRole('menu')).toBeTruthy()
+  })
+
   it('restores the last tab from workstation preferences', async () => {
     const backing = new Map<string, string>([
       ['workstation.json', JSON.stringify({ lastTab: 'dashboard' })],

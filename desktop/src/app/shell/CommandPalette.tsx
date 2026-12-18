@@ -34,6 +34,22 @@ export const CommandPalette: FC<{
     inputRef.current?.focus()
   }, [])
 
+  // Escape belongs to the palette layer wherever focus sits inside it
+  // (search input, an option button, the card): capture it before any
+  // window handler beneath the palette — the cashier modal, the account
+  // menu — can see it, so one Escape closes only the top layer and
+  // never leaks through to what is behind it.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      onClose()
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [onClose])
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return commands
@@ -75,10 +91,7 @@ export const CommandPalette: FC<{
             value={query}
             onChange={(e) => { setQuery(e.target.value); setHighlight(0) }}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                onClose()
-              } else if (e.key === 'ArrowDown') {
+              if (e.key === 'ArrowDown') {
                 e.preventDefault()
                 setHighlight((h) => Math.min(h + 1, Math.max(visible.length - 1, 0)))
               } else if (e.key === 'ArrowUp') {
