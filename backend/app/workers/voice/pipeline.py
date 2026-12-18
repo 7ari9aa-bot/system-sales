@@ -61,6 +61,11 @@ STT_FAILURE_SENTENCE = "عذرًا، تعذّر سماع ما قلتَه الآ�
 #: back-to-back; one spoken failure per window is information, a loop
 #: of them is noise billed per sentence.
 STT_FAILURE_COOLDOWN_SECONDS = 10.0
+#: If Deepgram never confirms finalization after VAD stop, pending
+#: final chunks flush as one turn after this bound instead of being
+#: silently discarded by the next speech start. Finalization normally
+#: arrives far sooner; this is the lost-confirmation backstop.
+TRANSCRIPT_FINALIZE_TIMEOUT_SECONDS = 2.0
 
 #: Answer audio leaves in 20 ms frames at real-time pace. Publishing a
 #: whole sentence the moment Sawtak streams it would let the browser
@@ -452,6 +457,7 @@ def build_call_session(
             #: finalized frame (or TranscriptionFinalizedFrame) may
             #: start exactly one brain turn with all chunks joined.
             self._pending_transcript: list[str] = []
+            self._pending_flush_task: asyncio.Task | None = None
             #: Serialises LLM response frames: the turn task and the
             #: STT-failure announcement (error-handler task) must never
             #: interleave Start/Text/End into the TTS aggregator.
@@ -468,6 +474,9 @@ def build_call_session(
         def discard_pending_transcript(self) -> None:
             """Drop unfinalized chunks so they cannot leak into a turn."""
             self._pending_transcript = []
+            if self._pending_flush_task is not None:
+                self._pending_flush_task.cancel()
+                self._pending_flush_task = None
 
         def close(self) -> None:
             # No turn, no failure sentence, no synthesis after close:
@@ -518,10 +527,13 @@ def build_call_session(
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
             if isinstance(frame, VADUserStartedSpeakingFrame):
-                # Any unfinalized chunks still pending belong to the
-                # previous utterance; a new speech start must not let
-                # them leak into this turn.
-                self.discard_pending_transcript()
+                # Unfinalized chunks still pending are words the
+                # caller already said whose finalize confirmation has
+                # not landed; keep them and let this speech continue
+                # the same turn instead of discarding them silently.
+                if self._pending_flush_task is not None:
+                    self._pending_flush_task.cancel()
+                    self._pending_flush_task = None
                 marks["speech_started_at"] = time.perf_counter()
                 marks["speech_ended_at"] = None
                 marks["first_interim_at"] = None
@@ -557,6 +569,11 @@ def build_call_session(
                 return
             if isinstance(frame, VADUserStoppedSpeakingFrame):
                 marks["speech_ended_at"] = time.perf_counter()
+                if self._pending_flush_task is not None:
+                    self._pending_flush_task.cancel()
+                self._pending_flush_task = asyncio.create_task(
+                    self._flush_pending_after_timeout(), name="pipecat-transcript-finalize-timeout"
+                )
                 await self.push_frame(frame, direction)
                 return
             if (
@@ -599,8 +616,28 @@ def build_call_session(
                 return
             await self.push_frame(frame, direction)
 
+        async def _flush_pending_after_timeout(self) -> None:
+            try:
+                await asyncio.sleep(TRANSCRIPT_FINALIZE_TIMEOUT_SECONDS)
+            except asyncio.CancelledError:
+                return
+            self._pending_flush_task = None
+            if self._pending_transcript and not self._closed and not self._handed_off:
+                logger.warning(
+                    "voice.pipecat_transcript_finalize_timeout session=%s chars=%s chunks=%s",
+                    session_id,
+                    sum(len(chunk) for chunk in self._pending_transcript),
+                    len(self._pending_transcript),
+                )
+                self._flush_pending_transcript()
+
         def _flush_pending_transcript(self) -> None:
             """Start exactly one turn from all final chunks received."""
+            if self._pending_flush_task is not None:
+                current = asyncio.current_task()
+                if self._pending_flush_task is not current:
+                    self._pending_flush_task.cancel()
+                self._pending_flush_task = None
             chunks = self._pending_transcript
             self._pending_transcript = []
             text = " ".join(chunks).strip()

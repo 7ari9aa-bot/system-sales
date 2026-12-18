@@ -298,6 +298,28 @@ def test_deepgram_service_construction_is_eu_ar_eg_and_mip_opt_out():
     assert isinstance(init["settings"], FakeSettings)
 
 
+def test_deepgram_eu_client_verification_fails_closed():
+    """Pipecat's silent global-endpoint fallback must refuse the call."""
+    from types import SimpleNamespace
+
+    from app.workers.voice.stt import DeepgramUnavailable, _verify_eu_client
+
+    def service_with(base, production):
+        environment = SimpleNamespace(base=base, production=production)
+        wrapper = SimpleNamespace(get_environment=lambda: environment)
+        return SimpleNamespace(_client=SimpleNamespace(_client_wrapper=wrapper))
+
+    _verify_eu_client(
+        service_with("https://api.eu.deepgram.com", "wss://api.eu.deepgram.com")
+    )
+    with pytest.raises(DeepgramUnavailable, match="EU endpoint"):
+        _verify_eu_client(
+            service_with("https://api.deepgram.com", "wss://api.deepgram.com")
+        )
+    with pytest.raises(DeepgramUnavailable, match="EU endpoint"):
+        _verify_eu_client(SimpleNamespace(_client=None))
+
+
 # --------------------------------------------------- relay + service ----
 
 
@@ -1318,6 +1340,57 @@ async def test_deepgram_final_chunks_accumulate_into_one_turn():
                 break
             await asyncio.sleep(0.1)
         assert turns == ["مبيعات النهارده كام يا لونا؟", "والمخزون"]
+    finally:
+        await session.close()
+
+
+async def test_missing_finalize_confirmation_flushes_pending_chunks(monkeypatch):
+    """No finalize confirmation: words flush by timeout, not silence."""
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import (
+        TranscriptionFrame,
+        VADUserStartedSpeakingFrame,
+        VADUserStoppedSpeakingFrame,
+    )
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    from app.workers.voice import pipeline as pipeline_module
+
+    monkeypatch.setattr(pipeline_module, "TRANSCRIPT_FINALIZE_TIMEOUT_SECONDS", 0.2)
+    turns: list[str] = []
+
+    async def turn_runner(transcript, key):
+        turns.append(transcript)
+        return "تمام."
+
+    async def send_audio(pcm: bytes):
+        return None
+
+    session = _pipeline_session(
+        sawtak_handler=lambda request: httpx.Response(
+            200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"}
+        ),
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+    )
+    await session.start()
+    try:
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="المخزون كام",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+        for _ in range(50):
+            if turns:
+                break
+            await asyncio.sleep(0.1)
+        assert turns == ["المخزون كام"]
     finally:
         await session.close()
 

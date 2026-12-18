@@ -138,6 +138,8 @@ def build_deepgram_stt_service(config: DeepgramConfig, *, service_factory=None):
         audio_passthrough=False,
         settings=settings,
     )
+    if service_factory.__module__.startswith("pipecat."):
+        _verify_eu_client(service)
     logger.info(
         "voice.pipecat_stt_config provider=deepgram model=%s language=%s region=eu "
         "mip_opt_out=true endpointing_ms=%s",
@@ -146,3 +148,26 @@ def build_deepgram_stt_service(config: DeepgramConfig, *, service_factory=None):
         ENDPOINTING_MS,
     )
     return service
+
+
+def _verify_eu_client(service) -> None:
+    """Fail closed if Pipecat fell back to Deepgram's global endpoint.
+
+    Pipecat's Deepgram service catches custom-base-url construction
+    failures and silently falls back to the default (global) client.
+    That would break the EU-only egress record while looking healthy,
+    so the constructed client's environment is checked here and any
+    non-EU or unverifiable endpoint refuses the call before audio
+    flows. The check reads only endpoint URLs, never the key.
+    """
+    client = getattr(service, "_client", None)
+    wrapper = getattr(client, "_client_wrapper", None)
+    get_environment = getattr(wrapper, "get_environment", None)
+    environment = get_environment() if callable(get_environment) else None
+    base = getattr(environment, "base", None)
+    production = getattr(environment, "production", None)
+    if base != DEEPGRAM_EU_BASE_URL or production != "wss://api.eu.deepgram.com":
+        raise DeepgramUnavailable(
+            "Deepgram client is not on the EU endpoint "
+            f"(base={base!r}); Pipecat voice is refused"
+        )
