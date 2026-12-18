@@ -460,6 +460,7 @@ class AuthService:
             raise ValidationError(f"vertical is not live yet: {vertical}")
         effective_vertical = normalized_vertical or vertical_for_sector(sector)
 
+        base: str | None = None
         if tenant_slug is None:
             # The slug comes from the STORE name, transliterated when Arabic
             # ("براند كوتون" -> "brand-kwtwn"). A name with no slug characters
@@ -535,8 +536,38 @@ class AuthService:
             tenant.timezone = _country.default_timezone
             tenant.currency = _country.currency
             tenant.dialect = _country.default_dialect
-        session.add(tenant)
-        await session.flush()
+        # The slug check above is check-then-insert: two shops with the same
+        # name registering at the same moment both see the slug free, and the
+        # loser's flush died on tenants_slug_key as a 500. The unique index
+        # is the real arbiter — retry the insert inside a savepoint with a
+        # suffixed slug (auto-generated slugs only; an explicitly requested
+        # slug that collides is a conflict, exactly as checked above).
+        from sqlalchemy.exc import IntegrityError
+
+        for _slug_attempt in range(6):
+            try:
+                async with session.begin_nested():
+                    session.add(tenant)
+                    await session.flush()
+                break
+            except IntegrityError:
+                if base is None or _slug_attempt == 5:
+                    raise
+                session.expunge(tenant)
+                tenant = Tenant(
+                    slug=f"{base}-{uuid.uuid4().hex[:6]}",
+                    name=tenant_name,
+                    signup_visitor_id=visitor_id,
+                    workspace_id=workspace.id,
+                    application_key=effective_vertical or "general",
+                )
+                if country_code is not None:
+                    tenant.country_code = country_code
+                _country = get_country(tenant.country_code)
+                if _country is not None:
+                    tenant.timezone = _country.default_timezone
+                    tenant.currency = _country.currency
+                    tenant.dialect = _country.default_dialect
         # Bind BEFORE the back-link: the workspaces UPDATE policy admits the
         # row while it is still tenant-less only via the owner branch
         # (owner_user_id = app.user_id), and admits the new tenant link only
