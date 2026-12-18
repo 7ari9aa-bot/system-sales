@@ -168,6 +168,5 @@ def _verify_eu_client(service) -> None:
     production = getattr(environment, "production", None)
     if base != DEEPGRAM_EU_BASE_URL or production != "wss://api.eu.deepgram.com":
         raise DeepgramUnavailable(
-            "Deepgram client is not on the EU endpoint "
-            f"(base={base!r}); Pipecat voice is refused"
+            f"Deepgram client is not on the EU endpoint (base={base!r}); Pipecat voice is refused"
         )

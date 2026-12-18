@@ -309,13 +309,9 @@ def test_deepgram_eu_client_verification_fails_closed():
         wrapper = SimpleNamespace(get_environment=lambda: environment)
         return SimpleNamespace(_client=SimpleNamespace(_client_wrapper=wrapper))
 
-    _verify_eu_client(
-        service_with("https://api.eu.deepgram.com", "wss://api.eu.deepgram.com")
-    )
+    _verify_eu_client(service_with("https://api.eu.deepgram.com", "wss://api.eu.deepgram.com"))
     with pytest.raises(DeepgramUnavailable, match="EU endpoint"):
-        _verify_eu_client(
-            service_with("https://api.deepgram.com", "wss://api.deepgram.com")
-        )
+        _verify_eu_client(service_with("https://api.deepgram.com", "wss://api.deepgram.com"))
     with pytest.raises(DeepgramUnavailable, match="EU endpoint"):
         _verify_eu_client(SimpleNamespace(_client=None))
 
