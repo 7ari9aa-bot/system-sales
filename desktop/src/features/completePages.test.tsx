@@ -357,9 +357,9 @@ describe('<CashierView> returns are real', () => {
       if (endpoint === 'pos/registers') return [{ id: 'reg-1' }]
       throw new Error(`unexpected ${endpoint}`)
     })
-    render(<CashierView platform={platform} />)
+    const { rerender } = render(<CashierView platform={platform} />)
     await waitFor(() => expect(screen.getByText('قميص')).toBeTruthy())
-    fireEvent.keyDown(window, { key: 'F3' })
+    fireEvent.click(screen.getByText(/↩ مرتجع/))
     await waitFor(() => expect(screen.getByText('مرتجع فاتورة')).toBeTruthy())
     fireEvent.change(screen.getByPlaceholderText(/رقم الفاتورة أو اسم العميل/), {
       target: { value: 'POS-100' },
@@ -369,7 +369,14 @@ describe('<CashierView> returns are real', () => {
     fireEvent.click(screen.getByText(/POS-100/))
     await waitFor(() => expect(screen.getByText(/قابل للإرجاع 2/)).toBeTruthy())
     fireEvent.change(screen.getByLabelText(/كمية إرجاع/), { target: { value: '1' } })
-    fireEvent.click(screen.getByText('تنفيذ المرتجع والاسترداد'))
+    // Palette above the returns modal: F2 must not execute behind it.
+    rerender(<CashierView platform={platform} paletteOpen />)
+    fireEvent.keyDown(window, { key: 'F2' })
+    expect(calls.some((c) => c.endpoint === 'pos/sessions/sess-1/returns')).toBe(false)
+    rerender(<CashierView platform={platform} />)
+    // Rapid double F2 submits exactly once (internal busy guard).
+    fireEvent.keyDown(window, { key: 'F2' })
+    fireEvent.keyDown(window, { key: 'F2' })
     await waitFor(() =>
       expect(
         calls.some(
@@ -382,6 +389,7 @@ describe('<CashierView> returns are real', () => {
       ).toBe(true),
     )
     await waitFor(() => expect(screen.getByText(/POS-RET-5/)).toBeTruthy())
+    expect(calls.filter((c) => c.endpoint === 'pos/sessions/sess-1/returns')).toHaveLength(1)
   })
 })
 
@@ -546,7 +554,7 @@ describe('<CashierView> exchange settles on the atomic server path', () => {
     })
     render(<CashierView platform={platform} />)
     await waitFor(() => expect(screen.getByText('قميص')).toBeTruthy())
-    fireEvent.keyDown(window, { key: 'F3' })
+    fireEvent.click(screen.getByText(/↩ مرتجع/))
     await waitFor(() => expect(screen.getByText('مرتجع فاتورة')).toBeTruthy())
     fireEvent.click(screen.getByText('استبدال بمنتج آخر'))
     fireEvent.change(screen.getByPlaceholderText(/رقم الفاتورة أو اسم العميل/), {
@@ -561,7 +569,7 @@ describe('<CashierView> exchange settles on the atomic server path', () => {
     await waitFor(() => expect(screen.getByText(/هودي —/)).toBeTruthy())
     fireEvent.click(screen.getByText(/هودي —/))
     await waitFor(() => expect(screen.getByText(/يدفع العميل/)).toBeTruthy())
-    fireEvent.click(screen.getByText('تنفيذ الاستبدال وتسوية الفرق'))
+    fireEvent.click(screen.getByText('تنفيذ الاستبدال وتسوية الفرق [F2]'))
     await waitFor(() =>
       expect(
         calls.some((c) => c.endpoint === 'pos/sessions/sess-1/exchanges' && c.method === 'POST'),

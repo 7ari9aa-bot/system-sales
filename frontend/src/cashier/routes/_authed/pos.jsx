@@ -27,6 +27,7 @@ import WorkingSessionGate from "@/cashier/components/pos/WorkingSessionGate";
 import { resolveTypedCode } from "@/cashier/api/catalogAdapter";
 import { posApi } from "@/cashier/api/posApi";
 import { createIntentStore } from "@/cashier/api/intentStore";
+import { isPlainFunctionKey } from "@/cashier/lib/fkeys";
 import { supplyChainApi } from "@/lib/supplyChainApi";
 import { useAuth } from "@/lib/AuthContext";
 import { registerScanHandler, unregisterScanHandler } from "@/lib/scannerBridge";
@@ -552,11 +553,11 @@ function PosScreen({ user, session }) {
 
   useEffect(() => {
     function onKey(e) {
-      if (e.key === "F2" && quoteReady && !dialog) {
+      if (isPlainFunctionKey(e, "F2") && quoteReady && !dialog) {
         e.preventDefault();
         setDialog("payment");
       }
-      if (e.key === "F4" && hasLines && !dialog) {
+      if (isPlainFunctionKey(e, "F4") && hasLines && !dialog) {
         e.preventDefault();
         setHeldError(null);
         setDialog("hold");
