@@ -93,7 +93,14 @@ async def test_zatca_pos_sale_and_return_lifecycle():
         receipt_id=receipt_sale_id,
     )
 
-    assert doc_sale.status == "reported"
+    # ZATCA transmission is not activated: the document is built and chained
+    # locally, but stored as an explicit failure — never reported/cleared,
+    # with no invented authority UUID and no reported/cleared timestamps.
+    assert doc_sale.status == "failed"
+    assert doc_sale.authority_uuid is None
+    assert doc_sale.cleared_at is None
+    assert doc_sale.reported_at is None
+    assert any("غير مفعّل" in e for e in doc_sale.errors)
     assert doc_sale.icv == 1
     assert "0200000" in doc_sale.raw_payload
     assert doc_sale.qr_code is not None
@@ -148,8 +155,10 @@ async def test_zatca_pos_sale_and_return_lifecycle():
         receipt_id=receipt_return_id,
     )
 
-    # 4. Assert Return is properly chained and compliant
-    assert doc_return.status == "reported"
+    # 4. Assert Return is properly chained; still not activated, so it is
+    # stored as an explicit failure like the sale, never as reported.
+    assert doc_return.status == "failed"
+    assert doc_return.authority_uuid is None
     assert doc_return.icv == 2  # Monotonic counter advanced
     assert doc_return.pih == doc_sale.invoice_hash  # Hash chain linked!
     assert "381" in doc_return.raw_payload  # Credit note type code

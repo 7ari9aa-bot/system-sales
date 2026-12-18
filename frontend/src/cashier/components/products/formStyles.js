@@ -2,8 +2,11 @@
 
 export const PAGE = "relative -mx-2 -my-2 min-h-[calc(100vh-1rem)] overflow-hidden bg-[#f4f2ef] sm:-mx-3";
 
-// الرأس كامل العرض بلون ثابت (P5): لا توهج ولا تدرّج ولا صورة مولّدة، وارتفاعه بحجم وظيفته.
-export const HERO = "relative flex flex-col justify-end border-b border-border bg-[#EFE9DF] px-5 py-6 sm:px-12 sm:py-8";
+// الرأس: صورة الموديل خلفية + طبقة تدرّج + شريط الأزرار.
+export const HERO = "relative flex h-[240px] flex-col justify-end px-5 py-6 sm:h-[300px] sm:px-12 sm:py-10";
+export const HERO_MEDIA = "absolute inset-0 z-0 h-full w-full";
+export const HERO_SCRIM =
+  "absolute inset-0 z-[1] bg-[linear-gradient(0deg,rgba(244,242,239,.96)_8%,rgba(244,242,239,.55)_60%,rgba(244,242,239,.2))]";
 export const HERO_BAR = "mt-5 flex flex-wrap gap-3 animate-up";
 export const HERO_BTN =
   "inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-border bg-card px-5 text-[15px] font-semibold text-foreground transition-[background-color,box-shadow,border-color] duration-200 hover:bg-[#fbf8f4] hover:shadow-[0_6px_16px_-8px_rgba(60,40,20,.3)] active:bg-[#f1ece5] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] [&_svg]:h-[18px] [&_svg]:w-[18px] [&_svg]:shrink-0 [&_svg]:text-[#C2410C]";

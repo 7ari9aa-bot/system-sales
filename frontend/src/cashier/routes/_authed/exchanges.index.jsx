@@ -1,4 +1,5 @@
 import { useSearchParams } from "react-router-dom";
+import { isPlainFunctionKey } from "@/cashier/lib/fkeys";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -291,7 +292,7 @@ function ExchangeScreen({ session }) {
 
   useEffect(() => {
     function onKey(e) {
-      if (e.key === "F2" && canComplete && dialog === null) {
+      if (isPlainFunctionKey(e, "F2") && canComplete && dialog === null) {
         e.preventDefault();
         onComplete();
       }

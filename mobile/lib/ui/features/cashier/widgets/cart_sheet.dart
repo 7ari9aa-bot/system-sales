@@ -6,7 +6,7 @@ import '../../../../core/utils/money_formatter.dart';
 import '../../../../l10n/generated/app_localizations.dart';
 import '../../../../providers/cashier_view_model.dart';
 import '../../../../providers/auth_view_model.dart';
-import 'zatca_invoice_dialog.dart';
+import 'receipt_preview_dialog.dart';
 
 class CartSheet extends StatelessWidget {
   const CartSheet({super.key});
@@ -407,7 +407,6 @@ class CartSheet extends StatelessWidget {
                 final printerManager = context.read<ThermalPrinterManager>();
                 final ok = await printerManager.printReceipt(
                   storeName: authVm.currentUser?.tenantName ?? 'متجر فهرست',
-                  vatNumber: '300123456700003',
                   receiptNumber: receiptNumber ?? 'REC-1001',
                   timestamp: DateTime.now(),
                   items: cashierVm.lastCompletedItems,
@@ -432,13 +431,12 @@ class CartSheet extends StatelessWidget {
             const SizedBox(height: 8),
             OutlinedButton.icon(
               icon: const Icon(Icons.receipt_long_outlined),
-              label: const Text('معاينة الفاتورة الضريبية (ZATCA)'),
+              label: const Text('معاينة الإيصال'),
               onPressed: () {
                 showDialog(
                   context: ctx,
-                  builder: (_) => ZatcaInvoiceDialog(
+                  builder: (_) => ReceiptPreviewDialog(
                     storeName: authVm.currentUser?.tenantName ?? 'متجر فهرست',
-                    vatNumber: '300123456700003',
                     receiptNumber: receiptNumber ?? 'REC-1001',
                     timestamp: DateTime.now(),
                     items: cashierVm.lastCompletedItems,

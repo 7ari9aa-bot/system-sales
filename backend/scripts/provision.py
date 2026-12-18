@@ -680,6 +680,11 @@ FUNCTION_EXECUTE_GRANTS: tuple[str, ...] = (
     # for function effect_ledger_transition on a fresh database.
     "GRANT EXECUTE ON FUNCTION public.effect_ledger_transition"
     "(uuid, uuid, text, boolean, jsonb, text, jsonb) TO sales_app",
+    # Workspace-grant roster reader (fe2026121801) — same deploy-order
+    # hole as above. Without this line the inbox assignee roster fails
+    # with permission denied for function _workspace_grants_for_tenant
+    # on a fresh database.
+    "GRANT EXECUTE ON FUNCTION public._workspace_grants_for_tenant(uuid, text) TO sales_app",
 )
 
 #: fd2026100805's `sales_app_read` policies on the RBAC reference plane — the

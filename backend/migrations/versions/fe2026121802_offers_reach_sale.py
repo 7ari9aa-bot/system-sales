@@ -1,7 +1,7 @@
 """Offers reach the sale: usage limits, eligibility pins, redemption ledger.
 
-Revision ID: fe2026121801
-Revises: fe2026121604
+Revision ID: fe2026121802
+Revises: fe2026121801
 Create Date: 2026-12-18
 
 The discount engine existed but nothing at the till or in order creation
@@ -43,8 +43,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "fe2026121801"
-down_revision: str | None = "fe2026121604"
+revision: str = "fe2026121802"
+down_revision: str | None = "fe2026121801"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

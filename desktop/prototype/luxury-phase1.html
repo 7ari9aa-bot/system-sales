@@ -329,10 +329,9 @@ tbody tr:hover{background:var(--panel2)}
               <svg class="ic"><use href="#i-scan"/></svg>
               <input id="scan-input" placeholder="امسح الباركود أو ابحث… ثم Enter" autocomplete="off">
               <span class="scan-ready"><span class="dot"></span> القارئ جاهز</span>
-              <kbd>F4</kbd>
             </div>
-            <button class="tool-btn"><svg class="ic"><use href="#i-hold"/></svg> المعلّقة <span class="num">(٢)</span> <kbd>F2</kbd></button>
-            <button class="tool-btn"><svg class="ic"><use href="#i-return"/></svg> مرتجع <kbd>F3</kbd></button>
+            <button class="tool-btn"><svg class="ic"><use href="#i-hold"/></svg> المعلّقة <span class="num" id="held-count">(٢)</span></button>
+            <button class="tool-btn"><svg class="ic"><use href="#i-return"/></svg> مرتجع</button>
             <button class="tool-btn"><svg class="ic"><use href="#i-monitor"/></svg> شاشة العميل</button>
           </div>
           <div class="chips">
@@ -351,7 +350,7 @@ tbody tr:hover{background:var(--panel2)}
             <div class="trow"><span>الضريبة (حسب إعدادات المتجر)</span><span class="num" id="tax">—</span></div>
             <div class="trow"><span>الخصم</span><span class="num">٠٫٠٠ ج.م</span></div>
             <div class="trow grand"><span>الإجمالي</span><span class="num" id="grand">—</span></div>
-            <button class="pay-btn" id="pay-btn">دفع <span class="num" id="pay-total"></span> <kbd>F1</kbd></button>
+            <button class="pay-btn" id="pay-btn">دفع <span class="num" id="pay-total"></span> <kbd>F2</kbd></button>
             <div class="pay-methods">
               <button data-pay="نقدي"><svg class="ic"><use href="#i-cash"/></svg> نقدي <kbd>1</kbd></button>
               <button data-pay="بطاقة"><svg class="ic"><use href="#i-card"/></svg> بطاقة <kbd>2</kbd></button>
@@ -489,9 +488,9 @@ tbody tr:hover{background:var(--panel2)}
       <input id="palette-input" placeholder="ابحث عن منتج، صفحة، أو أمر…"><kbd>Esc</kbd></div>
     <div class="p-list">
       <div class="p-group">إجراءات الكاشير</div>
-      <button class="p-item sel"><svg class="ic"><use href="#i-cash"/></svg> إتمام الدفع <kbd>F1</kbd></button>
-      <button class="p-item"><svg class="ic"><use href="#i-hold"/></svg> تعليق الفاتورة الحالية <kbd>F2</kbd></button>
-      <button class="p-item"><svg class="ic"><use href="#i-return"/></svg> مرتجع / استبدال <kbd>F3</kbd></button>
+      <button class="p-item sel" id="p-pay"><svg class="ic"><use href="#i-cash"/></svg> إتمام الدفع <kbd>F2</kbd></button>
+      <button class="p-item" id="p-hold"><svg class="ic"><use href="#i-hold"/></svg> تعليق الفاتورة الحالية <kbd>F4</kbd></button>
+      <button class="p-item"><svg class="ic"><use href="#i-return"/></svg> مرتجع / استبدال</button>
       <button class="p-item"><svg class="ic"><use href="#i-monitor"/></svg> فتح شاشة العميل</button>
       <div class="p-group">التنقل</div>
       <button class="p-item"><svg class="ic"><use href="#i-pos"/></svg> الكاشير</button>
@@ -629,10 +628,25 @@ function openPalette(){overlay.classList.add('show');document.getElementById('pa
 function closePalette(){overlay.classList.remove('show')}
 document.getElementById('cmdk-btn').onclick=openPalette;
 overlay.addEventListener('click',e=>{if(e.target===overlay)closePalette()});
+/* F-keys mirror the web till: F2 pay, F4 hold — plain keys only, cashier
+   view only, never behind the palette. */
+let heldCount=2;
+function holdCart(){
+ if(!cart.length){toast('لا فاتورة لتعليقها — السلة فارغة');return}
+ cart=[];renderCart();heldCount++;
+ document.getElementById('held-count').textContent='('+heldCount.toLocaleString('ar-EG')+')';
+ toast('عُلّقت الفاتورة — تجدها في المعلّقة');
+}
+document.getElementById('p-pay').onclick=()=>{closePalette();show('cashier');document.getElementById('pay-btn').click()};
+document.getElementById('p-hold').onclick=()=>{closePalette();show('cashier');holdCart()};
 document.addEventListener('keydown',e=>{
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPalette()}
- if(e.key==='Escape')closePalette();
- if(e.key==='F4'){e.preventDefault();show('cashier');scan.focus();scan.select()}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPalette();return}
+ if(e.key==='Escape'){closePalette();return}
+ if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+ if(overlay.classList.contains('show'))return;
+ if(!document.getElementById('view-cashier').classList.contains('active'))return;
+ if(e.key==='F2'){e.preventDefault();document.getElementById('pay-btn').click()}
+ if(e.key==='F4'){e.preventDefault();holdCart()}
 });
 function toggleTheme(){
  const dark=document.documentElement.dataset.theme==='dark';

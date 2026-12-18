@@ -4,6 +4,7 @@ import { ArrowLeftRight, Download } from "lucide-react";
 import { toast } from "sonner";
 import { useOptionalT } from "@/lib/i18n";
 import { Button } from "@/cashier/components/ui/button";
+import { Image } from "@/cashier/components/ui/image";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
 import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
@@ -18,6 +19,8 @@ import { exportCsv } from "@/cashier/lib/exportCsv";
 import { foldedIncludes } from "@/cashier/lib/searchText";
 
 
+const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/3dfcc7412_generated_image.png";
+const HERO_ALT = "صناديق وملابس على رفوف المخزن مع سجل جرد";
 
 const EXPORT_COLUMNS = [
   { header: "التاريخ", value: (m) => fmtDateTime(m.date) },
@@ -60,6 +63,8 @@ export default function MovementsPage() {
     <LedgerPage
       hero={
         <PageHero
+          image={HERO_IMAGE}
+          imageAlt={HERO_ALT}
           title="سجل حركة الأصناف والمخزون"
           description="سجل تفصيلي يوضح كل قطعة دخلت أو خرجت من المحل (بيع، توريد، مرتجع، تسوية جرد) مع بيان الرصيد المتبقي بعد الحركة ورقم المستند المسؤول."
         >
@@ -144,6 +149,7 @@ export default function MovementsPage() {
         }
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
+            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />
             <span>
               {arabicCount(rows.length, { zero: "لا حركات", one: "حركة واحدة", two: "حركتان", few: "حركات", many: "حركة" })} • داخل {fmtInt(totals.in)} • خارج {fmtInt(totals.out)} • صافي {arabicCount(totals.in - totals.out, { zero: "لا قطع", one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" })}
             </span>

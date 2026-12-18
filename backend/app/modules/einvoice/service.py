@@ -9,13 +9,16 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.modules.einvoice.models import EInvoiceDevice, EInvoiceDocument
 from app.modules.einvoice.ports import (
     EInvoiceContext,
     EInvoiceProvider,
 )
-from app.modules.einvoice.registry import get_einvoice_provider
+from app.modules.einvoice.registry import (
+    default_provider_type_for_country,
+    get_einvoice_provider,
+)
 
 
 class EInvoiceService:
@@ -45,12 +48,20 @@ class EInvoiceService:
         if device is not None:
             return device
 
-        # Each country's own authority provider. Falling back to the sandbox for Egypt made a
-        # till report receipts as "cleared" that no authority had ever seen.
-        default_provider = {"SA": "zatca", "EG": "eta", "AE": "peppol_ae"}.get(
-            clean_country, "sandbox"
-        )
-        chosen_provider = provider_type or default_provider
+        # Each country's own authority provider, resolved by the registry.
+        # Falling back to the sandbox once made a till report receipts as
+        # "cleared" that no authority had ever seen, so a country with no
+        # activated provider (or an unknown explicit provider) is refused
+        # explicitly instead of creating a sandbox till.
+        chosen_provider = provider_type or default_provider_type_for_country(clean_country)
+        if chosen_provider is None:
+            raise ValidationError(
+                "الفوترة الإلكترونية غير مفعّلة لهذه الدولة بعد؛ "
+                "لم يُنشأ جهاز فوترة، ولم يُرسل أي مستند إلى أي جهة ضريبية."
+            )
+        # Validate the explicit choice now, at device creation, not at the
+        # first sale: an unknown provider_type must fail here, loudly.
+        get_einvoice_provider(chosen_provider)
 
         device = EInvoiceDevice(
             tenant_id=tenant_id,

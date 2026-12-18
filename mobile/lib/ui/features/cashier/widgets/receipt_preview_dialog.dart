@@ -4,12 +4,16 @@ import 'package:provider/provider.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/printer/thermal_printer_manager.dart';
 import '../../../../core/utils/money_formatter.dart';
-import '../../../../core/zatca/zatca_qr_service.dart';
 import '../../../../data/models/product.dart';
 
-class ZatcaInvoiceDialog extends StatelessWidget {
+/// Plain sales-receipt preview.
+///
+/// Electronic tax invoicing is not activated yet, so this preview claims
+/// no fiscal compliance: no tax registration number, no authority QR, and
+/// no "compliant/approved" wording. It says so plainly, in فصحى, instead
+/// of dressing a local receipt up as a ZATCA document.
+class ReceiptPreviewDialog extends StatelessWidget {
   final String storeName;
-  final String vatNumber;
   final String receiptNumber;
   final DateTime timestamp;
   final List<CartItem> items;
@@ -19,10 +23,9 @@ class ZatcaInvoiceDialog extends StatelessWidget {
   final String paymentMethod;
   final String? cashierName;
 
-  const ZatcaInvoiceDialog({
+  const ReceiptPreviewDialog({
     super.key,
     required this.storeName,
-    this.vatNumber = '300123456700003',
     required this.receiptNumber,
     required this.timestamp,
     required this.items,
@@ -36,13 +39,6 @@ class ZatcaInvoiceDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final zatcaQr = ZatcaQrService.generateBase64Qr(
-      sellerName: storeName,
-      vatRegistrationNumber: vatNumber,
-      timestamp: timestamp,
-      invoiceTotalWithVat: total,
-      vatTotal: tax,
-    );
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -62,21 +58,21 @@ class ZatcaInvoiceDialog extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: AppColors.success.withValues(alpha: 0.12),
+                          color: AppColors.primary.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Icon(Icons.verified, color: AppColors.success, size: 24),
+                        child: const Icon(Icons.receipt_long, color: AppColors.primary, size: 24),
                       ),
                       const SizedBox(width: 10),
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'فاتورة ضريبية مبسطة',
+                            'إيصال بيع',
                             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                           ),
                           Text(
-                            'متوافقة مع هيئة الزكاة والضريبة والجمارك (ZATCA)',
+                            'إصدار الفواتير الضريبية الإلكترونية غير مفعّل بعد',
                             style: TextStyle(
                               fontSize: 11,
                               color: isDark ? Colors.grey[400] : Colors.grey[600],
@@ -117,11 +113,7 @@ class ZatcaInvoiceDialog extends StatelessWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'الرقم الضريبي: $vatNumber',
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            Text(
-                              'رقم الفاتورة: $receiptNumber | التاريخ: ${_formatDate(timestamp)}',
+                              'رقم الإيصال: $receiptNumber | التاريخ: ${_formatDate(timestamp)}',
                               style: TextStyle(
                                 fontSize: 11,
                                 color: isDark ? Colors.grey[400] : Colors.grey[600],
@@ -181,7 +173,7 @@ class ZatcaInvoiceDialog extends StatelessWidget {
                       const SizedBox(height: 14),
 
                       // Financial Breakdown
-                      _buildSummaryRow('المجموع الخاضع للضريبة:', subtotal, currency: 'ر.س'),
+                      _buildSummaryRow('المجموع قبل الضريبة:', subtotal, currency: 'ر.س'),
                       const SizedBox(height: 4),
                       _buildSummaryRow('ضريبة القيمة المضافة (15%):', tax, currency: 'ر.س'),
                       const SizedBox(height: 4),
@@ -192,62 +184,12 @@ class ZatcaInvoiceDialog extends StatelessWidget {
                         isTotal: true,
                       ),
                       const SizedBox(height: 16),
-
-                      // ZATCA Base64 TLV Box
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.3),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Row(
-                                  children: [
-                                    Icon(Icons.qr_code_2, size: 20, color: AppColors.primary),
-                                    SizedBox(width: 6),
-                                    Text(
-                                      'رمز الاستجابة السريعة (ZATCA TLV Base64)',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.primary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.copy, size: 16),
-                                  tooltip: 'نسخ الرمز المشفر',
-                                  onPressed: () {
-                                    Clipboard.setData(ClipboardData(text: zatcaQr));
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('تم نسخ رمز ZATCA إلى الحافظة بنجاح'),
-                                        duration: Duration(seconds: 2),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            SelectableText(
-                              zatcaQr,
-                              style: const TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 10,
-                                color: Colors.black87,
-                              ),
-                            ),
-                          ],
+                      Text(
+                        'هذا إيصال بيع عادي، وليس فاتورة ضريبية إلكترونية معتمدة.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isDark ? Colors.grey[400] : Colors.grey[600],
                         ),
                       ),
                     ],
@@ -275,7 +217,7 @@ class ZatcaInvoiceDialog extends StatelessWidget {
                         Clipboard.setData(ClipboardData(text: text));
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
-                            content: Text('تم نسخ نص الفاتورة لمشاركتها عبر واتساب أو الرسائل'),
+                            content: Text('تم نسخ نص الإيصال لمشاركته عبر واتساب أو الرسائل'),
                             backgroundColor: AppColors.success,
                             duration: Duration(seconds: 3),
                           ),
@@ -292,7 +234,6 @@ class ZatcaInvoiceDialog extends StatelessWidget {
                         final printerManager = context.read<ThermalPrinterManager>();
                         final ok = await printerManager.printReceipt(
                           storeName: storeName,
-                          vatNumber: vatNumber,
                           receiptNumber: receiptNumber,
                           timestamp: timestamp,
                           items: items,
@@ -306,7 +247,7 @@ class ZatcaInvoiceDialog extends StatelessWidget {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(ok
-                                  ? 'تم إرسال الفاتورة إلى الطابعة بنجاح'
+                                  ? 'تم إرسال الإيصال إلى الطابعة بنجاح'
                                   : (printerManager.lastError ?? 'فشل الاتصال بالطابعة')),
                               backgroundColor: ok ? AppColors.success : AppColors.error,
                             ),
@@ -354,10 +295,9 @@ class ZatcaInvoiceDialog extends StatelessWidget {
 
   String _generateShareableText() {
     final buffer = StringBuffer();
-    buffer.writeln('🧾 *فاتورة ضريبية مبسطة*');
+    buffer.writeln('🧾 *إيصال بيع*');
     buffer.writeln('🏬 المتجر: $storeName');
-    buffer.writeln('🔢 الرقم الضريبي: $vatNumber');
-    buffer.writeln('📄 رقم الفاتورة: $receiptNumber');
+    buffer.writeln('📄 رقم الإيصال: $receiptNumber');
     buffer.writeln('📅 التاريخ: ${_formatDate(timestamp)}');
     buffer.writeln('--------------------------------');
     for (final item in items) {
@@ -368,6 +308,7 @@ class ZatcaInvoiceDialog extends StatelessWidget {
     buffer.writeln('الضريبة (15%): ${MoneyFormatter.format(tax, currency: 'ر.س')}');
     buffer.writeln('*الإجمالي النهائي: ${MoneyFormatter.format(total, currency: 'ر.س')}*');
     buffer.writeln('طريقة الدفع: $paymentMethod');
+    buffer.writeln('إصدار الفواتير الضريبية الإلكترونية غير مفعّل بعد.');
     buffer.writeln('✨ شكراً لتعاملكم معنا');
     return buffer.toString();
   }

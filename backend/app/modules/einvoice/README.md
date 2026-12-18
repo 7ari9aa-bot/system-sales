@@ -22,3 +22,14 @@ E-invoicing and fiscal compliance module (ZATCA Saudi Arabia, ETA Egypt, Peppol 
 - Every tenant table has row-level security. Bind the tenant before touching data.
 - Emit events through the outbox in the same transaction as the change.
 - Invoices, cryptographic hashes, and sequential counters (ICV, PIH) are append-only.
+
+## Activation state (honesty rule)
+
+Only ETA (Egypt) transmits to a real authority today. ZATCA, Peppol AE, and
+the sandbox build documents locally but their `submit`/`check_status` fail
+explicitly as not activated (غير مفعّل): no invented authority UUID, no
+cleared/reported/submitted status, no fabricated authority response. The
+registry and device creation fail closed for unknown providers/countries
+instead of falling back to the sandbox. Do not reintroduce a simulated
+success here; a provider may report success only for a document the
+authority itself accepted.

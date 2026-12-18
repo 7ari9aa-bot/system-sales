@@ -4,7 +4,7 @@
       -> RNNoise filter (noise suppression; Krisp only if licensed later)
       -> resample 24 kHz -> 16 kHz (Silero's rate)
       -> Silero VAD (speech start/stop; barge-in source)
-      -> segmented STT (AI_STT_* config, Arabic)
+      -> Deepgram streaming STT (Nova-3, Egyptian Arabic, EU endpoint)
       -> brain processor: run_voice_turn via the shared turn runner —
          the SAME assistant, tools, memory and permissions as chat;
          voice contributes only the carrier
@@ -39,13 +39,13 @@ import uuid
 from collections.abc import Awaitable, Callable
 
 from app.workers.voice.sawtak_tts import SawtakClient, split_sentences
-from app.workers.voice.stt import SttClient
+from app.workers.voice.stt import DeepgramConfig
 
 logger = logging.getLogger(__name__)
 
 #: Browser PCM rate in both directions (the existing socket contract).
 WIRE_RATE = 24000
-#: Silero VAD + segmented STT rate inside the pipeline.
+#: Silero VAD + Deepgram STT rate inside the pipeline.
 PIPELINE_RATE = 16000
 
 #: What the caller hears when the brain could not finish. A failure
@@ -61,6 +61,11 @@ STT_FAILURE_SENTENCE = "عذرًا، تعذّر سماع ما قلتَه الآ�
 #: back-to-back; one spoken failure per window is information, a loop
 #: of them is noise billed per sentence.
 STT_FAILURE_COOLDOWN_SECONDS = 10.0
+#: If Deepgram never confirms finalization after VAD stop, pending
+#: final chunks flush as one turn after this bound instead of being
+#: silently discarded by the next speech start. Finalization normally
+#: arrives far sooner; this is the lost-confirmation backstop.
+TRANSCRIPT_FINALIZE_TIMEOUT_SECONDS = 2.0
 
 #: Answer audio leaves in 20 ms frames at real-time pace. Publishing a
 #: whole sentence the moment Sawtak streams it would let the browser
@@ -180,6 +185,16 @@ class PipecatCallSession:
             )
             return
         if processor is not None and processor is self._stt:
+            # A permanent STT failure (rejected key, unusable
+            # processor) must not leave a deaf call alive speaking
+            # the failure sentence forever: end by name. A transient
+            # failure is spoken and the call continues.
+            if getattr(frame, "fatal", False) or not getattr(processor, "is_usable", True):
+                discard = getattr(self._brain, "discard_pending_transcript", None)
+                if discard is not None:
+                    discard()
+                await self._fail(f"stt_provider_failed: {error}")
+                return
             logger.warning("voice.pipecat_stt_error session=%s error=%s", self._session_id, error)
             await self._brain.speak_stt_failure()
             return
@@ -195,6 +210,9 @@ class PipecatCallSession:
         self.fatal_reason = reason
         self._fatal.set()
         logger.error("voice.pipecat_call_fatal session=%s reason=%s", self._session_id, reason)
+        discard = getattr(self._brain, "discard_pending_transcript", None)
+        if discard is not None:
+            discard()
         self._brain.cancel_turn()
         if self._output is not None:
             with contextlib.suppress(Exception):
@@ -312,8 +330,9 @@ def build_call_session(
     turn_runner: TurnRunner,
     send_audio: AudioSink,
     sawtak_client: SawtakClient,
-    stt_client: SttClient,
+    stt_config: DeepgramConfig,
     send_playback_stop: PlaybackStopSink | None = None,
+    stt_service=None,
 ) -> PipecatCallSession:
     """Assemble the pipeline. Imports Pipecat — call only for a real call."""
     from pipecat.audio.filters.rnnoise_filter import RNNoiseFilter
@@ -326,14 +345,17 @@ def build_call_session(
         ErrorFrame,
         Frame,
         InputAudioRawFrame,
+        InterimTranscriptionFrame,
         InterruptionFrame,
         LLMFullResponseEndFrame,
         LLMFullResponseStartFrame,
         LLMTextFrame,
         OutputAudioRawFrame,
         StartFrame,
+        TranscriptionFinalizedFrame,
         TranscriptionFrame,
         VADUserStartedSpeakingFrame,
+        VADUserStoppedSpeakingFrame,
     )
     from pipecat.pipeline.pipeline import Pipeline
     from pipecat.pipeline.worker import PipelineParams, PipelineWorker
@@ -342,11 +364,17 @@ def build_call_session(
     from pipecat.workers.runner import WorkerRunner
 
     from app.workers.voice.sawtak_tts import build_sawtak_tts_service
-    from app.workers.voice.stt import build_stt_service
+    from app.workers.voice.stt import build_deepgram_stt_service
 
     # Shared per-call marks: end-of-speech -> first answer audio (TTFA
     # for the whole turn, beside Sawtak's per-sentence TTFA).
-    marks: dict[str, float | None] = {"transcript_at": None, "first_audio_ms": None}
+    marks: dict[str, float | None] = {
+        "transcript_at": None,
+        "first_audio_ms": None,
+        "speech_started_at": None,
+        "speech_ended_at": None,
+        "first_interim_at": None,
+    }
     # Whether answer audio is actually playing (paced queue non-empty /
     # sender mid-frame), shared Output -> Brain: the brain's own flag
     # only covers the instant it pushes text frames, which is not when
@@ -427,6 +455,18 @@ def build_call_session(
             self._handed_off = False
             self._closed = False
             self._last_stt_failure_at = 0.0
+            #: Final Deepgram chunks for the utterance being spoken.
+            #: ``is_final`` chunks are not a finished turn: only a
+            #: finalized frame (or TranscriptionFinalizedFrame) may
+            #: start exactly one brain turn with all chunks joined.
+            self._pending_transcript: list[str] = []
+            self._pending_flush_task: asyncio.Task | None = None
+            #: True after a timeout flush answered without Deepgram's
+            #: finalize confirmation: a late chunk for that same
+            #: utterance must not start a second fragment turn or leak
+            #: into the next one. Cleared by new speech (VAD start).
+            self._awaiting_late_finalize = False
+            self._user_speaking = False
             #: Serialises LLM response frames: the turn task and the
             #: STT-failure announcement (error-handler task) must never
             #: interleave Start/Text/End into the TTS aggregator.
@@ -440,10 +480,19 @@ def build_call_session(
             if self._turn_task is not None and not self._turn_task.done():
                 self._turn_task.cancel()
 
+        def discard_pending_transcript(self) -> None:
+            """Drop unfinalized chunks so they cannot leak into a turn."""
+            self._pending_transcript = []
+            self._awaiting_late_finalize = False
+            if self._pending_flush_task is not None:
+                self._pending_flush_task.cancel()
+                self._pending_flush_task = None
+
         def close(self) -> None:
             # No turn, no failure sentence, no synthesis after close:
             # frames already in flight must not bill a dead call.
             self._closed = True
+            self.discard_pending_transcript()
             self.cancel_turn()
 
         def handoff(self) -> None:
@@ -451,6 +500,7 @@ def build_call_session(
             # further synthesis is billed for a conversation the
             # assistant no longer owns.
             self._handed_off = True
+            self.discard_pending_transcript()
             self.cancel_turn()
 
         async def speak_stt_failure(self) -> None:
@@ -487,6 +537,18 @@ def build_call_session(
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
             if isinstance(frame, VADUserStartedSpeakingFrame):
+                self._user_speaking = True
+                self._awaiting_late_finalize = False
+                # Unfinalized chunks still pending are words the
+                # caller already said whose finalize confirmation has
+                # not landed; keep them and let this speech continue
+                # the same turn instead of discarding them silently.
+                if self._pending_flush_task is not None:
+                    self._pending_flush_task.cancel()
+                    self._pending_flush_task = None
+                marks["speech_started_at"] = time.perf_counter()
+                marks["speech_ended_at"] = None
+                marks["first_interim_at"] = None
                 # Barge-in: the caller talked over the answer. Cancel
                 # the turn and tell TTS to stop synthesising now —
                 # unconditionally, because synthesis/playback outlives
@@ -517,20 +579,116 @@ def build_call_session(
                 )
                 await self.speak_stt_failure()
                 return
-            if isinstance(frame, TranscriptionFrame) and direction is FrameDirection.DOWNSTREAM:
-                if self._handed_off or self._closed:
-                    return
-                text = (frame.text or "").strip()
-                if text:
-                    marks["transcript_at"] = time.perf_counter()
-                    marks["first_audio_ms"] = None
-                    self.cancel_turn()
-                    self._turn_number += 1
-                    self._turn_task = asyncio.create_task(
-                        self._run_turn(text, self._turn_number), name="pipecat-turn"
+            if isinstance(frame, VADUserStoppedSpeakingFrame):
+                self._user_speaking = False
+                marks["speech_ended_at"] = time.perf_counter()
+                if self._pending_flush_task is not None:
+                    self._pending_flush_task.cancel()
+                self._pending_flush_task = asyncio.create_task(
+                    self._flush_pending_after_timeout(), name="pipecat-transcript-finalize-timeout"
+                )
+                await self.push_frame(frame, direction)
+                return
+            if (
+                isinstance(frame, InterimTranscriptionFrame)
+                and direction is FrameDirection.DOWNSTREAM
+            ):
+                # Interim text never starts a turn and never reaches
+                # TTS; only its first arrival is measured (no text is
+                # logged).
+                if marks["first_interim_at"] is None:
+                    marks["first_interim_at"] = time.perf_counter()
+                    started_at = marks["speech_started_at"]
+                    logger.info(
+                        "voice.pipecat_stt_first_interim session=%s latency_ms=%s chars=%s",
+                        session_id,
+                        int((marks["first_interim_at"] - started_at) * 1000)
+                        if started_at is not None
+                        else None,
+                        len(frame.text or ""),
                     )
                 return
+            if isinstance(frame, TranscriptionFrame) and direction is FrameDirection.DOWNSTREAM:
+                if self._handed_off or self._closed:
+                    self.discard_pending_transcript()
+                    return
+                text = (frame.text or "").strip()
+                if self._awaiting_late_finalize and not self._user_speaking:
+                    # Late tail of an utterance already answered by
+                    # the timeout flush: log its size, never run it
+                    # as a fragment turn.
+                    logger.warning(
+                        "voice.pipecat_late_transcript_chunk session=%s chars=%s",
+                        session_id,
+                        len(text),
+                    )
+                    if getattr(frame, "finalized", False):
+                        self._awaiting_late_finalize = False
+                    return
+                if text:
+                    self._pending_transcript.append(text)
+                if getattr(frame, "finalized", False):
+                    self._flush_pending_transcript()
+                return
+            if (
+                isinstance(frame, TranscriptionFinalizedFrame)
+                and direction is FrameDirection.DOWNSTREAM
+            ):
+                if self._handed_off or self._closed:
+                    self.discard_pending_transcript()
+                    return
+                if self._awaiting_late_finalize and not self._user_speaking:
+                    self._awaiting_late_finalize = False
+                    return
+                self._flush_pending_transcript()
+                return
             await self.push_frame(frame, direction)
+
+        async def _flush_pending_after_timeout(self) -> None:
+            try:
+                await asyncio.sleep(TRANSCRIPT_FINALIZE_TIMEOUT_SECONDS)
+            except asyncio.CancelledError:
+                return
+            self._pending_flush_task = None
+            if self._pending_transcript and not self._closed and not self._handed_off:
+                logger.warning(
+                    "voice.pipecat_transcript_finalize_timeout session=%s chars=%s chunks=%s",
+                    session_id,
+                    sum(len(chunk) for chunk in self._pending_transcript),
+                    len(self._pending_transcript),
+                )
+                self._awaiting_late_finalize = True
+                self._flush_pending_transcript()
+
+        def _flush_pending_transcript(self) -> None:
+            """Start exactly one turn from all final chunks received."""
+            if self._pending_flush_task is not None:
+                current = asyncio.current_task()
+                if self._pending_flush_task is not current:
+                    self._pending_flush_task.cancel()
+                self._pending_flush_task = None
+            chunks = self._pending_transcript
+            self._pending_transcript = []
+            text = " ".join(chunks).strip()
+            if not text or self._handed_off or self._closed:
+                return
+            now = time.perf_counter()
+            marks["transcript_at"] = now
+            marks["first_audio_ms"] = None
+            ended_at = marks["speech_ended_at"]
+            logger.info(
+                "voice.pipecat_transcript_finalized session=%s chars=%s chunks=%s "
+                "speech_end_to_final_ms=%s",
+                session_id,
+                len(text),
+                len(chunks),
+                max(0, int((now - ended_at) * 1000)) if ended_at is not None else None,
+            )
+            self.cancel_turn()
+            self._turn_number += 1
+            self._turn_task = asyncio.create_task(
+                self._run_turn(text, self._turn_number), name="pipecat-turn"
+            )
 
         async def _run_turn(self, transcript: str, turn_number: int) -> None:
             started = time.perf_counter()
@@ -712,7 +870,7 @@ def build_call_session(
             await self.push_frame(frame, direction)
 
     brain = BrainProcessor()
-    stt = build_stt_service(stt_client)
+    stt = stt_service if stt_service is not None else build_deepgram_stt_service(stt_config)
     tts = build_sawtak_tts_service(sawtak_client)
     output = OutputProcessor()
     brain.on_barge_in = output.flush
@@ -768,6 +926,7 @@ def probe_audio_stack() -> str | None:
     try:
         from pipecat.audio.filters.rnnoise_filter import RNNoiseFilter
         from pipecat.audio.vad.silero import SileroVADAnalyzer
+        from pipecat.services.deepgram.stt import DeepgramSTTService  # noqa: F401
 
         SileroVADAnalyzer(sample_rate=PIPELINE_RATE)
         RNNoiseFilter()

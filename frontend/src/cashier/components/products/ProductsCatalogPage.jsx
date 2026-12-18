@@ -27,6 +27,8 @@ import { PRODUCTS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermi
 import { TableFillerRows } from "@/lib/tableDensity";
 import PageHero from "@/cashier/components/ui-kit/PageHero";
 
+const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/9f08bfb9b_generated_f96caf77.jpg";
+
 
 // صفحة المنتجات: سجل الكتالوج. المخزون له شاشته (أرصدة وحركات)، وهنا الموديلات نفسها:
 // تبحث، تفلتر، تفتح للتعديل، تأرشف، أو ترجّع للبيع. عرض كروت مع مكان مخصص للصورة وعرض جدول بديل.
@@ -209,7 +211,7 @@ export default function ProductsCatalogPage() {
   return (
     <div className="-mx-2 -my-2 px-4 py-3 sm:-mx-3 bg-muted text-foreground">
       <div className="flex w-full flex-col gap-3">
-        <PageHero title={t("products.title", "المنتجات")} description={countsPending ? t("catalog.loading", "جارٍ تحميل المنتجات…") : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })} · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}>
+        <PageHero image={HERO_IMAGE} imageAlt="رف ملابس في المحل" title={t("products.title", "المنتجات")} description={countsPending ? t("catalog.loading", "جارٍ تحميل المنتجات…") : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })} · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}>
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center rounded-xl border p-1 shadow-xs border-border bg-card">
               <button

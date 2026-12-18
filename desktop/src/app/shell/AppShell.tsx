@@ -198,22 +198,36 @@ export const AppShell: FC<{
   }, [visibleNav, goTo])
 
   useEffect(() => {
-    if (!accountOpen) return
+    // Layer order: palette (zIndex 1200) above account menu (1100) above
+    // the cashier modal (.modal-overlay's 1000) — one Escape or one click
+    // closes only the top layer the user sees. While the palette is open
+    // it owns both, so the menu stands down entirely: no Escape capture
+    // (a listener registered earlier would fire first and close the menu
+    // from behind the palette) and no outside-mousedown (a press inside
+    // the palette card would close the menu underneath it, and a press on
+    // its overlay would close both layers at once). Closing the palette
+    // re-runs this effect and re-arms the menu. With no palette, the menu
+    // is the top layer, so it captures Escape and stops it before the
+    // cashier's window handler can also close the modal beneath it.
+    if (!accountOpen || paletteOpen) return
     const onPointerDown = (e: MouseEvent): void => {
       if (accountRef.current && !accountRef.current.contains(e.target as Node)) {
         setAccountOpen(false)
       }
     }
-    const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setAccountOpen(false)
-    }
     window.addEventListener('mousedown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown)
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      setAccountOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
     return () => {
       window.removeEventListener('mousedown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [accountOpen])
+  }, [accountOpen, paletteOpen])
 
   const commands: readonly PaletteCommand[] = useMemo(
     () => [
@@ -227,28 +241,26 @@ export const AppShell: FC<{
       {
         id: 'cashier-pay',
         label: 'الكاشير: إتمام الدفع',
-        hint: 'F1 داخل الكاشير',
+        hint: 'F2 داخل الكاشير',
         icon: 'cashier' as const,
         run: () => goTo('cashier'),
       },
       {
         id: 'cashier-held',
-        label: 'الكاشير: الفواتير المعلقة',
-        hint: 'F2 داخل الكاشير',
+        label: 'الكاشير: تعليق الفاتورة',
+        hint: 'F4 داخل الكاشير',
         icon: 'cashier' as const,
         run: () => goTo('cashier'),
       },
       {
         id: 'cashier-return',
         label: 'الكاشير: مرتجع أو استبدال',
-        hint: 'F3 داخل الكاشير',
         icon: 'cashier' as const,
         run: () => goTo('cashier'),
       },
       {
         id: 'cashier-shift',
         label: 'الكاشير: إدارة الوردية',
-        hint: 'F9 داخل الكاشير',
         icon: 'cashier' as const,
         run: () => goTo('cashier'),
       },
@@ -437,7 +449,9 @@ export const AppShell: FC<{
           {/* One boundary per page: a broken reports table must not take
               the till down with it. */}
           <ErrorBoundary key={activeTab} onFatal={() => {}}>
-            {activeTab === 'cashier' && <CashierView platform={platform} />}
+            {activeTab === 'cashier' && (
+              <CashierView platform={platform} paletteOpen={paletteOpen} accountMenuOpen={accountOpen} />
+            )}
             {activeTab === 'dashboard' && (
               <DashboardView platform={platform} onNavigate={goTo} />
             )}

@@ -3,7 +3,7 @@
 // archived_at, marked_unread); this file only decides how a list of rows is
 // filtered, searched and ordered.
 
-export const TABS = ["all", "unread", "waiting", "approvals"];
+export const TABS = ["all", "unread", "waiting", "approvals", "mine", "unassigned"];
 
 // Muted until a date. The server writes year 9999 for "always".
 export function isMuted(row, now = Date.now()) {
@@ -33,6 +33,11 @@ const matchesTab = {
   unread: (row) => isUnread(row),
   waiting: (row) => row.status !== "resolved" && row.status !== "approval",
   approvals: (row) => Boolean(row.approval) || row.status === "approval",
+  // Assignment views: the server applies the same predicates in SQL
+  // (assignee_user_id = me / IS NULL); this local pass covers the instant
+  // before its answer lands and the demo rows.
+  mine: (row, currentUserId) => Boolean(currentUserId) && row.assigneeUserId === currentUserId,
+  unassigned: (row) => !row.assigneeUserId,
 };
 
 // Arabic search that behaves: ignore diacritics and tatweel, fold the alef and
@@ -68,19 +73,21 @@ export function orderRows(rows) {
   return [...pinned, ...rest];
 }
 
-export function visibleRows(rows, { tab = "all", query = "", archived = false } = {}) {
+export function visibleRows(rows, { tab = "all", query = "", archived = false, currentUserId = null } = {}) {
   const test = matchesTab[tab] || matchesTab.all;
   const inView = rows.filter((row) => Boolean(row.archivedAt) === archived);
-  return orderRows(inView.filter((row) => test(row) && matchesQuery(row, query)));
+  return orderRows(inView.filter((row) => test(row, currentUserId) && matchesQuery(row, query)));
 }
 
-export function tabCounts(rows) {
+export function tabCounts(rows, currentUserId = null) {
   const live = rows.filter((row) => !row.archivedAt);
   return {
     all: live.length,
     unread: live.filter(matchesTab.unread).length,
     waiting: live.filter(matchesTab.waiting).length,
     approvals: live.filter(matchesTab.approvals).length,
+    mine: live.filter((row) => matchesTab.mine(row, currentUserId)).length,
+    unassigned: live.filter(matchesTab.unassigned).length,
     archived: rows.length - live.length,
   };
 }

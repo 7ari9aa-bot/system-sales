@@ -4,12 +4,12 @@ import { ShellIcon, type ShellIconName } from './icons'
 /**
  * Ctrl+K: every workstation destination and the cashier's standing actions
  * from one keyboard-first list — type to filter, arrows to move, Enter to
- * go, Escape to close. The till already speaks F1/F2/F3/F9; this is the
+ * go, Escape to close. The till already speaks F2/F4, as on the web; this is the
  * same idea for the whole shell, so a cashier never hunts the sidebar
  * with a customer waiting.
  *
  * Actions are only the ones the shell can truly perform: switching tabs.
- * Cashier actions (pay, hold, return, shift) keep their F-keys inside the
+ * Cashier actions keep their web F-keys (F2 pay, F4 hold) inside the
  * cashier screen, where their state lives — the palette takes you there
  * and names the key, it does not fake the action from outside.
  */
@@ -34,6 +34,22 @@ export const CommandPalette: FC<{
     inputRef.current?.focus()
   }, [])
 
+  // Escape belongs to the palette layer wherever focus sits inside it
+  // (search input, an option button, the card): capture it before any
+  // window handler beneath the palette — the cashier modal, the account
+  // menu — can see it, so one Escape closes only the top layer and
+  // never leaks through to what is behind it.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      onClose()
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [onClose])
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return commands
@@ -52,8 +68,14 @@ export const CommandPalette: FC<{
   }
 
   return (
+    // Layer order, top to bottom: palette (1200) above the account menu
+    // (1100) above the cashier modal (.modal-overlay's 1000). The shared
+    // overlay class stays at the modal layer for every other dialog; the
+    // palette alone is raised, so the menu can never paint or take clicks
+    // above the palette's dimmed backdrop.
     <div
       className="modal-overlay"
+      style={{ zIndex: 1200 }}
       role="dialog"
       aria-modal="true"
       aria-label="لوحة الأوامر"
@@ -75,10 +97,7 @@ export const CommandPalette: FC<{
             value={query}
             onChange={(e) => { setQuery(e.target.value); setHighlight(0) }}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                onClose()
-              } else if (e.key === 'ArrowDown') {
+              if (e.key === 'ArrowDown') {
                 e.preventDefault()
                 setHighlight((h) => Math.min(h + 1, Math.max(visible.length - 1, 0)))
               } else if (e.key === 'ArrowUp') {
