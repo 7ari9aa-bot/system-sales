@@ -15,6 +15,10 @@ export default function InboxWorkspace({ embedded = false }) {
     FILTERS,
     activeChannel,
     approvalLoadError,
+    assignees,
+    assigneesError,
+    assignConversation,
+    assigning,
     changeListState,
     channel,
     channelStatus,
@@ -50,6 +54,7 @@ export default function InboxWorkspace({ embedded = false }) {
     isTelegram,
     isWhatsApp,
     lang,
+    loadAssignees,
     loadMoreConversations,
     loadOlderMessages,
     loadingInbox,
@@ -81,6 +86,7 @@ export default function InboxWorkspace({ embedded = false }) {
     telegramListScrollTimerRef,
     telegramListScrolling,
     unreadByChannel,
+    user,
     visibleConversations,
   } = useInbox();
   const navigate = useNavigate();
@@ -151,6 +157,7 @@ export default function InboxWorkspace({ embedded = false }) {
                 tab={filter}
                 onTabChange={setFilter}
                 serverCounts={countsByChannel.whatsapp}
+                currentUserId={user?.id}
                 activeId={current?.id}
                 lang={lang}
                 ConversationAvatar={ConversationAvatar}
@@ -195,10 +202,15 @@ export default function InboxWorkspace({ embedded = false }) {
               )}
             </div>
             {isInstagram ? (
+              <>
               <div role="tablist" aria-label={lang === "ar" ? "مجلدات الرسائل" : "Message folders"} className="flex items-center justify-between gap-1">
                 {instagramFolders.map((folder) => <button key={folder.id} type="button" role="tab" aria-selected={instagramFolder === folder.id} onClick={() => { setInstagramFolder(folder.id); setActiveId(null); }} className={cn("whitespace-nowrap px-2 py-1.5 text-[12px] font-semibold", instagramFolder === folder.id ? "border-b-2 border-[var(--ig-ink)] text-[var(--ig-ink)]" : "border-b-2 border-transparent text-[var(--ig-faint)] hover:text-[var(--ig-ink)]")}>{folder.label}</button>)}
               </div>
-            ) : !isTelegram && <div className={cn("flex flex-wrap gap-1", isWhatsApp && "-mb-3 border-b border-[var(--wa-divider)]")}>
+              <AssignmentFilterRow FILTERS={FILTERS} filter={filter} setFilter={setFilter} lang={lang} variant="instagram" />
+              </>
+            ) : isTelegram ? (
+              <AssignmentFilterRow FILTERS={FILTERS} filter={filter} setFilter={setFilter} lang={lang} variant="telegram" />
+            ) : <div className={cn("flex flex-wrap gap-1", isWhatsApp && "-mb-3 border-b border-[var(--wa-divider)]")}>
               {FILTERS.map((item) => (
                 <button
                   key={item.id}
@@ -215,6 +227,7 @@ export default function InboxWorkspace({ embedded = false }) {
                   )}
                 >
                   {item.label}
+                  {item.count > 0 && <span className="ms-1 tabular-nums">{item.count}</span>}
                 </button>
               ))}
             </div>}
@@ -387,6 +400,12 @@ export default function InboxWorkspace({ embedded = false }) {
           onReact={handleReact}
           onRetryMessage={handleRetryMessage}
           onListStateChange={changeListState}
+          assignees={assignees}
+          assigneesError={assigneesError}
+          currentUserId={user?.id}
+          assigning={assigning}
+          onAssign={assignConversation}
+          onLoadAssignees={loadAssignees}
           pinnedCount={isWhatsApp ? conversations.filter((row) => row.pinnedAt && !row.archivedAt).length : 0}
           onApprove={() => decideApproval(pendingApproval, "APPROVED")}
           onDecline={() => decideApproval(pendingApproval, "REJECTED")}
@@ -402,6 +421,43 @@ export default function InboxWorkspace({ embedded = false }) {
         />
       </aside>}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The assignment views (all / mine / unassigned, with the server counts)
+ * for the channels whose list header is the platform's own — Instagram
+ * folders, Telegram's plain search. One thin row in that channel's
+ * language; the folders and the list itself are untouched.
+ */
+function AssignmentFilterRow({ FILTERS, filter, setFilter, lang, variant }) {
+  const items = FILTERS.filter((item) => ["all", "mine", "unassigned"].includes(item.id));
+  return (
+    <div
+      role="tablist"
+      aria-label={lang === "ar" ? "تصفية حسب الإسناد" : "Filter by assignment"}
+      className={cn("flex flex-wrap gap-1", variant === "telegram" && "px-1 pb-1 pt-2")}
+    >
+      {items.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          role="tab"
+          aria-selected={filter === item.id}
+          data-testid={`assignment-filter-${item.id}`}
+          onClick={() => setFilter(item.id)}
+          className={cn(
+            "whitespace-nowrap transition-colors",
+            variant === "instagram"
+              ? cn("px-2 py-1.5 text-[12px] font-semibold", filter === item.id ? "border-b-2 border-[var(--ig-ink)] text-[var(--ig-ink)]" : "border-b-2 border-transparent text-[var(--ig-faint)] hover:text-[var(--ig-ink)]")
+              : cn("rounded-full px-3 py-1.5 text-[12px] font-medium", filter === item.id ? "bg-[var(--tg-selected)] text-white" : "bg-[var(--tg-search)] text-[var(--tg-secondary-2)] hover:text-[var(--tg-ink)]"),
+          )}
+        >
+          {item.label}
+          {item.count > 0 && <span className="ms-1 tabular-nums">{item.count}</span>}
+        </button>
+      ))}
     </div>
   );
 }

@@ -11,6 +11,15 @@ import { useInstagramPosts } from "@/hooks/useInstagramPosts";
 import { useProfileBackfill } from "@/hooks/useProfileBackfill";
 import { appendLocalMessage, retryMessage, sendReaction, sendReply, setMyReaction } from "@/lib/inboxSend";
 import { previewLine } from "@/lib/inboxPreview";
+import {
+  adjustAssignmentCounts,
+  applyAssignmentToMap,
+  applyOpenRowToMap,
+  assignmentVersionsChanged,
+  createAssigneeLoader,
+  preserveNewerAssignments,
+  requestAssignment,
+} from "@/lib/inboxAssignment";
 import { formatBubbleTime, formatListTime } from "@/lib/dates";
 import { customerInitials } from "@/lib/customerIdentity";
 import { normalizeSearch } from "@/components/inbox/whatsapp/chatListState";
@@ -186,6 +195,12 @@ export function InboxProvider({ children }) {
   // navigates from render closures resurrected the old ?q= (clear-all and
   // channel switch each navigated twice, the stale second one won).
   const listStateRef = useRef(listStateFromSearch(location.search));
+  // The conversation on screen right now, mirrored for the callbacks that
+  // run before `current` is computed below (filter/search setters, the
+  // server page loader). Switching a filter must never change which
+  // conversation is open: the setters pin this id, and a filtered server
+  // replace keeps its row (see loadChannelPage).
+  const openConversationIdRef = useRef(null);
   const [storedChannel, setStoredChannel] = useState(() => channelFromSearch(location.search) || "whatsapp");
   const activeChannel = forcedChannel || storedChannel;
   const setActiveChannel = (id) => {
@@ -265,8 +280,18 @@ export function InboxProvider({ children }) {
     if (!location.pathname.startsWith("/inbox")) return;
     navigate(inboxPathWithListState(location.search, listStateRef.current), { replace: true });
   };
-  const setFilter = (value) => { setFilterState(value); syncListUrl({ filter: value }); };
-  const setQuery = (value) => { setQueryState(value); syncListUrl({ query: value }); };
+  // Pin the open conversation before the list view changes: with no id in
+  // the address, `current` is the first row, so a filter/search switch
+  // would silently open a different chat (and the debounced server replace
+  // then dropped the old one from the map entirely). Pinning is local only
+  // — the address keeps saying exactly what it said.
+  const pinOpenConversation = () => {
+    if (!activeId && openConversationIdRef.current) {
+      setLocalActiveId(openConversationIdRef.current);
+    }
+  };
+  const setFilter = (value) => { pinOpenConversation(); setFilterState(value); syncListUrl({ filter: value }); };
+  const setQuery = (value) => { pinOpenConversation(); setQueryState(value); syncListUrl({ query: value }); };
   const setInstagramFolder = (value) => { setInstagramFolderState(value); syncListUrl({ folder: value }); };
   useEffect(() => {
     if (!location.pathname.startsWith("/inbox")) return;
@@ -299,6 +324,15 @@ export function InboxProvider({ children }) {
   const [messagesError, setMessagesError] = useState(null);
   const [messageRetryAttempt, setMessageRetryAttempt] = useState(0);
   const [sendingIds, setSendingIds] = useState(() => new Set());
+  const [assignees, setAssignees] = useState([]);
+  const [assigneesError, setAssigneesError] = useState("");
+  const [assigningIds, setAssigningIds] = useState(() => new Set());
+  // One version per conversation, bumped when the server confirms an
+  // assignment made here. List/poll answers snapshot it when they leave;
+  // an answer that left before the confirmation must not write the old
+  // assignee (or the old counts) back over it when it lands.
+  const assignmentVersionRef = useRef(new Map());
+  const openRowRequestRef = useRef(0);
   const [pendingDecision, setPendingDecision] = useState(false);
   const [error, setError] = useState(null);
   const activeMessageRequestRef = useRef({ conversationId: null, channelId: null });
@@ -377,6 +411,10 @@ export function InboxProvider({ children }) {
   const loadChannelPage = useCallback(async (channelId, { cursor = null, replace = false, search = "", viewFilter = "all" } = {}) => {
     const requestSeq = (channelRequestRef.current[channelId] || 0) + 1;
     channelRequestRef.current[channelId] = requestSeq;
+    // The assignment generation this answer belongs to: an assignment the
+    // server confirms while the request is in flight is newer than
+    // anything this answer can say about that conversation.
+    const assignmentVersionsAtStart = new Map(assignmentVersionRef.current);
     const params = channelParams(channelId, { cursor, search, viewFilter });
     const activeRequest = api(`/inbox?${params.toString()}`);
     // Archived rows ride along on an unfiltered first page so the Archived
@@ -387,7 +425,13 @@ export function InboxProvider({ children }) {
     const response = await activeRequest;
     const archivedResponse = archivedRequest ? await archivedRequest : null;
     if (channelRequestRef.current[channelId] !== requestSeq) return null;
-    if (response?.counts) setCountsByChannel(response.counts);
+    // Counts from an answer that left before a confirmed assignment are
+    // the old mine/unassigned split; the assignment already adjusted the
+    // chips from the server's answer, and the next poll re-reads them.
+    if (response?.counts
+      && !assignmentVersionsChanged(assignmentVersionsAtStart, assignmentVersionRef.current)) {
+      setCountsByChannel(response.counts);
+    }
     const seen = new Set();
     const rows = [];
     for (const row of [...(response?.items ?? []), ...(archivedResponse?.items ?? [])]) {
@@ -397,17 +441,34 @@ export function InboxProvider({ children }) {
     }
     setConvMap((previous) => {
       const existing = previous[channelId] || [];
+      // Rows assigned here since this answer left keep the assignee the
+      // server confirmed; every other field still refreshes.
+      const freshRows = preserveNewerAssignments(
+        rows, existing, assignmentVersionsAtStart, assignmentVersionRef.current,
+      );
       const demoRows = demoAccount ? loadDemoInbox()[channelId] || [] : [];
       const next = replace
-        ? mergeConversations([...demoRows, ...existing.filter((r) => !demoRows.some((d) => d.id === r.id))], rows)
-        : mergeConversations(existing, [...existing.filter((r) => !rows.some((n) => n.id === r.id)), ...rows]);
+        ? mergeConversations([...demoRows, ...existing.filter((r) => !demoRows.some((d) => d.id === r.id))], freshRows)
+        : mergeConversations(existing, [...existing.filter((r) => !freshRows.some((n) => n.id === r.id)), ...freshRows]);
       // A replace under search/filter is the server's answer for that view:
       // rows outside it must disappear, not linger from the unfiltered list.
+      // The one exception is the conversation on screen: switching to
+      // «المسندة إليّ» (or a poll landing after it was reassigned away)
+      // must never swap the open chat for the filter's first row, so its
+      // row — messages included — survives the replace. The list itself
+      // still filters it out locally; only the open pane reads it.
       const finalRows = replace && (search.trim() || viewFilter !== "all")
-        ? rows.map((row) => {
-            const old = existing.find((r) => r.id === row.id);
-            return old?.messages?.length ? { ...row, messages: old.messages } : row;
-          })
+        ? (() => {
+            const mapped = freshRows.map((row) => {
+              const old = existing.find((r) => r.id === row.id);
+              return old?.messages?.length ? { ...row, messages: old.messages } : row;
+            });
+            const openId = openConversationIdRef.current;
+            const openRow = openId && !mapped.some((row) => row.id === openId)
+              ? existing.find((row) => row.id === openId)
+              : null;
+            return openRow ? [...mapped, openRow] : mapped;
+          })()
         : next;
       return { ...previous, [channelId]: finalRows };
     });
@@ -597,6 +658,28 @@ export function InboxProvider({ children }) {
       reloadApprovals().catch(() => {});
       const open = activeMessageRequestRef.current;
       if (open.conversationId && !isDemoConversation(open.conversationId)) {
+        // The open row itself, read back by id: when the current filter
+        // excludes it (a colleague reassigned it away, it was archived),
+        // the list answer above preserves the row verbatim — without this
+        // read its header would keep the old assignee until the filter
+        // changed. Only the row's fields move; the open conversation and
+        // its loaded messages stay. Sequenced like the list, and an
+        // assignment confirmed here while the read was in flight keeps
+        // its assignee over this answer's older snapshot.
+        const openRowSeq = (openRowRequestRef.current += 1);
+        const assignmentVersionsAtStart = new Map(assignmentVersionRef.current);
+        api(`/inbox?${new URLSearchParams({ conversation_id: open.conversationId, limit: "1" }).toString()}`)
+          .then((response) => {
+            if (openRowRequestRef.current !== openRowSeq) return;
+            const row = (response?.items || []).find((item) => item.id === open.conversationId);
+            if (!row) return;
+            const freshRow = toConversation(row, getChannel(open.channelId), t, lang);
+            setConvMap((previous) => applyOpenRowToMap(
+              previous, open.channelId, freshRow,
+              assignmentVersionsAtStart, assignmentVersionRef.current,
+            ));
+          })
+          .catch(() => {});
         api(`/conversations/${open.conversationId}/messages?limit=${MESSAGE_PAGE_SIZE}`)
           .then((response) => {
             const fresh = (response?.items || []).map((m) => toMessage(m, lang));
@@ -643,7 +726,7 @@ export function InboxProvider({ children }) {
       unsubscribe();
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [lang, loadChannelPage, reloadApprovals]);
+  }, [lang, loadChannelPage, reloadApprovals, t]);
 
   // Customers page deep-link: /inbox?customer=<id> opens that customer's
   // conversation (B-30), fetching it directly when it is not on a loaded page.
@@ -703,13 +786,24 @@ export function InboxProvider({ children }) {
     status: approvalsByConversation.has(conversation.id) ? "approval" : conversation.status,
   })), [allConversations, approvalsByConversation]);
 
+  // Filter counts are the server's whole-inbox counts for this channel
+  // (summed across channels in the all-channels view), never page sums.
+  const filterCounts = isAllChannels
+    ? Object.values(countsByChannel).reduce((sum, counts) => ({
+        unread: (sum.unread || 0) + (counts?.unread || 0),
+        waiting: (sum.waiting || 0) + (counts?.waiting || 0),
+        approvals: (sum.approvals || 0) + (counts?.approvals || 0),
+        mine: (sum.mine || 0) + (counts?.mine || 0),
+        unassigned: (sum.unassigned || 0) + (counts?.unassigned || 0),
+      }), {})
+    : countsByChannel[activeChannel];
   const FILTERS = [
     { id: "all", label: t("inbox.filter.all") },
-    { id: "unread", label: lang === "ar" ? "غير مقروءة" : "Unread" },
-    { id: "waiting", label: t("inbox.filter.waiting") },
-    { id: "approvals", label: t("inbox.filter.approvals") },
-    { id: "mine", label: lang === "ar" ? "المسندة إليّ" : "Mine" },
-    { id: "unassigned", label: lang === "ar" ? "غير مسندة" : "Unassigned" },
+    { id: "unread", label: lang === "ar" ? "غير مقروءة" : "Unread", count: filterCounts?.unread },
+    { id: "waiting", label: t("inbox.filter.waiting"), count: filterCounts?.waiting },
+    { id: "approvals", label: t("inbox.filter.approvals"), count: filterCounts?.approvals },
+    { id: "mine", label: lang === "ar" ? "المسندة إليّ" : "Mine", count: filterCounts?.mine },
+    { id: "unassigned", label: lang === "ar" ? "غير مسندة" : "Unassigned", count: filterCounts?.unassigned },
   ];
 
   // The server already applied search+filter to this channel's list; the
@@ -732,7 +826,13 @@ export function InboxProvider({ children }) {
     { id: "requests", label: lang === "ar" ? "طلبات" : "Requests" },
     { id: "archived", label: lang === "ar" ? "المؤرشفة" : "Archived" },
   ];
-  const visibleWhatsAppRows = useMemo(() => visibleRows(conversations, { tab: "all", query: "", archived: false }), [conversations]);
+  // The fallback pool is deliberately NOT the filtered view: switching a
+  // tab must never change which conversation is open (or mark the first
+  // row of the new filter read and drop ?filter= from the address).
+  const visibleWhatsAppRows = useMemo(
+    () => visibleRows(conversations, { tab: "all", query: "", archived: false }),
+    [conversations],
+  );
   const visibleConversations = isInstagram
     ? instagramFolder === "archived"
       ? filtered.filter((conversation) => conversation.archivedAt)
@@ -743,13 +843,17 @@ export function InboxProvider({ children }) {
   const currentPool = isWhatsApp ? visibleWhatsAppRows : visibleConversations;
   // On the Instagram pages the open chat comes from the address only: no address, no chat,
   // and a chat in another folder (General, Requests) is still the one that opens.
+  // Elsewhere the open chat is resolved from the UNFILTERED rows by id: a
+  // filter/search switch (or a poll after reassigning it away) narrows the
+  // list, never the pane — the first row is only the landing fallback when
+  // nothing is open yet.
   const current = forcedChannel
     ? (activeId ? conversations.find((conversation) => conversation.id === activeId) || null : null)
-    : currentPool.find((conversation) => conversation.id === activeId)
-      || (isWhatsApp ? conversations.find((conversation) => conversation.id === activeId) : null)
+    : (activeId ? conversations.find((conversation) => conversation.id === activeId) : null)
       || currentPool[0] || null;
   const effectiveChannelId = isAllChannels ? (current?.channel || "webchat") : activeChannel;
   const effectiveChannel = getChannel(effectiveChannelId);
+  openConversationIdRef.current = current?.id ?? null;
   activeMessageRequestRef.current = { conversationId: current?.id ?? null, channelId: effectiveChannelId };
   const pendingApproval = current?.approval || null;
   const pendingApprovalCount = current?.approvalCount || 0;
@@ -768,14 +872,22 @@ export function InboxProvider({ children }) {
   // B-12: the auto-opened first conversation is on screen, so it is read —
   // the unread badge must not stay lit while the owner is looking at it.
   const autoReadRef = useRef(new Set());
+  const autoReadFilterRef = useRef(filter);
   useEffect(() => {
+    // A filter change alone is not opening a chat: the fallback row it
+    // surfaces must not be marked read (nor selected, which rewrote the
+    // address and lost the filter). Only a conversation that is open
+    // without a filter change behind it earns the auto-read.
+    const filterChanged = autoReadFilterRef.current !== filter;
+    autoReadFilterRef.current = filter;
+    if (filterChanged) return;
     if (!current?.id || activeId || current.unread <= 0) return;
     if (autoReadRef.current.has(current.id)) return;
     autoReadRef.current.add(current.id);
     selectConversation(current);
     // selectConversation is stable enough for this one-shot; current identity
     // changes every render, so depend on the id/unread pair only.
-  }, [current?.id, current?.unread, activeId]);
+  }, [current?.id, current?.unread, activeId, filter]);
 
   useEffect(() => {
     if (!current?.id) {
@@ -931,6 +1043,108 @@ export function InboxProvider({ children }) {
       }));
     } catch (e) {
       setError(errText(e, lang, "تعذر تحديث المحادثة.", "Could not update the conversation."));
+    }
+  }
+
+  // Who a conversation can be assigned to. Names only, from the inbox's
+  // own roster — the settings roster stays behind settings:read, which
+  // staff working this inbox do not hold. A failure never blocks
+  // assign-to-me/unassign; the menu says the roster could not load. The
+  // roster is channel-scoped (only members who could open THIS chat), so
+  // loads are sequenced: switching the open conversation's channel — or
+  // opening the menu — reloads it, and a slow answer for the channel just
+  // left must not land over the new channel's roster.
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  const assigneesLoaderRef = useRef(null);
+  if (!assigneesLoaderRef.current) {
+    assigneesLoaderRef.current = createAssigneeLoader(
+      (channel) => api(channel ? `/inbox/assignees?channel=${encodeURIComponent(channel)}` : "/inbox/assignees"),
+      {
+        onRows: (rows) => {
+          setAssignees(Array.isArray(rows) ? rows.filter((row) => row?.id && row?.name) : []);
+          setAssigneesError("");
+        },
+        onError: () => {
+          setAssigneesError(langRef.current === "ar" ? "تعذر تحميل أعضاء الفريق." : "Could not load team members.");
+        },
+      },
+    );
+  }
+  const loadAssignees = useCallback(async (channel) => {
+    if (demoAccount) {
+      assigneesLoaderRef.current.invalidate();
+      setAssignees(user?.id ? [{ id: user.id, name: user.full_name || user.name || String(user.email || "").split("@")[0] }] : []);
+      setAssigneesError("");
+      return;
+    }
+    await assigneesLoaderRef.current(channel);
+  }, [demoAccount, user?.email, user?.full_name, user?.id, user?.name]);
+
+  // The roster follows the open conversation's channel: a roster narrowed
+  // for WhatsApp left standing over a Messenger chat hides the assignee's
+  // name (she may be locked out of WhatsApp, not Messenger) and offers
+  // the wrong members until the menu happens to reload it. The previous
+  // roster stays on screen until the new answer lands, so the name does
+  // not blink out; the loader's sequence keeps the answers in order.
+  useEffect(() => { void loadAssignees(effectiveChannelId); }, [effectiveChannelId, loadAssignees]);
+
+  // Assign, reassign or unassign (userId null) the open conversation. The
+  // list and the mine/unassigned counts change only from the server's
+  // answer; a refusal keeps the old assignee on screen and says why in
+  // the owner's language.
+  async function assignConversation(conversation, userId) {
+    if (!conversation?.id || assigningIds.has(conversation.id)) return false;
+    if (isDemoConversation(conversation.id)) {
+      assignmentVersionRef.current.set(
+        conversation.id, (assignmentVersionRef.current.get(conversation.id) || 0) + 1,
+      );
+      setConvMap((previous) => {
+        const next = applyAssignmentToMap(previous, conversation.id, userId ?? null);
+        saveDemoInbox(Object.fromEntries(CHANNELS.map((channel) => [
+          channel.id,
+          (next[channel.id] || []).filter(isDemoConversationRow),
+        ])));
+        return next;
+      });
+      return true;
+    }
+    setAssigningIds((previous) => new Set(previous).add(conversation.id));
+    setError(null);
+    try {
+      const assigneeUserId = await requestAssignment(api, conversation.id, userId ?? null);
+      // Bump only on the server's confirmation: a poll that left before
+      // it carries the old assignee and must not write it back, while a
+      // poll that leaves after it reads the new one from the server.
+      assignmentVersionRef.current.set(
+        conversation.id, (assignmentVersionRef.current.get(conversation.id) || 0) + 1,
+      );
+      setConvMap((previous) => applyAssignmentToMap(previous, conversation.id, assigneeUserId));
+      // Server counts exclude archived chats, so assigning one must not
+      // move the local mine/unassigned counts either.
+      if (!conversation.archivedAt) {
+        setCountsByChannel((previous) => adjustAssignmentCounts(
+          previous,
+          channelOfConversation(conversation.id, conversation),
+          conversation.assigneeUserId || null,
+          assigneeUserId,
+          user?.id,
+        ));
+      }
+      return true;
+    } catch {
+      // A fixed sentence in the owner's language — never the server's raw
+      // error text, which is an internal message, not copy.
+      setError(lang === "ar"
+        ? "تعذر إسناد المحادثة. حاول مرة أخرى."
+        : "Could not assign the conversation. Try again.");
+      return false;
+    } finally {
+      setAssigningIds((previous) => {
+        const next = new Set(previous);
+        next.delete(conversation.id);
+        return next;
+      });
     }
   }
 
@@ -1206,6 +1420,11 @@ export function InboxProvider({ children }) {
     setMessageRetryAttempt,
     sending: current ? sendingIds.has(current.id) : false,
     sendingIds,
+    assignees,
+    assigneesError,
+    loadAssignees,
+    assignConversation,
+    assigning: current ? assigningIds.has(current.id) : false,
     countsByChannel,
     pendingApprovalCount,
     pendingDecision,
@@ -1247,6 +1466,6 @@ export function InboxProvider({ children }) {
     handleRetryMessage,
     decideApproval,
     addInstagramPageReply,
-  }), [t, lang, user, demoAccount, activeChannel, setActiveChannel, instagramPosts, instagramMode, setInstagramMode, chatListWidth, isResizingChatList, messengerThemes, setMessengerThemes, mobileChatOpen, setMobileChatOpen, activeId, setActiveId, instagramFolder, setInstagramFolder, filter, setFilter, query, setQuery, telegramListScrolling, setTelegramListScrolling, convMap, channelStatus, channelStatusFailed, approvals, approvalLoadError, setApprovalLoadError, loadingInbox, inboxLoadError, inboxMoreError, inboxCursor, loadingMoreInbox, setInboxRetryAttempt, loadingMessages, loadingOlderMessages, messageCursor, messagesError, setMessageRetryAttempt, sendingIds, countsByChannel, pendingApprovalCount, pendingDecision, error, setError, inboxSplitRef, telegramListScrollTimerRef, handleResizePointerDown, handleResizePointerMove, finishChatListResize, handleResizeKeyDown, loadMoreConversations, reloadApprovals, reloadInbox, channels, effectiveChannel, isAllChannels, isWhatsApp, isTelegram, isInstagram, isMessenger, isFacebook, igLive, conversations, FILTERS, filtered, instagramFolders, visibleConversations, current, pendingApproval, connectedCount, unreadByChannel, instagramAccountIdentity, loadOlderMessages, selectConversation, changeListState, handleSend, handleReact, handleRetryMessage, decideApproval, addInstagramPageReply]);
+  }), [t, lang, user, demoAccount, activeChannel, setActiveChannel, instagramPosts, instagramMode, setInstagramMode, chatListWidth, isResizingChatList, messengerThemes, setMessengerThemes, mobileChatOpen, setMobileChatOpen, activeId, setActiveId, instagramFolder, setInstagramFolder, filter, setFilter, query, setQuery, telegramListScrolling, setTelegramListScrolling, convMap, channelStatus, channelStatusFailed, approvals, approvalLoadError, setApprovalLoadError, loadingInbox, inboxLoadError, inboxMoreError, inboxCursor, loadingMoreInbox, setInboxRetryAttempt, loadingMessages, loadingOlderMessages, messageCursor, messagesError, setMessageRetryAttempt, sendingIds, assignees, assigneesError, loadAssignees, assigningIds, countsByChannel, pendingApprovalCount, pendingDecision, error, setError, inboxSplitRef, telegramListScrollTimerRef, handleResizePointerDown, handleResizePointerMove, finishChatListResize, handleResizeKeyDown, loadMoreConversations, reloadApprovals, reloadInbox, channels, effectiveChannel, isAllChannels, isWhatsApp, isTelegram, isInstagram, isMessenger, isFacebook, igLive, conversations, FILTERS, filtered, instagramFolders, visibleConversations, current, pendingApproval, connectedCount, unreadByChannel, instagramAccountIdentity, loadOlderMessages, selectConversation, changeListState, handleSend, handleReact, handleRetryMessage, decideApproval, addInstagramPageReply]);
   return <InboxContext.Provider value={value}>{children}</InboxContext.Provider>;
 }

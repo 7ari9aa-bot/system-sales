@@ -189,7 +189,8 @@ async def inbox_query(
     unassigned: bool = False,
     channel: str | None = None,
     customer_id: uuid.UUID | None = None,
-    archived: bool = False,
+    conversation_id: uuid.UUID | None = None,
+    archived: bool | None = None,
     search: str | None = None,
     unread_only: bool = False,
     waiting_only: bool = False,
@@ -203,6 +204,14 @@ async def inbox_query(
     predicates. Before this endpoint had a read model of its own it answered
     none of the last-message or SLA columns and the browser joined ``/sla/risk``
     into it; the filters it does have now are why "My Inbox" can page correctly.
+
+    ``conversation_id`` reads ONE row back by id — the open conversation the
+    poll refreshes even when the current filter excludes it (a colleague
+    reassigned it away, it was archived). The channel allowlist still
+    applies, so a row on a channel the caller may not see answers empty,
+    exactly as the list does; and with no ``archived`` named, that one row
+    answers archived or not. Every other caller keeps the old default:
+    no ``archived`` means the unarchived list.
     """
     before_at, before_id = decode_keyset(cursor) if cursor else (None, None)
     rows = await InboxQuery.page(
@@ -214,7 +223,8 @@ async def inbox_query(
         channel=channel,
         channels=await _allowed_channels(ctx),
         customer_id=customer_id,
-        archived=archived,
+        conversation_id=conversation_id,
+        archived=archived if archived is not None else (None if conversation_id else False),
         search=search,
         unread_only=unread_only,
         waiting_only=waiting_only,
@@ -225,7 +235,9 @@ async def inbox_query(
     page, next_cursor = _inbox_page(rows, limit)
     # Whole-inbox per-channel counts ride along (B-05): badges/filter counts
     # must not be sums of this page. Only on the first page — a cursor page
-    # does not need them and polling refreshes them with the first page.
+    # does not need them and polling refreshes them with the first page. A
+    # one-row read-back is not a page either: its caller already holds the
+    # counts from the list poll beside it.
     counts = (
         await InboxQuery.counts(
             ctx.session,
@@ -233,7 +245,7 @@ async def inbox_query(
             channels=await _allowed_channels(ctx),
             user_id=ctx.user.id,
         )
-        if cursor is None
+        if cursor is None and conversation_id is None
         else None
     )
     return {
@@ -874,6 +886,73 @@ async def react_to_message(
     return {"id": str(message.id), "target_id": str(target.id), "emoji": emoji}
 
 
+async def _eligible_assignees(ctx: TenantContext, channel: str | None = None) -> list[dict]:
+    """Members who could actually open a conversation — the assignment pool.
+
+    Identity answers who is an active member holding ``conversations:read``
+    (its read model, so this module never reaches into identity's tables);
+    when a channel is named, the per-user channel-access grant narrows it
+    further, through the same predicate ``_ensure_channel_access`` enforces
+    on the assignee's own requests. Someone deactivated, without the
+    permission, or locked out of the channel would never see the
+    conversation handed to them, so they are not offered — and ``assign``
+    refuses them from this same pool.
+    """
+    from app.modules.identity.services.user import UserService
+
+    members = await UserService.members_with_permission(
+        ctx.session, ctx.tenant_id, "conversations:read"
+    )
+    if channel is None:
+        return members
+    eligible = []
+    for member in members:
+        allowed = await _channel_access.allowed_providers(
+            ctx.session, ctx.tenant_id, member["id"], member["role_code"]
+        )
+        if allowed is None or channel in allowed:
+            eligible.append(member)
+    return eligible
+
+
+@router.get("/inbox/assignees")
+async def list_assignees(
+    channel: str | None = None,
+    ctx: TenantContext = Depends(require_permission("conversations:read")),
+):
+    """Who a conversation can be assigned to: eligible members, by name.
+
+    The settings roster (``GET /users``) carries every teammate's email and
+    role, so it stays behind ``settings:read`` — which staff and cashiers,
+    the very people who work the inbox, do not hold. Assignment only needs
+    an id and a display name, so this answers exactly that and nothing
+    more: no email (a member with no name is shown by the part of their
+    address before the @, never the whole address), no role. Only members
+    who could open the conversation are listed; ``channel`` (the open
+    conversation's channel, when the menu asks) applies their channel
+    access too.
+
+    The named channel is the caller's word, so it is checked before it
+    narrows anything: an invented name would answer with exactly the
+    all-access members (owner/manager pass every channel check, nobody
+    else passes a channel that does not exist) — a role oracle — and a
+    real channel the caller themselves is locked out of would let them
+    enumerate who else is locked out of it by subtraction. Unknown name:
+    refused. Known but not theirs: the same refusal opening a
+    conversation on it earns.
+    """
+    if channel is not None:
+        if channel not in _channel_access.known_providers():
+            raise ValidationError("unknown channel")
+        allowed = await _allowed_channels(ctx)
+        if allowed is not None and channel not in allowed:
+            raise PermissionDeniedError("channel is not enabled for this user")
+    return [
+        {"id": str(member["id"]), "name": member["name"]}
+        for member in await _eligible_assignees(ctx, channel)
+    ]
+
+
 @router.post("/conversations/{conversation_id}/assign")
 async def assign(
     conversation_id: uuid.UUID,
@@ -882,26 +961,19 @@ async def assign(
 ):
     # S11 (IDOR): any user id used to be accepted — including one belonging to
     # another tenant — and the resulting FK error told the caller whether that
-    # user exists (a cross-tenant existence oracle). Resolve the assignee
-    # through tenant_users instead, which is exactly "is this person on my
-    # team"; tenant_users RLS makes other tenants' rows invisible here.
+    # user exists (a cross-tenant existence oracle). The assignee must come
+    # from the eligible pool the roster offers: an active member holding
+    # conversations:read with access to this conversation's channel.
+    # Non-member and ineligible member get the SAME refusal, so the answer
+    # never distinguishes "not on this team" from "on it but cannot open
+    # this chat". Assigning to oneself needs no pool lookup: the caller just
+    # passed conversations:write and this channel's access check above.
     conversation = await ConversationService.get(ctx.session, ctx.tenant_id, conversation_id)
     await _ensure_channel_access(ctx, conversation)
     if body.user_id is not None and body.user_id != ctx.user.id:
-        from sqlalchemy import select as sa_select
-
-        from app.modules.identity.models import TenantUser
-
-        member = (
-            await ctx.session.execute(
-                sa_select(TenantUser.user_id).where(
-                    TenantUser.tenant_id == ctx.tenant_id,
-                    TenantUser.user_id == body.user_id,
-                )
-            )
-        ).scalar_one_or_none()
-        if member is None:
-            raise NotFoundError("assignee is not a member of this tenant")
+        eligible = await _eligible_assignees(ctx, conversation.channel)
+        if body.user_id not in {member["id"] for member in eligible}:
+            raise NotFoundError("assignee cannot be assigned this conversation")
 
     assignment = await ConversationService.assign(
         ctx.session,
@@ -910,7 +982,13 @@ async def assign(
         assigned_to_user_id=body.user_id,
         assigned_by_user_id=ctx.user.id,
     )
-    return {"id": str(assignment.id)}
+    # The new assignee rides back so the inbox redraws from the server's
+    # answer, not from what it asked for (null = unassigned).
+    return {
+        "id": str(assignment.id),
+        "conversation_id": str(conversation_id),
+        "assignee_user_id": str(body.user_id) if body.user_id else None,
+    }
 
 
 @router.post("/conversations/{conversation_id}/close")

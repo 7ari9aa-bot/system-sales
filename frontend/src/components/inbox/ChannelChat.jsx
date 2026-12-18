@@ -27,6 +27,8 @@ import { cn } from "@/lib/utils";
 import { isSafeMediaLink, safeMediaUrl } from "@/lib/safeMediaUrl";
 import { approvalActionSentence, approvalPayloadLines } from "@/lib/approvalPayload";
 import ConversationAvatar from "@/components/inbox/ConversationAvatar";
+import AssignmentMenu from "@/components/inbox/AssignmentMenu";
+import { assigneeLabel } from "@/lib/inboxAssignment";
 import { MESSENGER_CHAT_THEMES } from "@/lib/channels";
 
 // The six emoji Messenger's reaction picker offers, in its order. The Send API refuses any other,
@@ -98,6 +100,12 @@ export default function ChannelChat({
   onReact,
   onRetryMessage,
   onListStateChange,
+  assignees = [],
+  assigneesError = "",
+  currentUserId = null,
+  assigning = false,
+  onAssign,
+  onLoadAssignees,
   pinnedCount = 0,
   onApprove,
   onDecline,
@@ -456,7 +464,7 @@ export default function ChannelChat({
               </div>
             ) : (
               <div className={cn("truncate text-[11.5px]", isWhatsApp ? "text-left text-[color:var(--wa-text-secondary)]" : isTelegram ? "text-[var(--tg-secondary-2)]" : isInstagram ? "text-[var(--ig-faint)]" : "text-muted-foreground")}>
-                {headerContextLine(conversation, channel, lang, t)}
+                {headerContextLine(conversation, channel, lang, t, assignees, currentUserId)}
               </div>
             )}
           </div>
@@ -476,6 +484,17 @@ export default function ChannelChat({
             <Palette className="h-[18px] w-[18px]" />
           </button>
         )}
+
+        <AssignmentMenu
+          conversation={conversation}
+          assignees={assignees}
+          assigneesError={assigneesError}
+          currentUserId={currentUserId}
+          lang={lang}
+          assigning={assigning}
+          onAssign={onAssign}
+          onOpen={() => onLoadAssignees?.(conversation?.channel || channel?.id)}
+        />
 
         {(
           <button
@@ -502,6 +521,31 @@ export default function ChannelChat({
       </div>
 
       </>
+      )}
+
+      {isWhatsApp && (
+        // Assignment is FIHRIST's, not WhatsApp's: it lives in this thin
+        // row OUTSIDE the platform header, whose buttons stay exactly
+        // identity/search/more (the fidelity contract).
+        <div
+          dir={lang === "ar" ? "rtl" : "ltr"}
+          data-testid="assignment-row"
+          className="flex shrink-0 items-center gap-2 border-b border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)] px-4 py-1.5"
+        >
+          <span className="text-[12px] font-medium text-[color:var(--wa-text-secondary)]">
+            {lang === "ar" ? "المسؤول عن المحادثة" : "Conversation owner"}
+          </span>
+          <AssignmentMenu
+            conversation={conversation}
+            assignees={assignees}
+            assigneesError={assigneesError}
+            currentUserId={currentUserId}
+            lang={lang}
+            assigning={assigning}
+            onAssign={onAssign}
+            onOpen={() => onLoadAssignees?.(conversation?.channel || channel?.id)}
+          />
+        </div>
       )}
 
       {/* Messenger Theme Dialog */}
@@ -1784,17 +1828,13 @@ function AutoTextarea({ value, onChange, onSubmit, dir, placeholder, ariaLabel, 
 // B-14: the header subtitle is operational context from real fields —
 // status, assignment, SLA clock, handle/phone — never a channel cliché
 // ("bot" for every Telegram customer, B-01).
-function headerContextLine(conversation, channel, lang, t) {
+function headerContextLine(conversation, channel, lang, t, assignees = [], currentUserId = null) {
   const ar = lang === "ar";
   const parts = [];
   if (conversation.handle) parts.push(conversation.handle);
   else if (conversation.phone) parts.push(conversation.phone);
   parts.push(t(`inbox.status.${conversation.status}`, conversation.status));
-  parts.push(
-    conversation.assigneeUserId
-      ? (ar ? "مسندة لموظف" : "Assigned")
-      : (ar ? "غير مسندة" : "Unassigned"),
-  );
+  parts.push(assigneeLabel(assignees, conversation.assigneeUserId, currentUserId, lang));
   if (conversation.slaMinutesRemaining != null && conversation.slaStatus !== "resolved") {
     const minutes = conversation.slaMinutesRemaining;
     parts.push(
