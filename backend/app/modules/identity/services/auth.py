@@ -544,6 +544,10 @@ class AuthService:
         # slug that collides is a conflict, exactly as checked above).
         from sqlalchemy.exc import IntegrityError
 
+        # Captured before any savepoint rollback can expire the ORM rows:
+        # reading workspace.id after a rollback would lazy-load in async
+        # context and turn the retry itself into the 500.
+        _workspace_id = workspace.id
         for _slug_attempt in range(6):
             try:
                 async with session.begin_nested():
@@ -558,7 +562,7 @@ class AuthService:
                     slug=f"{base}-{uuid.uuid4().hex[:6]}",
                     name=tenant_name,
                     signup_visitor_id=visitor_id,
-                    workspace_id=workspace.id,
+                    workspace_id=_workspace_id,
                     application_key=effective_vertical or "general",
                 )
                 if country_code is not None:
