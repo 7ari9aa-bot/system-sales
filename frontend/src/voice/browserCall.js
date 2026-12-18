@@ -55,7 +55,10 @@ export function streamStateForStatus(status) {
  */
 export function stateForUnexpectedClose({ code = null, wasLive = false } = {}) {
   if (FATAL_CLOSE_CODES.has(code)) return streamStateForClose(code);
-  return wasLive ? STREAM_STATE.DROPPED : streamStateForClose(code);
+  // Never-live is a setup failure, not a caller hangup: CLOSED's
+  // wording («تم إنهاء المكالمة») blames the caller for a socket
+  // that died before the call ever opened.
+  return wasLive ? STREAM_STATE.DROPPED : STREAM_STATE.FAILED;
 }
 
 /** close codes من الـwebsocket: 1008 رفض صلاحية، 1011 الرانتايم مش مظبّط. */

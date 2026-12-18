@@ -21,7 +21,7 @@ describe("stateForUnexpectedClose", () => {
   });
 
   it("keeps the setup failure when the call never got live", () => {
-    expect(stateForUnexpectedClose({ code: 1006, wasLive: false })).toBe(STREAM_STATE.CLOSED);
+    expect(stateForUnexpectedClose({ code: 1006, wasLive: false })).toBe(STREAM_STATE.FAILED);
   });
 
   it("keeps a server refusal a refusal even if the call had been live", () => {
