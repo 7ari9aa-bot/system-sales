@@ -43,12 +43,18 @@ def upgrade() -> None:
     op.create_index(
         "ix_conversations_merged_into", "conversations", ["merged_into_conversation_id"]
     )
-    op.alter_column(
-        "customer_accounts",
-        "note",
-        existing_type=sa.String(length=255),
-        type_=sa.Text(),
-        existing_nullable=True,
+    # customer_accounts is one of the tables production never had (the
+    # fe2026120316 lesson): widen only where the table exists.
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF to_regclass('public.customer_accounts') IS NOT NULL THEN
+                ALTER TABLE customer_accounts ALTER COLUMN note TYPE TEXT;
+            END IF;
+        END
+        $$
+        """
     )
 
 
@@ -57,6 +63,10 @@ def downgrade() -> None:
     # merchant words. Refuse loudly while such rows exist (the merge that
     # made them can be undone first, which restores each side's own note).
     bind = op.get_bind()
+    if bind.execute(sa.text("SELECT to_regclass('public.customer_accounts')")).scalar_one() is None:
+        op.drop_index("ix_conversations_merged_into", table_name="conversations")
+        op.drop_column("conversations", "merged_into_conversation_id")
+        return
     long_notes = bind.execute(
         sa.text("SELECT count(*) FROM customer_accounts WHERE length(note) > 255")
     ).scalar_one()
