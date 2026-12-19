@@ -89,20 +89,25 @@ async def test_low_stock_and_dead_stock_reports(db: AsyncSession, tenant_ctx):
     )
     var = await CatalogService.add_variant(db, tid, prod.id, price="15.00")
 
-    # The replenishment policy alone does NOT raise an alert any more (settings map D22,
-    # phase 6): the alert reads the variant's reorder level, and the policy's max_stock
-    # only sizes the suggested reorder quantity.
+    # One per-branch truth (axis A, superseding settings map D22): the
+    # branch policy's min_stock IS this branch's reorder level, so the
+    # alert, the stock screen and the replenishment suggestion all read
+    # it; the variant level and shop default only fill in where no policy
+    # exists. max_stock still sizes the suggested reorder quantity.
     await ReplenishmentService.set_policy(
         db, tid, variant_id=var.id, warehouse_id=wh.id, min_stock=15, max_stock=30
     )
 
-    # Stock only 8 units — above the shop default of 2, so no alert yet.
+    # Stock only 8 units — above the shop default of 2, below the branch
+    # level of 15: the branch policy raises the alert on its own.
     await InventoryService.move(
         db, tid, var.id, wh.id, direction="in", quantity=8, reason="purchase"
     )
-    assert (await InventoryReportingService.low_stock_alerts(db, tid, warehouse_id=wh.id)) == []
+    alerts = await InventoryReportingService.low_stock_alerts(db, tid, warehouse_id=wh.id)
+    assert len(alerts) == 1
+    assert alerts[0]["threshold_source"] == "branch_policy"
 
-    # The shop's own level for this variant: 15. 8 units is short by 7.
+    # A variant level set afterwards does not override the branch policy.
     await StockLevelService.set_reorder_level(db, tid, var.id, 15)
     alerts = await InventoryReportingService.low_stock_alerts(db, tid, warehouse_id=wh.id)
     assert len(alerts) == 1
@@ -110,12 +115,18 @@ async def test_low_stock_and_dead_stock_reports(db: AsyncSession, tenant_ctx):
     assert alerts[0]["available"] == 8
     assert alerts[0]["min_stock"] == 15
     assert alerts[0]["reorder_level"] == 15
-    assert alerts[0]["threshold_source"] == "variant"
+    assert alerts[0]["threshold_source"] == "branch_policy"
     assert alerts[0]["deficit"] == 7
     assert alerts[0]["reorder_quantity"] == 22  # target_stock 30 - available 8
 
-    # A stored 0 stays quiet: the owner decided not to hear about this variant.
+    # A stored variant 0 does not silence a branch whose policy speaks:
+    # the branch level is the truth here. Quiet in this branch is a policy
+    # min_stock of 0 — the owner decided not to hear about it here.
     await StockLevelService.set_reorder_level(db, tid, var.id, 0)
+    assert len(await InventoryReportingService.low_stock_alerts(db, tid, warehouse_id=wh.id)) == 1
+    await ReplenishmentService.set_policy(
+        db, tid, variant_id=var.id, warehouse_id=wh.id, min_stock=0, max_stock=30
+    )
     assert (await InventoryReportingService.low_stock_alerts(db, tid, warehouse_id=wh.id)) == []
 
     # Dead stock check: variant with stock on hand and 0 sales in past 30 days
@@ -187,11 +198,18 @@ async def test_apparel_insights_report(db: AsyncSession, tenant_ctx):
     insights = await InventoryReportingService.apparel_insights(db, tid)
     # 1. Top selling contains var
     assert any(item["variant_id"] == str(var.id) for item in insights["top_selling_variants"])
-    # Nobody has set a level for this piece, so it is NOT called low - the response says so
-    # instead, and no transfer is invented out of a threshold the shop never chose.
-    assert insights["stockout_risk_variants"] == []
-    assert insights["stockout_risk_unconfigured"] == 2
-    assert insights["branch_rebalance_opportunities"] == []
+    # Nobody has set a level for this piece: the shop default (2) is the
+    # level, exactly as the alert, the stock screen and the replenishment
+    # suggestion read it (one per-branch truth). WH1 holds 2, so it is at
+    # risk and WH2 can rebalance it — this surface no longer keeps a
+    # private "unconfigured" definition the others do not share.
+    risks = [r for r in insights["stockout_risk_variants"] if r["variant_id"] == str(var.id)]
+    assert [(r["warehouse_id"], r["reorder_level"]) for r in risks] == [(str(wh1.id), 2)]
+    assert insights["stockout_risk_unconfigured"] == 0
+    # At its level exactly there is risk but no shortfall to rebalance.
+    assert not any(
+        r["variant_id"] == str(var.id) for r in insights["branch_rebalance_opportunities"]
+    )
 
     # The shop's own level: 3 pieces. WH1 holds 2, so it is short by 1 and WH2 can spare it.
     await StockLevelService.set_reorder_level(db, tid, var.id, 3)

@@ -65,6 +65,12 @@ export function stockRowFromApi(raw) {
       raw.available !== null && raw.available !== undefined
         ? Number(raw.available) || 0
         : Math.max(0, (Number(raw.on_hand) || 0) - (Number(raw.reserved) || 0)),
+    // «وارد»: on its way to this shelf (in-transit transfers + open purchase
+    // orders). The server scopes it to the picked branch; absent on an old
+    // payload it reads as 0, never as shelf stock.
+    incoming: Number(raw.incoming) || 0,
+    incomingTransfers: Number(raw.incoming_transfers) || 0,
+    incomingPurchases: Number(raw.incoming_purchases) || 0,
     threshold: Number(raw.reorder_level) || 0, // 0 = no alert configured
     status,
     costValue: amount(raw.stock_cost_value),
@@ -79,6 +85,7 @@ export function stockSummaryFromApi(raw) {
     out: Number(raw?.out) || 0,
     low: Number(raw?.low) || 0,
     alerts: Number(raw?.alerts) || 0,
+    incoming: Number(raw?.incoming) || 0,
     costValue: amount(raw?.cost_value) ?? 0,
     retailValue: amount(raw?.retail_value) ?? 0,
     unknownCost: Number(raw?.unknown_cost_variants) || 0,

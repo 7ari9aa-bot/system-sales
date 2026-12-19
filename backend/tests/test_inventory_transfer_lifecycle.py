@@ -204,7 +204,9 @@ async def test_transfer_exception_handling(db: AsyncSession, tenant_ctx):
 
     await db.refresh(transfer)
     assert transfer.status == "exception"
-    assert "damaged" in (transfer.exception_reason or "").lower()
+    # The merchant reads this line: Arabic naming the size, no raw UUID.
+    assert "تالف 3" in (transfer.exception_reason or "")
+    assert str(var.id) not in (transfer.exception_reason or "")
 
     # Destination gets only the 7 good items
     bal_dest = await InventoryService.get_balance(db, tid, var.id, dest_wh.id)

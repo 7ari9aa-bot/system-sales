@@ -384,10 +384,12 @@ async def test_product_total_fact_is_not_a_variant_figure(db, tenant_ctx):
         if f["metric"] == "product_color_available_total"
     }
     assert stock_colour == {"أبيض": Decimal(17), "بيج": Decimal(18)}
-    # No stored reorder level: the shop default (2) applies, so a variant
-    # at 2 is low here exactly as on the dashboard; stored 0 stays quiet.
+    # No branch policy and no stored reorder level: the shop default (2)
+    # applies, so a variant at 2 is low here exactly as on the dashboard;
+    # stored 0 stays quiet. Branch policies (summed) win when they exist —
+    # the same per-branch truth the stock screen and alerts use.
     assert (
-        "COALESCE(MAX(s.reorder_level), :default_level)"
+        "COALESCE(MAX(pol.policy_min), MAX(s.reorder_level), :default_level)"
         in __import__(
             "app.modules.ai.agents.sales_intelligence.tools", fromlist=["_STOCK_SQL"]
         )._STOCK_SQL

@@ -18,7 +18,7 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import and_, case, column, func, or_, select, table
+from sqlalchemy import and_, case, column, func, or_, select, table, union
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.sql import arabic_regex
@@ -141,6 +141,51 @@ VariantStockSetting = table(  # noqa: N816
     column("variant_id"),
     column("reorder_level"),
 )
+# The per-branch reorder truth (inventory.stock_view.branch_level): a policy's
+# min_stock for the picked branch, summed across branches for the chain view.
+InventoryPolicy = table(  # noqa: N816
+    "inventory_policies",
+    column("tenant_id"),
+    column("variant_id"),
+    column("warehouse_id"),
+    column("min_stock"),
+)
+# Incoming stock («وارد»): goods already on their way to the shelf — shipped
+# transfers not yet received, and open purchase orders not yet fully received.
+# Declared light like the tables above; inventory/purchasing own the schema.
+InventoryTransfer = table(  # noqa: N816
+    "inventory_transfers",
+    column("id"),
+    column("tenant_id"),
+    column("to_warehouse_id"),
+    column("status"),
+)
+InventoryTransferLine = table(  # noqa: N816
+    "inventory_transfer_lines",
+    column("tenant_id"),
+    column("transfer_id"),
+    column("variant_id"),
+    column("quantity_shipped"),
+    column("quantity_received"),
+)
+PurchaseOrder = table(  # noqa: N816
+    "purchase_orders",
+    column("id"),
+    column("tenant_id"),
+    column("warehouse_id"),
+    column("status"),
+)
+PurchaseOrderLine = table(  # noqa: N816
+    "purchase_order_lines",
+    column("tenant_id"),
+    column("purchase_order_id"),
+    column("variant_id"),
+    column("quantity"),
+    column("quantity_received"),
+)
+#: Purchase orders that are really on their way. A draft is not ordered yet and
+#: a received/cancelled order has nothing left to arrive.
+OPEN_PO_STATUSES = ("approved", "sent", "partially_received")
 # inventory's warehouses, declared light for the same reason: a warehouse id typed into the filter
 # has to be checked against THIS shop's branches, and that is not worth a pos -> inventory.models
 # edge. Only the columns the check reads are declared.
@@ -148,6 +193,7 @@ Warehouse = table(  # noqa: N816
     "warehouses",
     column("id"),
     column("tenant_id"),
+    column("is_active"),
 )
 
 # A scan code a person would print on a label: prefer a retail code over an internal token.
@@ -241,6 +287,130 @@ class StockViewService:
         return held.subquery()
 
     @staticmethod
+    def _policy_level(tenant_id: UUID, warehouse_id: UUID | None, default_level: int):
+        """Resolved reorder level per variant: one branch's, or the chain's.
+
+        Scoped to a branch this is that branch's policy ``min_stock``
+        (``NULL`` when it has none, so the caller falls back to the variant
+        level / shop default — ``branch_level``). For the chain it is the
+        SUM of the per-branch levels of every branch that stocks the
+        variant or holds a policy for it: a branch with a policy counts its
+        ``min_stock``, a stocked branch without one counts the variant
+        level / shop default. Summing policies alone understated the chain
+        need of every branch that never opened policies, and a retired
+        branch's policy alone must not invent a shelf. A stored 0 is a real
+        answer (stay quiet) and sums as 0, never as NULL.
+        """
+        if warehouse_id is not None:
+            level = (
+                select(
+                    InventoryPolicy.c.variant_id.label("variant_id"),
+                    func.sum(InventoryPolicy.c.min_stock).label("policy_min"),
+                )
+                .where(
+                    InventoryPolicy.c.tenant_id == tenant_id,
+                    InventoryPolicy.c.warehouse_id == warehouse_id,
+                )
+                .group_by(InventoryPolicy.c.variant_id)
+            )
+            return level.subquery()
+        stocked = select(
+            InventoryBalance.c.variant_id.label("variant_id"),
+            InventoryBalance.c.warehouse_id.label("warehouse_id"),
+        ).where(InventoryBalance.c.tenant_id == tenant_id)
+        policied = (
+            select(
+                InventoryPolicy.c.variant_id.label("variant_id"),
+                InventoryPolicy.c.warehouse_id.label("warehouse_id"),
+            )
+            .join(Warehouse, Warehouse.c.id == InventoryPolicy.c.warehouse_id)
+            .where(
+                InventoryPolicy.c.tenant_id == tenant_id,
+                Warehouse.c.tenant_id == tenant_id,
+                Warehouse.c.is_active.is_(True),
+            )
+        )
+        branches = union(stocked, policied).subquery()
+        level = (
+            select(
+                branches.c.variant_id.label("variant_id"),
+                func.sum(
+                    func.coalesce(
+                        InventoryPolicy.c.min_stock,
+                        VariantStockSetting.c.reorder_level,
+                        default_level,
+                    )
+                ).label("policy_min"),
+            )
+            .select_from(branches)
+            .outerjoin(
+                InventoryPolicy,
+                (InventoryPolicy.c.tenant_id == tenant_id)
+                & (InventoryPolicy.c.variant_id == branches.c.variant_id)
+                & (InventoryPolicy.c.warehouse_id == branches.c.warehouse_id),
+            )
+            .outerjoin(
+                VariantStockSetting,
+                (VariantStockSetting.c.tenant_id == tenant_id)
+                & (VariantStockSetting.c.variant_id == branches.c.variant_id),
+            )
+            .group_by(branches.c.variant_id)
+        )
+        return level.subquery()
+
+    @staticmethod
+    def _incoming(tenant_id: UUID, warehouse_id: UUID | None):
+        """Incoming («وارد») per variant: in-transit transfers + open purchase orders.
+
+        Scoped to the picked branch when one is picked — goods travelling to
+        another branch are not this branch's incoming. The two sources stay
+        separate columns so the screen can say where the goods are coming from.
+        """
+        transfers = (
+            select(
+                InventoryTransferLine.c.variant_id.label("variant_id"),
+                func.coalesce(
+                    func.sum(
+                        InventoryTransferLine.c.quantity_shipped
+                        - InventoryTransferLine.c.quantity_received
+                    ),
+                    0,
+                ).label("qty"),
+            )
+            .join(
+                InventoryTransfer,
+                InventoryTransfer.c.id == InventoryTransferLine.c.transfer_id,
+            )
+            .where(
+                InventoryTransferLine.c.tenant_id == tenant_id,
+                InventoryTransfer.c.tenant_id == tenant_id,
+                InventoryTransfer.c.status.in_(("in_transit", "partially_received")),
+            )
+            .group_by(InventoryTransferLine.c.variant_id)
+        )
+        if warehouse_id is not None:
+            transfers = transfers.where(InventoryTransfer.c.to_warehouse_id == warehouse_id)
+        purchases = (
+            select(
+                PurchaseOrderLine.c.variant_id.label("variant_id"),
+                func.coalesce(
+                    func.sum(PurchaseOrderLine.c.quantity - PurchaseOrderLine.c.quantity_received),
+                    0,
+                ).label("qty"),
+            )
+            .join(PurchaseOrder, PurchaseOrder.c.id == PurchaseOrderLine.c.purchase_order_id)
+            .where(
+                PurchaseOrderLine.c.tenant_id == tenant_id,
+                PurchaseOrder.c.tenant_id == tenant_id,
+                PurchaseOrder.c.status.in_(OPEN_PO_STATUSES),
+            )
+            .group_by(PurchaseOrderLine.c.variant_id)
+        )
+        if warehouse_id is not None:
+            purchases = purchases.where(PurchaseOrder.c.warehouse_id == warehouse_id)
+        return transfers.subquery(), purchases.subquery()
+
+    @staticmethod
     def _stock_query(
         tenant_id: UUID,
         *,
@@ -273,7 +443,13 @@ class StockViewService:
         wanted_color = (color or "").strip()
 
         held = StockViewService._held(tenant_id, warehouse_id)
-        level = func.coalesce(VariantStockSetting.c.reorder_level, default_reorder_level)
+        policy = StockViewService._policy_level(tenant_id, warehouse_id, default_reorder_level)
+        incoming_transfers, incoming_purchases = StockViewService._incoming(tenant_id, warehouse_id)
+        # The per-branch truth first (policy min_stock), then the variant level,
+        # then the shop default — branch_level, in SQL.
+        level = func.coalesce(
+            policy.c.policy_min, VariantStockSetting.c.reorder_level, default_reorder_level
+        )
         on_hand = func.coalesce(held.c.on_hand, 0)
         quarantined = func.coalesce(held.c.quarantined, 0)
         sellable = func.greatest(0, on_hand - quarantined)
@@ -288,10 +464,15 @@ class StockViewService:
                 sellable.label("sellable"),
                 level.label("reorder_level"),
                 VariantCost.c.avg_cost.label("avg_cost"),
+                func.coalesce(incoming_transfers.c.qty, 0).label("incoming_transfers"),
+                func.coalesce(incoming_purchases.c.qty, 0).label("incoming_purchases"),
             )
             .join(Product, Product.id == ProductVariant.product_id)
             .outerjoin(Category, Category.id == Product.category_id)
             .outerjoin(held, held.c.variant_id == ProductVariant.id)
+            .outerjoin(policy, policy.c.variant_id == ProductVariant.id)
+            .outerjoin(incoming_transfers, incoming_transfers.c.variant_id == ProductVariant.id)
+            .outerjoin(incoming_purchases, incoming_purchases.c.variant_id == ProductVariant.id)
             .outerjoin(
                 VariantStockSetting,
                 (VariantStockSetting.c.variant_id == ProductVariant.id)
@@ -345,12 +526,15 @@ class StockViewService:
         # returned nothing for a colour the title does not carry.
         for token in (term or "").split():
             query = query.where(variant_token_condition(tenant_id, token))
+        # The status filter reads SELLABLE, the same quantity _row judges: a
+        # quarantined shelf is not stock the shop can sell, and filtering on
+        # on_hand hid it from the "out" list the row itself was labelled with.
         if status == "out":
-            query = query.where(on_hand <= 0)
+            query = query.where(sellable <= 0)
         elif status == "low":
-            query = query.where(on_hand > 0, on_hand <= level)
+            query = query.where(sellable > 0, sellable <= level)
         elif status == "in":
-            query = query.where(on_hand > 0, on_hand > level)
+            query = query.where(sellable > 0, sellable > level)
         return query
 
     @staticmethod
@@ -554,6 +738,8 @@ class StockViewService:
             sellable,
             level,
             avg_cost,
+            incoming_transfers,
+            incoming_purchases,
         ) = r
         on_hand, reserved, quarantined, sellable, level = (
             int(on_hand),
@@ -562,6 +748,7 @@ class StockViewService:
             int(sellable),
             int(level),
         )
+        incoming_transfers, incoming_purchases = int(incoming_transfers), int(incoming_purchases)
         price = Decimal(variant.price)
         cost_value = None if avg_cost is None else to_money(Decimal(avg_cost) * on_hand)
         available = max(0, sellable - reserved)
@@ -584,6 +771,11 @@ class StockViewService:
             "sellable": sellable,
             "reserved": reserved,
             "available": available,
+            # «وارد»: already on its way to this shelf (in-transit transfers +
+            # open purchase orders), never counted in on_hand until it lands.
+            "incoming": incoming_transfers + incoming_purchases,
+            "incoming_transfers": incoming_transfers,
+            "incoming_purchases": incoming_purchases,
             "reorder_level": level,
             "status": stock_status(sellable, level),
             "stock_cost_value": None if cost_value is None else str(cost_value),
@@ -614,10 +806,14 @@ class StockViewService:
         if warehouse_id is not None:
             await StockViewService.ensure_warehouse(session, tenant_id, warehouse_id)
         held = StockViewService._held(tenant_id, warehouse_id)
+        policy = StockViewService._policy_level(tenant_id, warehouse_id, default_reorder_level)
+        incoming_transfers, incoming_purchases = StockViewService._incoming(tenant_id, warehouse_id)
         on_hand = func.coalesce(held.c.on_hand, 0)
         quarantined = func.coalesce(held.c.quarantined, 0)
         sellable = func.greatest(0, on_hand - quarantined)
-        level = func.coalesce(VariantStockSetting.c.reorder_level, default_reorder_level)
+        level = func.coalesce(
+            policy.c.policy_min, VariantStockSetting.c.reorder_level, default_reorder_level
+        )
         base = (
             select(
                 ProductVariant.id.label("variant_id"),
@@ -626,9 +822,16 @@ class StockViewService:
                 level.label("reorder_level"),
                 VariantCost.c.avg_cost.label("avg_cost"),
                 ProductVariant.price.label("price"),
+                (
+                    func.coalesce(incoming_transfers.c.qty, 0)
+                    + func.coalesce(incoming_purchases.c.qty, 0)
+                ).label("incoming"),
             )
             .join(Product, Product.id == ProductVariant.product_id)
             .outerjoin(held, held.c.variant_id == ProductVariant.id)
+            .outerjoin(policy, policy.c.variant_id == ProductVariant.id)
+            .outerjoin(incoming_transfers, incoming_transfers.c.variant_id == ProductVariant.id)
+            .outerjoin(incoming_purchases, incoming_purchases.c.variant_id == ProductVariant.id)
             .outerjoin(
                 VariantStockSetting,
                 (VariantStockSetting.c.variant_id == ProductVariant.id)
@@ -661,6 +864,7 @@ class StockViewService:
                     ),
                     func.coalesce(func.sum(b.avg_cost * b.on_hand), 0).label("cost_value"),
                     func.coalesce(func.sum(b.price * b.on_hand), 0).label("retail_value"),
+                    func.coalesce(func.sum(b.incoming), 0).label("incoming"),
                 ).select_from(base)
             )
         ).one()
@@ -671,6 +875,7 @@ class StockViewService:
             "out": out_count,
             "low": low_count,
             "alerts": out_count + low_count,
+            "incoming": int(row.incoming),
             # The default that was actually applied (the owner's
             # ``inventory.low_stock_threshold`` setting when the caller passed none):
             # the analytics band reads it back instead of resolving it a second time.
@@ -679,3 +884,179 @@ class StockViewService:
             "retail_value": str(to_money(Decimal(row.retail_value or 0))),
             "unknown_cost_variants": int(row.unknown),
         }
+
+    @staticmethod
+    async def summaries_by_warehouse(
+        session: AsyncSession,
+        tenant_id: UUID,
+        *,
+        default_reorder_level: int | None = None,
+    ) -> list[dict]:
+        """Every branch's summary in ONE aggregate.
+
+        The branches page used to call ``summary(warehouse_id=...)`` once
+        per branch — an N+1 that grew with the chain. Same arithmetic as
+        ``summary`` scoped to one branch (the unified per-branch level,
+        incoming counted apart from the shelf), grouped by warehouse.
+        Retired branches are included: the page lists them, and their
+        shelf history is real.
+        """
+        if default_reorder_level is None:
+            default_reorder_level = await shop_default_level(session, tenant_id)
+        incoming_transfers = (
+            select(
+                InventoryTransfer.c.to_warehouse_id.label("warehouse_id"),
+                InventoryTransferLine.c.variant_id.label("variant_id"),
+                func.sum(
+                    InventoryTransferLine.c.quantity_shipped
+                    - InventoryTransferLine.c.quantity_received
+                ).label("qty"),
+            )
+            .join(
+                InventoryTransferLine,
+                (InventoryTransferLine.c.transfer_id == InventoryTransfer.c.id)
+                & (InventoryTransferLine.c.tenant_id == tenant_id),
+            )
+            .where(
+                InventoryTransfer.c.tenant_id == tenant_id,
+                InventoryTransfer.c.status.in_(("in_transit", "partially_received")),
+                InventoryTransferLine.c.quantity_shipped
+                > InventoryTransferLine.c.quantity_received,
+            )
+            .group_by(InventoryTransfer.c.to_warehouse_id, InventoryTransferLine.c.variant_id)
+            .subquery()
+        )
+        incoming_purchases = (
+            select(
+                PurchaseOrder.c.warehouse_id.label("warehouse_id"),
+                PurchaseOrderLine.c.variant_id.label("variant_id"),
+                func.sum(
+                    PurchaseOrderLine.c.quantity - PurchaseOrderLine.c.quantity_received
+                ).label("qty"),
+            )
+            .join(
+                PurchaseOrderLine,
+                (PurchaseOrderLine.c.purchase_order_id == PurchaseOrder.c.id)
+                & (PurchaseOrderLine.c.tenant_id == tenant_id),
+            )
+            .where(
+                PurchaseOrder.c.tenant_id == tenant_id,
+                PurchaseOrder.c.status.in_(OPEN_PO_STATUSES),
+                PurchaseOrderLine.c.quantity > PurchaseOrderLine.c.quantity_received,
+            )
+            .group_by(PurchaseOrder.c.warehouse_id, PurchaseOrderLine.c.variant_id)
+            .subquery()
+        )
+        on_hand = func.coalesce(InventoryBalance.c.on_hand, 0)
+        sellable = func.greatest(0, on_hand - func.coalesce(InventoryBalance.c.quarantined, 0))
+        level = func.coalesce(
+            InventoryPolicy.c.min_stock,
+            VariantStockSetting.c.reorder_level,
+            default_reorder_level,
+        )
+        base = (
+            select(
+                Warehouse.c.id.label("warehouse_id"),
+                ProductVariant.id.label("variant_id"),
+                on_hand.label("on_hand"),
+                sellable.label("sellable"),
+                level.label("reorder_level"),
+                VariantCost.c.avg_cost.label("avg_cost"),
+                ProductVariant.price.label("price"),
+                (
+                    func.coalesce(incoming_transfers.c.qty, 0)
+                    + func.coalesce(incoming_purchases.c.qty, 0)
+                ).label("incoming"),
+            )
+            .select_from(Warehouse)
+            # LEFT join: a branch of a shop with zero variants still gets
+            # its row of zeros instead of vanishing from the page. The
+            # variant universe is the same as summary()'s: active variants
+            # of non-archived products.
+            .outerjoin(
+                ProductVariant,
+                (ProductVariant.tenant_id == tenant_id)
+                & ProductVariant.is_active.is_(True)
+                & ProductVariant.product_id.in_(
+                    select(Product.id).where(func.coalesce(Product.status, "draft") != "archived")
+                ),
+            )
+            .outerjoin(
+                InventoryBalance,
+                (InventoryBalance.c.tenant_id == tenant_id)
+                & (InventoryBalance.c.variant_id == ProductVariant.id)
+                & (InventoryBalance.c.warehouse_id == Warehouse.c.id),
+            )
+            .outerjoin(
+                InventoryPolicy,
+                (InventoryPolicy.c.tenant_id == tenant_id)
+                & (InventoryPolicy.c.variant_id == ProductVariant.id)
+                & (InventoryPolicy.c.warehouse_id == Warehouse.c.id),
+            )
+            .outerjoin(
+                incoming_transfers,
+                (incoming_transfers.c.variant_id == ProductVariant.id)
+                & (incoming_transfers.c.warehouse_id == Warehouse.c.id),
+            )
+            .outerjoin(
+                incoming_purchases,
+                (incoming_purchases.c.variant_id == ProductVariant.id)
+                & (incoming_purchases.c.warehouse_id == Warehouse.c.id),
+            )
+            .outerjoin(
+                VariantStockSetting,
+                (VariantStockSetting.c.variant_id == ProductVariant.id)
+                & (VariantStockSetting.c.tenant_id == tenant_id),
+            )
+            .outerjoin(
+                VariantCost,
+                (VariantCost.c.variant_id == ProductVariant.id)
+                & (VariantCost.c.tenant_id == tenant_id),
+            )
+            .where(Warehouse.c.tenant_id == tenant_id)
+            .subquery()
+        )
+        b = base.c
+        out = and_(b.variant_id.isnot(None), b.sellable <= 0)
+        low = and_(b.variant_id.isnot(None), b.sellable > 0, b.sellable <= b.reorder_level)
+        rows = (
+            await session.execute(
+                select(
+                    b.warehouse_id,
+                    func.count(b.variant_id).label("variants"),
+                    func.coalesce(func.sum(b.on_hand), 0).label("pieces"),
+                    func.coalesce(func.sum(case((out, 1), else_=0)), 0).label("out"),
+                    func.coalesce(func.sum(case((low, 1), else_=0)), 0).label("low"),
+                    func.coalesce(
+                        func.sum(
+                            case((and_(b.variant_id.isnot(None), b.avg_cost.is_(None)), 1), else_=0)
+                        ),
+                        0,
+                    ).label("unknown"),
+                    func.coalesce(func.sum(b.avg_cost * b.on_hand), 0).label("cost_value"),
+                    func.coalesce(func.sum(b.price * b.on_hand), 0).label("retail_value"),
+                    func.coalesce(func.sum(b.incoming), 0).label("incoming"),
+                )
+                .select_from(base)
+                .group_by(b.warehouse_id)
+            )
+        ).all()
+        summaries = []
+        for row in rows:
+            out_count, low_count = int(row.out), int(row.low)
+            summaries.append(
+                {
+                    "warehouse_id": str(row.warehouse_id),
+                    "variants": int(row.variants),
+                    "pieces": int(row.pieces),
+                    "out": out_count,
+                    "low": low_count,
+                    "alerts": out_count + low_count,
+                    "incoming": int(row.incoming),
+                    "default_reorder_level": int(default_reorder_level),
+                    "cost_value": str(to_money(Decimal(row.cost_value or 0))),
+                    "retail_value": str(to_money(Decimal(row.retail_value or 0))),
+                    "unknown_cost_variants": int(row.unknown),
+                }
+            )
+        return summaries

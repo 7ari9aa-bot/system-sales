@@ -36,10 +36,11 @@ from app.modules.catalog.models import Product, ProductVariant
 from app.modules.inventory.models import (
     InventoryBalance,
     InventoryMovement,
+    InventoryPolicy,
     VariantStockSetting,
     Warehouse,
 )
-from app.modules.inventory.stock_view import effective_level, shop_default_level, stock_status
+from app.modules.inventory.stock_view import branch_level, shop_default_level, stock_status
 
 #: The velocity window: four whole weeks, so a weekday pattern cannot skew the rate.
 WINDOW_DAYS = 28
@@ -125,6 +126,7 @@ class ReorderReportService:
                 InventoryBalance.on_hand.label("on_hand"),
                 InventoryBalance.quarantined.label("quarantined"),
                 VariantStockSetting.reorder_level.label("stored_level"),
+                InventoryPolicy.min_stock.label("policy_min"),
                 Product.title.label("model"),
                 Product.season.label("season"),
                 Product.material.label("material"),
@@ -140,6 +142,12 @@ class ReorderReportService:
                 VariantStockSetting,
                 (VariantStockSetting.tenant_id == tenant_id)
                 & (VariantStockSetting.variant_id == InventoryBalance.variant_id),
+            )
+            .outerjoin(
+                InventoryPolicy,
+                (InventoryPolicy.tenant_id == tenant_id)
+                & (InventoryPolicy.variant_id == InventoryBalance.variant_id)
+                & (InventoryPolicy.warehouse_id == InventoryBalance.warehouse_id),
             )
             .outerjoin(
                 moved,
@@ -158,10 +166,11 @@ class ReorderReportService:
         quiet = 0
         for r in found:
             stored = None if r.stored_level is None else int(r.stored_level)
-            level = effective_level(stored, default_level)
+            policy_min = None if r.policy_min is None else int(r.policy_min)
+            level = branch_level(policy_min, stored, default_level)
             sellable = max(0, int(r.on_hand or 0) - int(r.quarantined or 0))
             status = stock_status(sellable, level)
-            if stored == 0 and sellable > 0:
+            if level == 0 and sellable > 0:
                 # Stored 0 is the owner saying "stay quiet" for this size; it is counted, so
                 # the silence is visible, but it is not an alert. (Sellable 0 is "out" and
                 # still alerts below: an empty shelf is a fact, not a threshold.)
@@ -182,7 +191,11 @@ class ReorderReportService:
                     "colour": r.colour,
                     "units_on_hand": sellable,
                     "reorder_level": level,
-                    "level_source": "variant" if stored is not None else "shop_default",
+                    "level_source": (
+                        "branch_policy"
+                        if policy_min is not None
+                        else ("variant" if stored is not None else "shop_default")
+                    ),
                     "status": status,
                     "deficit": max(0, level - sellable),
                     # Only back up to the shop's own level; ordering beyond it is the
@@ -222,7 +235,8 @@ class ReorderReportService:
                 "quiet_variants": quiet,
             },
             "basis": (
-                "alert at or under the shop's own reorder level (the variant's stored level, "
+                "alert at or under the branch's own reorder level (the branch policy's min_stock, "
+                "else the variant's stored level, "
                 "else the shop default; a stored 0 stays quiet while stock remains); velocity "
                 "is net ledger units (sales out minus returns in) per branch over the window; "
                 "days of cover is refused on a small sample; suggested quantity only tops "

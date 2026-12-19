@@ -83,12 +83,12 @@ describe("stockRowFromApi", () => {
 
 describe("stockSummaryFromApi", () => {
   it("maps the server totals and counts the unknown costs", () => {
-    const s = stockSummaryFromApi({ variants: 40, pieces: 300, out: 3, low: 5, alerts: 8, cost_value: "9000.50", retail_value: "15000.00", unknown_cost_variants: 2 });
-    expect(s).toEqual({ variants: 40, pieces: 300, out: 3, low: 5, alerts: 8, costValue: 9000.5, retailValue: 15000, unknownCost: 2 });
+    const s = stockSummaryFromApi({ variants: 40, pieces: 300, out: 3, low: 5, alerts: 8, incoming: 12, cost_value: "9000.50", retail_value: "15000.00", unknown_cost_variants: 2 });
+    expect(s).toEqual({ variants: 40, pieces: 300, out: 3, low: 5, alerts: 8, incoming: 12, costValue: 9000.5, retailValue: 15000, unknownCost: 2 });
   });
 
   it("is all zeros for an empty or missing answer", () => {
-    expect(stockSummaryFromApi(undefined)).toEqual({ variants: 0, pieces: 0, out: 0, low: 0, alerts: 0, costValue: 0, retailValue: 0, unknownCost: 0 });
+    expect(stockSummaryFromApi(undefined)).toEqual({ variants: 0, pieces: 0, out: 0, low: 0, alerts: 0, incoming: 0, costValue: 0, retailValue: 0, unknownCost: 0 });
   });
 });
 

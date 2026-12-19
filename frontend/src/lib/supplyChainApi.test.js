@@ -72,7 +72,7 @@ describe("supplyChainApi client", () => {
   it("calls transfers endpoints", async () => {
     vi.mocked(api).mockResolvedValueOnce([]);
     await supplyChainApi.listTransfers("draft");
-    expect(api).toHaveBeenCalledWith("/inventory/transfers?status=draft");
+    expect(api).toHaveBeenCalledWith("/inventory/transfers?status=draft&limit=500&offset=0");
 
     vi.mocked(api).mockResolvedValueOnce({ id: "tr1" });
     await supplyChainApi.createTransfer({ from_warehouse_id: "w1" });
@@ -92,7 +92,9 @@ describe("supplyChainApi client", () => {
   it("calls replenishment endpoints", async () => {
     vi.mocked(api).mockResolvedValueOnce([]);
     await supplyChainApi.listSuggestions("open");
-    expect(api).toHaveBeenCalledWith("/inventory/replenishment/suggestions?status=open");
+    expect(api).toHaveBeenCalledWith(
+      "/inventory/replenishment/suggestions?status=open&limit=500&offset=0",
+    );
 
     vi.mocked(api).mockResolvedValueOnce({ generated_count: 3 });
     await supplyChainApi.generateSuggestions("wh1");
@@ -104,7 +106,17 @@ describe("supplyChainApi client", () => {
     await supplyChainApi.approveSuggestion("sug1");
     expect(api).toHaveBeenCalledWith("/inventory/replenishment/suggestions/sug1/approve", {
       method: "POST",
+      body: {},
     });
+  });
+
+  it("walks every page of a capped list instead of truncating", async () => {
+    const fullPage = Array.from({ length: 500 }, (_, i) => ({ id: `tr${i}` }));
+    vi.mocked(api).mockResolvedValueOnce(fullPage);
+    vi.mocked(api).mockResolvedValueOnce([{ id: "tr500" }]);
+    const rows = await supplyChainApi.listTransfers();
+    expect(rows).toHaveLength(501);
+    expect(api).toHaveBeenCalledWith("/inventory/transfers?limit=500&offset=500");
   });
 
   it("calls valuation and landed cost endpoints", async () => {

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from app.modules.applications.dependencies import workspace_gate
-from app.modules.errors import ValidationError
+from app.modules.errors import NotFoundError, ValidationError
 from app.modules.identity.deps import (
     TenantContext,
     TenantCtxDep,
@@ -744,40 +744,22 @@ async def list_transfers(
     ctx: TenantCtxDep,
     status: str | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    from sqlalchemy import select
-
-    from app.modules.inventory.models import InventoryTransfer
-
-    q = select(InventoryTransfer).where(InventoryTransfer.tenant_id == ctx.tenant_id)
-    if status:
-        q = q.where(InventoryTransfer.status == status)
-    q = q.order_by(InventoryTransfer.created_at.desc()).limit(limit)
-    rows = list((await ctx.session.execute(q)).scalars())
-    return [
-        {
-            "id": str(t.id),
-            "from_warehouse_id": str(t.from_warehouse_id),
-            "to_warehouse_id": str(t.to_warehouse_id),
-            "status": t.status,
-            "note": t.notes,
-            "created_at": t.created_at.isoformat(),
-        }
-        for t in rows
-    ]
+    """Transfer documents with branch names, lines and in-transit totals."""
+    return await InventoryReportingService.transfer_views(
+        ctx.session, ctx.tenant_id, status=status, limit=limit, offset=offset
+    )
 
 
 @router.get("/transfers/{transfer_id}")
 async def get_transfer(transfer_id: uuid.UUID, ctx: TenantCtxDep):
-    tr = await InventoryService.get_transfer(ctx.session, ctx.tenant_id, transfer_id)
-    return {
-        "id": str(tr.id),
-        "from_warehouse_id": str(tr.from_warehouse_id),
-        "to_warehouse_id": str(tr.to_warehouse_id),
-        "status": tr.status,
-        "note": tr.notes,
-        "created_at": tr.created_at.isoformat(),
-    }
+    views = await InventoryReportingService.transfer_views(
+        ctx.session, ctx.tenant_id, transfer_id=transfer_id, limit=1
+    )
+    if not views:
+        raise NotFoundError(f"transfer {transfer_id} not found")
+    return views[0]
 
 
 @router.post("/transfers", status_code=201)
@@ -803,7 +785,9 @@ async def ship_transfer(
     ctx: TenantContext = Depends(require_permission("inventory:write")),
 ):
     lines_payload = (
-        [ln.model_dump(mode="json", exclude_none=True) for ln in body.lines] if body.lines else None
+        [ln.model_dump(mode="json", exclude_none=True) for ln in body.lines]
+        if body.lines is not None
+        else None
     )
     sh = await InventoryService.ship_transfer(
         ctx.session,
@@ -825,7 +809,9 @@ async def receive_transfer(
     ctx: TenantContext = Depends(require_permission("inventory:write")),
 ):
     lines_payload = (
-        [ln.model_dump(mode="json", exclude_none=True) for ln in body.lines] if body.lines else None
+        [ln.model_dump(mode="json", exclude_none=True) for ln in body.lines]
+        if body.lines is not None
+        else None
     )
     rc = await InventoryService.receive_transfer(
         ctx.session,
@@ -837,6 +823,30 @@ async def receive_transfer(
         user_id=ctx.user.id,
     )
     return {"receipt_id": str(rc.id), "transfer_id": str(transfer_id)}
+
+
+@router.post("/transfers/{transfer_id}/approve")
+async def approve_transfer(
+    transfer_id: uuid.UUID,
+    ctx: TenantContext = Depends(require_permission("inventory:write")),
+):
+    """Approve a draft transfer so it can be shipped."""
+    tr = await InventoryService.approve_transfer(
+        ctx.session, ctx.tenant_id, transfer_id, user_id=ctx.user.id
+    )
+    return {"id": str(tr.id), "status": tr.status}
+
+
+@router.post("/transfers/{transfer_id}/cancel")
+async def cancel_transfer(
+    transfer_id: uuid.UUID,
+    ctx: TenantContext = Depends(require_permission("inventory:write")),
+):
+    """Cancel a transfer that has not shipped yet."""
+    tr = await InventoryService.cancel_transfer(
+        ctx.session, ctx.tenant_id, transfer_id, user_id=ctx.user.id
+    )
+    return {"id": str(tr.id), "status": tr.status}
 
 
 # ------------------------------------------------ stocktakes upgrade ----
@@ -964,29 +974,13 @@ class PolicySetRequest(BaseModel):
 async def list_replenishment_policies(
     ctx: TenantCtxDep,
     warehouse_id: uuid.UUID | None = None,
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    from sqlalchemy import select
-
-    from app.modules.inventory.models import InventoryPolicy
-
-    q = select(InventoryPolicy).where(InventoryPolicy.tenant_id == ctx.tenant_id)
-    if warehouse_id:
-        q = q.where(InventoryPolicy.warehouse_id == warehouse_id)
-    rows = list((await ctx.session.execute(q.limit(limit))).scalars())
-    return [
-        {
-            "variant_id": str(p.variant_id),
-            "warehouse_id": str(p.warehouse_id),
-            "min_stock": p.min_stock,
-            "max_stock": p.max_stock,
-            "safety_stock": p.safety_stock,
-            "lead_time_days": p.lead_time_days,
-            "moq": p.moq,
-            "order_multiple": p.order_multiple,
-        }
-        for p in rows
-    ]
+    """Policies with product/colour/size and branch names."""
+    return await InventoryReportingService.policy_views(
+        ctx.session, ctx.tenant_id, warehouse_id=warehouse_id, limit=limit, offset=offset
+    )
 
 
 @router.post("/replenishment/policies", status_code=201)
@@ -1022,34 +1016,17 @@ async def list_reorder_suggestions(
     warehouse_id: uuid.UUID | None = None,
     status: str | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    from sqlalchemy import select
-
-    from app.modules.inventory.models import ReorderSuggestion
-
-    q = select(ReorderSuggestion).where(ReorderSuggestion.tenant_id == ctx.tenant_id)
-    if warehouse_id:
-        q = q.where(ReorderSuggestion.warehouse_id == warehouse_id)
-    if status:
-        q = q.where(ReorderSuggestion.status == status)
-    rows = list(
-        (
-            await ctx.session.execute(q.order_by(ReorderSuggestion.created_at.desc()).limit(limit))
-        ).scalars()
+    """Suggestions with product/colour/size, branch names and the arithmetic."""
+    return await InventoryReportingService.suggestion_views(
+        ctx.session,
+        ctx.tenant_id,
+        warehouse_id=warehouse_id,
+        status=status,
+        limit=limit,
+        offset=offset,
     )
-    return [
-        {
-            "id": str(s.id),
-            "variant_id": str(s.variant_id),
-            "warehouse_id": str(s.warehouse_id),
-            "suggested_quantity": s.suggested_quantity,
-            "source": s.source,
-            "status": s.status,
-            "reason": s.reason,
-            "created_at": s.created_at.isoformat(),
-        }
-        for s in rows
-    ]
 
 
 @router.post("/replenishment/generate")
@@ -1063,17 +1040,53 @@ async def generate_reorder_suggestions(
     return {"generated_count": len(suggestions)}
 
 
+class SuggestionApproveRequest(BaseModel):
+    # Optional: the policy's preferred supplier wins when the caller names
+    # none; with neither, the draft purchase order is created supplier-less
+    # for the merchant to complete on the purchases page.
+    supplier_id: uuid.UUID | None = None
+
+
 @router.post("/replenishment/suggestions/{suggestion_id}/approve")
 async def approve_reorder_suggestion(
     suggestion_id: uuid.UUID,
     ctx: TenantContext = Depends(require_permission("inventory:write")),
+    body: SuggestionApproveRequest | None = None,
 ):
-    sug = await ReplenishmentService.approve_suggestion(
-        ctx.session, ctx.tenant_id, suggestion_id=suggestion_id
+    """Approve a suggestion into the document it means.
+
+    A transfer suggestion becomes a draft transfer from the surplus branch; a
+    purchase suggestion becomes a draft purchase order. Approving used to
+    only flip the status, so the merchant's approval produced nothing.
+    """
+    suggestion = await ReplenishmentService.get_suggestion(
+        ctx.session, ctx.tenant_id, suggestion_id
+    )
+    if suggestion.source == "transfer":
+        approved, transfer = await ReplenishmentService.approve_transfer_suggestion(
+            ctx.session, ctx.tenant_id, suggestion_id, user_id=ctx.user.id
+        )
+        return {
+            "id": str(approved.id),
+            "status": approved.status,
+            "source": "transfer",
+            "transfer_id": str(transfer.id),
+            "transfer_status": transfer.status,
+        }
+    order = await _purchasing_service().PurchaseService.create_from_reorder_suggestion(
+        ctx.session,
+        ctx.tenant_id,
+        suggestion_id,
+        user_id=ctx.user.id,
+        supplier_id=body.supplier_id if body else None,
     )
     return {
-        "id": str(sug.id),
-        "status": sug.status,
+        "id": str(suggestion_id),
+        "status": "accepted",
+        "source": "purchase",
+        "purchase_order_id": str(order.id),
+        "purchase_order_number": order.number,
+        "purchase_order_status": order.status,
     }
 
 

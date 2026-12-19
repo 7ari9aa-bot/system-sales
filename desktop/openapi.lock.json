@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 861,
-    "sha256": "594c8e4e45d22dbe2c4997919a768d24f4fa30828e2d6deb12f5bba17289006b",
-    "typed_operations": 502
+    "operations": 864,
+    "sha256": "8962c7e82cc9ba59da8b3054942ff7d9fd18a89ef02e380faf8b24a2f613dd93",
+    "typed_operations": 503
   },
   "spec": {
     "components": {
@@ -3682,6 +3682,65 @@
             }
           },
           "title": "BranchDayHours",
+          "type": "object"
+        },
+        "BranchStockSummary": {
+          "properties": {
+            "alerts": {
+              "title": "Alerts",
+              "type": "integer"
+            },
+            "cost_value": {
+              "title": "Cost Value",
+              "type": "string"
+            },
+            "incoming": {
+              "title": "Incoming",
+              "type": "integer"
+            },
+            "low": {
+              "title": "Low",
+              "type": "integer"
+            },
+            "out": {
+              "title": "Out",
+              "type": "integer"
+            },
+            "pieces": {
+              "title": "Pieces",
+              "type": "integer"
+            },
+            "retail_value": {
+              "title": "Retail Value",
+              "type": "string"
+            },
+            "unknown_cost_variants": {
+              "title": "Unknown Cost Variants",
+              "type": "integer"
+            },
+            "variants": {
+              "title": "Variants",
+              "type": "integer"
+            },
+            "warehouse_id": {
+              "format": "uuid",
+              "title": "Warehouse Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "variants",
+            "pieces",
+            "out",
+            "low",
+            "alerts",
+            "cost_value",
+            "retail_value",
+            "unknown_cost_variants",
+            "warehouse_id",
+            "incoming"
+          ],
+          "title": "BranchStockSummary",
           "type": "object"
         },
         "BrandBrainOut": {
@@ -30700,6 +30759,24 @@
             "expires_in"
           ],
           "title": "StreamTokenOut",
+          "type": "object"
+        },
+        "SuggestionApproveRequest": {
+          "properties": {
+            "supplier_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Id"
+            }
+          },
+          "title": "SuggestionApproveRequest",
           "type": "object"
         },
         "SupplierIn": {
@@ -75476,6 +75553,7 @@
       },
       "/api/v1/inventory/replenishment/policies": {
         "get": {
+          "description": "Policies with product/colour/size and branch names.",
           "operationId": "list_replenishment_policies_api_v1_inventory_replenishment_policies_get",
           "parameters": [
             {
@@ -75500,10 +75578,21 @@
               "name": "limit",
               "required": false,
               "schema": {
-                "default": 100,
+                "default": 200,
                 "maximum": 500,
                 "minimum": 1,
                 "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
                 "type": "integer"
               }
             },
@@ -75703,6 +75792,7 @@
       },
       "/api/v1/inventory/replenishment/suggestions": {
         "get": {
+          "description": "Suggestions with product/colour/size, branch names and the arithmetic.",
           "operationId": "list_reorder_suggestions_api_v1_inventory_replenishment_suggestions_get",
           "parameters": [
             {
@@ -75747,6 +75837,17 @@
                 "maximum": 500,
                 "minimum": 1,
                 "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
                 "type": "integer"
               }
             },
@@ -75843,6 +75944,7 @@
       },
       "/api/v1/inventory/replenishment/suggestions/{suggestion_id}/approve": {
         "post": {
+          "description": "Approve a suggestion into the document it means.\n\nA transfer suggestion becomes a draft transfer from the surplus branch; a\npurchase suggestion becomes a draft purchase order. Approving used to\nonly flip the status, so the merchant's approval produced nothing.",
           "operationId": "approve_reorder_suggestion_api_v1_inventory_replenishment_suggestions__suggestion_id__approve_post",
           "parameters": [
             {
@@ -75920,6 +76022,23 @@
               }
             }
           ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SuggestionApproveRequest"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Body"
+                }
+              }
+            }
+          },
           "responses": {
             "200": {
               "content": {
@@ -77191,6 +77310,7 @@
       },
       "/api/v1/inventory/transfers": {
         "get": {
+          "description": "Transfer documents with branch names, lines and in-transit totals.",
           "operationId": "list_transfers_api_v1_inventory_transfers_get",
           "parameters": [
             {
@@ -77218,6 +77338,17 @@
                 "maximum": 500,
                 "minimum": 1,
                 "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
                 "type": "integer"
               }
             },
@@ -77515,6 +77646,218 @@
             }
           },
           "summary": "Get Transfer",
+          "tags": [
+            "inventory"
+          ]
+        }
+      },
+      "/api/v1/inventory/transfers/{transfer_id}/approve": {
+        "post": {
+          "description": "Approve a draft transfer so it can be shipped.",
+          "operationId": "approve_transfer_api_v1_inventory_transfers__transfer_id__approve_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "transfer_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Transfer Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Approve Transfer",
+          "tags": [
+            "inventory"
+          ]
+        }
+      },
+      "/api/v1/inventory/transfers/{transfer_id}/cancel": {
+        "post": {
+          "description": "Cancel a transfer that has not shipped yet.",
+          "operationId": "cancel_transfer_api_v1_inventory_transfers__transfer_id__cancel_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "transfer_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Transfer Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Cancel Transfer",
           "tags": [
             "inventory"
           ]
@@ -105947,6 +106290,108 @@
             }
           },
           "summary": "Stock Summary",
+          "tags": [
+            "pos"
+          ]
+        }
+      },
+      "/api/v1/pos/stock/summary/by-warehouse": {
+        "get": {
+          "description": "Every branch's totals in one aggregate — never one call per branch.",
+          "operationId": "stock_summaries_by_warehouse_api_v1_pos_stock_summary_by_warehouse_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "items": {
+                      "$ref": "#/components/schemas/BranchStockSummary"
+                    },
+                    "title": "Response Stock Summaries By Warehouse Api V1 Pos Stock Summary By Warehouse Get",
+                    "type": "array"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Stock Summaries By Warehouse",
           "tags": [
             "pos"
           ]

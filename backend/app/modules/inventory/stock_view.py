@@ -13,6 +13,14 @@ shop has not decided yet" and it takes the shop default — the setting
 ``inventory.low_stock_threshold`` (``shop_default_level`` below, 2 when the shop never set it) —
 while a stored 0 is a decision to stay quiet. Both the inventory screen and the dashboard alert
 count read the rule from here, so the two cannot disagree about how many sizes need reordering.
+
+Per branch, the ONE truth is the replenishment policy's ``min_stock`` for that
+(variant, warehouse): when the owner set a policy for a branch, that number — not the
+variant-wide level — is where that branch starts reordering, and the screen, the alert
+report and the replenishment engine all read it through ``branch_level`` below. A branch
+with no policy falls back to the variant level, then the shop default, so a one-branch
+shop that never opened policies behaves exactly as before. The chain-wide view sums the
+branch policies when any exist (the chain needs the sum of what its branches need).
 """
 
 from __future__ import annotations
@@ -37,6 +45,24 @@ DEFAULT_REORDER_LEVEL = 2
 def effective_level(stored: int | None, default: int = DEFAULT_REORDER_LEVEL) -> int:
     """The level the rule actually uses: the stored one, or the shop default when none is stored."""
     return default if stored is None else int(stored)
+
+
+def branch_level(
+    policy_min: int | None, stored: int | None, default: int = DEFAULT_REORDER_LEVEL
+) -> int:
+    """The reorder level of ONE variant at ONE branch — the single per-branch truth.
+
+    ``policy_min`` is the replenishment policy's ``min_stock`` for that branch (``None``
+    when the branch has no policy for the variant; a stored policy of 0 is a decision
+    to stay quiet at that branch, exactly like a stored variant level of 0). Without a
+    policy the variant-wide level applies, then the shop default. Every per-branch
+    reader — stock screen scoped to a branch, low-stock alerts, replenishment
+    suggestions — resolves the level here so they can never disagree about whether a
+    branch is low.
+    """
+    if policy_min is not None:
+        return int(policy_min)
+    return effective_level(stored, default)
 
 
 async def shop_default_level(session: AsyncSession, tenant_id: UUID) -> int:

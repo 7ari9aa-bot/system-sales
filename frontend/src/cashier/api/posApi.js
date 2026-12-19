@@ -251,6 +251,9 @@ export const posApi = {
   // would leave the card above the grid describing the whole chain.
   stockSummary: (warehouseId = "") =>
     api(`/pos/stock/summary${warehouseId ? `?warehouse_id=${encodeURIComponent(warehouseId)}` : ""}`),
+  // Every branch's totals in one call; the branches page must not fan out
+  // one summary request per branch.
+  stockSummariesByWarehouse: () => api("/pos/stock/summary/by-warehouse"),
   // A PUT that SETS a value is idempotent by nature (sending it twice leaves the same level), so it
   // carries no Idempotency-Key. The level is checked here first: the server rejects a bad one too,
   // but a typo should not cost a round trip.

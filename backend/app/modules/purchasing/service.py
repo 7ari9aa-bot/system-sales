@@ -693,34 +693,66 @@ class PurchaseService:
         *,
         user_id: UUID | None = None,
         unit_cost: str | None = None,
+        supplier_id: UUID | None = None,
     ) -> PurchaseOrder:
-        """Approve an open reorder suggestion and create its draft PurchaseOrder (D9)."""
+        """Approve an open reorder suggestion and create its draft PurchaseOrder (D9).
+
+        The supplier is the caller's choice when named, else the policy's
+        preferred supplier, else nobody yet: a supplier-less draft the
+        merchant completes on the purchases page beats refusing the approval
+        outright. The unit cost is the variant's known average cost when the
+        caller states none — a draft priced at zero would understate the
+        order the merchant is about to send. Everything that can refuse is
+        checked BEFORE the suggestion flips to accepted, so a failed approval
+        never leaves an accepted suggestion with no order behind it.
+        """
         replenish = _inventory().ReplenishmentService
+        suggestion = await replenish.get_suggestion(session, tenant_id, suggestion_id)
+        if suggestion.status != "open":
+            raise ConflictError(
+                "suggestion was already approved"
+                if suggestion.status == "accepted"
+                else "suggestion was already dismissed"
+            )
+        if suggestion.source != "purchase":
+            raise ValidationError("a transfer suggestion approves into a transfer, not an order")
+        policy = await replenish.get_policy(
+            session,
+            tenant_id,
+            variant_id=suggestion.variant_id,
+            warehouse_id=suggestion.warehouse_id,
+        )
+        chosen_supplier = supplier_id or (policy.preferred_supplier_id if policy else None)
+        if chosen_supplier is not None:
+            supplier = await SupplierService.get(session, tenant_id, chosen_supplier)
+            if supplier.status != "active":
+                raise ConflictError("this supplier is inactive")
+        if unit_cost is None:
+            avg_cost = (
+                await session.execute(
+                    select(VariantCost.avg_cost).where(
+                        VariantCost.tenant_id == tenant_id,
+                        VariantCost.variant_id == suggestion.variant_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            unit_cost = str(avg_cost) if avg_cost is not None else "0.00"
         sugg = await replenish.approve_suggestion(
             session, tenant_id, suggestion_id, user_id=user_id
         )
-        policy = await replenish.get_policy(
-            session, tenant_id, variant_id=sugg.variant_id, warehouse_id=sugg.warehouse_id
-        )
-        if not policy or not policy.preferred_supplier_id:
-            raise ValidationError(
-                "cannot create purchase order: policy has no preferred_supplier_id"
-            )
-
-        cost_str = unit_cost or "0.00"
         return await PurchaseService.create(
             session,
             tenant_id,
-            supplier_id=policy.preferred_supplier_id,
+            supplier_id=chosen_supplier,
             warehouse_id=sugg.warehouse_id,
             lines=[
                 {
                     "variant_id": str(sugg.variant_id),
                     "quantity": sugg.suggested_quantity,
-                    "unit_cost": cost_str,
+                    "unit_cost": unit_cost,
                 }
             ],
-            note=f"Replenishment from suggestion {sugg.id}",
+            note="أمر شراء إعادة تموين من اقتراح معتمد",
             created_by=user_id,
         )
 
