@@ -156,7 +156,9 @@ class IdentityMergeService:
                         "SELECT id, channel, status, assignee_user_id, unread_count, "
                         "last_message_at, last_customer_message_at FROM conversations "
                         "WHERE tenant_id = :t AND customer_id = :mid AND status <> 'closed' "
-                        "FOR UPDATE"
+                        # Id order: every multi-conversation locker takes
+                        # rows in the same order or two of them deadlock.
+                        "ORDER BY id FOR UPDATE"
                     ),
                     {"t": tenant_id, "mid": merged_away_customer_id},
                 )
@@ -672,6 +674,27 @@ class IdentityMergeService:
         ) == IdentityMergeService._account_terms(snapshot)
 
     @staticmethod
+    def _account_limit_unchanged(current_row, snapshot) -> bool:
+        """Same row, same credit limit — the note may differ.
+
+        A note-only edit after the merge is merchant words, not a new
+        credit decision: treating it as adoption left the summed limit
+        on the survivor AND restored the away account beside it,
+        doubling the capacity the two records held between them. The
+        limit is the capacity; the note is not.
+        """
+        if current_row is None or not snapshot:
+            return False
+        if str(current_row["id"]) != str(snapshot.get("id")):
+            return False
+        return (
+            IdentityMergeService._account_terms(
+                {"credit_limit": current_row["credit_limit"], "note": None}
+            )[0]
+            == IdentityMergeService._account_terms(snapshot)[0]
+        )
+
+    @staticmethod
     async def _restore_away_account(session, tenant_id, merged_away_customer_id, away_before):
         """The restored customer's own account, original terms, fresh id.
 
@@ -728,30 +751,132 @@ class IdentityMergeService:
         """
         if not record:
             return
-        for transfer in record.get("transfers") or []:
-            amount = Decimal(str(transfer["amount"]))
-            order_id = uuid.UUID(transfer["order_id"]) if transfer.get("order_id") else None
-            suffix = transfer.get("order_id") or "none"
-            await IdentityMergeService._post_ledger_adjustment(
-                session,
-                tenant_id,
-                merged_away_customer_id,
-                amount,
-                order_id=order_id,
-                reason="إعادة رصيد حساب العميل عند التراجع عن دمج السجلين",
-                actor_user_id=performed_by_user_id,
-                idempotency_key=f"identity-merge-undo:{event_id}:back:{suffix}",
+        # The mirror is the transferred amount NET of what already
+        # settled it on the survivor after the merge. A payment, a
+        # deposit, a return adjustment, or a reversal of one of the
+        # away record's own entries (posted on the survivor, where the
+        # balance lived) has already discharged part of the transferred
+        # balance: mirroring the gross amount back would resurrect that
+        # part as debt on the restored record and drive the survivor
+        # negative by the same figure. New business on the survivor
+        # (charges, deposit_applied) is not settlement and stays put.
+        # Payments are not allocated to an invoice in this ledger, so
+        # general settlement is allocated across the transfers in order,
+        # never past zero on any of them; order-specific settlement
+        # (a reversal, a return adjustment) nets against its own order.
+        seq_boundary = record.get("ledger_seq_before")
+        transfers = record.get("transfers") or []
+        if transfers:
+            settlement_rows = (
+                (
+                    await session.execute(
+                        text(
+                            "SELECT l.entry_type, l.amount, l.order_id, "
+                            "l.reverses_entry_id, orig.customer_id AS orig_customer_id "
+                            "FROM customer_ledger l "
+                            "LEFT JOIN customer_ledger orig ON orig.id = l.reverses_entry_id "
+                            "WHERE l.tenant_id = :t AND l.customer_id = :cid "
+                            "AND (l.idempotency_key IS NULL "
+                            "     OR (l.idempotency_key NOT LIKE :merge_key "
+                            "         AND l.idempotency_key NOT LIKE :undo_key)) "
+                            "AND ((CAST(:boundary AS bigint) IS NOT NULL AND l.seq > :boundary) "
+                            "     OR (CAST(:boundary AS bigint) IS NULL "
+                            "         AND l.created_at > CAST(:event_at AS timestamptz))) "
+                            "AND l.entry_type IN "
+                            "    ('payment', 'deposit', 'reversal', 'adjustment') "
+                            "ORDER BY l.seq"
+                        ),
+                        {
+                            "t": tenant_id,
+                            "cid": canonical_customer_id,
+                            "merge_key": f"identity-merge:{event_id}:%",
+                            "undo_key": f"identity-merge-undo:{event_id}:%",
+                            "boundary": int(seq_boundary) if seq_boundary is not None else None,
+                            "event_at": event_created_at,
+                        },
+                    )
+                )
+                .mappings()
+                .all()
             )
-            await IdentityMergeService._post_ledger_adjustment(
-                session,
-                tenant_id,
-                canonical_customer_id,
-                -amount,
-                order_id=order_id,
-                reason="إعادة رصيد حساب العميل عند التراجع عن دمج السجلين",
-                actor_user_id=performed_by_user_id,
-                idempotency_key=f"identity-merge-undo:{event_id}:out:{suffix}",
-            )
+            transfer_entry_ids = {
+                uuid.UUID(t["canonical_entry_id"]) for t in transfers if t.get("canonical_entry_id")
+            }
+            mirrors = [Decimal(str(t["amount"])) for t in transfers]
+            general_pool: list[Decimal] = []
+            for row in settlement_rows:
+                amount = Decimal(str(row["amount"]))
+                if row["entry_type"] == "reversal":
+                    # Only a reversal of the away record's own entry (or
+                    # of the transfer itself) discharges transferred
+                    # balance; reversing the survivor's own new business
+                    # is the survivor's affair.
+                    if (
+                        row["orig_customer_id"] != merged_away_customer_id
+                        and row["reverses_entry_id"] not in transfer_entry_ids
+                    ):
+                        continue
+                    for index, transfer in enumerate(transfers):
+                        if transfer.get("order_id") == (
+                            str(row["order_id"]) if row["order_id"] else None
+                        ):
+                            mirrors[index] += amount
+                            break
+                    else:
+                        general_pool.append(amount)
+                    continue
+                elif row["entry_type"] == "adjustment" and row["order_id"] is not None:
+                    # Order-specific: net against that order's transfer,
+                    # only while it settles (opposite sign) it.
+                    for index, transfer in enumerate(transfers):
+                        if transfer.get("order_id") == str(row["order_id"]) and (
+                            amount * mirrors[index] < 0
+                        ):
+                            mirrors[index] += amount
+                            break
+                    continue
+                general_pool.append(amount)
+            for pool_amount in general_pool:
+                # Allocate each settlement entry in turn (netting them
+                # first would let a new-debt adjustment cancel a payment).
+                remaining = pool_amount
+                for index in range(len(mirrors)):
+                    if remaining == 0 or mirrors[index] == 0:
+                        continue
+                    if remaining * mirrors[index] > 0:
+                        continue  # same sign: not settlement of this transfer
+                    applied = (
+                        max(remaining, -mirrors[index])
+                        if mirrors[index] > 0
+                        else min(remaining, -mirrors[index])
+                    )
+                    mirrors[index] += applied
+                    remaining -= applied
+            for transfer, mirror in zip(transfers, mirrors, strict=True):
+                if mirror == 0:
+                    continue
+                order_id = uuid.UUID(transfer["order_id"]) if transfer.get("order_id") else None
+                suffix = transfer.get("order_id") or "none"
+                await IdentityMergeService._post_ledger_adjustment(
+                    session,
+                    tenant_id,
+                    merged_away_customer_id,
+                    mirror,
+                    order_id=order_id,
+                    reason="إعادة رصيد حساب العميل عند التراجع عن دمج السجلين",
+                    actor_user_id=performed_by_user_id,
+                    idempotency_key=f"identity-merge-undo:{event_id}:back:{suffix}",
+                )
+                await IdentityMergeService._post_ledger_adjustment(
+                    session,
+                    tenant_id,
+                    canonical_customer_id,
+                    -mirror,
+                    order_id=order_id,
+                    reason="إعادة رصيد حساب العميل عند التراجع عن دمج السجلين",
+                    actor_user_id=performed_by_user_id,
+                    idempotency_key=f"identity-merge-undo:{event_id}:out:{suffix}",
+                )
 
         canonical_now = accounts.get(canonical_customer_id)
         away_now = accounts.get(merged_away_customer_id)
@@ -826,9 +951,14 @@ class IdentityMergeService:
             ).scalar_one()
         survivor_adopted = int(post_merge_entries or 0) > 0
         unchanged = IdentityMergeService._is_unchanged_account(canonical_now, after)
+        limit_unchanged = IdentityMergeService._account_limit_unchanged(canonical_now, after)
 
         if record.get("away_account_moved"):
-            if canonical_now is not None and unchanged and not survivor_adopted:
+            # A note-only edit does not adopt the account: the row (with
+            # the merchant's edited note on it) moves back whole, rather
+            # than staying AND being restored beside itself at double
+            # capacity.
+            if canonical_now is not None and limit_unchanged and not survivor_adopted:
                 if away_now is None:
                     # Immediate undo: the very row that moved moves back —
                     # pre-merge state exactly, limit not doubled.
@@ -891,7 +1021,12 @@ class IdentityMergeService:
                         "note": away_before.get("note"),
                     },
                 )
-            if canonical_now is not None and unchanged:
+            if canonical_now is not None and limit_unchanged:
+                # The summed limit returns to the survivor's own even
+                # when only the note was edited — otherwise restoring
+                # the away account doubles the pair's capacity. An
+                # edited note is the merchant's newer words and stays;
+                # an untouched joined note returns to the survivor's own.
                 await session.execute(
                     text(
                         "UPDATE customer_accounts SET credit_limit = :limit, "
@@ -906,7 +1041,9 @@ class IdentityMergeService:
                             if canonical_before.get("credit_limit") is not None
                             else None
                         ),
-                        "note": canonical_before.get("note"),
+                        "note": (
+                            canonical_before.get("note") if unchanged else canonical_now["note"]
+                        ),
                     },
                 )
 
@@ -1285,6 +1422,12 @@ class IdentityMergeService:
             raise NotFoundError("أحد سجلَّي العميل غير موجود")
         if by_id[canonical_id]["merged_into_customer_id"] is not None:
             raise ConflictError("السجل الباقي دُمج هو نفسه في سجل آخر؛ تراجع عن ذلك الدمج أولًا")
+        if by_id[canonical_id]["deleted_at"] is not None:
+            # Undoing into an archived survivor would resurrect the
+            # merged-away record while its balances/conversations move
+            # back out of a record nobody can open — refuse until the
+            # survivor is restored, in words.
+            raise ConflictError("السجل الباقي مؤرشف؛ استعده أولًا ثم تراجع عن الدمج")
         if by_id[away_id]["merged_into_customer_id"] != canonical_id:
             raise ConflictError("السجل المدمج لم يعد يشير إلى السجل الباقي")
 
@@ -1348,7 +1491,7 @@ class IdentityMergeService:
                         text(
                             "SELECT id, assignee_user_id, unread_count FROM conversations "
                             "WHERE tenant_id = :t AND id IN (:folded, :canonical_conv) "
-                            "FOR UPDATE"
+                            "ORDER BY id FOR UPDATE"
                         ),
                         {
                             "t": tenant_id,
@@ -1828,52 +1971,16 @@ class IdentityMergeService:
         return {"detected_pairs": len(pairs), "queued": created}
 
     @staticmethod
-    async def _customer_review_row(session, tenant_id, customer_id, *, reveal_pii: bool) -> dict:
-        row = (
-            (
-                await session.execute(
-                    text(
-                        "SELECT id, name, phone, email, lifetime_value, created_at, "
-                        "merged_into_customer_id FROM customers "
-                        "WHERE tenant_id = :t AND id = :cid"
-                    ),
-                    {"t": tenant_id, "cid": customer_id},
-                )
-            )
-            .mappings()
-            .one_or_none()
-        )
-        if row is None:
-            raise NotFoundError("العميل غير موجود")
-        identities = (
-            (
-                await session.execute(
-                    text(
-                        "SELECT channel, external_id FROM customer_identities "
-                        "WHERE tenant_id = :t AND customer_id = :cid ORDER BY channel"
-                    ),
-                    {"t": tenant_id, "cid": customer_id},
-                )
-            )
-            .mappings()
-            .all()
-        )
-        counts = (
-            (
-                await session.execute(
-                    text(
-                        "SELECT "
-                        "(SELECT count(*) FROM conversations "
-                        " WHERE tenant_id = :t AND customer_id = :cid) AS conversations, "
-                        "(SELECT count(*) FROM orders "
-                        " WHERE tenant_id = :t AND customer_id = :cid) AS orders"
-                    ),
-                    {"t": tenant_id, "cid": customer_id},
-                )
-            )
-            .mappings()
-            .one()
-        )
+    async def _customer_review_rows(session, tenant_id, customer_ids, *, reveal_pii: bool) -> dict:
+        """Review rows for many customers in three queries, not 3N.
+
+        The queue page renders up to ``limit`` candidates; per-candidate
+        lookups made it 6 queries a row. One pass for the customers, one
+        for their identities, one for both counts.
+        """
+        ids = list(dict.fromkeys(customer_ids))
+        if not ids:
+            return {}
 
         def masked(value: str | None) -> str | None:
             if value is None:
@@ -1883,21 +1990,67 @@ class IdentityMergeService:
             tail = value[-3:] if len(value) > 3 else ""
             return f"•••{tail}" if tail else "•••"
 
-        return {
-            "id": str(row["id"]),
-            "name": row["name"],
-            "phone": masked(row["phone"]),
-            "email": masked(row["email"]),
-            "lifetime_value": str(row["lifetime_value"]),
-            "created_at": row["created_at"].isoformat() if row["created_at"] else None,
-            "merged_away": row["merged_into_customer_id"] is not None,
-            "identities": [
-                {"channel": i["channel"], "external_id": masked(i["external_id"])}
-                for i in identities
-            ],
-            "conversations_count": int(counts["conversations"]),
-            "orders_count": int(counts["orders"]),
+        customers = {
+            row["id"]: row
+            for row in (
+                await session.execute(
+                    text(
+                        "SELECT id, name, phone, email, lifetime_value, created_at, "
+                        "merged_into_customer_id FROM customers "
+                        "WHERE tenant_id = :t AND id = ANY(:ids)"
+                    ),
+                    {"t": tenant_id, "ids": ids},
+                )
+            ).mappings()
         }
+        identities: dict = {customer_id: [] for customer_id in ids}
+        for row in (
+            await session.execute(
+                text(
+                    "SELECT customer_id, channel, external_id FROM customer_identities "
+                    "WHERE tenant_id = :t AND customer_id = ANY(:ids) "
+                    "ORDER BY customer_id, channel"
+                ),
+                {"t": tenant_id, "ids": ids},
+            )
+        ).mappings():
+            identities[row["customer_id"]].append(
+                {"channel": row["channel"], "external_id": masked(row["external_id"])}
+            )
+        counts = {
+            row["customer_id"]: row
+            for row in (
+                await session.execute(
+                    text(
+                        "SELECT c.id AS customer_id, "
+                        "(SELECT count(*) FROM conversations "
+                        " WHERE tenant_id = :t AND customer_id = c.id) AS conversations, "
+                        "(SELECT count(*) FROM orders "
+                        " WHERE tenant_id = :t AND customer_id = c.id) AS orders "
+                        "FROM customers c WHERE c.tenant_id = :t AND c.id = ANY(:ids)"
+                    ),
+                    {"t": tenant_id, "ids": ids},
+                )
+            ).mappings()
+        }
+        out = {}
+        for customer_id in ids:
+            row = customers.get(customer_id)
+            if row is None:
+                raise NotFoundError("العميل غير موجود")
+            out[customer_id] = {
+                "id": str(row["id"]),
+                "name": row["name"],
+                "phone": masked(row["phone"]),
+                "email": masked(row["email"]),
+                "lifetime_value": str(row["lifetime_value"]),
+                "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+                "merged_away": row["merged_into_customer_id"] is not None,
+                "identities": identities[customer_id],
+                "conversations_count": int(counts[customer_id]["conversations"]),
+                "orders_count": int(counts[customer_id]["orders"]),
+            }
+        return out
 
     @staticmethod
     async def list_candidates(
@@ -1919,27 +2072,26 @@ class IdentityMergeService:
             )
             .limit(limit)
         )
-        out = []
-        for candidate in rows.scalars():
-            out.append(
-                {
-                    "id": str(candidate.id),
-                    "match_type": candidate.match_type,
-                    "confidence": float(candidate.confidence),
-                    "status": candidate.status,
-                    "evidence": candidate.evidence or {},
-                    "created_at": candidate.created_at.isoformat()
-                    if candidate.created_at
-                    else None,
-                    "customer_a": await IdentityMergeService._customer_review_row(
-                        session, tenant_id, candidate.customer_a_id, reveal_pii=reveal_pii
-                    ),
-                    "customer_b": await IdentityMergeService._customer_review_row(
-                        session, tenant_id, candidate.customer_b_id, reveal_pii=reveal_pii
-                    ),
-                }
-            )
-        return out
+        candidates = list(rows.scalars())
+        review = await IdentityMergeService._customer_review_rows(
+            session,
+            tenant_id,
+            [c.customer_a_id for c in candidates] + [c.customer_b_id for c in candidates],
+            reveal_pii=reveal_pii,
+        )
+        return [
+            {
+                "id": str(candidate.id),
+                "match_type": candidate.match_type,
+                "confidence": float(candidate.confidence),
+                "status": candidate.status,
+                "evidence": candidate.evidence or {},
+                "created_at": candidate.created_at.isoformat() if candidate.created_at else None,
+                "customer_a": review[candidate.customer_a_id],
+                "customer_b": review[candidate.customer_b_id],
+            }
+            for candidate in candidates
+        ]
 
     @staticmethod
     async def list_merge_events(session, tenant_id, *, limit: int = 50) -> list[dict]:
@@ -1951,110 +2103,107 @@ class IdentityMergeService:
             .order_by(IdentityMergeEvent.created_at.desc())
             .limit(limit)
         )
-        out = []
-        for event in rows.scalars():
-            names = {
-                row.id: row.name
-                for row in await session.execute(
-                    text("SELECT id, name FROM customers WHERE tenant_id = :t AND id IN (:a, :b)"),
+        events = list(rows.scalars())
+        if not events:
+            return []
+        # Names, post-merge money movement and shipments for the whole
+        # page in three queries — this was three queries PER event.
+        # Post-merge movement is what the undo button warns from:
+        # undoing after a payment, reversal, settlement adjustment or
+        # shipment does not un-pay or un-ship anything, and the merchant
+        # must see that before clicking, not after.
+        names = {
+            row.id: row.name
+            for row in await session.execute(
+                text("SELECT id, name FROM customers WHERE tenant_id = :t AND id = ANY(:ids)"),
+                {
+                    "t": tenant_id,
+                    "ids": list(
+                        {event.canonical_customer_id for event in events}
+                        | {event.merged_away_customer_id for event in events}
+                    ),
+                },
+            )
+        }
+        live = [e for e in events if e.undone_at is None and e.created_at is not None]
+        payments: dict = {}
+        shipments: dict = {}
+        if live:
+            boundaries = [
+                ((e.details or {}).get("customer_account") or {}).get("ledger_seq_before")
+                for e in live
+            ]
+            for row in (
+                await session.execute(
+                    text(
+                        "SELECT ev.event_id, count(l.id) AS n "
+                        "FROM unnest(CAST(:event_ids AS uuid[]), "
+                        "            CAST(:customer_ids AS uuid[]), "
+                        "            CAST(:boundaries AS bigint[]), "
+                        "            CAST(:event_ats AS timestamptz[])) "
+                        "     AS ev(event_id, customer_id, boundary, event_at) "
+                        "LEFT JOIN customer_ledger l "
+                        "  ON l.tenant_id = :t AND l.customer_id = ev.customer_id "
+                        " AND ((ev.boundary IS NOT NULL AND l.seq > ev.boundary) "
+                        "      OR (ev.boundary IS NULL AND l.created_at > ev.event_at)) "
+                        " AND l.entry_type IN "
+                        "     ('payment', 'deposit', 'charge', 'reversal', 'adjustment') "
+                        " AND (l.idempotency_key IS NULL "
+                        "      OR l.idempotency_key NOT LIKE "
+                        "         'identity-merge:' || ev.event_id || ':%') "
+                        "GROUP BY ev.event_id"
+                    ),
                     {
                         "t": tenant_id,
-                        "a": event.canonical_customer_id,
-                        "b": event.merged_away_customer_id,
+                        "event_ids": [e.id for e in live],
+                        "customer_ids": [e.canonical_customer_id for e in live],
+                        "boundaries": [int(b) if b is not None else None for b in boundaries],
+                        "event_ats": [e.created_at for e in live],
                     },
                 )
+            ).mappings():
+                payments[row["event_id"]] = int(row["n"] or 0)
+            for row in (
+                await session.execute(
+                    text(
+                        "SELECT ev.event_id, count(sh.id) AS n "
+                        "FROM unnest(CAST(:event_ids AS uuid[]), "
+                        "            CAST(:customer_ids AS uuid[]), "
+                        "            CAST(:event_ats AS timestamptz[])) "
+                        "     AS ev(event_id, customer_id, event_at) "
+                        "LEFT JOIN orders o "
+                        "  ON o.tenant_id = :t AND o.customer_id = ev.customer_id "
+                        "LEFT JOIN shipments sh "
+                        "  ON sh.tenant_id = :t AND sh.order_id = o.id "
+                        " AND sh.shipped_at > ev.event_at "
+                        "GROUP BY ev.event_id"
+                    ),
+                    {
+                        "t": tenant_id,
+                        "event_ids": [e.id for e in live],
+                        "customer_ids": [e.canonical_customer_id for e in live],
+                        "event_ats": [e.created_at for e in live],
+                    },
+                )
+            ).mappings():
+                shipments[row["event_id"]] = int(row["n"] or 0)
+        return [
+            {
+                "post_merge_payments": payments.get(event.id, 0),
+                "post_merge_shipments": shipments.get(event.id, 0),
+                "id": str(event.id),
+                "canonical_customer_id": str(event.canonical_customer_id),
+                "canonical_name": names.get(event.canonical_customer_id),
+                "merged_away_customer_id": str(event.merged_away_customer_id),
+                "merged_away_name": names.get(event.merged_away_customer_id),
+                "source": event.source,
+                "created_at": event.created_at.isoformat() if event.created_at else None,
+                "undone_at": event.undone_at.isoformat() if event.undone_at else None,
+                "reversible": (event.details or {}).get("snapshot_version") in (1, 2)
+                and event.undone_at is None,
             }
-            # Post-merge money/goods movement on the survivor: the undo
-            # button warns from these counts, because undoing after a
-            # payment or a shipment does not un-pay or un-ship anything —
-            # balances are mirrored back whole and the merchant must see
-            # that before clicking, not after.
-            post_merge_payments = 0
-            post_merge_shipments = 0
-            if event.undone_at is None and event.created_at is not None:
-                boundary = ((event.details or {}).get("customer_account") or {}).get(
-                    "ledger_seq_before"
-                )
-                if boundary is not None:
-                    post_merge_payments = int(
-                        (
-                            await session.execute(
-                                text(
-                                    "SELECT count(*) FROM customer_ledger "
-                                    "WHERE tenant_id = :t AND customer_id = :cid "
-                                    "AND seq > :boundary "
-                                    "AND entry_type IN ('payment', 'deposit', 'charge') "
-                                    "AND (idempotency_key IS NULL "
-                                    "     OR idempotency_key NOT LIKE :merge_key)"
-                                ),
-                                {
-                                    "t": tenant_id,
-                                    "cid": event.canonical_customer_id,
-                                    "boundary": int(boundary),
-                                    "merge_key": f"identity-merge:{event.id}:%",
-                                },
-                            )
-                        ).scalar_one()
-                        or 0
-                    )
-                else:
-                    post_merge_payments = int(
-                        (
-                            await session.execute(
-                                text(
-                                    "SELECT count(*) FROM customer_ledger "
-                                    "WHERE tenant_id = :t AND customer_id = :cid "
-                                    "AND created_at > :event_at "
-                                    "AND entry_type IN ('payment', 'deposit', 'charge') "
-                                    "AND (idempotency_key IS NULL "
-                                    "     OR idempotency_key NOT LIKE :merge_key)"
-                                ),
-                                {
-                                    "t": tenant_id,
-                                    "cid": event.canonical_customer_id,
-                                    "event_at": event.created_at,
-                                    "merge_key": f"identity-merge:{event.id}:%",
-                                },
-                            )
-                        ).scalar_one()
-                        or 0
-                    )
-                post_merge_shipments = int(
-                    (
-                        await session.execute(
-                            text(
-                                "SELECT count(*) FROM shipments sh "
-                                "JOIN orders o ON o.id = sh.order_id "
-                                "AND o.tenant_id = sh.tenant_id "
-                                "WHERE sh.tenant_id = :t AND o.customer_id = :cid "
-                                "AND sh.shipped_at > :event_at"
-                            ),
-                            {
-                                "t": tenant_id,
-                                "cid": event.canonical_customer_id,
-                                "event_at": event.created_at,
-                            },
-                        )
-                    ).scalar_one()
-                    or 0
-                )
-            out.append(
-                {
-                    "post_merge_payments": post_merge_payments,
-                    "post_merge_shipments": post_merge_shipments,
-                    "id": str(event.id),
-                    "canonical_customer_id": str(event.canonical_customer_id),
-                    "canonical_name": names.get(event.canonical_customer_id),
-                    "merged_away_customer_id": str(event.merged_away_customer_id),
-                    "merged_away_name": names.get(event.merged_away_customer_id),
-                    "source": event.source,
-                    "created_at": event.created_at.isoformat() if event.created_at else None,
-                    "undone_at": event.undone_at.isoformat() if event.undone_at else None,
-                    "reversible": (event.details or {}).get("snapshot_version") in (1, 2)
-                    and event.undone_at is None,
-                }
-            )
-        return out
+            for event in events
+        ]
 
     @staticmethod
     async def resolve_merge_candidate(

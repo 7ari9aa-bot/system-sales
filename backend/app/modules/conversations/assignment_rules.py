@@ -289,6 +289,11 @@ class AssignmentRuleService:
         the owner and does nothing.
         """
         await AssignmentRuleService._lock_tenant(session, tenant_id)
+        # SKIP LOCKED: a sweep holds every conversation it has touched
+        # until its transaction ends, so waiting on a row a merge holds
+        # (while the merge waits on a row this sweep already holds)
+        # deadlocks the two. Skipping is safe — the next sweep retries
+        # whatever is still unassigned.
         conversation = (
             await session.execute(
                 select(Conversation)
@@ -296,12 +301,22 @@ class AssignmentRuleService:
                     Conversation.tenant_id == tenant_id,
                     Conversation.id == conversation_id,
                 )
-                .with_for_update()
+                .with_for_update(skip_locked=True)
                 .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if conversation is None:
-            raise NotFoundError("المحادثة غير موجودة")
+            exists = (
+                await session.execute(
+                    select(Conversation.id).where(
+                        Conversation.tenant_id == tenant_id,
+                        Conversation.id == conversation_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if exists is None:
+                raise NotFoundError("المحادثة غير موجودة")
+            return None
         if conversation.assignee_user_id is not None or conversation.status == "closed":
             return None
         channel = conversation.channel
@@ -310,7 +325,7 @@ class AssignmentRuleService:
             member = await AssignmentRuleService._pick(session, tenant_id, rule, pool)
             if member is None:
                 continue
-            await ConversationService.assign(
+            assignment = await ConversationService.assign(
                 session,
                 tenant_id,
                 conversation_id,
@@ -318,7 +333,10 @@ class AssignmentRuleService:
                 assigned_by_user_id=None,
                 reason="rule",
                 rule_id=rule.id,
+                skip_locked=True,
             )
+            if assignment is None:
+                return None
             rule.last_assigned_user_id = member
             await session.flush()
             return member
@@ -465,7 +483,9 @@ class AssignmentRuleService:
                             Conversation.tenant_id == tenant_id,
                             Conversation.id == row["id"],
                         )
-                        .with_for_update()
+                        # SKIP LOCKED, as in try_assign: never wait on a
+                        # row a merge holds while holding rows it wants.
+                        .with_for_update(skip_locked=True)
                         .execution_options(populate_existing=True)
                     )
                 ).scalar_one_or_none()
@@ -502,7 +522,7 @@ class AssignmentRuleService:
                 ).scalar_one()
                 if not still_waiting:
                     continue
-                await ConversationService.assign(
+                assignment = await ConversationService.assign(
                     session,
                     tenant_id,
                     row["id"],
@@ -510,7 +530,10 @@ class AssignmentRuleService:
                     assigned_by_user_id=None,
                     reason="escalation",
                     rule_id=rule.id,
+                    skip_locked=True,
                 )
+                if assignment is None:
+                    continue
                 rule.last_assigned_user_id = member
                 await session.flush()
                 escalated += 1

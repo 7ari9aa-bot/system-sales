@@ -1468,3 +1468,469 @@ async def test_message_and_note_during_fold_land_on_survivor_conversation(_engin
             assert folded_messages == 0
     finally:
         await _purge_committed_tenant(_engine, tid)
+
+
+# ---------------------------------------------------------------------------
+# Review blockers on #426: apparel migration guard, lock-upgrade deadlocks,
+# archived-thread reads, uncovered child doors, and the non-blocking
+# merge/undo/sweep findings.
+# ---------------------------------------------------------------------------
+
+
+async def test_fe2026121903_widens_note_in_apparel_schema(admin_url):
+    """Production keeps customer_accounts in ``apparel``, not ``public``:
+    the migration guard must resolve the bare name through the migration
+    search_path, or the widening is silently skipped there."""
+    import importlib.util
+    import pathlib
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    migration_path = (
+        pathlib.Path(__file__).resolve().parent.parent
+        / "migrations"
+        / "versions"
+        / "fe2026121903_merge_account_note_conversation_redirect.py"
+    )
+    spec = importlib.util.spec_from_file_location("fe2026121903_under_test", migration_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    schema = f"apparel_sim_{uuid.uuid4().hex[:8]}"
+    engine = create_async_engine(admin_url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(sa.text(f'CREATE SCHEMA "{schema}"'))
+            await conn.execute(
+                sa.text(
+                    f'CREATE TABLE "{schema}".customer_accounts '
+                    "(id uuid PRIMARY KEY, note varchar(255))"
+                )
+            )
+            await conn.execute(
+                sa.text(f'CREATE TABLE "{schema}".conversations (id uuid PRIMARY KEY)')
+            )
+            # The migration connection's path shape: apparel first.
+            await conn.execute(sa.text(f'SET LOCAL search_path = "{schema}", public'))
+
+            def run(sync_conn, fn):
+                context = MigrationContext.configure(sync_conn)
+                with Operations.context(context):
+                    fn()
+
+            await conn.run_sync(run, module.upgrade)
+            note_type = (
+                await conn.execute(
+                    sa.text(
+                        "SELECT data_type FROM information_schema.columns "
+                        "WHERE table_schema = :s AND table_name = 'customer_accounts' "
+                        "AND column_name = 'note'"
+                    ),
+                    {"s": schema},
+                )
+            ).scalar_one()
+            assert note_type == "text"
+            # Downgrade sees the same table and narrows it back.
+            await conn.run_sync(run, module.downgrade)
+            note_type = (
+                await conn.execute(
+                    sa.text(
+                        "SELECT data_type FROM information_schema.columns "
+                        "WHERE table_schema = :s AND table_name = 'customer_accounts' "
+                        "AND column_name = 'note'"
+                    ),
+                    {"s": schema},
+                )
+            ).scalar_one()
+            assert note_type == "character varying"
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(sa.text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+        await engine.dispose()
+
+
+async def test_concurrent_messages_and_ingest_do_not_deadlock(_engine):
+    """Two messages on one conversation, and two ingests resolving one
+    identity, used to deadlock on the SHARE->write lock upgrade."""
+    import asyncio
+
+    from app.core.db import bind_tenant
+    from app.modules.customers.service import CustomerService
+
+    factory, tid, owner_id = await _committed_tenant(_engine)
+    try:
+        async with factory() as session:
+            await bind_tenant(session, tid)
+            customer = await _customer(session, tid)
+            session.add(
+                CustomerIdentity(
+                    tenant_id=tid,
+                    customer_id=customer.id,
+                    channel="whatsapp",
+                    external_id="201000000001",
+                )
+            )
+            conversation = await _conversation(session, tid, customer.id)
+            await session.commit()
+            customer_id, conversation_id = customer.id, conversation.id
+
+        async def send(body: str):
+            async with factory() as session:
+                await bind_tenant(session, tid)
+                message = await ConversationService.add_message(
+                    session,
+                    tid,
+                    conversation_id=conversation_id,
+                    direction="inbound",
+                    sender_type="customer",
+                    body=body,
+                )
+                await session.commit()
+                return message.id
+
+        async def ingest():
+            async with factory() as session:
+                await bind_tenant(session, tid)
+                resolved = await CustomerService.get_or_create_by_identity(
+                    session, tid, "whatsapp", "201000000001", name="سارة"
+                )
+                await session.commit()
+                return resolved.id
+
+        message_ids = await asyncio.wait_for(
+            asyncio.gather(send("الأولى"), send("الثانية"), send("الثالثة")), timeout=30
+        )
+        assert len(set(message_ids)) == 3
+        resolved = await asyncio.wait_for(asyncio.gather(ingest(), ingest()), timeout=30)
+        assert resolved == [customer_id, customer_id]
+        async with factory() as session:
+            await bind_tenant(session, tid)
+            unread = (
+                await session.execute(
+                    sa.select(Conversation.unread_count).where(Conversation.id == conversation_id)
+                )
+            ).scalar_one()
+            assert unread == 3
+    finally:
+        await _purge_committed_tenant(_engine, tid)
+
+
+async def test_archived_customer_thread_notes_and_reply_still_work(db, tenant_ctx):
+    """Archiving a customer never closed their thread: listing/creating
+    notes and replying behave as before, and a notes GET creates nothing."""
+    tid = tenant_ctx.tenant_id
+    author = await _member(db, tid, name="الكاتبة", email="arch-author@test.local")
+    customer = await _customer(db, tid)
+    conversation = await _conversation(
+        db, tid, customer.id, status="open", last_customer_message_at=datetime.now(UTC)
+    )
+    customer.deleted_at = datetime.now(UTC)
+    await db.flush()
+
+    assert await ConversationNoteService.list_notes(db, tid, conversation.id) == []
+    note = await ConversationNoteService.create_note(
+        db, tid, conversation.id, author_user_id=author.id, body="ملاحظة", eligible_ids=[author.id]
+    )
+    assert note["body"] == "ملاحظة"
+    listed = await ConversationNoteService.list_notes(db, tid, conversation.id)
+    assert [n["body"] for n in listed] == ["ملاحظة"]
+    message = await ConversationService.add_message(
+        db,
+        tid,
+        conversation_id=conversation.id,
+        direction="outbound",
+        sender_type="agent",
+        body="رد",
+        sender_user_id=author.id,
+    )
+    assert message.conversation_id == conversation.id
+
+    # A legacy closed row whose customer merged away, with no fold
+    # pointer: listing its notes reads that row and mints no conversation.
+    survivor = await _customer(db, tid, name="الباقية")
+    away = await _customer(db, tid, name="المدمجة")
+    legacy = await _conversation(db, tid, away.id, channel="telegram", status="closed")
+    away.merged_into_customer_id = survivor.id
+    await db.flush()
+    before = (
+        await db.execute(
+            sa.select(sa.func.count())
+            .select_from(Conversation)
+            .where(Conversation.tenant_id == tid, Conversation.customer_id == survivor.id)
+        )
+    ).scalar_one()
+    assert await ConversationNoteService.list_notes(db, tid, legacy.id) == []
+    after = (
+        await db.execute(
+            sa.select(sa.func.count())
+            .select_from(Conversation)
+            .where(Conversation.tenant_id == tid, Conversation.customer_id == survivor.id)
+        )
+    ).scalar_one()
+    assert after == before
+
+
+async def test_child_doors_resolve_or_refuse_tombstone(db, tenant_ctx):
+    """hold_cart / consent / touchpoint / conversion / memory / event:
+    none of them may write onto a merged-away or archived customer."""
+    from decimal import Decimal
+
+    from app.modules.ai.knowledge import add_memory
+    from app.modules.customers.service import CustomerService
+    from app.modules.inventory.models import Warehouse
+    from app.modules.marketing.service import MarketingService
+    from app.modules.pos.models import PosRegister, PosSession
+    from app.modules.pos.service import PosService
+    from app.modules.privacy.service import ConsentService
+
+    tid = tenant_ctx.tenant_id
+    survivor = await _customer(db, tid, name="الباقية")
+    away = await _customer(db, tid, name="المدمجة")
+    archived = await _customer(db, tid, name="المؤرشفة")
+    archived.deleted_at = datetime.now(UTC)
+    await db.flush()
+    await IdentityMergeService.merge(
+        db, tid, canonical_customer_id=survivor.id, merged_away_customer_id=away.id
+    )
+
+    consent = await ConsentService.grant(
+        db, tid, customer_id=away.id, channel="whatsapp", purpose="marketing"
+    )
+    assert consent.customer_id == survivor.id
+    touchpoint = await MarketingService.record_touchpoint(db, tid, customer_id=away.id)
+    assert touchpoint.customer_id == survivor.id
+    conversion = await MarketingService.record_conversion(db, tid, customer_id=away.id, type="lead")
+    assert conversion.customer_id == survivor.id
+    memory = await add_memory(
+        db, tid, customer_id=away.id, conversation_id=None, kind="fact", content="يفضل الأسود"
+    )
+    assert memory.customer_id == survivor.id
+    event = await CustomerService.record_event(db, tid, away.id, "note", {})
+    assert event.customer_id == survivor.id
+
+    warehouse = Warehouse(tenant_id=tid, name="رئيسي", code=f"W{uuid.uuid4().hex[:4]}")
+    db.add(warehouse)
+    await db.flush()
+    register = PosRegister(
+        tenant_id=tid, name="كاشير", code=f"R{uuid.uuid4().hex[:4]}", warehouse_id=warehouse.id
+    )
+    db.add(register)
+    await db.flush()
+    pos_session = PosSession(tenant_id=tid, register_id=register.id, opening_float=Decimal("0"))
+    db.add(pos_session)
+    await db.flush()
+    held = await PosService.hold_cart(
+        db,
+        tid,
+        pos_session.id,
+        items=[{"variant_id": str(uuid.uuid4()), "quantity": 1}],
+        customer_id=away.id,
+    )
+    assert held.customer_id == survivor.id
+
+    # Archived and foreign ids are refused in words, on every door.
+    for door in (
+        lambda: ConsentService.grant(
+            db, tid, customer_id=archived.id, channel="whatsapp", purpose="marketing"
+        ),
+        lambda: MarketingService.record_touchpoint(db, tid, customer_id=archived.id),
+        lambda: MarketingService.record_conversion(db, tid, customer_id=uuid.uuid4(), type="lead"),
+        lambda: add_memory(
+            db, tid, customer_id=archived.id, conversation_id=None, kind="fact", content="س"
+        ),
+        lambda: CustomerService.record_event(db, tid, archived.id, "note", {}),
+        lambda: PosService.hold_cart(
+            db,
+            tid,
+            pos_session.id,
+            items=[{"variant_id": str(uuid.uuid4()), "quantity": 1}],
+            customer_id=uuid.uuid4(),
+        ),
+    ):
+        with pytest.raises(NotFoundError):
+            async with db.begin_nested():
+                await door()
+
+
+async def test_note_only_edit_does_not_double_capacity(db, tenant_ctx):
+    """Editing only the account note after a merge is not adoption:
+    undo must not leave the summed limit AND a restored account."""
+    from decimal import Decimal
+
+    from app.modules.customer_accounts.service import CustomerAccountService
+
+    tid = tenant_ctx.tenant_id
+    # Both accounts existed.
+    survivor = await _customer(db, tid, name="سارة")
+    away = await _customer(db, tid, name="سارة أحمد")
+    await CustomerAccountService.open_account(db, tid, survivor.id, credit_limit="100", note="أ")
+    await CustomerAccountService.open_account(db, tid, away.id, credit_limit="100", note="ب")
+    await IdentityMergeService.merge(
+        db, tid, canonical_customer_id=survivor.id, merged_away_customer_id=away.id
+    )
+    await CustomerAccountService.open_account(
+        db, tid, survivor.id, credit_limit="200", note="ملاحظة محررة"
+    )
+    events = await IdentityMergeService.list_merge_events(db, tid)
+    await IdentityMergeService.undo_merge(db, tid, merge_event_id=uuid.UUID(events[0]["id"]))
+    survivor_account = await CustomerAccountService.get_account(db, tid, survivor.id)
+    await db.refresh(survivor_account)
+    assert Decimal(str(survivor_account.credit_limit)) == Decimal("100.00")
+    assert survivor_account.note == "ملاحظة محررة"
+    away_account = await CustomerAccountService.get_account(db, tid, away.id)
+    assert Decimal(str(away_account.credit_limit)) == Decimal("100.00")
+
+    # Away-only account moved to the survivor.
+    survivor2 = await _customer(db, tid, name="ليلى")
+    away2 = await _customer(db, tid, name="ليلى أحمد")
+    await CustomerAccountService.open_account(db, tid, away2.id, credit_limit="300", note="أصلية")
+    await IdentityMergeService.merge(
+        db, tid, canonical_customer_id=survivor2.id, merged_away_customer_id=away2.id
+    )
+    await CustomerAccountService.open_account(
+        db, tid, survivor2.id, credit_limit="300", note="محررة فقط"
+    )
+    event_id = (
+        await db.execute(
+            sa.select(IdentityMergeEvent.id).where(
+                IdentityMergeEvent.tenant_id == tid,
+                IdentityMergeEvent.canonical_customer_id == survivor2.id,
+            )
+        )
+    ).scalar_one()
+    await IdentityMergeService.undo_merge(db, tid, merge_event_id=event_id)
+    assert await CustomerAccountService.get_account(db, tid, survivor2.id) is None
+    restored = await CustomerAccountService.get_account(db, tid, away2.id)
+    assert Decimal(str(restored.credit_limit)) == Decimal("300.00")
+
+
+async def test_reversal_and_settlement_then_undo_distribute_correctly(db, tenant_ctx):
+    """Reversing (or settling) a transferred entry on the survivor, then
+    undoing, must not resurrect the discharged part as away debt."""
+    from decimal import Decimal
+
+    from app.modules.customer_accounts.service import CustomerAccountService
+    from app.modules.orders.models import Order
+
+    tid = tenant_ctx.tenant_id
+    survivor = await _customer(db, tid, name="سارة")
+    away = await _customer(db, tid, name="سارة أحمد")
+    await CustomerAccountService.open_account(db, tid, survivor.id, credit_limit="1000")
+    await CustomerAccountService.open_account(db, tid, away.id, credit_limit="1000")
+    order = Order(
+        id=uuid.uuid4(), tenant_id=tid, customer_id=away.id, number=f"R-{uuid.uuid4().hex[:8]}"
+    )
+    db.add(order)
+    await db.flush()
+    charge = await CustomerAccountService.charge(
+        db, tid, away.id, sale_total="70", order_id=order.id
+    )
+    await IdentityMergeService.merge(
+        db, tid, canonical_customer_id=survivor.id, merged_away_customer_id=away.id
+    )
+    # The reversal posts where the balance lives (the survivor); the
+    # undo warning must count it.
+    await CustomerAccountService.reverse(db, tid, charge.id, reason="أُلغي البيع")
+    events = await IdentityMergeService.list_merge_events(db, tid)
+    assert events[0]["post_merge_payments"] >= 1
+    await IdentityMergeService.undo_merge(db, tid, merge_event_id=uuid.UUID(events[0]["id"]))
+    assert await CustomerAccountService.balance(db, tid, survivor.id) == Decimal("0.00")
+    assert await CustomerAccountService.balance(db, tid, away.id) == Decimal("0.00")
+
+    # Partial settlement: only the unsettled remainder returns.
+    survivor2 = await _customer(db, tid, name="ليلى")
+    away2 = await _customer(db, tid, name="ليلى أحمد")
+    await CustomerAccountService.open_account(db, tid, survivor2.id, credit_limit="1000")
+    await CustomerAccountService.open_account(db, tid, away2.id, credit_limit="1000")
+    order2 = Order(
+        id=uuid.uuid4(), tenant_id=tid, customer_id=away2.id, number=f"S-{uuid.uuid4().hex[:8]}"
+    )
+    db.add(order2)
+    await db.flush()
+    await CustomerAccountService.charge(db, tid, away2.id, sale_total="100", order_id=order2.id)
+    await IdentityMergeService.merge(
+        db, tid, canonical_customer_id=survivor2.id, merged_away_customer_id=away2.id
+    )
+    await CustomerAccountService.receive_payment(db, tid, survivor2.id, amount="40")
+    event_id = (
+        await db.execute(
+            sa.select(IdentityMergeEvent.id).where(
+                IdentityMergeEvent.tenant_id == tid,
+                IdentityMergeEvent.canonical_customer_id == survivor2.id,
+            )
+        )
+    ).scalar_one()
+    await IdentityMergeService.undo_merge(db, tid, merge_event_id=event_id)
+    assert await CustomerAccountService.balance(db, tid, survivor2.id) == Decimal("0.00")
+    assert await CustomerAccountService.balance(db, tid, away2.id) == Decimal("60.00")
+
+
+async def test_undo_refuses_archived_survivor(db, tenant_ctx):
+    tid = tenant_ctx.tenant_id
+    survivor = await _customer(db, tid, name="سارة")
+    away = await _customer(db, tid, name="سارة أحمد")
+    await IdentityMergeService.merge(
+        db, tid, canonical_customer_id=survivor.id, merged_away_customer_id=away.id
+    )
+    survivor.deleted_at = datetime.now(UTC)
+    await db.flush()
+    events = await IdentityMergeService.list_merge_events(db, tid)
+    with pytest.raises(ConflictError) as error:
+        await IdentityMergeService.undo_merge(db, tid, merge_event_id=uuid.UUID(events[0]["id"]))
+    assert "مؤرشف" in str(error.value)
+
+
+async def test_sweep_skips_conversation_held_by_merge(_engine):
+    """Sweep × merge: the sweep must skip a merge-held conversation
+    instead of deadlocking against rows it already touched."""
+    import asyncio
+
+    from app.core.db import bind_tenant
+
+    factory, tid, owner_id = await _committed_tenant(_engine)
+    try:
+        async with factory() as session:
+            await bind_tenant(session, tid)
+            mona = await _member(session, tid, name="منى", email=f"mona-{tid.hex[:6]}@t.local")
+            await AssignmentRuleService.create_rule(
+                session, tid, name="الكل", member_user_ids=[mona.id]
+            )
+            customer = await _customer(session, tid)
+            held = await _conversation(session, tid, customer.id)
+            await session.commit()
+            mona_id, held_id = mona.id, held.id
+
+        async with factory() as merge_session:
+            await bind_tenant(merge_session, tid)
+            # A merge in flight holds the conversation row.
+            await merge_session.execute(
+                sa.text("SELECT id FROM conversations WHERE id = :id FOR UPDATE"),
+                {"id": held_id},
+            )
+
+            async def eligible(channel: str):
+                return [mona_id]
+
+            async with factory() as session:
+                await bind_tenant(session, tid)
+                result = await asyncio.wait_for(
+                    AssignmentRuleService.sweep(session, tid, eligible_for_channel=eligible),
+                    timeout=30,
+                )
+                await session.commit()
+            assert result["assigned"] == 0
+            await merge_session.rollback()
+
+        async with factory() as session:
+            await bind_tenant(session, tid)
+
+            async def eligible(channel: str):
+                return [mona_id]
+
+            result = await AssignmentRuleService.sweep(session, tid, eligible_for_channel=eligible)
+            await session.commit()
+        assert result["assigned"] == 1
+    finally:
+        await _purge_committed_tenant(_engine, tid)

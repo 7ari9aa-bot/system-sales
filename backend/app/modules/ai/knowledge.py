@@ -19,7 +19,7 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import CircuitOpenError, ExternalProviderError, ValidationError
+from app.core.errors import CircuitOpenError, ExternalProviderError, NotFoundError, ValidationError
 from app.modules.ai.gateway import AIGateway
 from app.modules.ai.models import KnowledgeItem, Memory
 from app.modules.conversations import models as _conversations_models  # noqa: F401
@@ -208,7 +208,60 @@ async def add_memory(
     ``actor_id`` records who wrote the claim (§158: staff-entered memories
     must be attributable). ``expires_at`` enforces retention (§38): recall
     stops surfacing the row once the deadline passes.
+
+    A memory is a child row like any other: it goes through the
+    customer lock, so one written while the customer merges lands on
+    the survivor (and on the survivor conversation, following the fold
+    pointer), and an archived or other-tenant customer/conversation id
+    is refused instead of attaching a claim to a tombstone. A
+    conversation named beside a different customer is refused — recall
+    must never surface one person's thread in another's context.
     """
+    if customer_id is not None or conversation_id is not None:
+        from app.modules.customers.service import CustomerService
+
+        conversation = None
+        if conversation_id is not None:
+            conversation = (
+                await session.execute(
+                    select(_conversations_models.Conversation).where(
+                        _conversations_models.Conversation.tenant_id == tenant_id,
+                        _conversations_models.Conversation.id == conversation_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if conversation is None:
+                raise NotFoundError("المحادثة غير موجودة")
+        lock_target = customer_id or (conversation.customer_id if conversation else None)
+        if lock_target is not None:
+            locked = await CustomerService.lock_live_customer(session, tenant_id, lock_target)
+            if customer_id is not None:
+                customer_id = locked.id
+            if conversation is not None:
+                # Re-read after the lock: a fold that committed while we
+                # waited has moved the history and left its pointer.
+                await session.refresh(conversation)
+                seen: set[uuid.UUID] = set()
+                while conversation.merged_into_conversation_id is not None:
+                    if conversation.id in seen:
+                        raise ValidationError("المحادثة تشير إلى نفسها عبر الدمج؛ راجع المحادثتين")
+                    seen.add(conversation.id)
+                    conversation = (
+                        await session.execute(
+                            select(_conversations_models.Conversation)
+                            .where(
+                                _conversations_models.Conversation.tenant_id == tenant_id,
+                                _conversations_models.Conversation.id
+                                == conversation.merged_into_conversation_id,
+                            )
+                            .execution_options(populate_existing=True)
+                        )
+                    ).scalar_one_or_none()
+                    if conversation is None:
+                        raise NotFoundError("المحادثة غير موجودة")
+                if conversation.customer_id != locked.id:
+                    raise ValidationError("المحادثة لا تخص هذا العميل")
+                conversation_id = conversation.id
     memory = Memory(
         tenant_id=tenant_id,
         customer_id=customer_id,

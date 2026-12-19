@@ -109,7 +109,7 @@ async def test_sending_asks_the_policy_about_the_language_it_will_send(
 
     seen = {}
 
-    async def get(session, tenant_id, conversation_id):
+    async def get(session, tenant_id, conversation_id, **kwargs):
         return _conversation()
 
     async def spy(session, tenant_id, conversation, **kw):

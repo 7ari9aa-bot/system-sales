@@ -43,6 +43,20 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+async def _resolve_customer(session: AsyncSession, tenant_id: UUID, customer_id: UUID) -> UUID:
+    """The live customer a marketing child row belongs to.
+
+    Through the customer lock like every child-creation door: a
+    touchpoint/conversion recorded while the customer merges lands on
+    the survivor (attribution reads it there), and an archived or
+    other-tenant customer id is refused instead of collecting history
+    on a tombstone.
+    """
+    from app.modules.customers.service import CustomerService
+
+    return (await CustomerService.lock_live_customer(session, tenant_id, customer_id)).id
+
+
 class MarketingService:
     """All marketing business rules; static methods taking (session, tenant_id)."""
 
@@ -131,6 +145,8 @@ class MarketingService:
         session_key: str | None = None,
     ) -> Touchpoint:
         """Capture one marketing contact point (ad click / UTM visit)."""
+        if customer_id is not None:
+            customer_id = await _resolve_customer(session, tenant_id, customer_id)
         touchpoint = Touchpoint(
             tenant_id=tenant_id,
             customer_id=customer_id,
@@ -189,6 +205,8 @@ class MarketingService:
             if existing is not None:
                 return existing
 
+        if customer_id is not None:
+            customer_id = await _resolve_customer(session, tenant_id, customer_id)
         conversion = Conversion(
             tenant_id=tenant_id,
             customer_id=customer_id,

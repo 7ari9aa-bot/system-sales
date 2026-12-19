@@ -649,7 +649,14 @@ async def send_message(
 ):
     from app.core.events.writer import add_outbox_event
 
-    conversation = await ConversationService.get(ctx.session, ctx.tenant_id, conversation_id)
+    # A reply addressed to the folded row is a reply on the survivor
+    # conversation its history moved to — resolve before the closed /
+    # quoted-message / media checks, which all speak about the thread
+    # the message will actually land in.
+    conversation = await ConversationService.resolve_conversation_for_read(
+        ctx.session, ctx.tenant_id, conversation_id
+    )
+    conversation_id = conversation.id
     await _ensure_channel_access(ctx, conversation)
     await _ensure_channel_send(ctx, conversation)
     if conversation.status == "closed":
@@ -788,7 +795,7 @@ async def send_message(
         aggregate_id=message.id,
         event_type="message.outbound",
         tenant_id=ctx.tenant_id,
-        payload={"message_id": str(message.id), "conversation_id": str(conversation_id)},
+        payload={"message_id": str(message.id), "conversation_id": str(message.conversation_id)},
     )
     return {"id": str(message.id), "status": message.status}
 
@@ -821,7 +828,7 @@ async def retry_message(
         aggregate_id=message.id,
         event_type="message.outbound",
         tenant_id=ctx.tenant_id,
-        payload={"message_id": str(message.id), "conversation_id": str(conversation_id)},
+        payload={"message_id": str(message.id), "conversation_id": str(message.conversation_id)},
     )
     return {"id": str(message.id), "status": message.status}
 
@@ -843,7 +850,10 @@ async def react_to_message(
     from app.core.events.writer import add_outbox_event
     from app.modules.conversations.models import Message as _Message
 
-    conversation = await ConversationService.get(ctx.session, ctx.tenant_id, conversation_id)
+    conversation = await ConversationService.resolve_conversation_for_read(
+        ctx.session, ctx.tenant_id, conversation_id
+    )
+    conversation_id = conversation.id
     await _ensure_channel_access(ctx, conversation)
     await _ensure_channel_send(ctx, conversation)
     if conversation.status == "closed":
@@ -897,7 +907,7 @@ async def react_to_message(
         aggregate_id=message.id,
         event_type="message.outbound",
         tenant_id=ctx.tenant_id,
-        payload={"message_id": str(message.id), "conversation_id": str(conversation_id)},
+        payload={"message_id": str(message.id), "conversation_id": str(message.conversation_id)},
     )
     return {"id": str(message.id), "target_id": str(target.id), "emoji": emoji}
 
@@ -1004,7 +1014,7 @@ async def assign(
     # answer, not from what it asked for (null = unassigned).
     return {
         "id": str(assignment.id),
-        "conversation_id": str(conversation_id),
+        "conversation_id": str(assignment.conversation_id),
         "assignee_user_id": str(body.user_id) if body.user_id else None,
     }
 

@@ -3963,6 +3963,17 @@ class PosService(PosReceiptReads):
         sell time from the tenant's ladder; a hold therefore never freezes a
         price the catalog may since have changed.
         """
+        # The named customer first, through the one lock every
+        # child-creation door takes: a cart parked for a customer who is
+        # merging lands on the survivor, an archived or other-tenant
+        # customer id is refused in words — never parked on a tombstone
+        # (or on another shop's customer) to rot until sell time.
+        if customer_id is not None:
+            customer_id = (
+                await _customers_service().CustomerService.lock_live_customer(
+                    session, tenant_id, customer_id
+                )
+            ).id
         # The day's row is taken FOR UPDATE, like a sale: a close queues behind this hold (and
         # clears the cart with the rest), or this hold queues behind the close and finds the day
         # CLOSED. Without the lock a cart could be parked on a day that has just been closed.
@@ -4335,8 +4346,12 @@ class PosService(PosReceiptReads):
             )
         ).scalar_one_or_none()
         if _order_customer_id is not None:
+            # FOR UPDATE + allow_archived: the refund paths below rewrite
+            # the customer's lifetime value (SHARE would deadlock two
+            # returns upgrading), and returning an archived customer's
+            # goods is ordinary till work, as it always was.
             await _customers_service().CustomerService.lock_live_customer(
-                session, tenant_id, _order_customer_id
+                session, tenant_id, _order_customer_id, for_update=True, allow_archived=True
             )
 
         # Serialise returns of ONE sale. The cap below is "sold minus already returned": read,
@@ -6246,8 +6261,12 @@ class PosService(PosReceiptReads):
             )
         ).scalar_one_or_none()
         if _order_customer_id is not None:
+            # FOR UPDATE + allow_archived: the refund paths below rewrite
+            # the customer's lifetime value (SHARE would deadlock two
+            # returns upgrading), and returning an archived customer's
+            # goods is ordinary till work, as it always was.
             await _customers_service().CustomerService.lock_live_customer(
-                session, tenant_id, _order_customer_id
+                session, tenant_id, _order_customer_id, for_update=True, allow_archived=True
             )
 
         # Serialise returns of ONE sale. The cap below is "sold minus already returned": read,

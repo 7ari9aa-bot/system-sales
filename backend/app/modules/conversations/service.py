@@ -58,13 +58,18 @@ class ConversationService:
         *,
         customer_id: uuid.UUID,
         channel: str,
+        allow_archived: bool = False,
     ) -> Conversation:
         # Customer row FOR SHARE first (resolving a merge redirect): a
         # conversation created while its customer merges either exists
         # before the merge snapshot (and is remapped/folded) or is created
         # for the survivor after it — never on the tombstone.
+        # ``allow_archived`` only for the existing-thread resolver below:
+        # a fresh conversation for an archived customer is refused.
         customer_id = (
-            await _customer_service().lock_live_customer(session, tenant_id, customer_id)
+            await _customer_service().lock_live_customer(
+                session, tenant_id, customer_id, allow_archived=allow_archived
+            )
         ).id
         conversation = (
             await session.execute(
@@ -174,13 +179,51 @@ class ConversationService:
         return conversation
 
     @staticmethod
-    async def resolve_live_conversation(
+    async def resolve_conversation_for_read(
         session: AsyncSession, tenant_id: uuid.UUID, conversation_id: uuid.UUID
+    ) -> Conversation:
+        """The conversation a READ belongs to, following a fold pointer.
+
+        No locks, no customer check, and above all no creation: a GET
+        must never mint a conversation (the write resolver's
+        ``get_or_create`` fallback did exactly that), and reading the
+        notes/messages of a thread whose customer was archived is the
+        inbox's normal state, not a 404. Where the fold pointer is
+        absent the row itself is where its history lives, so it is
+        returned as it stands.
+        """
+        seen: set[uuid.UUID] = set()
+        current_id = conversation_id
+        while True:
+            if current_id in seen:
+                raise ConflictError("المحادثة تشير إلى نفسها عبر الدمج؛ راجع المحادثتين")
+            seen.add(current_id)
+            conversation = (
+                await session.execute(
+                    select(Conversation).where(
+                        Conversation.tenant_id == tenant_id,
+                        Conversation.id == current_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if conversation is None:
+                raise NotFoundError("المحادثة غير موجودة")
+            if conversation.merged_into_conversation_id is None:
+                return conversation
+            current_id = conversation.merged_into_conversation_id
+
+    @staticmethod
+    async def resolve_live_conversation(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        *,
+        for_update: bool = False,
     ) -> Conversation:
         """The conversation a new message/note belongs to, merge-proof.
 
         Lock order is customer (FOR SHARE, following a merge redirect)
-        then conversation (FOR SHARE): a merge holds both customer rows
+        then conversation: a merge holds both customer rows
         FOR UPDATE and folds open conversations under their row locks, so
         a door racing it blocks, then re-reads — and follows
         ``merged_into_conversation_id`` to the survivor conversation the
@@ -188,6 +231,17 @@ class ConversationService:
         where nobody would see it. ``populate_existing`` is load-bearing:
         without it the lock waits for the merge and hands back the stale
         pre-merge copy.
+
+        ``for_update`` is for doors that UPDATE the conversation row
+        (``add_message`` stamps last_message_at/unread): under FOR SHARE
+        two concurrent messages on one conversation each held SHARE and
+        deadlocked upgrading to write. A note creates a child row and
+        never touches the conversation, so it keeps SHARE.
+
+        An archived customer does not refuse here: archiving never
+        closed the thread and the inbox still offers reply/notes on it,
+        exactly as before this resolver existed. A merged-away customer
+        still redirects to the survivor.
         """
         seen: set[uuid.UUID] = set()
         current_id = conversation_id
@@ -206,7 +260,7 @@ class ConversationService:
             if probe is None:
                 raise NotFoundError("المحادثة غير موجودة")
             live_customer = await _customer_service().lock_live_customer(
-                session, tenant_id, probe.customer_id
+                session, tenant_id, probe.customer_id, allow_archived=True
             )
             conversation = (
                 await session.execute(
@@ -215,7 +269,7 @@ class ConversationService:
                         Conversation.tenant_id == tenant_id,
                         Conversation.id == current_id,
                     )
-                    .with_for_update(read=True)
+                    .with_for_update(read=not for_update)
                     .execution_options(populate_existing=True)
                 )
             ).scalar_one_or_none()
@@ -229,12 +283,29 @@ class ConversationService:
                 # (created after the snapshot by a legacy producer, or a
                 # closed row the fold never touched): the live thread for
                 # this person on this channel is the survivor's.
-                return await ConversationService.get_or_create(
+                live = await ConversationService.get_or_create(
                     session,
                     tenant_id,
                     customer_id=live_customer.id,
                     channel=conversation.channel,
+                    allow_archived=True,
                 )
+                if for_update:
+                    # get_or_create returns the row unlocked; the caller
+                    # is about to update it, so take the same lock (and
+                    # fresh copy) the main path above holds.
+                    live = (
+                        await session.execute(
+                            select(Conversation)
+                            .where(
+                                Conversation.tenant_id == tenant_id,
+                                Conversation.id == live.id,
+                            )
+                            .with_for_update()
+                            .execution_options(populate_existing=True)
+                        )
+                    ).scalar_one()
+                return live
             return conversation
 
     @staticmethod
@@ -259,8 +330,11 @@ class ConversationService:
         media_storage: MediaStorage | None = None,
         inbound_media_bytes: tuple[bytes, str | None] | None = None,
     ) -> Message:
+        # FOR UPDATE: this method stamps last_message_at/unread_count on
+        # the row below; resolving under FOR SHARE deadlocked two
+        # concurrent messages on the lock upgrade.
         conversation = await ConversationService.resolve_live_conversation(
-            session, tenant_id, conversation_id
+            session, tenant_id, conversation_id, for_update=True
         )
         conversation_id = conversation.id
         # F22: a stored media URL is sender-controlled, and the inbox renders
@@ -619,7 +693,11 @@ class ConversationService:
         assigned_by_user_id: uuid.UUID | None,
         reason: str = "manual",
         rule_id: uuid.UUID | None = None,
-    ) -> Assignment:
+        skip_locked: bool = False,
+    ) -> Assignment | None:
+        # ``skip_locked`` is the sweep's: it holds rows it already
+        # touched, so waiting on a merge-held survivor could deadlock;
+        # it gets None and retries next pass. Manual assignment waits.
         # Row lock: a manual assign and the assignment automation racing for
         # the same conversation must serialise, or both read the old
         # assignee and the loser's write silently wins. populate_existing:
@@ -643,11 +721,13 @@ class ConversationService:
                         Conversation.tenant_id == tenant_id,
                         Conversation.id == conversation_id,
                     )
-                    .with_for_update()
+                    .with_for_update(skip_locked=skip_locked)
                     .execution_options(populate_existing=True)
                 )
             ).scalar_one_or_none()
             if conversation is None:
+                if skip_locked:
+                    return None
                 raise NotFoundError("المحادثة غير موجودة")
             if conversation.merged_into_conversation_id is None:
                 break
@@ -996,7 +1076,13 @@ class ConversationService:
         from sqlalchemy import exists as sa_exists
         from sqlalchemy import update as sa_update
 
-        conversation = await ConversationService.get(session, tenant_id, conversation_id)
+        # A retry addressed to the folded row retries on the survivor
+        # conversation the message now lives in; only a genuinely closed
+        # survivor refuses.
+        conversation = await ConversationService.resolve_conversation_for_read(
+            session, tenant_id, conversation_id
+        )
+        conversation_id = conversation.id
         if conversation.status == "closed":
             raise ConflictError("conversation is closed")
         message = await ConversationService.find_message(session, tenant_id, message_id)

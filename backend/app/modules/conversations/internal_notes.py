@@ -75,11 +75,16 @@ class ConversationNoteService:
         limit: int = 100,
     ) -> list[dict]:
         # Notes moved with the fold: listing the folded row shows the
-        # survivor conversation's notes, where they now live.
+        # survivor conversation's notes, where they now live. The READ
+        # resolver, not the write one: a GET takes no locks, never
+        # creates a conversation, and does not 404 because the customer
+        # was archived — the thread and its notes are still the inbox's.
         from app.modules.conversations.service import ConversationService
 
         conversation_id = (
-            await ConversationService.resolve_live_conversation(session, tenant_id, conversation_id)
+            await ConversationService.resolve_conversation_for_read(
+                session, tenant_id, conversation_id
+            )
         ).id
         rows = await session.execute(
             select(ConversationNote)
