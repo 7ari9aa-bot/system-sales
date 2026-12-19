@@ -12,6 +12,7 @@ const WORDS = {
     team: "أعضاء الفريق",
     rosterFailed: "تعذر تحميل أعضاء الفريق.",
     rosterEmpty: "لا أعضاء آخرين في الفريق.",
+    rules: "قواعد الإسناد التلقائي",
   },
   en: {
     assign: "Assign conversation",
@@ -21,6 +22,7 @@ const WORDS = {
     team: "Team members",
     rosterFailed: "Could not load team members.",
     rosterEmpty: "No other team members.",
+    rules: "Automatic assignment rules",
   },
 };
 
@@ -178,6 +180,10 @@ export default function AssignmentMenu({
               </button>
             </>
           )}
+          <div className="mx-3.5 my-1.5 border-t border-border" aria-hidden="true" />
+          <a href="/inbox/assignment-rules" role="menuitem" className={item}>
+            <span className="flex-1">{w.rules}</span>
+          </a>
         </div>
       )}
     </div>

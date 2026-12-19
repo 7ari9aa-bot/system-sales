@@ -535,9 +535,25 @@ class ConversationService:
         conversation_id: uuid.UUID,
         *,
         assigned_to_user_id: uuid.UUID | None,
-        assigned_by_user_id: uuid.UUID,
+        assigned_by_user_id: uuid.UUID | None,
+        reason: str = "manual",
+        rule_id: uuid.UUID | None = None,
     ) -> Assignment:
-        conversation = await ConversationService.get(session, tenant_id, conversation_id)
+        # Row lock: a manual assign and the assignment automation racing for
+        # the same conversation must serialise, or both read the old
+        # assignee and the loser's write silently wins.
+        conversation = (
+            await session.execute(
+                select(Conversation)
+                .where(
+                    Conversation.tenant_id == tenant_id,
+                    Conversation.id == conversation_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if conversation is None:
+            raise NotFoundError("conversation not found")
         previous_assignee = conversation.assignee_user_id
         conversation.assignee_user_id = assigned_to_user_id
         assignment = Assignment(
@@ -545,6 +561,8 @@ class ConversationService:
             conversation_id=conversation_id,
             assigned_to_user_id=assigned_to_user_id,
             assigned_by_user_id=assigned_by_user_id,
+            reason=reason,
+            rule_id=rule_id,
         )
         session.add(assignment)
         await session.flush()
@@ -571,7 +589,10 @@ class ConversationService:
                     "conversation_id": str(conversation_id),
                     "assignment_id": str(assignment.id),
                     "assigned_to_user_id": str(assigned_to_user_id),
-                    "assigned_by_user_id": str(assigned_by_user_id),
+                    "assigned_by_user_id": (
+                        str(assigned_by_user_id) if assigned_by_user_id else None
+                    ),
+                    "reason": reason,
                 },
             )
         return assignment

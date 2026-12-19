@@ -186,14 +186,22 @@ export default function Customers() {
         title={isAr ? "العملاء" : t("customers.title")}
         subtitle={isAr ? "سجل عملاء متجرك المسجلين — مشترياتهم وبيانات تواصلهم في مكان واحد." : t("customers.subtitle")}
         actions={
-          <button
-            type="button"
-            onClick={() => { setAddError(null); setShowAddForm(true); }}
-            className="inline-flex items-center gap-3 h-9 px-3.5 rounded-xl bg-primary text-primary-foreground text-[13px] font-semibold hover:opacity-90 transition-opacity"
-          >
-            <Plus className="h-4 w-4" />
-            <span>{isAr ? "إضافة عميل" : "Add Customer"}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <a
+              href="/customers/merge-review"
+              className="inline-flex items-center h-9 px-3.5 rounded-xl border border-border bg-card text-[13px] font-semibold text-foreground hover:bg-surface transition-colors"
+            >
+              {isAr ? "مراجعة دمج الهويات" : "Identity merge review"}
+            </a>
+            <button
+              type="button"
+              onClick={() => { setAddError(null); setShowAddForm(true); }}
+              className="inline-flex items-center gap-3 h-9 px-3.5 rounded-xl bg-primary text-primary-foreground text-[13px] font-semibold hover:opacity-90 transition-opacity"
+            >
+              <Plus className="h-4 w-4" />
+              <span>{isAr ? "إضافة عميل" : "Add Customer"}</span>
+            </button>
+          </div>
         }
       />
 

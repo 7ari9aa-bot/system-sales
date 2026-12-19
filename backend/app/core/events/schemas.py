@@ -164,6 +164,10 @@ DOMAIN_EVENT_TYPES: tuple[str, ...] = (
     "customer.merged",
     # Conversation assignment: automation worker rings the assignee's bell.
     "conversation.assigned",
+    # Internal-note @mention: automation worker rings each mentioned teammate.
+    "conversation.note_mentioned",
+    # A merge was undone from its snapshot; the tombstoned customer is live again.
+    "customer.merge_undone",
     "journey.run.completed",
     "journey.run.started",
     "message.outbound",
