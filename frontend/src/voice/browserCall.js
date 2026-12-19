@@ -130,14 +130,24 @@ export function floatToPcm16(samples) {
   return out;
 }
 
-/** الـgateway بياخد 24kHz؛ لو الـAudioContext شغال على 48k بنعمل decimation بسيط. */
+/** الـgateway بياخد 24kHz؛ لو الـAudioContext شغال على 48k بننزّل المعدل.
+ *
+ *  Area averaging, not nearest-neighbour: picking every second sample
+ *  aliases everything above 12 kHz back into the speech band as noise
+ *  the STT then has to hear through (clear speech transcribed as
+ *  garbage, production 2026-12-19). Averaging each output sample's
+ *  input window is a cheap box anti-alias filter. */
 export function resampleTo(samples, fromRate, toRate = 24000) {
   if (!fromRate || fromRate === toRate) return samples;
   const ratio = fromRate / toRate;
   const length = Math.floor(samples.length / ratio);
   const out = new Float32Array(length);
   for (let i = 0; i < length; i += 1) {
-    out[i] = samples[Math.floor(i * ratio)];
+    const start = Math.floor(i * ratio);
+    const end = Math.min(samples.length, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+    let sum = 0;
+    for (let j = start; j < end; j += 1) sum += samples[j];
+    out[i] = sum / (end - start);
   }
   return out;
 }
@@ -222,8 +232,19 @@ export function micError(code) {
 
 /** طلب الميكروفون بمهلة. لو المتصفح ردّ بعد ما المهلة خلصت، بنقفل الستريم فوراً عشان مايفضلش شغال. */
 function requestStream(win, timeoutMs) {
+  // Echo cancellation + gain control are the browser's job and are
+  // requested exact: a soft `true` lets some browsers quietly skip
+  // them, and the assistant's own voice then re-enters the mic.
+  // Noise suppression is OFF: stacked on the server pipeline it
+  // smeared consonants and clear Egyptian speech reached Deepgram
+  // mangled (production 2026-12-19). One processing stage, not three.
   const request = win.navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+    audio: {
+      channelCount: 1,
+      echoCancellation: { exact: true },
+      autoGainControl: { exact: true },
+      noiseSuppression: false,
+    },
   });
   let timer = null;
   const guard = new Promise((_, reject) => {
@@ -244,7 +265,7 @@ function requestStream(win, timeoutMs) {
   }).finally(() => clearTimeout(timer));
 }
 
-/** المايك الحقيقي: worklet بيسيب 100ms كل مرة، ولو مش مدعوم بنرجع لـScriptProcessor. */
+/** المايك الحقيقي: دفعات 40ms عبر ScriptProcessor. */
 export function createMicSource({
   win = typeof window !== "undefined" ? window : undefined,
   timeoutMs = MIC_TIMEOUT_MS,
@@ -260,7 +281,7 @@ export function createMicSource({
     context = new Ctx();
     const source = context.createMediaStreamSource(stream);
     const rate = context.sampleRate;
-    const chunkSamples = Math.floor(rate / 10); // 100ms
+    const chunkSamples = Math.floor(rate / 25); // 40ms: interim latency is heard
     let buffer = new Float32Array(chunkSamples);
     let filled = 0;
 
@@ -270,7 +291,7 @@ export function createMicSource({
       onChunk(pcm.buffer);
     };
 
-    // ScriptProcessor أوسع دعم من worklet ومفيش ملف إضافي، والـ100ms تأخير مقبول.
+    // ScriptProcessor أوسع دعم من worklet ومفيش ملف إضافي.
     node = context.createScriptProcessor(2048, 1, 1);
     node.onaudioprocess = (event) => {
       const input = event.inputBuffer.getChannelData(0);
@@ -314,7 +335,13 @@ export function createMicSource({
  *  currentTime then replays that jitter as chopped speech, frame
  *  after frame. One short rebuffer pause rebuilds the cushion so
  *  following frames schedule contiguously. */
-export const PCM_REBUFFER_LEAD_SECONDS = 0.18;
+export const PCM_REBUFFER_LEAD_SECONDS = 0.25;
+/** Adaptive cushion ceiling: each underrun doubles the rebuffer lead
+ *  up to this, so a link that keeps starving the playhead trades a
+ *  little latency for contiguous speech instead of chopping every
+ *  180 ms forever (production 2026-12-19). A clean flush (barge-in,
+ *  hangup) resets it: the next call starts responsive again. */
+export const PCM_REBUFFER_MAX_SECONDS = 0.9;
 
 /** السمّاعة: كل دلتا PCM16 24k بتتحوّل AudioBuffer وتتجدول ورا بعضها.
  *
@@ -325,6 +352,9 @@ export function createPcmPlayer({ win = typeof window !== "undefined" ? window :
   let context = null;
   let playhead = 0;
   const sources = new Set();
+  let underruns = 0;
+  let hasPlayed = false;
+  let rebufferLead = PCM_REBUFFER_LEAD_SECONDS;
 
   function ensure() {
     if (!context) {
@@ -368,9 +398,19 @@ export function createPcmPlayer({ win = typeof window !== "undefined" ? window :
     source.connect(ctx.destination);
     // Contiguous while the cushion holds; on start/underrun
     // (playhead at or behind now) re-prime the cushion instead of
-    // scheduling at currentTime with zero margin.
-    const startAt =
-      playhead > ctx.currentTime ? playhead : ctx.currentTime + PCM_REBUFFER_LEAD_SECONDS;
+    // scheduling at currentTime with zero margin. An underrun after
+    // playback already started grows the lead (adaptive cushion).
+    let startAt;
+    if (playhead > ctx.currentTime) {
+      startAt = playhead;
+    } else {
+      if (hasPlayed) {
+        underruns += 1;
+        rebufferLead = Math.min(PCM_REBUFFER_MAX_SECONDS, rebufferLead * 2);
+      }
+      startAt = ctx.currentTime + rebufferLead;
+    }
+    hasPlayed = true;
     sources.add(source);
     source.onended = () => sources.delete(source);
     source.start(startAt);
@@ -393,6 +433,9 @@ export function createPcmPlayer({ win = typeof window !== "undefined" ? window :
     }
     sources.clear();
     playhead = context ? context.currentTime : 0;
+    underruns = 0;
+    hasPlayed = false;
+    rebufferLead = PCM_REBUFFER_LEAD_SECONDS;
   }
 
   function stop() {
@@ -410,6 +453,7 @@ export function createPcmPlayer({ win = typeof window !== "undefined" ? window :
     flush,
     prime,
     resume: prime,
+    stats: () => ({ underruns, rebufferLeadSeconds: rebufferLead }),
     isSuspended: () => Boolean(context && context.state === "suspended"),
   };
 }

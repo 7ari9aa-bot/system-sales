@@ -43,6 +43,7 @@ async def run_voice_turn(
     idempotency_key: str | None = None,
     visual_ref=None,
     on_tool_result=None,
+    on_delta=None,
     prefetched_context: str | None = None,
     prefetched_numbers: tuple[str, ...] = (),
 ) -> AssistantTurnResult:
@@ -131,6 +132,7 @@ async def run_voice_turn(
             prefetched_numbers=prefetched_numbers,
         ),
         on_tool_result=on_tool_result,
+        on_delta=on_delta,
     )
     # The call's own record of the turn. A failure here must not lose the answer the caller is
     # already hearing: the conversation is the record of what was said, this row is the call's

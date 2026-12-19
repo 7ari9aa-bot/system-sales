@@ -163,6 +163,13 @@ describe("browserCall helpers", () => {
     expect(resampleTo(input, 48000, 24000)).toHaveLength(2400);
     expect(resampleTo(input, 24000, 24000)).toBe(input);
   });
+
+  it("averages instead of nearest-neighbour, so HF noise does not alias into speech", () => {
+    // Alternating +1/-1 is energy above the 24k Nyquist: nearest
+    // neighbour kept it at full amplitude, area averaging cancels it.
+    const input = new Float32Array([1, -1, 1, -1, 1, -1, 1, -1]);
+    expect(Array.from(resampleTo(input, 48000, 24000))).toEqual([0, 0, 0, 0]);
+  });
 });
 
 describe("openVoiceSession", () => {

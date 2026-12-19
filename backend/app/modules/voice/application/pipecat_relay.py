@@ -64,12 +64,13 @@ TranscriptSender = Callable[[dict], Awaitable[None]]
 #: honestly instead of hanging on a unit that is not coming.
 READY_TIMEOUT_SECONDS = 20.0
 
-#: Caller audio buffered while waiting for ready: ~2 s of 20 ms frames.
-#: Past the cap the oldest frames drop — the head of a sentence the unit
-#: never heard is worth less than the words being said now. The byte
-#: cap matters too: frame count alone does not bound one huge frame.
-MAX_BUFFERED_FRAMES = 100
-MAX_BUFFERED_BYTES = 256 * 1024
+#: Caller audio before ready is DISCARDED, never buffered: the unit
+#: takes seconds to build cold, and flushing the accumulated mic audio
+#: at ready buried the pipeline under stale speech — input_dropped at
+#: the pending cap right after the greeting, finals lost, the first
+#: real question mangled (production 2026-12-19). The greeting invites
+#: the caller to speak AFTER ready; words said into a call that is not
+#: open yet are not a question the assistant missed.
 #: How long an interrupt mutes answer audio while waiting for the
 #: unit's playback_stop. The stop normally arrives in milliseconds and
 #: unmutes at once (audio after it is the next answer); the timer is
@@ -151,7 +152,6 @@ class PipecatRelayCall:
         self._muted = False
         self._mute_epoch = 0
         self._reassembler = JsonReassembler()
-        self._buffered: list[bytes] = []
         #: Why the unit ended the call, when it did (busy, unavailable...).
         self.ended_reason: str | None = None
         self.counts: dict[str, int] = {}
@@ -242,16 +242,8 @@ class PipecatRelayCall:
             reason = self.ended_reason or "unavailable"
             await self.close()
             raise VoiceRuntimeUnavailable(f"the Pipecat voice unit refused the call: {reason}")
-        # The unit subscribed before saying ready, so the buffered head
-        # of the caller's speech can go now, in order.
-        buffered, self._buffered = self._buffered, []
-        try:
-            for frame in buffered:
-                await self._publish_audio(frame)
-        except Exception as exc:  # noqa: BLE001 - named, never raw
-            raise VoiceRuntimeUnavailable(
-                "the Pipecat relay bus failed while opening the call"
-            ) from exc
+        # Pre-ready caller audio was discarded as it arrived (see
+        # push_audio): nothing stale flushes into the fresh pipeline.
         self._heartbeat = asyncio.create_task(
             self._heartbeat_loop(), name="pipecat-relay-heartbeat"
         )
@@ -407,7 +399,7 @@ class PipecatRelayCall:
                 await self._redis.publish(in_channel(self._session_id, self.generation), message)
 
     async def push_audio(self, pcm: bytes) -> None:
-        """Caller PCM to the unit. Before ready it buffers (bounded)."""
+        """Caller PCM to the unit. Before ready it is discarded."""
         if self.closed:
             raise VoiceRuntimeUnavailable("the call is closed")
         if self._handed_off:
@@ -424,12 +416,10 @@ class PipecatRelayCall:
             )
             return
         if not self._ready.is_set():
-            self._buffered.append(pcm)
-            while len(self._buffered) > MAX_BUFFERED_FRAMES or (
-                sum(len(frame) for frame in self._buffered) > MAX_BUFFERED_BYTES
-                and len(self._buffered) > 1
-            ):
-                del self._buffered[0]
+            dropped = self.counts.get("pre_ready_frames_dropped", 0) + 1
+            self.counts["pre_ready_frames_dropped"] = dropped
+            if dropped == 1:
+                logger.info("voice.pipecat_pre_ready_audio_discarded session=%s", self._session_id)
             return
         self.counts["audio_in"] = self.counts.get("audio_in", 0) + 1
         try:

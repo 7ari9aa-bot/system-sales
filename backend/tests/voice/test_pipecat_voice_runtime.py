@@ -2,7 +2,7 @@
 
 Pins the 2026-12-16 direction: ``VOICE_RUNTIME=off|gpt_live|pipecat``
 with ``off`` the default, the Pipecat pipeline on the workers (Silero
-VAD + RNNoise, same ``run_voice_turn`` brain, Sawtak Arabi TTS sentence
+VAD, same ``run_voice_turn`` brain, Sawtak Arabi TTS sentence
 by sentence with TTFA measured and interruption cancelling synthesis),
 concurrency 1, a memory gate, and lazy Pipecat imports — importing the
 workers package or opening a call with the flag off never imports it.
@@ -608,7 +608,7 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
     await session.start()
     await session.greet()
     try:
-        # Caller silence through RNNoise + Silero + STT: no crash, no turn.
+        # Caller silence through Silero + STT: no crash, no turn.
         await session.queue_audio(b"\x00\x00" * 4800)
         await asyncio.sleep(0.5)
         assert turns == []
@@ -1088,14 +1088,15 @@ def test_memory_refusal_carries_the_numeric_reading():
     assert unit._memory_refusal(stage="post_build") is None
 
 
-def test_probe_constructs_silero_and_rnnoise_once_for_first_build(monkeypatch):
-    """The probe's analyzer/filter are consumed by the first build —
-    one Silero load per cold start — and never shared with a second."""
+def test_probe_constructs_silero_once_for_first_build(monkeypatch):
+    """The probe's analyzer is consumed by the first build — one Silero
+    load per cold start — and never shared with a second call. No
+    RNNoise anywhere: stacked suppression mangled clear speech."""
     import types
 
     import app.workers.voice.pipeline as pipeline
 
-    counts = {"vad": 0, "rnnoise": 0}
+    counts = {"vad": 0}
 
     class FakeVADParams:
         def __init__(self, **kwargs):
@@ -1107,10 +1108,6 @@ def test_probe_constructs_silero_and_rnnoise_once_for_first_build(monkeypatch):
             self.sample_rate = sample_rate
             self.params = params
 
-    class FakeRNNoiseFilter:
-        def __init__(self):
-            counts["rnnoise"] += 1
-
     def module(name, **attrs):
         mod = types.ModuleType(name)
         for key, value in attrs.items():
@@ -1120,13 +1117,6 @@ def test_probe_constructs_silero_and_rnnoise_once_for_first_build(monkeypatch):
 
     module("pipecat")
     module("pipecat.audio")
-    module("pipecat.audio.filters")
-    rnnoise_mod = module(
-        "pipecat.audio.filters.rnnoise_filter", RNNoiseFilter=FakeRNNoiseFilter, RNNoise=object()
-    )
-    monkeypatch.setattr(
-        sys.modules["pipecat.audio.filters"], "rnnoise_filter", rnnoise_mod, raising=False
-    )
     module("pipecat.audio.vad")
     module("pipecat.audio.vad.silero", SileroVADAnalyzer=FakeSilero)
     module("pipecat.audio.vad.vad_analyzer", VADParams=FakeVADParams)
@@ -1135,20 +1125,18 @@ def test_probe_constructs_silero_and_rnnoise_once_for_first_build(monkeypatch):
     module("pipecat.services.deepgram.stt", DeepgramSTTService=object)
 
     monkeypatch.setattr(pipeline, "_probed_vad_analyzer", None)
-    monkeypatch.setattr(pipeline, "_probed_rnnoise_filter", None)
     assert pipeline.probe_audio_stack() is None
-    assert counts == {"vad": 1, "rnnoise": 1}
+    # A second probe (warm preload racing a first call) reuses, not reloads.
+    assert pipeline.probe_audio_stack() is None
+    assert counts == {"vad": 1}
     analyzer = pipeline._take_probed_vad_analyzer()
-    rnnoise_filter = pipeline._take_probed_rnnoise_filter()
-    # Consumed, not reconstructed, and built with the call's parameters.
-    assert counts == {"vad": 1, "rnnoise": 1}
+    assert counts == {"vad": 1}
     assert analyzer.sample_rate == pipeline.PIPELINE_RATE
     assert analyzer.params.kwargs["stop_secs"] == 0.4
-    assert isinstance(rnnoise_filter, FakeRNNoiseFilter)
-    # A second call constructs fresh instances: nothing is shared.
+    assert analyzer.params.kwargs["min_volume"] == 0.3
+    # A second call constructs a fresh analyzer: nothing is shared.
     pipeline._take_probed_vad_analyzer()
-    pipeline._take_probed_rnnoise_filter()
-    assert counts == {"vad": 2, "rnnoise": 2}
+    assert counts == {"vad": 2}
 
 
 async def test_unit_refuses_sawtak_model_off_allowlist_before_opening():
@@ -1390,9 +1378,9 @@ async def test_tts_failure_ends_the_call_by_name_not_silence():
 
 
 async def test_answer_audio_is_paced_in_small_frames_and_flush_stops_it():
-    """20 ms frames: jitter-lead burst, then playback pace; interrupt
-    flushes + stop frame. Zero-lead pacing chopped speech at every
-    synthesis/network hiccup (production 2026-12-19)."""
+    """80 ms frames behind a real prebuffer, then playback pace;
+    interrupt flushes + stop frame. 20 ms frames with a fictional
+    lead chopped speech at every hiccup (production 2026-12-19)."""
     pytest.importorskip("pipecat")
     import time as time_module
 
@@ -1422,16 +1410,14 @@ async def test_answer_audio_is_paced_in_small_frames_and_flush_stops_it():
     try:
         await _ask(session)
         for _ in range(100):
-            if len(received) >= 30:
+            if len(received) >= 12:
                 break
             await asyncio.sleep(0.05)
-        assert len(received) >= 30
-        assert all(len(frame) <= 960 for _at, frame in received)
-        # The first ~400 ms (20 frames) burst as the jitter cushion...
-        assert received[11][0] - received[0][0] < 0.15
-        # ...then frames pace at playback rate, not dumped whole:
-        # frame 30 lands ~180 ms after the cushion, not with it.
-        assert received[29][0] - received[0][0] >= 0.12
+        # 1 s of audio in 80 ms frames (last one partial).
+        assert len(received) >= 12
+        assert all(len(frame) <= 3840 for _at, frame in received)
+        # The prebuffered cushion bursts once it exists...
+        assert received[9][0] - received[0][0] < 0.15
         await session.interrupt()
         assert stops >= 1
         count_at_flush = len(received)
@@ -3865,12 +3851,11 @@ async def test_relay_close_publishes_twice_when_mark_lands_before_publish():
 # ------------------------------------- pacer: lead + backpressure ----
 
 
-async def test_pacer_bursts_jitter_lead_then_paces():
-    """Production 2026-12-19 («تقطيع رهيب»): zero-lead realtime pacing
-    over ~1x-realtime synthesis left the browser playhead with no
-    cushion. The first lead_seconds of an utterance must burst out so
-    the browser holds a jitter buffer, then frames pace at playback
-    rate — first audio is not delayed by the lead."""
+async def test_pacer_prebuffers_then_bursts_jitter_lead_then_paces():
+    """Production 2026-12-19 («تقطيع»): the 400 ms lead was fiction —
+    generation at ~1x realtime meant no frames existed to burst and
+    the browser cushion was 180 ms. The pacer now holds a REAL
+    prebuffer before first release, bursts the lead, then paces."""
     import time
 
     from app.workers.voice.pipeline import PacedAudioOutput
@@ -3880,20 +3865,71 @@ async def test_pacer_bursts_jitter_lead_then_paces():
     async def send_audio(pcm: bytes):
         sent.append(time.monotonic())
 
-    pacer = PacedAudioOutput(send_audio=send_audio, lead_seconds=0.4, max_frames=750)
+    pacer = PacedAudioOutput(
+        send_audio=send_audio, lead_seconds=0.4, prebuffer_seconds=0.3, max_frames=750
+    )
     await pacer.start()
     try:
         started = time.monotonic()
-        await pacer.enqueue(b"\x01\x00" * 24000)  # 1 s of speech, 50 frames
+
+        # Dribble 1 s of speech at realtime: nothing may leave until
+        # 0.3 s is queued (the cushion must exist, not be promised).
+        async def dribble():
+            for _ in range(10):
+                await pacer.enqueue(b"\x01\x00" * 2400)  # 100 ms
+                await asyncio.sleep(0.1)
+
+        task = asyncio.create_task(dribble())
         await asyncio.sleep(0.15)
-        # ~20 lead frames burst + a few paced ones, not ~7 realtime ones.
-        assert len(sent) >= 18
-        assert sent[0] - started < 0.05
-        await asyncio.sleep(1.0)
-        assert len(sent) == 50
+        assert sent == []
+        await task
+        await asyncio.sleep(0.05)
+        # Prebuffer released as a burst, not realtime dribble.
+        assert len(sent) >= 4
+        assert sent[0] - started >= 0.18
+        await pacer.mark_utterance_end()
+        await asyncio.sleep(1.2)
+        assert len(sent) == 13  # 1 s in 80 ms frames, last one partial
         assert pacer.speaking is False
+        assert pacer.stats["frames_sent"] == 13
+        assert pacer.stats["underruns"] == 0
     finally:
         await pacer.stop()
+
+
+def test_pacer_cushion_simulation_zero_underrun_at_095x():
+    """Analytic playback simulation at generation rates 0.9-1.1x:
+    before (lead only, 180 ms browser cushion) chops at 0.95x; after
+    (0.8 s real prebuffer + 0.25 s cushion) zero underruns at 0.95x
+    for a 12 s answer."""
+
+    def sim(rate, *, prebuffer, cushion, frame=0.08, length=12.0):
+        n = int(length / frame)
+        arrivals = []
+        for i in range(n):
+            gen = (i + 1) * frame / rate
+            if prebuffer and i * frame < prebuffer:
+                arrivals.append(prebuffer / rate)
+            elif prebuffer:
+                arrivals.append(max(gen, prebuffer / rate + (i * frame - prebuffer)))
+            else:
+                arrivals.append(gen)
+        sched = arrivals[0] + cushion
+        gaps = 0
+        for i, arrival in enumerate(arrivals):
+            if arrival > sched + i * frame + 1e-9:
+                gaps += 1
+                sched += arrival - (sched + i * frame)
+        return gaps
+
+    for rate in (0.9, 0.95, 1.0, 1.1):
+        before = sim(rate, prebuffer=0, cushion=0.18)
+        after = sim(rate, prebuffer=0.8, cushion=0.25)
+        if rate == 0.95:
+            assert before > 0
+            assert after == 0
+        if rate >= 1.0:
+            assert after == 0
 
 
 async def test_pacer_backpressure_never_drops_frames():
@@ -3906,7 +3942,9 @@ async def test_pacer_backpressure_never_drops_frames():
     async def send_audio(pcm: bytes):
         received.append(pcm[0])
 
-    pacer = PacedAudioOutput(send_audio=send_audio, lead_seconds=0.0, max_frames=5)
+    pacer = PacedAudioOutput(
+        send_audio=send_audio, lead_seconds=0.0, prebuffer_seconds=0.0, max_frames=5
+    )
     await pacer.start()
     try:
         audio = b"".join(bytes([i]) * OUTPUT_FRAME_BYTES for i in range(20))
@@ -3937,6 +3975,7 @@ async def test_pacer_flush_releases_waiting_producer_and_abandons_stale_audio():
         send_audio=send_audio,
         send_playback_stop=send_playback_stop,
         lead_seconds=0.0,
+        prebuffer_seconds=0.0,
         max_frames=3,
     )
     await pacer.start()
@@ -3954,3 +3993,205 @@ async def test_pacer_flush_releases_waiting_producer_and_abandons_stale_audio():
         assert len(sent) > settled
     finally:
         await pacer.stop()
+
+
+def test_extract_complete_sentences_streams_first_sentence_early():
+    """Delta buffer: only terminator+space completes a sentence, so
+    decimals and a terminator still arriving stay buffered."""
+    from app.workers.voice.sawtak_tts import extract_complete_sentences
+
+    sentences, rest = extract_complete_sentences("مبيعات اليوم 450 جنيه. ده أعلى")
+    assert sentences == ["مبيعات اليوم 450 جنيه."]
+    assert rest == "ده أعلى"
+    sentences, rest = extract_complete_sentences("السعر 3.5 جنيه")
+    assert sentences == []
+    assert rest == "السعر 3.5 جنيه"
+    sentences, rest = extract_complete_sentences("تمام؟ أيوه.")
+    assert sentences == ["تمام؟"]
+    assert rest == "أيوه."
+
+
+async def test_sawtak_prefetch_overlaps_and_client_is_reused():
+    """Next sentence synthesises while the current plays (prefetch),
+    on ONE pooled HTTP client — no fresh TLS per chunk boundary."""
+    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
+
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        calls.append(json.loads(request.content)["input"])
+        return httpx.Response(200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"})
+
+    client = SawtakClient(
+        SawtakConfig(api_key="test-key", voice_id="v"),
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        client.prefetch("الجملة الثانية.")
+        await asyncio.sleep(0.05)
+        # Prefetch started before anyone consumed it.
+        assert calls == ["الجملة الثانية."]
+        chunks = [chunk async for chunk in client.stream_sentence("الجملة الثانية.")]
+        assert chunks
+        assert calls == ["الجملة الثانية."]  # consumed, not re-synthesised
+        http = client._http
+        assert http is not None
+        [chunk async for chunk in client.stream_sentence("جملة أخرى.")]
+        assert client._http is http  # pooled, not rebuilt per sentence
+    finally:
+        await client.aclose()
+
+
+async def test_relay_discards_pre_ready_audio_instead_of_flushing_stale_speech():
+    """Mic audio accumulated during cold build used to flush into the
+    fresh pipeline at ready and bury it (input_dropped, lost finals).
+    It is discarded now; only post-ready audio is published."""
+    redis = _fake_redis()
+    call, _received = _relay(redis)
+    await call.push_audio(b"\x01\x00" * 480)
+    await call.push_audio(b"\x01\x00" * 480)
+    assert call.counts["pre_ready_frames_dropped"] == 2
+    assert call.counts.get("audio_in", 0) == 0
+    await call.close()
+
+
+async def test_streamed_answer_speaks_first_sentence_before_turn_returns():
+    """Real pipeline: the brain streams deltas; the first complete
+    sentence reaches Sawtak while the turn is still running, instead
+    of after the whole 6-9 s answer."""
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import TranscriptionFrame
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    from app.workers.voice.pipeline import build_call_session
+    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
+    from app.workers.voice.stt import DeepgramConfig
+
+    spoken: list[str] = []
+    turn_returned = asyncio.Event()
+
+    def sawtak_handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        spoken.append(json.loads(request.content)["input"])
+        return httpx.Response(200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"})
+
+    async def turn_runner(transcript: str, idempotency_key: str, *, on_delta=None) -> str:
+        await on_delta("مبيعات اليوم 450 جنيه. ")
+        # The first sentence must be synthesising BEFORE the turn ends.
+        for _ in range(50):
+            if any("450" in text for text in spoken):
+                break
+            await asyncio.sleep(0.05)
+        assert any("450" in text for text in spoken)
+        assert not turn_returned.is_set()
+        await on_delta("ده أعلى من امبارح.")
+        turn_returned.set()
+        return "مبيعات اليوم 450 جنيه. ده أعلى من امبارح."
+
+    async def send_audio(pcm: bytes):
+        pass
+
+    session = build_call_session(
+        session_id=SESSION,
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+        sawtak_client=SawtakClient(
+            SawtakConfig(api_key="test-key", voice_id="v"),
+            transport=httpx.MockTransport(sawtak_handler),
+        ),
+        stt_config=DeepgramConfig(api_key="test-key"),
+        stt_service=_fake_stt_service(),
+    )
+    await session.start()
+    try:
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="مبيعات النهارده كام",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+                finalized=True,
+            )
+        )
+        for _ in range(100):
+            if len(spoken) >= 2:
+                break
+            await asyncio.sleep(0.05)
+        assert spoken == ["مبيعات اليوم 450 جنيه.", "ده أعلى من امبارح."]
+    finally:
+        await session.close()
+
+
+@pytest.mark.live_eval
+async def test_egyptian_speech_wer_through_production_settings():
+    """WER on known Egyptian phrases: Sawtak synthesises, Deepgram
+    (Nova-3, ar-EG, EU — the production settings) transcribes.
+
+    Live only: needs SAWTAK_API_KEY/SAWTAK_VOICE_ID/DEEPGRAM_API_KEY in
+    the environment and costs provider credit, so CI never runs it
+    (`-m live_eval` to ask). This is the hearing regression gate: run
+    it after any mic/VAD/STT change and record the number.
+    """
+    import os
+
+    sawtak_key = os.environ.get("SAWTAK_API_KEY")
+    sawtak_voice = os.environ.get("SAWTAK_VOICE_ID")
+    deepgram_key = os.environ.get("DEEPGRAM_API_KEY")
+    if not (sawtak_key and sawtak_voice and deepgram_key):
+        pytest.skip("live WER needs SAWTAK_*/DEEPGRAM_API_KEY in env")
+
+    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
+    from app.workers.voice.stt import DEEPGRAM_EU_BASE_URL, DEEPGRAM_LANGUAGE, DEEPGRAM_MODEL
+
+    phrases = [
+        "مبيعات النهارده كام",
+        "عايز أعرف المخزون اللي فاضل في الفرع",
+        "الطلبات اللي لسه ما اتسلمتش قد إيه",
+    ]
+    client = SawtakClient(SawtakConfig(api_key=sawtak_key, voice_id=sawtak_voice))
+    total_ref = total_err = 0
+    try:
+        async with httpx.AsyncClient(timeout=60) as http:
+            for phrase in phrases:
+                pcm = b"".join([chunk async for chunk in client.stream_sentence(phrase)])
+                response = await http.post(
+                    f"{DEEPGRAM_EU_BASE_URL}/v1/listen",
+                    params={
+                        "model": DEEPGRAM_MODEL,
+                        "language": DEEPGRAM_LANGUAGE,
+                        "punctuate": "true",
+                        "numerals": "true",
+                    },
+                    headers={
+                        "Authorization": f"Token {deepgram_key}",
+                        "Content-Type": "audio/l16;rate=24000;channels=1",
+                    },
+                    content=pcm,
+                )
+                response.raise_for_status()
+                heard = response.json()["results"]["channels"][0]["alternatives"][0]["transcript"]
+                ref = phrase.split()
+                hyp = heard.split()
+                # Levenshtein over words.
+                dist = list(range(len(hyp) + 1))
+                for i, ref_word in enumerate(ref, 1):
+                    prev, dist[0] = dist[0], i
+                    for j, hyp_word in enumerate(hyp, 1):
+                        cur = dist[j]
+                        dist[j] = min(
+                            dist[j] + 1,
+                            dist[j - 1] + 1,
+                            prev + (ref_word != hyp_word),
+                        )
+                        prev = cur
+                total_ref += len(ref)
+                total_err += dist[-1]
+    finally:
+        await client.aclose()
+    wer = total_err / max(1, total_ref)
+    print(f"egyptian WER={wer:.3f} errors={total_err}/{total_ref}")
+    assert wer < 0.35

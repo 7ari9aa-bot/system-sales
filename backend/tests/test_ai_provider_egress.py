@@ -342,29 +342,24 @@ async def test_chat_redacts_pii_when_policy_requires_it(db, tenant_ctx, monkeypa
 
 
 def test_clearance_denial_carries_redaction_demand_for_downgrade() -> None:
-    """Internal clearance + mandatory redaction: the clearance denial must
-    still demand redaction, or the gateway blocks a maskable payload
-    instead of redacting it down to internal and re-evaluating (the
-    Classify -> Redact -> Apply-policy order). Without the redaction
-    demand the same payload stays blocked — protection is not weakened
-    for policies that never asked for masking."""
-    decision = decide(
-        _policy(data_classification="internal", pii_redaction_required=True),
-        provider="openai",
-        model="qwen/qwen3.8-flash",
-        data_class="restricted",
-    )
-    assert decision.allowed is False
-    assert decision.redact_required is True
-
-    decision = decide(
-        _policy(data_classification="internal", pii_redaction_required=False),
-        provider="openai",
-        model="qwen/qwen3.8-flash",
-        data_class="restricted",
-    )
-    assert decision.allowed is False
-    assert decision.redact_required is False
+    """A clearance denial ALWAYS demands redaction, whatever the
+    mandatory-redaction flag says: the gateway redacts the payload
+    down to its downgraded class and re-evaluates (Classify -> Redact
+    -> Apply policy). Production 2026-12-19: internal clearance with
+    redaction NOT required blocked every real voice question
+    restricted>internal because tool/history context carried a phone
+    — masking sends strictly less than clearance allows, so the flag
+    governs already-cleared payloads, never whether an ordinary turn
+    may proceed masked."""
+    for required in (True, False):
+        decision = decide(
+            _policy(data_classification="internal", pii_redaction_required=required),
+            provider="openai",
+            model="qwen/qwen3.8-flash",
+            data_class="restricted",
+        )
+        assert decision.allowed is False
+        assert decision.redact_required is True
 
 
 async def test_chat_redacts_then_sends_under_internal_clearance(db, tenant_ctx, monkeypatch):
@@ -411,11 +406,69 @@ async def test_chat_redacts_then_sends_under_internal_clearance(db, tenant_ctx, 
     assert "125000" in captured["body"]
 
 
-async def test_chat_blocks_restricted_payload_above_clearance_on_the_send_path(
+async def test_chat_masks_then_sends_above_clearance_without_mandatory_redaction(
     db, tenant_ctx, monkeypatch
 ):
-    """With classify wired in, a PII-bearing prompt against an
-    internal-cleared provider is a policy violation, not a silent send."""
+    """The production voice shape: internal clearance, redaction not
+    required, a customer phone in tool context. The turn must go out
+    MASKED — PII never leaves, the ordinary question still answers —
+    not die as an egress block."""
+    tenant_id = tenant_ctx.tenant_id
+    monkeypatch.setattr(ai_gateway, "get_settings", lambda: _StubSettings())
+    db.add(
+        AIProviderPolicy(
+            tenant_id=tenant_id,
+            provider="openai",
+            status="allowed",
+            allowed_models=[],
+            pii_redaction_required=False,
+            data_classification="internal",
+        )
+    )
+    await db.flush()
+
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = request.content.decode()
+        return httpx.Response(200, json=_ok_chat_response())
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await AIGateway().chat(
+            db,
+            tenant_id,
+            alias="fast",
+            messages=[
+                {"role": "user", "content": "طيب انت اسمك ايه"},
+                {"role": "tool", "content": '{"phone": "01012345678", "total": 125000}'},
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "c1",
+                            "type": "function",
+                            "function": {
+                                "name": "lookup",
+                                "arguments": '{"email": "nour@example.com"}',
+                            },
+                        }
+                    ],
+                },
+            ],
+            _client=client,
+        )
+
+    assert "01012345678" not in captured["body"]
+    assert "nour@example.com" not in captured["body"]
+    assert "[REDACTED_PHONE]" in captured["body"]
+    assert "[REDACTED_EMAIL]" in captured["body"]
+    assert "125000" in captured["body"]
+
+
+async def test_chat_still_blocks_unmaskable_media_above_clearance(db, tenant_ctx, monkeypatch):
+    """Masking is not a weakening: media that cannot be redacted still
+    blocks above clearance instead of leaving raw."""
     tenant_id = tenant_ctx.tenant_id
     monkeypatch.setattr(ai_gateway, "get_settings", lambda: _StubSettings())
     db.add(
@@ -431,15 +484,23 @@ async def test_chat_blocks_restricted_payload_above_clearance_on_the_send_path(
     await db.flush()
 
     def handler(request: httpx.Request) -> httpx.Response:  # pragma: no cover
-        raise AssertionError("PII payload over clearance must not reach the provider")
+        raise AssertionError("unmaskable media must not reach the provider")
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        with pytest.raises(ValidationError, match="data-egress"):
+        with pytest.raises(ValidationError, match="redaction"):
             await AIGateway().chat(
                 db,
                 tenant_id,
                 alias="fast",
-                messages=[{"role": "user", "content": "email me at nour@example.com"}],
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": "شوف الصورة"},
+                            {"type": "image_url", "image_url": {"url": "https://x/y.jpg"}},
+                        ],
+                    }
+                ],
                 _client=client,
             )
 

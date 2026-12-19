@@ -256,9 +256,8 @@ def classify_data(payload) -> str:
     """Classify what is about to leave the tenant boundary (§43).
 
     Accepts the provider message list (``[{"role", "content"}]``), a list of
-    plain strings (the embedding path), or a single string. Tool-call
-    arguments are server-side bound and already tenant-scoped (§132), so only
-    text content is scanned.
+    plain strings (the embedding path), or a single string. Content and
+    tool-call arguments are both scanned: both leave the process.
     """
     if isinstance(payload, str):
         texts = [payload]
@@ -269,6 +268,15 @@ def classify_data(payload) -> str:
             if isinstance(item, str):
                 texts.append(item)
             elif isinstance(item, dict):
+                # Tool-call arguments leave the process too: an identifier
+                # the model echoed into a call is egress exactly like one
+                # in content, and redaction masks it on the same terms.
+                for call in item.get("tool_calls") or []:
+                    if isinstance(call, dict):
+                        function = call.get("function") or {}
+                        arguments = function.get("arguments")
+                        if isinstance(arguments, str):
+                            texts.append(arguments)
                 content = item.get("content")
                 if isinstance(content, str):
                     texts.append(content)
@@ -401,17 +409,24 @@ def decide(
             )
 
     # 4. Classification clearance. Only enforced when both sides are ranked.
-    # A clearance denial still carries the policy's redaction demand: the
-    # gateway's order is Classify -> Redact -> Apply policy, so a payload
-    # that is only above clearance because of maskable identifiers gets
-    # redacted and re-evaluated at its downgraded class instead of being
-    # blocked outright. Returning redact_required=False here silently
-    # defeated that downgrade for exactly the policies that combine a low
-    # clearance with mandatory redaction (production voice 2026-12-19:
-    # internal clearance, every turn blocked). Hard denials above (explicit
-    # deny, model allow-list, residency) do not carry it — redaction cannot
-    # cure those, and the caller must see the real refusal. If the payload
-    # is still above clearance after redaction, the re-evaluation denies.
+    # A clearance denial ALWAYS carries a redaction demand: the gateway's
+    # order is Classify -> Redact -> Apply policy, so a payload that is
+    # only above clearance because of maskable identifiers gets redacted
+    # and re-evaluated at its downgraded class instead of being blocked
+    # outright. ``pii_redaction_required`` governs payloads the provider
+    # is ALREADY cleared for; it was never a licence to block an ordinary
+    # turn whose context (tool results, history, the shop snapshot)
+    # happens to carry a customer phone. Masking sends strictly LESS
+    # data than the clearance allows — the identifier never leaves — so
+    # demanding it here protects PII without silencing the assistant
+    # (production voice 2026-12-19: internal clearance, redaction not
+    # required, every real question blocked restricted>internal even
+    # after the redaction downgrade shipped for mandatory-redaction
+    # policies). Hard denials above (explicit deny, model allow-list,
+    # residency) do not carry it — redaction cannot cure those, and the
+    # caller must see the real refusal. If the payload is still above
+    # clearance after redaction (unmaskable media, business data above a
+    # public clearance), the re-evaluation denies.
     data_level = _level(data_class)
     cleared_level = _level(policy.data_classification)
     if data_level is not None and cleared_level is not None and data_level > cleared_level:
@@ -421,7 +436,7 @@ def decide(
                 f"data class '{data_class}' exceeds provider '{provider}' clearance "
                 f"'{policy.data_classification}'"
             ),
-            redact_required=bool(policy.pii_redaction_required),
+            redact_required=True,
             policy_id=policy.id,
         )
 
