@@ -156,6 +156,43 @@ def extract_complete_sentences(buffer: str) -> tuple[list[str], str]:
     return sentences, rest
 
 
+#: First-phrase bounds for streamed answers. Sawtak takes one complete
+#: text per request, so the first synthesis chunk decides when the
+#: caller hears anything: waiting for a whole first sentence (mean 81
+#: chars on representative spoken answers, measured 2026-12-19) holds
+#: speech hostage to the model's punctuation. A clause boundary
+#: (، ؛ , ;) after a few words is a natural breath point — the first
+#: phrase speaks while the rest of the sentence is still being
+#: written, and later chunks stay whole sentences so prosody and the
+#: prefetch overlap keep working. Shorter than the word floor is a
+#: shard («أيوه،») that cuts rhythm; longer than the char ceiling is
+#: no longer a head start.
+FIRST_PHRASE_MIN_WORDS = 3
+FIRST_PHRASE_MAX_CHARS = 64
+_CLAUSE_END = re.compile(r"(?<=[،؛,;])\s+")
+
+
+def extract_first_phrase(buffer: str) -> tuple[str, str]:
+    """First clause of a streaming buffer, plus the remainder.
+
+    Returns ``("", buffer)`` when no clause boundary inside the bounds
+    has arrived yet — the caller keeps buffering (a complete sentence
+    may still land first and is always preferred). The phrase keeps
+    its clause punctuation so Sawtak intones it as a clause, not a
+    sentence end.
+    """
+    rest = buffer or ""
+    for match in _CLAUSE_END.finditer(rest):
+        phrase = rest[: match.start()].strip()
+        if len(phrase) > FIRST_PHRASE_MAX_CHARS:
+            return "", rest
+        if len(phrase.split()) >= FIRST_PHRASE_MIN_WORDS:
+            # Same markdown cleaning split_sentences applies: markers
+            # are never spoken as noise.
+            return _MARKDOWN_NOISE.sub("", phrase).strip(), rest[match.end() :]
+    return "", rest
+
+
 def group_sentences_for_synthesis(
     sentences: list[str], *, max_chars: int = MAX_SENTENCE_CHARS
 ) -> list[str]:

@@ -38,10 +38,57 @@ SAMPLE_RATE = 16000
 DEEPGRAM_EU_BASE_URL = "https://api.eu.deepgram.com"
 DEEPGRAM_MODEL = "nova-3"
 DEEPGRAM_LANGUAGE = "ar-EG"
-#: Deepgram endpointing sensitivity. Silero already decides the turn
-#: boundary (0.4 s stop); 300 ms lets Deepgram finalise chunks inside
-#: that window without cutting Egyptian mid-sentence pauses short.
+#: Deepgram endpointing sensitivity. Pipecat decides the turn boundary
+#: (Silero VAD + Smart Turn, which then triggers Deepgram's Finalize);
+#: 300 ms lets Deepgram finalise chunks inside a pause without cutting
+#: Egyptian mid-sentence pauses short. ``utterance_end_ms`` is
+#: deliberately NOT set: Pipecat 1.18's Deepgram service ignores
+#: UtteranceEnd messages, so it would be dead configuration, not a
+#: safety net — the safety net is the brain's finalize timeout after
+#: the VAD stop reaches it.
 ENDPOINTING_MS = 300
+#: Keyterm prompting (Nova-3): the apparel/shop vocabulary a merchant
+#: actually says, boosted at inference time so «مقاس لارج» and «مرتجع»
+#: survive Egyptian pronunciation instead of landing as near-sounding
+#: words. Domain words only — no names, no customer data, nothing
+#: tenant-specific travels in the connection parameters.
+KEYTERMS = (
+    "ملابس",
+    "فستان",
+    "قميص",
+    "بنطلون",
+    "جاكيت",
+    "تيشيرت",
+    "بلوزة",
+    "جيبة",
+    "عباية",
+    "مقاس",
+    "مقاسات",
+    "لارج",
+    "ميديم",
+    "سمول",
+    "إكس لارج",
+    "كاشير",
+    "فاتورة",
+    "مخزون",
+    "مورد",
+    "خصم",
+    "مرتجع",
+    "مرتجعات",
+    "استبدال",
+    "مبيعات",
+    "إيرادات",
+    "أرباح",
+    "فرع",
+    "فروع",
+    "جنيه",
+    "قطعة",
+    "قطع",
+    "صنف",
+    "أصناف",
+    "طلبية",
+    "شحنة",
+)
 
 
 class DeepgramUnavailable(Exception):
@@ -108,11 +155,11 @@ def build_deepgram_stt_service(config: DeepgramConfig, *, service_factory=None):
     gets ``pipecat.services.deepgram.stt.DeepgramSTTService``.
 
     Interim results are on (first-transcript latency is observable and
-    the brain ignores them for turn execution), punctuation and
+    the brain's barge-in word count reads them), punctuation and
     numerals are on (prices, quantities and invoice numbers are the
-    merchant's questions), smart formatting stays off so spoken words
-    are not rewritten, and caller audio is not passed downstream —
-    nothing after STT needs it.
+    merchant's questions), keyterms boost the apparel/shop vocabulary,
+    smart formatting stays off so spoken words are not rewritten, and
+    caller audio is not passed downstream — nothing after STT needs it.
     """
     refusal = config.refusal()
     if refusal:
@@ -126,6 +173,7 @@ def build_deepgram_stt_service(config: DeepgramConfig, *, service_factory=None):
         language=config.language,
         interim_results=True,
         endpointing=ENDPOINTING_MS,
+        keyterm=list(KEYTERMS),
         punctuate=True,
         numerals=True,
         smart_format=False,
@@ -142,10 +190,11 @@ def build_deepgram_stt_service(config: DeepgramConfig, *, service_factory=None):
         _verify_eu_client(service)
     logger.info(
         "voice.pipecat_stt_config provider=deepgram model=%s language=%s region=eu "
-        "mip_opt_out=true endpointing_ms=%s",
+        "mip_opt_out=true endpointing_ms=%s keyterms=%s",
         config.model,
         config.language,
         ENDPOINTING_MS,
+        len(KEYTERMS),
     )
     return service
 

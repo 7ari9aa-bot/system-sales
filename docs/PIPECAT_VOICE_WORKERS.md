@@ -7,7 +7,7 @@ services (`system-sales` API and `system-workers`):
 |---|---|
 | `off` (**default**) | No live-voice runtime opens a call. Stream tickets are refused (503), the audio socket is refused, GPT-Live previews refuse. Pipecat is never imported. |
 | `gpt_live` | The original GPT-Live path, exactly as before. The code was never deleted — this value re-enables it. |
-| `pipecat` | Pipecat pipeline inside `system-workers`: RNNoise → Silero VAD → Deepgram streaming STT (Nova-3, `ar-EG`, EU endpoint) → the same assistant turn as chat (`run_voice_turn`, same tools/memory/permissions) → Sawtak Arabi TTS, sentence by sentence. |
+| `pipecat` | Pipecat pipeline inside `system-workers`: Silero VAD (0.2 s pause) → Smart Turn v3 gate (local ONNX, 1.4 s silence ceiling; fixed 0.4 s VAD stop if it cannot build) → Deepgram streaming STT (Nova-3, `ar-EG`, EU endpoint, apparel/shop keyterms) → the same assistant turn as chat (`run_voice_turn`, same tools/memory/permissions, streamed) → Sawtak Arabi TTS (first clause, then sentences, prefetched). No RNNoise before the STT (removed 2026-12-19: stacked suppression smeared consonants). |
 
 An unrecognised value refuses voice loudly; it never falls back to a
 runtime nobody chose.
@@ -44,8 +44,9 @@ this transport changes; the pipeline does not.
   reserve the pools must always keep, and then during the call: two
   consecutive readings under the reserve end the call safely with a
   named `memory_pressure` reason instead of risking an OOM.
-- **Lazy imports** — Pipecat/Silero/RNNoise/onnxruntime load on the
-  first accepted call only. With the flag off they cost nothing.
+- **Lazy imports** — Pipecat/Silero/Smart Turn/onnxruntime load on the
+  warm preload (memory-gated) or first accepted call only. With the
+  flag off they cost nothing.
 - **Failure isolation** — the unit is not a stream pool and not in the
   workers `tasks` list; a voice failure cannot crash-loop the pools.
 - **Bounded queues** — caller audio waiting to enter the pipeline
@@ -127,10 +128,14 @@ this transport changes; the pipeline does not.
 
 ## Sawtak Arabi TTS
 
-`POST {SAWTAK_BASE_URL}/audio/speech`, one sentence per request,
-streamed PCM16 24 kHz. The assistant's answer is split at sentence
-boundaries so first audio leaves while later sentences synthesise.
-Interruption (VAD barge-in or the interrupt control) cancels the HTTP
+`POST {SAWTAK_BASE_URL}/audio/speech`, one text chunk per request,
+streamed PCM16 24 kHz over one pooled keep-alive client, never
+retried. The streamed answer speaks its first clause, then whole
+sentences prefetched in parallel with playback, so first audio
+leaves while the model is still writing. Interruption — two words
+of interim transcript over audible bot speech, sustained speech, or
+the interrupt control (one word is a backchannel, «تمام», and does
+not stop the answer or the greeting) — cancels the HTTP
 stream immediately; Sawtak charges for delivered audio including
 partial streams, so cancelled sentences are billed and never retried
 blindly. Answer audio is paced out in real time (20 ms frames), and
@@ -150,9 +155,11 @@ deaf call alive; a Sawtak failure ends the call with a named
 `tts_provider_failed` reason.
 Relay messages are size-capped at the sender — audio split into
 bounded messages, large transcript JSON chunked and reassembled — so
-nothing is dropped whole at a receiver cap. Per-sentence TTFA and transcript→first-audio latency are
-logged (`voice.sawtak_tts`, `voice.pipecat_ttfa`) — measured, and the
-live TTFA number only exists after a real call with the real key.
+nothing is dropped whole at a receiver cap. Per-sentence TTFA,
+transcript→first-audio, Smart Turn verdicts (`voice.pipecat_smart_turn`)
+and a per-turn latency breakdown (`voice.pipecat_latency`, Pipecat's
+`UserBotLatencyObserver` over enabled metrics) are logged — measured,
+and the live numbers only exist after a real call with the real key.
 
 Egress: spoken text may carry PUBLIC/INTERNAL only, model
 `arabic-tts-1`, recorded in `voice/security/data_egress.py` and checked
@@ -161,10 +168,15 @@ per request. Caller audio never goes to Sawtak.
 ## Deepgram streaming STT
 
 Pipecat's official `DeepgramSTTService`, Nova-3, Egyptian Arabic
-(`ar-EG`), interim results on, 300 ms endpointing, punctuation and
-numerals on, smart formatting off. Interim text never starts a turn;
-final chunks accumulate and exactly one turn runs when the utterance
-is finalized. First-interim and speech-end→finalized latency are
+(`ar-EG`), interim results on, 300 ms endpointing, apparel/shop
+keyterm prompting, punctuation and numerals on, smart formatting
+off. `utterance_end_ms` is deliberately unset: Pipecat 1.18's
+Deepgram service ignores UtteranceEnd, so it would be dead config —
+the safety net is the brain's finalize timeout after the
+gate-released VAD stop (which is also what triggers Deepgram's
+Finalize). Interim text never starts a turn (it does count words
+for barge-in); final chunks accumulate and exactly one turn runs
+when the utterance is finalized. First-interim and speech-end→finalized latency are
 logged (`voice.pipecat_stt_first_interim`,
 `voice.pipecat_transcript_finalized`) without transcript text.
 
@@ -177,8 +189,8 @@ Deepgram's terms and **no DPA is recorded** in
 `voice/security/data_egress.py`: this is a merchant-assistant trial
 basis (PUBLIC/INTERNAL), not approval for customer PII at scale.
 Streaming bills audio sent to Deepgram, including silence/echo while
-the connection is open, and add-ons (diarization, redaction, keyterms)
-cost extra — none are enabled. `AI_STT_*` remains the separate
+the connection is open, and add-ons (diarization, redaction) cost extra — none are enabled;
+keyterm prompting is enabled (domain vocabulary only, no tenant data). `AI_STT_*` remains the separate
 voice-note transcription config; the live runtime no longer falls
 back to it.
 
@@ -221,11 +233,17 @@ voice is the operator's Sawtak voice id).
 ## Known trial limits
 
 - One call at a time on workers; a second caller is refused `busy`.
-- No partial/tool-result speech: tool partials were instructions for
-  GPT-Live to paraphrase and cannot be read aloud raw, so Sawtak speaks
-  the final answer (sentence-chunked). First-audio latency therefore
-  includes the full turn until live measurement says otherwise.
+- The answer round streams (first clause → TTS while the model
+  writes); tool rounds still precede any speech, so a tool-heavy
+  question's first audio waits for its tools. WebRTC transport is a
+  deliberate non-goal for now (architectural move); the browser
+  websocket + Redis relay remains the carrier.
 - Deepgram streaming STT is a merchant-assistant trial: no DPA is
   recorded yet, and Egyptian accuracy/latency must be proven on a
   real call before widening.
-- Krisp is not used (licence later); RNNoise is the noise filter.
+- Krisp is not used (licence later); no noise filter runs before the
+  STT — browser echo cancellation + gain control only (RNNoise was
+  removed 2026-12-19 for smearing consonants). Smart Turn v3's
+  Egyptian-Arabic accuracy is unproven until live calls log its
+  verdicts (`voice.pipecat_smart_turn`); the 1.4 s ceiling bounds
+  a wrong "incomplete".

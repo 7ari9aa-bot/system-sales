@@ -6,8 +6,14 @@
          browser's noise suppression and smeared consonants, production
          2026-12-19)
       -> resample 24 kHz -> 16 kHz (Silero's rate)
-      -> Silero VAD (speech start/stop; barge-in source)
-      -> Deepgram streaming STT (Nova-3, Egyptian Arabic, EU endpoint)
+      -> Silero VAD (speech start/stop at 0.2 s; barge-in source)
+      -> Smart Turn v3 gate: a VAD stop is only a pause until the turn
+         analyzer (Arabic-capable, local ONNX) calls the turn complete
+         or 1.4 s of silence does — Egyptian mid-sentence pauses no
+         longer cut the turn, and a finished turn no longer waits out
+         a fixed 0.4 s VAD stop
+      -> Deepgram streaming STT (Nova-3, Egyptian Arabic, EU endpoint;
+         its Finalize fires on the gate-released VAD stop)
       -> brain processor: run_voice_turn via the shared turn runner —
          the SAME assistant, tools, memory and permissions as chat;
          voice contributes only the carrier
@@ -47,6 +53,7 @@ from app.workers.voice.sawtak_tts import (
     MAX_SENTENCE_CHARS,
     SawtakClient,
     extract_complete_sentences,
+    extract_first_phrase,
     group_sentences_for_synthesis,
     split_sentences,
 )
@@ -88,41 +95,115 @@ GREETING_SENTENCE = "أهلًا بك في فهرست، تفضّل بسؤالك."
 #: arrives far sooner; this is the lost-confirmation backstop.
 TRANSCRIPT_FINALIZE_TIMEOUT_SECONDS = 1.0
 
-#: The Silero analyzer the probe constructed, kept
-#: for the first pipeline build to consume. Probing used to construct
-#: both, throw them away, and let the build construct them again — two
-#: Silero model loads inside one cold build on a 512 MB box (seen in
-#: production logs 2026-12-18). The probed instances have never been
-#: fed audio, so handing them to the first call carries no state from
-#: anywhere; consumption is one-shot, so no analyzer or filter is ever
-#: shared between two calls.
+#: Silero stop with the Smart Turn gate behind it: the VAD only
+#: notices a pause (Pipecat's 0.2 s default since Smart Turn became
+#: the turn-end owner); the analyzer decides whether the pause ends
+#: the turn. Without the analyzer (its ONNX session failed to build)
+#: the old fixed 0.4 s stop stays: Egyptian Arabic pauses
+#: mid-sentence longer than 0.2 s, and a cut turn costs a whole
+#: extra round — the fallback is exactly the pre-gate behaviour,
+#: never a shorter fuse.
+VAD_STOP_SECS_WITH_TURN_GATE = 0.2
+VAD_STOP_SECS_FALLBACK = 0.4
+#: Smart Turn's silence ceiling: an "incomplete" verdict holds the
+#: turn at most this long before silence itself ends it. Pipecat's
+#: 3.0 s default reads as a dead agent when the model is wrong;
+#: 1.4 s bounds the worst case while still covering thinking pauses
+#: and digit-group pauses. Every verdict is logged with its
+#: probability and inference time, so this number can be re-tuned
+#: from production evidence instead of folklore.
+SMART_TURN_STOP_SECS = 1.4
+#: Barge-in word floor while the bot is audibly speaking (Pipecat's
+#: MinWordsUserTurnStartStrategy rule, applied in the brain because
+#: this pipeline's turn logic is the brain processor, not an LLM
+#: aggregator): one word over the answer — «تمام», «أيوه», a cough
+#: transcribed as a word — is a backchannel, not an interruption.
+#: Two words, or speech sustained past the bound below, interrupt.
+#: While the bot is silent or only thinking, one word is a turn.
+BARGE_IN_MIN_WORDS = 2
+#: Sustained speech over the answer interrupts even if interim
+#: transcripts lag or never reach the word floor (STT hiccup): a
+#: cough does not last this long, a person talking over the bot does.
+BARGE_IN_SUSTAINED_SECONDS = 1.2
+
+#: The analyzers the probe constructed, kept for the first pipeline
+#: build to consume. Probing used to construct, throw away, and let
+#: the build construct again — two Silero model loads inside one
+#: cold build on a 512 MB box (seen in production logs 2026-12-18).
+#: The probed instances have never been fed audio, so handing them
+#: to the first call carries no state from anywhere; consumption is
+#: one-shot, so no analyzer is ever shared between two calls.
 _probed_vad_analyzer = None
+_probed_turn_analyzer = None
 #: Warm preload (thread) and a first call (event loop) can race to
-#: probe; one Silero load wins, the other waits and reuses it.
+#: probe; one model load wins, the other waits and reuses it.
 _probe_lock = threading.Lock()
 
 
-def _vad_params():
+def _vad_params(*, turn_gate: bool):
     from pipecat.audio.vad.vad_analyzer import VADParams
 
-    # stop_secs above Pipecat's 0.2 default: Egyptian Arabic pauses
-    # mid-sentence longer than that, and a cut turn costs a whole
-    # extra round. min_volume 0.6 (Pipecat's default) discarded quiet
-    # speech before Deepgram ever heard it — finals went missing and
-    # soft words transcribed as noise (production 2026-12-19); 0.3
-    # lets the STT, not a volume gate, decide what was said.
-    return VADParams(confidence=0.7, start_secs=0.1, stop_secs=0.4, min_volume=0.3)
+    # min_volume 0.6 (Pipecat's default) discarded quiet speech
+    # before Deepgram ever heard it — finals went missing and soft
+    # words transcribed as noise (production 2026-12-19); 0.3 lets
+    # the STT, not a volume gate, decide what was said.
+    return VADParams(
+        confidence=0.7,
+        start_secs=0.1,
+        stop_secs=VAD_STOP_SECS_WITH_TURN_GATE if turn_gate else VAD_STOP_SECS_FALLBACK,
+        min_volume=0.3,
+    )
 
 
-def _take_probed_vad_analyzer():
-    """The probed Silero analyzer, once; a fresh one afterwards."""
-    global _probed_vad_analyzer
-    analyzer, _probed_vad_analyzer = _probed_vad_analyzer, None
-    if analyzer is None:
-        from pipecat.audio.vad.silero import SileroVADAnalyzer
+def _build_turn_analyzer():
+    """Smart Turn v3, or None when its ONNX session cannot build.
 
-        analyzer = SileroVADAnalyzer(sample_rate=PIPELINE_RATE, params=_vad_params())
-    return analyzer
+    A missing turn gate degrades to the fixed-stop VAD, never to a
+    refused call: the gate is a latency/accuracy improvement, not a
+    provider the call depends on. The failure is logged by name so
+    the degradation is visible, not silent.
+    """
+    try:
+        from pipecat.audio.turn.smart_turn.base_smart_turn import SmartTurnParams
+        from pipecat.audio.turn.smart_turn.local_smart_turn_v3 import (
+            LocalSmartTurnAnalyzerV3,
+        )
+
+        analyzer = LocalSmartTurnAnalyzerV3(
+            sample_rate=PIPELINE_RATE,
+            params=SmartTurnParams(stop_secs=SMART_TURN_STOP_SECS),
+        )
+        # BaseTurnAnalyzer only records the constructor rate as
+        # pending: _sample_rate stays 0 until set_sample_rate, and
+        # append_audio divides by it on the first silence frame
+        # (ZeroDivisionError, CI 2026-12-19). The canonical strategy
+        # calls this in setup(); the gate must too.
+        analyzer.set_sample_rate(PIPELINE_RATE)
+        return analyzer
+    except Exception:  # noqa: BLE001 - degrade to fixed-stop VAD, by name
+        logger.warning("voice.pipecat_smart_turn_unavailable", exc_info=True)
+        return None
+
+
+def _take_probed_analyzers():
+    """(Silero, Smart Turn|None) for one call; probed once, then fresh.
+
+    The VAD stop is chosen to match the gate that actually exists for
+    THIS call: 0.2 s only when a turn analyzer will judge the pause,
+    0.4 s otherwise. The pair is built turn-first for the same reason.
+    """
+    global _probed_vad_analyzer, _probed_turn_analyzer
+    vad, _probed_vad_analyzer = _probed_vad_analyzer, None
+    turn, _probed_turn_analyzer = _probed_turn_analyzer, None
+    if vad is not None:
+        return vad, turn
+    turn = _build_turn_analyzer()
+    from pipecat.audio.vad.silero import SileroVADAnalyzer
+
+    vad = SileroVADAnalyzer(
+        sample_rate=PIPELINE_RATE, params=_vad_params(turn_gate=turn is not None)
+    )
+    return vad, turn
 
 
 #: Answer audio leaves in 80 ms frames at real-time pace. 20 ms frames
@@ -763,10 +844,18 @@ def build_call_session(
     send_playback_stop: PlaybackStopSink | None = None,
     send_transcript: TranscriptSink | None = None,
     stt_service=None,
+    turn_analyzer=None,
 ) -> PipecatCallSession:
-    """Assemble the pipeline. Imports Pipecat — call only for a real call."""
+    """Assemble the pipeline. Imports Pipecat — call only for a real call.
+
+    ``turn_analyzer`` is the test seam for the Smart Turn gate: None
+    takes the probed/built analyzer (production), an object is used
+    as-is, and False disables the gate (fixed-stop VAD) explicitly.
+    """
     from pipecat.audio.utils import create_stream_resampler
     from pipecat.frames.frames import (
+        BotStartedSpeakingFrame,
+        BotStoppedSpeakingFrame,
         CancelFrame,
         EndFrame,
         ErrorFrame,
@@ -777,11 +866,13 @@ def build_call_session(
         LLMFullResponseEndFrame,
         LLMFullResponseStartFrame,
         LLMTextFrame,
+        MetricsFrame,
         OutputAudioRawFrame,
         StartFrame,
         TranscriptionFinalizedFrame,
         TranscriptionFrame,
         TTSStoppedFrame,
+        UserStoppedSpeakingFrame,
         VADUserStartedSpeakingFrame,
         VADUserStoppedSpeakingFrame,
     )
@@ -802,6 +893,11 @@ def build_call_session(
         "speech_started_at": None,
         "speech_ended_at": None,
         "first_interim_at": None,
+        # Turn-gate marks: when the VAD noticed the pause vs when the
+        # gate released the turn — the difference is what Smart Turn
+        # added or saved on this turn, beside its logged verdict.
+        "vad_stop_at": None,
+        "turn_released_at": None,
     }
     # Whether answer audio is actually playing (paced queue non-empty /
     # sender mid-frame), shared Output -> Brain: the brain's own flag
@@ -843,6 +939,190 @@ def build_call_session(
                         ),
                         direction,
                     )
+                return
+            await self.push_frame(frame, direction)
+
+    class TurnGateProcessor(FrameProcessor):
+        """Smart Turn v3 between VAD and STT: pause is not turn-end.
+
+        The canonical Pipecat wiring (TurnAnalyzerUserTurnStopStrategy
+        inside an LLM aggregator) does not fit this pipeline — the
+        brain is a processor, not an LLM service — so the gate applies
+        the same contract directly to the frames this pipeline already
+        speaks:
+
+        * every audio frame is appended to the analyzer with the
+          VAD's speaking state, and passes downstream untouched (the
+          STT hears everything, gate or no gate);
+        * a VAD stop is HELD while the analyzer judges the pause:
+          COMPLETE releases it at once (Deepgram's Finalize and the
+          brain's finalize timer start then, not 0.4 s of fixed VAD
+          silence later); INCOMPLETE holds it until speech resumes
+          (the held stop is discarded — the pause was mid-sentence)
+          or the analyzer's silence ceiling
+          (:data:`SMART_TURN_STOP_SECS`) ends the turn anyway;
+        * analyzer failure releases the stop immediately — the gate
+          may cost accuracy when it breaks, never a hung turn.
+
+        The held frame keeps its original timestamp, so the latency
+        observer still measures from when the caller actually fell
+        silent, and the gate's own hold is visible in the breakdown.
+        """
+
+        def __init__(self, analyzer) -> None:
+            super().__init__()
+            self._analyzer = analyzer
+            # append_audio divides by the analyzer's sample rate;
+            # never let it reach the gate unset (see
+            # _build_turn_analyzer).
+            set_rate = getattr(analyzer, "set_sample_rate", None)
+            if callable(set_rate):
+                set_rate(PIPELINE_RATE)
+            self._vad_speaking = False
+            self._held_stop = None
+            self._held_since: float | None = None
+            self._ceiling_task: asyncio.Task | None = None
+
+        def _cancel_ceiling(self) -> None:
+            if self._ceiling_task is not None:
+                if self._ceiling_task is not asyncio.current_task():
+                    self._ceiling_task.cancel()
+                self._ceiling_task = None
+
+        async def _ceiling_release(self) -> None:
+            # The analyzer's silence ceiling counts appended audio
+            # frames; a client that stops sending PCM in silence
+            # would starve it and hang the turn. Wall clock is the
+            # backstop, a breath past the analyzer's own ceiling.
+            try:
+                await asyncio.sleep(SMART_TURN_STOP_SECS + 0.3)
+            except asyncio.CancelledError:
+                return
+            if self._held_stop is not None:
+                held, self._held_stop = self._held_stop, None
+                await self._release_stop(held, decision="ceiling_timer")
+
+        async def _release_stop(self, frame, *, decision: str) -> None:
+            marks["turn_released_at"] = time.perf_counter()
+            held_ms = (
+                int((marks["turn_released_at"] - self._held_since) * 1000)
+                if self._held_since is not None
+                else 0
+            )
+            logger.info(
+                "voice.pipecat_turn_gate session=%s decision=%s held_ms=%s",
+                session_id,
+                decision,
+                held_ms,
+            )
+            self._held_stop = None
+            self._held_since = None
+            self._cancel_ceiling()
+            await self.push_frame(frame, FrameDirection.DOWNSTREAM)
+            # The turn is released: the latency observer's user-turn
+            # duration ends here (VAD silence + analyzer wait).
+            await self.push_frame(UserStoppedSpeakingFrame(), FrameDirection.DOWNSTREAM)
+
+        async def _judge_pause(self, frame) -> None:
+            try:
+                state, prediction = await self._analyzer.analyze_end_of_turn()
+            except Exception:  # noqa: BLE001 - fail open, never hang a turn
+                logger.warning(
+                    "voice.pipecat_turn_gate_failed session=%s", session_id, exc_info=True
+                )
+                if self._held_stop is frame and not self._vad_speaking:
+                    await self._release_stop(frame, decision="analyzer_error")
+                return
+            if prediction is not None:
+                await self.push_frame(MetricsFrame(data=[prediction]), FrameDirection.DOWNSTREAM)
+                logger.info(
+                    "voice.pipecat_smart_turn session=%s complete=%s "
+                    "probability=%s inference_ms=%s",
+                    session_id,
+                    getattr(prediction, "is_complete", None),
+                    round(float(getattr(prediction, "probability", 0.0)), 3),
+                    round(float(getattr(prediction, "e2e_processing_time_ms", 0.0)), 1),
+                )
+            from pipecat.audio.turn.base_turn_analyzer import EndOfTurnState
+
+            if state is EndOfTurnState.COMPLETE:
+                # Speech may have resumed while judging: that verdict
+                # belongs to a pause that already ended.
+                if self._held_stop is frame and not self._vad_speaking:
+                    await self._release_stop(frame, decision="complete")
+            # INCOMPLETE: the held stop stays held; resume discards
+            # it, the silence ceiling releases it.
+
+        async def process_frame(self, frame: Frame, direction: FrameDirection):
+            await super().process_frame(frame, direction)
+            if direction is not FrameDirection.DOWNSTREAM:
+                await self.push_frame(frame, direction)
+                return
+            if isinstance(frame, VADUserStartedSpeakingFrame):
+                self._vad_speaking = True
+                if self._held_stop is not None:
+                    # Speech resumed inside the hold: the pause was
+                    # mid-sentence, exactly what the gate exists to
+                    # protect. The held stop never reaches the STT,
+                    # so no Finalize cuts the utterance in two.
+                    logger.info(
+                        "voice.pipecat_turn_gate session=%s decision=resumed held_ms=%s",
+                        session_id,
+                        int((time.perf_counter() - (self._held_since or 0)) * 1000),
+                    )
+                    self._held_stop = None
+                    self._held_since = None
+                    self._cancel_ceiling()
+                await self.push_frame(frame, direction)
+                return
+            if isinstance(frame, VADUserStoppedSpeakingFrame):
+                self._vad_speaking = False
+                marks["vad_stop_at"] = time.perf_counter()
+                self._held_since = marks["vad_stop_at"]
+                self._held_stop = frame
+                self._cancel_ceiling()
+                self._ceiling_task = asyncio.create_task(
+                    self._ceiling_release(), name="pipecat-turn-gate-ceiling"
+                )
+                # Judge in a task, never inline: inference (tens of
+                # ms) must not queue caller audio behind it on its
+                # way to the STT. Audio keeps appending while the
+                # verdict is computed; a resume before the verdict
+                # discards the held stop and the verdict with it.
+                asyncio.create_task(self._judge_pause(frame), name="pipecat-turn-gate-judge")
+                return
+            if isinstance(frame, InputAudioRawFrame):
+                # Audio always flows to the STT; the analyzer only
+                # listens. Its silence ceiling returns COMPLETE from
+                # append_audio once SMART_TURN_STOP_SECS of quiet has
+                # passed since speech — that releases a held stop.
+                try:
+                    state = self._analyzer.append_audio(frame.audio or b"", self._vad_speaking)
+                except Exception:  # noqa: BLE001 - fail open on the held stop
+                    logger.warning(
+                        "voice.pipecat_turn_gate_failed session=%s", session_id, exc_info=True
+                    )
+                    if self._held_stop is not None:
+                        held, self._held_stop = self._held_stop, None
+                        await self._release_stop(held, decision="analyzer_error")
+                    await self.push_frame(frame, direction)
+                    return
+                await self.push_frame(frame, direction)
+                if self._held_stop is not None:
+                    from pipecat.audio.turn.base_turn_analyzer import EndOfTurnState
+
+                    if state is EndOfTurnState.COMPLETE:
+                        held, self._held_stop = self._held_stop, None
+                        await self._release_stop(held, decision="silence_ceiling")
+                return
+            if isinstance(frame, (EndFrame, CancelFrame)):
+                self._held_stop = None
+                self._cancel_ceiling()
+                cleanup = getattr(self._analyzer, "cleanup", None)
+                if cleanup is not None:
+                    with contextlib.suppress(Exception):
+                        await cleanup()
+                await self.push_frame(frame, direction)
                 return
             await self.push_frame(frame, direction)
 
@@ -892,6 +1172,13 @@ def build_call_session(
             #: on barge-in, without waiting for the interruption frame
             #: to travel through TTS first.
             self.on_barge_in: PlaybackStopSink | None = None
+            #: Speech that started over audible bot speech (answer or
+            #: greeting) and has not yet earned an interruption: it
+            #: must reach BARGE_IN_MIN_WORDS of interim transcript, or
+            #: sustain past BARGE_IN_SUSTAINED_SECONDS, before the bot
+            #: stops. A one-word backchannel («تمام») never does.
+            self._interruption_candidate = False
+            self._candidate_task: asyncio.Task | None = None
 
         def cancel_turn(self) -> None:
             # Prefetched synthesis belongs to the interrupted answer:
@@ -903,6 +1190,41 @@ def build_call_session(
                 self._speaker_task.cancel()
             if self._turn_task is not None and not self._turn_task.done():
                 self._turn_task.cancel()
+
+        def _bot_audible(self) -> bool:
+            """Answer/greeting audio is actually sounding (or queued to).
+
+            The pacer's speaking flag covers enqueue through the
+            browser's estimated playhead; ``_speaking`` covers the
+            instant text frames are pushed. Thinking silence is NOT
+            audible: speech over thinking is a new question and
+            interrupts at once, no word floor.
+            """
+            return playback["speaking"] or self._speaking
+
+        def _clear_candidate(self) -> None:
+            self._interruption_candidate = False
+            if self._candidate_task is not None:
+                if self._candidate_task is not asyncio.current_task():
+                    self._candidate_task.cancel()
+                self._candidate_task = None
+
+        async def _barge_in(self, *, reason: str) -> None:
+            """Stop the bot for a real interruption, by name."""
+            self._clear_candidate()
+            logger.info("voice.pipecat_barge_in session=%s reason=%s", session_id, reason)
+            self.cancel_turn()
+            if self.on_barge_in is not None:
+                await self.on_barge_in()
+            await self.push_frame(InterruptionFrame(), FrameDirection.DOWNSTREAM)
+
+        async def _candidate_sustained(self) -> None:
+            try:
+                await asyncio.sleep(BARGE_IN_SUSTAINED_SECONDS)
+            except asyncio.CancelledError:
+                return
+            if self._interruption_candidate and self._user_speaking and not self._closed:
+                await self._barge_in(reason="sustained_speech")
 
         def discard_pending_transcript(self) -> None:
             """Drop unfinalized chunks so they cannot leak into a turn."""
@@ -922,6 +1244,7 @@ def build_call_session(
             # No turn, no failure sentence, no synthesis after close:
             # frames already in flight must not bill a dead call.
             self._closed = True
+            self._clear_candidate()
             self._cancel_interim()
             self.discard_pending_transcript()
             self.cancel_turn()
@@ -931,6 +1254,7 @@ def build_call_session(
             # further synthesis is billed for a conversation the
             # assistant no longer owns.
             self._handed_off = True
+            self._clear_candidate()
             self._cancel_interim()
             self.discard_pending_transcript()
             self.cancel_turn()
@@ -948,6 +1272,11 @@ def build_call_session(
             if self._greeted or self._closed or self._handed_off:
                 return
             self._greeted = True
+            if self._user_speaking:
+                # The caller is already talking: a greeting over
+                # their question is the interruption, not theirs.
+                logger.info("voice.pipecat_greeting_skipped session=%s", session_id)
+                return
             logger.info("voice.pipecat_greeting session=%s", session_id)
             async with self._push_lock:
                 if self._closed or self._handed_off:
@@ -1010,21 +1339,34 @@ def build_call_session(
                 marks["speech_started_at"] = time.perf_counter()
                 marks["speech_ended_at"] = None
                 marks["first_interim_at"] = None
-                # Barge-in: the caller talked over the answer. Cancel
-                # the turn and tell TTS to stop synthesising now —
-                # unconditionally, because synthesis/playback outlives
-                # this processor's own speaking flag (audio is still
-                # streaming or buffered in the browser after the text
-                # frames were pushed). Interrupting an idle TTS is a
-                # no-op; missing a live one bills speech nobody hears.
-                logger.info("voice.pipecat_barge_in session=%s", session_id)
-                self.cancel_turn()
-                if self.on_barge_in is not None:
-                    await self.on_barge_in()
-                await self.push_frame(InterruptionFrame(), FrameDirection.DOWNSTREAM)
+                if self._bot_audible():
+                    # Speech over the answer/greeting: a candidate
+                    # interruption, not yet a barge-in. One word
+                    # («تمام») is a backchannel and the bot keeps
+                    # talking; BARGE_IN_MIN_WORDS of interim, or
+                    # sustained speech, stops it (see _barge_in).
+                    # This also protects the greeting: it is audible
+                    # speech like any answer, so a cough at call open
+                    # no longer kills it, while a real question does.
+                    self._clear_candidate()
+                    self._interruption_candidate = True
+                    self._candidate_task = asyncio.create_task(
+                        self._candidate_sustained(), name="pipecat-barge-in-candidate"
+                    )
+                    logger.info("voice.pipecat_interruption_candidate session=%s", session_id)
+                else:
+                    # Bot silent or only thinking: this speech is the
+                    # turn. Cancel any thinking turn it supersedes
+                    # and tell TTS to stop synthesising now —
+                    # synthesis/playback can outlive this processor's
+                    # own speaking flag, and interrupting an idle TTS
+                    # is a no-op while missing a live one bills speech
+                    # nobody hears.
+                    await self._barge_in(reason="speech_over_silence")
                 await self.push_frame(frame, direction)
                 return
             if isinstance(frame, InterruptionFrame):
+                self._clear_candidate()
                 self.cancel_turn()
                 await self.push_frame(frame, direction)
                 return
@@ -1058,8 +1400,17 @@ def build_call_session(
                 # TTS. It DOES reach the call screen as a partial
                 # caption: without it the caller speaks into silence
                 # with no evidence of being heard until the final
-                # transcript lands. No text is logged.
+                # transcript lands. No text is logged. Its one other
+                # job: an interruption candidate that reaches the
+                # word floor stops the bot now, not at final.
                 interim_text = (frame.text or "").strip()
+                if (
+                    self._interruption_candidate
+                    and len(interim_text.split()) >= BARGE_IN_MIN_WORDS
+                    and not self._closed
+                    and not self._handed_off
+                ):
+                    await self._barge_in(reason="min_words")
                 if (
                     interim_text
                     and interim_text != self._last_interim_text
@@ -1145,7 +1496,7 @@ def build_call_session(
                     )
                     self._pending_transcript.append(text)
                 if getattr(frame, "finalized", False):
-                    self._flush_pending_transcript()
+                    await self._flush_pending_transcript()
                 elif text and not self._user_speaking and self._pending_flush_task is None:
                     # A final chunk landing after speech ended and
                     # after the VAD-stop timer already fired (pending
@@ -1168,7 +1519,7 @@ def build_call_session(
                 if self._awaiting_late_finalize and not self._user_speaking:
                     self._awaiting_late_finalize = False
                     return
-                self._flush_pending_transcript()
+                await self._flush_pending_transcript()
                 return
             await self.push_frame(frame, direction)
 
@@ -1186,9 +1537,9 @@ def build_call_session(
                     len(self._pending_transcript),
                 )
                 self._awaiting_late_finalize = True
-                self._flush_pending_transcript()
+                await self._flush_pending_transcript()
 
-        def _flush_pending_transcript(self) -> None:
+        async def _flush_pending_transcript(self) -> None:
             """Start exactly one turn from all final chunks received."""
             if self._pending_flush_task is not None:
                 current = asyncio.current_task()
@@ -1200,18 +1551,38 @@ def build_call_session(
             self._last_interim_text = ""
             text = " ".join(chunks).strip()
             if not text or self._handed_off or self._closed:
+                self._clear_candidate()
                 return
+            if self._interruption_candidate:
+                # Speech that started over the bot, judged at final:
+                # under the word floor while the bot is STILL talking
+                # is a backchannel — discarded, the answer continues.
+                # (If the bot has since finished, the same word may
+                # be an answer to its question: it becomes a turn.)
+                # At/over the floor, interim never fired (STT lag):
+                # interrupt now, then run the turn.
+                if len(text.split()) < BARGE_IN_MIN_WORDS and self._bot_audible():
+                    logger.info(
+                        "voice.pipecat_backchannel_discarded session=%s words=%s",
+                        session_id,
+                        len(text.split()),
+                    )
+                    self._clear_candidate()
+                    return
+                await self._barge_in(reason="min_words_final")
             now = time.perf_counter()
             marks["transcript_at"] = now
             marks["first_audio_ms"] = None
             ended_at = marks["speech_ended_at"]
+            vad_stop_at = marks["vad_stop_at"]
             logger.info(
                 "voice.pipecat_transcript_finalized session=%s chars=%s chunks=%s "
-                "speech_end_to_final_ms=%s",
+                "speech_end_to_final_ms=%s vad_stop_to_final_ms=%s",
                 session_id,
                 len(text),
                 len(chunks),
                 max(0, int((now - ended_at) * 1000)) if ended_at is not None else None,
+                max(0, int((now - vad_stop_at) * 1000)) if vad_stop_at is not None else None,
             )
             self.cancel_turn()
             self._turn_number += 1
@@ -1245,13 +1616,25 @@ def build_call_session(
                 async with self._push_lock:
                     self._speaking = True
                     try:
-                        await self.push_frame(LLMFullResponseStartFrame())
                         while True:
                             item = await queue.get()
                             if item is None:
                                 break
-                            await self.push_frame(LLMTextFrame(item + " "))
-                        await self.push_frame(LLMFullResponseEndFrame())
+                            # Each chunk is its own LLM response:
+                            # Pipecat's TTS aggregator holds text
+                            # until response end (CI 2026-12-19 log:
+                            # one generation for the whole answer),
+                            # so one response per answer would delay
+                            # the first clause/sentence until the
+                            # model finished. A clause also speaks
+                            # sentence-final; reconciliation keeps
+                            # the original text.
+                            speakable = item
+                            if speakable[-1:] in ("،", "؛", ",", ";"):
+                                speakable = speakable[:-1] + "."
+                            await self.push_frame(LLMFullResponseStartFrame())
+                            await self.push_frame(LLMTextFrame(speakable + " "))
+                            await self.push_frame(LLMFullResponseEndFrame())
                     finally:
                         self._speaking = False
 
@@ -1299,14 +1682,24 @@ def build_call_session(
                 sentences, buffer = extract_complete_sentences(buffer)
                 for sentence in sentences:
                     enqueue_sentence(sentence)
-                # A long clause at an Arabic comma can speak while
-                # the model writes the rest of the sentence; the
-                # tail dedupe below joins spoken clauses back
-                # against the final text, so nothing repeats.
-                comma = buffer.rfind("،")
-                if comma >= 24 and len(buffer) >= 48:
-                    enqueue_sentence(buffer[: comma + 1])
-                    buffer = buffer[comma + 1 :].strip()
+                if not spoken:
+                    # First sound waits for the first CLAUSE, not the
+                    # first full sentence: Sawtak synthesises one
+                    # complete text per request, so a short first
+                    # phrase starts speaking while the model writes
+                    # the rest of its sentence.
+                    phrase, buffer = extract_first_phrase(buffer)
+                    if phrase:
+                        enqueue_sentence(phrase)
+                else:
+                    # A long clause at an Arabic comma can speak while
+                    # the model writes the rest of a later sentence;
+                    # the tail dedupe below joins spoken clauses back
+                    # against the final text, so nothing repeats.
+                    comma = buffer.rfind("،")
+                    if comma >= 24 and len(buffer) >= 48:
+                        enqueue_sentence(buffer[: comma + 1])
+                        buffer = buffer[comma + 1 :].strip()
                 if len(buffer) > MAX_SENTENCE_CHARS:
                     # An unpunctuated run must not hold speech hostage
                     # to a terminator that may never come.
@@ -1353,12 +1746,14 @@ def build_call_session(
                     speaker_task.cancel()
                 return
             sentences = split_sentences(answer or "") or [FAILURE_SENTENCE]
-            spoken_text = " ".join(spoken).strip()
-            answer_text = (answer or "").strip()
-            if spoken and answer_text.startswith(spoken_text):
-                # Spoken clauses are a prefix of the final answer:
-                # speak only what follows them, never a repeat.
-                remainder = answer_text[len(spoken_text) :].strip()
+            # The streamed head may be a first PHRASE/clause plus
+            # sentence fragments, not whole sentences: reconcile on
+            # joined text first, so a clause already spoken is never
+            # re-spoken inside its whole sentence.
+            spoken_text = " ".join(spoken)
+            final_text = " ".join(sentences)
+            if spoken and final_text.startswith(spoken_text):
+                remainder = final_text[len(spoken_text) :].strip()
                 tail = split_sentences(remainder) if remainder else []
             elif spoken and sentences[: len(spoken)] == spoken:
                 tail = sentences[len(spoken) :]
@@ -1370,7 +1765,12 @@ def build_call_session(
                     len(spoken),
                     len(sentences),
                 )
-                tail = [sentence for sentence in sentences if sentence not in spoken]
+                tail = [
+                    sentence
+                    for sentence in sentences
+                    if sentence not in spoken
+                    and not any(sentence.startswith(part) for part in spoken)
+                ]
             else:
                 # Nothing streamed (no delta path): group whole
                 # sentences into synthesis chunks as before.
@@ -1414,23 +1814,51 @@ def build_call_session(
 
         def __init__(self) -> None:
             super().__init__()
+            #: BotStarted/StoppedSpeaking frames are what Pipecat's
+            #: UserBotLatencyObserver closes a turn measurement on;
+            #: a transport normally emits them, this pipeline's
+            #: transport is the pacer, so it emits them here —
+            #: started when the first frame actually leaves for the
+            #: browser, stopped when the pacer goes idle/flushes.
+            self._bot_speaking_announced = False
+
+            def _announce(speaking: bool) -> None:
+                if speaking == self._bot_speaking_announced:
+                    return
+                self._bot_speaking_announced = speaking
+                frame = BotStartedSpeakingFrame() if speaking else BotStoppedSpeakingFrame()
+                asyncio.create_task(
+                    self.push_frame(frame, FrameDirection.DOWNSTREAM),
+                    name="pipecat-bot-speaking-frame",
+                )
 
             def _mark_first_audio() -> None:
+                _announce(True)
                 if marks["transcript_at"] is not None and marks["first_audio_ms"] is None:
                     marks["first_audio_ms"] = int(
                         (time.perf_counter() - marks["transcript_at"]) * 1000
                     )
+                    vad_stop_at = marks["vad_stop_at"]
                     logger.info(
-                        "voice.pipecat_ttfa session=%s transcript_to_first_audio_ms=%s",
+                        "voice.pipecat_ttfa session=%s transcript_to_first_audio_ms=%s "
+                        "vad_stop_to_first_audio_ms=%s",
                         session_id,
                         marks["first_audio_ms"],
+                        int((time.perf_counter() - vad_stop_at) * 1000)
+                        if vad_stop_at is not None
+                        else None,
                     )
+
+            def _speaking_change(speaking: bool) -> None:
+                playback["speaking"] = speaking
+                if not speaking:
+                    _announce(False)
 
             self._pacer = PacedAudioOutput(
                 send_audio=send_audio,
                 send_playback_stop=send_playback_stop,
                 session_id=str(session_id),
-                on_speaking_change=lambda speaking: playback.__setitem__("speaking", speaking),
+                on_speaking_change=_speaking_change,
                 on_frame_sending=_mark_first_audio,
             )
 
@@ -1472,23 +1900,61 @@ def build_call_session(
     tts = build_sawtak_tts_service(sawtak_client)
     output = OutputProcessor()
     brain.on_barge_in = output.flush
-    pipeline = Pipeline(
-        [
-            InputProcessor(),
-            VADProcessor(vad_analyzer=_take_probed_vad_analyzer()),
-            stt,
-            brain,
-            tts,
-            output,
-        ]
+    vad_analyzer, probed_turn = _take_probed_analyzers()
+    if turn_analyzer is None:
+        turn_analyzer = probed_turn
+    elif turn_analyzer is False:
+        turn_analyzer = None
+    # The VAD stop must match the gate this call actually runs with,
+    # whichever path supplied the analyzer.
+    vad_analyzer.params.stop_secs = (
+        VAD_STOP_SECS_WITH_TURN_GATE if turn_analyzer is not None else VAD_STOP_SECS_FALLBACK
     )
+    processors = [InputProcessor(), VADProcessor(vad_analyzer=vad_analyzer)]
+    if turn_analyzer is not None:
+        processors.append(TurnGateProcessor(turn_analyzer))
+    processors.extend([stt, brain, tts, output])
+    pipeline = Pipeline(processors)
+    logger.info(
+        "voice.pipecat_pipeline_config session=%s turn_gate=%s vad_stop_secs=%s",
+        session_id,
+        turn_analyzer is not None,
+        vad_analyzer.params.stop_secs,
+    )
+    # Per-turn latency breakdown (VAD stop -> bot speaking, split by
+    # owner: VAD silence, turn gate, STT, brain, TTS): the numbers
+    # that name the next optimisation instead of another guess.
+    # Metrics were already enabled; nothing consumed them before.
+    from pipecat.observers.user_bot_latency_observer import UserBotLatencyObserver
+
+    latency_observer = UserBotLatencyObserver()
+
+    @latency_observer.event_handler("on_latency_breakdown")
+    async def _log_latency_breakdown(observer, breakdown):
+        contributions = " ".join(
+            f"{c.key}={int(c.duration_secs * 1000)}ms" for c in breakdown.contributions
+        )
+        ttfb = " ".join(f"{m.processor}={int(m.duration_secs * 1000)}ms" for m in breakdown.ttfb)
+        logger.info(
+            "voice.pipecat_latency session=%s total_ms=%s measured_from=%s "
+            "user_turn_ms=%s contributions=[%s] ttfb=[%s]",
+            session_id,
+            int(breakdown.total_secs * 1000),
+            breakdown.measured_from,
+            int(breakdown.user_turn_secs * 1000) if breakdown.user_turn_secs is not None else None,
+            contributions,
+            ttfb,
+        )
+
     worker = PipelineWorker(
         pipeline,
         params=PipelineParams(
             audio_in_sample_rate=PIPELINE_RATE,
             audio_out_sample_rate=WIRE_RATE,
             enable_metrics=True,
+            enable_usage_metrics=True,
         ),
+        observers=[latency_observer],
         enable_rtvi=False,
         cancel_on_idle_timeout=False,
         idle_timeout_secs=None,
@@ -1512,27 +1978,33 @@ def probe_audio_stack() -> str | None:
     Importing Pipecat + Silero once at unit start turns a
     missing/broken native dependency into a refused call with a named
     reason, instead of a pipeline that dies after the caller said hello.
-    The probed analyzer is kept for the first pipeline build to consume:
-    one Silero load per cold start, not a probe load plus a build load.
-    Called at workers start (warm preload, memory-gated by the service)
-    so the first call does not pay the cold import inside its setup —
-    11.5 s of the first call after a deploy (production 2026-12-19).
+    The probed analyzers are kept for the first pipeline build to
+    consume: one Silero + Smart Turn load per cold start, not a probe
+    load plus a build load. Called at workers start (warm preload,
+    memory-gated by the service) so the first call does not pay the
+    cold import inside its setup — 11.5 s of the first call after a
+    deploy (production 2026-12-19). Smart Turn failing to build is
+    NOT a refusal: the call runs on the fixed-stop VAD instead.
     """
-    global _probed_vad_analyzer
     with _probe_lock:
         return _probe_audio_stack_locked()
 
 
 def _probe_audio_stack_locked() -> str | None:
-    global _probed_vad_analyzer
+    global _probed_vad_analyzer, _probed_turn_analyzer
     if _probed_vad_analyzer is not None:
         return None
     try:
         from pipecat.audio.vad.silero import SileroVADAnalyzer
         from pipecat.services.deepgram.stt import DeepgramSTTService  # noqa: F401
 
-        _probed_vad_analyzer = SileroVADAnalyzer(sample_rate=PIPELINE_RATE, params=_vad_params())
+        turn = _build_turn_analyzer()
+        _probed_vad_analyzer = SileroVADAnalyzer(
+            sample_rate=PIPELINE_RATE, params=_vad_params(turn_gate=turn is not None)
+        )
+        _probed_turn_analyzer = turn
     except Exception as exc:  # noqa: BLE001 - the refusal names it
         _probed_vad_analyzer = None
+        _probed_turn_analyzer = None
         return f"Pipecat audio stack unavailable: {type(exc).__name__}: {exc}"
     return None
