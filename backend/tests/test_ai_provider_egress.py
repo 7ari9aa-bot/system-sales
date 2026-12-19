@@ -341,6 +341,76 @@ async def test_chat_redacts_pii_when_policy_requires_it(db, tenant_ctx, monkeypa
     assert "[REDACTED_EMAIL]" in captured["body"]
 
 
+def test_clearance_denial_carries_redaction_demand_for_downgrade() -> None:
+    """Internal clearance + mandatory redaction: the clearance denial must
+    still demand redaction, or the gateway blocks a maskable payload
+    instead of redacting it down to internal and re-evaluating (the
+    Classify -> Redact -> Apply-policy order). Without the redaction
+    demand the same payload stays blocked — protection is not weakened
+    for policies that never asked for masking."""
+    decision = decide(
+        _policy(data_classification="internal", pii_redaction_required=True),
+        provider="openai",
+        model="qwen/qwen3.8-flash",
+        data_class="restricted",
+    )
+    assert decision.allowed is False
+    assert decision.redact_required is True
+
+    decision = decide(
+        _policy(data_classification="internal", pii_redaction_required=False),
+        provider="openai",
+        model="qwen/qwen3.8-flash",
+        data_class="restricted",
+    )
+    assert decision.allowed is False
+    assert decision.redact_required is False
+
+
+async def test_chat_redacts_then_sends_under_internal_clearance(db, tenant_ctx, monkeypatch):
+    """Send-path proof of the downgrade: a customer phone in the prompt,
+    an internal-cleared provider, mandatory redaction — the call goes
+    out masked instead of dying as an egress block (voice turns carry
+    tool results with customer phones; blocking them silences the
+    assistant, sending them raw leaks PII)."""
+    tenant_id = tenant_ctx.tenant_id
+    monkeypatch.setattr(ai_gateway, "get_settings", lambda: _StubSettings())
+    db.add(
+        AIProviderPolicy(
+            tenant_id=tenant_id,
+            provider="openai",
+            status="allowed",
+            allowed_models=[],
+            pii_redaction_required=True,
+            data_classification="internal",
+        )
+    )
+    await db.flush()
+
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = request.content.decode()
+        return httpx.Response(200, json=_ok_chat_response())
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await AIGateway().chat(
+            db,
+            tenant_id,
+            alias="fast",
+            messages=[
+                {"role": "system", "content": "today is 2026-12-19"},
+                {"role": "tool", "content": '{"phone": "01012345678", "total": 125000}'},
+            ],
+            _client=client,
+        )
+
+    assert "01012345678" not in captured["body"]
+    assert "[REDACTED_PHONE]" in captured["body"]
+    assert "2026-12-19" in captured["body"]
+    assert "125000" in captured["body"]
+
+
 async def test_chat_blocks_restricted_payload_above_clearance_on_the_send_path(
     db, tenant_ctx, monkeypatch
 ):

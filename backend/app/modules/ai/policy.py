@@ -401,6 +401,17 @@ def decide(
             )
 
     # 4. Classification clearance. Only enforced when both sides are ranked.
+    # A clearance denial still carries the policy's redaction demand: the
+    # gateway's order is Classify -> Redact -> Apply policy, so a payload
+    # that is only above clearance because of maskable identifiers gets
+    # redacted and re-evaluated at its downgraded class instead of being
+    # blocked outright. Returning redact_required=False here silently
+    # defeated that downgrade for exactly the policies that combine a low
+    # clearance with mandatory redaction (production voice 2026-12-19:
+    # internal clearance, every turn blocked). Hard denials above (explicit
+    # deny, model allow-list, residency) do not carry it — redaction cannot
+    # cure those, and the caller must see the real refusal. If the payload
+    # is still above clearance after redaction, the re-evaluation denies.
     data_level = _level(data_class)
     cleared_level = _level(policy.data_classification)
     if data_level is not None and cleared_level is not None and data_level > cleared_level:
@@ -410,7 +421,7 @@ def decide(
                 f"data class '{data_class}' exceeds provider '{provider}' clearance "
                 f"'{policy.data_classification}'"
             ),
-            redact_required=False,
+            redact_required=bool(policy.pii_redaction_required),
             policy_id=policy.id,
         )
 
