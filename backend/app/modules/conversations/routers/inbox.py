@@ -491,11 +491,22 @@ def _present_card(m) -> dict | None:
 
 
 def _provider_order(m) -> tuple:
+    # Staff reactions carry no provider timestamp, and created_at is the
+    # TRANSACTION timestamp (func.now()): a react and its withdrawal in one
+    # transaction share it exactly, so the fold order was whatever the
+    # unordered select returned — a withdrawn heart could win. The staff
+    # path stamps reacted_at (epoch, sub-second) at creation; inbound rows
+    # fall back to the provider's own timestamp.
+    reacted_at = (m.provider_metadata or {}).get("reacted_at")
+    try:
+        return (m.created_at, float(reacted_at))
+    except (TypeError, ValueError):
+        pass
     raw = ((m.payload or {}).get("raw") or {}).get("timestamp")
     try:
-        provider_time = int(raw)
+        provider_time = float(raw)
     except (TypeError, ValueError):
-        provider_time = 0
+        provider_time = 0.0
     return (m.created_at, provider_time)
 
 
@@ -874,6 +885,9 @@ async def react_to_message(
         sender_user_id=ctx.user.id,
         content_type="reaction",
         reply_to_message_id=target.id,
+        # Sub-second stamp so react -> withdraw folds in true order even
+        # inside one transaction (created_at cannot tell them apart).
+        provider_metadata={"reacted_at": datetime.now(UTC).timestamp()},
     )
     await add_outbox_event(
         ctx.session,

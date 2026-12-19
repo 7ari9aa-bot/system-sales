@@ -157,7 +157,7 @@ async def test_bundle_creation_validations(db: AsyncSession, tenant_ctx):
     var = await CatalogService.add_variant(db, tid, prod.id, price="10.00")
 
     # Invalid bundle type
-    with pytest.raises(ValidationError, match="invalid bundle_type"):
+    with pytest.raises(ValidationError, match="invalid bundle type"):
         await CatalogService.create_bundle(
             db,
             tid,
