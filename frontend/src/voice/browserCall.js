@@ -307,6 +307,15 @@ export function createMicSource({
   };
 }
 
+/** Cushion re-primed whenever playback (re)starts: at call open and
+ *  after any underrun. Answer audio is generated at roughly realtime
+ *  and paced with a server-side lead, but relay/network jitter can
+ *  still starve the playhead; scheduling the next frame at
+ *  currentTime then replays that jitter as chopped speech, frame
+ *  after frame. One short rebuffer pause rebuilds the cushion so
+ *  following frames schedule contiguously. */
+export const PCM_REBUFFER_LEAD_SECONDS = 0.18;
+
 /** السمّاعة: كل دلتا PCM16 24k بتتحوّل AudioBuffer وتتجدول ورا بعضها.
  *
  *  المصادر المجدولة بتتتبّع، فـflush() تقدر تسكّت اللي اتجدول فعلاً
@@ -357,7 +366,11 @@ export function createPcmPlayer({ win = typeof window !== "undefined" ? window :
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.connect(ctx.destination);
-    const startAt = Math.max(playhead, ctx.currentTime);
+    // Contiguous while the cushion holds; on start/underrun
+    // (playhead at or behind now) re-prime the cushion instead of
+    // scheduling at currentTime with zero margin.
+    const startAt =
+      playhead > ctx.currentTime ? playhead : ctx.currentTime + PCM_REBUFFER_LEAD_SECONDS;
     sources.add(source);
     source.onended = () => sources.delete(source);
     source.start(startAt);

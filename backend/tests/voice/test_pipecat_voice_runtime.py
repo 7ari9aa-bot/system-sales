@@ -3838,3 +3838,97 @@ async def test_relay_close_publishes_twice_when_mark_lands_before_publish():
     finally:
         await relay.close()
         await pubsub.aclose()
+
+
+# ------------------------------------- pacer: lead + backpressure ----
+
+
+async def test_pacer_bursts_jitter_lead_then_paces():
+    """Production 2026-12-19 («تقطيع رهيب»): zero-lead realtime pacing
+    over ~1x-realtime synthesis left the browser playhead with no
+    cushion. The first lead_seconds of an utterance must burst out so
+    the browser holds a jitter buffer, then frames pace at playback
+    rate — first audio is not delayed by the lead."""
+    import time
+
+    from app.workers.voice.pipeline import PacedAudioOutput
+
+    sent: list[float] = []
+
+    async def send_audio(pcm: bytes):
+        sent.append(time.monotonic())
+
+    pacer = PacedAudioOutput(send_audio=send_audio, lead_seconds=0.4, max_frames=750)
+    await pacer.start()
+    try:
+        started = time.monotonic()
+        await pacer.enqueue(b"\x01\x00" * 24000)  # 1 s of speech, 50 frames
+        await asyncio.sleep(0.15)
+        # ~20 lead frames burst + a few paced ones, not ~7 realtime ones.
+        assert len(sent) >= 18
+        assert sent[0] - started < 0.05
+        await asyncio.sleep(1.0)
+        assert len(sent) == 50
+        assert pacer.speaking is False
+    finally:
+        await pacer.stop()
+
+
+async def test_pacer_backpressure_never_drops_frames():
+    """A full queue waits the producer instead of deleting the oldest
+    speech mid-sentence; every frame arrives, in order."""
+    from app.workers.voice.pipeline import OUTPUT_FRAME_BYTES, PacedAudioOutput
+
+    received: list[int] = []
+
+    async def send_audio(pcm: bytes):
+        received.append(pcm[0])
+
+    pacer = PacedAudioOutput(send_audio=send_audio, lead_seconds=0.0, max_frames=5)
+    await pacer.start()
+    try:
+        audio = b"".join(bytes([i]) * OUTPUT_FRAME_BYTES for i in range(20))
+        await asyncio.wait_for(pacer.enqueue(audio), timeout=5)
+        await asyncio.sleep(0.6)
+        assert received == list(range(20))
+    finally:
+        await pacer.stop()
+
+
+async def test_pacer_flush_releases_waiting_producer_and_abandons_stale_audio():
+    """Barge-in while the producer is backpressured: flush frees it at
+    once, the interrupted answer's remaining audio never sounds, and
+    the next answer plays normally."""
+    from app.workers.voice.pipeline import PacedAudioOutput
+
+    sent: list[bytes] = []
+    stops = 0
+
+    async def send_audio(pcm: bytes):
+        sent.append(pcm)
+
+    async def send_playback_stop():
+        nonlocal stops
+        stops += 1
+
+    pacer = PacedAudioOutput(
+        send_audio=send_audio,
+        send_playback_stop=send_playback_stop,
+        lead_seconds=0.0,
+        max_frames=3,
+    )
+    await pacer.start()
+    try:
+        producer = asyncio.create_task(pacer.enqueue(b"\x02\x00" * 24000 * 3))
+        await asyncio.sleep(0.1)
+        await pacer.flush()
+        assert await asyncio.wait_for(producer, timeout=2) is False
+        assert stops == 1
+        settled = len(sent)
+        await asyncio.sleep(0.3)
+        assert len(sent) == settled
+        await pacer.enqueue(b"\x03\x00" * 4800)
+        await asyncio.sleep(0.3)
+        assert len(sent) > settled
+    finally:
+        await pacer.stop()

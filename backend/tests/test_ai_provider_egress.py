@@ -83,6 +83,78 @@ def test_classify_data_detects_pii_in_message_content() -> None:
     assert classify_data(pii) == "restricted"
 
 
+def test_classify_data_ordinary_business_context_is_internal() -> None:
+    """Regression (production voice 2026-12-19): the system context always
+    carries ISO dates (``today_context``), so a phone pattern matching any
+    long digit run classified every ordinary turn ``restricted`` and an
+    internal-cleared provider blocked all five turns of a call. Dates,
+    figures, epochs and UUIDs are not identifiers."""
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "النهارده عند صاحب المحل: 2026-12-19 (السبت). أمس: 2026-12-18. "
+                "start_date=2026-12-01 وend_date=2026-12-19"
+            ),
+        },
+        {"role": "user", "content": "كام مبيعات النهارده؟"},
+        {
+            "role": "tool",
+            "content": (
+                '{"as_of": "2026-12-19T12:25:58+02:00", "total": 125000, '
+                '"orders": 34000, "epoch": 1797661266, '
+                '"id": "378983f4-13c2-4697-4892-85a48c2040c7"}'
+            ),
+        },
+    ]
+    assert classify_data(messages) == "internal"
+    decision = decide(
+        _policy(data_classification="internal"),
+        provider="openai",
+        model="qwen/qwen3.8-flash",
+        data_class=classify_data(messages),
+    )
+    assert decision.allowed is True
+
+
+def test_classify_data_real_identifiers_stay_restricted() -> None:
+    """The structural detector still catches what identifies a person:
+    EG/SA mobiles (incl. Arabic-Indic digits), email, Luhn-valid card,
+    structured Egyptian national ID, landlines."""
+    for text in (
+        "رقمي 01012345678",
+        "واتساب ٠١٠١٢٣٤٥٦٧٨",
+        "call +20 100 555 7788",
+        "saudi mobile 0551234567 or +966 55 123 4567",
+        "email nour@example.com",
+        "card 4111 1111 1111 1111",
+        "my national id is 29811051234567",
+        "cairo landline 02 2345 6789",
+    ):
+        assert classify_data([{"role": "user", "content": text}]) == "restricted", text
+    # A card-shaped run that fails Luhn is a figure, not a card.
+    assert classify_data(["reference 4111 1111 1111 1112"]) == "internal"
+
+
+def test_redaction_masks_identifiers_and_leaves_dates_and_figures() -> None:
+    """Redaction and classification share one detector: masking downgrades
+    exactly the restricted payload, and business context survives."""
+    messages = [
+        {
+            "role": "user",
+            "content": "كلّم العميل على 01012345678 يوم 2026-12-19 بخصوص طلب 125000",
+        },
+        {"role": "tool", "content": '{"phone": "01012345678", "date": "2026-12-19"}'},
+    ]
+    redacted = _redact_pii(messages)
+    assert "01012345678" not in redacted[0]["content"]
+    assert "[REDACTED_PHONE]" in redacted[0]["content"]
+    assert "2026-12-19" in redacted[0]["content"]
+    assert "125000" in redacted[0]["content"]
+    assert "01012345678" not in redacted[1]["content"]
+    assert classify_data(redacted) == "internal"
+
+
 def test_classify_data_treats_multimodal_parts_as_restricted() -> None:
     image = [
         {
