@@ -19,6 +19,7 @@ env var, so the misconfiguration was invisible until the provider returned a
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import time
 from collections.abc import Awaitable, Callable
@@ -387,6 +388,9 @@ class AIGateway:
         # Each tool call the moment its arguments complete on a streamed
         # tool round, so a plain read starts while the model still writes.
         on_tool_call: Callable[[Any], Awaitable[None]] | None = None,
+        # Fired the moment a streamed round's first tool-call fragment
+        # arrives, so buffered content can be dropped unspoken.
+        on_tool_call_start: Callable[[], Awaitable[None]] | None = None,
         _client: Any | None = None,
     ) -> ChatCompletionResult:
         # §42 reserve: hold budget BEFORE anything else, so a run that cannot
@@ -407,10 +411,40 @@ class AIGateway:
         # failed, which no reader shows.
         from app.modules.ai.chat import trace as chat_trace
 
-        reservation_id, trace_id = await asyncio.gather(
-            reserve_budget(session, tenant_id, agent_id=agent_id, estimated_cost=estimated),
-            chat_trace.start("model", tools_offered=len(tools or [])),
-        )
+        # Config resolution joins the same gather ONLY when the
+        # reservation runs on its own short transaction (voice/chat
+        # turns): then the three are independent round trips and
+        # serialising them was silence before the model started.
+        # Without that mark the reservation writes on THIS session,
+        # and gathering a second query on it is concurrent use of one
+        # async session — the asyncpg InterfaceError that lost a
+        # whole spoken answer (2026-12-19). That path keeps the old
+        # serial order exactly.
+        if _budget._wants_short_transaction(session):
+            gathered = await asyncio.gather(
+                reserve_budget(session, tenant_id, agent_id=agent_id, estimated_cost=estimated),
+                chat_trace.start("model", tools_offered=len(tools or [])),
+                resolve_model_config(session, tenant_id, alias),
+                return_exceptions=True,
+            )
+            reservation_id, trace_id, config = gathered
+            if isinstance(reservation_id, BaseException):
+                raise reservation_id
+            if isinstance(trace_id, BaseException):
+                trace_id = None  # a trace line never costs the answer
+            if isinstance(config, BaseException):
+                # The hold was taken in parallel; settle it here, the
+                # finally below has not been entered yet.
+                with contextlib.suppress(Exception):
+                    await asyncio.shield(settle_reservation(session, reservation_id))
+                    await asyncio.shield(session.flush())
+                raise config
+        else:
+            reservation_id, trace_id = await asyncio.gather(
+                reserve_budget(session, tenant_id, agent_id=agent_id, estimated_cost=estimated),
+                chat_trace.start("model", tools_offered=len(tools or [])),
+            )
+            config = None  # resolved inside the try, as before
 
         # ── Everything below MUST settle the reservation, even if a pre-send
         #    gate (fairness, egress policy) rejects the call.  A single outer
@@ -418,14 +452,13 @@ class AIGateway:
         started = time.perf_counter()
         status = "ok"
         result: ChatCompletionResult | None = None
-        config: dict | None = None
         # Tokens charged to the tenant's daily fairness counter before the call (0 until charged).
         fairness_charged = 0
         # The owner's assistant times each model call onto the answer being written (a no-op
         # anywhere else); started above, in parallel with the budget hold.
         try:
-            config = await resolve_model_config(session, tenant_id, alias)
-
+            if config is None:
+                config = await resolve_model_config(session, tenant_id, alias)
             # §144: tenant fairness budget — a single tenant's AI consumption
             # must not starve the rest of the platform. This is a token-level
             # gate (estimated tokens), separate from the cost-level gate (§42)
@@ -519,9 +552,16 @@ class AIGateway:
             # Streaming is for the round that only WRITES the answer: with tools offered the
             # model may be deciding, and a half-written tool call cannot be acted on. A streamed
             # send returns the same complete, accounted result, so everything below is unchanged.
-            _stream = (on_delta is not None and not tools) or (
-                on_tool_call is not None and bool(tools)
-            )
+            # A tool round streams too when a carrier waits on its
+            # content: a direct answer (no tool call) is written in
+            # that round, and waiting for the whole round before the
+            # first sentence reached TTS was the measured voice delay
+            # (2026-12-19: brain 7.17s, model 3.38s, first audio
+            # 7.40s, streamed_sentences=1 at turn end). The caller
+            # gates the content (see runtime's delta gate): nothing
+            # is spoken until a sentence completes with no tool call
+            # started, and on_tool_call_start drops the buffer.
+            _stream = on_delta is not None or on_tool_call is not None
 
             async def _send(active: dict) -> ChatCompletionResult:
                 if _stream:
@@ -542,6 +582,7 @@ class AIGateway:
                         reasoning_effort=reasoning_effort,
                         on_delta=on_delta,
                         on_tool_call=on_tool_call,
+                        on_tool_call_start=on_tool_call_start,
                         _client=_client,
                     )
                 return await self._provider_breaker(active).call(
@@ -601,6 +642,21 @@ class AIGateway:
             raise
         finally:
             latency_ms = int((time.perf_counter() - started) * 1000)
+            logger.info(
+                "ai.model_call alias=%s model=%s latency_ms=%s first_token_ms=%s "
+                "first_tool_call_ms=%s tools_offered=%s tool_calls=%s "
+                "tokens_in=%s tokens_out=%s status=%s",
+                alias,
+                config.get("model") if config else None,
+                latency_ms,
+                result.first_token_ms if result else None,
+                result.first_tool_call_ms if result else None,
+                len(tools or []),
+                len(result.tool_calls) if result else 0,
+                result.tokens_in if result else 0,
+                result.tokens_out if result else 0,
+                status,
+            )
             tokens_in = result.tokens_in if result else 0
             tokens_out = result.tokens_out if result else 0
             if trace_id is not None:

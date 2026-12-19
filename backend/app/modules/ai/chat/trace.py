@@ -180,7 +180,8 @@ def client_trace(events: list[dict] | None) -> list[dict] | None:
 
 async def _close(turn: _Turn) -> None:
     """Give the turn's connection back. Never raises: a lost trace must not cost the answer."""
-    session, turn.session = turn.session, None
+    async with turn.append_lock:
+        session, turn.session = turn.session, None
     if session is not None:
         try:
             await session.aclose()
@@ -378,11 +379,17 @@ async def finish(phases: dict[str, int] | None = None) -> None:
         if own:
             session = core_db.get_sessionmaker()()
         try:
-            await bind_tenant(session, turn.tenant_id)
-            row = await session.execute(
-                text("SELECT trace FROM ai_chat_messages WHERE id = :id"), {"id": turn.message_id}
-            )
-            events = row.scalar_one_or_none() or []
+            # The turn's session is shared by every append and is not
+            # concurrency-safe: reading the summary on it outside the
+            # append lock raced a still-landing tool/model event —
+            # concurrent use of one async session (2026-12-19).
+            async with turn.append_lock:
+                await bind_tenant(session, turn.tenant_id)
+                row = await session.execute(
+                    text("SELECT trace FROM ai_chat_messages WHERE id = :id"),
+                    {"id": turn.message_id},
+                )
+                events = row.scalar_one_or_none() or []
         finally:
             if own:
                 await session.aclose()

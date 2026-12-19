@@ -3989,9 +3989,10 @@ async def test_pacer_prebuffers_then_bursts_jitter_lead_then_paces():
 
 def test_pacer_cushion_simulation_zero_underrun_at_095x():
     """Analytic playback simulation at generation rates 0.9-1.1x:
-    before (lead only, 180 ms browser cushion) chops at 0.95x; after
-    (0.8 s real prebuffer + 0.25 s cushion) zero underruns at 0.95x
-    for a 12 s answer."""
+    before (lead only, 180 ms browser cushion) chops at 0.95x; the
+    shipped single cushion budget (0.5 s server prebuffer + 0.22 s
+    browser lead) holds zero underruns at 0.95x for a 12 s answer —
+    the deficit there is 12*(1/0.95-1) = 0.63 s."""
 
     def sim(rate, *, prebuffer, cushion, frame=0.08, length=12.0):
         n = int(length / frame)
@@ -4014,7 +4015,7 @@ def test_pacer_cushion_simulation_zero_underrun_at_095x():
 
     for rate in (0.9, 0.95, 1.0, 1.1):
         before = sim(rate, prebuffer=0, cushion=0.18)
-        after = sim(rate, prebuffer=0.8, cushion=0.25)
+        after = sim(rate, prebuffer=0.5, cushion=0.22)
         if rate == 0.95:
             assert before > 0
             assert after == 0

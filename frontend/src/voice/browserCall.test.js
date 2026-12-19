@@ -1024,6 +1024,53 @@ describe("playback stop", () => {
     expect(sources[2].start).toHaveBeenCalledWith(10 + PCM_REBUFFER_LEAD_SECONDS);
     player.stop();
   });
+
+  it("a turn boundary is not an underrun and never grows the lead", () => {
+    const sources = [];
+    let now = 10;
+    class FakeAudioContext {
+      constructor() {
+        this.destination = {};
+      }
+      get currentTime() {
+        return now;
+      }
+      createBuffer(_channels, length, rate) {
+        return { duration: length / rate, copyToChannel: vi.fn() };
+      }
+      createBufferSource() {
+        const source = {
+          buffer: null,
+          onended: null,
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+        };
+        sources.push(source);
+        return source;
+      }
+      close() {}
+    }
+    const player = createPcmPlayer({ win: { AudioContext: FakeAudioContext } });
+    player.play(new Int16Array(2400).buffer); // turn 1, 0.1 s
+    now = 20; // long silence: the next turn's first frame
+    player.play(new Int16Array(2400).buffer);
+    now = 30;
+    player.play(new Int16Array(2400).buffer);
+    // Every turn starts at the base lead; none counts as starvation.
+    expect(player.stats()).toEqual({
+      underruns: 0,
+      rebufferLeadSeconds: PCM_REBUFFER_LEAD_SECONDS,
+    });
+    expect(sources[2].start).toHaveBeenCalledWith(30 + PCM_REBUFFER_LEAD_SECONDS);
+    // Mid-stream starvation still counts and grows the lead.
+    now = 30.5; // frame arrives 0.5 s after the last, playhead passed
+    player.play(new Int16Array(2400).buffer);
+    expect(player.stats().underruns).toBe(1);
+    expect(player.stats().rebufferLeadSeconds).toBe(PCM_REBUFFER_LEAD_SECONDS * 2);
+    player.stop();
+  });
 });
 
 describe("audible open: ready word and a resumed speaker", () => {

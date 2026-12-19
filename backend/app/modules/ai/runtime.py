@@ -97,6 +97,79 @@ def _run_limits(agent: Agent) -> dict[str, int]:
     return limits
 
 
+#: Sentence terminators that prove a spoken clause is complete. A
+#: terminator must be followed by whitespace: ``3.5`` is a figure,
+#: not a full stop.
+_SENTENCE_TERMINATORS = ".!؟?؛…"
+
+
+class _ToolRoundDeltaGate:
+    """Hold a tool round's content until it is provably the answer.
+
+    A spoken turn caps tool rounds at one, so a direct answer is
+    written in the TOOL round itself — and that round never streamed:
+    ``on_delta`` rode only the final (tools-off) round a direct
+    answer never reaches. Measured 2026-12-19: brain 7,169 ms,
+    model 3,381 ms, first audio 7,403 ms, one streamed sentence at
+    turn end. The content must stream, but a preamble before a tool
+    call must never be spoken as the answer.
+
+    The gate buffers deltas and releases them only when a complete
+    sentence (or a long clause at an Arabic comma) exists AND no
+    tool call has started. ``tool_call_started`` — fired by the
+    provider on the first tool-call fragment, not the completed
+    call — drops the buffer unspoken and mutes the rest of the
+    round. Once released, later deltas pass through; if a tool call
+    still follows, its results drive the final round and the
+    carrier dedupes the spoken prefix against the final text.
+    """
+
+    def __init__(self, on_delta: Callable[[str], Awaitable[None]]) -> None:
+        self._on_delta = on_delta
+        self._buffer: list[str] = []
+        self.released = False
+        self.tool_started = False
+
+    def reset(self) -> None:
+        """A retry/fallback attempt writes a fresh round."""
+        self._buffer.clear()
+        self.released = False
+        self.tool_started = False
+
+    async def tool_call_started(self) -> None:
+        self.tool_started = True
+        self._buffer.clear()
+
+    @staticmethod
+    def _provably_answer(text: str) -> bool:
+        for index, char in enumerate(text[:-1]):
+            if char in _SENTENCE_TERMINATORS and text[index + 1].isspace():
+                return True
+            if char == "\n" and text[:index].strip():
+                return True
+        # A long clause at an Arabic comma is answer prose, not a
+        # preamble, and TTS can start on it while the model writes
+        # the rest — waiting for the full stop was most of the wait
+        # on a two-sentence spoken answer.
+        comma = text.rfind("،")
+        if comma >= 24 and len(text) >= 40:
+            return True
+        return len(text) >= 120
+
+    async def delta(self, text: str) -> None:
+        if not text or self.tool_started:
+            return
+        if self.released:
+            await self._on_delta(text)
+            return
+        self._buffer.append(text)
+        joined = "".join(self._buffer)
+        if self._provably_answer(joined):
+            self.released = True
+            self._buffer.clear()
+            await self._on_delta(joined)
+
+
 def _canary_chosen(
     canary_percent: int,
     conversation_id: uuid.UUID | None,
@@ -1368,7 +1441,9 @@ class AgentRunner:
         retry_chains_used = 0
         max_retry_chains = 3
 
-        async def _retry_answer(*, failed_alias, msgs, tools, timeout, on_delta=None):
+        async def _retry_answer(
+            *, failed_alias, msgs, tools, timeout, on_delta=None, on_tool_call_start=None
+        ):
             """Retry an empty/failed reply on the SAME alias/model.
 
             HAMED's model rule: a retry must never silently answer on a
@@ -1422,6 +1497,7 @@ class AgentRunner:
                             ],
                             tools=tools,
                             on_delta=on_delta,
+                            on_tool_call_start=on_tool_call_start,
                             temperature=min(self._temperature(agent), 0.3),
                             max_tokens=_budget,
                             disable_reasoning=tools is None,
@@ -1601,6 +1677,17 @@ class AgentRunner:
                 _seen.add(key)
                 _tasks.append(asyncio.ensure_future(_run(request)))
 
+            # The spoken carrier (on_tool_result present) also waits on
+            # this round's content: gate it so a direct answer streams
+            # sentence-first while a tool preamble never speaks. A
+            # chat carrier keeps the old final-round-only streaming.
+            _delta_gate = (
+                _ToolRoundDeltaGate(on_delta)
+                if on_delta is not None and on_tool_result is not None and not final_step
+                else None
+            )
+            _round_delta = on_delta if final_step else (_delta_gate.delta if _delta_gate else None)
+
             async def _cancel_early(_tasks=early_tasks) -> None:
                 """Stop early reads whose round will not consume them.
 
@@ -1624,12 +1711,15 @@ class AgentRunner:
                         alias=chat_alias,
                         messages=messages,
                         tools=None if final_step else tools_schema,
-                        on_delta=on_delta if final_step else None,
+                        on_delta=_round_delta,
                         # Tool rounds stream when a carrier waits on parts:
-                        # each complete call starts its plain read early.
+                        # each complete call starts its plain read early,
+                        # and a direct answer's first sentence reaches
+                        # TTS through the gate above.
                         on_tool_call=(
                             _on_tool_call if not final_step and on_tool_result is not None else None
                         ),
+                        on_tool_call_start=(_delta_gate.tool_call_started if _delta_gate else None),
                         temperature=self._temperature(agent),
                         max_tokens=_budget,
                         # With no tools offered there is nothing left to decide: the answer is
@@ -1678,6 +1768,8 @@ class AgentRunner:
                 # One retry on a different alias before the owner sees a
                 # failure (the gateway's own failover skips `fallback`,
                 # which is exactly the routed-answer alias).
+                if _delta_gate is not None:
+                    _delta_gate.reset()
                 retry_result = await _retry_answer(
                     failed_alias=chat_alias,
                     msgs=messages,
@@ -1685,7 +1777,8 @@ class AgentRunner:
                     timeout=max(
                         0.0, (max_wall_time - (datetime.now(UTC) - started_at)).total_seconds()
                     ),
-                    on_delta=on_delta if final_step else None,
+                    on_delta=_round_delta,
+                    on_tool_call_start=(_delta_gate.tool_call_started if _delta_gate else None),
                 )
                 if retry_result is None:
                     if not final_step and tool_calls_made:
@@ -1721,6 +1814,8 @@ class AgentRunner:
                 # unbounded fallback was a way for the run to outlive the
                 # budget the limits claim to enforce.
                 if self._alias_for(agent) != "fallback":
+                    if _delta_gate is not None:
+                        _delta_gate.reset()
                     try:
                         chat_result = await asyncio.wait_for(
                             self.gateway.chat(
@@ -1732,7 +1827,10 @@ class AgentRunner:
                                 # budget-fallback path, and streaming must
                                 # not silently stop.
                                 tools=None if final_step else tools_schema,
-                                on_delta=on_delta if final_step else None,
+                                on_delta=_round_delta,
+                                on_tool_call_start=(
+                                    _delta_gate.tool_call_started if _delta_gate else None
+                                ),
                                 temperature=self._temperature(agent),
                                 max_tokens=_budget,
                                 agent_id=agent.id,
@@ -1768,6 +1866,8 @@ class AgentRunner:
             if not chat_result.tool_calls and not (chat_result.content or "").strip():
                 # An empty completion is not an answer. Retry once on a
                 # different alias before the floor (reliability round 2).
+                if _delta_gate is not None:
+                    _delta_gate.reset()
                 retry_result = await _retry_answer(
                     failed_alias=chat_alias,
                     msgs=messages,
@@ -1775,7 +1875,8 @@ class AgentRunner:
                     timeout=max(
                         0.0, (max_wall_time - (datetime.now(UTC) - started_at)).total_seconds()
                     ),
-                    on_delta=on_delta if final_step else None,
+                    on_delta=_round_delta,
+                    on_tool_call_start=(_delta_gate.tool_call_started if _delta_gate else None),
                 )
                 if retry_result is not None:
                     tokens_in += retry_result.tokens_in
@@ -3060,8 +3161,17 @@ class AgentRunner:
                     return prepared["immediate"]
                 async with _semaphore, handler_factory() as handler_session:
                     await bind_tenant(handler_session, tenant_id)
+                    # The sibling is the session for EVERYTHING this
+                    # parallel call touches. Passing the run session
+                    # here meant N parallel calls could each reach
+                    # for it (approval probe, ORM attribute refresh)
+                    # at once — concurrent use of one async session,
+                    # the asyncpg InterfaceError that lost a spoken
+                    # answer whole (2026-12-19). Plain reads never
+                    # need the run session: approvals are for HIGH /
+                    # money calls, which never run in this branch.
                     outcome = await self._run_prepared_tool_call(
-                        session,
+                        handler_session,
                         tenant_id,
                         run=run,
                         agent=agent,
