@@ -125,7 +125,7 @@ async def _available_stock(
     from app.modules.inventory.service import InventoryService
 
     by_warehouse = await InventoryService.sellable_available_by_warehouse(
-        db, tenant_id, variant_ids
+        db, tenant_id, variant_ids, channel="website"
     )
     stock: dict[UUID, int] = {}
     for (_warehouse_id, variant_id), available in by_warehouse.items():

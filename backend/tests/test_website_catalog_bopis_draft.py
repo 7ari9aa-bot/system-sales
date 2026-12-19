@@ -37,7 +37,11 @@ from app.core.user_messages import arabic_for
 from app.modules.catalog import website_platform as catalog_bridge
 from app.modules.catalog.service import CatalogService
 from app.modules.inventory.models import InventoryLot, InventoryReservation, Warehouse
-from app.modules.inventory.service import InventoryReservationService, InventoryService
+from app.modules.inventory.service import (
+    ChannelAllocationService,
+    InventoryReservationService,
+    InventoryService,
+)
 from app.modules.inventory.services.valuation import ValuationService
 from app.modules.orders import draft_carts
 from app.modules.orders import website_orders as orders_bridge
@@ -615,6 +619,51 @@ async def test_catalog_and_draft_stock_exclude_inactive_and_expired(db, tenant_c
     assert opened["pickup_points"][0]["can_fulfill"] is False
 
 
+async def test_channel_allocation_caps_catalog_and_draft_promise(db, tenant_ctx) -> None:
+    """Stock allocated to another channel is not this surface's to promise:
+    the catalog (website) and the draft link (draft_cart) read the same
+    allocation cap reserve() enforces, so neither shows units its own
+    checkout would refuse."""
+    t = tenant_ctx.tenant_id
+    product, small, _large = await _product_with_variants(db, t)
+    branch = await _warehouse(db, t)
+    await _stock(db, t, small.id, branch.id, 5)
+    await ChannelAllocationService.set_allocation(
+        db, t, warehouse_id=branch.id, variant_id=small.id, channel="pos", quantity=5
+    )
+
+    result = await catalog_bridge.website_platform_products(key_tenant=t, db=db, limit=100)
+    served = {p["id"]: p for p in result["products"]}[str(product.id)]
+    by_id = {v["variant_id"]: v for v in served["variants"]}
+    assert by_id[str(small.id)]["stock"] == 0
+
+    created = await _make_draft(
+        db,
+        tenant_ctx,
+        [{"variant_id": str(small.id), "quantity": 1}],
+        customer_name="منى",
+        customer_phone="+201001234567",
+        fulfillment_type="pickup",
+        pickup_point_id=branch.id,
+    )
+    opened = await draft_carts.public_draft_cart(_token_of(created), db=db)
+    assert opened["items"][0]["stock"] == 0
+    point = {p["id"]: p for p in opened["pickup_points"]}[str(branch.id)]
+    assert point["can_fulfill"] is False
+
+    # Reallocating to the draft channel makes the promise real again.
+    await ChannelAllocationService.set_allocation(
+        db, t, warehouse_id=branch.id, variant_id=small.id, channel="pos", quantity=2
+    )
+    await ChannelAllocationService.set_allocation(
+        db, t, warehouse_id=branch.id, variant_id=small.id, channel="draft_cart", quantity=3
+    )
+    opened = await draft_carts.public_draft_cart(_token_of(created), db=db)
+    assert opened["items"][0]["stock"] == 3
+    point = {p["id"]: p for p in opened["pickup_points"]}[str(branch.id)]
+    assert point["can_fulfill"] is True
+
+
 async def test_never_counted_variant_cannot_be_promised(db, tenant_ctx) -> None:
     t = tenant_ctx.tenant_id
     _product, small, _large = await _product_with_variants(db, t)
@@ -688,6 +737,7 @@ async def test_public_link_hides_customer_data_when_closed_or_stale(db, tenant_c
     assert opened["customer"] == {"name": None, "phone": None}
     assert opened["note"] is None
     assert opened["pickup_points"] == []
+    assert opened["items"] == []
 
     expired = await _draft_with_pii()
     row = (
@@ -722,6 +772,16 @@ async def test_public_link_hides_customer_data_when_closed_or_stale(db, tenant_c
     assert opened["customer"] == {"name": None, "phone": None}
     assert opened["note"] is None
     assert opened["order"] is None
+    assert opened["items"] == []
+    # A POST replay past the window must not resurrect the summary either.
+    with pytest.raises(ConflictError):
+        await draft_carts.public_draft_checkout(
+            _token_of(completed),
+            draft_carts.DraftCheckoutIn(
+                customer={}, fulfillment_type="pickup", pickup_point_id=branch.id
+            ),
+            db=db,
+        )
 
 
 async def test_delivery_draft_names_no_pickup_point(db, tenant_ctx) -> None:
@@ -839,6 +899,19 @@ async def test_confirm_re_reserves_a_lapsed_pickup_hold(db, tenant_ctx) -> None:
     assert await _available_at(db, small.id, branch.id) == 1
     rows = await _reservations(db, out.order_id)
     assert any(r.status == "ACTIVE" and r.expires_at is None for r in rows)
+    # The lapsed rows are superseded, never left for convert() to sum on
+    # top of the fresh hold: payment deducts the 2 units exactly once.
+    assert not any(r.status == "EXPIRED" for r in rows)
+    await InventoryReservationService.convert(db, t, out.order_id)
+    on_hand = (
+        await db.execute(
+            text(
+                "SELECT on_hand FROM inventory_balances WHERE variant_id = :v AND warehouse_id = :w"
+            ),
+            {"v": small.id, "w": branch.id},
+        )
+    ).scalar_one()
+    assert on_hand == 1  # 3 stocked - 2 sold, not 3 - 4
 
 
 async def test_confirm_refuses_when_the_promised_stock_is_gone(db, tenant_ctx) -> None:
@@ -934,10 +1007,10 @@ async def test_checkout_sees_completed_through_a_stale_session(
             ),
             db=stale,
         )
-    assert second["already_completed"] is True
-    assert second["order_id"] == first["order_id"]
-    assert (await db.execute(select(func.count()).select_from(Order))).scalar_one() == 1
-    assert await _available_at(db, small.id, branch.id) == 1
+        assert second["already_completed"] is True
+        assert second["order_id"] == first["order_id"]
+        assert (await db.execute(select(func.count()).select_from(Order))).scalar_one() == 1
+        assert await _available_at(db, small.id, branch.id) == 1
 
 
 async def test_cancel_never_overwrites_a_completed_draft(
@@ -970,10 +1043,14 @@ async def test_cancel_never_overwrites_a_completed_draft(
         )
         with pytest.raises(ConflictError):
             await draft_carts.cancel_draft_cart(_ctx(stale, tenant_ctx), uuid.UUID(created["id"]))
-    row = (
-        await db.execute(select(DraftCart).where(DraftCart.id == uuid.UUID(created["id"])))
-    ).scalar_one()
-    assert row.status == "completed"
+        row = (
+            await db.execute(
+                select(DraftCart)
+                .where(DraftCart.id == uuid.UUID(created["id"]))
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        assert row.status == "completed"
 
 
 async def test_expiry_never_overwrites_a_completed_draft(
@@ -999,8 +1076,14 @@ async def test_expiry_never_overwrites_a_completed_draft(
         held.expires_at = datetime.now(UTC) - timedelta(hours=1)
         refreshed = await draft_carts._refresh_expiry(stale, held)
         assert refreshed.status == "completed"
-    row = (await db.execute(select(DraftCart).where(DraftCart.id == draft_id))).scalar_one()
-    assert row.status == "completed"
+        row = (
+            await db.execute(
+                select(DraftCart)
+                .where(DraftCart.id == draft_id)
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        assert row.status == "completed"
 
 
 async def test_list_expiry_is_seen_through_a_stale_session(

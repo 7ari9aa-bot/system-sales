@@ -426,6 +426,10 @@ class InventoryReservationService:
         if not demand:
             return 0
 
+        # Every warehouse: convert() sums ACTIVE + EXPIRED rows wherever
+        # they sit, so an expired row left behind at any warehouse would be
+        # deducted again on top of the fresh hold (two 1-unit lines of one
+        # variant, both expired, re-held as 2, converted as 4).
         rows = (
             (
                 await session.execute(
@@ -433,7 +437,6 @@ class InventoryReservationService:
                     .where(
                         InventoryReservation.tenant_id == tenant_id,
                         InventoryReservation.order_id == order_id,
-                        InventoryReservation.warehouse_id == warehouse_id,
                     )
                     .with_for_update()
                 )
@@ -444,12 +447,16 @@ class InventoryReservationService:
         if any(r.status == "CONVERTED" for r in rows):
             return 0  # already sold; nothing to hold again
         active: dict[UUID, int] = {}
-        reusable: dict[UUID, InventoryReservation] = {}
+        superseded = 0
         for row in rows:
-            if row.status == "ACTIVE":
+            if row.status == "ACTIVE" and row.warehouse_id == warehouse_id:
                 active[row.variant_id] = active.get(row.variant_id, 0) + row.quantity
             elif row.status == "EXPIRED":
-                reusable.setdefault(row.variant_id, row)
+                # Superseded by the re-hold below (or by the ACTIVE hold
+                # that already covers demand): cancelled, never converted.
+                row.status = "CANCELLED"
+                row.cancelled_at = _now()
+                superseded += 1
 
         reheld = 0
         # Variant-id order, the global lock order every reserve loop uses.
@@ -465,23 +472,17 @@ class InventoryReservationService:
                 shortfall,
                 channel=order_row.channel,
             )
-            row = reusable.get(variant_id)
-            if row is not None and row.quantity == shortfall:
-                row.status = "ACTIVE"
-                row.expires_at = None
-                row.cancelled_at = None
-            else:
-                await MovementServiceMixin.create_reservation(
-                    session,
-                    tenant_id,
-                    variant_id=variant_id,
-                    warehouse_id=warehouse_id,
-                    order_id=order_id,
-                    quantity=shortfall,
-                    expires_at=None,
-                )
+            await MovementServiceMixin.create_reservation(
+                session,
+                tenant_id,
+                variant_id=variant_id,
+                warehouse_id=warehouse_id,
+                order_id=order_id,
+                quantity=shortfall,
+                expires_at=None,
+            )
             reheld += shortfall
-        if reheld:
+        if reheld or superseded:
             await session.flush()
         return reheld
 

@@ -148,3 +148,22 @@ test("a refused checkout shows the server reason and keeps the typed details", a
   expect(screen.getByLabelText("الاسم").value).toBe("سارة");
   expect(screen.getByText("إتمام الطلب")).toBeTruthy();
 });
+
+test("a preset branch that cannot fill the basket is not the default", async () => {
+  apiMock.mockImplementation((path, opts) => {
+    const p = String(path);
+    if (p === "/public/draft-carts/tok-1" && !opts?.method) {
+      return Promise.resolve({
+        ...basket,
+        pickup_points: [
+          { id: "w-1", name: "فرع المعادي", address: "شارع ٩", can_fulfill: false },
+          { id: "w-2", name: "فرع بعيد", address: null, can_fulfill: true },
+        ],
+      });
+    }
+    return Promise.resolve({});
+  });
+  renderPage();
+  await screen.findByText("متجر الأمل");
+  expect(screen.getByLabelText("فرع الاستلام").value).toBe("w-2");
+});

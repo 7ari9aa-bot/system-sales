@@ -225,6 +225,13 @@ MESSAGES: dict[str, str] = {
     # ---------- المنتجات ----------
     "product {product_id} has no active variants": "المنتج {0} ليس له مقاسات مفعّلة",
     "bundle not found": "الحزمة غير موجودة",
+    "invalid bundle type": "نوع الحزمة غير صحيح",
+    "bundle name cannot be empty": "يلزم إدخال اسم الحزمة",
+    "a bundle must have at least one component line": "يلزم أن تحتوي الحزمة على مكوّن واحد على الأقل",
+    "this variant is specified more than once in the bundle": "هذا الصنف مكرر في الحزمة",
+    "bundle line quantity must be positive": "كمية مكوّن الحزمة يجب أن تكون موجبة",
+    "product not found": "هذا المنتج غير موجود",
+    "this checkout link already became an order": "تحول هذا الرابط إلى طلب بالفعل؛ تواصل مع المتجر إن احتجت تفاصيله",
     "bundle has no component lines": "الحزمة ليس لها مكوّنات",
     "bundle quantity must be positive": "كمية الحزمة يجب أن تكون موجبة",
     "cannot sell an inactive bundle": "لا يمكن بيع حزمة غير مفعّلة",

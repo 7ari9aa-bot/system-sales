@@ -126,7 +126,7 @@ async def _variant_stock(db: AsyncSession, tenant_id: UUID, variant_ids: list[UU
     if not variant_ids:
         return {}
     by_warehouse = await _inventory_service().sellable_available_by_warehouse(
-        db, tenant_id, variant_ids
+        db, tenant_id, variant_ids, channel="draft_cart"
     )
     stock: dict[UUID, int] = {}
     for (_warehouse_id, variant_id), available in by_warehouse.items():
@@ -161,7 +161,7 @@ async def _pickup_points(
     # at a point is absent there and cannot be promised: checkout reserves
     # atomically and would refuse it, so can_fulfill says so up front.
     available = await _inventory_service().sellable_available_by_warehouse(
-        db, tenant_id, variant_ids
+        db, tenant_id, variant_ids, channel="draft_cart"
     )
     for point in points:
         warehouse_id = UUID(point["id"])
@@ -620,13 +620,19 @@ async def _public_out(db: AsyncSession, tenant_id: UUID, draft: DraftCart) -> di
     shop_name = (
         await db.execute(text("SELECT name FROM tenants WHERE id = :tid"), {"tid": tenant_id})
     ).scalar_one_or_none()
-    lines, subtotal = await _priced_lines(db, tenant_id, draft.items or [], currency=currency)
     completed_recently = (
         draft.status == "completed"
         and draft.completed_at is not None
         and draft.completed_at + _COMPLETED_LINK_WINDOW > _now()
     )
     show_customer = draft.status == "open" or completed_recently
+    # A dead link shows no basket either: items and subtotal are the
+    # customer's purchase, and a forwarded cancelled/expired/stale link
+    # must not hand them to a stranger.
+    if show_customer:
+        lines, subtotal = await _priced_lines(db, tenant_id, draft.items or [], currency=currency)
+    else:
+        lines, subtotal = [], Decimal("0")
     out = {
         "status": draft.status,
         "shop_name": shop_name,
@@ -724,6 +730,11 @@ async def public_draft_checkout(
     draft_id = draft.id
 
     if draft.status == "completed" and draft.completed_order_id is not None:
+        # The idempotent replay honours the same window as the GET: past
+        # it, the bearer link is a dead receipt and a POST must not
+        # resurrect the order summary the GET already withholds.
+        if draft.completed_at is None or draft.completed_at + _COMPLETED_LINK_WINDOW <= _now():
+            raise ConflictError("this checkout link already became an order")
         order = (
             await db.execute(
                 select(Order)

@@ -60,8 +60,18 @@ export default function DraftCheckout() {
           setPhone(result.customer?.phone || "");
           setFulfillment(result.fulfillment_type || "pickup");
           const preset = result.pickup_point_id;
-          const firstFulfilling = (result.pickup_points || []).find((point) => point.can_fulfill);
-          setPickupPointId(preset || firstFulfilling?.id || result.pickup_points?.[0]?.id || "");
+          const points = result.pickup_points || [];
+          const presetPoint = points.find((point) => point.id === preset);
+          const firstFulfilling = points.find((point) => point.can_fulfill);
+          // The merchant's preset wins only when it can actually fill the
+          // basket; a preset that cannot must not be the default while
+          // another branch can.
+          setPickupPointId(
+            (presetPoint?.can_fulfill ? preset : firstFulfilling?.id) ||
+              preset ||
+              points[0]?.id ||
+              ""
+          );
           setError("");
         }
         if (result.order) setPlaced(result.order);

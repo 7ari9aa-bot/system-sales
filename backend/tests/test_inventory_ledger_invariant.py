@@ -193,19 +193,22 @@ def test_an_empty_shelf_refuses_rather_than_settling_at_zero() -> None:
 
 
 def test_the_refusal_names_the_shortfall_a_must_fix() -> None:
-    """A refusal that only says "insufficient stock" gets retried. The message
-    has to carry on_hand, the requested quantity and the position, so whoever
-    sees it knows the shelf is short by N and restocks through the ledger."""
+    """A refusal that only says "insufficient stock" gets retried. The
+    shortfall (on_hand, requested, position) rides in the internal details
+    for whoever restocks through the ledger — never in the customer-facing
+    message, which must carry no ids or internal numbers."""
     variant_id = uuid.uuid4()
     warehouse_id = uuid.uuid4()
     with pytest.raises(inventory_service.InsufficientStockError) as exc:
         inventory_service.check_physical_settlement(
             on_hand=2, quantity=5, variant_id=variant_id, warehouse_id=warehouse_id
         )
-    message = str(exc.value)
-    assert "on_hand=2" in message
-    assert "sale=5" in message
-    assert str(variant_id) in message and str(warehouse_id) in message
+    assert exc.value.details["on_hand"] == 2
+    assert exc.value.details["requested"] == 5
+    assert exc.value.details["variant_id"] == str(variant_id)
+    assert exc.value.details["warehouse_id"] == str(warehouse_id)
+    assert str(variant_id) not in str(exc.value)
+    assert "on_hand=" not in str(exc.value)
 
 
 # ------------------------------------------------- the invariant, for real --
@@ -296,8 +299,9 @@ async def test_a_drifted_position_refuses_the_capture_instead_of_hiding_it(
     before = await _rows(db, variant.id, wh.id)
     from app.modules.orders.errors import InsufficientStockError
 
-    with pytest.raises(InsufficientStockError, match="on_hand=2"):
+    with pytest.raises(InsufficientStockError) as caught:
         await InventoryReservationService.convert(db, tenant_id, order.id)
+    assert caught.value.details["on_hand"] == 2
 
     # Nothing was written: no `out`/sale, no `release`, and the hold it would
     # have closed is still an ACTIVE reservation.

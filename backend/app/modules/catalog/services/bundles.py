@@ -35,7 +35,7 @@ class BundleServiceMixin:
     ) -> ProductBundle:
         """Create a new bundle or kit with component lines."""
         if bundle_type not in ("bundle", "kit"):
-            raise ValidationError(f"invalid bundle_type: {bundle_type!r}")
+            raise ValidationError("invalid bundle type", details={"bundle_type": bundle_type})
 
         name_clean = (name or "").strip()
         if not name_clean:
@@ -59,12 +59,17 @@ class BundleServiceMixin:
         for idx, line in enumerate(lines):
             var_id = UUID(str(line["variant_id"]))
             if var_id in seen_variants:
-                raise ConflictError(f"variant {var_id} specified more than once in bundle")
+                raise ConflictError(
+                    "this variant is specified more than once in the bundle",
+                    details={"variant_id": str(var_id)},
+                )
             seen_variants.add(var_id)
 
             qty = int(line.get("quantity", 0))
             if qty <= 0:
-                raise ValidationError(f"line {idx}: quantity must be positive")
+                raise ValidationError(
+                    "bundle line quantity must be positive", details={"line": idx}
+                )
 
             # Verify variant exists
             var = (
@@ -76,7 +81,7 @@ class BundleServiceMixin:
                 )
             ).scalar_one_or_none()
             if var is None:
-                raise NotFoundError(f"variant {var_id} not found")
+                raise NotFoundError("variant not found", details={"variant_id": str(var_id)})
 
             clean_lines.append({"variant_id": var_id, "quantity": qty})
 
