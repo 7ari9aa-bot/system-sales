@@ -55,6 +55,7 @@ from app.workers.voice.sawtak_tts import (
     extract_complete_sentences,
     extract_first_phrase,
     group_sentences_for_synthesis,
+    speakable_sentence,
     split_sentences,
 )
 from app.workers.voice.stt import DeepgramConfig
@@ -246,6 +247,23 @@ OUTPUT_QUEUE_MAX_FRAMES = 188
 OUTPUT_JITTER_LEAD_SECONDS = 0.7
 OUTPUT_PREBUFFER_SECONDS = 0.5
 OUTPUT_MAX_PRIME_WAIT_SECONDS = 0.8
+#: One publish (audio frame or playback-stop) may take at most this
+#: long. A Redis publish is normally single-digit ms; the socket
+#: timeout behind it is 30 s, and a sender stuck inside one publish
+#: for 30 s is a call with no voice and no log line (production
+#: 2026-12-19 20:50: greeting flushed, the whole 128-frame answer
+#: sat in this queue, no ttfa / output_stats / send_failed). Past
+#: the bound the frame drops, the failure is named, and the next
+#: frame — the next answer — still leaves.
+OUTPUT_SEND_TIMEOUT_SECONDS = 2.0
+#: Frames queued with nothing sent for this long is a stall, named
+#: in the log by the watchdog (this is also the "no ttfa" alarm:
+#: epoch_frames_sent=0 means the answer never made a sound). The
+#: prime hold (<=0.8 s) and the pacing lead (0.7 s) are both well
+#: under it, so a healthy pacer never trips it. A stall that
+#: persists another stall window gets its sender restarted.
+OUTPUT_STALL_SECONDS = 2.0
+OUTPUT_WATCHDOG_INTERVAL_SECONDS = 0.5
 #: Caller audio waiting to enter the pipeline, ceiling ~2 s. Past it
 #: the pipeline is behind real time and new frames drop (logged)
 #: rather than queueing stale speech into Pipecat's unbounded
@@ -287,6 +305,12 @@ class PacedAudioOutput:
       sender without pacing, and a producer whose epoch moved on
       abandons the rest of its audio instead of queueing speech the
       caller interrupted.
+    * The sender must never die or hang silently (2026-12-19 20:50,
+      «مفيش صوت» after the greeting flush: 128 answer frames queued,
+      none sent, no ttfa/output_stats/send_failed — the sender was
+      gone or stuck and nothing said so). Every step of the loop is
+      guarded, publishes are time-bounded, callbacks cannot kill it,
+      and a watchdog names a stall and restarts a dead/stuck sender.
     """
 
     def __init__(
@@ -300,6 +324,9 @@ class PacedAudioOutput:
         max_frames: int = OUTPUT_QUEUE_MAX_FRAMES,
         on_speaking_change: Callable[[bool], None] | None = None,
         on_frame_sending: Callable[[], None] | None = None,
+        send_timeout_seconds: float = OUTPUT_SEND_TIMEOUT_SECONDS,
+        stall_seconds: float = OUTPUT_STALL_SECONDS,
+        watchdog_interval_seconds: float = OUTPUT_WATCHDOG_INTERVAL_SECONDS,
     ) -> None:
         self._send_audio = send_audio
         self._send_playback_stop = send_playback_stop
@@ -335,6 +362,26 @@ class PacedAudioOutput:
         #: interrupted answer.
         self._send_lock = asyncio.Lock()
         self._sender: asyncio.Task | None = None
+        self._watchdog: asyncio.Task | None = None
+        #: True only between start() and stop(): a sender that ends
+        #: while this is False died, it was not shut down — restart it.
+        self._stopped = True
+        self._send_timeout_seconds = max(0.01, send_timeout_seconds)
+        self._stall_seconds = max(0.01, stall_seconds)
+        self._watchdog_interval_seconds = max(0.01, watchdog_interval_seconds)
+        #: Watchdog bookkeeping: when the queue last went non-empty,
+        #: when a frame last actually left, how many frames of the
+        #: current epoch left (0 + a stall = the missing ttfa), and
+        #: when the current stall was first named.
+        self._queue_since: float | None = None
+        self._last_sent_at: float | None = None
+        self._epoch_frames_sent = 0
+        self._stall_reported_at: float | None = None
+        self._sender_restarts = 0
+        #: Watchdog is replacing the sender itself: its done-callback
+        #: must not spawn a second one racing the replacement.
+        self._restarting_sender = False
+        self._sender_errors = 0
         self._epoch = 0
         self._send_failures = 0
         #: Audio enqueued since the last playback-stop: a flush with
@@ -357,18 +404,135 @@ class PacedAudioOutput:
         if speaking != self._speaking:
             self._speaking = speaking
             if self._on_speaking_change is not None:
-                self._on_speaking_change(speaking)
+                # A callback fault (announcing BotStarted/Stopped)
+                # must never kill the sender, a flush, or an enqueue:
+                # the caller's ear outranks the announcement.
+                try:
+                    self._on_speaking_change(speaking)
+                except Exception:  # noqa: BLE001 - named, never fatal
+                    logger.warning(
+                        "voice.pipecat_output_callback_failed session=%s callback=speaking_change",
+                        self._session_id,
+                        exc_info=True,
+                    )
+
+    def _spawn_sender(self) -> None:
+        self._sender = asyncio.create_task(self._send_loop(), name="pipecat-output-pacer")
+        self._sender.add_done_callback(self._sender_done)
+
+    def _sender_done(self, task: asyncio.Task) -> None:
+        if self._stopped or self._restarting_sender or task is not self._sender:
+            return
+        # The loop guards every iteration, so reaching here means an
+        # external cancellation or a BaseException: name it and put a
+        # sender back before the next answer queues into silence.
+        exc = None if task.cancelled() else task.exception()
+        logger.error(
+            "voice.pipecat_output_sender_died session=%s cancelled=%s queue_depth=%s",
+            self._session_id,
+            task.cancelled(),
+            len(self._frames),
+            exc_info=(type(exc), exc, exc.__traceback__) if exc is not None else None,
+        )
+        self._sender_restarts += 1
+        self._spawn_sender()
 
     async def start(self) -> None:
-        if self._sender is None:
-            self._sender = asyncio.create_task(self._send_loop(), name="pipecat-output-pacer")
+        self._stopped = False
+        if self._sender is None or self._sender.done():
+            self._spawn_sender()
+        if self._watchdog is None or self._watchdog.done():
+            self._watchdog = asyncio.create_task(
+                self._watchdog_loop(), name="pipecat-output-watchdog"
+            )
 
     async def stop(self) -> None:
+        self._stopped = True
+        if self._watchdog is not None:
+            self._watchdog.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._watchdog
+            self._watchdog = None
         if self._sender is not None:
             self._sender.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._sender
             self._sender = None
+
+    async def _watchdog_loop(self) -> None:
+        """Name a stall (incl. missing ttfa); restart a stuck sender.
+
+        A dead sender is restarted by its done-callback at once; this
+        loop is the backstop for the sender that is alive but not
+        sending — hung in a publish past its bound, wedged on a lock,
+        or waiting on a wakeup that never comes. First sighting logs
+        the stall with the numbers that name it; a stall still there
+        one window later cancels and replaces the sender (awaiting
+        the old one first, so two senders never race frames).
+        """
+        while not self._stopped:
+            await asyncio.sleep(self._watchdog_interval_seconds)
+            if self._stopped:
+                return
+            sender = self._sender
+            if sender is None or sender.done():
+                # Done-callback normally beats us here; if it somehow
+                # did not, silence is still not an option.
+                if not self._stopped:
+                    logger.error(
+                        "voice.pipecat_output_sender_died session=%s cancelled=%s "
+                        "queue_depth=%s watchdog=1",
+                        self._session_id,
+                        bool(sender and sender.cancelled()),
+                        len(self._frames),
+                    )
+                    self._sender_restarts += 1
+                    self._spawn_sender()
+                continue
+            if not self._frames or self._queue_since is None:
+                self._stall_reported_at = None
+                continue
+            now = time.monotonic()
+            last_progress = max(self._queue_since, self._last_sent_at or 0.0)
+            if now - last_progress < self._stall_seconds:
+                self._stall_reported_at = None
+                continue
+            if self._stall_reported_at is None:
+                self._stall_reported_at = now
+                logger.error(
+                    "voice.pipecat_output_stalled session=%s queue_depth=%s "
+                    "epoch_frames_sent=%s stalled_ms=%s sender_restarts=%s",
+                    self._session_id,
+                    len(self._frames),
+                    self._epoch_frames_sent,
+                    int((now - last_progress) * 1000),
+                    self._sender_restarts,
+                )
+                continue
+            if now - self._stall_reported_at < self._stall_seconds:
+                continue
+            logger.error(
+                "voice.pipecat_output_sender_restarted session=%s queue_depth=%s "
+                "epoch_frames_sent=%s",
+                self._session_id,
+                len(self._frames),
+                self._epoch_frames_sent,
+            )
+            self._stall_reported_at = None
+            self._sender_restarts += 1
+            self._restarting_sender = True
+            try:
+                sender.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await asyncio.wait_for(asyncio.shield(sender), timeout=self._stall_seconds)
+                if not self._stopped and (self._sender is sender or self._sender.done()):
+                    self._spawn_sender()
+            finally:
+                self._restarting_sender = False
+            # The replacement gets a fresh stall window from now:
+            # queued frames are old through no fault of its own.
+            self._queue_since = time.monotonic()
+            self._last_sent_at = None
 
     async def flush(self, *, force: bool = False) -> None:
         """Drop queued speech and tell the browser to stop playing.
@@ -385,6 +549,9 @@ class PacedAudioOutput:
             self._playout_cursor = None
             self._primed = self._prebuffer_seconds <= 0
             self._priming_since = None
+            self._queue_since = None
+            self._epoch_frames_sent = 0
+            self._stall_reported_at = None
             should_stop = self._dirty or force
             self._dirty = False
             self._condition.notify_all()
@@ -396,8 +563,23 @@ class PacedAudioOutput:
             )
         self._set_speaking(False)
         if should_stop and self._send_playback_stop is not None:
-            async with self._send_lock:
-                await self._send_playback_stop()
+            # Bounded and guarded: a hung/failed stop publish must
+            # never hang the barge-in (the InterruptionFrame behind
+            # it) or the close, nor kill the relay task awaiting
+            # interrupt(). The epoch already silenced everything
+            # queued here; the stop only clears the browser's queue.
+            try:
+                async with asyncio.timeout(self._send_timeout_seconds * 2):
+                    async with self._send_lock:
+                        await asyncio.wait_for(
+                            self._send_playback_stop(), timeout=self._send_timeout_seconds
+                        )
+            except Exception:  # noqa: BLE001 - named, never fatal
+                logger.warning(
+                    "voice.pipecat_output_stop_failed session=%s",
+                    self._session_id,
+                    exc_info=True,
+                )
 
     async def enqueue(self, audio: bytes) -> bool:
         """Queue answer PCM in 80 ms frames; wait rather than drop.
@@ -422,6 +604,8 @@ class PacedAudioOutput:
                     await self._condition.wait()
                 if self._epoch != epoch:
                     return False
+                if not self._frames and self._queue_since is None:
+                    self._queue_since = time.monotonic()
                 self._frames.append((epoch, chunk))
                 if len(self._frames) > self.stats["queue_depth_max"]:
                     self.stats["queue_depth_max"] = len(self._frames)
@@ -442,6 +626,8 @@ class PacedAudioOutput:
         """
         async with self._condition:
             if self._pending:
+                if not self._frames and self._queue_since is None:
+                    self._queue_since = time.monotonic()
                 self._frames.append((self._epoch, bytes(self._pending)))
                 self._pending.clear()
             self._primed = True
@@ -472,6 +658,8 @@ class PacedAudioOutput:
                         continue
                 if self._frames:
                     frame = self._frames.popleft()
+                    if not self._frames:
+                        self._queue_since = None
                     self._condition.notify_all()
                     return frame
                 # Idle: speaking ends when the browser's estimated
@@ -513,67 +701,113 @@ class PacedAudioOutput:
 
     async def _send_loop(self) -> None:
         while True:
-            epoch, chunk = await self._next_frame()
-            if epoch != self._epoch:
-                # Queued before a flush, reached after it: stale
-                # speech drops at once, never paced into the next
-                # answer's cushion.
-                continue
-            now = time.monotonic()
-            if self._playout_cursor is not None and self._playout_cursor < now - 0.02:
-                # Underrun: playback starved. Count it and re-prime —
-                # the next frames hold until a real cushion exists
-                # again instead of dribbling at generation rate.
-                self.stats["underruns"] += 1
-                logger.warning(
-                    "voice.pipecat_output_underrun session=%s underruns=%s queue_depth=%s",
-                    self._session_id,
-                    int(self.stats["underruns"]),
-                    len(self._frames),
-                )
-                self._primed = self._prebuffer_seconds <= 0
-                self._priming_since = now
-                self._playout_cursor = None
-                # Re-queue this frame at the head and let _next_frame
-                # apply the prime gate to it like any other.
-                async with self._condition:
-                    self._frames.appendleft((epoch, chunk))
-                    self._condition.notify_all()
-                continue
-            if self._playout_cursor is None:
-                self._playout_cursor = now
-            due = self._playout_cursor - self._lead_seconds
-            if due > now:
-                await asyncio.sleep(due - now)
-                if epoch != self._epoch:
-                    continue
-            if self._on_frame_sending is not None:
-                self._on_frame_sending()
             try:
-                async with self._send_lock:
-                    # A flush may have landed while this frame waited
-                    # for the lock behind the playback-stop.
-                    if epoch != self._epoch:
-                        continue
-                    publish_started = time.perf_counter()
-                    await self._send_audio(chunk)
-                    publish_ms = (time.perf_counter() - publish_started) * 1000
-                    self.stats["frames_sent"] += 1
-                    self.stats["publish_ms_total"] += publish_ms
-                    if publish_ms > self.stats["publish_ms_max"]:
-                        self.stats["publish_ms_max"] = publish_ms
-            except Exception:  # noqa: BLE001 - one frame, not the call
-                # A failed publish (a Redis blip) drops this frame;
-                # letting it kill the sender would silence every
-                # later answer while the call still looks ready.
-                self._send_failures += 1
-                if self._send_failures == 1 or self._send_failures % 100 == 0:
-                    logger.warning(
-                        "voice.pipecat_output_send_failed session=%s failures=%s",
+                await self._send_one()
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - the sender must not die
+                # Anything outside the publish itself (frame fetch,
+                # pacing, callbacks, cursor arithmetic) used to kill
+                # this task silently and every later answer queued
+                # into a dead pacer (2026-12-19 20:50). Name it,
+                # breathe, and keep sending.
+                self._sender_errors += 1
+                if self._sender_errors == 1 or self._sender_errors % 100 == 0:
+                    logger.error(
+                        "voice.pipecat_output_sender_error session=%s errors=%s queue_depth=%s",
                         self._session_id,
-                        self._send_failures,
+                        self._sender_errors,
+                        len(self._frames),
                         exc_info=True,
                     )
+                await asyncio.sleep(0.05)
+
+    async def _send_one(self) -> None:
+        epoch, chunk = await self._next_frame()
+        if epoch != self._epoch:
+            # Queued before a flush, reached after it: stale speech
+            # drops at once, never paced into the next answer's
+            # cushion.
+            return
+        now = time.monotonic()
+        if self._playout_cursor is not None and self._playout_cursor < now - 0.02:
+            # Underrun: playback starved. Count it and re-prime — the
+            # next frames hold until a real cushion exists again
+            # instead of dribbling at generation rate.
+            self.stats["underruns"] += 1
+            logger.warning(
+                "voice.pipecat_output_underrun session=%s underruns=%s queue_depth=%s",
+                self._session_id,
+                int(self.stats["underruns"]),
+                len(self._frames),
+            )
+            self._primed = self._prebuffer_seconds <= 0
+            self._priming_since = now
+            self._playout_cursor = None
+            # Re-queue this frame at the head and let _next_frame
+            # apply the prime gate to it like any other.
+            async with self._condition:
+                if not self._frames and self._queue_since is None:
+                    self._queue_since = now
+                self._frames.appendleft((epoch, chunk))
+                self._condition.notify_all()
+            return
+        if self._playout_cursor is None:
+            self._playout_cursor = now
+        due = self._playout_cursor - self._lead_seconds
+        if due > now:
+            await asyncio.sleep(due - now)
+            if epoch != self._epoch:
+                return
+        try:
+            async with self._send_lock:
+                # A flush may have landed while this frame waited for
+                # the lock behind the playback-stop.
+                if epoch != self._epoch:
+                    return
+                if self._on_frame_sending is not None:
+                    # Only now is this frame really leaving: ttfa and
+                    # BotStartedSpeaking must not fire for stale
+                    # speech a flush already silenced. Guarded — a
+                    # callback fault never kills the sender.
+                    try:
+                        self._on_frame_sending()
+                    except Exception:  # noqa: BLE001 - named, never fatal
+                        logger.warning(
+                            "voice.pipecat_output_callback_failed session=%s "
+                            "callback=frame_sending",
+                            self._session_id,
+                            exc_info=True,
+                        )
+                publish_started = time.perf_counter()
+                await asyncio.wait_for(self._send_audio(chunk), timeout=self._send_timeout_seconds)
+                publish_ms = (time.perf_counter() - publish_started) * 1000
+                self.stats["frames_sent"] += 1
+                self.stats["publish_ms_total"] += publish_ms
+                if publish_ms > self.stats["publish_ms_max"]:
+                    self.stats["publish_ms_max"] = publish_ms
+                self._last_sent_at = time.monotonic()
+                if epoch == self._epoch:
+                    self._epoch_frames_sent += 1
+        except Exception:  # noqa: BLE001 - one frame, not the call
+            # A failed/timed-out publish drops this frame; letting it
+            # kill or hang the sender would silence every later
+            # answer while the call still looks ready.
+            self._send_failures += 1
+            if self._send_failures == 1 or self._send_failures % 100 == 0:
+                logger.warning(
+                    "voice.pipecat_output_send_failed session=%s failures=%s",
+                    self._session_id,
+                    self._send_failures,
+                    exc_info=True,
+                )
+        # Advance the playhead estimate only if this frame's epoch is
+        # still live. A flush landing DURING the publish resets the
+        # cursor to None under us; the old unconditional ``+=`` then
+        # raised TypeError and killed the sender silently — the
+        # 2026-12-19 20:50 «مفيش صوت» (greeting flushed mid-publish,
+        # the whole next answer queued behind a dead sender).
+        if epoch == self._epoch and self._playout_cursor is not None:
             self._playout_cursor += len(chunk) / (WIRE_RATE * 2)
 
 
@@ -902,8 +1136,21 @@ def build_call_session(
     # Whether answer audio is actually playing (paced queue non-empty /
     # sender mid-frame), shared Output -> Brain: the brain's own flag
     # only covers the instant it pushes text frames, which is not when
-    # an STT error lands mid-answer.
-    playback: dict[str, bool] = {"speaking": False}
+    # an STT error lands mid-answer. ``pending_chunks`` counts text
+    # chunks pushed to TTS whose synthesis has not finished: between
+    # the push and the first audio frame (Sawtak TTFA) nothing is
+    # playing yet, but the bot IS speaking — speech starting in that
+    # window is an interruption candidate, not speech over silence
+    # (the greeting used to die exactly there: _speaking reset the
+    # moment its text was pushed, ~0.7 s before any sound).
+    playback: dict = {"speaking": False, "pending_chunks": 0}
+    # The caller's TRUE VAD state, written by the turn gate (which
+    # sees the stop it then holds) and by the brain when no gate is
+    # wired. The brain's own _user_speaking stays True through a
+    # Smart Turn hold, so the sustained-speech timer must read this,
+    # never that: a backchannel that already ended is not sustained
+    # speech, however long the gate holds its stop.
+    vad_state: dict = {"speaking": False, "gate_authoritative": False}
     # Caller bytes queued into the pipeline but not yet consumed by
     # InputProcessor; PipecatCallSession.queue_audio bounds it.
     pending_input: dict[str, int] = {"bytes": 0}
@@ -1060,6 +1307,7 @@ def build_call_session(
                 return
             if isinstance(frame, VADUserStartedSpeakingFrame):
                 self._vad_speaking = True
+                vad_state["speaking"] = True
                 if self._held_stop is not None:
                     # Speech resumed inside the hold: the pause was
                     # mid-sentence, exactly what the gate exists to
@@ -1077,6 +1325,9 @@ def build_call_session(
                 return
             if isinstance(frame, VADUserStoppedSpeakingFrame):
                 self._vad_speaking = False
+                # True silence starts NOW, even though the stop frame
+                # itself is held for judging below.
+                vad_state["speaking"] = False
                 marks["vad_stop_at"] = time.perf_counter()
                 self._held_since = marks["vad_stop_at"]
                 self._held_stop = frame
@@ -1192,15 +1443,25 @@ def build_call_session(
                 self._turn_task.cancel()
 
         def _bot_audible(self) -> bool:
-            """Answer/greeting audio is actually sounding (or queued to).
+            """Answer/greeting audio is sounding, queued, or synthesising.
 
             The pacer's speaking flag covers enqueue through the
-            browser's estimated playhead; ``_speaking`` covers the
-            instant text frames are pushed. Thinking silence is NOT
-            audible: speech over thinking is a new question and
-            interrupts at once, no word floor.
+            browser's estimated playhead; ``pending_chunks`` covers
+            the synthesis window before the first frame exists
+            (greeting/answer TTFA — speech there must earn the
+            interruption like speech over playback, or a cough at
+            call open kills a greeting nobody has heard yet);
+            ``_speaking`` covers the instant text frames are pushed.
+            Thinking silence is NOT audible: speech over thinking is
+            a new question and interrupts at once, no word floor.
             """
-            return playback["speaking"] or self._speaking
+            return playback["speaking"] or playback["pending_chunks"] > 0 or self._speaking
+
+        def _note_chunk_pushed(self) -> None:
+            playback["pending_chunks"] += 1
+
+        def _note_chunk_failed(self) -> None:
+            playback["pending_chunks"] = max(0, playback["pending_chunks"] - 1)
 
         def _clear_candidate(self) -> None:
             self._interruption_candidate = False
@@ -1223,7 +1484,11 @@ def build_call_session(
                 await asyncio.sleep(BARGE_IN_SUSTAINED_SECONDS)
             except asyncio.CancelledError:
                 return
-            if self._interruption_candidate and self._user_speaking and not self._closed:
+            # vad_state, not _user_speaking: during a Smart Turn hold
+            # the brain has not seen the VAD stop yet, so its flag is
+            # stale-True for a backchannel that already ended — that
+            # stale read interrupted the bot for «تمام» (2026-12-19).
+            if self._interruption_candidate and vad_state["speaking"] and not self._closed:
                 await self._barge_in(reason="sustained_speech")
 
         def discard_pending_transcript(self) -> None:
@@ -1272,7 +1537,7 @@ def build_call_session(
             if self._greeted or self._closed or self._handed_off:
                 return
             self._greeted = True
-            if self._user_speaking:
+            if vad_state["speaking"] or self._user_speaking:
                 # The caller is already talking: a greeting over
                 # their question is the interruption, not theirs.
                 logger.info("voice.pipecat_greeting_skipped session=%s", session_id)
@@ -1283,9 +1548,18 @@ def build_call_session(
                     return
                 self._speaking = True
                 try:
+                    # Pending from the push until TTSStopped at the
+                    # output: _speaking alone resets here, a whole
+                    # Sawtak TTFA before the first sound, and speech
+                    # in that window used to kill the greeting as
+                    # "speech over silence".
+                    self._note_chunk_pushed()
                     await self.push_frame(LLMFullResponseStartFrame())
                     await self.push_frame(LLMTextFrame(GREETING_SENTENCE + " "))
                     await self.push_frame(LLMFullResponseEndFrame())
+                except BaseException:
+                    self._note_chunk_failed()
+                    raise
                 finally:
                     self._speaking = False
 
@@ -1302,6 +1576,7 @@ def build_call_session(
                 speaking = (
                     self._speaking
                     or playback["speaking"]
+                    or playback["pending_chunks"] > 0
                     or (self._turn_task is not None and not self._turn_task.done())
                 )
                 if self._closed or self._handed_off or speaking:
@@ -1316,14 +1591,21 @@ def build_call_session(
                 if now - self._last_stt_failure_at < STT_FAILURE_COOLDOWN_SECONDS:
                     return
                 self._last_stt_failure_at = now
-                await self.push_frame(LLMFullResponseStartFrame())
-                await self.push_frame(LLMTextFrame(STT_FAILURE_SENTENCE + " "))
-                await self.push_frame(LLMFullResponseEndFrame())
+                self._note_chunk_pushed()
+                try:
+                    await self.push_frame(LLMFullResponseStartFrame())
+                    await self.push_frame(LLMTextFrame(STT_FAILURE_SENTENCE + " "))
+                    await self.push_frame(LLMFullResponseEndFrame())
+                except BaseException:
+                    self._note_chunk_failed()
+                    raise
 
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
             if isinstance(frame, VADUserStartedSpeakingFrame):
                 self._user_speaking = True
+                if not vad_state["gate_authoritative"]:
+                    vad_state["speaking"] = True
                 self._speculated_this_utterance = False
                 # A new utterance may repeat the last one's words;
                 # its caption must not be deduped away.
@@ -1384,6 +1666,8 @@ def build_call_session(
                 return
             if isinstance(frame, VADUserStoppedSpeakingFrame):
                 self._user_speaking = False
+                if not vad_state["gate_authoritative"]:
+                    vad_state["speaking"] = False
                 marks["speech_ended_at"] = time.perf_counter()
                 if self._pending_flush_task is not None:
                     self._pending_flush_task.cancel()
@@ -1629,9 +1913,13 @@ def build_call_session(
                             # model finished. A clause also speaks
                             # sentence-final; reconciliation keeps
                             # the original text.
-                            speakable = item
-                            if speakable[-1:] in ("،", "؛", ",", ";"):
-                                speakable = speakable[:-1] + "."
+                            # The SAME canonical text the prefetch
+                            # keyed on: a clause prefetched as «…،»
+                            # and spoken as «….» never matched, and
+                            # its producer held a synthesis slot
+                            # forever.
+                            speakable = speakable_sentence(item)
+                            self._note_chunk_pushed()
                             await self.push_frame(LLMFullResponseStartFrame())
                             await self.push_frame(LLMTextFrame(speakable + " "))
                             await self.push_frame(LLMFullResponseEndFrame())
@@ -1863,6 +2151,11 @@ def build_call_session(
             )
 
         async def flush(self, *, force: bool = False) -> None:
+            # Whatever was synthesising is interrupted with the
+            # playback: an interrupted context may never push its
+            # TTSStopped, and a leaked pending count would make every
+            # later utterance an interruption candidate forever.
+            playback["pending_chunks"] = 0
             await self._pacer.flush(force=force)
 
         async def process_frame(self, frame: Frame, direction: FrameDirection):
@@ -1881,6 +2174,7 @@ def build_call_session(
                 await self.push_frame(frame, direction)
                 return
             if isinstance(frame, TTSStoppedFrame) and direction is FrameDirection.DOWNSTREAM:
+                playback["pending_chunks"] = max(0, playback["pending_chunks"] - 1)
                 await self._pacer.mark_utterance_end()
                 await self.push_frame(frame, direction)
                 return
@@ -1912,6 +2206,10 @@ def build_call_session(
     )
     processors = [InputProcessor(), VADProcessor(vad_analyzer=vad_analyzer)]
     if turn_analyzer is not None:
+        # The gate sees the true VAD stop first (and holds it); the
+        # brain processing the earlier start afterwards must not
+        # overwrite that truth back to speaking.
+        vad_state["gate_authoritative"] = True
         processors.append(TurnGateProcessor(turn_analyzer))
     processors.extend([stt, brain, tts, output])
     pipeline = Pipeline(processors)

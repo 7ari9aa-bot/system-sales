@@ -138,14 +138,26 @@ the interrupt control (one word is a backchannel, «تمام», and does
 not stop the answer or the greeting) — cancels the HTTP
 stream immediately; Sawtak charges for delivered audio including
 partial streams, so cancelled sentences are billed and never retried
-blindly. Answer audio is paced out in real time (20 ms frames), and
-barge-in/handoff/close flush the paced queue and send a
-`playback_stop` frame so the browser discards speech it already
+blindly. Answer audio is paced out in real time (80 ms frames behind a real
+prebuffer), and barge-in/handoff/close flush the paced queue and send
+a `playback_stop` frame so the browser discards speech it already
 scheduled instead of playing it over the caller — one stop per
 interrupted answer, never a burst whose last stop lands after the
-next answer starts. A failed answer-audio publish drops that one
-20 ms frame (counted, logged); it never kills the pacer and silences
-every later answer. Provider failures
+next answer starts. A failed or hung publish drops that one frame
+(counted, logged, time-bounded); it never kills or hangs the pacer.
+The pacer sender is supervised: every loop step is guarded, a
+watchdog names a stall (`voice.pipecat_output_stalled`, with
+`epoch_frames_sent=0` when an answer never made a sound) and
+restarts a dead/stuck sender (`voice.pipecat_output_sender_died` /
+`_restarted`) — a flush landing mid-publish used to kill the sender
+silently and queue the whole next answer behind it (2026-12-19).
+Speech starting while a greeting/answer is still synthesising counts
+as speech over the bot (pending chunks), not over silence, and the
+sustained-speech interruption reads the true VAD state from the turn
+gate, so a backchannel whose stop is held incomplete never
+interrupts after it ended. Prefetch and playback share one canonical
+spoken text per chunk (a clause «…،» speaks as «….»), so a prefetched
+clause is always the one consumed. Provider failures
 arrive on Pipecat's `on_pipeline_error` (ErrorFrames travel upstream,
 never to a downstream processor): a transient STT failure is spoken
 to the caller in فصحى, rate-limited, and the call continues; a

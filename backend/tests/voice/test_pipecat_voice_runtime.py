@@ -4609,3 +4609,393 @@ async def test_egyptian_speech_wer_through_production_settings():
     wer = total_err / max(1, total_ref)
     print(f"egyptian WER={wer:.3f} errors={total_err}/{total_ref}")
     assert wer < 0.35
+
+
+# ---------------- sender death / watchdog / barge-in windows ----------------
+
+
+async def test_pacer_flush_during_publish_does_not_kill_sender():
+    """Production 2026-12-19 20:50 («مفيش صوت»): the greeting flush
+    landed while a frame was publishing, reset the playout cursor to
+    None under the sender, and the unconditional cursor advance then
+    killed the sender task silently — the whole 128-frame answer
+    queued behind a dead pacer, no ttfa/output_stats/send_failed."""
+    from app.workers.voice.pipeline import OUTPUT_FRAME_BYTES, PacedAudioOutput
+
+    frame = b"\x01\x00" * (OUTPUT_FRAME_BYTES // 2)
+    sent: list[bytes] = []
+    gate = asyncio.Event()
+
+    async def send_audio(pcm: bytes):
+        if not gate.is_set():
+            await gate.wait()  # publish in flight while the flush lands
+        sent.append(pcm)
+
+    async def send_playback_stop():
+        return None
+
+    pacer = PacedAudioOutput(
+        send_audio=send_audio,
+        send_playback_stop=send_playback_stop,
+        lead_seconds=0.0,
+        prebuffer_seconds=0.0,
+    )
+    await pacer.start()
+    try:
+        for _ in range(42):  # the greeting
+            await pacer.enqueue(frame)
+        await asyncio.sleep(0.2)  # sender inside the first publish
+        flush_task = asyncio.create_task(pacer.flush())
+        await asyncio.sleep(0.1)
+        gate.set()  # publish completes after the flush reset the cursor
+        await asyncio.wait_for(flush_task, timeout=3)
+        assert not pacer._sender.done(), "flush during publish killed the sender"
+        for _ in range(128):  # the answer that never sounded
+            await pacer.enqueue(frame)
+        await pacer.mark_utterance_end()
+        for _ in range(50):
+            if len(sent) >= 10:
+                break
+            await asyncio.sleep(0.05)
+        assert len(sent) >= 10, "answer queued behind a dead sender"
+    finally:
+        await pacer.stop()
+
+
+async def test_pacer_sender_survives_callback_fault_and_hung_publish():
+    """A raising on_frame_sending and a publish that hangs past its
+    bound each drop at most one frame; the flush never hangs behind
+    the hung publish and the next answer still leaves."""
+    from app.workers.voice.pipeline import OUTPUT_FRAME_BYTES, PacedAudioOutput
+
+    frame = b"\x01\x00" * (OUTPUT_FRAME_BYTES // 2)
+    sent: list[bytes] = []
+    calls = {"n": 0}
+
+    def on_frame_sending():
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise RuntimeError("announce exploded")
+
+    async def send_audio(pcm: bytes):
+        if calls["n"] == 5:
+            await asyncio.sleep(3600)  # hung publish, bounded by the pacer
+        sent.append(pcm)
+
+    async def send_playback_stop():
+        await asyncio.sleep(3600)  # hung stop must not hang the flush
+
+    pacer = PacedAudioOutput(
+        send_audio=send_audio,
+        send_playback_stop=send_playback_stop,
+        lead_seconds=0.0,
+        prebuffer_seconds=0.0,
+        on_frame_sending=on_frame_sending,
+        send_timeout_seconds=0.2,
+    )
+    await pacer.start()
+    try:
+        for _ in range(10):
+            await pacer.enqueue(frame)
+        await pacer.mark_utterance_end()
+        await asyncio.sleep(0.6)
+        assert not pacer._sender.done()
+        assert len(sent) >= 5
+        await asyncio.wait_for(pacer.flush(), timeout=3)
+        settled = len(sent)
+        for _ in range(10):
+            await pacer.enqueue(frame)
+        await pacer.mark_utterance_end()
+        for _ in range(50):
+            if len(sent) > settled + 3:
+                break
+            await asyncio.sleep(0.05)
+        assert len(sent) > settled + 3, "next answer never left the pacer"
+    finally:
+        await pacer.stop()
+
+
+async def test_pacer_watchdog_names_stall_and_restarts_stuck_sender(caplog):
+    """Frames queued with nothing sent (the missing ttfa) are named
+    in the log, and a sender stuck past another stall window is
+    restarted so the queued answer sounds."""
+    import logging
+
+    from app.workers.voice.pipeline import OUTPUT_FRAME_BYTES, PacedAudioOutput
+
+    frame = b"\x01\x00" * (OUTPUT_FRAME_BYTES // 2)
+    sent: list[bytes] = []
+    hang = {"on": True}
+
+    async def send_audio(pcm: bytes):
+        if hang["on"]:
+            await asyncio.sleep(3600)
+        sent.append(pcm)
+
+    pacer = PacedAudioOutput(
+        send_audio=send_audio,
+        lead_seconds=0.0,
+        prebuffer_seconds=0.0,
+        send_timeout_seconds=30.0,  # watchdog, not the bound, must act
+        stall_seconds=0.2,
+        watchdog_interval_seconds=0.05,
+    )
+    await pacer.start()
+    try:
+        with caplog.at_level(logging.ERROR, logger="app.workers.voice.pipeline"):
+            for _ in range(10):
+                await pacer.enqueue(frame)
+            await pacer.mark_utterance_end()
+            for _ in range(60):
+                if "voice.pipecat_output_stalled" in caplog.text:
+                    break
+                await asyncio.sleep(0.05)
+            assert "voice.pipecat_output_stalled" in caplog.text
+            assert "epoch_frames_sent=0" in caplog.text
+            hang["on"] = False
+            for _ in range(80):
+                if sent:
+                    break
+                await asyncio.sleep(0.05)
+            assert sent, "watchdog never restarted the stuck sender"
+            assert "voice.pipecat_output_sender_restarted" in caplog.text
+    finally:
+        await pacer.stop()
+
+
+async def test_pacer_dead_sender_is_restarted_and_named(caplog):
+    """An externally cancelled sender (the silent-death class) is
+    logged by name and replaced; queued speech still sounds."""
+    import logging
+
+    from app.workers.voice.pipeline import OUTPUT_FRAME_BYTES, PacedAudioOutput
+
+    frame = b"\x01\x00" * (OUTPUT_FRAME_BYTES // 2)
+    sent: list[bytes] = []
+
+    async def send_audio(pcm: bytes):
+        sent.append(pcm)
+
+    pacer = PacedAudioOutput(send_audio=send_audio, lead_seconds=0.0, prebuffer_seconds=0.0)
+    await pacer.start()
+    try:
+        with caplog.at_level(logging.ERROR, logger="app.workers.voice.pipeline"):
+            pacer._sender.cancel()
+            await asyncio.sleep(0.1)
+            assert "voice.pipecat_output_sender_died" in caplog.text
+            for _ in range(10):
+                await pacer.enqueue(frame)
+            await pacer.mark_utterance_end()
+            for _ in range(50):
+                if len(sent) >= 5:
+                    break
+                await asyncio.sleep(0.05)
+            assert len(sent) >= 5
+    finally:
+        await pacer.stop()
+
+
+async def test_vad_during_greeting_ttfa_does_not_kill_greeting():
+    """Speech starting while the greeting is still synthesising (no
+    audio yet) is an interruption candidate with the word floor, not
+    speech over silence: one word keeps the greeting, two stop it."""
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import InterimTranscriptionFrame, VADUserStartedSpeakingFrame
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    from app.workers.voice.pipeline import build_call_session
+    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
+    from app.workers.voice.stt import DeepgramConfig
+
+    class SlowSawtak(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request):
+            await asyncio.sleep(0.8)  # Sawtak TTFA window
+            return httpx.Response(
+                200, content=b"\x05\x00" * 72000, headers={"x-sample-rate": "24000"}
+            )
+
+    async def turn_runner(transcript, key):  # pragma: no cover - no final
+        raise AssertionError("no final transcript, no turn")
+
+    received: list[bytes] = []
+    stops: list[bool] = []
+
+    async def send_audio(pcm: bytes):
+        received.append(pcm)
+
+    async def send_playback_stop():
+        stops.append(True)
+
+    session = build_call_session(
+        session_id=SESSION,
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+        send_playback_stop=send_playback_stop,
+        sawtak_client=SawtakClient(
+            SawtakConfig(api_key="test-key", voice_id="v"), transport=SlowSawtak()
+        ),
+        stt_config=DeepgramConfig(api_key="test-key"),
+        stt_service=_fake_stt_service(),
+        turn_analyzer=False,
+    )
+    await session.start()
+    try:
+        await session.greet()
+        await asyncio.sleep(0.15)  # inside the TTFA window, no audio yet
+        assert received == []
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await session._worker.queue_frame(
+            InterimTranscriptionFrame(
+                text="تمام",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        await asyncio.sleep(0.3)
+        assert stops == [], "one word during greeting TTFA killed the greeting"
+        for _ in range(60):
+            if received:
+                break
+            await asyncio.sleep(0.05)
+        assert received, "greeting audio never arrived after TTFA"
+        assert stops == []
+        await session._worker.queue_frame(
+            InterimTranscriptionFrame(
+                text="تمام بس استنى",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        for _ in range(50):
+            if stops:
+                break
+            await asyncio.sleep(0.05)
+        assert stops, "two words never interrupted the greeting"
+    finally:
+        await session.close()
+
+
+async def test_backchannel_incomplete_hold_never_sustained_interrupts(monkeypatch):
+    """«تمام» over the greeting, VAD stop held INCOMPLETE by Smart
+    Turn: the sustained timer must read the true VAD state, not the
+    brain's stale flag, and never interrupt for speech that ended."""
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import (
+        InterimTranscriptionFrame,
+        TranscriptionFrame,
+        VADUserStartedSpeakingFrame,
+        VADUserStoppedSpeakingFrame,
+    )
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    from app.workers.voice import pipeline as pipeline_module
+
+    monkeypatch.setattr(pipeline_module, "BARGE_IN_SUSTAINED_SECONDS", 0.3)
+
+    def sawtak_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"\x05\x00" * 144000, headers={"x-sample-rate": "24000"})
+
+    turns: list[str] = []
+
+    async def turn_runner(transcript, key):
+        turns.append(transcript)
+        return "تمام."
+
+    received: list[bytes] = []
+    stops: list[bool] = []
+
+    async def send_audio(pcm: bytes):
+        received.append(pcm)
+
+    async def send_playback_stop():
+        stops.append(True)
+
+    session = _pipeline_session(
+        sawtak_handler=sawtak_handler,
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+        send_playback_stop=send_playback_stop,
+        turn_analyzer=_FakeTurnAnalyzer(["incomplete"]),
+    )
+    await session.start()
+    try:
+        await session.greet()
+        for _ in range(50):
+            if received:
+                break
+            await asyncio.sleep(0.05)
+        assert received, "greeting audio never reached the caller"
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await session._worker.queue_frame(
+            InterimTranscriptionFrame(
+                text="تمام",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        # The caller already stopped; the gate holds the stop.
+        await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+        await asyncio.sleep(0.8)  # well past the sustained bound
+        assert stops == [], "ended backchannel sustained-interrupted the bot"
+        # Its final, under the word floor while the bot still talks,
+        # is discarded as a backchannel — no turn, no interruption.
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="تمام",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+                finalized=True,
+            )
+        )
+        await asyncio.sleep(0.3)
+        assert stops == []
+        assert turns == []
+    finally:
+        await session.close()
+
+
+async def test_comma_clause_prefetch_is_consumed_by_spoken_form():
+    """A clause prefetched as «…،» is consumed when spoken as «….»:
+    one synthesis, no producer stranded holding a semaphore slot, and
+    clause after clause never stalls the answer."""
+    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig, speakable_sentence
+
+    assert speakable_sentence("مبيعات النهارده وصلت،") == "مبيعات النهارده وصلت."
+    assert speakable_sentence("تمام؛") == "تمام."
+    assert speakable_sentence("تمام.") == "تمام."
+
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        calls.append(json.loads(request.content)["input"])
+        # >64 prefetch chunks: an unconsumed producer blocks on its
+        # full queue holding the slot — the leak this pins.
+        return httpx.Response(
+            200, content=b"\x05\x00" * 24000 * 3, headers={"x-sample-rate": "24000"}
+        )
+
+    client = SawtakClient(
+        SawtakConfig(api_key="test-key", voice_id="v"),
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        clauses = [f"الجملة رقم {index} وصلت،" for index in range(4)]
+        for clause in clauses:
+            client.prefetch(clause)
+            await asyncio.sleep(0.05)
+            chunks = [chunk async for chunk in client.stream_sentence(speakable_sentence(clause))]
+            assert chunks
+        # Each clause synthesised exactly once, in its spoken form.
+        assert calls == [speakable_sentence(clause) for clause in clauses]
+        assert client._prefetch_queues == {}
+        assert client._prefetch_tasks == {}
+    finally:
+        await client.aclose()
