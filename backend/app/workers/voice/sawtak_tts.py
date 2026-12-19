@@ -220,6 +220,23 @@ def group_sentences_for_synthesis(
     return chunks
 
 
+def speakable_sentence(text: str) -> str:
+    """The canonical text actually synthesised for one chunk.
+
+    A clause chunk ends at a comma/semicolon («…،»); spoken alone it
+    takes sentence-final punctuation («….»). This ONE canonical form
+    is what the speaker pushes, what prefetch keys on, and what
+    stream_sentence looks up — when those disagreed (prefetch «…،»,
+    spoken «….») the prefetched producer was never consumed and
+    held a synthesis-semaphore slot until the next barge-in, so a
+    comma-clause answer stalled after two clauses (2026-12-19).
+    """
+    sentence = (text or "").strip()
+    if sentence[-1:] in ("،", "؛", ",", ";"):
+        sentence = sentence[:-1] + "."
+    return sentence
+
+
 class SawtakUnavailable(Exception):
     """Sawtak cannot speak this sentence; the reason carries no secret."""
 
@@ -329,7 +346,7 @@ class SawtakClient:
         cancel_prefetches (barge-in/close) — billed partial audio is
         the recorded cost of interruption, never a silent retry.
         """
-        sentence = (text or "").strip()
+        sentence = speakable_sentence(text)
         if not sentence or sentence in self._prefetch_queues:
             return
         queue: asyncio.Queue = asyncio.Queue(maxsize=PREFETCH_QUEUE_CHUNKS)
@@ -404,7 +421,7 @@ class SawtakClient:
 
     async def stream_sentence(self, text: str) -> AsyncIterator[bytes]:
         """Yield PCM16 chunks, consuming a prefetch when one is running."""
-        sentence = (text or "").strip()
+        sentence = speakable_sentence(text)
         queue = self._prefetch_queues.pop(sentence, None)
         if queue is None:
             async with self._semaphore():
