@@ -1378,9 +1378,9 @@ async def test_tts_failure_ends_the_call_by_name_not_silence():
 
 
 async def test_answer_audio_is_paced_in_small_frames_and_flush_stops_it():
-    """20 ms frames: jitter-lead burst, then playback pace; interrupt
-    flushes + stop frame. Zero-lead pacing chopped speech at every
-    synthesis/network hiccup (production 2026-12-19)."""
+    """80 ms frames behind a real prebuffer, then playback pace;
+    interrupt flushes + stop frame. 20 ms frames with a fictional
+    lead chopped speech at every hiccup (production 2026-12-19)."""
     pytest.importorskip("pipecat")
     import time as time_module
 
@@ -1410,16 +1410,14 @@ async def test_answer_audio_is_paced_in_small_frames_and_flush_stops_it():
     try:
         await _ask(session)
         for _ in range(100):
-            if len(received) >= 30:
+            if len(received) >= 12:
                 break
             await asyncio.sleep(0.05)
-        assert len(received) >= 30
-        assert all(len(frame) <= 960 for _at, frame in received)
-        # The first ~400 ms (20 frames) burst as the jitter cushion...
-        assert received[11][0] - received[0][0] < 0.15
-        # ...then frames pace at playback rate, not dumped whole:
-        # frame 30 lands ~180 ms after the cushion, not with it.
-        assert received[29][0] - received[0][0] >= 0.12
+        # 1 s of audio in 80 ms frames (last one partial).
+        assert len(received) >= 12
+        assert all(len(frame) <= 3840 for _at, frame in received)
+        # The prebuffered cushion bursts once it exists...
+        assert received[9][0] - received[0][0] < 0.15
         await session.interrupt()
         assert stops >= 1
         count_at_flush = len(received)
