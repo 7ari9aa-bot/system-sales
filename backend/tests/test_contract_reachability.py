@@ -552,9 +552,7 @@ TABLES_NEVER_READ: dict[str, str] = {
     # Written by a live path, read by nothing: the row is a receipt, not a source.
     "DeliveryAttempt": "§130 — message_worker writes one row per attempt; nobody reads it.",
     "WorkflowFailure": "automation/service writes failures a dispatcher never reads.",
-    "Assignment": "conversations/service writes assignments; no read model serves them.",
     "TemplateApproval": "§templates — approval rows never checked at send.",
-    "IdentityMergeEvent": "customers/service writes the merge trail; no API reads it.",
 }
 
 
