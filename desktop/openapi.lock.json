@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 856,
-    "sha256": "7d15d32cbe6045071b623ff76bedfdb9076bf89d97c7e528f4ff8c3cc79d58a3",
+    "operations": 864,
+    "sha256": "8962c7e82cc9ba59da8b3054942ff7d9fd18a89ef02e380faf8b24a2f613dd93",
     "typed_operations": 503
   },
   "spec": {
@@ -6491,6 +6491,96 @@
           "title": "ClosePeriodRequest",
           "type": "object"
         },
+        "CodCollectionRequest": {
+          "description": "Cash a courier collected from the customer, recorded by staff.\n\nNo provider, no gateway: ``provider_ref`` is the courier / waybill\nname the cash sits with, kept on the ledger row and the audit row.",
+          "properties": {
+            "amount": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                }
+              ],
+              "title": "Amount"
+            },
+            "currency": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z]{3}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
+            },
+            "provider_ref": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider Ref"
+            }
+          },
+          "required": [
+            "amount"
+          ],
+          "title": "CodCollectionRequest",
+          "type": "object"
+        },
+        "CodSettlementRequest": {
+          "description": "Courier-held COD cash handed to the shop. ``amount`` absent settles\nthe whole collected row; a smaller amount is a partial handover.",
+          "properties": {
+            "amount": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Amount"
+            },
+            "payment_id": {
+              "format": "uuid",
+              "title": "Payment Id",
+              "type": "string"
+            },
+            "provider_ref": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider Ref"
+            }
+          },
+          "required": [
+            "payment_id"
+          ],
+          "title": "CodSettlementRequest",
+          "type": "object"
+        },
         "ColourIn": {
           "properties": {
             "hex": {
@@ -11571,6 +11661,205 @@
             }
           },
           "title": "DoneOut",
+          "type": "object"
+        },
+        "DraftCartCreateIn": {
+          "additionalProperties": false,
+          "properties": {
+            "customer_name": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customer Name"
+            },
+            "customer_phone": {
+              "anyOf": [
+                {
+                  "maxLength": 31,
+                  "minLength": 5,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customer Phone"
+            },
+            "expires_in_hours": {
+              "default": 72,
+              "maximum": 720.0,
+              "minimum": 1.0,
+              "title": "Expires In Hours",
+              "type": "integer"
+            },
+            "fulfillment_type": {
+              "anyOf": [
+                {
+                  "pattern": "^(pickup|delivery)$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fulfillment Type"
+            },
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/DraftCartLineIn"
+              },
+              "maxItems": 50,
+              "minItems": 1,
+              "title": "Items",
+              "type": "array"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "pickup_point_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pickup Point Id"
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "DraftCartCreateIn",
+          "type": "object"
+        },
+        "DraftCartLineIn": {
+          "additionalProperties": false,
+          "properties": {
+            "quantity": {
+              "maximum": 1000.0,
+              "minimum": 1.0,
+              "title": "Quantity",
+              "type": "integer"
+            },
+            "variant_id": {
+              "format": "uuid",
+              "title": "Variant Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "variant_id",
+            "quantity"
+          ],
+          "title": "DraftCartLineIn",
+          "type": "object"
+        },
+        "DraftCheckoutCustomer": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Name"
+            },
+            "phone": {
+              "anyOf": [
+                {
+                  "maxLength": 31,
+                  "minLength": 5,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Phone"
+            }
+          },
+          "title": "DraftCheckoutCustomer",
+          "type": "object"
+        },
+        "DraftCheckoutIn": {
+          "additionalProperties": false,
+          "description": "Checkout as the customer knows it. No price field exists to abuse.",
+          "properties": {
+            "customer": {
+              "$ref": "#/components/schemas/DraftCheckoutCustomer"
+            },
+            "fulfillment_type": {
+              "pattern": "^(pickup|delivery)$",
+              "title": "Fulfillment Type",
+              "type": "string"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "pickup_point_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pickup Point Id"
+            },
+            "shipping_address": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Shipping Address"
+            }
+          },
+          "required": [
+            "customer",
+            "fulfillment_type"
+          ],
+          "title": "DraftCheckoutIn",
           "type": "object"
         },
         "DraftReviewActionOut": {
@@ -35387,6 +35676,34 @@
           "title": "WebhookRetryOut",
           "type": "object"
         },
+        "WebsiteFulfillmentIn": {
+          "additionalProperties": false,
+          "description": "How the customer receives the goods.\n\n``pickup`` is buy-online-pick-up-in-store: ``pickup_point_id`` is one of\nthe catalog contract's ``pickupPoints`` and the stock is reserved at\nexactly that point. ``delivery`` names no point. There is no shipping\nfee field: Fihrist does not run the storefront's delivery, so it never\ninvents a charge for it.",
+          "properties": {
+            "pickup_point_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pickup Point Id"
+            },
+            "type": {
+              "pattern": "^(pickup|delivery)$",
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "title": "WebsiteFulfillmentIn",
+          "type": "object"
+        },
         "WebsiteOrderCustomer": {
           "additionalProperties": false,
           "properties": {
@@ -35435,6 +35752,16 @@
               "pattern": "^[A-Za-z0-9._:-]+$",
               "title": "External Ref",
               "type": "string"
+            },
+            "fulfillment": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/WebsiteFulfillmentIn"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "items": {
               "items": {
@@ -35514,6 +35841,17 @@
               "title": "Currency",
               "type": "string"
             },
+            "fulfillment_type": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fulfillment Type"
+            },
             "grand_total": {
               "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Grand Total",
@@ -35527,6 +35865,40 @@
               "format": "uuid",
               "title": "Order Id",
               "type": "string"
+            },
+            "pickup_point_address": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pickup Point Address"
+            },
+            "pickup_point_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pickup Point Id"
+            },
+            "pickup_point_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pickup Point Name"
             },
             "status": {
               "title": "Status",
@@ -89970,6 +90342,7 @@
               "schema": {
                 "anyOf": [
                   {
+                    "maxLength": 255,
                     "type": "string"
                   },
                   {
@@ -89977,6 +90350,16 @@
                   }
                 ],
                 "title": "Status"
+              }
+            },
+            {
+              "in": "query",
+              "name": "sort",
+              "required": false,
+              "schema": {
+                "default": "newest",
+                "title": "Sort",
+                "type": "string"
               }
             },
             {
@@ -90470,6 +90853,442 @@
           ]
         }
       },
+      "/api/v1/orders/draft-carts": {
+        "get": {
+          "operationId": "list_draft_carts_api_v1_orders_draft_carts_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "status",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Status"
+              }
+            },
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 50,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "List Draft Carts",
+          "tags": [
+            "orders"
+          ]
+        },
+        "post": {
+          "description": "Build a draft basket and mint its checkout link (shown once).",
+          "operationId": "create_draft_cart_api_v1_orders_draft_carts_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftCartCreateIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Create Draft Cart",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
+      "/api/v1/orders/draft-carts/{draft_id}": {
+        "get": {
+          "operationId": "get_draft_cart_api_v1_orders_draft_carts__draft_id__get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "draft_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Draft Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Draft Cart",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
+      "/api/v1/orders/draft-carts/{draft_id}/cancel": {
+        "post": {
+          "description": "Cancel an open draft. It held no stock, so nothing is released.\n\nLocked and freshly read, then a conditional transition: a checkout that\ncompleted a moment ago in another transaction is seen as ``completed``\nand refused, never overwritten back to ``cancelled``.",
+          "operationId": "cancel_draft_cart_api_v1_orders_draft_carts__draft_id__cancel_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "draft_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Draft Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Cancel Draft Cart",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
       "/api/v1/orders/{order_id}": {
         "get": {
           "operationId": "get_order_api_v1_orders__order_id__get",
@@ -90676,6 +91495,238 @@
             }
           },
           "summary": "Cancel Order",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
+      "/api/v1/orders/{order_id}/cod/collection": {
+        "post": {
+          "description": "Record manual COD collection: customer paid the courier, shop has\nnot received it yet (`authorized`, capped at the remaining balance).",
+          "operationId": "record_cod_collection_api_v1_orders__order_id__cod_collection_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodCollectionRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Record Cod Collection",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
+      "/api/v1/orders/{order_id}/cod/settlement": {
+        "post": {
+          "description": "Settle collected COD cash into the shop (`authorized` -> `captured`,\npartial handovers split the row; never more than the courier holds).",
+          "operationId": "settle_cod_collection_api_v1_orders__order_id__cod_settlement_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodSettlementRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Settle Cod Collection",
           "tags": [
             "orders"
           ]
@@ -110519,6 +111570,98 @@
           "summary": "Submit Contact Lead",
           "tags": [
             "public"
+          ]
+        }
+      },
+      "/api/v1/public/draft-carts/{token}": {
+        "get": {
+          "description": "The basket behind a checkout link, priced by the server right now.",
+          "operationId": "public_draft_cart_api_v1_public_draft_carts__token__get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "token",
+              "required": true,
+              "schema": {
+                "title": "Token",
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Public Draft Cart",
+          "tags": [
+            "draft-cart-checkout"
+          ]
+        }
+      },
+      "/api/v1/public/draft-carts/{token}/checkout": {
+        "post": {
+          "description": "Book the order behind a checkout link, atomically.\n\nThe draft row lock serialises checkouts of the same link: the first\nbooks the order and marks the draft completed in one transaction; a\nretry (lost response, double tap) returns that same order and reserves\nnothing twice. The locked re-read is ``populate_existing`` — with\n``expire_on_commit=False`` sessions a plain re-query would see the\nstale pre-lock status and book a second order. A cancelled/expired\nlink refuses. Stock is reserved at creation (``reserve_always``) at\nthe pickup point, or at the shop's default active warehouse for\ndelivery, and that hold lives until fulfillment or cancellation.",
+          "operationId": "public_draft_checkout_api_v1_public_draft_carts__token__checkout_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "token",
+              "required": true,
+              "schema": {
+                "title": "Token",
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftCheckoutIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Public Draft Checkout",
+          "tags": [
+            "draft-cart-checkout"
           ]
         }
       },

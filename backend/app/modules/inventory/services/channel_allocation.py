@@ -63,9 +63,8 @@ class ChannelAllocationService:
         other_allocated = sum(a.allocated_quantity for a in allocations if a.channel != channel)
         if other_allocated + quantity > sellable:
             raise InsufficientStockError(
-                f"Cannot allocate {quantity} to channel {channel!r}: "
-                f"total allocations ({other_allocated + quantity}) "
-                f"would exceed sellable stock ({sellable})"
+                "channel allocations would exceed sellable stock",
+                details={"channel": channel, "requested": quantity, "sellable": sellable},
             )
 
         allocation = next((a for a in allocations if a.channel == channel), None)
@@ -264,10 +263,14 @@ class ChannelAllocationService:
             channel_avail = target.allocated_quantity - target.reserved_in_channel
             if channel_avail < quantity:
                 raise InsufficientStockError(
-                    f"cannot reserve {quantity} in channel {channel!r}: "
-                    f"allocated={target.allocated_quantity}, "
-                    f"reserved={target.reserved_in_channel}, "
-                    f"available={channel_avail}"
+                    "insufficient stock allocated to this channel",
+                    details={
+                        "channel": channel,
+                        "allocated": target.allocated_quantity,
+                        "reserved": target.reserved_in_channel,
+                        "available": channel_avail,
+                        "requested": quantity,
+                    },
                 )
             target.reserved_in_channel += quantity
             await session.flush()
@@ -285,8 +288,12 @@ class ChannelAllocationService:
         unallocated_avail = unallocated_stock - unallocated_reserved
         if unallocated_avail < quantity:
             raise InsufficientStockError(
-                f"cannot reserve {quantity} in unallocated channel {channel!r}: "
-                f"unallocated pool available={unallocated_avail}"
+                "insufficient stock allocated to this channel",
+                details={
+                    "channel": channel,
+                    "available": unallocated_avail,
+                    "requested": quantity,
+                },
             )
         return None
 

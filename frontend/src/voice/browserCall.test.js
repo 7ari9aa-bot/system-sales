@@ -8,6 +8,7 @@ import {
   openVoiceSession,
   parseTranscriptFrame,
   parsePlaybackStopFrame,
+  parseCallReadyFrame,
   createPcmPlayer,
   describeStreamState,
   floatToPcm16,
@@ -40,6 +41,15 @@ function fakeSocket() {
     onmessage: null,
     onclose: null,
   };
+  let handler = null;
+  Object.defineProperty(socket, "onmessage", {
+    get: () => handler,
+    set: (fn) => {
+      handler = fn;
+      // The server's readiness word, as production sends it.
+      queueMicrotask(() => handler?.({ data: JSON.stringify({ type: "call_ready" }) }));
+    },
+  });
   return socket;
 }
 
@@ -54,7 +64,14 @@ function fakeMic() {
 }
 
 function fakePlayer() {
-  return { play: vi.fn(), stop: vi.fn(), flush: vi.fn() };
+  return {
+    play: vi.fn(),
+    stop: vi.fn(),
+    flush: vi.fn(),
+    prime: vi.fn(async () => {}),
+    resume: vi.fn(async () => {}),
+    isSuspended: () => false,
+  };
 }
 
 const ticketOk = async () => ({ ticket: "the-ticket", path: `/api/v1/voice/sessions/${SESSION}/stream` });
@@ -204,9 +221,10 @@ describe("startBrowserCall", () => {
 
     call.interrupt();
 
-    // The speaker goes quiet immediately, and the frame the server reads as
-    // barge-in is a text control frame, never audio.
-    expect(player.stop).toHaveBeenCalledTimes(1);
+    // The speaker goes quiet immediately (flush keeps the context for
+    // the next answer), and the frame the server reads as barge-in is
+    // a text control frame, never audio.
+    expect(player.flush).toHaveBeenCalledTimes(1);
     expect(socket.sent).toContain(JSON.stringify({ type: "interrupt" }));
     expect(socket.close).not.toHaveBeenCalled();
     expect(mic.stop).not.toHaveBeenCalled();
@@ -358,6 +376,8 @@ describe("startBrowserCall", () => {
     expect(wsFactory).not.toHaveBeenCalled();
     expect(socket.closed).toEqual([]);
     expect(mic.stop).toHaveBeenCalledTimes(1);
+    // The primed speaker context must not leak across denied attempts.
+    expect(player.stop).toHaveBeenCalledTimes(1);
     expect(onMicError).toHaveBeenCalledWith({ code: "mic_failed" });
   });
 
@@ -809,6 +829,50 @@ describe("reconnect — a dropped socket is not the end of the call", () => {
     expect(call.state).toBe(STREAM_STATE.LIVE);
   });
 
+  it("hangup during the reconnect delay opens no zombie socket", async () => {
+    const first = fakeSocket();
+    const second = fakeSocket();
+    const sockets = [first, second];
+    const { call, apiFn } = await started({ sockets });
+
+    first.readyState = 3;
+    first.onclose({ code: 1006 });
+    call.stop();
+    await tick(20);
+
+    expect(apiFn).toHaveBeenCalledTimes(1);
+    expect(sockets).toEqual([second]); // never dialled
+    expect(call.state).toBe(STREAM_STATE.CLOSED);
+  });
+
+  it("close-before-ready during reconnect ends terminally, no third socket", async () => {
+    const first = fakeSocket();
+    const second = fakeSocket();
+    // This server never readies the reopened socket.
+    Object.defineProperty(second, "onmessage", {
+      get: () => second._handler,
+      set: (fn) => {
+        second._handler = fn;
+      },
+    });
+    const third = fakeSocket();
+    const sockets = [first, second, third];
+    const { call, apiFn } = await started({ sockets, reconnectAttempts: 1 });
+
+    first.readyState = 3;
+    first.onclose({ code: 1006 });
+    await tick(20);
+    expect(apiFn).toHaveBeenCalledTimes(2);
+
+    second.readyState = 3;
+    second.onclose({ code: 1006 });
+    await tick(20);
+
+    expect(call.state).toBe(STREAM_STATE.DROPPED);
+    expect(apiFn).toHaveBeenCalledTimes(2);
+    expect(sockets).toEqual([third]); // no zombie reopen after cleanup
+  });
+
   it("reconnects the very first socket too, before it ever opened", async () => {
     // السوكت الأول قفل قبل ما يفتح: المكالمة كانت بتفشل من أول محاولة. البداية نفسها
     // لسه معلّقة على السوكت، فبنمسك الـpromise ونقفل السوكت من برّه.
@@ -831,6 +895,49 @@ describe("reconnect — a dropped socket is not the end of the call", () => {
 
     expect(apiFn).toHaveBeenCalledTimes(2);
     expect(call.state).toBe(STREAM_STATE.LIVE);
+  });
+
+  it("initial retry open-timeout ends FAILED, not caller-closed", async () => {
+    const first = { ...fakeSocket(), readyState: 0 };
+    const second = { ...fakeSocket(), readyState: 0 };
+    second.close = (code) => second.onclose?.({ code });
+    const queue = [first, second];
+    const pending = startBrowserCall({
+      sessionId: SESSION,
+      apiFn: vi.fn(ticketOk),
+      wsFactory: async () => queue.shift(),
+      micFactory: () => fakeMic(),
+      playerFactory: () => fakePlayer(),
+      reconnectDelayMs: 0,
+      reconnectAttempts: 1,
+      openTimeoutMs: 10,
+    });
+    await tick(0);
+    first.onclose({ code: 1006 });
+    const call = await pending;
+    expect(call.state).toBe(STREAM_STATE.FAILED);
+  });
+
+  it("close-before-open during reopen settles without the open timeout", async () => {
+    const first = { ...fakeSocket(), readyState: 0 };
+    const second = { ...fakeSocket(), readyState: 0 };
+    const queue = [first, second];
+    const pending = startBrowserCall({
+      sessionId: SESSION,
+      apiFn: vi.fn(ticketOk),
+      wsFactory: async () => queue.shift(),
+      micFactory: () => fakeMic(),
+      playerFactory: () => fakePlayer(),
+      reconnectDelayMs: 0,
+      reconnectAttempts: 1,
+      openTimeoutMs: 60000,
+    });
+    await tick(0);
+    first.onclose({ code: 1006 });
+    await tick(20);
+    second.onclose({ code: 1006 });
+    const call = await pending;
+    expect(call.state).toBe(STREAM_STATE.FAILED);
   });
 });
 
@@ -904,6 +1011,77 @@ describe("playback stop", () => {
     // Next answer plays immediately, not behind the flushed schedule.
     player.play(new Int16Array(2400).buffer);
     expect(sources[2].start).toHaveBeenCalledWith(10);
+    player.stop();
+  });
+});
+
+describe("audible open: ready word and a resumed speaker", () => {
+  it("parses only the call_ready shape", () => {
+    expect(parseCallReadyFrame(JSON.stringify({ type: "call_ready" }))).toEqual({
+      type: "call_ready",
+    });
+    expect(parseCallReadyFrame(JSON.stringify({ type: "transcript" }))).toBeNull();
+    expect(parseCallReadyFrame("not json")).toBeNull();
+    expect(parseCallReadyFrame(new ArrayBuffer(4))).toBeNull();
+  });
+
+  it("does not call the call live on socket-open alone", async () => {
+    const socket = fakeSocket();
+    // Silence the fake's automatic ready word: this server never readies.
+    Object.defineProperty(socket, "onmessage", {
+      get: () => socket._handler,
+      set: (fn) => {
+        socket._handler = fn;
+      },
+    });
+    const states = [];
+    const call = await startBrowserCall({
+      sessionId: SESSION,
+      apiFn: ticketOk,
+      wsFactory: async () => socket,
+      micFactory: () => fakeMic(),
+      playerFactory: () => fakePlayer(),
+      onState: (state) => states.push(state),
+      readyTimeoutMs: 20,
+      reconnectAttempts: 0,
+    });
+    expect(states).not.toContain(STREAM_STATE.LIVE);
+    expect(call.state).toBe(STREAM_STATE.UNAVAILABLE);
+  });
+
+  it("resumes a suspended speaker context instead of scheduling into silence", async () => {
+    const sources = [];
+    class SuspendedAudioContext {
+      constructor() {
+        this.currentTime = 0;
+        this.destination = {};
+        this.state = "suspended";
+        this.resume = vi.fn(async () => {
+          this.state = "running";
+        });
+      }
+      createBuffer(_channels, length, rate) {
+        return { duration: length / rate, copyToChannel: vi.fn() };
+      }
+      createBufferSource() {
+        const source = {
+          buffer: null,
+          onended: null,
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+        };
+        sources.push(source);
+        return source;
+      }
+      close() {}
+    }
+    const player = createPcmPlayer({ win: { AudioContext: SuspendedAudioContext } });
+    await player.prime();
+    expect(player.isSuspended()).toBe(false);
+    player.play(new Int16Array(2400).buffer);
+    expect(sources).toHaveLength(1);
     player.stop();
   });
 });

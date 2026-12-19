@@ -72,6 +72,15 @@ _ALLOWED_PUBLIC_ROUTES: frozenset[str] = frozenset(
         # platform/routers/contact_intake.py. Covered by tests/test_contact_intake.py.
         # The route predates this allow-list entry: it landed without bumping the list.
         "POST /api/v1/public/contact-leads",
+        # The draft-cart checkout link (orders/draft_carts.py): the customer
+        # has no account, so tenancy is resolved by the link token itself —
+        # only its SHA-256 hash is stored, the SECURITY DEFINER resolver
+        # answers tenant-id-or-null and nothing else, then the session is
+        # tenant-bound and RLS + the retail.core storefront gate govern
+        # every read/write. One basket per token; unknown token is a 404.
+        # Covered by tests/test_website_catalog_bopis_draft.py.
+        "GET /api/v1/public/draft-carts/{token}",
+        "POST /api/v1/public/draft-carts/{token}/checkout",
         "POST /api/v1/auth/register",
         "POST /api/v1/auth/login",
         "POST /api/v1/auth/refresh",

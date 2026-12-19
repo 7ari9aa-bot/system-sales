@@ -204,7 +204,15 @@ def _bucket_for(path: str, method: str = "GET") -> tuple[str, int]:
         # Accepting an invitation mints a session, so it is a credential entry
         # point even though it lives outside /auth/ — the same strict bucket.
         return "auth", AUTH_LIMIT
-    if path.startswith("/webchat/") or path.startswith("/webhooks/"):
+    if (
+        path.startswith("/webchat/")
+        or path.startswith("/webhooks/")
+        or path.startswith("/public/draft-carts/")
+    ):
+        # Anonymous ingress: webchat/webhook deliveries and the draft-cart
+        # checkout link a customer opens without an account. The link token
+        # is the credential, but guessing/abuse traffic still gets the
+        # public bucket, not the authenticated API one.
         return "public", PUBLIC_LIMIT
     if path == "/public/telemetry" or path == "/public/contact-leads":
         # Anonymous WRITE ingress: the tightest anonymous bucket. 300/window

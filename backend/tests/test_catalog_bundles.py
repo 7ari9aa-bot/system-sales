@@ -99,7 +99,7 @@ async def test_bundle_exit_criterion_decrements_components_and_caps_availability
     assert avail == 3, f"Expected 3 bundles available, got {avail}"
 
     # Selling 4 bundles MUST BE REFUSED (would exceed Component B's stock)
-    with pytest.raises(InsufficientStockError, match="insufficient stock for component variant"):
+    with pytest.raises(InsufficientStockError, match="insufficient stock for a bundle component"):
         await InventoryBundleService.sell_bundle(
             db, tid, bundle_id=bundle.id, warehouse_id=wh.id, quantity=4, actor_user_id=uid
         )
@@ -157,7 +157,7 @@ async def test_bundle_creation_validations(db: AsyncSession, tenant_ctx):
     var = await CatalogService.add_variant(db, tid, prod.id, price="10.00")
 
     # Invalid bundle type
-    with pytest.raises(ValidationError, match="invalid bundle_type"):
+    with pytest.raises(ValidationError, match="invalid bundle type"):
         await CatalogService.create_bundle(
             db,
             tid,

@@ -61,11 +61,60 @@ STT_FAILURE_SENTENCE = "عذرًا، تعذّر سماع ما قلتَه الآ�
 #: back-to-back; one spoken failure per window is information, a loop
 #: of them is noise billed per sentence.
 STT_FAILURE_COOLDOWN_SECONDS = 10.0
+#: The first sound of a Pipecat call. A silent open reads as a broken
+#: call (HAMED, 2026-12-18: «مفيش صوت»): the caller must hear that the
+#: assistant is present and be invited to speak, exactly as the
+#: GPT-Live path greets on open. Gender-neutral فصحى, so it stays true
+#: whichever Sawtak voice the operator selected.
+GREETING_SENTENCE = "أهلًا بك في فهرست. تفضّل بسؤالك."
 #: If Deepgram never confirms finalization after VAD stop, pending
 #: final chunks flush as one turn after this bound instead of being
 #: silently discarded by the next speech start. Finalization normally
 #: arrives far sooner; this is the lost-confirmation backstop.
 TRANSCRIPT_FINALIZE_TIMEOUT_SECONDS = 2.0
+
+#: The Silero analyzer and RNNoise filter the probe constructed, kept
+#: for the first pipeline build to consume. Probing used to construct
+#: both, throw them away, and let the build construct them again — two
+#: Silero model loads inside one cold build on a 512 MB box (seen in
+#: production logs 2026-12-18). The probed instances have never been
+#: fed audio, so handing them to the first call carries no state from
+#: anywhere; consumption is one-shot, so no analyzer or filter is ever
+#: shared between two calls.
+_probed_vad_analyzer = None
+_probed_rnnoise_filter = None
+
+
+def _vad_params():
+    from pipecat.audio.vad.vad_analyzer import VADParams
+
+    # stop_secs above Pipecat's 0.2 default: Egyptian Arabic pauses
+    # mid-sentence longer than that, and a cut turn costs a whole
+    # extra round.
+    return VADParams(confidence=0.7, start_secs=0.2, stop_secs=0.4, min_volume=0.6)
+
+
+def _take_probed_vad_analyzer():
+    """The probed Silero analyzer, once; a fresh one afterwards."""
+    global _probed_vad_analyzer
+    analyzer, _probed_vad_analyzer = _probed_vad_analyzer, None
+    if analyzer is None:
+        from pipecat.audio.vad.silero import SileroVADAnalyzer
+
+        analyzer = SileroVADAnalyzer(sample_rate=PIPELINE_RATE, params=_vad_params())
+    return analyzer
+
+
+def _take_probed_rnnoise_filter():
+    """The probed RNNoise filter, once; a fresh one afterwards."""
+    global _probed_rnnoise_filter
+    rnnoise_filter, _probed_rnnoise_filter = _probed_rnnoise_filter, None
+    if rnnoise_filter is None:
+        from pipecat.audio.filters.rnnoise_filter import RNNoiseFilter
+
+        rnnoise_filter = RNNoiseFilter()
+    return rnnoise_filter
+
 
 #: Answer audio leaves in 20 ms frames at real-time pace. Publishing a
 #: whole sentence the moment Sawtak streams it would let the browser
@@ -94,6 +143,7 @@ CLOSE_RUN_TASK_TIMEOUT_SECONDS = 10.0
 TurnRunner = Callable[..., Awaitable[str]]
 AudioSink = Callable[[bytes], Awaitable[None]]
 PlaybackStopSink = Callable[[], Awaitable[None]]
+TranscriptSink = Callable[[dict], Awaitable[None]]
 
 
 class PipecatCallSession:
@@ -135,6 +185,12 @@ class PipecatCallSession:
         """Wait until a provider failure ends this call; returns why."""
         await self._fatal.wait()
         return self.fatal_reason or "pipeline_failed"
+
+    async def greet(self) -> None:
+        """Opening greeting, called by the unit after ready commits."""
+        greet = getattr(self._brain, "greet", None)
+        if greet is not None and not self._closed:
+            await greet()
 
     async def start(self) -> None:
         """Start the pipeline and wait until it can take audio."""
@@ -332,13 +388,11 @@ def build_call_session(
     sawtak_client: SawtakClient,
     stt_config: DeepgramConfig,
     send_playback_stop: PlaybackStopSink | None = None,
+    send_transcript: TranscriptSink | None = None,
     stt_service=None,
 ) -> PipecatCallSession:
     """Assemble the pipeline. Imports Pipecat — call only for a real call."""
-    from pipecat.audio.filters.rnnoise_filter import RNNoiseFilter
     from pipecat.audio.utils import create_stream_resampler
-    from pipecat.audio.vad.silero import SileroVADAnalyzer
-    from pipecat.audio.vad.vad_analyzer import VADParams
     from pipecat.frames.frames import (
         CancelFrame,
         EndFrame,
@@ -389,7 +443,7 @@ def build_call_session(
 
         def __init__(self) -> None:
             super().__init__()
-            self._filter = RNNoiseFilter()
+            self._filter = _take_probed_rnnoise_filter()
             self._filter_ready = False
             self._filter_failed = False
             self._resampler = create_stream_resampler()
@@ -467,6 +521,10 @@ def build_call_session(
             #: into the next one. Cleared by new speech (VAD start).
             self._awaiting_late_finalize = False
             self._user_speaking = False
+            self._greeted = False
+            self._last_interim_text = ""
+            self._interim_tasks: set[asyncio.Task] = set()
+            self._interim_lock = asyncio.Lock()
             #: Serialises LLM response frames: the turn task and the
             #: STT-failure announcement (error-handler task) must never
             #: interleave Start/Text/End into the TTS aggregator.
@@ -488,10 +546,17 @@ def build_call_session(
                 self._pending_flush_task.cancel()
                 self._pending_flush_task = None
 
+        def _cancel_interim(self) -> None:
+            for task in self._interim_tasks:
+                task.cancel()
+            self._interim_tasks.clear()
+            self._last_interim_text = ""
+
         def close(self) -> None:
             # No turn, no failure sentence, no synthesis after close:
             # frames already in flight must not bill a dead call.
             self._closed = True
+            self._cancel_interim()
             self.discard_pending_transcript()
             self.cancel_turn()
 
@@ -500,8 +565,34 @@ def build_call_session(
             # further synthesis is billed for a conversation the
             # assistant no longer owns.
             self._handed_off = True
+            self._cancel_interim()
             self.discard_pending_transcript()
             self.cancel_turn()
+
+        async def greet(self) -> None:
+            """Speak the opening greeting, once, after ready commits.
+
+            NOT on StartFrame: the unit publishes ``ready`` only after
+            its post-start close-drain, memory gate and fail-closed
+            finished re-check, and a greeting synthesised before that
+            commitment bills Sawtak (and flips the screen LIVE) for a
+            call that may still be refused. The service calls this
+            immediately after publishing ready.
+            """
+            if self._greeted or self._closed or self._handed_off:
+                return
+            self._greeted = True
+            logger.info("voice.pipecat_greeting session=%s", session_id)
+            async with self._push_lock:
+                if self._closed or self._handed_off:
+                    return
+                self._speaking = True
+                try:
+                    await self.push_frame(LLMFullResponseStartFrame())
+                    await self.push_frame(LLMTextFrame(GREETING_SENTENCE + " "))
+                    await self.push_frame(LLMFullResponseEndFrame())
+                finally:
+                    self._speaking = False
 
         async def speak_stt_failure(self) -> None:
             """Speak the فصحى STT-failure sentence, rate-limited.
@@ -538,6 +629,9 @@ def build_call_session(
             await super().process_frame(frame, direction)
             if isinstance(frame, VADUserStartedSpeakingFrame):
                 self._user_speaking = True
+                # A new utterance may repeat the last one's words;
+                # its caption must not be deduped away.
+                self._last_interim_text = ""
                 self._awaiting_late_finalize = False
                 # Unfinalized chunks still pending are words the
                 # caller already said whose finalize confirmation has
@@ -594,8 +688,40 @@ def build_call_session(
                 and direction is FrameDirection.DOWNSTREAM
             ):
                 # Interim text never starts a turn and never reaches
-                # TTS; only its first arrival is measured (no text is
-                # logged).
+                # TTS. It DOES reach the call screen as a partial
+                # caption: without it the caller speaks into silence
+                # with no evidence of being heard until the final
+                # transcript lands. No text is logged.
+                interim_text = (frame.text or "").strip()
+                if (
+                    interim_text
+                    and interim_text != self._last_interim_text
+                    and send_transcript is not None
+                    and not self._closed
+                    and not self._handed_off
+                ):
+                    self._last_interim_text = interim_text
+
+                    async def _send_interim(text: str = interim_text) -> None:
+                        # Serialised: concurrent publishes can land out
+                        # of order and a stale partial after the final
+                        # would re-show a dead caption.
+                        async with self._interim_lock:
+                            if self._closed or self._handed_off:
+                                return
+                            with contextlib.suppress(Exception):
+                                await send_transcript(
+                                    {
+                                        "type": "transcript",
+                                        "status": "partial",
+                                        "role": "user",
+                                        "text": text,
+                                    }
+                                )
+
+                    task = asyncio.create_task(_send_interim(), name="pipecat-interim-caption")
+                    self._interim_tasks.add(task)
+                    task.add_done_callback(self._interim_tasks.discard)
                 if marks["first_interim_at"] is None:
                     marks["first_interim_at"] = time.perf_counter()
                     started_at = marks["speech_started_at"]
@@ -629,6 +755,17 @@ def build_call_session(
                     self._pending_transcript.append(text)
                 if getattr(frame, "finalized", False):
                     self._flush_pending_transcript()
+                elif text and not self._user_speaking and self._pending_flush_task is None:
+                    # A final chunk landing after speech ended and
+                    # after the VAD-stop timer already fired (pending
+                    # was empty then) must not hang unflushed until
+                    # the next utterance: re-arm the same backstop.
+                    # (PR #418's fix, folded in: its base predates
+                    # this branch and both touch this processor.)
+                    self._pending_flush_task = asyncio.create_task(
+                        self._flush_pending_after_timeout(),
+                        name="pipecat-transcript-finalize-timeout",
+                    )
                 return
             if (
                 isinstance(frame, TranscriptionFinalizedFrame)
@@ -669,6 +806,7 @@ def build_call_session(
                 self._pending_flush_task = None
             chunks = self._pending_transcript
             self._pending_transcript = []
+            self._last_interim_text = ""
             text = " ".join(chunks).strip()
             if not text or self._handed_off or self._closed:
                 return
@@ -877,15 +1015,7 @@ def build_call_session(
     pipeline = Pipeline(
         [
             InputProcessor(),
-            VADProcessor(
-                vad_analyzer=SileroVADAnalyzer(
-                    sample_rate=PIPELINE_RATE,
-                    # stop_secs above Pipecat's 0.2 default: Egyptian
-                    # Arabic pauses mid-sentence longer than that, and a
-                    # cut turn costs a whole extra round.
-                    params=VADParams(confidence=0.7, start_secs=0.2, stop_secs=0.4, min_volume=0.6),
-                )
-            ),
+            VADProcessor(vad_analyzer=_take_probed_vad_analyzer()),
             stt,
             brain,
             tts,
@@ -923,18 +1053,23 @@ def probe_audio_stack() -> str | None:
     missing/broken native dependency into a refused call with a named
     reason, instead of a pipeline that dies after the caller said hello.
     """
+    global _probed_vad_analyzer, _probed_rnnoise_filter
     try:
+        # pyrnnoise is imported by the filter module; None means absent.
+        from pipecat.audio.filters import rnnoise_filter
         from pipecat.audio.filters.rnnoise_filter import RNNoiseFilter
         from pipecat.audio.vad.silero import SileroVADAnalyzer
         from pipecat.services.deepgram.stt import DeepgramSTTService  # noqa: F401
 
-        SileroVADAnalyzer(sample_rate=PIPELINE_RATE)
-        RNNoiseFilter()
-        # pyrnnoise is imported by the filter module; None means absent.
-        from pipecat.audio.filters import rnnoise_filter
-
         if rnnoise_filter.RNNoise is None:
             return "pyrnnoise is not installed (pipecat-ai[rnnoise]); Pipecat voice is refused"
+        # Constructed with the call's real parameters and kept for the
+        # first build to consume: one Silero load per cold start, not
+        # a probe load plus a build load.
+        _probed_vad_analyzer = SileroVADAnalyzer(sample_rate=PIPELINE_RATE, params=_vad_params())
+        _probed_rnnoise_filter = RNNoiseFilter()
     except Exception as exc:  # noqa: BLE001 - the refusal names it
+        _probed_vad_analyzer = None
+        _probed_rnnoise_filter = None
         return f"Pipecat audio stack unavailable: {type(exc).__name__}: {exc}"
     return None

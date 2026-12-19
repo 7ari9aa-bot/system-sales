@@ -124,6 +124,7 @@ from app.modules.operations.router import (
 from app.modules.operations.router import (
     sla_router as operations_sla_router,
 )
+from app.modules.orders.draft_carts import public_router as draft_cart_public_router
 from app.modules.orders.router import router as orders_router
 from app.modules.orders.website_orders import router as website_orders_router
 from app.modules.platform.impersonation import router as platform_impersonation_router
@@ -674,6 +675,7 @@ def create_app() -> FastAPI:
         catalog_router,
         website_platform_catalog_router,
         website_orders_router,
+        draft_cart_public_router,
         inventory_router,
         orders_router,
         customers_router,

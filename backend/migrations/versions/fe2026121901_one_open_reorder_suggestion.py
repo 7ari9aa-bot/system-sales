@@ -1,7 +1,7 @@
 """One open reorder suggestion per (tenant, variant, warehouse).
 
 Revision ID: fe2026121901
-Revises: fe2026121802
+Revises: fe2026121803
 Create Date: 2026-12-19
 
 Concurrent replenishment generation could plant two OPEN suggestions for
@@ -23,7 +23,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "fe2026121901"
-down_revision: str | None = "fe2026121802"
+down_revision: str | None = "fe2026121803"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

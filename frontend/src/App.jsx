@@ -3,7 +3,7 @@ import { Suspense, useEffect, useState } from 'react';
 // one transient chunk GET used to crash the whole app to the root
 // boundary and auto-reload (see lib/routeResilience).
 import { lazyWithRetry as lazy } from '@/lib/routeResilience';
-import { isMarketingPath, legacyMarketingTarget, DASHBOARD_ROUTE_PREFIXES, AUTH_ROUTE_PREFIXES } from '@/lib/routeKind';
+import { isMarketingPath, legacyMarketingTarget, DASHBOARD_ROUTE_PREFIXES, AUTH_ROUTE_PREFIXES, CHECKOUT_ROUTE_PREFIXES } from '@/lib/routeKind';
 import { BrowserRouter as Router, Route, Routes, Navigate, useLocation, useParams } from 'react-router-dom';
 const PageNotFound = lazy(() => import('./lib/PageNotFound'));
 import { LanguageProvider } from '@/lib/marketing-i18n';
@@ -39,6 +39,7 @@ const FacebookActivityPage = lazy(() => import('@/pages/facebook/FacebookActivit
 const FacebookInsightsPage = lazy(() => import('@/pages/facebook/FacebookInsightsPage'));
 const FacebookReelsPage = lazy(() => import('@/pages/facebook/FacebookReelsPage'));
 const Customers = lazy(() => import('@/pages/Customers'));
+const Orders = lazy(() => import('@/pages/Orders'));
 const Notifications = lazy(() => import('@/pages/Notifications'));
 const BrandMarketing = lazy(() => import('@/pages/brandMarketing/BrandMarketingShell'));
 const CashierApp = lazy(() => import('@/cashier/CashierApp'));
@@ -54,6 +55,8 @@ const PlansSettings = lazy(() => import('@/pages/settings/redesign/PlansSettings
 const OwnerConsole = lazy(() => import('@/pages/OwnerConsole'));
 // «My Website» — a pointer to the standalone Fihrist Sites platform (Fihrist no longer builds sites).
 const Websites = lazy(() => import('@/pages/Websites'));
+const DraftCarts = lazy(() => import('@/pages/DraftCarts'));
+const DraftCheckout = lazy(() => import('@/pages/DraftCheckout'));
 // Lazy like every other route: the settings shell (sidebar, search,
 // access context, settings CSS) was the only eager layout besides the
 // dashboard, so every dashboard/analytics first load downloaded and
@@ -123,6 +126,13 @@ const AuthRoutes = () => (
   </LanguageProvider>
 );
 
+const CheckoutRoutes = () => (
+  <Routes>
+    <Route path="/checkout/:token" element={<DraftCheckout />} />
+    <Route path="*" element={<PageNotFound />} />
+  </Routes>
+);
+
 const DashboardRoutes = () => (
   <Routes>
     {CASHIER_PREVIEW && (
@@ -183,10 +193,11 @@ const DashboardRoutes = () => (
         <Route path="/products/:productId/edit" element={<LegacyProductEditRedirect />} />
         <Route path="/inventory" element={<Navigate to="/cashier/inventory" replace />} />
         <Route path="/pos" element={<Navigate to="/cashier/pos" replace />} />
-        {/* The manual sales workspace is gone; the cashier took its place. Old
-            links (bookmarks, cached ?s=new|returns|exchanges) redirect there
-            instead of landing on the 404 screen. */}
-        <Route path="/orders" element={<Navigate to="/cashier/sales" replace />} />
+        {/* The apparel order work queue («يحتاج إجراء»): confirm, prepare,
+            manual shipment, COD collection/settlement. The cashier sales
+            log stays the record of completed sales; old /orders/<id>
+            invoice links still land on that invoice there. */}
+        <Route path="/orders" element={<Orders />} />
         <Route path="/orders/:rest" element={<LegacyOrderRedirect />} />
         {/* Brand Marketing workspace: chat home + independent pages in one
             shell; the backend flag (MARKETING_BRAND_WORKSPACE, off by
@@ -204,6 +215,7 @@ const DashboardRoutes = () => (
         <Route path="/owner" element={<OwnerConsole />} />
         <Route path="/usage" element={<Navigate to="/settings/usage" replace />} />
         <Route path="/website" element={<Websites />} />
+        <Route path="/website/draft-carts" element={<DraftCarts />} />
       </Route>
       <Route element={<ProtectedRoute />}>
         {/* Sign-in/apps layer, outside the dashboard shell: the one-click
@@ -491,6 +503,9 @@ function PathRouter() {
   }
   if (AUTH_ROUTE_PREFIXES.some(under)) {
     return <AuthRoutes />;
+  }
+  if (CHECKOUT_ROUTE_PREFIXES.some(under)) {
+    return <CheckoutRoutes />;
   }
   return <MarketingRoutes />;
 }

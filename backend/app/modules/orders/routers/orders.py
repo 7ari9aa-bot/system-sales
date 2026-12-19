@@ -10,6 +10,8 @@ from typing import Annotated
 from fastapi import Query, Response
 from pydantic import BaseModel, Field
 
+from app.modules.orders.money import net_collected, order_balance
+
 from ._deps import (
     IfMatch,
     OrderService,
@@ -62,7 +64,8 @@ class CreateOrderRequest(BaseModel):
 @router.get("/orders")
 async def list_orders(
     ctx: OrdersReadCtx,
-    status: str | None = None,
+    status: Annotated[str | None, Query(max_length=255)] = None,
+    sort: str = "newest",
     customer_id: uuid.UUID | None = None,
     # M8: the three things staff actually search orders by. Each narrows the
     # tenant-scoped page the endpoint already returns — never widens it.
@@ -73,10 +76,16 @@ async def list_orders(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ):
     before_created_at, before_id = decode_cursor(cursor) if cursor else (None, None)
+    # One status or a comma-joined queue (`pending,confirmed,processing`):
+    # the action page is several lifecycle steps in one cursor-paged list,
+    # not one request per step merged client-side. Unknown words are
+    # refused by the service, never read as an empty queue.
+    statuses = [part.strip() for part in status.split(",") if part.strip()] if status else None
     rows = await OrderService.list_orders(
         ctx.session,
         ctx.tenant_id,
-        status=status,
+        statuses=statuses,
+        sort=sort,
         customer_id=customer_id,
         number=number,
         created_from=created_from,
@@ -86,22 +95,43 @@ async def list_orders(
         before_id=before_id,
     )
     page, next_cursor = page_slice(rows, limit)
-    return {
-        "items": [
-            {
-                "id": str(o.id),
-                "number": o.number,
-                "customer_id": str(o.customer_id),
-                "status": o.status,
-                "grand_total": str(o.grand_total),
-                "currency": o.currency,
-                "placed_at": o.placed_at.isoformat() if o.placed_at else None,
-                "created_at": o.created_at.isoformat(),
-            }
-            for o in page
-        ],
-        "next_cursor": next_cursor,
-    }
+    # The money position rides along (grouped, not per-row): a queue row
+    # that cannot say what is still owed — or what COD cash a courier is
+    # holding — sends staff into every order to learn whether it needs
+    # action at all. Money leaves as strings of the Decimal (§47).
+    positions = await OrderService.payment_positions(
+        ctx.session, ctx.tenant_id, [o.id for o in page]
+    )
+
+    def _row(o):
+        position = positions[o.id]
+        collected = net_collected(position["settled"], position["refunded"])
+        return {
+            "id": str(o.id),
+            "number": o.number,
+            "customer_id": str(o.customer_id),
+            "status": o.status,
+            "version": o.version,
+            "grand_total": str(o.grand_total),
+            "currency": o.currency,
+            "fulfillment_type": getattr(o, "fulfillment_type", None),
+            "pickup_point_name": getattr(o, "pickup_point_name", None),
+            "net_collected": str(collected),
+            "remaining": str(
+                max(
+                    order_balance(
+                        Decimal(str(o.grand_total)), position["settled"], position["refunded"]
+                    ),
+                    Decimal("0.00"),
+                )
+            ),
+            "cod_awaiting_settlement": str(position["cod_awaiting_settlement"]),
+            "cod_settled": str(position["cod_settled"]),
+            "placed_at": o.placed_at.isoformat() if o.placed_at else None,
+            "created_at": o.created_at.isoformat(),
+        }
+
+    return {"items": [_row(o) for o in page], "next_cursor": next_cursor}
 
 
 @router.get("/orders/{order_id}")

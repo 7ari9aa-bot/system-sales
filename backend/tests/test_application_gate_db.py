@@ -141,7 +141,11 @@ async def test_plan_inclusions_open_the_base_and_close_the_addon(
 
     with pytest.raises(PermissionDeniedError) as refused:
         await workspace_gate("retail.purchasing", _ctx(tenant_ctx, ws))
-    assert "not_entitled" in str(refused.value)
+    # The caller hears the canonical refusal only; which gate closed
+    # (dependency_not_entitled:… and friends) stays in internal details.
+    assert str(refused.value) == "not_entitled"
+    assert "dependency" not in str(refused.value)
+    assert refused.value.details["reason"]
 
 
 async def test_an_expired_subscription_entitles_nothing(db: AsyncSession, tenant_ctx) -> None:

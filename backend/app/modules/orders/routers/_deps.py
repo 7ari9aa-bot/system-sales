@@ -85,6 +85,12 @@ def _order_detail_out(order, position: dict, *, permission_codes: set[str]) -> d
         "net_collected": str(position["net_collected"]),
         "shipping_address": order.shipping_address,
         "shipping_method": (order.extra or {}).get("shipping_method"),
+        "fulfillment_type": getattr(order, "fulfillment_type", None),
+        "pickup_point_id": (
+            str(order.pickup_warehouse_id) if getattr(order, "pickup_warehouse_id", None) else None
+        ),
+        "pickup_point_name": getattr(order, "pickup_point_name", None),
+        "pickup_point_address": getattr(order, "pickup_point_address", None),
         "items": [
             {
                 "id": str(item.id),

@@ -554,8 +554,8 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
     from pipecat.transcriptions.language import Language
     from pipecat.utils.time import time_now_iso8601
 
-    from app.workers.voice.pipeline import build_call_session
-    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
+    from app.workers.voice.pipeline import GREETING_SENTENCE, build_call_session
+    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig, split_sentences
     from app.workers.voice.stt import DeepgramConfig
 
     spoken: list[str] = []
@@ -589,11 +589,15 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
         stt_service=_fake_stt_service(),
     )
     await session.start()
+    await session.greet()
     try:
         # Caller silence through RNNoise + Silero + STT: no crash, no turn.
         await session.queue_audio(b"\x00\x00" * 4800)
         await asyncio.sleep(0.5)
         assert turns == []
+        # The call opens with a greeting, never silence: the caller
+        # hears the assistant is present before saying anything.
+        assert spoken == split_sentences(GREETING_SENTENCE)
         # A transcript reaches the brain; the answer is spoken per sentence.
         await session._worker.queue_frame(
             TranscriptionFrame(
@@ -605,11 +609,15 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
             )
         )
         for _ in range(100):
-            if len(spoken) >= 2 and received:
+            if len(spoken) >= 4 and received:
                 break
             await asyncio.sleep(0.1)
         assert turns == ["مبيعات النهارده كام"]
-        assert spoken == ["مبيعات اليوم 450 جنيه.", "ده أعلى من امبارح."]
+        assert spoken == [
+            *split_sentences(GREETING_SENTENCE),
+            "مبيعات اليوم 450 جنيه.",
+            "ده أعلى من امبارح.",
+        ]
         assert received and all(len(frame) % 2 == 0 for frame in received)
     finally:
         await session.close()
@@ -974,6 +982,158 @@ async def test_memory_gate_unknown_refuses_and_post_build_reserve():
         await unit.stop()
 
 
+def test_cgroup_free_memory_is_working_set_not_page_cache(tmp_path):
+    """2026-12-18 regression: the cold build filled page cache, raw
+    ``limit - memory.current`` collapsed under the 64 MB post-build
+    reserve, and a call that fit was refused. Free memory is measured
+    against the working set (current - inactive_file)."""
+    from app.workers.ocr.service import cgroup_memory_snapshot
+
+    mib = 1024 * 1024
+    (tmp_path / "memory.max").write_text(str(512 * mib))
+    # current 460 MB of which 180 MB is inactive file cache: raw free
+    # would be 52 MB (a refusal); working set is 280 MB, free 232 MB.
+    (tmp_path / "memory.current").write_text(str(460 * mib))
+    (tmp_path / "memory.stat").write_text(
+        f"anon {260 * mib}\ninactive_file {180 * mib}\nactive_file {20 * mib}\n"
+    )
+    status = tmp_path / "status"
+    status.write_text("Name:\tpython\nVmRSS:\t  204800 kB\n")
+    snapshot = cgroup_memory_snapshot(tmp_path, status_path=status)
+    assert snapshot is not None
+    assert snapshot.limit_mb == 512
+    assert snapshot.current_mb == 460
+    assert snapshot.inactive_file_mb == 180
+    assert snapshot.working_set_mb == 280
+    assert snapshot.free_mb == 232
+    assert snapshot.process_rss_mb == 200
+    assert "free_mb=232" in snapshot.describe()
+
+    # No stat file: no invented headroom — cache counts as usage.
+    (tmp_path / "memory.stat").unlink()
+    snapshot = cgroup_memory_snapshot(tmp_path, status_path=status)
+    assert snapshot is not None and snapshot.free_mb == 52
+
+    # Unbounded stays unknown, never a fabricated number.
+    (tmp_path / "memory.max").write_text("max")
+    assert cgroup_memory_snapshot(tmp_path, status_path=status) is None
+
+
+def test_memory_refusal_carries_the_numeric_reading():
+    """A refusal names limit/current/cache/working set/free/RSS/required,
+    so the next refusal is diagnosable from the log line alone."""
+    from app.workers.ocr.service import CgroupMemory
+    from app.workers.voice.service import PipecatVoiceService
+
+    snapshot = CgroupMemory(
+        limit_mb=512,
+        current_mb=500,
+        inactive_file_mb=10,
+        working_set_mb=490,
+        free_mb=22,
+        process_rss_mb=300,
+    )
+    unit = PipecatVoiceService(
+        _pipecat_settings(),
+        redis_client=_fake_redis(),
+        session_factory=lambda **kwargs: None,
+        memory_snapshot=lambda: snapshot,
+    )
+    refusal = unit._memory_refusal(stage="post_build")
+    assert refusal is not None
+    for fragment in (
+        "limit_mb=512",
+        "current_mb=500",
+        "inactive_file_mb=10",
+        "working_set_mb=490",
+        "free_mb=22",
+        "process_rss_mb=300",
+        "required_mb=64",
+    ):
+        assert fragment in refusal
+    # The same snapshot above the reserve admits: the gate reads the
+    # working-set free figure, not raw current.
+    roomy = CgroupMemory(
+        limit_mb=512,
+        current_mb=460,
+        inactive_file_mb=180,
+        working_set_mb=280,
+        free_mb=232,
+        process_rss_mb=300,
+    )
+    unit = PipecatVoiceService(
+        _pipecat_settings(),
+        redis_client=_fake_redis(),
+        session_factory=lambda **kwargs: None,
+        memory_snapshot=lambda: roomy,
+    )
+    assert unit._memory_refusal(stage="pre_build") is None
+    assert unit._memory_refusal(stage="post_build") is None
+
+
+def test_probe_constructs_silero_and_rnnoise_once_for_first_build(monkeypatch):
+    """The probe's analyzer/filter are consumed by the first build —
+    one Silero load per cold start — and never shared with a second."""
+    import types
+
+    import app.workers.voice.pipeline as pipeline
+
+    counts = {"vad": 0, "rnnoise": 0}
+
+    class FakeVADParams:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    class FakeSilero:
+        def __init__(self, sample_rate, params=None):
+            counts["vad"] += 1
+            self.sample_rate = sample_rate
+            self.params = params
+
+    class FakeRNNoiseFilter:
+        def __init__(self):
+            counts["rnnoise"] += 1
+
+    def module(name, **attrs):
+        mod = types.ModuleType(name)
+        for key, value in attrs.items():
+            setattr(mod, key, value)
+        monkeypatch.setitem(sys.modules, name, mod)
+        return mod
+
+    module("pipecat")
+    module("pipecat.audio")
+    module("pipecat.audio.filters")
+    rnnoise_mod = module(
+        "pipecat.audio.filters.rnnoise_filter", RNNoiseFilter=FakeRNNoiseFilter, RNNoise=object()
+    )
+    monkeypatch.setattr(
+        sys.modules["pipecat.audio.filters"], "rnnoise_filter", rnnoise_mod, raising=False
+    )
+    module("pipecat.audio.vad")
+    module("pipecat.audio.vad.silero", SileroVADAnalyzer=FakeSilero)
+    module("pipecat.audio.vad.vad_analyzer", VADParams=FakeVADParams)
+    module("pipecat.services")
+    module("pipecat.services.deepgram")
+    module("pipecat.services.deepgram.stt", DeepgramSTTService=object)
+
+    monkeypatch.setattr(pipeline, "_probed_vad_analyzer", None)
+    monkeypatch.setattr(pipeline, "_probed_rnnoise_filter", None)
+    assert pipeline.probe_audio_stack() is None
+    assert counts == {"vad": 1, "rnnoise": 1}
+    analyzer = pipeline._take_probed_vad_analyzer()
+    rnnoise_filter = pipeline._take_probed_rnnoise_filter()
+    # Consumed, not reconstructed, and built with the call's parameters.
+    assert counts == {"vad": 1, "rnnoise": 1}
+    assert analyzer.sample_rate == pipeline.PIPELINE_RATE
+    assert analyzer.params.kwargs["stop_secs"] == 0.4
+    assert isinstance(rnnoise_filter, FakeRNNoiseFilter)
+    # A second call constructs fresh instances: nothing is shared.
+    pipeline._take_probed_vad_analyzer()
+    pipeline._take_probed_rnnoise_filter()
+    assert counts == {"vad": 2, "rnnoise": 2}
+
+
 async def test_unit_refuses_sawtak_model_off_allowlist_before_opening():
     from app.modules.voice.runtime.selector import VoiceRuntimeUnavailable
 
@@ -1009,7 +1169,11 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
     pytest.importorskip("pipecat")
     from pipecat.frames.frames import VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame
 
-    from app.workers.voice.pipeline import STT_FAILURE_SENTENCE, build_call_session
+    from app.workers.voice.pipeline import (
+        GREETING_SENTENCE,
+        STT_FAILURE_SENTENCE,
+        build_call_session,
+    )
     from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig, split_sentences
     from app.workers.voice.stt import DeepgramConfig
 
@@ -1040,6 +1204,7 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
         stt_service=fake_stt,
     )
     await session.start()
+    await session.greet()
 
     async def speak_a_segment():
         await session._worker.queue_frame(VADUserStartedSpeakingFrame())
@@ -1049,7 +1214,10 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
         await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
 
     try:
-        expected = split_sentences(STT_FAILURE_SENTENCE)
+        expected = [
+            *split_sentences(GREETING_SENTENCE),
+            *split_sentences(STT_FAILURE_SENTENCE),
+        ]
         await speak_a_segment()
         for _ in range(50):
             if len(spoken) >= len(expected):
@@ -1125,7 +1293,13 @@ async def test_racing_calls_one_ready_one_busy_never_queued():
 
 
 def _pipeline_session(
-    *, sawtak_handler, turn_runner, send_audio, send_playback_stop=None, stt_service=None
+    *,
+    sawtak_handler,
+    turn_runner,
+    send_audio,
+    send_playback_stop=None,
+    send_transcript=None,
+    stt_service=None,
 ):
     from app.workers.voice.pipeline import build_call_session
     from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
@@ -1136,6 +1310,7 @@ def _pipeline_session(
         turn_runner=turn_runner,
         send_audio=send_audio,
         send_playback_stop=send_playback_stop,
+        send_transcript=send_transcript,
         sawtak_client=SawtakClient(
             SawtakConfig(api_key="k", voice_id="v"),
             transport=httpx.MockTransport(sawtak_handler),
@@ -1340,6 +1515,63 @@ async def test_deepgram_final_chunks_accumulate_into_one_turn():
         await session.close()
 
 
+async def test_interim_transcript_reaches_the_call_screen_as_partial_caption():
+    """The caller sees he was heard while still speaking.
+
+    Interim Deepgram text used to be swallowed: no caption, no turn,
+    nothing until finalization — speaking into apparent silence.
+    """
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import InterimTranscriptionFrame, VADUserStartedSpeakingFrame
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    captions: list[dict] = []
+
+    async def send_transcript(frame: dict):
+        captions.append(frame)
+
+    async def turn_runner(transcript, key):  # pragma: no cover
+        raise AssertionError("interim text runs no turn")
+
+    async def send_audio(pcm: bytes):
+        return None
+
+    session = _pipeline_session(
+        sawtak_handler=lambda request: httpx.Response(
+            200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"}
+        ),
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+        send_transcript=send_transcript,
+    )
+    await session.start()
+    try:
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await session._worker.queue_frame(
+            InterimTranscriptionFrame(
+                text="مبيعات النهارده",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        for _ in range(50):
+            if captions:
+                break
+            await asyncio.sleep(0.05)
+        assert captions == [
+            {
+                "type": "transcript",
+                "status": "partial",
+                "role": "user",
+                "text": "مبيعات النهارده",
+            }
+        ]
+    finally:
+        await session.close()
+
+
 async def test_missing_finalize_confirmation_flushes_pending_chunks(monkeypatch):
     """No finalize confirmation: words flush by timeout, not silence."""
     pytest.importorskip("pipecat")
@@ -1416,6 +1648,23 @@ async def test_missing_finalize_confirmation_flushes_pending_chunks(monkeypatch)
                 break
             await asyncio.sleep(0.1)
         assert turns == ["المخزون كام", "والمبيعات"]
+        # A chunk landing after the VAD-stop timer already fired on
+        # empty pending re-arms the backstop instead of hanging.
+        await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+        await asyncio.sleep(0.5)
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="والمرتجعات",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        for _ in range(50):
+            if len(turns) >= 3:
+                break
+            await asyncio.sleep(0.1)
+        assert turns == ["المخزون كام", "والمبيعات", "والمرتجعات"]
     finally:
         await session.close()
 

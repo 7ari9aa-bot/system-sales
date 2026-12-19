@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Inbox,
   Users,
+  ClipboardList,
   Sparkles,
   BarChart3,
   Globe,
@@ -175,6 +176,12 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
       items: [
         { to: "/inbox", also: ["/instagram", "/facebook"], label: t("nav.inbox"), icon: Inbox, badge: unread },
         { to: "/customers", label: t("nav.customers"), icon: Users },
+        // Apparel order queue («يحتاج إجراء») — apparel-only in this
+        // rollout, like Brand Marketing below; other verticals keep the
+        // cashier sales log and never see a queue they do not use.
+        ...(apparel
+          ? [{ to: "/orders", label: t("nav.orders", "الطلبات"), icon: ClipboardList, testId: "sidebar-orders" }]
+          : []),
         // No «القنوات» entry here (HAMED, 2026-12-08): channel connection
         // is a settings page (/settings/channels, reached from Settings),
         // and the main sidebar must not duplicate a settings page. The

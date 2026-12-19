@@ -170,7 +170,10 @@ async def test_the_caller_is_told_when_the_cap_ends_the_call(monkeypatch) -> Non
     ws = _FakeWebSocket()
     await asyncio.wait_for(voice_routes.stream_audio(ws, SESSION, ticket="t"), timeout=5)
 
-    assert ws.frames == [{"type": "call_ended", "reason": "max_duration"}]
+    assert ws.frames == [
+        {"type": "call_ready"},
+        {"type": "call_ended", "reason": "max_duration"},
+    ]
     assert ws.close_code == 1000
     assert ended == ["max_duration"]
     assert call.closed is True

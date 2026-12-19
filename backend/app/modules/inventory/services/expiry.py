@@ -170,6 +170,49 @@ async def consumption_order(session: AsyncSession, tenant_id: UUID) -> str:
     return "fefo" if caps["capabilities"]["fefo_picking"] else "fifo"  # type: ignore[index]
 
 
+async def expired_quantities_for_many(
+    session: AsyncSession,
+    tenant_id: UUID,
+    variant_ids: list[UUID],
+    *,
+    now: datetime | None = None,
+) -> dict[tuple[UUID, UUID], int]:
+    """Expired units per (warehouse, variant), batched; empty when untracked.
+
+    The many-variant form of ``expired_quantity`` with ``sellable_quantity``'s
+    capability gate, so a catalog projection subtracts exactly what
+    ``reserve()`` would refuse to promise — no second formula to drift.
+    """
+    if not variant_ids:
+        return {}
+    caps = await shop_capabilities(session, tenant_id)
+    if not caps["capabilities"]["lot_expiry"]:  # type: ignore[index]
+        return {}
+    at = now or datetime.now(UTC)
+    rows = (
+        await session.execute(
+            select(
+                InventoryCostLayer.warehouse_id,
+                InventoryCostLayer.variant_id,
+                func.coalesce(func.sum(InventoryCostLayer.remaining_quantity), 0),
+            )
+            .join(
+                InventoryLot,
+                (InventoryLot.id == InventoryCostLayer.lot_id)
+                & (InventoryLot.tenant_id == InventoryCostLayer.tenant_id),
+            )
+            .where(
+                InventoryCostLayer.tenant_id == tenant_id,
+                InventoryCostLayer.variant_id.in_(variant_ids),
+                InventoryLot.expires_at.is_not(None),
+                InventoryLot.expires_at <= at,
+            )
+            .group_by(InventoryCostLayer.warehouse_id, InventoryCostLayer.variant_id)
+        )
+    ).all()
+    return {(w, v): int(total) for w, v, total in rows}
+
+
 async def sellable_quantity(
     session: AsyncSession,
     tenant_id: UUID,

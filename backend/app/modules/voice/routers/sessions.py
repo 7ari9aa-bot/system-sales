@@ -1360,6 +1360,19 @@ async def _tell_the_caller_it_ended(websocket: WebSocket, reason: str) -> None:
         await websocket.send_text(json.dumps({"type": "call_ended", "reason": reason}))
 
 
+async def _tell_the_caller_it_is_ready(websocket: WebSocket) -> None:
+    """Hand the browser the moment the call can actually hear it.
+
+    Socket-open is not readiness: the Pipecat unit may still be cold-
+    building for seconds after the upgrade, and the screen used to
+    announce LIVE (and the caller started talking into a bounded
+    buffer) before anyone was listening. The factory returning is the
+    readiness proof for both runtimes, so the frame is sent here.
+    """
+    with contextlib.suppress(Exception):
+        await websocket.send_text(json.dumps({"type": "call_ready"}))
+
+
 async def _pump(call, session_id: uuid.UUID) -> str:
     """Read model frames until the call closes, and say how it ended.
 
@@ -1435,6 +1448,7 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
     #: How the model side ended, when it ended before the caller did. None means the caller did.
     ended_by_model: str | None = None
     await _renew_lease(session_id)
+    await _tell_the_caller_it_is_ready(websocket)
     pump = asyncio.create_task(_pump(call, session_id))
     heartbeat = asyncio.create_task(_lease_heartbeat(session_id))
     try:

@@ -1,5 +1,5 @@
 {
- "version": "1.9065a674c645",
+ "version": "1.e8aaa810d66e",
  "generated_by": "backend/scripts/generate_assistant_knowledge.py",
  "sources": [
   "backend/app/modules/settings/registry.py",
@@ -9,8 +9,8 @@
   "backend/scripts/assistant_knowledge_content.py (curated)"
  ],
  "counts": {
-  "chunks": 292,
-  "routes": 224,
+  "chunks": 293,
+  "routes": 226,
   "settings": 140
  },
  "chunks": [
@@ -460,6 +460,25 @@
    ],
    "routes": [
     "/website"
+   ]
+  },
+  {
+   "id": "page-draft-carts",
+   "kind": "page",
+   "title": "سلال مسودة ورابط إتمام الشراء",
+   "body": "من موقعي ← سلال مسودة تبني سلة للعميل وتطلع رابط إتمام شراء تبعته له؛ الرابط بيظهر مرة واحدة بس. العميل بيفتح الرابط من غير حساب، بيشوف السلة بأسعار المحل الحالية، وبيختار الاستلام من الفرع أو التوصيل لعنوانه، وبيأكد اسمه وموبايله. مفيش دفع على الصفحة دي؛ الطلب بيتحجز مخزونه لحظة الإتمام والمحل بيكلم العميل للتأكيد وترتيب الدفع. السلة نفسها مش بتحجز مخزون، وليها مدة صلاحية وتقدر تلغيها قبل ما العميل يتمم.",
+   "path": "القائمة الجانبية ← موقعي ← سلال مسودة",
+   "keywords": [
+    "سلة مسودة",
+    "رابط شراء",
+    "رابط إتمام",
+    "draft cart",
+    "checkout link",
+    "استلام من الفرع"
+   ],
+   "routes": [
+    "/website/draft-carts",
+    "/checkout/:token"
    ]
   },
   {

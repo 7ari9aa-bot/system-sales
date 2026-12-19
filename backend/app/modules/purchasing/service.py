@@ -614,7 +614,10 @@ class PurchaseService:
         found = await existing_variant_ids(session, tenant_id, seen)
         missing = seen - found
         if missing:
-            raise NotFoundError(f"variant not found: {sorted(str(m) for m in missing)[0]}")
+            raise NotFoundError(
+                "variant not found",
+                details={"variant_id": sorted(str(m) for m in missing)[0]},
+            )
 
         warehouse = (
             await _inventory().get_warehouse(session, tenant_id, warehouse_id)
@@ -1367,7 +1370,10 @@ class SupplierReturnService:
             found = await existing_variant_ids(session, tenant_id, seen)
             missing = seen - found
             if missing:
-                raise NotFoundError(f"variant not found: {sorted(str(m) for m in missing)[0]}")
+                raise NotFoundError(
+                    "variant not found",
+                    details={"variant_id": sorted(str(m) for m in missing)[0]},
+                )
         when = return_date or datetime.now(UTC).date()
         ret = SupplierReturn(
             tenant_id=tenant_id,
