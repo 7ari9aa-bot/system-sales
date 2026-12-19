@@ -49,6 +49,7 @@ export default function ReplenishmentPage() {
     moq: "1",
     orderMultiple: "1",
     leadTimeDays: "0",
+    reviewPeriodDays: "7",
     supplierId: "",
   });
 
@@ -123,6 +124,7 @@ export default function ReplenishmentPage() {
       moq: existing ? String(existing.moq) : "1",
       orderMultiple: existing ? String(existing.order_multiple) : "1",
       leadTimeDays: existing ? String(existing.lead_time_days) : "0",
+      reviewPeriodDays: existing ? String(existing.review_period_days) : "7",
       supplierId: existing?.preferred_supplier_id ?? "",
     };
   }
@@ -139,6 +141,7 @@ export default function ReplenishmentPage() {
         moq: Math.max(1, Number(policyForm.moq) || 1),
         order_multiple: Math.max(1, Number(policyForm.orderMultiple) || 1),
         lead_time_days: Math.max(0, Number(policyForm.leadTimeDays) || 0),
+        review_period_days: Math.max(1, Number(policyForm.reviewPeriodDays) || 7),
         preferred_supplier_id: policyForm.supplierId || null,
       });
       setTerm("");
@@ -399,6 +402,7 @@ export default function ReplenishmentPage() {
               ["moq", t("cashier.branch.moq", "أدنى كمية طلب")],
               ["orderMultiple", t("cashier.branch.orderMultiple", "مضاعف الطلب")],
               ["leadTimeDays", t("cashier.branch.leadTimeDays", "مهلة التوريد بالأيام")],
+              ["reviewPeriodDays", t("cashier.branch.reviewPeriodDays", "فترة المراجعة بالأيام")],
             ].map(([field, label]) => (
               <label key={field} className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
                 {label}

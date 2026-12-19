@@ -3440,6 +3440,7 @@ export default {
   "cashier.branch.moq": "أدنى كمية طلب",
   "cashier.branch.orderMultiple": "مضاعف الطلب",
   "cashier.branch.leadTimeDays": "مهلة التوريد بالأيام",
+  "cashier.branch.reviewPeriodDays": "فترة المراجعة بالأيام",
   "cashier.branch.preferredSupplier": "المورد المفضل",
   "cashier.branch.generateSuggestions": "توليد الاقتراحات",
   "cashier.branch.branch": "الفرع",

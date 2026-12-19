@@ -659,3 +659,131 @@ async def test_damaged_receipt_exception_names_the_size_in_arabic(db, tenant_ctx
     assert "تالف 1" in reason
     assert str(variant.id) not in reason
     assert "damaged" not in reason
+
+
+async def test_generation_racing_approval_never_resuggests_the_ordered_goods(db_url: str) -> None:
+    """Generation x approval, truly concurrent on separate connections.
+
+    Approval used to lock only the suggestion row while generation took
+    the per-variant advisory lock: generation computed its projection
+    before the approval's document existed, then inserted a fresh open
+    suggestion for goods already ordered. Both now take the advisory
+    lock first, so whichever runs second sees the other's truth: one
+    transfer, and no open suggestion left behind.
+    """
+    import asyncio
+
+    import sqlalchemy as sa
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app.core.db import bind_tenant
+    from app.modules.catalog.service import CatalogService
+    from app.modules.inventory.models import InventoryTransfer, ReorderSuggestion
+
+    engine = create_async_engine(db_url, connect_args={"statement_cache_size": 0})
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    tenant_id = uuid.uuid4()
+    async with engine.connect() as boot:
+        async with boot.begin():
+            await boot.execute(
+                sa.text(
+                    "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+                    "is_active, created_at, updated_at) VALUES (CAST(md5(:slug || '::ws') AS "
+                    "UUID), NULL, 'WS', :slug || '-ws', true, now(), now())) INSERT INTO "
+                    "tenants (id, slug, name, workspace_id) VALUES (:id, :slug, :name, "
+                    "CAST(md5(:slug || '::ws') AS UUID))"
+                ),
+                {"id": tenant_id, "slug": f"race-{uuid.uuid4().hex[:10]}", "name": "Race Tenant"},
+            )
+    try:
+        async with sessions() as seed:
+            await bind_tenant(seed, tenant_id)
+            dest = Warehouse(
+                tenant_id=tenant_id, name="Dest", code=f"RW-{uuid.uuid4().hex[:6].upper()}"
+            )
+            source = Warehouse(
+                tenant_id=tenant_id, name="Source", code=f"RW-{uuid.uuid4().hex[:6].upper()}"
+            )
+            seed.add_all([dest, source])
+            await seed.flush()
+            product = await CatalogService.create_product(
+                seed, tenant_id, title="Race Product", slug=f"race-{uuid.uuid4().hex[:10]}"
+            )
+            await CatalogService.update_product(seed, tenant_id, product.id, status="active")
+            variant = await CatalogService.add_variant(seed, tenant_id, product.id, price="10.00")
+            for warehouse, qty in ((dest, 1), (source, 20)):
+                await InventoryService.move(
+                    seed,
+                    tenant_id,
+                    variant.id,
+                    warehouse.id,
+                    direction="in",
+                    quantity=qty,
+                    reason="purchase",
+                )
+            await StockLevelService.set_reorder_level(seed, tenant_id, variant.id, 6)
+            sugg = await ReplenishmentService.evaluate_variant(
+                seed, tenant_id, variant_id=variant.id, warehouse_id=dest.id
+            )
+            assert sugg is not None and sugg.source == "transfer"
+            await seed.commit()
+            sugg_id, variant_id, dest_id = sugg.id, variant.id, dest.id
+
+        async def approve() -> None:
+            async with sessions() as session:
+                await bind_tenant(session, tenant_id)
+                await ReplenishmentService.approve_transfer_suggestion(session, tenant_id, sugg_id)
+                await session.commit()
+
+        async def regenerate() -> None:
+            async with sessions() as session:
+                await bind_tenant(session, tenant_id)
+                await ReplenishmentService.evaluate_variant(
+                    session, tenant_id, variant_id=variant_id, warehouse_id=dest_id
+                )
+                await session.commit()
+
+        await asyncio.gather(approve(), regenerate())
+
+        async with sessions() as check:
+            await bind_tenant(check, tenant_id)
+            transfers = (
+                (
+                    await check.execute(
+                        select(InventoryTransfer).where(InventoryTransfer.tenant_id == tenant_id)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert len(transfers) == 1
+            open_suggestions = (
+                (
+                    await check.execute(
+                        select(ReorderSuggestion).where(
+                            ReorderSuggestion.tenant_id == tenant_id,
+                            ReorderSuggestion.status == "open",
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert open_suggestions == []
+    finally:
+        async with sessions() as cleanup:
+            await bind_tenant(cleanup, tenant_id)
+            await cleanup.execute(sa.text("DELETE FROM tenants WHERE id = :t"), {"t": tenant_id})
+            await cleanup.commit()
+        await engine.dispose()
+
+
+async def test_branch_summary_row_survives_a_shop_with_no_variants(db, tenant_ctx) -> None:
+    """Zero variants: every branch still appears, with zeros."""
+    summaries = await StockViewService.summaries_by_warehouse(db, tenant_ctx.tenant_id)
+    assert summaries, "branches must not vanish when the catalogue is empty"
+    for row in summaries:
+        assert row["variants"] == 0
+        assert row["pieces"] == 0
+        assert row["alerts"] == 0

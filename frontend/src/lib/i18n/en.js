@@ -3440,6 +3440,7 @@ export default {
   "cashier.branch.moq": "Minimum order quantity",
   "cashier.branch.orderMultiple": "Order multiple",
   "cashier.branch.leadTimeDays": "Lead time (days)",
+  "cashier.branch.reviewPeriodDays": "Review period (days)",
   "cashier.branch.preferredSupplier": "Preferred supplier",
   "cashier.branch.generateSuggestions": "Generate suggestions",
   "cashier.branch.branch": "Branch",

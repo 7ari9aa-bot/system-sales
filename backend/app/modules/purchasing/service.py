@@ -709,7 +709,11 @@ class PurchaseService:
         replenish = _inventory().ReplenishmentService
         suggestion = await replenish.get_suggestion(session, tenant_id, suggestion_id)
         if suggestion.status != "open":
-            raise ConflictError(f"suggestion is already {suggestion.status}")
+            raise ConflictError(
+                "suggestion was already approved"
+                if suggestion.status == "accepted"
+                else "suggestion was already dismissed"
+            )
         if suggestion.source != "purchase":
             raise ValidationError("a transfer suggestion approves into a transfer, not an order")
         policy = await replenish.get_policy(
@@ -748,7 +752,7 @@ class PurchaseService:
                     "unit_cost": unit_cost,
                 }
             ],
-            note=f"Replenishment from suggestion {sugg.id}",
+            note="أمر شراء إعادة تموين من اقتراح معتمد",
             created_by=user_id,
         )
 

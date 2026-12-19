@@ -349,7 +349,8 @@ MESSAGES: dict[str, str] = {
     "a reason is required to void an expense": "إلغاء المصروف يحتاج سببًا",
     "this shift is closed; an expense cannot be paid out of it": "الوردية مغلقة: لا يمكن صرف مصروف منها",
     "suggestion not found": "الاقتراح غير موجود",
-    "suggestion is already {suggestion.status}": "الاقتراح في حالة {0} بالفعل",
+    "suggestion was already approved": "سبق اعتماد هذا الاقتراح",
+    "suggestion was already dismissed": "سبق رفض هذا الاقتراح",
     # ---------- قنوات ميتا (تظهر لصاحب المحل في شاشة القنوات) ----------
     "Diagnostics exist for the Meta channels only.": "التشخيص متاح لقنوات ميتا فقط.",
     "Reconciliation exists for Messenger and Instagram only.": "المطابقة متاحة لماسنجر وإنستجرام فقط.",

@@ -438,10 +438,7 @@ class ReplenishmentService:
         row is read ``FOR UPDATE`` so an approval racing the regeneration
         cannot have its accepted quantity rewritten underneath its document.
         """
-        await session.execute(
-            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
-            {"key": f"replenishment:{tenant_id}:{variant_id}"},
-        )
+        await ReplenishmentService._variant_lock(session, tenant_id, variant_id)
         warehouse = await BalanceServiceMixin._get_warehouse(session, tenant_id, warehouse_id)
         await BalanceServiceMixin._get_variant(session, tenant_id, variant_id)
         if not warehouse.is_active:
@@ -783,19 +780,41 @@ class ReplenishmentService:
         return suggestion
 
     @staticmethod
-    async def approve_suggestion(
-        session: AsyncSession,
-        tenant_id: UUID,
-        suggestion_id: UUID,
-        *,
-        user_id: UUID | None = None,
-    ) -> ReorderSuggestion:
-        """Approve a suggestion: status -> accepted.
+    async def _variant_lock(session: AsyncSession, tenant_id: UUID, variant_id: UUID) -> None:
+        """Serialise every writer of one variant's replenishment truth.
 
-        Creating the draft purchase order / draft transfer the approval means
-        is the caller's wiring (purchasing owns POs, transfers own their
-        document); this only flips the lifecycle, under a row lock.
+        Generation and approval MUST take the same lock, in the same
+        order (advisory first, row locks after): generation that computed
+        its projection before an approval created its document would
+        otherwise insert a duplicate suggestion for goods already ordered,
+        because approval only locked the suggestion row.
         """
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"replenishment:{tenant_id}:{variant_id}"},
+        )
+
+    @staticmethod
+    async def _lock_suggestion_for_decision(
+        session: AsyncSession, tenant_id: UUID, suggestion_id: UUID
+    ) -> ReorderSuggestion:
+        """Lock a suggestion for approve/dismiss, generation-safe.
+
+        The variant id is read first WITHOUT a lock so the advisory lock
+        can be taken before the row lock — the same order generation
+        takes them, so the two cannot deadlock.
+        """
+        variant_id = (
+            await session.execute(
+                select(ReorderSuggestion.variant_id).where(
+                    ReorderSuggestion.tenant_id == tenant_id,
+                    ReorderSuggestion.id == suggestion_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if variant_id is None:
+            raise NotFoundError("suggestion not found")
+        await ReplenishmentService._variant_lock(session, tenant_id, variant_id)
         suggestion = (
             await session.execute(
                 select(ReorderSuggestion)
@@ -810,8 +829,30 @@ class ReplenishmentService:
         if suggestion is None:
             raise NotFoundError("suggestion not found")
         if suggestion.status != "open":
-            raise ConflictError(f"suggestion is already {suggestion.status}")
+            raise ConflictError(
+                "suggestion was already approved"
+                if suggestion.status == "accepted"
+                else "suggestion was already dismissed"
+            )
+        return suggestion
 
+    @staticmethod
+    async def approve_suggestion(
+        session: AsyncSession,
+        tenant_id: UUID,
+        suggestion_id: UUID,
+        *,
+        user_id: UUID | None = None,
+    ) -> ReorderSuggestion:
+        """Approve a suggestion: status -> accepted.
+
+        Creating the draft purchase order / draft transfer the approval means
+        is the caller's wiring (purchasing owns POs, transfers own their
+        document); this only flips the lifecycle, under a row lock.
+        """
+        suggestion = await ReplenishmentService._lock_suggestion_for_decision(
+            session, tenant_id, suggestion_id
+        )
         suggestion.status = "accepted"
         await session.flush()
         return suggestion
@@ -832,21 +873,9 @@ class ReplenishmentService:
         its other promised outbound transfers. A surplus that sold since
         generation must not become a draft transfer that can never ship.
         """
-        suggestion = (
-            await session.execute(
-                select(ReorderSuggestion)
-                .where(
-                    ReorderSuggestion.tenant_id == tenant_id,
-                    ReorderSuggestion.id == suggestion_id,
-                )
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
-        ).scalar_one_or_none()
-        if suggestion is None:
-            raise NotFoundError("suggestion not found")
-        if suggestion.status != "open":
-            raise ConflictError(f"suggestion is already {suggestion.status}")
+        suggestion = await ReplenishmentService._lock_suggestion_for_decision(
+            session, tenant_id, suggestion_id
+        )
         if suggestion.source != "transfer":
             raise ValidationError("a purchase suggestion approves into an order, not a transfer")
         raw_from = (suggestion.reason or {}).get("from_warehouse_id")
@@ -896,7 +925,7 @@ class ReplenishmentService:
                     "quantity": suggestion.suggested_quantity,
                 }
             ],
-            notes=f"Replenishment from suggestion {suggestion.id}",
+            notes="تحويل إعادة تموين من اقتراح معتمد",
         )
         return suggestion, transfer
 
@@ -909,22 +938,9 @@ class ReplenishmentService:
         reason: str | None = None,
     ) -> ReorderSuggestion:
         """Dismiss a suggestion without creating an order."""
-        suggestion = (
-            await session.execute(
-                select(ReorderSuggestion)
-                .where(
-                    ReorderSuggestion.tenant_id == tenant_id,
-                    ReorderSuggestion.id == suggestion_id,
-                )
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
-        ).scalar_one_or_none()
-        if suggestion is None:
-            raise NotFoundError("suggestion not found")
-        if suggestion.status != "open":
-            raise ConflictError(f"suggestion is already {suggestion.status}")
-
+        suggestion = await ReplenishmentService._lock_suggestion_for_decision(
+            session, tenant_id, suggestion_id
+        )
         suggestion.status = "dismissed"
         if reason:
             curr_reason = dict(suggestion.reason) if suggestion.reason else {}

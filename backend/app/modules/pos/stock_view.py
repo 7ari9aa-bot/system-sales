@@ -957,6 +957,7 @@ class StockViewService:
         base = (
             select(
                 Warehouse.c.id.label("warehouse_id"),
+                ProductVariant.id.label("variant_id"),
                 on_hand.label("on_hand"),
                 sellable.label("sellable"),
                 level.label("reorder_level"),
@@ -968,8 +969,18 @@ class StockViewService:
                 ).label("incoming"),
             )
             .select_from(Warehouse)
-            .join(ProductVariant, ProductVariant.tenant_id == tenant_id)
-            .join(Product, Product.id == ProductVariant.product_id)
+            # LEFT join: a branch of a shop with zero variants still gets
+            # its row of zeros instead of vanishing from the page. The
+            # variant universe is the same as summary()'s: active variants
+            # of non-archived products.
+            .outerjoin(
+                ProductVariant,
+                (ProductVariant.tenant_id == tenant_id)
+                & ProductVariant.is_active.is_(True)
+                & ProductVariant.product_id.in_(
+                    select(Product.id).where(func.coalesce(Product.status, "draft") != "archived")
+                ),
+            )
             .outerjoin(
                 InventoryBalance,
                 (InventoryBalance.c.tenant_id == tenant_id)
@@ -1002,27 +1013,26 @@ class StockViewService:
                 (VariantCost.c.variant_id == ProductVariant.id)
                 & (VariantCost.c.tenant_id == tenant_id),
             )
-            .where(
-                Warehouse.c.tenant_id == tenant_id,
-                ProductVariant.is_active.is_(True),
-                func.coalesce(Product.status, "draft") != "archived",
-            )
+            .where(Warehouse.c.tenant_id == tenant_id)
             .subquery()
         )
         b = base.c
-        out = b.sellable <= 0
-        low = and_(b.sellable > 0, b.sellable <= b.reorder_level)
+        out = and_(b.variant_id.isnot(None), b.sellable <= 0)
+        low = and_(b.variant_id.isnot(None), b.sellable > 0, b.sellable <= b.reorder_level)
         rows = (
             await session.execute(
                 select(
                     b.warehouse_id,
-                    func.count().label("variants"),
+                    func.count(b.variant_id).label("variants"),
                     func.coalesce(func.sum(b.on_hand), 0).label("pieces"),
                     func.coalesce(func.sum(case((out, 1), else_=0)), 0).label("out"),
                     func.coalesce(func.sum(case((low, 1), else_=0)), 0).label("low"),
-                    func.coalesce(func.sum(case((b.avg_cost.is_(None), 1), else_=0)), 0).label(
-                        "unknown"
-                    ),
+                    func.coalesce(
+                        func.sum(
+                            case((and_(b.variant_id.isnot(None), b.avg_cost.is_(None)), 1), else_=0)
+                        ),
+                        0,
+                    ).label("unknown"),
                     func.coalesce(func.sum(b.avg_cost * b.on_hand), 0).label("cost_value"),
                     func.coalesce(func.sum(b.price * b.on_hand), 0).label("retail_value"),
                     func.coalesce(func.sum(b.incoming), 0).label("incoming"),
