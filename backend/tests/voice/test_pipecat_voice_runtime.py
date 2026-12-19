@@ -615,7 +615,8 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
         # The call opens with a greeting, never silence: the caller
         # hears the assistant is present before saying anything.
         assert spoken == split_sentences(GREETING_SENTENCE)
-        # A transcript reaches the brain; the answer is spoken per sentence.
+        # A transcript reaches the brain; the answer is spoken as one
+        # synthesis chunk (sequential per-sentence requests gap).
         await session._worker.queue_frame(
             TranscriptionFrame(
                 text="مبيعات النهارده كام",
@@ -626,14 +627,13 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
             )
         )
         for _ in range(100):
-            if len(spoken) >= 4 and received:
+            if len(spoken) >= 2 and received:
                 break
             await asyncio.sleep(0.1)
         assert turns == ["مبيعات النهارده كام"]
         assert spoken == [
             *split_sentences(GREETING_SENTENCE),
-            "مبيعات اليوم 450 جنيه.",
-            "ده أعلى من امبارح.",
+            "مبيعات اليوم 450 جنيه. ده أعلى من امبارح.",
         ]
         assert received and all(len(frame) % 2 == 0 for frame in received)
     finally:
@@ -1233,7 +1233,7 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
     try:
         expected = [
             *split_sentences(GREETING_SENTENCE),
-            *split_sentences(STT_FAILURE_SENTENCE),
+            STT_FAILURE_SENTENCE,
         ]
         await speak_a_segment()
         for _ in range(50):
@@ -1390,7 +1390,9 @@ async def test_tts_failure_ends_the_call_by_name_not_silence():
 
 
 async def test_answer_audio_is_paced_in_small_frames_and_flush_stops_it():
-    """20 ms frames at real-time pace; interrupt flushes + stop frame."""
+    """20 ms frames: jitter-lead burst, then playback pace; interrupt
+    flushes + stop frame. Zero-lead pacing chopped speech at every
+    synthesis/network hiccup (production 2026-12-19)."""
     pytest.importorskip("pipecat")
     import time as time_module
 
@@ -1420,13 +1422,16 @@ async def test_answer_audio_is_paced_in_small_frames_and_flush_stops_it():
     try:
         await _ask(session)
         for _ in range(100):
-            if len(received) >= 12:
+            if len(received) >= 30:
                 break
             await asyncio.sleep(0.05)
-        assert len(received) >= 12
+        assert len(received) >= 30
         assert all(len(frame) <= 960 for _at, frame in received)
-        # Paced, not dumped: 12 frames span ~220 ms of playback.
-        assert received[11][0] - received[0][0] >= 0.15
+        # The first ~400 ms (20 frames) burst as the jitter cushion...
+        assert received[11][0] - received[0][0] < 0.15
+        # ...then frames pace at playback rate, not dumped whole:
+        # frame 30 lands ~180 ms after the cushion, not with it.
+        assert received[29][0] - received[0][0] >= 0.12
         await session.interrupt()
         assert stops >= 1
         count_at_flush = len(received)
