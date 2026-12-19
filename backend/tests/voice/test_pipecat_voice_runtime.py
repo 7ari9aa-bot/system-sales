@@ -280,7 +280,7 @@ def test_deepgram_config_fails_closed_and_egress_is_narrow():
 
 def test_deepgram_service_construction_is_eu_ar_eg_and_mip_opt_out():
     """The official service is built with the reviewed settings only."""
-    from app.workers.voice.stt import DeepgramConfig, build_deepgram_stt_service
+    from app.workers.voice.stt import KEYTERMS, DeepgramConfig, build_deepgram_stt_service
 
     seen = {}
 
@@ -303,10 +303,16 @@ def test_deepgram_service_construction_is_eu_ar_eg_and_mip_opt_out():
         "language": "ar-EG",
         "interim_results": True,
         "endpointing": 300,
+        "keyterm": list(KEYTERMS),
         "punctuate": True,
         "numerals": True,
         "smart_format": False,
     }
+    # Apparel/shop vocabulary is boosted; utterance_end_ms stays unset
+    # (Pipecat's Deepgram service ignores UtteranceEnd — dead config,
+    # not a safety net; the brain's finalize timeout is).
+    assert {"مقاس", "مرتجع", "كاشير", "مخزون"} <= set(KEYTERMS)
+    assert "utterance_end_ms" not in seen["settings"]
     init = seen["init"]
     assert init["base_url"] == "https://api.eu.deepgram.com"
     assert init["sample_rate"] == 16000
@@ -1089,14 +1095,16 @@ def test_memory_refusal_carries_the_numeric_reading():
 
 
 def test_probe_constructs_silero_once_for_first_build(monkeypatch):
-    """The probe's analyzer is consumed by the first build — one Silero
-    load per cold start — and never shared with a second call. No
-    RNNoise anywhere: stacked suppression mangled clear speech."""
+    """The probe's analyzers are consumed by the first build — one
+    Silero + Smart Turn load per cold start — and never shared with a
+    second call. With the turn gate present the VAD stop is 0.2 s
+    (pause detection; Smart Turn judges the pause). No RNNoise
+    anywhere: stacked suppression mangled clear speech."""
     import types
 
     import app.workers.voice.pipeline as pipeline
 
-    counts = {"vad": 0}
+    counts = {"vad": 0, "turn": 0}
 
     class FakeVADParams:
         def __init__(self, **kwargs):
@@ -1105,6 +1113,16 @@ def test_probe_constructs_silero_once_for_first_build(monkeypatch):
     class FakeSilero:
         def __init__(self, sample_rate, params=None):
             counts["vad"] += 1
+            self.sample_rate = sample_rate
+            self.params = params
+
+    class FakeSmartTurnParams:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    class FakeSmartTurn:
+        def __init__(self, sample_rate=None, params=None):
+            counts["turn"] += 1
             self.sample_rate = sample_rate
             self.params = params
 
@@ -1120,23 +1138,89 @@ def test_probe_constructs_silero_once_for_first_build(monkeypatch):
     module("pipecat.audio.vad")
     module("pipecat.audio.vad.silero", SileroVADAnalyzer=FakeSilero)
     module("pipecat.audio.vad.vad_analyzer", VADParams=FakeVADParams)
+    module("pipecat.audio.turn")
+    module("pipecat.audio.turn.smart_turn")
+    module(
+        "pipecat.audio.turn.smart_turn.base_smart_turn",
+        SmartTurnParams=FakeSmartTurnParams,
+    )
+    module(
+        "pipecat.audio.turn.smart_turn.local_smart_turn_v3",
+        LocalSmartTurnAnalyzerV3=FakeSmartTurn,
+    )
     module("pipecat.services")
     module("pipecat.services.deepgram")
     module("pipecat.services.deepgram.stt", DeepgramSTTService=object)
 
     monkeypatch.setattr(pipeline, "_probed_vad_analyzer", None)
+    monkeypatch.setattr(pipeline, "_probed_turn_analyzer", None)
     assert pipeline.probe_audio_stack() is None
     # A second probe (warm preload racing a first call) reuses, not reloads.
     assert pipeline.probe_audio_stack() is None
-    assert counts == {"vad": 1}
-    analyzer = pipeline._take_probed_vad_analyzer()
-    assert counts == {"vad": 1}
+    assert counts == {"vad": 1, "turn": 1}
+    analyzer, turn = pipeline._take_probed_analyzers()
+    assert counts == {"vad": 1, "turn": 1}
     assert analyzer.sample_rate == pipeline.PIPELINE_RATE
-    assert analyzer.params.kwargs["stop_secs"] == 0.4
+    assert analyzer.params.kwargs["stop_secs"] == 0.2
     assert analyzer.params.kwargs["min_volume"] == 0.3
-    # A second call constructs a fresh analyzer: nothing is shared.
-    pipeline._take_probed_vad_analyzer()
-    assert counts == {"vad": 2}
+    assert turn.params.kwargs["stop_secs"] == pipeline.SMART_TURN_STOP_SECS
+    # A second call constructs fresh analyzers: nothing is shared.
+    pipeline._take_probed_analyzers()
+    assert counts == {"vad": 2, "turn": 2}
+
+
+def test_probe_without_smart_turn_falls_back_to_fixed_vad_stop(monkeypatch):
+    """Smart Turn failing to build degrades to the old 0.4 s fixed
+    VAD stop — never a refused call, never a 0.2 s fuse with no
+    gate behind it."""
+    import types
+
+    import app.workers.voice.pipeline as pipeline
+
+    class FakeVADParams:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    class FakeSilero:
+        def __init__(self, sample_rate, params=None):
+            self.params = params
+
+    class BrokenSmartTurn:
+        def __init__(self, **kwargs):
+            raise RuntimeError("onnx session failed")
+
+    def module(name, **attrs):
+        mod = types.ModuleType(name)
+        for key, value in attrs.items():
+            setattr(mod, key, value)
+        monkeypatch.setitem(sys.modules, name, mod)
+        return mod
+
+    module("pipecat")
+    module("pipecat.audio")
+    module("pipecat.audio.vad")
+    module("pipecat.audio.vad.silero", SileroVADAnalyzer=FakeSilero)
+    module("pipecat.audio.vad.vad_analyzer", VADParams=FakeVADParams)
+    module("pipecat.audio.turn")
+    module("pipecat.audio.turn.smart_turn")
+    module(
+        "pipecat.audio.turn.smart_turn.base_smart_turn",
+        SmartTurnParams=lambda **kwargs: kwargs,
+    )
+    module(
+        "pipecat.audio.turn.smart_turn.local_smart_turn_v3",
+        LocalSmartTurnAnalyzerV3=BrokenSmartTurn,
+    )
+    module("pipecat.services")
+    module("pipecat.services.deepgram")
+    module("pipecat.services.deepgram.stt", DeepgramSTTService=object)
+
+    monkeypatch.setattr(pipeline, "_probed_vad_analyzer", None)
+    monkeypatch.setattr(pipeline, "_probed_turn_analyzer", None)
+    assert pipeline.probe_audio_stack() is None
+    analyzer, turn = pipeline._take_probed_analyzers()
+    assert turn is None
+    assert analyzer.params.kwargs["stop_secs"] == 0.4
 
 
 async def test_unit_refuses_sawtak_model_off_allowlist_before_opening():
@@ -1305,6 +1389,7 @@ def _pipeline_session(
     send_playback_stop=None,
     send_transcript=None,
     stt_service=None,
+    turn_analyzer=False,
 ):
     from app.workers.voice.pipeline import build_call_session
     from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
@@ -1322,6 +1407,7 @@ def _pipeline_session(
         ),
         stt_config=DeepgramConfig(api_key="test-key"),
         stt_service=stt_service if stt_service is not None else _fake_stt_service(),
+        turn_analyzer=turn_analyzer,
     )
 
 
@@ -4122,6 +4208,289 @@ async def test_streamed_answer_speaks_first_sentence_before_turn_returns():
                 break
             await asyncio.sleep(0.05)
         assert spoken == ["مبيعات اليوم 450 جنيه.", "ده أعلى من امبارح."]
+    finally:
+        await session.close()
+
+
+def test_extract_first_phrase_clause_bounds():
+    """First streamed chunk is a clause, not a shard and not a sentence."""
+    from app.workers.voice.sawtak_tts import extract_first_phrase
+
+    phrase, rest = extract_first_phrase("مبيعات النهارده أربعة آلاف جنيه، وده أعلى من امبارح")
+    assert phrase == "مبيعات النهارده أربعة آلاف جنيه،"
+    assert rest == "وده أعلى من امبارح"
+    # One-word opener is a shard: keep buffering for the sentence.
+    assert extract_first_phrase("أيوه، الفستان موجود") == ("", "أيوه، الفستان موجود")
+    # No clause boundary yet: keep buffering.
+    assert extract_first_phrase("مبيعات النهارده وصلت") == ("", "مبيعات النهارده وصلت")
+    # Latin thousands separator is not a clause boundary.
+    assert extract_first_phrase("المبلغ 4,500 جنيه بالظبط") == (
+        "",
+        "المبلغ 4,500 جنيه بالظبط",
+    )
+
+
+class _FakeTurnAnalyzer:
+    """Smart Turn stand-in: scripted verdicts, silence-ceiling append."""
+
+    def __init__(self, verdicts, *, ceiling_bytes=32000):
+        self.verdicts = list(verdicts)
+        self.ceiling_bytes = ceiling_bytes
+        self.silence_bytes = 0
+        self.appended = 0
+
+    async def analyze_end_of_turn(self):
+        from pipecat.audio.turn.base_turn_analyzer import EndOfTurnState
+
+        verdict = self.verdicts.pop(0) if self.verdicts else "complete"
+        state = EndOfTurnState.COMPLETE if verdict == "complete" else EndOfTurnState.INCOMPLETE
+        return state, None
+
+    def append_audio(self, buffer, is_speech):
+        from pipecat.audio.turn.base_turn_analyzer import EndOfTurnState
+
+        self.appended += len(buffer)
+        if is_speech:
+            self.silence_bytes = 0
+            return EndOfTurnState.INCOMPLETE
+        self.silence_bytes += len(buffer)
+        if self.silence_bytes >= self.ceiling_bytes:
+            self.silence_bytes = 0
+            return EndOfTurnState.COMPLETE
+        return EndOfTurnState.INCOMPLETE
+
+    async def cleanup(self):
+        return None
+
+
+async def test_turn_gate_holds_incomplete_pause_and_releases_on_ceiling():
+    """A VAD stop Smart Turn calls incomplete never reaches the STT
+    (no Finalize cutting the utterance); the silence ceiling releases
+    it, and a resumed speaker discards the held stop entirely."""
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import (
+        UserStoppedSpeakingFrame,
+        VADUserStartedSpeakingFrame,
+        VADUserStoppedSpeakingFrame,
+    )
+
+    spoken: list[str] = []
+
+    def sawtak_handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        spoken.append(json.loads(request.content)["input"])
+        return httpx.Response(200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"})
+
+    async def turn_runner(transcript: str, idempotency_key: str) -> str:  # pragma: no cover
+        raise AssertionError("no transcript, no turn")
+
+    async def send_audio(pcm: bytes):
+        return None
+
+    seen_stops: list[str] = []
+    fake_stt = _fake_stt_service()
+    original_process = fake_stt.process_frame
+
+    async def recording_process(frame, direction):
+        if isinstance(frame, VADUserStoppedSpeakingFrame):
+            seen_stops.append("vad_stop")
+        if isinstance(frame, UserStoppedSpeakingFrame):
+            seen_stops.append("user_stopped")
+        await original_process(frame, direction)
+
+    fake_stt.process_frame = recording_process
+    analyzer = _FakeTurnAnalyzer(["incomplete", "incomplete"])
+    session = _pipeline_session(
+        sawtak_handler=sawtak_handler,
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+        stt_service=fake_stt,
+        turn_analyzer=analyzer,
+    )
+    await session.start()
+    try:
+        # Pause judged incomplete, then speech resumes: held stop dies.
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+        await asyncio.sleep(0.2)
+        assert seen_stops == []
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await asyncio.sleep(0.1)
+        assert seen_stops == []
+        # Pause judged incomplete, silence reaches the ceiling: released.
+        await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+        await asyncio.sleep(0.2)
+        assert seen_stops == []
+        for _ in range(30):
+            await session.queue_audio(b"\x00\x00" * 4800)
+            await asyncio.sleep(0.02)
+            if seen_stops:
+                break
+        assert seen_stops == ["vad_stop", "user_stopped"]
+    finally:
+        await session.close()
+
+
+async def test_backchannel_does_not_interrupt_but_two_words_do():
+    """«تمام» over the greeting is a backchannel; two words stop it."""
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import InterimTranscriptionFrame, VADUserStartedSpeakingFrame
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    def sawtak_handler(request: httpx.Request) -> httpx.Response:
+        # ~3 s of greeting audio: the bot is audibly speaking.
+        return httpx.Response(
+            200, content=b"\x05\x00" * 72000, headers={"x-sample-rate": "24000"}
+        )
+
+    async def turn_runner(transcript: str, idempotency_key: str) -> str:  # pragma: no cover
+        raise AssertionError("no final transcript, no turn")
+
+    received: list[bytes] = []
+    stops: list[bool] = []
+
+    async def send_audio(pcm: bytes):
+        received.append(pcm)
+
+    async def send_playback_stop():
+        stops.append(True)
+
+    session = _pipeline_session(
+        sawtak_handler=sawtak_handler,
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+        send_playback_stop=send_playback_stop,
+    )
+    await session.start()
+    try:
+        await session.greet()
+        for _ in range(50):
+            if received:
+                break
+            await asyncio.sleep(0.05)
+        assert received, "greeting audio never reached the caller"
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await session._worker.queue_frame(
+            InterimTranscriptionFrame(
+                text="تمام",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        await asyncio.sleep(0.3)
+        assert stops == [], "one-word backchannel interrupted the bot"
+        await session._worker.queue_frame(
+            InterimTranscriptionFrame(
+                text="تمام بس استنى",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        for _ in range(50):
+            if stops:
+                break
+            await asyncio.sleep(0.05)
+        assert stops, "two-word interruption never stopped the bot"
+    finally:
+        await session.close()
+
+
+async def test_streamed_first_phrase_is_not_respeaken_in_final():
+    """First clause speaks early; the final answer's whole first
+    sentence is never repeated over it."""
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import TranscriptionFrame
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    spoken: list[str] = []
+
+    def sawtak_handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        spoken.append(json.loads(request.content)["input"])
+        return httpx.Response(200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"})
+
+    async def turn_runner(transcript: str, idempotency_key: str, *, on_delta=None) -> str:
+        await on_delta("مبيعات النهارده أربعة آلاف جنيه، ")
+        await on_delta("وده أعلى من امبارح. ")
+        await on_delta("أكتر صنف اتباع الفستان.")
+        return "مبيعات النهارده أربعة آلاف جنيه، وده أعلى من امبارح. أكتر صنف اتباع الفستان."
+
+    async def send_audio(pcm: bytes):
+        return None
+
+    session = _pipeline_session(
+        sawtak_handler=sawtak_handler, turn_runner=turn_runner, send_audio=send_audio
+    )
+    await session.start()
+    try:
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="مبيعات النهارده كام",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+                finalized=True,
+            )
+        )
+        for _ in range(100):
+            if len(spoken) >= 3:
+                break
+            await asyncio.sleep(0.05)
+        assert spoken == [
+            "مبيعات النهارده أربعة آلاف جنيه،",
+            "وده أعلى من امبارح.",
+            "أكتر صنف اتباع الفستان.",
+        ]
+    finally:
+        await session.close()
+
+
+async def test_latency_breakdown_is_logged_per_turn(caplog):
+    """UserBotLatencyObserver + metrics: one breakdown line per turn."""
+    import logging
+
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import TranscriptionFrame, VADUserStoppedSpeakingFrame
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    def sawtak_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"\x05\x00" * 2400, headers={"x-sample-rate": "24000"})
+
+    async def turn_runner(transcript: str, idempotency_key: str) -> str:
+        return "مبيعات اليوم 450 جنيه."
+
+    async def send_audio(pcm: bytes):
+        return None
+
+    session = _pipeline_session(
+        sawtak_handler=sawtak_handler, turn_runner=turn_runner, send_audio=send_audio
+    )
+    await session.start()
+    try:
+        with caplog.at_level(logging.INFO, logger="app.workers.voice.pipeline"):
+            await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+            await session._worker.queue_frame(
+                TranscriptionFrame(
+                    text="مبيعات النهارده كام",
+                    user_id="",
+                    timestamp=time_now_iso8601(),
+                    language=Language.AR_EG,
+                    finalized=True,
+                )
+            )
+            for _ in range(100):
+                if "voice.pipecat_latency" in caplog.text:
+                    break
+                await asyncio.sleep(0.05)
+        assert "voice.pipecat_latency" in caplog.text
+        assert "total_ms=" in caplog.text
     finally:
         await session.close()
 
