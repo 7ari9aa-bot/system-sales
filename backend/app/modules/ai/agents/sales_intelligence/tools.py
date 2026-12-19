@@ -2203,15 +2203,27 @@ _STOCK_SQL = (
     # Sellable is the inventory screen/dashboard low-stock basis:
     # on_hand minus quarantined, reserved does NOT subtract there.
     "  GREATEST(COALESCE(SUM(b.on_hand), 0) - COALESCE(SUM(b.quarantined), 0), 0) AS sellable,"
-    # Chain level = sum of branch policy min_stock when policies exist (the
-    # per-branch truth, branch_level), else the variant level / shop default.
+    # Chain level = sum of the per-branch levels (branch policy, else the
+    # variant level, else the shop default) over the branches that stock
+    # the variant or hold a policy for it — branch_level, summed.
     "  COALESCE(MAX(pol.policy_min), MAX(s.reorder_level), :default_level) AS reorder_level"
     " FROM product_variants v"
     " JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id"
     " LEFT JOIN inventory_balances b ON b.variant_id = v.id AND b.tenant_id = v.tenant_id"
     " LEFT JOIN variant_stock_settings s ON s.variant_id = v.id AND s.tenant_id = v.tenant_id"
-    " LEFT JOIN (SELECT variant_id, SUM(min_stock) AS policy_min FROM inventory_policies"
-    "  WHERE tenant_id = :tenant_id GROUP BY variant_id) pol ON pol.variant_id = v.id"
+    " LEFT JOIN (SELECT br.variant_id,"
+    "   SUM(COALESCE(pol2.min_stock, s2.reorder_level, :default_level)) AS policy_min"
+    "  FROM (SELECT variant_id, warehouse_id FROM inventory_balances"
+    "        WHERE tenant_id = :tenant_id"
+    "        UNION SELECT ip.variant_id, ip.warehouse_id FROM inventory_policies ip"
+    "        JOIN warehouses w2 ON w2.id = ip.warehouse_id"
+    "         AND w2.tenant_id = ip.tenant_id AND w2.is_active"
+    "        WHERE ip.tenant_id = :tenant_id) br"
+    "  LEFT JOIN inventory_policies pol2 ON pol2.tenant_id = :tenant_id"
+    "   AND pol2.variant_id = br.variant_id AND pol2.warehouse_id = br.warehouse_id"
+    "  LEFT JOIN variant_stock_settings s2 ON s2.tenant_id = :tenant_id"
+    "   AND s2.variant_id = br.variant_id"
+    "  GROUP BY br.variant_id) pol ON pol.variant_id = v.id"
     " WHERE v.tenant_id = :tenant_id AND v.is_active AND COALESCE(p.status, 'draft') <> 'archived'"
     # The season is the shop's own label on the product (SS26, FW26…), compared the way the
     # inventory screen compares it: case and surrounding spaces ignored. A shop that keeps no
@@ -2637,8 +2649,19 @@ _LOW_STOCK_SQL = (
     " JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id"
     " JOIN inventory_balances b ON b.variant_id = v.id AND b.tenant_id = v.tenant_id"
     " LEFT JOIN variant_stock_settings s ON s.variant_id = v.id AND s.tenant_id = v.tenant_id"
-    " LEFT JOIN (SELECT variant_id, SUM(min_stock) AS policy_min FROM inventory_policies"
-    "  WHERE tenant_id = :tenant_id GROUP BY variant_id) pol ON pol.variant_id = v.id"
+    " LEFT JOIN (SELECT br.variant_id,"
+    "   SUM(COALESCE(pol2.min_stock, s2.reorder_level, :default_level)) AS policy_min"
+    "  FROM (SELECT variant_id, warehouse_id FROM inventory_balances"
+    "        WHERE tenant_id = :tenant_id"
+    "        UNION SELECT ip.variant_id, ip.warehouse_id FROM inventory_policies ip"
+    "        JOIN warehouses w2 ON w2.id = ip.warehouse_id"
+    "         AND w2.tenant_id = ip.tenant_id AND w2.is_active"
+    "        WHERE ip.tenant_id = :tenant_id) br"
+    "  LEFT JOIN inventory_policies pol2 ON pol2.tenant_id = :tenant_id"
+    "   AND pol2.variant_id = br.variant_id AND pol2.warehouse_id = br.warehouse_id"
+    "  LEFT JOIN variant_stock_settings s2 ON s2.tenant_id = :tenant_id"
+    "   AND s2.variant_id = br.variant_id"
+    "  GROUP BY br.variant_id) pol ON pol.variant_id = v.id"
     " WHERE v.tenant_id = :tenant_id AND v.is_active"
     "  AND COALESCE(p.status, 'draft') <> 'archived'"
     " GROUP BY v.id, v.sku, p.title, v.title"

@@ -784,7 +784,9 @@ async def ship_transfer(
     ctx: TenantContext = Depends(require_permission("inventory:write")),
 ):
     lines_payload = (
-        [ln.model_dump(mode="json", exclude_none=True) for ln in body.lines] if body.lines else None
+        [ln.model_dump(mode="json", exclude_none=True) for ln in body.lines]
+        if body.lines is not None
+        else None
     )
     sh = await InventoryService.ship_transfer(
         ctx.session,
@@ -806,7 +808,9 @@ async def receive_transfer(
     ctx: TenantContext = Depends(require_permission("inventory:write")),
 ):
     lines_payload = (
-        [ln.model_dump(mode="json", exclude_none=True) for ln in body.lines] if body.lines else None
+        [ln.model_dump(mode="json", exclude_none=True) for ln in body.lines]
+        if body.lines is not None
+        else None
     )
     rc = await InventoryService.receive_transfer(
         ctx.session,
@@ -1051,24 +1055,8 @@ async def approve_reorder_suggestion(
         ctx.session, ctx.tenant_id, suggestion_id
     )
     if suggestion.source == "transfer":
-        from_warehouse_id = (suggestion.reason or {}).get("from_warehouse_id")
-        if not from_warehouse_id:
-            raise ValidationError("transfer suggestion has no source branch")
-        approved = await ReplenishmentService.approve_suggestion(
+        approved, transfer = await ReplenishmentService.approve_transfer_suggestion(
             ctx.session, ctx.tenant_id, suggestion_id, user_id=ctx.user.id
-        )
-        transfer = await InventoryService.create_transfer(
-            ctx.session,
-            ctx.tenant_id,
-            from_warehouse_id=uuid.UUID(str(from_warehouse_id)),
-            to_warehouse_id=suggestion.warehouse_id,
-            lines=[
-                {
-                    "variant_id": str(suggestion.variant_id),
-                    "quantity": suggestion.suggested_quantity,
-                }
-            ],
-            notes=f"Replenishment from suggestion {suggestion.id}",
         )
         return {
             "id": str(approved.id),

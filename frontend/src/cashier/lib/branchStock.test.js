@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  clampQuantity,
   colourSizeMatrix,
+  partialTransferLines,
   suggestionReasonLines,
   transferActions,
   transferStatusLabel,
@@ -69,5 +71,56 @@ describe("suggestion arithmetic lines", () => {
   it("stays silent on a missing reason instead of inventing numbers", () => {
     expect(suggestionReasonLines(null)).toEqual([]);
     expect(suggestionReasonLines({})).toEqual([]);
+  });
+});
+
+
+describe("partial ship/receive quantities stay on their own transfer", () => {
+  const transferA = {
+    id: "t-a",
+    lines: [{ id: "l-1", variant_id: "v-1" }],
+  };
+  const transferB = {
+    id: "t-b",
+    lines: [{ id: "l-2", variant_id: "v-2" }],
+  };
+
+  it("a quantity typed on one transfer never lines another", () => {
+    const quantities = { "t-a:l-1": "3" };
+    expect(partialTransferLines(transferA, quantities)).toEqual([
+      { variant_id: "v-1", quantity: 3 },
+    ]);
+    // Empty for B: the page disables B's partial button instead of sending
+    // an empty payload the server would read as "receive everything".
+    expect(partialTransferLines(transferB, quantities)).toEqual([]);
+  });
+
+  it("only whole positive quantities survive, with the condition attached", () => {
+    const quantities = { "t-a:l-1": "2.9" };
+    expect(partialTransferLines(transferA, quantities, { condition: "good" })).toEqual([
+      { variant_id: "v-1", quantity: 2, condition: "good" },
+    ]);
+    expect(partialTransferLines(transferA, { "t-a:l-1": "0" })).toEqual([]);
+  });
+
+  it("clamps to what the shelf can give, whole units only", () => {
+    expect(clampQuantity("9", 4)).toBe("4");
+    expect(clampQuantity("2.7", 10)).toBe("2");
+    expect(clampQuantity("", 10)).toBe("");
+    expect(clampQuantity("-3", 10)).toBe("");
+  });
+
+  it("two models sharing a title stay two matrix groups", () => {
+    const rows = [
+      { product: "هودي", productId: "p-1", color: "بيج", size: "M" },
+      { product: "هودي", productId: "p-2", color: "بيج", size: "M" },
+    ];
+    const matrix = colourSizeMatrix(rows, {
+      sizeOf: (r) => r.size,
+      colourOf: (r) => r.color,
+      productOf: (r) => r.product,
+      productIdOf: (r) => r.productId,
+    });
+    expect(matrix).toHaveLength(2);
   });
 });

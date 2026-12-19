@@ -101,6 +101,27 @@ export default function ReplenishmentPage() {
     (p) => !warehouseId || p.warehouse_id === warehouseId,
   );
 
+  // Editing an existing policy starts from ITS numbers: a blank form saved
+  // over a policy silently zeroed the branch level (quiet) and dropped the
+  // preferred supplier.
+  function policyFormFor(variantId, variantLabel, branchId) {
+    const existing = policies.find(
+      (pol) => pol.variant_id === variantId && pol.warehouse_id === branchId,
+    );
+    return {
+      variantId,
+      variantLabel,
+      warehouseId: branchId,
+      minStock: existing ? String(existing.min_stock) : "",
+      maxStock: existing?.max_stock == null ? "" : String(existing.max_stock),
+      safetyStock: existing ? String(existing.safety_stock) : "",
+      moq: existing ? String(existing.moq) : "1",
+      orderMultiple: existing ? String(existing.order_multiple) : "1",
+      leadTimeDays: existing ? String(existing.lead_time_days) : "0",
+      supplierId: existing?.preferred_supplier_id ?? "",
+    };
+  }
+
   async function savePolicy() {
     await run(async () => {
       await supplyChainApi.setPolicy({
@@ -318,7 +339,13 @@ export default function ReplenishmentPage() {
               className={INPUT}
               value={policyForm.warehouseId}
               aria-label={t("cashier.branch.policyBranch", "فرع السياسة")}
-              onChange={(e) => setPolicyForm({ ...policyForm, warehouseId: e.target.value })}
+              onChange={(e) =>
+                setPolicyForm(
+                  policyForm.variantId
+                    ? policyFormFor(policyForm.variantId, policyForm.variantLabel, e.target.value)
+                    : { ...policyForm, warehouseId: e.target.value },
+                )
+              }
             >
               {warehouses.map((w) => (
                 <option key={w.id} value={w.id}>
@@ -339,11 +366,13 @@ export default function ReplenishmentPage() {
                         : "border-border"
                     }`}
                     onClick={() =>
-                      setPolicyForm({
-                        ...policyForm,
-                        variantId: row.id,
-                        variantLabel: `${row.productName} ${row.color} ${row.size}`,
-                      })
+                      setPolicyForm(
+                        policyFormFor(
+                          row.id,
+                          `${row.productName} ${row.color} ${row.size}`,
+                          policyForm.warehouseId,
+                        ),
+                      )
                     }
                   >
                     {row.productName} — {[row.color, row.size].filter(Boolean).join(" — ")}
@@ -395,7 +424,11 @@ export default function ReplenishmentPage() {
             <Button
               className={BTN_PRIMARY}
               disabled={
-                !canWrite || busy || !policyForm.variantId || !policyForm.warehouseId
+                !canWrite ||
+                busy ||
+                !policyForm.variantId ||
+                !policyForm.warehouseId ||
+                policyForm.minStock === ""
               }
               title={canWrite ? undefined : t("cashier.branch.needsInventoryWrite", "اطلب من صاحب المتجر منحك صلاحية المخزون")}
               onClick={() => void savePolicy()}

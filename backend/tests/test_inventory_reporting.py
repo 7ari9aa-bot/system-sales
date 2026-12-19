@@ -198,11 +198,15 @@ async def test_apparel_insights_report(db: AsyncSession, tenant_ctx):
     insights = await InventoryReportingService.apparel_insights(db, tid)
     # 1. Top selling contains var
     assert any(item["variant_id"] == str(var.id) for item in insights["top_selling_variants"])
-    # Nobody has set a level for this piece, so it is NOT called low - the response says so
-    # instead, and no transfer is invented out of a threshold the shop never chose.
-    assert insights["stockout_risk_variants"] == []
-    assert insights["stockout_risk_unconfigured"] == 2
-    assert insights["branch_rebalance_opportunities"] == []
+    # Nobody has set a level for this piece: the shop default (2) is the
+    # level, exactly as the alert, the stock screen and the replenishment
+    # suggestion read it (one per-branch truth). WH1 holds 2, so it is at
+    # risk and WH2 can rebalance it — this surface no longer keeps a
+    # private "unconfigured" definition the others do not share.
+    risks = [r for r in insights["stockout_risk_variants"] if r["variant_id"] == str(var.id)]
+    assert [(r["warehouse_id"], r["reorder_level"]) for r in risks] == [(str(wh1.id), 2)]
+    assert insights["stockout_risk_unconfigured"] == 0
+    assert any(r["variant_id"] == str(var.id) for r in insights["branch_rebalance_opportunities"])
 
     # The shop's own level: 3 pieces. WH1 holds 2, so it is short by 1 and WH2 can spare it.
     await StockLevelService.set_reorder_level(db, tid, var.id, 3)

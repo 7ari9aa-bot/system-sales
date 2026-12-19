@@ -11,7 +11,9 @@ import { supplyChainApi } from "@/lib/supplyChainApi";
 import { useStock } from "@/cashier/api/useStock";
 import { fmtInt } from "@/cashier/lib/format";
 import {
+  clampQuantity,
   colourSizeMatrix,
+  partialTransferLines,
   transferActions,
   transferStatusLabel,
 } from "@/cashier/lib/branchStock";
@@ -84,12 +86,16 @@ export default function TransfersPage() {
         sizeOf: (r) => r.size,
         colourOf: (r) => r.color,
         productOf: (r) => r.productName,
+        productIdOf: (r) => r.productId,
         translate: t,
       }),
     [stock.data],
   );
   const chosenLines = Object.entries(quantities)
-    .map(([variantId, qty]) => ({ variant_id: variantId, quantity: Number(qty) || 0 }))
+    .map(([variantId, qty]) => ({
+      variant_id: variantId,
+      quantity: Math.floor(Number(qty) || 0),
+    }))
     .filter((line) => line.quantity > 0);
 
   async function run(action, successMessage) {
@@ -261,21 +267,34 @@ export default function TransfersPage() {
                     <tr>
                       <td className="px-2 py-1.5 text-muted-foreground">{t("cashier.branch.transferQty", "كمية التحويل")}</td>
                       {group.sortedSizes.map((size) => {
-                        const row = (group.sizes.get(size) ?? [])[0];
-                        if (!row) return <td key={size} />;
+                        const rows = group.sizes.get(size) ?? [];
+                        if (!rows.length) return <td key={size} />;
                         return (
                           <td key={size} className="px-2 py-1.5 text-center">
-                            <input
-                              className={QTY}
-                              type="number"
-                              min="0"
-                              max={row.stock}
-                              value={quantities[row.id] ?? ""}
-                              aria-label={t("cashier.branch.transferQtyFor", { product: group.product, colour: group.colour, size, _fallback: "كمية تحويل {product} {colour} مقاس {size}" })}
-                              onChange={(e) =>
-                                setQuantities({ ...quantities, [row.id]: e.target.value })
-                              }
-                            />
+                            {rows.map((row) => (
+                              <span key={row.id} className="block">
+                                {rows.length > 1 && row.sku ? (
+                                  <span className="block text-[10.5px] text-muted-foreground">{row.sku}</span>
+                                ) : null}
+                                <input
+                                  className={QTY}
+                                  type="number"
+                                  min="0"
+                                  max={row.available ?? row.stock}
+                                  value={quantities[row.id] ?? ""}
+                                  aria-label={t("cashier.branch.transferQtyFor", { product: group.product, colour: group.colour, size, _fallback: "كمية تحويل {product} {colour} مقاس {size}" })}
+                                  onChange={(e) =>
+                                    setQuantities({
+                                      ...quantities,
+                                      [row.id]: clampQuantity(
+                                        e.target.value,
+                                        row.available ?? row.stock,
+                                      ),
+                                    })
+                                  }
+                                />
+                              </span>
+                            ))}
                           </td>
                         );
                       })}
@@ -333,6 +352,7 @@ export default function TransfersPage() {
               sizeOf: (l) => l.size,
               colourOf: (l) => l.color,
               productOf: (l) => l.product_title,
+              productIdOf: (l) => l.product_id,
               translate: t,
             });
             return (
@@ -471,26 +491,36 @@ export default function TransfersPage() {
                                 <tr>
                                   <td className="px-2 py-1.5 text-muted-foreground">{t("cashier.branch.partialShip", "شحن جزئي")}</td>
                                   {group.sortedSizes.map((size) => {
-                                    const line = (group.sizes.get(size) ?? [])[0];
-                                    if (!line) return <td key={size} />;
-                                    const remaining =
-                                      line.quantity - line.quantity_shipped;
+                                    const lines = group.sizes.get(size) ?? [];
+                                    if (!lines.length) return <td key={size} />;
                                     return (
                                       <td key={size} className="px-2 py-1.5 text-center">
-                                        <input
-                                          className={QTY}
-                                          type="number"
-                                          min="0"
-                                          max={remaining}
-                                          value={shipQty[line.id] ?? ""}
-                                          aria-label={t("cashier.branch.shipQtyFor", { product: group.product, size, _fallback: "شحن {product} مقاس {size}" })}
-                                          onChange={(e) =>
-                                            setShipQty({
-                                              ...shipQty,
-                                              [line.id]: e.target.value,
-                                            })
-                                          }
-                                        />
+                                        {lines.map((line) => {
+                                          const remaining =
+                                            line.quantity - line.quantity_shipped;
+                                          const key = `${transfer.id}:${line.id}`;
+                                          return (
+                                            <span key={line.id} className="block">
+                                              {lines.length > 1 && line.sku ? (
+                                                <span className="block text-[10.5px] text-muted-foreground">{line.sku}</span>
+                                              ) : null}
+                                              <input
+                                                className={QTY}
+                                                type="number"
+                                                min="0"
+                                                max={remaining}
+                                                value={shipQty[key] ?? ""}
+                                                aria-label={t("cashier.branch.shipQtyFor", { product: group.product, size, _fallback: "شحن {product} مقاس {size}" })}
+                                                onChange={(e) =>
+                                                  setShipQty({
+                                                    ...shipQty,
+                                                    [key]: clampQuantity(e.target.value, remaining),
+                                                  })
+                                                }
+                                              />
+                                            </span>
+                                          );
+                                        })}
                                       </td>
                                     );
                                   })}
@@ -500,24 +530,37 @@ export default function TransfersPage() {
                                 <tr>
                                   <td className="px-2 py-1.5 text-muted-foreground">{t("cashier.branch.partialReceiveGood", "استلام جزئي سليم")}</td>
                                   {group.sortedSizes.map((size) => {
-                                    const line = (group.sizes.get(size) ?? [])[0];
-                                    if (!line) return <td key={size} />;
+                                    const lines = group.sizes.get(size) ?? [];
+                                    if (!lines.length) return <td key={size} />;
                                     return (
                                       <td key={size} className="px-2 py-1.5 text-center">
-                                        <input
-                                          className={QTY}
-                                          type="number"
-                                          min="0"
-                                          max={line.quantity_in_transit}
-                                          value={receiveQty[line.id] ?? ""}
-                                          aria-label={t("cashier.branch.receiveQtyFor", { product: group.product, size, _fallback: "استلام {product} مقاس {size}" })}
-                                          onChange={(e) =>
-                                            setReceiveQty({
-                                              ...receiveQty,
-                                              [line.id]: e.target.value,
-                                            })
-                                          }
-                                        />
+                                        {lines.map((line) => {
+                                          const key = `${transfer.id}:${line.id}`;
+                                          return (
+                                            <span key={line.id} className="block">
+                                              {lines.length > 1 && line.sku ? (
+                                                <span className="block text-[10.5px] text-muted-foreground">{line.sku}</span>
+                                              ) : null}
+                                              <input
+                                                className={QTY}
+                                                type="number"
+                                                min="0"
+                                                max={line.quantity_in_transit}
+                                                value={receiveQty[key] ?? ""}
+                                                aria-label={t("cashier.branch.receiveQtyFor", { product: group.product, size, _fallback: "استلام {product} مقاس {size}" })}
+                                                onChange={(e) =>
+                                                  setReceiveQty({
+                                                    ...receiveQty,
+                                                    [key]: clampQuantity(
+                                                      e.target.value,
+                                                      line.quantity_in_transit,
+                                                    ),
+                                                  })
+                                                }
+                                              />
+                                            </span>
+                                          );
+                                        })}
                                       </td>
                                     );
                                   })}
@@ -536,16 +579,12 @@ export default function TransfersPage() {
                     disabled={
                       !canWrite ||
                       busy ||
-                      !Object.values(shipQty).some((v) => Number(v) > 0)
+                      partialTransferLines(transfer, shipQty).length === 0
                     }
                     onClick={() =>
                       void run(async () => {
-                        const lines = (transfer.lines ?? [])
-                          .map((l) => ({
-                            variant_id: l.variant_id,
-                            quantity: Number(shipQty[l.id]) || 0,
-                          }))
-                          .filter((l) => l.quantity > 0);
+                        const lines = partialTransferLines(transfer, shipQty);
+                        if (!lines.length) return;
                         await supplyChainApi.shipTransfer(transfer.id, { lines });
                         setShipQty({});
                       }, t("cashier.branch.partialShipDone", "سُجّل الشحن الجزئي وأصبحت البضاعة في الطريق"))
@@ -558,17 +597,15 @@ export default function TransfersPage() {
                     disabled={
                       !canWrite ||
                       busy ||
-                      !Object.values(receiveQty).some((v) => Number(v) > 0)
+                      partialTransferLines(transfer, receiveQty, { condition: "good" }).length ===
+                        0
                     }
                     onClick={() =>
                       void run(async () => {
-                        const lines = (transfer.lines ?? [])
-                          .map((l) => ({
-                            variant_id: l.variant_id,
-                            quantity: Number(receiveQty[l.id]) || 0,
-                            condition: "good",
-                          }))
-                          .filter((l) => l.quantity > 0);
+                        const lines = partialTransferLines(transfer, receiveQty, {
+                          condition: "good",
+                        });
+                        if (!lines.length) return;
                         await supplyChainApi.receiveTransfer(transfer.id, { lines });
                         setReceiveQty({});
                       }, t("cashier.branch.partialReceiveDone", "سُجّل الاستلام الجزئي"))

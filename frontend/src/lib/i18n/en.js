@@ -3485,6 +3485,7 @@ export default {
   "cashier.branch.oneSize": "One size",
   "cashier.branch.reasonProjected": "Projected after incoming {projected}, reorder level {level}",
   "cashier.branch.reasonIncoming": "Incoming {incoming}",
+  "cashier.branch.reasonPending": "Promised by a document, not shipped yet {pending}",
   "cashier.branch.reasonTarget": "Target after replenishment {target}",
   "cashier.branch.levelBranchPolicy": "Level from this branch's policy",
   "cashier.branch.levelVariant": "Level from the size setting",

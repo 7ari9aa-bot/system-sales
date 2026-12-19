@@ -3485,6 +3485,7 @@ export default {
   "cashier.branch.oneSize": "مقاس واحد",
   "cashier.branch.reasonProjected": "المتوقع بعد الوارد {projected} وحد إعادة الطلب {level}",
   "cashier.branch.reasonIncoming": "وارد في الطريق {incoming}",
+  "cashier.branch.reasonPending": "محجوز بمستند لم يُشحن بعد {pending}",
   "cashier.branch.reasonTarget": "الهدف بعد التموين {target}",
   "cashier.branch.levelBranchPolicy": "الحد من سياسة هذا الفرع",
   "cashier.branch.levelVariant": "الحد من إعداد المقاس",

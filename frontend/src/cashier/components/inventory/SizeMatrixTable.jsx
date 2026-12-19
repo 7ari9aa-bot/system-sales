@@ -54,14 +54,18 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
       item.totalStock += st;
       item.totalIncoming += Number(v.incoming) || 0;
       item.totalVariants += 1;
-      if (st <= 0) item.outCount += 1;
-      else if (v.threshold && st <= Number(v.threshold)) item.lowCount += 1;
+      // The server's status judges SELLABLE (on hand minus quarantined)
+      // against the branch level; recounting from raw on-hand here called
+      // a fully quarantined size "in stock" while every other surface
+      // called it out.
+      if (v.status === "out") item.outCount += 1;
+      else if (v.status === "low") item.lowCount += 1;
     }
 
     return [...map.values()].map((m) => {
       // تصنيف حالة السيريا
       let curveStatus = "balanced"; // سيريا متوازنة
-      if (m.totalStock <= 0) {
+      if (m.totalVariants > 0 && m.outCount >= m.totalVariants) {
         curveStatus = "empty"; // نفد بالكامل
       } else if (m.outCount > 0) {
         curveStatus = "broken"; // مقاسات ناقصة
@@ -214,8 +218,8 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                           (acc, x) => acc + (Number(x.incoming) || 0),
                           0,
                         );
-                        const isOut = sizeStock <= 0;
-                        const isLow = !isOut && vars.some((x) => x.threshold && Number(x.stock) <= Number(x.threshold));
+                        const isOut = vars.length > 0 && vars.every((x) => x.status === "out");
+                        const isLow = !isOut && vars.some((x) => x.status === "low" || x.status === "out");
 
                         let badgeStyle = "bg-success/10 text-success border-emerald-500/20";
                         if (isOut) {

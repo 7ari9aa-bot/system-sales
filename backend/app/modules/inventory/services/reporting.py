@@ -59,7 +59,10 @@ class InventoryReportingService:
                     ProductVariant.sku,
                     ProductVariant.option_values,
                 )
-                .join(Product, Product.id == ProductVariant.product_id)
+                .join(
+                    Product,
+                    (Product.id == ProductVariant.product_id) & (Product.tenant_id == tenant_id),
+                )
                 .where(
                     ProductVariant.tenant_id == tenant_id,
                     ProductVariant.id.in_(list(dict.fromkeys(variant_ids))),
@@ -460,22 +463,40 @@ class InventoryReportingService:
         if warehouse_id:
             q_bal = q_bal.where(InventoryBalance.warehouse_id == warehouse_id)
         balances = list((await session.execute(q_bal)).scalars())
+        if not balances:
+            return []
+        variant_ids = list({bal.variant_id for bal in balances})
 
         settings = {
             row.variant_id: row.reorder_level
             for row in (
                 await session.execute(
-                    select(VariantStockSetting).where(VariantStockSetting.tenant_id == tenant_id)
+                    select(VariantStockSetting).where(
+                        VariantStockSetting.tenant_id == tenant_id,
+                        VariantStockSetting.variant_id.in_(variant_ids),
+                    )
                 )
             ).scalars()
         }
-        q_pol = select(InventoryPolicy).where(InventoryPolicy.tenant_id == tenant_id)
+        q_pol = select(InventoryPolicy).where(
+            InventoryPolicy.tenant_id == tenant_id,
+            InventoryPolicy.variant_id.in_(variant_ids),
+        )
         if warehouse_id:
             q_pol = q_pol.where(InventoryPolicy.warehouse_id == warehouse_id)
         policies = {
             (pol.variant_id, pol.warehouse_id): pol
             for pol in (await session.execute(q_pol)).scalars()
         }
+
+        # The alert is read by people, in a notification and on the
+        # low-stock screen — it carries the names, not just the ids. Labels
+        # are batched: one query for every variant, one for every branch,
+        # never three queries per alert.
+        labels = await InventoryReportingService._variant_labels(session, tenant_id, variant_ids)
+        warehouse_names = await InventoryReportingService._warehouse_names(
+            session, tenant_id, [bal.warehouse_id for bal in balances]
+        )
 
         alerts = []
         for bal in balances:
@@ -485,53 +506,18 @@ class InventoryReportingService:
             sellable = max(0, bal.on_hand - bal.quarantined)
             if stock_status(sellable, level) == "in":
                 continue
-            # The alert is read by people, in a notification and on the
-            # low-stock screen — it carries the names, not just the ids.
-            # A notification that says "Variant <uuid> in warehouse
-            # <uuid>" is noise nobody can act on.
-            variant = (
-                await session.execute(
-                    select(ProductVariant).where(
-                        ProductVariant.tenant_id == tenant_id,
-                        ProductVariant.id == bal.variant_id,
-                    )
-                )
-            ).scalar_one_or_none()
-            product = None
-            if variant is not None:
-                product = (
-                    await session.execute(
-                        select(Product).where(
-                            Product.tenant_id == tenant_id,
-                            Product.id == variant.product_id,
-                        )
-                    )
-                ).scalar_one_or_none()
-            warehouse = (
-                await session.execute(
-                    select(Warehouse).where(
-                        Warehouse.tenant_id == tenant_id,
-                        Warehouse.id == bal.warehouse_id,
-                    )
-                )
-            ).scalar_one_or_none()
-            if product is not None:
-                detail = variant.title
-                if not detail and variant.option_values:
-                    detail = ", ".join(f"{k} {v}" for k, v in sorted(variant.option_values.items()))
-                variant_label = f"{product.title} — {detail}" if detail else product.title
-            elif variant is not None:
-                variant_label = variant.title or variant.sku or "صنف غير معروف"
-            else:
-                variant_label = "صنف غير معروف"
+            label = labels.get(bal.variant_id, {})
+            detail = " — ".join(part for part in (label.get("color"), label.get("size")) if part)
+            title = label.get("product_title")
+            variant_label = (
+                f"{title} — {detail}" if title and detail else (title or "صنف غير معروف")
+            )
             alerts.append(
                 {
                     "variant_id": str(bal.variant_id),
                     "warehouse_id": str(bal.warehouse_id),
                     "variant_label": variant_label,
-                    "warehouse_name": (
-                        warehouse.name if warehouse is not None else "مخزن غير معروف"
-                    ),
+                    "warehouse_name": warehouse_names.get(bal.warehouse_id, "مخزن غير معروف"),
                     "available": sellable,
                     "min_stock": level,
                     "reorder_level": level,
@@ -585,13 +571,11 @@ class InventoryReportingService:
             {"variant_id": str(r.variant_id), "units_sold": int(r.units_sold)} for r in sales_rows
         ]
 
-        # The shop's OWN definition of "running low". A hardcoded 5 meant a shop that sells eight
-        # sizes of one dress was told nothing until the shelf was nearly empty, and a shop whose
-        # level is 20 was told nothing until it was already too late. Level 0 means "no alert
-        # configured" (the same rule as the stock grid), and such a piece is never reported as low:
-        # the response says how many of the top sellers nobody has set a level for, so the screen
-        # can ask for one instead of inventing a shortage.
-        levels = await _reorder_levels(session, tenant_id, [r.variant_id for r in sales_rows])
+        # The shop's OWN definition of "running low", per branch: the branch
+        # policy's min_stock, else the variant level, else the shop default
+        # (branch_level — the same truth as the alert, the screen and the
+        # suggestion). A resolved 0 is a decision to stay quiet at that
+        # branch, counted so the silence is visible.
 
         # 2. High-demand / low-stock variants (stockout risk)
         top_var_ids = [r.variant_id for r in sales_rows]
@@ -611,9 +595,13 @@ class InventoryReportingService:
             if warehouse_id:
                 q_bal = q_bal.where(InventoryBalance.warehouse_id == warehouse_id)
 
-            for b in (await session.execute(q_bal)).all():
+            top_bals = (await session.execute(q_bal)).all()
+            levels = await _branch_levels(
+                session, tenant_id, [(b.variant_id, b.warehouse_id) for b in top_bals]
+            )
+            for b in top_bals:
                 avail = max(0, b.on_hand - b.quarantined - b.reserved)
-                level = levels.get(b.variant_id, 0)
+                level = levels.get((b.variant_id, b.warehouse_id), 0)
                 if level <= 0:
                     unconfigured += 1
                     continue
@@ -643,25 +631,38 @@ class InventoryReportingService:
         for b in all_bals:
             bals_by_var.setdefault(b.variant_id, []).append(b)
 
-        # The same stored level decides who is short and who can spare: a branch is short when it
-        # is at or below ITS level, and a branch can give only what it holds ABOVE its own level -
-        # so a transfer never empties the branch it came from. The quantity tops the short branch
-        # up to its level, capped by what the source can spare.
-        rebalance_levels = await _reorder_levels(session, tenant_id, list(bals_by_var))
+        # Each branch's OWN level decides who is short and who can spare: a
+        # branch is short at or below its level, and a branch can give only
+        # what it holds ABOVE its own level — so a transfer never empties
+        # the branch it came from, and a branch whose policy says 10 is
+        # short at 8 even when the variant level says 2. The quantity tops
+        # the short branch up to its level, capped by what the source can
+        # spare above its own.
+        multi_pairs = [
+            (var_id, b.warehouse_id)
+            for var_id, var_bals in bals_by_var.items()
+            if len(var_bals) >= 2
+            for b in var_bals
+        ]
+        rebalance_levels = await _branch_levels(session, tenant_id, multi_pairs)
         rebalance_ops = []
         for var_id, var_bals in bals_by_var.items():
             if len(var_bals) < 2:
                 continue
-            level = rebalance_levels.get(var_id, 0)
-            if level <= 0:
-                continue  # nobody said what "low" is for this piece
-            short = [b for b in var_bals if (b.on_hand - b.quarantined - b.reserved) <= level]
-            spare = [b for b in var_bals if (b.on_hand - b.quarantined - b.reserved) > level]
+
+            def _avail(b) -> int:
+                return b.on_hand - b.quarantined - b.reserved
+
+            def _level(b, _var_id=var_id) -> int:
+                return rebalance_levels.get((_var_id, b.warehouse_id), 0)
+
+            short = [b for b in var_bals if _level(b) > 0 and _avail(b) <= _level(b)]
+            spare = [b for b in var_bals if _avail(b) > _level(b)]
             for s_wh in short:
                 for src_wh in spare:
-                    avail_src = src_wh.on_hand - src_wh.quarantined - src_wh.reserved
-                    avail_tgt = s_wh.on_hand - s_wh.quarantined - s_wh.reserved
-                    sugg_qty = min(level - avail_tgt, avail_src - level)
+                    avail_src = _avail(src_wh)
+                    avail_tgt = _avail(s_wh)
+                    sugg_qty = min(_level(s_wh) - avail_tgt, avail_src - _level(src_wh))
                     if sugg_qty <= 0:
                         continue
                     rebalance_ops.append(
@@ -671,7 +672,7 @@ class InventoryReportingService:
                             "to_warehouse_id": str(s_wh.warehouse_id),
                             "source_available": avail_src,
                             "target_available": avail_tgt,
-                            "reorder_level": level,
+                            "reorder_level": _level(s_wh),
                             "suggested_transfer_quantity": sugg_qty,
                         }
                     )
@@ -686,18 +687,47 @@ class InventoryReportingService:
         }
 
 
-async def _reorder_levels(
-    session: AsyncSession, tenant_id: UUID, variant_ids: list[UUID]
-) -> dict[UUID, int]:
-    """The stored reorder level per variant (absent = 0 = "no alert configured")."""
-    if not variant_ids:
+async def _branch_levels(
+    session: AsyncSession, tenant_id: UUID, pairs: list[tuple[UUID, UUID]]
+) -> dict[tuple[UUID, UUID], int]:
+    """The resolved per-branch reorder level for each (variant, branch) pair.
+
+    ``branch_level`` in bulk: the branch policy's ``min_stock``, else the
+    variant's stored level, else the shop default — two queries total,
+    however many pairs.
+    """
+    if not pairs:
         return {}
-    rows = (
-        await session.execute(
-            select(VariantStockSetting.variant_id, VariantStockSetting.reorder_level).where(
-                VariantStockSetting.tenant_id == tenant_id,
-                VariantStockSetting.variant_id.in_(variant_ids),
+    from app.modules.inventory.stock_view import branch_level, shop_default_level
+
+    variant_ids = list({variant_id for variant_id, _ in pairs})
+    stored = {
+        row.variant_id: int(row.reorder_level)
+        for row in (
+            await session.execute(
+                select(VariantStockSetting.variant_id, VariantStockSetting.reorder_level).where(
+                    VariantStockSetting.tenant_id == tenant_id,
+                    VariantStockSetting.variant_id.in_(variant_ids),
+                )
             )
-        )
-    ).all()
-    return {row.variant_id: int(row.reorder_level) for row in rows}
+        ).all()
+    }
+    policies = {
+        (row.variant_id, row.warehouse_id): int(row.min_stock)
+        for row in (
+            await session.execute(
+                select(
+                    InventoryPolicy.variant_id,
+                    InventoryPolicy.warehouse_id,
+                    InventoryPolicy.min_stock,
+                ).where(
+                    InventoryPolicy.tenant_id == tenant_id,
+                    InventoryPolicy.variant_id.in_(variant_ids),
+                )
+            )
+        ).all()
+    }
+    default_level = await shop_default_level(session, tenant_id)
+    return {
+        pair: branch_level(policies.get(pair), stored.get(pair[0]), default_level) for pair in pairs
+    }

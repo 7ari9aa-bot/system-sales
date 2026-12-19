@@ -18,7 +18,7 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import and_, case, column, func, or_, select, table
+from sqlalchemy import and_, case, column, func, or_, select, table, union
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.sql import arabic_regex
@@ -193,6 +193,7 @@ Warehouse = table(  # noqa: N816
     "warehouses",
     column("id"),
     column("tenant_id"),
+    column("is_active"),
 )
 
 # A scan code a person would print on a label: prefer a retail code over an internal token.
@@ -286,23 +287,75 @@ class StockViewService:
         return held.subquery()
 
     @staticmethod
-    def _policy_level(tenant_id: UUID, warehouse_id: UUID | None):
-        """Policy ``min_stock`` per variant: the picked branch's, or the chain sum.
+    def _policy_level(tenant_id: UUID, warehouse_id: UUID | None, default_level: int):
+        """Resolved reorder level per variant: one branch's, or the chain's.
 
-        ``NULL`` when no policy covers the scope, so the caller falls back to the
-        variant level / shop default (``branch_level``). A policy stored as 0 is
-        a real answer (stay quiet at that branch) and sums as 0, never as NULL.
+        Scoped to a branch this is that branch's policy ``min_stock``
+        (``NULL`` when it has none, so the caller falls back to the variant
+        level / shop default — ``branch_level``). For the chain it is the
+        SUM of the per-branch levels of every branch that stocks the
+        variant or holds a policy for it: a branch with a policy counts its
+        ``min_stock``, a stocked branch without one counts the variant
+        level / shop default. Summing policies alone understated the chain
+        need of every branch that never opened policies, and a retired
+        branch's policy alone must not invent a shelf. A stored 0 is a real
+        answer (stay quiet) and sums as 0, never as NULL.
         """
-        level = (
+        if warehouse_id is not None:
+            level = (
+                select(
+                    InventoryPolicy.c.variant_id.label("variant_id"),
+                    func.sum(InventoryPolicy.c.min_stock).label("policy_min"),
+                )
+                .where(
+                    InventoryPolicy.c.tenant_id == tenant_id,
+                    InventoryPolicy.c.warehouse_id == warehouse_id,
+                )
+                .group_by(InventoryPolicy.c.variant_id)
+            )
+            return level.subquery()
+        stocked = select(
+            InventoryBalance.c.variant_id.label("variant_id"),
+            InventoryBalance.c.warehouse_id.label("warehouse_id"),
+        ).where(InventoryBalance.c.tenant_id == tenant_id)
+        policied = (
             select(
                 InventoryPolicy.c.variant_id.label("variant_id"),
-                func.sum(InventoryPolicy.c.min_stock).label("policy_min"),
+                InventoryPolicy.c.warehouse_id.label("warehouse_id"),
             )
-            .where(InventoryPolicy.c.tenant_id == tenant_id)
-            .group_by(InventoryPolicy.c.variant_id)
+            .join(Warehouse, Warehouse.c.id == InventoryPolicy.c.warehouse_id)
+            .where(
+                InventoryPolicy.c.tenant_id == tenant_id,
+                Warehouse.c.tenant_id == tenant_id,
+                Warehouse.c.is_active.is_(True),
+            )
         )
-        if warehouse_id is not None:
-            level = level.where(InventoryPolicy.c.warehouse_id == warehouse_id)
+        branches = union(stocked, policied).subquery()
+        level = (
+            select(
+                branches.c.variant_id.label("variant_id"),
+                func.sum(
+                    func.coalesce(
+                        InventoryPolicy.c.min_stock,
+                        VariantStockSetting.c.reorder_level,
+                        default_level,
+                    )
+                ).label("policy_min"),
+            )
+            .select_from(branches)
+            .outerjoin(
+                InventoryPolicy,
+                (InventoryPolicy.c.tenant_id == tenant_id)
+                & (InventoryPolicy.c.variant_id == branches.c.variant_id)
+                & (InventoryPolicy.c.warehouse_id == branches.c.warehouse_id),
+            )
+            .outerjoin(
+                VariantStockSetting,
+                (VariantStockSetting.c.tenant_id == tenant_id)
+                & (VariantStockSetting.c.variant_id == branches.c.variant_id),
+            )
+            .group_by(branches.c.variant_id)
+        )
         return level.subquery()
 
     @staticmethod
@@ -390,7 +443,7 @@ class StockViewService:
         wanted_color = (color or "").strip()
 
         held = StockViewService._held(tenant_id, warehouse_id)
-        policy = StockViewService._policy_level(tenant_id, warehouse_id)
+        policy = StockViewService._policy_level(tenant_id, warehouse_id, default_reorder_level)
         incoming_transfers, incoming_purchases = StockViewService._incoming(tenant_id, warehouse_id)
         # The per-branch truth first (policy min_stock), then the variant level,
         # then the shop default — branch_level, in SQL.
@@ -753,7 +806,7 @@ class StockViewService:
         if warehouse_id is not None:
             await StockViewService.ensure_warehouse(session, tenant_id, warehouse_id)
         held = StockViewService._held(tenant_id, warehouse_id)
-        policy = StockViewService._policy_level(tenant_id, warehouse_id)
+        policy = StockViewService._policy_level(tenant_id, warehouse_id, default_reorder_level)
         incoming_transfers, incoming_purchases = StockViewService._incoming(tenant_id, warehouse_id)
         on_hand = func.coalesce(held.c.on_hand, 0)
         quarantined = func.coalesce(held.c.quarantined, 0)

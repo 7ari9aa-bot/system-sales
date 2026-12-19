@@ -89,8 +89,13 @@ class TransferServiceMixin:
             raise ValidationError("source and destination warehouses must differ")
         if not lines:
             raise ValidationError("transfer must contain at least one line")
-        await BalanceServiceMixin._get_warehouse(session, tenant_id, from_warehouse_id)
-        await BalanceServiceMixin._get_warehouse(session, tenant_id, to_warehouse_id)
+        source = await BalanceServiceMixin._get_warehouse(session, tenant_id, from_warehouse_id)
+        destination = await BalanceServiceMixin._get_warehouse(session, tenant_id, to_warehouse_id)
+        if not source.is_active or not destination.is_active:
+            # A retired branch neither sends nor receives NEW transfers.
+            # (Receiving a transfer already in transit stays allowed, so
+            # goods on the road are never stranded by a retirement.)
+            raise ConflictError("a retired branch cannot send or receive a transfer")
 
         clean_lines: list[dict[str, Any]] = []
         seen_variants: set[UUID] = set()
@@ -202,7 +207,10 @@ class TransferServiceMixin:
         t_lines = await TransferServiceMixin.get_transfer_lines(session, tenant_id, transfer_id)
         t_line_map = {tl.variant_id: tl for tl in t_lines}
 
-        # Determine quantities to ship
+        # Determine quantities to ship. An explicitly empty lines list is a
+        # client bug, never "ship everything": only an omitted list means all.
+        if lines is not None and not lines:
+            raise ValidationError("ship lines must not be empty; omit lines to ship all remaining")
         to_ship: list[tuple[InventoryTransferLine, int]] = []
         if not lines:
             # Ship all remaining open quantities
@@ -323,6 +331,10 @@ class TransferServiceMixin:
         t_lines = await TransferServiceMixin.get_transfer_lines(session, tenant_id, transfer_id)
         t_line_map = {tl.variant_id: tl for tl in t_lines}
 
+        if lines is not None and not lines:
+            raise ValidationError(
+                "receive lines must not be empty; omit lines to receive all in transit"
+            )
         to_receive: list[tuple[InventoryTransferLine, int, str]] = []
         if not lines:
             # Receive all shipped but not yet received quantities as good
