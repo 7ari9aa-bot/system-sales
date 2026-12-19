@@ -324,6 +324,41 @@ class SawtakClient:
         self._prefetch_tasks.clear()
         self._prefetch_queues.clear()
 
+    async def warm(self) -> None:
+        """Open the pooled connection at call start, before any sentence.
+
+        A bare GET on the configured base URL (no auth header, no
+        synthesis, nothing billed) pays DNS+TCP+TLS while the caller
+        is still hearing the greeting / speaking their first words,
+        instead of inside the first answer's TTFA. Any HTTP status
+        proves the connection; a transport failure is logged and
+        forgotten — the first real sentence retries on its own.
+        """
+        if self.config.refusal():
+            return
+        import httpx
+
+        started = time.perf_counter()
+        try:
+            if self._http is None:
+                timeout = httpx.Timeout(
+                    connect=10.0, read=TTFA_TIMEOUT_SECONDS, write=10.0, pool=10.0
+                )
+                self._http = httpx.AsyncClient(
+                    timeout=timeout,
+                    follow_redirects=False,
+                    transport=self.transport,
+                    limits=httpx.Limits(
+                        max_connections=4,
+                        max_keepalive_connections=4,
+                        keepalive_expiry=120.0,
+                    ),
+                )
+            await self._http.get(self.config.base_url.rstrip("/") + "/")
+            logger.info("voice.sawtak_warm ms=%s", int((time.perf_counter() - started) * 1000))
+        except Exception:  # noqa: BLE001 - warming never costs the call
+            logger.debug("voice.sawtak_warm_failed", exc_info=True)
+
     async def aclose(self) -> None:
         self.cancel_prefetches()
         if self._http is not None:
@@ -386,7 +421,18 @@ class SawtakClient:
                     connect=10.0, read=TTFA_TIMEOUT_SECONDS, write=10.0, pool=10.0
                 )
                 self._http = httpx.AsyncClient(
-                    timeout=timeout, follow_redirects=False, transport=self.transport
+                    timeout=timeout,
+                    follow_redirects=False,
+                    transport=self.transport,
+                    # Keep the TLS connection warm across turns: the
+                    # httpx default keepalive expiry (5 s) meant
+                    # nearly every spoken turn paid a fresh handshake
+                    # inside its first-audio wait (2026-12-19).
+                    limits=httpx.Limits(
+                        max_connections=4,
+                        max_keepalive_connections=4,
+                        keepalive_expiry=120.0,
+                    ),
                 )
             client = self._http
             async with client.stream(

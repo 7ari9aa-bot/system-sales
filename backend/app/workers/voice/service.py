@@ -1378,6 +1378,14 @@ class PipecatVoiceService:
 
         prefetch = VoicePrefetch(_prepare_context(tenant_id, user_id))
         prefetch.warm()
+        # Warm Sawtak's pooled TLS connection at call open too: the
+        # first sentence's TTFA should measure synthesis, not a
+        # handshake. Fire-and-forget; failure changes nothing.
+        import asyncio as _asyncio
+        import contextlib as _contextlib
+
+        with _contextlib.suppress(RuntimeError):
+            _asyncio.ensure_future(self._shared_sawtak_client().warm())
         turn_runner = _turn_runner(
             session_id, tenant_id, user_id, send_transcript, visual, prefetch
         )

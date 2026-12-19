@@ -27,6 +27,11 @@ PREFETCH_TTL_SECONDS = 60.0
 MIN_SPECULATIVE_CHARS = 12
 #: At most one speculative refresh per this window while speech streams.
 SPECULATIVE_DEBOUNCE_SECONDS = 0.25
+#: A preparation younger than this is not rebuilt on speculation:
+#: interim transcripts arrive several times a second, and rebuilding
+#: the snapshot on each debounce tick would churn the database for
+#: the whole utterance to refresh data seconds old.
+SPECULATIVE_FRESH_SECONDS = 10.0
 #: Longest a delegation waits for an in-flight warm before preparing
 #: inline. Preparation is overlap, never a gate: with the snapshot in
 #: the warm (#339) an unbounded await could park first useful speech
@@ -125,6 +130,12 @@ class VoicePrefetch:
             return False
         now = time.monotonic()
         if now - self._last_speculative_at < SPECULATIVE_DEBOUNCE_SECONDS:
+            return False
+        if (
+            self._prepared_at is not None
+            and now - self._prepared_at < SPECULATIVE_FRESH_SECONDS
+            and (self._task is None or self._task.done())
+        ):
             return False
         self._last_speculative_at = now
         self.counts["speculations"] += 1
