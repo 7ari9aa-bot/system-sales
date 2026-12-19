@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 def _settings_service():
     """One import site for the settings service (boundary ratchet)."""
-    SettingsService = _settings_service()
+    from app.modules.settings.service import SettingsService
 
     return SettingsService
 
