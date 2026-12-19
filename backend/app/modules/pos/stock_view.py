@@ -884,3 +884,169 @@ class StockViewService:
             "retail_value": str(to_money(Decimal(row.retail_value or 0))),
             "unknown_cost_variants": int(row.unknown),
         }
+
+    @staticmethod
+    async def summaries_by_warehouse(
+        session: AsyncSession,
+        tenant_id: UUID,
+        *,
+        default_reorder_level: int | None = None,
+    ) -> list[dict]:
+        """Every branch's summary in ONE aggregate.
+
+        The branches page used to call ``summary(warehouse_id=...)`` once
+        per branch — an N+1 that grew with the chain. Same arithmetic as
+        ``summary`` scoped to one branch (the unified per-branch level,
+        incoming counted apart from the shelf), grouped by warehouse.
+        Retired branches are included: the page lists them, and their
+        shelf history is real.
+        """
+        if default_reorder_level is None:
+            default_reorder_level = await shop_default_level(session, tenant_id)
+        incoming_transfers = (
+            select(
+                InventoryTransfer.c.to_warehouse_id.label("warehouse_id"),
+                InventoryTransferLine.c.variant_id.label("variant_id"),
+                func.sum(
+                    InventoryTransferLine.c.quantity_shipped
+                    - InventoryTransferLine.c.quantity_received
+                ).label("qty"),
+            )
+            .join(
+                InventoryTransferLine,
+                (InventoryTransferLine.c.transfer_id == InventoryTransfer.c.id)
+                & (InventoryTransferLine.c.tenant_id == tenant_id),
+            )
+            .where(
+                InventoryTransfer.c.tenant_id == tenant_id,
+                InventoryTransfer.c.status.in_(("in_transit", "partially_received")),
+                InventoryTransferLine.c.quantity_shipped
+                > InventoryTransferLine.c.quantity_received,
+            )
+            .group_by(InventoryTransfer.c.to_warehouse_id, InventoryTransferLine.c.variant_id)
+            .subquery()
+        )
+        incoming_purchases = (
+            select(
+                PurchaseOrder.c.warehouse_id.label("warehouse_id"),
+                PurchaseOrderLine.c.variant_id.label("variant_id"),
+                func.sum(
+                    PurchaseOrderLine.c.quantity - PurchaseOrderLine.c.quantity_received
+                ).label("qty"),
+            )
+            .join(
+                PurchaseOrderLine,
+                (PurchaseOrderLine.c.purchase_order_id == PurchaseOrder.c.id)
+                & (PurchaseOrderLine.c.tenant_id == tenant_id),
+            )
+            .where(
+                PurchaseOrder.c.tenant_id == tenant_id,
+                PurchaseOrder.c.status.in_(OPEN_PO_STATUSES),
+                PurchaseOrderLine.c.quantity > PurchaseOrderLine.c.quantity_received,
+            )
+            .group_by(PurchaseOrder.c.warehouse_id, PurchaseOrderLine.c.variant_id)
+            .subquery()
+        )
+        on_hand = func.coalesce(InventoryBalance.c.on_hand, 0)
+        sellable = func.greatest(0, on_hand - func.coalesce(InventoryBalance.c.quarantined, 0))
+        level = func.coalesce(
+            InventoryPolicy.c.min_stock,
+            VariantStockSetting.c.reorder_level,
+            default_reorder_level,
+        )
+        base = (
+            select(
+                Warehouse.c.id.label("warehouse_id"),
+                on_hand.label("on_hand"),
+                sellable.label("sellable"),
+                level.label("reorder_level"),
+                VariantCost.c.avg_cost.label("avg_cost"),
+                ProductVariant.price.label("price"),
+                (
+                    func.coalesce(incoming_transfers.c.qty, 0)
+                    + func.coalesce(incoming_purchases.c.qty, 0)
+                ).label("incoming"),
+            )
+            .select_from(Warehouse)
+            .join(ProductVariant, ProductVariant.tenant_id == tenant_id)
+            .join(Product, Product.id == ProductVariant.product_id)
+            .outerjoin(
+                InventoryBalance,
+                (InventoryBalance.c.tenant_id == tenant_id)
+                & (InventoryBalance.c.variant_id == ProductVariant.id)
+                & (InventoryBalance.c.warehouse_id == Warehouse.c.id),
+            )
+            .outerjoin(
+                InventoryPolicy,
+                (InventoryPolicy.c.tenant_id == tenant_id)
+                & (InventoryPolicy.c.variant_id == ProductVariant.id)
+                & (InventoryPolicy.c.warehouse_id == Warehouse.c.id),
+            )
+            .outerjoin(
+                incoming_transfers,
+                (incoming_transfers.c.variant_id == ProductVariant.id)
+                & (incoming_transfers.c.warehouse_id == Warehouse.c.id),
+            )
+            .outerjoin(
+                incoming_purchases,
+                (incoming_purchases.c.variant_id == ProductVariant.id)
+                & (incoming_purchases.c.warehouse_id == Warehouse.c.id),
+            )
+            .outerjoin(
+                VariantStockSetting,
+                (VariantStockSetting.c.variant_id == ProductVariant.id)
+                & (VariantStockSetting.c.tenant_id == tenant_id),
+            )
+            .outerjoin(
+                VariantCost,
+                (VariantCost.c.variant_id == ProductVariant.id)
+                & (VariantCost.c.tenant_id == tenant_id),
+            )
+            .where(
+                Warehouse.c.tenant_id == tenant_id,
+                ProductVariant.is_active.is_(True),
+                func.coalesce(Product.status, "draft") != "archived",
+            )
+            .subquery()
+        )
+        b = base.c
+        out = b.sellable <= 0
+        low = and_(b.sellable > 0, b.sellable <= b.reorder_level)
+        rows = (
+            await session.execute(
+                select(
+                    b.warehouse_id,
+                    func.count().label("variants"),
+                    func.coalesce(func.sum(b.on_hand), 0).label("pieces"),
+                    func.coalesce(func.sum(case((out, 1), else_=0)), 0).label("out"),
+                    func.coalesce(func.sum(case((low, 1), else_=0)), 0).label("low"),
+                    func.coalesce(func.sum(case((b.avg_cost.is_(None), 1), else_=0)), 0).label(
+                        "unknown"
+                    ),
+                    func.coalesce(func.sum(b.avg_cost * b.on_hand), 0).label("cost_value"),
+                    func.coalesce(func.sum(b.price * b.on_hand), 0).label("retail_value"),
+                    func.coalesce(func.sum(b.incoming), 0).label("incoming"),
+                )
+                .select_from(base)
+                .group_by(b.warehouse_id)
+            )
+        ).all()
+        summaries = []
+        for row in rows:
+            out_count, low_count = int(row.out), int(row.low)
+            summaries.append(
+                {
+                    "warehouse_id": str(row.warehouse_id),
+                    "variants": int(row.variants),
+                    "pieces": int(row.pieces),
+                    "out": out_count,
+                    "low": low_count,
+                    "alerts": out_count + low_count,
+                    "incoming": int(row.incoming),
+                    "default_reorder_level": int(default_reorder_level),
+                    "cost_value": str(to_money(Decimal(row.cost_value or 0))),
+                    "retail_value": str(to_money(Decimal(row.retail_value or 0))),
+                    "unknown_cost_variants": int(row.unknown),
+                }
+            )
+        return summaries

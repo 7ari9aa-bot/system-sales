@@ -113,6 +113,7 @@ class InventoryReportingService:
         status: str | None = None,
         transfer_id: UUID | None = None,
         limit: int = 50,
+        offset: int = 0,
     ) -> list[dict[str, Any]]:
         """Transfers as documents a person can act on: names, lines, in-transit.
 
@@ -129,7 +130,11 @@ class InventoryReportingService:
             q = q.where(InventoryTransfer.status == status)
         transfers = list(
             (
-                await session.execute(q.order_by(InventoryTransfer.created_at.desc()).limit(limit))
+                await session.execute(
+                    q.order_by(InventoryTransfer.created_at.desc(), InventoryTransfer.id.desc())
+                    .limit(limit)
+                    .offset(offset)
+                )
             ).scalars()
         )
         if not transfers:
@@ -172,6 +177,27 @@ class InventoryReportingService:
                     "quantity_in_transit": max(0, ln.quantity_shipped - ln.quantity_received),
                 }
             )
+
+        def _exception_text(transfer) -> str | None:
+            """The merchant-readable exception line.
+
+            Rows written before the Arabic note carry
+            ``damaged 2 of variant <uuid>``; the uuid is swapped for the
+            size's own label from this transfer's lines so no raw id or
+            English reaches the screen.
+            """
+            text = transfer.exception_reason
+            if not text:
+                return None
+            for ln in lines_by_transfer.get(transfer.id, []):
+                label = " — ".join(
+                    part
+                    for part in (ln["product_title"], ln["color"], ln["size"], ln["sku"])
+                    if part
+                )
+                text = text.replace(f"of variant {ln['variant_id']}", f"من {label}")
+            return text.replace("damaged ", "تالف ").replace("short ", "ناقص ")
+
         views = []
         for t in transfers:
             t_lines = lines_by_transfer.get(t.id, [])
@@ -184,7 +210,7 @@ class InventoryReportingService:
                     "to_warehouse_name": names.get(t.to_warehouse_id, "مخزن غير معروف"),
                     "status": t.status,
                     "note": t.notes,
-                    "exception_reason": t.exception_reason,
+                    "exception_reason": _exception_text(t),
                     "created_at": t.created_at.isoformat(),
                     "shipped_at": t.shipped_at.isoformat() if t.shipped_at else None,
                     "completed_at": t.completed_at.isoformat() if t.completed_at else None,
@@ -205,6 +231,7 @@ class InventoryReportingService:
         warehouse_id: UUID | None = None,
         status: str | None = None,
         limit: int = 100,
+        offset: int = 0,
     ) -> list[dict[str, Any]]:
         """Reorder suggestions with the names and arithmetic a person decides on."""
         q = select(ReorderSuggestion).where(ReorderSuggestion.tenant_id == tenant_id)
@@ -214,7 +241,11 @@ class InventoryReportingService:
             q = q.where(ReorderSuggestion.status == status)
         rows = list(
             (
-                await session.execute(q.order_by(ReorderSuggestion.created_at.desc()).limit(limit))
+                await session.execute(
+                    q.order_by(ReorderSuggestion.created_at.desc(), ReorderSuggestion.id.desc())
+                    .limit(limit)
+                    .offset(offset)
+                )
             ).scalars()
         )
         labels = await InventoryReportingService._variant_labels(
@@ -273,12 +304,14 @@ class InventoryReportingService:
         *,
         warehouse_id: UUID | None = None,
         limit: int = 200,
+        offset: int = 0,
     ) -> list[dict[str, Any]]:
         """Replenishment policies with names, so the page reads as branches/sizes."""
         q = select(InventoryPolicy).where(InventoryPolicy.tenant_id == tenant_id)
         if warehouse_id:
             q = q.where(InventoryPolicy.warehouse_id == warehouse_id)
-        rows = list((await session.execute(q.limit(limit))).scalars())
+        q = q.order_by(InventoryPolicy.variant_id, InventoryPolicy.warehouse_id)
+        rows = list((await session.execute(q.limit(limit).offset(offset))).scalars())
         labels = await InventoryReportingService._variant_labels(
             session, tenant_id, [p.variant_id for p in rows]
         )

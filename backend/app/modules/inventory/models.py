@@ -1071,6 +1071,17 @@ class ReorderSuggestion(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixi
         ),
         Index("ix_reorder_suggestions_variant_wh", "tenant_id", "variant_id", "warehouse_id"),
         Index("ix_reorder_suggestions_status", "tenant_id", "status"),
+        # One OPEN suggestion per (variant, branch), enforced by the
+        # database: concurrent generation used to plant two, and every
+        # later read of "the" open suggestion exploded or double-ordered.
+        Index(
+            "uq_reorder_suggestions_one_open",
+            "tenant_id",
+            "variant_id",
+            "warehouse_id",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
     )
 
 

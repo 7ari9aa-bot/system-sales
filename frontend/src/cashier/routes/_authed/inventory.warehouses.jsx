@@ -45,18 +45,17 @@ export default function WarehousesPage() {
   const load = useCallback(async () => {
     setError("");
     try {
-      const rows = await supplyChainApi.listWarehouses(true);
+      const [rows, branchSummaries] = await Promise.all([
+        supplyChainApi.listWarehouses(true),
+        // One aggregate for every branch, never a request per branch.
+        posApi.stockSummariesByWarehouse().catch(() => []),
+      ]);
       setWarehouses(rows);
-      const entries = await Promise.all(
-        rows.map(async (w) => {
-          try {
-            return [w.id, stockSummaryFromApi(await posApi.stockSummary(w.id))];
-          } catch {
-            return [w.id, null];
-          }
-        }),
+      setSummaries(
+        Object.fromEntries(
+          branchSummaries.map((row) => [row.warehouse_id, stockSummaryFromApi(row)]),
+        ),
       );
-      setSummaries(Object.fromEntries(entries));
     } catch (e) {
       setError(e?.message || t("cashier.branch.warehousesLoadError", "تعذّر تحميل الفروع والمخازن"));
       setWarehouses([]);

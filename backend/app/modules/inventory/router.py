@@ -744,10 +744,11 @@ async def list_transfers(
     ctx: TenantCtxDep,
     status: str | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
     """Transfer documents with branch names, lines and in-transit totals."""
     return await InventoryReportingService.transfer_views(
-        ctx.session, ctx.tenant_id, status=status, limit=limit
+        ctx.session, ctx.tenant_id, status=status, limit=limit, offset=offset
     )
 
 
@@ -974,10 +975,11 @@ async def list_replenishment_policies(
     ctx: TenantCtxDep,
     warehouse_id: uuid.UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
     """Policies with product/colour/size and branch names."""
     return await InventoryReportingService.policy_views(
-        ctx.session, ctx.tenant_id, warehouse_id=warehouse_id, limit=limit
+        ctx.session, ctx.tenant_id, warehouse_id=warehouse_id, limit=limit, offset=offset
     )
 
 
@@ -1014,10 +1016,16 @@ async def list_reorder_suggestions(
     warehouse_id: uuid.UUID | None = None,
     status: str | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
     """Suggestions with product/colour/size, branch names and the arithmetic."""
     return await InventoryReportingService.suggestion_views(
-        ctx.session, ctx.tenant_id, warehouse_id=warehouse_id, status=status, limit=limit
+        ctx.session,
+        ctx.tenant_id,
+        warehouse_id=warehouse_id,
+        status=status,
+        limit=limit,
+        offset=offset,
     )
 
 

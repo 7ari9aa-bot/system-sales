@@ -36,7 +36,7 @@ from __future__ import annotations
 import math
 from uuid import UUID
 
-from sqlalchemy import case, func, select, text
+from sqlalchemy import case, exists, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -392,7 +392,13 @@ class ReplenishmentService:
         if warehouse_id is not None:
             q = q.where(ReorderSuggestion.warehouse_id == warehouse_id)
         rows = list(
-            (await session.execute(q.order_by(ReorderSuggestion.id).with_for_update())).scalars()
+            (
+                await session.execute(
+                    q.order_by(ReorderSuggestion.id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            ).scalars()
         )
         closed = 0
         for row in rows:
@@ -573,6 +579,7 @@ class ReplenishmentService:
                     )
                     .order_by(ReorderSuggestion.created_at.desc(), ReorderSuggestion.id.desc())
                     .with_for_update()
+                    .execution_options(populate_existing=True)
                 )
             ).scalars()
         )
@@ -638,13 +645,46 @@ class ReplenishmentService:
         safety_stock_default = int(
             await get_setting_value(session, tenant_id, "inventory.safety_stock_default") or 0
         )
+        # Prefilter in ONE query, like the balance scan below: a policy
+        # whose shelf already holds its level (projected stock only grows
+        # with incoming/pending) can never suggest, and evaluating every
+        # policy in Python was an N+1 over the whole catalogue. A policy
+        # with an OPEN suggestion is always evaluated so a stale one is
+        # closed by the same pass.
+        sellable = func.coalesce(
+            InventoryBalance.on_hand - InventoryBalance.quarantined - InventoryBalance.reserved,
+            0,
+        )
+        safety = case(
+            (InventoryPolicy.safety_stock > 0, InventoryPolicy.safety_stock),
+            else_=safety_stock_default,
+        )
+        has_open = exists(
+            select(ReorderSuggestion.id).where(
+                ReorderSuggestion.tenant_id == tenant_id,
+                ReorderSuggestion.variant_id == InventoryPolicy.variant_id,
+                ReorderSuggestion.warehouse_id == InventoryPolicy.warehouse_id,
+                ReorderSuggestion.status == "open",
+            )
+        )
         q = (
             select(InventoryPolicy)
             .join(Warehouse, Warehouse.id == InventoryPolicy.warehouse_id)
+            .outerjoin(
+                InventoryBalance,
+                (InventoryBalance.tenant_id == tenant_id)
+                & (InventoryBalance.variant_id == InventoryPolicy.variant_id)
+                & (InventoryBalance.warehouse_id == InventoryPolicy.warehouse_id),
+            )
             .where(
                 InventoryPolicy.tenant_id == tenant_id,
                 Warehouse.tenant_id == tenant_id,
                 Warehouse.is_active.is_(True),
+                or_(
+                    (InventoryPolicy.min_stock + safety > 0)
+                    & (sellable < InventoryPolicy.min_stock + safety),
+                    has_open,
+                ),
             )
         )
         if warehouse_id:
@@ -764,6 +804,7 @@ class ReplenishmentService:
                     ReorderSuggestion.id == suggestion_id,
                 )
                 .with_for_update()
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if suggestion is None:
@@ -799,6 +840,7 @@ class ReplenishmentService:
                     ReorderSuggestion.id == suggestion_id,
                 )
                 .with_for_update()
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if suggestion is None:
@@ -875,6 +917,7 @@ class ReplenishmentService:
                     ReorderSuggestion.id == suggestion_id,
                 )
                 .with_for_update()
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if suggestion is None:

@@ -57,8 +57,8 @@ export default function ReplenishmentPage() {
     try {
       const [wh, sugg, pol, sup] = await Promise.all([
         supplyChainApi.listWarehouses(),
-        supplyChainApi.listSuggestions("open"),
-        supplyChainApi.listPolicies(),
+        supplyChainApi.listSuggestions("open", warehouseId),
+        supplyChainApi.listPolicies(warehouseId),
         posApi.listSuppliers().catch(() => []),
       ]);
       setWarehouses(wh);
@@ -70,7 +70,7 @@ export default function ReplenishmentPage() {
       setError(e?.message || t("cashier.branch.replenishmentLoadError", "تعذّر تحميل إعادة التموين"));
       setSuggestions([]);
     }
-  }, []);
+  }, [warehouseId]);
 
   useEffect(() => {
     void load();
@@ -94,18 +94,23 @@ export default function ReplenishmentPage() {
     }
   }
 
-  const visibleSuggestions = (suggestions ?? []).filter(
-    (s) => !warehouseId || s.warehouse_id === warehouseId,
-  );
-  const visiblePolicies = policies.filter(
-    (p) => !warehouseId || p.warehouse_id === warehouseId,
-  );
+  // Filtered by the server for the picked branch, across every page —
+  // filtering a capped list here hid the branch's own rows.
+  const visibleSuggestions = suggestions ?? [];
+  const visiblePolicies = policies;
 
   // Editing an existing policy starts from ITS numbers: a blank form saved
   // over a policy silently zeroed the branch level (quiet) and dropped the
   // preferred supplier.
-  function policyFormFor(variantId, variantLabel, branchId) {
-    const existing = policies.find(
+  async function policyFormFor(variantId, variantLabel, branchId) {
+    // The displayed policies are filtered to the picked branch; the form's
+    // branch may be another one, so its policy is fetched, never assumed
+    // absent (assuming absent is how the form zeroed an existing policy).
+    let pool = policies;
+    if (!pool.some((pol) => pol.warehouse_id === branchId)) {
+      pool = await supplyChainApi.listPolicies(branchId).catch(() => []);
+    }
+    const existing = pool.find(
       (pol) => pol.variant_id === variantId && pol.warehouse_id === branchId,
     );
     return {
@@ -340,11 +345,13 @@ export default function ReplenishmentPage() {
               value={policyForm.warehouseId}
               aria-label={t("cashier.branch.policyBranch", "فرع السياسة")}
               onChange={(e) =>
-                setPolicyForm(
-                  policyForm.variantId
-                    ? policyFormFor(policyForm.variantId, policyForm.variantLabel, e.target.value)
-                    : { ...policyForm, warehouseId: e.target.value },
-                )
+                policyForm.variantId
+                  ? void policyFormFor(
+                      policyForm.variantId,
+                      policyForm.variantLabel,
+                      e.target.value,
+                    ).then(setPolicyForm)
+                  : setPolicyForm({ ...policyForm, warehouseId: e.target.value })
               }
             >
               {warehouses.map((w) => (
@@ -366,13 +373,11 @@ export default function ReplenishmentPage() {
                         : "border-border"
                     }`}
                     onClick={() =>
-                      setPolicyForm(
-                        policyFormFor(
-                          row.id,
-                          `${row.productName} ${row.color} ${row.size}`,
-                          policyForm.warehouseId,
-                        ),
-                      )
+                      void policyFormFor(
+                        row.id,
+                        `${row.productName} ${row.color} ${row.size}`,
+                        policyForm.warehouseId,
+                      ).then(setPolicyForm)
                     }
                   >
                     {row.productName} — {[row.color, row.size].filter(Boolean).join(" — ")}

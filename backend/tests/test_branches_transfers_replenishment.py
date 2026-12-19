@@ -346,6 +346,14 @@ async def test_draft_purchase_order_reduces_the_suggestion(db, tenant_ctx) -> No
     """A draft order partially covering the gap shrinks, not duplicates."""
     _product, variant, first = await _variant(db, tenant_ctx, stock=1)
     await StockLevelService.set_reorder_level(db, tenant_ctx.tenant_id, variant.id, 10)
+    from app.modules.settings.registry import Scope
+    from app.modules.settings.service import SettingsService
+
+    # Without approval the order auto-approves and counts as incoming, not
+    # pending; this test is about the DRAFT remainder.
+    await SettingsService(db, tenant_ctx.tenant_id).set(
+        "purchasing.approval_required", True, scope=Scope.TENANT
+    )
     await PurchaseService.create(
         db,
         tenant_ctx.tenant_id,
@@ -523,3 +531,131 @@ async def test_rebalance_reads_each_branch_level(db, tenant_ctx) -> None:
     assert len(mine) == 1
     assert mine[0]["reorder_level"] == 10
     assert mine[0]["suggested_transfer_quantity"] == 9
+
+
+async def test_concurrent_approval_cannot_create_a_second_document(db, tenant_ctx) -> None:
+    """A copy read before the lock must not outvote the fresh row.
+
+    The router preloads the suggestion, then approval locks it. Without
+    populate_existing the identity map hands back the stale 'open' copy
+    after a concurrent approval committed, and a second document is born.
+    Simulated here by flipping the row under the preloaded object.
+    """
+    from sqlalchemy import text
+
+    from app.modules.errors import ConflictError
+
+    _product, variant, first = await _variant(db, tenant_ctx, stock=1)
+    second = await _branch(db, tenant_ctx)
+    await _move(db, tenant_ctx, variant.id, second.id, 20)
+    await StockLevelService.set_reorder_level(db, tenant_ctx.tenant_id, variant.id, 6)
+    sugg = await ReplenishmentService.evaluate_variant(
+        db, tenant_ctx.tenant_id, variant_id=variant.id, warehouse_id=first.id
+    )
+    assert sugg is not None and sugg.source == "transfer"
+    # Preload exactly as the router does, then the "concurrent" approval lands.
+    preloaded = await ReplenishmentService.get_suggestion(db, tenant_ctx.tenant_id, sugg.id)
+    assert preloaded.status == "open"
+    await db.execute(
+        text("UPDATE reorder_suggestions SET status = 'accepted' WHERE id = :id"),
+        {"id": sugg.id},
+    )
+    with pytest.raises(ConflictError):
+        await ReplenishmentService.approve_transfer_suggestion(db, tenant_ctx.tenant_id, sugg.id)
+
+
+async def test_one_open_suggestion_per_variant_and_branch_in_the_database(db, tenant_ctx) -> None:
+    """The partial unique index refuses a second open row even bypassing the service."""
+    from sqlalchemy.exc import IntegrityError
+
+    from app.modules.inventory.models import ReorderSuggestion
+
+    _product, variant, first = await _variant(db, tenant_ctx, stock=1)
+    await StockLevelService.set_reorder_level(db, tenant_ctx.tenant_id, variant.id, 6)
+    sugg = await ReplenishmentService.evaluate_variant(
+        db, tenant_ctx.tenant_id, variant_id=variant.id, warehouse_id=first.id
+    )
+    assert sugg is not None
+    db.add(
+        ReorderSuggestion(
+            tenant_id=tenant_ctx.tenant_id,
+            variant_id=variant.id,
+            warehouse_id=first.id,
+            suggested_quantity=1,
+            source="purchase",
+            reason={},
+            status="open",
+        )
+    )
+    with pytest.raises(IntegrityError):
+        async with db.begin_nested():
+            await db.flush()
+
+
+async def test_transfer_list_paginates_without_losing_rows(db, tenant_ctx) -> None:
+    _product, variant, first = await _variant(db, tenant_ctx, stock=30)
+    second = await _branch(db, tenant_ctx)
+    made = []
+    for _ in range(3):
+        transfer = await InventoryService.create_transfer(
+            db,
+            tenant_ctx.tenant_id,
+            from_warehouse_id=first.id,
+            to_warehouse_id=second.id,
+            lines=[{"variant_id": str(variant.id), "quantity": 1}],
+        )
+        made.append(str(transfer.id))
+    page_one = await InventoryReportingService.transfer_views(
+        db, tenant_ctx.tenant_id, limit=2, offset=0
+    )
+    page_two = await InventoryReportingService.transfer_views(
+        db, tenant_ctx.tenant_id, limit=2, offset=2
+    )
+    seen = [row["id"] for row in page_one + page_two]
+    assert sorted(seen) == sorted(made)
+
+
+async def test_branch_summaries_match_the_per_branch_summary(db, tenant_ctx) -> None:
+    """One aggregate for every branch, same numbers as summary(warehouse)."""
+    _product, variant, first = await _variant(db, tenant_ctx, stock=3)
+    second = await _branch(db, tenant_ctx)
+    await _move(db, tenant_ctx, variant.id, second.id, 1)
+    await StockLevelService.set_reorder_level(db, tenant_ctx.tenant_id, variant.id, 5)
+
+    summaries = await StockViewService.summaries_by_warehouse(db, tenant_ctx.tenant_id)
+    by_id = {row["warehouse_id"]: row for row in summaries}
+    for warehouse in (first, second):
+        single = await StockViewService.summary(db, tenant_ctx.tenant_id, warehouse_id=warehouse.id)
+        grouped = by_id[str(warehouse.id)]
+        for key in ("variants", "pieces", "out", "low", "alerts", "incoming"):
+            assert grouped[key] == single[key], (warehouse.id, key)
+
+
+async def test_damaged_receipt_exception_names_the_size_in_arabic(db, tenant_ctx) -> None:
+    _product, variant, first = await _variant(db, tenant_ctx, stock=10)
+    second = await _branch(db, tenant_ctx)
+    transfer = await InventoryService.create_transfer(
+        db,
+        tenant_ctx.tenant_id,
+        from_warehouse_id=first.id,
+        to_warehouse_id=second.id,
+        lines=[{"variant_id": str(variant.id), "quantity": 4}],
+    )
+    await InventoryService.ship_transfer(db, tenant_ctx.tenant_id, transfer.id)
+    await InventoryService.receive_transfer(
+        db,
+        tenant_ctx.tenant_id,
+        transfer.id,
+        lines=[
+            {"variant_id": str(variant.id), "quantity": 3, "condition": "good"},
+            {"variant_id": str(variant.id), "quantity": 1, "condition": "damaged"},
+        ],
+    )
+    views = await InventoryReportingService.transfer_views(
+        db, tenant_ctx.tenant_id, transfer_id=transfer.id
+    )
+    reason = views[0]["exception_reason"]
+    assert reason is not None
+    assert "تالف 1" in reason
+    assert str(variant.id) not in reason
+    assert "damaged" not in reason

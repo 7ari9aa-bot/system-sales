@@ -206,7 +206,10 @@ async def test_apparel_insights_report(db: AsyncSession, tenant_ctx):
     risks = [r for r in insights["stockout_risk_variants"] if r["variant_id"] == str(var.id)]
     assert [(r["warehouse_id"], r["reorder_level"]) for r in risks] == [(str(wh1.id), 2)]
     assert insights["stockout_risk_unconfigured"] == 0
-    assert any(r["variant_id"] == str(var.id) for r in insights["branch_rebalance_opportunities"])
+    # At its level exactly there is risk but no shortfall to rebalance.
+    assert not any(
+        r["variant_id"] == str(var.id) for r in insights["branch_rebalance_opportunities"]
+    )
 
     # The shop's own level: 3 pieces. WH1 holds 2, so it is short by 1 and WH2 can spare it.
     await StockLevelService.set_reorder_level(db, tid, var.id, 3)

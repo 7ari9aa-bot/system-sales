@@ -49,7 +49,9 @@ class TransferServiceMixin:
             InventoryTransfer.tenant_id == tenant_id,
         )
         if lock:
-            stmt = stmt.with_for_update()
+            # populate_existing: a copy read before the lock was granted
+            # must not outvote the fresh row (concurrent ship/receive/cancel).
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
         transfer = (await session.execute(stmt)).scalar_one_or_none()
         if transfer is None:
             raise NotFoundError(f"transfer {transfer_id} not found")
@@ -447,7 +449,12 @@ class TransferServiceMixin:
                     )
             elif cond in ("damaged", "short"):
                 has_exception = True
-                exception_notes.append(f"{cond} {qty} of variant {tl.variant_id}")
+                # The merchant reads this line: Arabic, naming the size by
+                # its SKU — never a raw variant UUID in English.
+                variant = await BalanceServiceMixin._get_variant(session, tenant_id, tl.variant_id)
+                label = getattr(variant, "sku", None) or getattr(variant, "title", None) or ""
+                word = "تالف" if cond == "damaged" else "ناقص"
+                exception_notes.append(f"{word} {qty} من {label}".strip())
 
         # Completion is judged against ORDERED, not shipped (INV-11):
         # receiving the shipped part of a partial shipment used to mark the
@@ -486,16 +493,14 @@ class TransferServiceMixin:
             session, tenant_id, transfer_id, lock=True
         )
         if transfer.status not in ("draft", "approved", "picking", "packed"):
-            raise ConflictError(
-                f"transfer {transfer_id} is '{transfer.status}' and cannot be cancelled"
-            )
+            raise ConflictError("a transfer that has shipped cannot be cancelled")
         transfer.status = "cancelled"
         transfer.cancelled_at = _now()
         if reason:
             transfer.notes = (
-                f"{transfer.notes}\nCancelled: {reason}".strip()
+                f"{transfer.notes}\nسبب الإلغاء: {reason}".strip()
                 if transfer.notes
-                else f"Cancelled: {reason}"
+                else f"سبب الإلغاء: {reason}"
             )
         await session.flush()
         return transfer

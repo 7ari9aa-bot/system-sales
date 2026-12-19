@@ -1,5 +1,5 @@
 {
- "version": "1.cb301c1e5200",
+ "version": "1.9065a674c645",
  "generated_by": "backend/scripts/generate_assistant_knowledge.py",
  "sources": [
   "backend/app/modules/settings/registry.py",

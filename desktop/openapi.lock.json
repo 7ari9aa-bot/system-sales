@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 855,
-    "sha256": "e6a803e9efd0ad49817bf87488d344880bbb0aa0b8cc26aefc474f024d0018a2",
-    "typed_operations": 502
+    "operations": 856,
+    "sha256": "7d15d32cbe6045071b623ff76bedfdb9076bf89d97c7e528f4ff8c3cc79d58a3",
+    "typed_operations": 503
   },
   "spec": {
     "components": {
@@ -3682,6 +3682,65 @@
             }
           },
           "title": "BranchDayHours",
+          "type": "object"
+        },
+        "BranchStockSummary": {
+          "properties": {
+            "alerts": {
+              "title": "Alerts",
+              "type": "integer"
+            },
+            "cost_value": {
+              "title": "Cost Value",
+              "type": "string"
+            },
+            "incoming": {
+              "title": "Incoming",
+              "type": "integer"
+            },
+            "low": {
+              "title": "Low",
+              "type": "integer"
+            },
+            "out": {
+              "title": "Out",
+              "type": "integer"
+            },
+            "pieces": {
+              "title": "Pieces",
+              "type": "integer"
+            },
+            "retail_value": {
+              "title": "Retail Value",
+              "type": "string"
+            },
+            "unknown_cost_variants": {
+              "title": "Unknown Cost Variants",
+              "type": "integer"
+            },
+            "variants": {
+              "title": "Variants",
+              "type": "integer"
+            },
+            "warehouse_id": {
+              "format": "uuid",
+              "title": "Warehouse Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "variants",
+            "pieces",
+            "out",
+            "low",
+            "alerts",
+            "cost_value",
+            "retail_value",
+            "unknown_cost_variants",
+            "warehouse_id",
+            "incoming"
+          ],
+          "title": "BranchStockSummary",
           "type": "object"
         },
         "BrandBrainOut": {
@@ -75155,6 +75214,17 @@
               }
             },
             {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              }
+            },
+            {
               "in": "header",
               "name": "x-tenant-id",
               "required": false,
@@ -75395,6 +75465,17 @@
                 "maximum": 500,
                 "minimum": 1,
                 "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
                 "type": "integer"
               }
             },
@@ -76885,6 +76966,17 @@
                 "maximum": 500,
                 "minimum": 1,
                 "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
                 "type": "integer"
               }
             },
@@ -105147,6 +105239,108 @@
             }
           },
           "summary": "Stock Summary",
+          "tags": [
+            "pos"
+          ]
+        }
+      },
+      "/api/v1/pos/stock/summary/by-warehouse": {
+        "get": {
+          "description": "Every branch's totals in one aggregate — never one call per branch.",
+          "operationId": "stock_summaries_by_warehouse_api_v1_pos_stock_summary_by_warehouse_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "items": {
+                      "$ref": "#/components/schemas/BranchStockSummary"
+                    },
+                    "title": "Response Stock Summaries By Warehouse Api V1 Pos Stock Summary By Warehouse Get",
+                    "type": "array"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Stock Summaries By Warehouse",
           "tags": [
             "pos"
           ]

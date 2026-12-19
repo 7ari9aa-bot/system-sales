@@ -225,11 +225,15 @@ class BalanceServiceMixin:
             InventoryBalance.warehouse_id == warehouse_id,
             InventoryBalance.variant_id == variant_id,
         )
-        balance = (await session.execute(stmt.with_for_update())).scalar_one_or_none()
+        balance = (
+            await session.execute(stmt.with_for_update().execution_options(populate_existing=True))
+        ).scalar_one_or_none()
         if balance is not None:
             return balance
         await BalanceServiceMixin._ensure_balance_row(session, tenant_id, variant_id, warehouse_id)
-        return (await session.execute(stmt.with_for_update())).scalar_one()
+        return (
+            await session.execute(stmt.with_for_update().execution_options(populate_existing=True))
+        ).scalar_one()
 
     @staticmethod
     async def _ensure_balance_row(

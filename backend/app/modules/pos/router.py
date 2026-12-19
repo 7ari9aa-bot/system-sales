@@ -1479,6 +1479,11 @@ class StockSummary(BaseModel):
     unknown_cost_variants: int
 
 
+class BranchStockSummary(StockSummary):
+    warehouse_id: UUID
+    incoming: int
+
+
 class ReorderLevelRequest(BaseModel):
     # strict: a JSON `true` or "3" must not become a level (bool is an int in Python).
     reorder_level: int = Field(strict=True, ge=0, le=1_000_000)
@@ -1562,6 +1567,12 @@ async def list_stock(
 async def stock_summary(ctx: PosStockReadCtx, warehouse_id: UUID | None = None):
     """Totals over every active variant, not over the page the screen shows."""
     return await StockViewService.summary(ctx.session, ctx.tenant_id, warehouse_id=warehouse_id)
+
+
+@router.get("/stock/summary/by-warehouse", response_model=list[BranchStockSummary])
+async def stock_summaries_by_warehouse(ctx: PosStockReadCtx):
+    """Every branch's totals in one aggregate — never one call per branch."""
+    return await StockViewService.summaries_by_warehouse(ctx.session, ctx.tenant_id)
 
 
 @router.put("/stock/{variant_id}/reorder-level", response_model=ReorderLevelRequest)
