@@ -10,6 +10,7 @@ import {
   parsePlaybackStopFrame,
   parseCallReadyFrame,
   createPcmPlayer,
+  PCM_REBUFFER_LEAD_SECONDS,
   describeStreamState,
   floatToPcm16,
   resampleTo,
@@ -1001,16 +1002,19 @@ describe("playback stop", () => {
     player.play(new Int16Array(2400).buffer);
     player.play(new Int16Array(2400).buffer);
     expect(sources).toHaveLength(2);
-    // Second frame scheduled after the first (0.1 s of audio).
-    expect(sources[1].start).toHaveBeenCalledWith(10.1);
+    // First frame re-primes the jitter cushion; the second schedules
+    // contiguously after it (0.1 s of audio), no rebuffer gap between.
+    expect(sources[0].start).toHaveBeenCalledWith(10 + PCM_REBUFFER_LEAD_SECONDS);
+    expect(sources[1].start).toHaveBeenCalledWith(10 + PCM_REBUFFER_LEAD_SECONDS + 0.1);
 
     player.flush();
 
     expect(sources[0].stop).toHaveBeenCalledTimes(1);
     expect(sources[1].stop).toHaveBeenCalledTimes(1);
-    // Next answer plays immediately, not behind the flushed schedule.
+    // Next answer is not behind the flushed schedule: it re-primes the
+    // cushion from now instead of waiting out the old playhead.
     player.play(new Int16Array(2400).buffer);
-    expect(sources[2].start).toHaveBeenCalledWith(10);
+    expect(sources[2].start).toHaveBeenCalledWith(10 + PCM_REBUFFER_LEAD_SECONDS);
     player.stop();
   });
 });

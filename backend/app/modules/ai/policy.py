@@ -62,15 +62,194 @@ POLICY_STATUSES = frozenset({"allowed", "denied"})
 
 # §43 "Classify" — the payload decides its own class. A prompt that carries
 # direct identifiers is ``restricted``; anything else is treated as ordinary
-# tenant business data (``internal``). Deliberately coarse: this is an egress
-# gate, not a DLP product, and the ladder in _CLASSIFICATION_ORDER only has
-# these two practical rungs in our flows.
-_RESTRICTED_RE = re.compile(
-    r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"  # email
-    r"|\+?\d[\d\s\-()]{7,}\d"  # phone (intl-ish, separators allowed)
-    r"|\b(?:\d[ -]*?){13,19}\b"  # card number
-    r"|\b[1-2]\d{13}\b"  # national ID (14-digit, Egypt-style)
+# tenant business data (``internal``).
+#
+# The detector is deliberately *structural*, not "any long digit run": the
+# previous phone pattern (``\d[\d\s\-()]{7,}\d``) matched ISO dates
+# (``2026-12-19``), timestamps, UUID fragments, epoch seconds and price
+# lists, so every ordinary assistant turn — whose context always carries
+# dates and figures — classified ``restricted`` and was blocked above an
+# ``internal``-cleared provider (production voice, 2026-12-19: five turns,
+# five egress blocks, no answer spoken). A date is not a phone number.
+# What stays restricted is what actually identifies a person or an account:
+# an email, a phone in a real EG/SA/international shape, a Luhn-valid card,
+# an Egyptian national ID with a valid birth-date/governorate structure, a
+# Saudi ID/iqama with a valid checksum, an EG/SA IBAN, or an ID number
+# named as one in context. The SAME detector backs classification and
+# redaction (``redact_pii_text``), so the two can never drift apart again:
+# redaction downgrades exactly what classification flagged, and masks
+# nothing else (dates and figures survive for the model).
+_DIGIT_TRANSLATION = {
+    **{ord(c): str(i) for i, c in enumerate("٠١٢٣٤٥٦٧٨٩")},  # Arabic-Indic
+    **{ord(c): str(i) for i, c in enumerate("۰۱۲۳۴۵۶۷۸۹")},  # Eastern Arabic
+}
+
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_IBAN_RE = re.compile(r"\bEG\d{2}(?:[ ]?\d{4}){6}[ ]?\d\b|\bSA\d{2}(?:[ ]?\d{4}){5}[ ]?\d{2}\b")
+# Phone shapes for the markets FIHRIST serves (Egypt, Saudi Arabia) plus
+# explicit international form. Separators are the ones people actually
+# type; a bare digit run must match a national numbering plan exactly.
+_PHONE_RES = (
+    # Egypt mobile: 01[0125] + 8, optionally +20 / 0020 / 20 prefixed.
+    re.compile(r"(?<!\d)(?:(?:\+20|0020|20)[ .-]?)?\(?01[0125]\)?(?:[ .-]?\d){8}(?!\d)"),
+    # Saudi mobile: 05 + 8, optionally +966 / 00966 / 966 prefixed
+    # (the trunk 0 drops after the country code: +966 5x ...).
+    re.compile(r"(?<!\d)(?:\+966|00966|966)[ .-]?5(?:[ .-]?\d){8}(?!\d)"),
+    re.compile(r"(?<!\d)\(?05\)?(?:[ .-]?\d){8}(?!\d)"),
+    # Egypt landline: Cairo 02 + 8; Alexandria 03 + 7; other areas 0xx + 7.
+    re.compile(r"(?<!\d)02(?:[ .-]?\d){8}(?!\d)"),
+    re.compile(r"(?<!\d)0(?:3|[4-9]\d)(?:[ .-]?\d){7}(?!\d)"),
+    # Saudi landline: 01[1-7] + 7.
+    re.compile(r"(?<!\d)01[1-7](?:[ .-]?\d){7}(?!\d)"),
+    # Explicit international: a leading + is the signal a bare number
+    # never carries; 7-15 digits total (E.164), grouped as typed.
+    re.compile(r"(?<![\d+])\+[1-9]\d{0,2}(?:[ .-]?\(?\d{2,4}\)?){2,4}(?!\d)"),
+    # North-American grouped form (3-3-4): phone-shaped, date-safe.
+    re.compile(r"(?<!\d)(?:\(\d{3}\)[ .-]?|\d{3}[ .-])\d{3}[ .-]\d{4}(?!\d)"),
 )
+# Card candidates: contiguous 13-19, 4-grouped, or Amex 4-6-5. Shape alone
+# is not enough — the Luhn check below decides, so order numbers and
+# figure lists that merely look long stay internal.
+_CARD_RE = re.compile(
+    r"(?<!\d)(?:\d{13,19}|\d{4}(?:[ .-]\d{4}){2,3}(?:[ .-]\d{1,4})?"
+    r"|\d{4}[ .-]\d{6}[ .-]\d{5})(?!\d)"
+)
+_EG_NATIONAL_ID_RE = re.compile(r"(?<!\d)[23]\d{13}(?!\d)")
+_SA_ID_RE = re.compile(r"(?<!\d)[12]\d{9}(?!\d)")
+# An ID number named as one: context is what makes a bare 9-14 digit run
+# an identifier rather than an order/epoch/figure.
+_ID_CONTEXT_RE = re.compile(
+    r"(?:national[ ]?id|identity[ ]?card|passport|iqama|"
+    r"الرقم القومي|رقم الهوية|الهوية الوطنية|بطاقة الهوية|الإقامة|جواز السفر)"
+    r"[^\d]{0,24}(\d{9,14})(?!\d)",
+    re.IGNORECASE,
+)
+_EG_GOVERNORATES = frozenset(
+    {
+        1,
+        2,
+        3,
+        4,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        31,
+        32,
+        33,
+        34,
+        35,
+        88,
+    }
+)
+
+
+def _luhn_valid(digits: str) -> bool:
+    total = 0
+    for index, char in enumerate(reversed(digits)):
+        value = int(char)
+        if index % 2 == 1:
+            value *= 2
+            if value > 9:
+                value -= 9
+        total += value
+    return total % 10 == 0
+
+
+def _eg_national_id_valid(digits: str) -> bool:
+    """14 digits: century, YYMMDD birth date, governorate, serial, check."""
+    if len(digits) != 14 or digits[0] not in "23":
+        return False
+    year = (1900 if digits[0] == "2" else 2000) + int(digits[1:3])
+    month, day = int(digits[3:5]), int(digits[5:7])
+    if not 1 <= month <= 12:
+        return False
+    leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+    days_in_month = (31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    if not 1 <= day <= days_in_month[month - 1]:
+        return False
+    return int(digits[7:9]) in _EG_GOVERNORATES
+
+
+def _pii_spans(text: str) -> list[tuple[int, int, str]]:
+    """Every direct-identifier span in ``text`` as (start, end, label).
+
+    Digit scripts are normalised 1:1 (Arabic-Indic/Eastern digits map to
+    ASCII at the same offsets), so spans index the original text and
+    redaction masks exactly what classification saw.
+    """
+    normalised = text.translate(_DIGIT_TRANSLATION)
+    spans: list[tuple[int, int, str]] = []
+
+    def add(start: int, end: int, label: str) -> None:
+        spans.append((start, end, label))
+
+    for match in _EMAIL_RE.finditer(normalised):
+        add(match.start(), match.end(), "[REDACTED_EMAIL]")
+    for match in _IBAN_RE.finditer(normalised):
+        add(match.start(), match.end(), "[REDACTED_IBAN]")
+    for pattern in _PHONE_RES:
+        for match in pattern.finditer(normalised):
+            digits = re.sub(r"\D", "", match.group(0))
+            if 7 <= len(digits) <= 15:
+                add(match.start(), match.end(), "[REDACTED_PHONE]")
+    for match in _CARD_RE.finditer(normalised):
+        digits = re.sub(r"\D", "", match.group(0))
+        if 13 <= len(digits) <= 19 and _luhn_valid(digits):
+            add(match.start(), match.end(), "[REDACTED_CARD]")
+    for match in _EG_NATIONAL_ID_RE.finditer(normalised):
+        if _eg_national_id_valid(match.group(0)):
+            add(match.start(), match.end(), "[REDACTED_ID]")
+    for match in _SA_ID_RE.finditer(normalised):
+        if _luhn_valid(match.group(0)):
+            add(match.start(), match.end(), "[REDACTED_ID]")
+    for match in _ID_CONTEXT_RE.finditer(normalised):
+        add(match.start(1), match.end(1), "[REDACTED_ID]")
+
+    # Resolve overlaps: earliest start wins, longest span breaks ties, so
+    # a card that also parses as a phone is masked once, whole.
+    spans.sort(key=lambda span: (span[0], -(span[1] - span[0])))
+    resolved: list[tuple[int, int, str]] = []
+    covered_until = -1
+    for start, end, label in spans:
+        if start >= covered_until:
+            resolved.append((start, end, label))
+            covered_until = end
+    return resolved
+
+
+def contains_restricted_pii(text: str) -> bool:
+    """Whether ``text`` carries a direct identifier (see detector above)."""
+    return bool(_pii_spans(text))
+
+
+def redact_pii_text(text: str) -> str:
+    """Mask every direct identifier in ``text``; leave the rest intact."""
+    spans = _pii_spans(text)
+    if not spans:
+        return text
+    pieces: list[str] = []
+    cursor = 0
+    for start, end, label in spans:
+        pieces.append(text[cursor:start])
+        pieces.append(label)
+        cursor = end
+    pieces.append(text[cursor:])
+    return "".join(pieces)
 
 
 def classify_data(payload) -> str:
@@ -110,7 +289,7 @@ def classify_data(payload) -> str:
     else:  # pragma: no cover - defensive
         return "internal"
     joined = "\n".join(texts)
-    return "restricted" if _RESTRICTED_RE.search(joined) else "internal"
+    return "restricted" if contains_restricted_pii(joined) else "internal"
 
 
 def _region_matches(residency: str, region: str) -> bool:
@@ -222,6 +401,17 @@ def decide(
             )
 
     # 4. Classification clearance. Only enforced when both sides are ranked.
+    # A clearance denial still carries the policy's redaction demand: the
+    # gateway's order is Classify -> Redact -> Apply policy, so a payload
+    # that is only above clearance because of maskable identifiers gets
+    # redacted and re-evaluated at its downgraded class instead of being
+    # blocked outright. Returning redact_required=False here silently
+    # defeated that downgrade for exactly the policies that combine a low
+    # clearance with mandatory redaction (production voice 2026-12-19:
+    # internal clearance, every turn blocked). Hard denials above (explicit
+    # deny, model allow-list, residency) do not carry it — redaction cannot
+    # cure those, and the caller must see the real refusal. If the payload
+    # is still above clearance after redaction, the re-evaluation denies.
     data_level = _level(data_class)
     cleared_level = _level(policy.data_classification)
     if data_level is not None and cleared_level is not None and data_level > cleared_level:
@@ -231,7 +421,7 @@ def decide(
                 f"data class '{data_class}' exceeds provider '{provider}' clearance "
                 f"'{policy.data_classification}'"
             ),
-            redact_required=False,
+            redact_required=bool(policy.pii_redaction_required),
             policy_id=policy.id,
         )
 

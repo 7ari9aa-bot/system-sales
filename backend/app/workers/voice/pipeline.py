@@ -8,7 +8,7 @@
       -> brain processor: run_voice_turn via the shared turn runner —
          the SAME assistant, tools, memory and permissions as chat;
          voice contributes only the carrier
-      -> Sawtak Arabi TTS (sentence by sentence, HTTP PCM streaming)
+      -> Sawtak Arabi TTS (synthesis chunks, HTTP PCM streaming)
       -> answer PCM 24 kHz back over the relay
 
 Pipecat is imported lazily inside :func:`build_call_session`: importing
@@ -36,9 +36,14 @@ import contextlib
 import logging
 import time
 import uuid
+from collections import deque
 from collections.abc import Awaitable, Callable
 
-from app.workers.voice.sawtak_tts import SawtakClient, split_sentences
+from app.workers.voice.sawtak_tts import (
+    SawtakClient,
+    group_sentences_for_synthesis,
+    split_sentences,
+)
 from app.workers.voice.stt import DeepgramConfig
 
 logger = logging.getLogger(__name__)
@@ -66,7 +71,11 @@ STT_FAILURE_COOLDOWN_SECONDS = 10.0
 #: assistant is present and be invited to speak, exactly as the
 #: GPT-Live path greets on open. Gender-neutral فصحى, so it stays true
 #: whichever Sawtak voice the operator selected.
-GREETING_SENTENCE = "أهلًا بك في فهرست. تفضّل بسؤالك."
+# One utterance, one synthesis request: as two sentences the second
+# request only started after the first had streamed at ~1x realtime,
+# leaving a 77 ms margin before the caller heard a gap (production
+# 2026-12-19) — any jitter turned that margin into chopped speech.
+GREETING_SENTENCE = "أهلًا بك في فهرست، تفضّل بسؤالك."
 #: If Deepgram never confirms finalization after VAD stop, pending
 #: final chunks flush as one turn after this bound instead of being
 #: silently discarded by the next speech start. Finalization normally
@@ -122,10 +131,23 @@ def _take_probed_rnnoise_filter():
 #: synthesis but never the playback already queued in the tab.
 OUTPUT_FRAME_MS = 20
 OUTPUT_FRAME_BYTES = WIRE_RATE * 2 * OUTPUT_FRAME_MS // 1000
-#: Paced-output queue ceiling (5 s of speech). Sawtak streams roughly
-#: in real time, so a full queue means the relay/browser is stalled;
-#: the oldest frames drop (logged) instead of growing without bound.
-OUTPUT_QUEUE_MAX_FRAMES = 250
+#: Paced-output queue ceiling (15 s of speech, ~720 KB). Past it the
+#: producer waits (backpressure) instead of the oldest frames dropping:
+#: dropping queued speech deletes words mid-sentence, which is the
+#: chopping callers report, while a bounded wait only slows synthesis
+#: consumption. Flush (barge-in/handoff/close) releases a waiting
+#: producer at once via the epoch check in ``PacedAudioOutput.enqueue``.
+OUTPUT_QUEUE_MAX_FRAMES = 750
+#: How far ahead of the browser's playhead frames are released. Sawtak
+#: streams at roughly 1x realtime, so pacing at exactly playback rate
+#: with zero lead meant every relay/network/scheduling hiccup — and
+#: every sentence boundary, where the next synthesis starts only after
+#: the previous one streamed — landed on the caller as a gap. The lead
+#: is a jitter cushion built by bursting the first frames of an
+#: utterance (first audio is not delayed; the browser starts on the
+#: first frame and the cushion is what arrives behind it), then pacing
+#: at playback rate. On underrun the cushion re-primes the same way.
+OUTPUT_JITTER_LEAD_SECONDS = 0.4
 #: Caller audio waiting to enter the pipeline, ceiling ~2 s. Past it
 #: the pipeline is behind real time and new frames drop (logged)
 #: rather than queueing stale speech into Pipecat's unbounded
@@ -144,6 +166,207 @@ TurnRunner = Callable[..., Awaitable[str]]
 AudioSink = Callable[[bytes], Awaitable[None]]
 PlaybackStopSink = Callable[[], Awaitable[None]]
 TranscriptSink = Callable[[dict], Awaitable[None]]
+
+
+class PacedAudioOutput:
+    """Answer PCM to the relay: jitter lead, backpressure, epoch flush.
+
+    Three production failures shaped this (2026-12-19, «تقطيع رهيب»):
+
+    * Frames left at exactly playback rate with zero lead, while
+      Sawtak generates at ~1x realtime — so the browser's playhead had
+      no cushion and every hiccup or sentence boundary was a gap.
+      Now the first ``lead_seconds`` of an utterance burst out, then
+      frames pace at playback rate ``lead_seconds`` ahead of the
+      estimated playhead; an underrun re-primes the cushion.
+    * A full queue dropped the OLDEST frames — words deleted
+      mid-sentence. Now ``enqueue`` waits (bounded backpressure);
+      memory stays bounded by ``max_frames`` and a flush releases the
+      waiter immediately.
+    * Flush must silence everything queued, pacing, or still being
+      enqueued by a producer that started before the interruption:
+      an epoch counter tags every frame, stale frames drop in the
+      sender without pacing, and a producer whose epoch moved on
+      abandons the rest of its audio instead of queueing speech the
+      caller interrupted.
+    """
+
+    def __init__(
+        self,
+        *,
+        send_audio: AudioSink,
+        send_playback_stop: PlaybackStopSink | None = None,
+        session_id: str = "",
+        lead_seconds: float = OUTPUT_JITTER_LEAD_SECONDS,
+        max_frames: int = OUTPUT_QUEUE_MAX_FRAMES,
+        on_speaking_change: Callable[[bool], None] | None = None,
+        on_frame_sending: Callable[[], None] | None = None,
+    ) -> None:
+        self._send_audio = send_audio
+        self._send_playback_stop = send_playback_stop
+        self._session_id = session_id
+        self._lead_seconds = max(0.0, lead_seconds)
+        self._max_frames = max(1, max_frames)
+        self._on_speaking_change = on_speaking_change
+        self._on_frame_sending = on_frame_sending
+        self._frames: deque[tuple[int, bytes]] = deque()
+        self._condition = asyncio.Condition()
+        #: Held by the sender across one publish; flush takes it before
+        #: sending playback-stop, so a frame already publishing cannot
+        #: land after the stop and sound one last blip of the
+        #: interrupted answer.
+        self._send_lock = asyncio.Lock()
+        self._sender: asyncio.Task | None = None
+        self._epoch = 0
+        self._send_failures = 0
+        #: Audio enqueued since the last playback-stop: a flush with
+        #: nothing new to silence must not send another stop, or it
+        #: lands after the next answer starts and flushes speech the
+        #: caller should hear (interrupt flushes here AND the
+        #: InterruptionFrame flushes again on its way through).
+        self._dirty = False
+        #: Estimated end of browser playback for everything sent so
+        #: far; None while idle. Frames are released lead_seconds
+        #: ahead of the playhead this cursor implies.
+        self._playout_cursor: float | None = None
+        self._speaking = False
+
+    @property
+    def speaking(self) -> bool:
+        return self._speaking
+
+    def _set_speaking(self, speaking: bool) -> None:
+        if speaking != self._speaking:
+            self._speaking = speaking
+            if self._on_speaking_change is not None:
+                self._on_speaking_change(speaking)
+
+    async def start(self) -> None:
+        if self._sender is None:
+            self._sender = asyncio.create_task(self._send_loop(), name="pipecat-output-pacer")
+
+    async def stop(self) -> None:
+        if self._sender is not None:
+            self._sender.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._sender
+            self._sender = None
+
+    async def flush(self, *, force: bool = False) -> None:
+        """Drop queued speech and tell the browser to stop playing.
+
+        ``force`` is for terminal flushes (handoff, fatal, close): the
+        browser is told even if this unit sent nothing, because no
+        later frame will correct it. Interrupt flushes dedupe.
+        """
+        async with self._condition:
+            self._epoch += 1
+            dropped = len(self._frames)
+            self._frames.clear()
+            self._playout_cursor = None
+            should_stop = self._dirty or force
+            self._dirty = False
+            self._condition.notify_all()
+        if dropped:
+            logger.info(
+                "voice.pipecat_output_flushed session=%s dropped_frames=%s",
+                self._session_id,
+                dropped,
+            )
+        self._set_speaking(False)
+        if should_stop and self._send_playback_stop is not None:
+            async with self._send_lock:
+                await self._send_playback_stop()
+
+    async def enqueue(self, audio: bytes) -> bool:
+        """Queue answer PCM in 20 ms frames; wait rather than drop.
+
+        Returns False when a flush landed mid-enqueue: the rest of
+        this audio belongs to an interrupted answer and is abandoned,
+        never queued behind the next one.
+        """
+        if not audio:
+            return True
+        epoch = self._epoch
+        self._dirty = True
+        self._set_speaking(True)
+        for start in range(0, len(audio), OUTPUT_FRAME_BYTES):
+            chunk = audio[start : start + OUTPUT_FRAME_BYTES]
+            async with self._condition:
+                while len(self._frames) >= self._max_frames and self._epoch == epoch:
+                    await self._condition.wait()
+                if self._epoch != epoch:
+                    return False
+                self._frames.append((epoch, chunk))
+                self._condition.notify_all()
+        return True
+
+    async def _next_frame(self) -> tuple[int, bytes]:
+        async with self._condition:
+            while True:
+                if self._frames:
+                    frame = self._frames.popleft()
+                    self._condition.notify_all()
+                    return frame
+                # Idle: speaking ends when the browser's estimated
+                # playhead reaches the end of what was sent (the
+                # cushion is still sounding after the queue drains),
+                # not the moment the queue empties.
+                timeout: float | None = None
+                if self._playout_cursor is not None:
+                    timeout = self._playout_cursor - time.monotonic()
+                    if timeout <= 0:
+                        self._playout_cursor = None
+                        self._set_speaking(False)
+                        timeout = None
+                try:
+                    if timeout is None:
+                        await self._condition.wait()
+                    else:
+                        await asyncio.wait_for(self._condition.wait(), timeout)
+                except TimeoutError:
+                    continue
+
+    async def _send_loop(self) -> None:
+        while True:
+            epoch, chunk = await self._next_frame()
+            if epoch != self._epoch:
+                # Queued before a flush, reached after it: stale
+                # speech drops at once, never paced into the next
+                # answer's cushion.
+                continue
+            now = time.monotonic()
+            if self._playout_cursor is None or self._playout_cursor < now:
+                # Idle or underrun: the browser starts (or restarts)
+                # on this frame, and the lead bursts behind it.
+                self._playout_cursor = now
+            due = self._playout_cursor - self._lead_seconds
+            if due > now:
+                await asyncio.sleep(due - now)
+                if epoch != self._epoch:
+                    continue
+            if self._on_frame_sending is not None:
+                self._on_frame_sending()
+            try:
+                async with self._send_lock:
+                    # A flush may have landed while this frame waited
+                    # for the lock behind the playback-stop.
+                    if epoch != self._epoch:
+                        continue
+                    await self._send_audio(chunk)
+            except Exception:  # noqa: BLE001 - one frame, not the call
+                # A failed publish (a Redis blip) drops this frame;
+                # letting it kill the sender would silence every
+                # later answer while the call still looks ready.
+                self._send_failures += 1
+                if self._send_failures == 1 or self._send_failures % 100 == 0:
+                    logger.warning(
+                        "voice.pipecat_output_send_failed session=%s failures=%s",
+                        self._session_id,
+                        self._send_failures,
+                        exc_info=True,
+                    )
+            self._playout_cursor += len(chunk) / (WIRE_RATE * 2)
 
 
 class PipecatCallSession:
@@ -844,110 +1067,43 @@ def build_call_session(
             if self._closed or self._handed_off:
                 return
             sentences = split_sentences(answer or "") or [FAILURE_SENTENCE]
+            # One synthesis request per chunk of whole sentences, not
+            # per sentence: sequential per-sentence requests over
+            # ~1x-realtime generation gap at every boundary.
+            chunks = group_sentences_for_synthesis(sentences)
             logger.info(
-                "voice.pipecat_turn session=%s chars=%s sentences=%s turn_ms=%s",
+                "voice.pipecat_turn session=%s chars=%s sentences=%s chunks=%s turn_ms=%s",
                 session_id,
                 len(answer or ""),
                 len(sentences),
+                len(chunks),
                 int((time.perf_counter() - started) * 1000),
             )
             async with self._push_lock:
                 self._speaking = True
                 try:
                     await self.push_frame(LLMFullResponseStartFrame())
-                    for sentence in sentences:
-                        await self.push_frame(LLMTextFrame(sentence + " "))
+                    for chunk in chunks:
+                        await self.push_frame(LLMTextFrame(chunk + " "))
                     await self.push_frame(LLMFullResponseEndFrame())
                 finally:
                     self._speaking = False
 
     class OutputProcessor(FrameProcessor):
-        """Answer PCM to the relay, paced in real time; rest ends here.
+        """Answer PCM to the relay via :class:`PacedAudioOutput`.
 
-        Audio is split into 20 ms frames and released at playback
-        pace from a bounded queue. ``flush()`` — barge-in, handoff,
-        close, provider failure — empties the queue and sends a
-        playback-stop control frame, so the browser discards speech
-        it already scheduled instead of playing it over the caller.
-        An epoch counter makes a frame the sender is pacing-sleeping
-        on drop itself after a flush instead of leaking one last
-        20 ms blip after the stop.
+        The pacer owns the jitter lead, bounded backpressure and the
+        epoch flush; this processor only translates Pipecat frames.
+        ``flush()`` — barge-in, handoff, close, provider failure —
+        empties the pacer and sends a playback-stop control frame, so
+        the browser discards speech it already scheduled instead of
+        playing it over the caller.
         """
 
         def __init__(self) -> None:
             super().__init__()
-            self._queue: asyncio.Queue[bytes] = asyncio.Queue(maxsize=OUTPUT_QUEUE_MAX_FRAMES)
-            self._sender: asyncio.Task | None = None
-            self._epoch = 0
-            self._dropped_frames = 0
-            self._send_failures = 0
-            #: Audio enqueued since the last playback-stop: a flush with
-            #: nothing new to silence must not send another stop, or it
-            #: lands after the next answer starts and flushes speech
-            #: the caller should hear (interrupt flushes here AND the
-            #: InterruptionFrame flushes again on its way through).
-            self._dirty = False
 
-        async def flush(self, *, force: bool = False) -> None:
-            """Drop queued speech and tell the browser to stop playing.
-
-            ``force`` is for terminal flushes (handoff, fatal, close):
-            the browser is told even if this unit sent nothing, because
-            no later frame will correct it. Interrupt flushes dedupe.
-            """
-            self._epoch += 1
-            dropped = 0
-            while True:
-                try:
-                    self._queue.get_nowait()
-                    dropped += 1
-                except asyncio.QueueEmpty:
-                    break
-            if dropped:
-                logger.info(
-                    "voice.pipecat_output_flushed session=%s dropped_frames=%s",
-                    session_id,
-                    dropped,
-                )
-            should_stop = self._dirty or force
-            self._dirty = False
-            playback["speaking"] = False
-            if should_stop and send_playback_stop is not None:
-                await send_playback_stop()
-
-        def _enqueue(self, audio: bytes) -> None:
-            self._dirty = True
-            playback["speaking"] = True
-            for start in range(0, len(audio), OUTPUT_FRAME_BYTES):
-                chunk = audio[start : start + OUTPUT_FRAME_BYTES]
-                if self._queue.full():
-                    with contextlib.suppress(asyncio.QueueEmpty):
-                        self._queue.get_nowait()
-                    self._dropped_frames += 1
-                    if self._dropped_frames == 1 or self._dropped_frames % 100 == 0:
-                        logger.warning(
-                            "voice.pipecat_output_dropped session=%s cap_frames=%s "
-                            "dropped_frames=%s",
-                            session_id,
-                            OUTPUT_QUEUE_MAX_FRAMES,
-                            self._dropped_frames,
-                        )
-                self._queue.put_nowait(chunk)
-
-        async def _send_loop(self) -> None:
-            next_due: float | None = None
-            while True:
-                chunk = await self._queue.get()
-                epoch = self._epoch
-                now = time.monotonic()
-                due = now if next_due is None else max(now, next_due)
-                if due > now:
-                    await asyncio.sleep(due - now)
-                if epoch != self._epoch:
-                    # Flushed while pacing: this frame belongs to the
-                    # interrupted answer and must not sound.
-                    next_due = None
-                    continue
+            def _mark_first_audio() -> None:
                 if marks["transcript_at"] is not None and marks["first_audio_ms"] is None:
                     marks["first_audio_ms"] = int(
                         (time.perf_counter() - marks["transcript_at"]) * 1000
@@ -957,44 +1113,27 @@ def build_call_session(
                         session_id,
                         marks["first_audio_ms"],
                     )
-                try:
-                    await send_audio(chunk)
-                except Exception:  # noqa: BLE001 - one frame, not the call
-                    # A failed publish (a Redis blip) drops this frame;
-                    # letting it kill the sender would silence every
-                    # later answer while the call still looks ready.
-                    self._send_failures += 1
-                    if self._send_failures == 1 or self._send_failures % 100 == 0:
-                        logger.warning(
-                            "voice.pipecat_output_send_failed session=%s failures=%s",
-                            session_id,
-                            self._send_failures,
-                            exc_info=True,
-                        )
-                next_due = due + len(chunk) / (WIRE_RATE * 2)
-                if self._queue.empty():
-                    # Paced out in real time, so an empty queue is the
-                    # browser finishing playback: the answer is over
-                    # unless the next sentence is already synthesising
-                    # (its first frame re-marks speaking on enqueue).
-                    playback["speaking"] = False
+
+            self._pacer = PacedAudioOutput(
+                send_audio=send_audio,
+                send_playback_stop=send_playback_stop,
+                session_id=str(session_id),
+                on_speaking_change=lambda speaking: playback.__setitem__("speaking", speaking),
+                on_frame_sending=_mark_first_audio,
+            )
+
+        async def flush(self, *, force: bool = False) -> None:
+            await self._pacer.flush(force=force)
 
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
             if isinstance(frame, StartFrame):
-                if self._sender is None:
-                    self._sender = asyncio.create_task(
-                        self._send_loop(), name="pipecat-output-pacer"
-                    )
+                await self._pacer.start()
                 await self.push_frame(frame, direction)
                 return
             if isinstance(frame, (EndFrame, CancelFrame)):
                 await self.flush(force=True)
-                if self._sender is not None:
-                    self._sender.cancel()
-                    with contextlib.suppress(asyncio.CancelledError, Exception):
-                        await self._sender
-                    self._sender = None
+                await self._pacer.stop()
                 await self.push_frame(frame, direction)
                 return
             if isinstance(frame, InterruptionFrame):
@@ -1003,7 +1142,12 @@ def build_call_session(
                 return
             if isinstance(frame, OutputAudioRawFrame) and direction is FrameDirection.DOWNSTREAM:
                 if frame.audio:
-                    self._enqueue(frame.audio)
+                    # Backpressure, not dropping: a full pacer queue
+                    # waits here. Barge-in does not wait behind this —
+                    # interrupt()/on_barge_in flush the pacer directly,
+                    # the epoch moves, and this enqueue abandons the
+                    # interrupted answer's remaining audio at once.
+                    await self._pacer.enqueue(frame.audio)
                 return
             await self.push_frame(frame, direction)
 
