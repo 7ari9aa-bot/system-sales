@@ -27,6 +27,8 @@ const FILES = [
   "src/pages/SalesAssistant.jsx",
   "src/pages/OwnerConsole.jsx",
   "src/pages/Websites.jsx",
+  "src/pages/DraftCarts.jsx",
+  "src/pages/DraftCheckout.jsx",
   "src/pages/SetupChecklist.jsx",
   "src/pages/ChooseApp.jsx",
   "src/pages/NewApp.jsx",

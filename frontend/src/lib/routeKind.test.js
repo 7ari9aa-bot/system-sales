@@ -6,7 +6,7 @@ describe('isMarketingPath', () => {
     '%s is marketing (no dashboard dictionary/providers needed)',
     (p) => expect(isMarketingPath(p)).toBe(true),
   );
-  it.each(['/dashboard', '/settings/shop', '/cashier/pos', '/apps/new', '/orders', '/login', '/register', '/confirm-email-change', '/brand-marketing', '/brand-marketing/library', '/marketing', '/marketing/accounts'])(
+  it.each(['/dashboard', '/settings/shop', '/cashier/pos', '/apps/new', '/orders', '/login', '/register', '/confirm-email-change', '/brand-marketing', '/brand-marketing/library', '/marketing', '/marketing/accounts', '/checkout/abc123'])(
     '%s is app/auth',
     (p) => expect(isMarketingPath(p)).toBe(false),
   );

@@ -82,11 +82,15 @@ async def test_a_pharmacy_can_reserve_up_to_the_fresh_units(db, tenant_ctx) -> N
 
 
 async def test_the_refusal_says_how_many_are_expired(db, tenant_ctx) -> None:
+    """The count rides in internal details; the customer-facing line is clean."""
     tid = tenant_ctx.tenant_id
     await SettingsService(db, tid).set("business.vertical", "pharmacy")
     wh, var = await _stock(db, tid, expired=4, fresh=1)
-    with pytest.raises(InsufficientStockError, match="expired=4"):
+    with pytest.raises(InsufficientStockError) as caught:
         await InventoryService.reserve(db, tid, var.id, wh.id, quantity=2)
+    assert caught.value.details["expired"] == 4
+    assert str(var.id) not in caught.value.message
+    assert "expired=" not in caught.value.message
 
 
 async def test_a_shop_without_the_capability_reserves_the_whole_balance(db, tenant_ctx) -> None:

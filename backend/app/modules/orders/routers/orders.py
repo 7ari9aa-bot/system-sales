@@ -114,6 +114,8 @@ async def list_orders(
             "version": o.version,
             "grand_total": str(o.grand_total),
             "currency": o.currency,
+            "fulfillment_type": getattr(o, "fulfillment_type", None),
+            "pickup_point_name": getattr(o, "pickup_point_name", None),
             "net_collected": str(collected),
             "remaining": str(
                 max(

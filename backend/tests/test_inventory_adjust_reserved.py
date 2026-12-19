@@ -21,7 +21,7 @@ async def test_an_adjust_below_the_reserved_units_is_refused(db, tenant_ctx) -> 
     _, variant, wh = await _variant(db, tenant_ctx, stock=10)
     await InventoryService.reserve(db, tenant_ctx.tenant_id, variant.id, wh.id, 5)
 
-    with pytest.raises(InsufficientStockError, match="5 units are reserved"):
+    with pytest.raises(InsufficientStockError, match="reserved for orders") as caught:
         await InventoryService.move(
             db,
             tenant_ctx.tenant_id,
@@ -32,6 +32,7 @@ async def test_an_adjust_below_the_reserved_units_is_refused(db, tenant_ctx) -> 
             reason="adjustment",
         )
 
+    assert caught.value.details["reserved"] == 5
     balance = await InventoryService.get_balance(db, tenant_ctx.tenant_id, variant.id, wh.id)
     assert balance.on_hand == 10  # nothing moved
     assert balance.reserved == 5

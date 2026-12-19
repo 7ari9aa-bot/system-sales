@@ -97,7 +97,7 @@ class WarehouseService:
             )
         ).scalar_one_or_none()
         if row is None:
-            raise NotFoundError(f"warehouse {warehouse_id} not found")
+            raise NotFoundError("warehouse not found", details={"warehouse_id": str(warehouse_id)})
         return row
 
     @staticmethod

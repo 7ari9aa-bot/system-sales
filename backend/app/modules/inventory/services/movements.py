@@ -84,14 +84,24 @@ class MovementServiceMixin:
             new_on_hand = balance.on_hand - quantity
             if new_on_hand < 0:
                 raise InsufficientStockError(
-                    f"insufficient stock for variant {variant_id} in warehouse "
-                    f"{warehouse_id}: on_hand={balance.on_hand}, out={quantity}"
+                    "insufficient stock for this movement",
+                    details={
+                        "variant_id": str(variant_id),
+                        "warehouse_id": str(warehouse_id),
+                        "on_hand": balance.on_hand,
+                        "requested": quantity,
+                    },
                 )
             if reason != "sale" and not allow_reserved_breach and new_on_hand < balance.reserved:
                 raise InsufficientStockError(
-                    f"cannot move {quantity} units out for {reason}: "
-                    f"{balance.reserved} units are reserved for orders "
-                    f"(available unreserved={balance.on_hand - balance.reserved})"
+                    "some of this stock is reserved for orders",
+                    details={
+                        "variant_id": str(variant_id),
+                        "warehouse_id": str(warehouse_id),
+                        "reserved": balance.reserved,
+                        "requested": quantity,
+                        "reason": reason,
+                    },
                 )
         else:  # adjust — set the absolute position
             new_on_hand = quantity
@@ -101,9 +111,13 @@ class MovementServiceMixin:
             # this; an adjust that skips the check is the same lie through another door.
             if not allow_reserved_breach and new_on_hand < balance.reserved:
                 raise InsufficientStockError(
-                    f"cannot set the balance of variant {variant_id} in warehouse "
-                    f"{warehouse_id} to {new_on_hand}: {balance.reserved} units are reserved "
-                    f"for orders (available unreserved={balance.on_hand - balance.reserved})"
+                    "some of this stock is reserved for orders",
+                    details={
+                        "variant_id": str(variant_id),
+                        "warehouse_id": str(warehouse_id),
+                        "reserved": balance.reserved,
+                        "requested_balance": new_on_hand,
+                    },
                 )
 
         # INV-12: quarantined is a SUBSET of on_hand. Selling/transferring
@@ -117,9 +131,14 @@ class MovementServiceMixin:
                 balance.quarantined = max(0, new_on_hand)
             else:
                 raise InsufficientStockError(
-                    f"cannot move {quantity} units out for {reason}: "
-                    f"{quarantined} units are quarantined (not sellable) of "
-                    f"{balance.on_hand} on hand"
+                    "some of this stock is quarantined and not sellable",
+                    details={
+                        "variant_id": str(variant_id),
+                        "warehouse_id": str(warehouse_id),
+                        "quarantined": quarantined,
+                        "requested": quantity,
+                        "reason": reason,
+                    },
                 )
         balance.on_hand = new_on_hand
         return await MovementServiceMixin._append(
@@ -281,9 +300,16 @@ class MovementServiceMixin:
         available = sellable - getattr(balance, "quarantined", 0) - balance.reserved
         if available < quantity:
             raise InsufficientStockError(
-                f"cannot reserve {quantity} of variant {variant_id} in warehouse "
-                f"{warehouse_id}: on_hand={balance.on_hand}, "
-                f"reserved={balance.reserved}, expired={expired}, available={available}"
+                "insufficient stock to reserve this order",
+                details={
+                    "variant_id": str(variant_id),
+                    "warehouse_id": str(warehouse_id),
+                    "on_hand": balance.on_hand,
+                    "reserved": balance.reserved,
+                    "expired": expired,
+                    "available": available,
+                    "requested": quantity,
+                },
             )
 
         if channel:
@@ -522,7 +548,7 @@ class MovementServiceMixin:
         warehouse_id: UUID,
         order_id: UUID,
         quantity: int,
-        expires_at: datetime,
+        expires_at: datetime | None,
     ) -> None:
         """Create a durable reservation row (§140) — cross-module safe (§8)."""
         reservation = InventoryReservation(

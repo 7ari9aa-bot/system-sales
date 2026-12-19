@@ -30,9 +30,25 @@ class ScannedRoute:
 
     @property
     def group(self) -> str:
-        """First path segment after /api/v1, so ``/api/v1/pos/sell`` belongs to group ``pos``."""
+        """The registered route group this path belongs to.
+
+        Normally the first segment after /api/v1 (``/api/v1/pos/sell`` ->
+        ``pos``). A group may register a two-segment prefix when the first
+        segment is shared with unrelated routes: ``public/draft-carts`` is
+        the orders module's checkout link, while ``/public/telemetry`` and
+        ``/public/contact-leads`` are platform ingress and must not be
+        swallowed into the shop's retail.core group. Longest registered
+        prefix wins; an unregistered path keeps its first segment.
+        """
+        from app.core.route_map.registry import GROUPS
+
         rest = self.path.removeprefix(API_PREFIX).strip("/")
-        return rest.split("/")[0] if rest else ""
+        if not rest:
+            return ""
+        segments = rest.split("/")
+        if len(segments) > 1 and f"{segments[0]}/{segments[1]}" in GROUPS:
+            return f"{segments[0]}/{segments[1]}"
+        return segments[0]
 
 
 def _owner(module_name: str) -> str:

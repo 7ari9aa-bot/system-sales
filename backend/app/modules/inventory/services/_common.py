@@ -158,8 +158,13 @@ def check_physical_settlement(
     """The `out` quantity a settling event may book, or a loud refusal."""
     if quantity > on_hand:
         raise InsufficientStockError(
-            f"cannot settle {quantity} of variant {variant_id} in warehouse "
-            f"{warehouse_id}: on_hand={on_hand}, sale={quantity}, "
-            f"shortfall={quantity - on_hand}" + (f" ({context})" if context else "")
+            "insufficient stock to settle this sale",
+            details={
+                "variant_id": str(variant_id),
+                "warehouse_id": str(warehouse_id),
+                "on_hand": on_hand,
+                "requested": quantity,
+                "context": context,
+            },
         )
     return quantity

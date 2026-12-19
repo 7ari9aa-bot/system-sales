@@ -86,6 +86,8 @@ describe("formal Arabic UI copy (P2 fusha guard)", () => {
       ...walk("components/analytics"),
       "cashier/routes/_authed/inventory.index.jsx",
       "pages/Websites.jsx",
+      "pages/DraftCarts.jsx",
+      "pages/DraftCheckout.jsx",
       "pages/Analytics.jsx",
       "pages/AnalyticsDetail.jsx",
       "pages/analyticsShared.jsx",

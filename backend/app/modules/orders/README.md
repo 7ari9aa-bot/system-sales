@@ -1,11 +1,12 @@
 # orders
 
-ORDERS domain — orders, order_items, status_history, shipments, payments, refunds.
+ORDERS domain — orders, order_items, status_history, shipments, payments, refunds, draft carts.
 
 ## Where things are
 
 - `deposit.py`
 - `deposit_service.py`
+- `draft_carts.py` — merchant draft baskets + the public checkout link
 - `errors.py`
 - `models.py`
 - `money.py`
@@ -13,14 +14,16 @@ ORDERS domain — orders, order_items, status_history, shipments, payments, refu
 - `router.py`
 - `routers/`
 - `service.py`
+- `website_orders.py` — storefront orders (incl. BOPIS pickup)
 
 ## HTTP
 
-18 endpoints. Route prefixes: see `router.py`. Registered in `app/main.py`.
+25 endpoints. Route prefixes: see `router.py`. Registered in `app/main.py`.
 
 ## Tables
 
 - `deposit_policies`
+- `draft_carts`
 - `order_items`
 - `order_payments`
 - `order_status_history`

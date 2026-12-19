@@ -232,11 +232,9 @@ def sellable_refusal(product_status: str | None) -> str | None:
     """
     if product_status in SELLABLE_PRODUCT_STATUSES:
         return None
-    return (
-        f"this line is not on sale: its product is "
-        f"{product_status or 'missing'}, and only an active product may be "
-        "ordered"
-    )
+    # One canonical line: the product's internal status word is not the
+    # customer's business, and a public checkout must never read it.
+    return "this line is not on sale"
 
 
 async def _audit_shipping(
@@ -798,6 +796,19 @@ class OrderService:
         # False only where a new offer must not ride: the replacement leg of
         # an exchange, whose customer already had the original sale's offers.
         apply_offers: bool = True,
+        # How the customer receives the goods: "pickup" (collect at
+        # ``pickup_warehouse_id`` — buy online, pick up in store) or
+        # "delivery". None = the surface never asked (till, chat order) and
+        # the order honestly records that. A pickup order is a promise that
+        # the goods wait at that point, so it reserves there atomically at
+        # creation whatever the shop's reserve timing says.
+        fulfillment_type: str | None = None,
+        pickup_warehouse_id: UUID | None = None,
+        # True where the customer was promised the goods at checkout (a
+        # draft-cart link): reserve at creation even if this shop normally
+        # reserves on confirmation, so two checkouts cannot both take the
+        # last unit. Pickup implies it.
+        reserve_always: bool = False,
         # §8: function-scope imports — avoids module-scope service coupling.
     ) -> Order:
         from app.core.tenancy import resolve_tenant_currency
@@ -843,11 +854,33 @@ class OrderService:
         if customer.is_blocked:
             raise ConflictError("customer is blocked and cannot place orders")
 
+        if fulfillment_type not in (None, "pickup", "delivery"):
+            raise ValidationError("fulfillment_type must be 'pickup' or 'delivery'")
+        if fulfillment_type == "pickup":
+            if pickup_warehouse_id is None:
+                raise ValidationError("a pickup order needs a pickup point")
+            if warehouse_id is not None and warehouse_id != pickup_warehouse_id:
+                raise ValidationError(
+                    "the pickup point is where the stock is held; warehouse_id "
+                    "cannot name a different warehouse"
+                )
+            warehouse_id = pickup_warehouse_id
+            if shipping_address:
+                raise ValidationError("a pickup order has no shipping address")
+        elif pickup_warehouse_id is not None:
+            raise ValidationError("only a pickup order names a pickup point")
+
         warehouse = (
             await InventoryService.get_warehouse(session, tenant_id, warehouse_id)
             if warehouse_id is not None
             else await InventoryService.get_default_warehouse(session, tenant_id)
         )
+        if fulfillment_type == "pickup" and not warehouse.is_active:
+            raise ConflictError(
+                "this pickup point is not active; the customer cannot collect there"
+            )
+        if fulfillment_type == "delivery" and not warehouse.is_active:
+            raise ConflictError("this warehouse is not active; the order cannot be prepared there")
 
         # The price is CAPTURED here, once, and everything downstream — the
         # line totals, the order total, the outbox payload — reads that
@@ -893,7 +926,7 @@ class OrderService:
             # get_variant's refusal, replayed: an absent row and an inactive
             # one are the same NotFound, worded with the REQUESTED id.
             if variant is None or not variant.is_active:
-                raise NotFoundError(f"variant {variant_id} not found")
+                raise NotFoundError("variant not found", details={"variant_id": str(variant_id)})
             quantity = _positive_int(item.get("quantity"))
             unit_price = CatalogService.tiered_unit_price(
                 variant.price, ladders.get(variant.id, []), quantity
@@ -926,7 +959,10 @@ class OrderService:
             product = products.get(variant.product_id)
             refusal = sellable_refusal(None if product is None else product.status)
             if refusal is not None:
-                raise ConflictError(f"{refusal} (variant {variant.sku or variant.id})")
+                raise ConflictError(
+                    refusal,
+                    details={"variant_id": str(variant.id), "sku": variant.sku},
+                )
 
         # Reserve first — insufficient stock aborts the whole order. The loop
         # walks variants in VARIANT-ID order, never the customer's line order:
@@ -947,7 +983,13 @@ class OrderService:
         # build, not a switch.
         auto_reserve = await SettingsService(session, tenant_id).value("inventory.auto_reserve")
         reserve_on = await SettingsService(session, tenant_id).value("orders.reserve_on")
-        reserve_at_create = auto_reserve and reserve_on == "create"
+        # A pickup promise (and a draft-cart checkout, which passes
+        # reserve_always) is made to the customer at creation, so the hold
+        # is taken then, atomically, even in a shop that otherwise reserves
+        # on confirmation — otherwise the last unit could be promised twice.
+        reserve_at_create = (auto_reserve and reserve_on == "create") or (
+            reserve_always or fulfillment_type == "pickup"
+        )
         if reserve_at_create:
             for variant, quantity, _price, _pct in sorted(prepared, key=lambda item: item[0].id):
                 try:
@@ -1114,6 +1156,10 @@ class OrderService:
             tax_included=tax_plan.total,
             channel=channel,
             shipping_address=shipping_address,
+            fulfillment_type=fulfillment_type,
+            pickup_warehouse_id=warehouse.id if fulfillment_type == "pickup" else None,
+            pickup_point_name=warehouse.name if fulfillment_type == "pickup" else None,
+            pickup_point_address=warehouse.address if fulfillment_type == "pickup" else None,
             conversation_id=conversation_id,
             placed_at=_now(),
             # The invoice remark rides in `extra` beside the warehouse: it is a label on the
@@ -1162,7 +1208,13 @@ class OrderService:
         # Only created when reserve_at_create is on; otherwise there is no hold
         # to track (the hold comes at confirmation when reserve_on == "confirm").
         if reserve_at_create:
-            expires_at = _now() + await reservation_ttl(session, tenant_id)
+            # A pickup / draft-cart hold is a promise to a named customer:
+            # it lives until the order is confirmed/collected or cancelled,
+            # never until a 15-minute cart TTL frees it under a pending
+            # order (expire_stale exempts these orders too, for rows written
+            # before this rule). Ordinary orders keep the shop's TTL.
+            promised = reserve_always or fulfillment_type == "pickup"
+            expires_at = None if promised else _now() + await reservation_ttl(session, tenant_id)
             for variant, quantity, _price, _pct in prepared:
                 await InventoryService.create_reservation(
                     session,
@@ -1224,6 +1276,10 @@ class OrderService:
                 "number": order.number,
                 "customer_id": str(customer_id),
                 "warehouse_id": str(warehouse.id),
+                "fulfillment_type": fulfillment_type,
+                "pickup_warehouse_id": (
+                    str(warehouse.id) if fulfillment_type == "pickup" else None
+                ),
                 "status": order.status,
                 "currency": order.currency,
                 # Decimal, like every other money value on the wire — the
@@ -1386,6 +1442,13 @@ class OrderService:
             )
         if to_status == "cancelled":
             await OrderService._release_order_stock(session, tenant_id, order)
+        if to_status == "confirmed":
+            # Confirming a pickup / draft-cart order re-takes any part of
+            # its promised hold that is no longer ACTIVE (a legacy TTL row
+            # the sweep freed), atomically: short stock refuses the
+            # confirmation whole rather than confirming goods that are gone.
+            _IRS = _inventory_service().InventoryReservationService
+            await _IRS.ensure_active_hold(session, tenant_id, order.id)
         if to_status == "refunded":
             # "refunded" is a MONEY claim, not a label. It may only be reached
             # once the merchant holds nothing for this order; otherwise the
@@ -1793,6 +1856,10 @@ class OrderService:
         # delivers, so deferring to ship/deliver would never deduct at all:
         # the POS caller forces deduction at the sale. Other channels keep
         # the shop's orders.deduct_stock_on timing.
+        # A promised hold that lapsed is re-taken before any conversion, so
+        # the sale never deducts units another order now holds.
+        _IRS = _inventory_service().InventoryReservationService
+        await _IRS.ensure_active_hold(session, tenant_id, order.id)
         deduct_on = await SettingsService(session, tenant_id).value("orders.deduct_stock_on")
         if force_stock_deduction or deduct_on == "confirm":
             await OrderService._convert_reservations(session, tenant_id, order.id, actor_user_id)
@@ -2072,7 +2139,12 @@ class OrderService:
                             item.quantity,
                             channel=order.channel,
                         )
-                        expires_at = _now() + await reservation_ttl(session, tenant_id)
+                        promised = (
+                            order.fulfillment_type == "pickup" or order.channel == "draft_cart"
+                        )
+                        expires_at = (
+                            None if promised else _now() + await reservation_ttl(session, tenant_id)
+                        )
                         await InventoryService.create_reservation(
                             session,
                             tenant_id,

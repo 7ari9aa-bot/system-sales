@@ -110,7 +110,7 @@ async def workspace_gate(application_key: str, ctx) -> GateResult:
                 "reason": result.reason,
             },
         )
-        raise PermissionDeniedError(result.reason)
+        raise PermissionDeniedError("not_entitled", details={"reason": result.reason})
     return result
 
 
@@ -142,5 +142,5 @@ async def tenant_gate(session, *, tenant_id, application_key: str) -> GateResult
                 "surface": "account_key",
             },
         )
-        raise PermissionDeniedError(result.reason)
+        raise PermissionDeniedError("not_entitled", details={"reason": result.reason})
     return result

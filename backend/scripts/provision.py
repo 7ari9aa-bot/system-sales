@@ -685,6 +685,11 @@ FUNCTION_EXECUTE_GRANTS: tuple[str, ...] = (
     # with permission denied for function _workspace_grants_for_tenant
     # on a fresh database.
     "GRANT EXECUTE ON FUNCTION public._workspace_grants_for_tenant(uuid, text) TO sales_app",
+    # Draft-cart checkout-link resolver (fe2026121803) — same deploy-order
+    # hole as above. Without this line the public checkout link fails with
+    # permission denied for function resolve_draft_cart_tenant on a fresh
+    # database where alembic ran before the role existed.
+    "GRANT EXECUTE ON FUNCTION public.resolve_draft_cart_tenant(text) TO sales_app",
 )
 
 #: fd2026100805's `sales_app_read` policies on the RBAC reference plane — the

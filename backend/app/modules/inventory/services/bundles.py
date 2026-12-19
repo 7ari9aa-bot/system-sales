@@ -95,8 +95,12 @@ class InventoryBundleService:
             avail = bal.on_hand - (bal.quarantined or 0) - (bal.reserved or 0)
             if avail < needed:
                 raise InsufficientStockError(
-                    f"insufficient stock for component variant {line.variant_id} of bundle "
-                    f"{bundle.name}: need {needed}, available {avail}"
+                    "insufficient stock for a bundle component",
+                    details={
+                        "variant_id": str(line.variant_id),
+                        "needed": needed,
+                        "available": avail,
+                    },
                 )
 
         # Decrement each component exactly once

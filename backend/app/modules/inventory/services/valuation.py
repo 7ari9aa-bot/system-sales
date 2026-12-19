@@ -167,8 +167,12 @@ class ValuationService:
         total_available = sum(lyr.remaining_quantity for lyr in layers)
         if not allow_partial and total_available < quantity:
             raise InsufficientStockError(
-                f"insufficient cost layers for variant {variant_id}: "
-                f"requested {quantity}, available {total_available}"
+                "insufficient cost layers for this variant",
+                details={
+                    "variant_id": str(variant_id),
+                    "requested": quantity,
+                    "available": total_available,
+                },
             )
 
         remaining_need = min(quantity, total_available) if allow_partial else quantity

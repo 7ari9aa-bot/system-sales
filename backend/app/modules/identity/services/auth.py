@@ -98,6 +98,21 @@ def account_locked_error(status: auth_lockout.LockoutStatus) -> AccountLockedErr
 
 logger = logging.getLogger(__name__)
 
+
+def _is_tenant_slug_conflict(exc: Exception) -> bool:
+    """True only for the tenants.slug unique index, nothing else.
+
+    The slug-retry loop must not swallow an unrelated integrity failure
+    (a broken FK, another unique index) and retry it six times with new
+    slugs: that failure is real and must surface as itself.
+    """
+    diag = getattr(getattr(exc, "orig", None), "diag", None)
+    constraint = getattr(diag, "constraint_name", None)
+    if constraint:
+        return constraint == "tenants_slug_key"
+    return "tenants_slug_key" in str(getattr(exc, "orig", exc))
+
+
 #: Abuse ceiling on "+ new app" provisioning per account per day
 #: (review team 3, S3-SEC-6). This is NOT a pricing cap — how many apps
 #: an account may own, and whether later apps get trials, is HAMED's
@@ -460,6 +475,7 @@ class AuthService:
             raise ValidationError(f"vertical is not live yet: {vertical}")
         effective_vertical = normalized_vertical or vertical_for_sector(sector)
 
+        base: str | None = None
         if tenant_slug is None:
             # The slug comes from the STORE name, transliterated when Arabic
             # ("براند كوتون" -> "brand-kwtwn"). A name with no slug characters
@@ -535,14 +551,76 @@ class AuthService:
             tenant.timezone = _country.default_timezone
             tenant.currency = _country.currency
             tenant.dialect = _country.default_dialect
-        session.add(tenant)
-        await session.flush()
+        # The slug check above is check-then-insert: two shops with the same
+        # name registering at the same moment both see the slug free, and the
+        # loser's flush died on tenants_slug_key as a 500. The unique index
+        # is the real arbiter — retry the insert inside a savepoint with a
+        # suffixed slug (auto-generated slugs only; an explicitly requested
+        # slug that collides is a conflict, exactly as checked above).
+        from sqlalchemy.exc import IntegrityError
+
+        # Captured before any savepoint rollback can expire the ORM rows:
+        # reading workspace.id / user.id / owner_role.id after a rollback
+        # would lazy-load in async context (MissingGreenlet) and turn the
+        # retry itself into the 500. Every later use in this function reads
+        # these plain values, never the possibly-expired objects.
+        _workspace_id = workspace.id
+        _user_id = user.id
+        _user_email = user.email
+        _owner_role_id = owner_role.id
+        _slug_retried = False
+        for _slug_attempt in range(6):
+            try:
+                async with session.begin_nested():
+                    session.add(tenant)
+                    await session.flush()
+                break
+            except IntegrityError as exc:
+                # Only the slug race retries. Any other integrity failure —
+                # and an explicitly requested slug — surfaces as itself.
+                if base is None or _slug_attempt == 5 or not _is_tenant_slug_conflict(exc):
+                    raise
+                _slug_retried = True
+                # No expunge: the savepoint rollback already detached the
+                # failed row, and expunging a detached object raises.
+                tenant = Tenant(
+                    slug=f"{base}-{uuid.uuid4().hex[:6]}",
+                    name=tenant_name,
+                    signup_visitor_id=visitor_id,
+                    workspace_id=_workspace_id,
+                    application_key=effective_vertical or "general",
+                )
+                if country_code is not None:
+                    tenant.country_code = country_code
+                _country = get_country(tenant.country_code)
+                if _country is not None:
+                    tenant.timezone = _country.default_timezone
+                    tenant.currency = _country.currency
+                    tenant.dialect = _country.default_dialect
         # Bind BEFORE the back-link: the workspaces UPDATE policy admits the
         # row while it is still tenant-less only via the owner branch
         # (owner_user_id = app.user_id), and admits the new tenant link only
         # once app.tenant_id is bound — with neither GUC the UPDATE matches
         # no row and the flush raises StaleDataError.
         await bind_tenant(session, tenant.id)
+        if _slug_retried:
+            # The savepoint rollback may have expired these rows; re-read
+            # them over the identity map so no later attribute access (here
+            # or in provision_default_workspace) lazy-loads in async context.
+            workspace = (
+                await session.execute(
+                    select(Workspace)
+                    .where(Workspace.id == _workspace_id)
+                    .execution_options(populate_existing=True)
+                )
+            ).scalar_one()
+            user = (
+                await session.execute(
+                    select(User)
+                    .where(User.id == _user_id)
+                    .execution_options(populate_existing=True)
+                )
+            ).scalar_one()
         workspace.tenant_id = tenant.id
         await session.flush()
         # The default is the FIRST app only: a second app must not steal
@@ -556,15 +634,15 @@ class AuthService:
                 sa.text(
                     "SELECT 1 FROM tenant_users WHERE user_id = :uid AND is_default IS TRUE LIMIT 1"
                 ),
-                {"uid": user.id},
+                {"uid": _user_id},
             )
         ).first() is not None
         is_first_app = not has_default
         session.add(
             TenantUser(
                 tenant_id=tenant.id,
-                user_id=user.id,
-                role_id=owner_role.id,
+                user_id=_user_id,
+                role_id=_owner_role_id,
                 is_default=is_first_app,
             )
         )
@@ -582,7 +660,7 @@ class AuthService:
             session,
             tenant=tenant,
             user=user,
-            owner_role_id=owner_role.id,
+            owner_role_id=_owner_role_id,
             is_default=is_first_app,
         )
         # Seed under the new workspace scope: seed_tenant_defaults reads
@@ -595,7 +673,7 @@ class AuthService:
             provisioned.get("workspace_id"), provisioned.get("location_id")
         )
         try:
-            await seed_tenant_defaults(session, tenant.id, plan_code=plan_code, email=user.email)
+            await seed_tenant_defaults(session, tenant.id, plan_code=plan_code, email=_user_email)
         finally:
             reset_current_scope(scope_token)
         ts_now = _now()
@@ -619,7 +697,7 @@ class AuthService:
                     "now": ts_now,
                 },
             )
-            await _seed_setting_history(session, tenant.id, "business.sector", user.id, ts_now)
+            await _seed_setting_history(session, tenant.id, "business.sector", _user_id, ts_now)
         if effective_vertical is not None:
             await session.execute(
                 sa.text(upsert_setting_sql),
@@ -631,7 +709,7 @@ class AuthService:
                     "now": ts_now,
                 },
             )
-            await _seed_setting_history(session, tenant.id, "business.vertical", user.id, ts_now)
+            await _seed_setting_history(session, tenant.id, "business.vertical", _user_id, ts_now)
             if effective_vertical == "apparel":
                 # LOUD on purpose: the starter tree is part of what makes
                 # this an apparel app. The old code swallowed ANY exception
@@ -640,7 +718,7 @@ class AuthService:
                 # (atomic transaction) instead of landing a broken app.
                 from app.core.shop_type import choose_vertical
 
-                await choose_vertical(session, tenant.id, "apparel", user_id=user.id)
+                await choose_vertical(session, tenant.id, "apparel", user_id=_user_id)
         if branches:
             await session.execute(
                 sa.text(upsert_setting_sql),
@@ -689,7 +767,7 @@ class AuthService:
                     },
                 )
                 await _seed_setting_history(
-                    session, tenant.id, "business.branches", user.id, ts_now
+                    session, tenant.id, "business.branches", _user_id, ts_now
                 )
         # The brand name starts as the store name the owner typed at signup. The
         # brand-identity page reads ``business.trade_name`` and nothing ever wrote it, so a
@@ -718,7 +796,7 @@ class AuthService:
                 "now": _now(),
             },
         )
-        await _seed_setting_history(session, tenant.id, "business.trade_name", user.id, _now())
+        await _seed_setting_history(session, tenant.id, "business.trade_name", _user_id, _now())
         await session.flush()
         if offer_activity_setup or terms_accepted is True:
             from app.core.tenancy import dispatch_signup_choices_hooks
@@ -726,7 +804,7 @@ class AuthService:
             await dispatch_signup_choices_hooks(
                 session,
                 tenant.id,
-                user.id,
+                _user_id,
                 {"offer_activity_setup": offer_activity_setup, "terms_accepted": terms_accepted},
             )
         from app.core.tenancy import dispatch_tenant_created_hooks
