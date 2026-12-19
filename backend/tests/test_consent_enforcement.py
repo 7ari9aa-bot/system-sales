@@ -20,8 +20,8 @@ from __future__ import annotations
 
 import inspect
 import uuid
-from types import SimpleNamespace
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
