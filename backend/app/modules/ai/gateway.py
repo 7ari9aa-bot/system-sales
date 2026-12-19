@@ -143,23 +143,25 @@ def _contains_nontext_media(messages: list[dict]) -> bool:
 def _redact_pii(messages: list[dict]) -> list[dict]:
     """§43: mask PII in message content before sending to an AI provider.
 
-    Returns a NEW list (does not mutate the input). The ``content`` field
-    of user/assistant/system/tool messages is scanned — the same text
-    classification scans, so a customer phone inside a tool result is
-    masked here rather than re-flagged restricted after redaction and
-    either blocking the turn or, at restricted clearance, leaving
-    unredacted under a policy that demanded redaction. Tool-call
-    arguments are server-side bound and already tenant-scoped (§132).
+    Returns a NEW list (does not mutate the input). EVERY message's
+    ``content`` is scanned whatever its role, and tool-call arguments
+    with it — exactly the text classification scans, so a customer
+    phone inside a tool result (or echoed into a tool call, or riding
+    a role this function did not list) is masked here rather than
+    re-flagged restricted after redaction and blocking the turn, or
+    leaving unredacted under a policy that demanded redaction. The
+    role list this used to carry was a classify/redact mismatch: a
+    payload could classify restricted on text redaction never touched.
     """
     from app.modules.ai.policy import redact_pii_text
 
     redacted: list[dict] = []
     for msg in messages:
-        role = msg.get("role", "")
+        out = dict(msg)
         content = msg.get("content")
-        if role in ("user", "assistant", "system", "tool") and isinstance(content, str):
-            redacted.append({**msg, "content": redact_pii_text(content)})
-        elif role in ("user", "assistant", "system", "tool") and isinstance(content, list):
+        if isinstance(content, str):
+            out["content"] = redact_pii_text(content)
+        elif isinstance(content, list):
             parts = []
             for part in content:
                 if (
@@ -170,9 +172,20 @@ def _redact_pii(messages: list[dict]) -> list[dict]:
                     parts.append({**part, "text": redact_pii_text(part["text"])})
                 else:
                     parts.append(part)
-            redacted.append({**msg, "content": parts})
-        else:
-            redacted.append(msg)
+            out["content"] = parts
+        calls = msg.get("tool_calls")
+        if isinstance(calls, list):
+            masked_calls = []
+            for call in calls:
+                if isinstance(call, dict) and isinstance(call.get("function"), dict):
+                    function = dict(call["function"])
+                    if isinstance(function.get("arguments"), str):
+                        function["arguments"] = redact_pii_text(function["arguments"])
+                    masked_calls.append({**call, "function": function})
+                else:
+                    masked_calls.append(call)
+            out["tool_calls"] = masked_calls
+        redacted.append(out)
     return redacted
 
 
@@ -421,17 +434,6 @@ class AIGateway:
             from app.core.fairness import consume as consume_fairness
 
             fairness_charged = (len(str(messages)) // 4) + (max_tokens or 1024)
-            fairness_ok = await consume_fairness(
-                tenant_id, ResourceType.AI_TOKENS, units=fairness_charged
-            )
-            if not fairness_ok:
-                # Deliberately NOT a ValidationError: the worker treats that as
-                # a permanent failure and dead-letters the customer's message
-                # immediately. A spent fairness budget is a spend ceiling, and
-                # the auto-reply hook turns it into a human handover.
-                raise AIBudgetExhaustedError(
-                    "tenant AI token fairness budget exhausted — daily limit reached"
-                )
 
             # §43: data-egress policy — is this tenant allowed to send data to
             # this provider/model? This is NOT authorization (the entitlement
@@ -443,18 +445,34 @@ class AIGateway:
             # can downgrade the class (masked PII is no longer restricted), so
             # the gate is evaluated with the class the payload actually has when
             # it would leave this process.
+            #
+            # Fairness (Redis) and egress evaluation (one policy SELECT)
+            # are independent round trips on the pre-model path; paying
+            # them serially was silence the caller hears. The fairness
+            # refusal still wins exactly as before.
             from app.modules.ai.policy import AIProviderPolicyService, classify_data
 
             region = str((config.get("extra") or {}).get("region") or "")
             data_class = classify_data(messages)
-            egress_decision = await AIProviderPolicyService.evaluate(
-                session,
-                tenant_id,
-                provider=config["provider"],
-                model=config["model"],
-                data_class=data_class,
-                region=region or None,
+            fairness_ok, egress_decision = await asyncio.gather(
+                consume_fairness(tenant_id, ResourceType.AI_TOKENS, units=fairness_charged),
+                AIProviderPolicyService.evaluate(
+                    session,
+                    tenant_id,
+                    provider=config["provider"],
+                    model=config["model"],
+                    data_class=data_class,
+                    region=region or None,
+                ),
             )
+            if not fairness_ok:
+                # Deliberately NOT a ValidationError: the worker treats that as
+                # a permanent failure and dead-letters the customer's message
+                # immediately. A spent fairness budget is a spend ceiling, and
+                # the auto-reply hook turns it into a human handover.
+                raise AIBudgetExhaustedError(
+                    "tenant AI token fairness budget exhausted — daily limit reached"
+                )
             if egress_decision.redact_required:
                 if _contains_nontext_media(messages):
                     # Text redaction cannot remove spoken PII, labels embedded
@@ -466,6 +484,7 @@ class AIGateway:
                         "non-text media that cannot be redacted"
                     )
                 # §43: actually redact PII before sending to the provider.
+                class_before_redaction = data_class
                 messages = _redact_pii(messages)
                 data_class = classify_data(messages)
                 egress_decision = await AIProviderPolicyService.evaluate(
@@ -477,9 +496,13 @@ class AIGateway:
                     region=region or None,
                 )
                 logger.info(
-                    "ai.provider_redaction_applied tenant=%s provider=%s",
+                    "ai.provider_redaction_applied tenant=%s provider=%s "
+                    "class_before=%s class_after=%s allowed=%s",
                     tenant_id,
                     config["provider"],
+                    class_before_redaction,
+                    data_class,
+                    egress_decision.allowed,
                 )
             if not egress_decision.allowed:
                 raise ValidationError(

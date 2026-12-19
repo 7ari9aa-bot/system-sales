@@ -1,6 +1,6 @@
 """Which live-voice runtime may open a call: one env var, fail closed.
 
-HAMED's direction (2026-12-16): Pipecat with Silero VAD + RNNoise and
+HAMED's direction (2026-12-16): Pipecat with Silero VAD and
 Sawtak Arabi TTS replaces GPT-Live as the voice runtime, running on the
 workers for trial. The GPT-Live code is NOT deleted — it is disabled,
 and ``VOICE_RUNTIME=gpt_live`` brings it back exactly as it was. The

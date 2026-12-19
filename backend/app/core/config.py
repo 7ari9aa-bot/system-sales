@@ -132,7 +132,7 @@ class Settings(BaseSettings):
     # Which live-voice runtime may open a call (2026-12-16, HAMED): the
     # GPT-Live path stays in code but is DISABLED unless an operator sets
     # VOICE_RUNTIME=gpt_live; "pipecat" runs the Pipecat pipeline inside
-    # system-workers (Silero VAD + RNNoise, the same assistant turn as
+    # system-workers (Silero VAD, the same assistant turn as
     # chat, Sawtak Arabi TTS). Default "off" = no runtime opens, stream
     # tickets are refused, and pipecat is never imported. DEPLOY NOTE:
     # shipping this code without setting VOICE_RUNTIME on BOTH services

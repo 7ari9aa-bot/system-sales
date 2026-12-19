@@ -33,6 +33,7 @@ assistant's words at all, checked before every request.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import re
 import time
@@ -69,6 +70,13 @@ STREAM_CHUNK_BYTES = 1920
 #: sentence is refused by name instead of buffering without bound on
 #: a 512 MB box.
 MAX_SENTENCE_AUDIO_BYTES = 6 * 1024 * 1024
+#: Concurrent Sawtak streams: the sentence playing plus one prefetched
+#: next sentence. More would bill synthesis for speech a barge-in is
+#: about to discard; one is the sequential gap this replaces.
+MAX_CONCURRENT_SYNTHESIS = 2
+#: Prefetch buffer bound: 64 x 40 ms chunks = 2.56 s of audio (~123 KB)
+#: held ahead of playback per prefetched sentence.
+PREFETCH_QUEUE_CHUNKS = 64
 
 # Sentence terminators for Arabic + Latin text. A boundary is terminal
 # punctuation (optionally closed by quotes/brackets) followed by space
@@ -113,6 +121,39 @@ def split_sentences(text: str, *, max_chars: int = MAX_SENTENCE_CHARS) -> list[s
         if piece:
             sentences.append(piece)
     return sentences
+
+
+def extract_complete_sentences(buffer: str) -> tuple[list[str], str]:
+    """Complete sentences from a streaming delta buffer, plus the remainder.
+
+    A sentence is complete only when its terminator is followed by
+    whitespace or a newline in the buffer — a terminator at the very
+    end may still grow (``3.`` becoming ``3.5``, an ellipsis still
+    arriving), so it stays in the remainder for the next delta. This
+    is what lets the first finished sentence reach TTS while the
+    model is still writing the rest, instead of the caller waiting
+    for the whole answer (production 2026-12-19: brain 6.4-9.3 s,
+    first audio 6.6-9.9 s after the final transcript).
+    """
+    sentences: list[str] = []
+    rest = buffer or ""
+    while True:
+        match = _SENTENCE_END.search(rest)
+        newline = rest.find("\n")
+        if newline != -1 and (match is None or newline < match.start()):
+            piece = rest[:newline].strip()
+            rest = rest[newline + 1 :]
+            if piece:
+                sentences.extend(split_sentences(piece))
+            continue
+        if match is None:
+            break
+        end = match.start() + len(match.group(1)) + 1
+        piece = rest[:end].strip()
+        rest = rest[match.end() :]
+        if piece:
+            sentences.extend(split_sentences(piece))
+    return sentences, rest
 
 
 def group_sentences_for_synthesis(
@@ -223,8 +264,97 @@ class SawtakClient:
     transport: object | None = None
     on_measurement: Callable[[TtsMeasurement], None] | None = None
     last_measurement: TtsMeasurement | None = field(default=None, init=False)
+    #: One pooled HTTP client for the life of this SawtakClient: a fresh
+    #: AsyncClient per sentence paid a new TLS handshake inside every
+    #: chunk boundary, exactly where the caller hears a gap.
+    _http: object | None = field(default=None, init=False, repr=False)
+    #: Sentences synthesising ahead of playback (see prefetch), keyed by
+    #: exact text; at most MAX_CONCURRENT_SYNTHESIS streams run at once.
+    _prefetch_queues: dict = field(default_factory=dict, init=False, repr=False)
+    _prefetch_tasks: dict = field(default_factory=dict, init=False, repr=False)
+    _synthesis_sem: asyncio.Semaphore | None = field(default=None, init=False, repr=False)
+
+    def _semaphore(self) -> asyncio.Semaphore:
+        if self._synthesis_sem is None:
+            self._synthesis_sem = asyncio.Semaphore(MAX_CONCURRENT_SYNTHESIS)
+        return self._synthesis_sem
+
+    def prefetch(self, text: str) -> None:
+        """Start synthesising ``text`` now; stream_sentence consumes it.
+
+        Sequential per-chunk synthesis over ~1x-realtime generation
+        leaves the next chunk's TTFA as a gap at every boundary.
+        Prefetching the next sentence while the current one plays
+        overlaps that TTFA with speech the caller is already hearing.
+        Bounded: the semaphore caps concurrent streams, the queue caps
+        buffered audio, and a duplicate text is never synthesised
+        twice. A prefetch nobody consumes is cancelled by
+        cancel_prefetches (barge-in/close) — billed partial audio is
+        the recorded cost of interruption, never a silent retry.
+        """
+        sentence = (text or "").strip()
+        if not sentence or sentence in self._prefetch_queues:
+            return
+        queue: asyncio.Queue = asyncio.Queue(maxsize=PREFETCH_QUEUE_CHUNKS)
+        self._prefetch_queues[sentence] = queue
+
+        async def produce() -> None:
+            try:
+                async with self._semaphore():
+                    async for chunk in self._stream_direct(sentence):
+                        await queue.put(chunk)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - delivered to consumer
+                with contextlib.suppress(asyncio.QueueFull):
+                    queue.put_nowait(exc)
+            finally:
+                # Never block on a full queue nobody is draining: a
+                # cancelled consumer must not strand this producer
+                # holding a synthesis slot forever.
+                with contextlib.suppress(asyncio.QueueFull):
+                    queue.put_nowait(None)
+
+        self._prefetch_tasks[sentence] = asyncio.create_task(produce(), name="sawtak-prefetch")
+
+    def cancel_prefetches(self) -> None:
+        """Drop every prefetched sentence (barge-in, handoff, close)."""
+        for task in self._prefetch_tasks.values():
+            task.cancel()
+        self._prefetch_tasks.clear()
+        self._prefetch_queues.clear()
+
+    async def aclose(self) -> None:
+        self.cancel_prefetches()
+        if self._http is not None:
+            http, self._http = self._http, None
+            await http.aclose()
 
     async def stream_sentence(self, text: str) -> AsyncIterator[bytes]:
+        """Yield PCM16 chunks, consuming a prefetch when one is running."""
+        sentence = (text or "").strip()
+        queue = self._prefetch_queues.pop(sentence, None)
+        if queue is None:
+            async with self._semaphore():
+                async for chunk in self._stream_direct(sentence):
+                    yield chunk
+            return
+        task = self._prefetch_tasks.pop(sentence, None)
+        try:
+            while True:
+                item = await queue.get()
+                if item is None:
+                    return
+                if isinstance(item, Exception):
+                    raise item
+                yield item
+        finally:
+            # Consumer gone (barge-in cancels the TTS generator): the
+            # producer must die with it, not fill a dead queue.
+            if task is not None and not task.done():
+                task.cancel()
+
+    async def _stream_direct(self, text: str) -> AsyncIterator[bytes]:
         """Yield PCM16 chunks for one sentence as they arrive.
 
         Cancellation (barge-in) closes the HTTP stream immediately; the
@@ -251,27 +381,29 @@ class SawtakClient:
             # Read timeout is the TTFA bound: first audio (and every
             # later chunk) must land inside it or the sentence is
             # abandoned instead of leaving the caller in dead air.
-            timeout = httpx.Timeout(connect=10.0, read=TTFA_TIMEOUT_SECONDS, write=10.0, pool=10.0)
-            async with (
-                httpx.AsyncClient(
+            if self._http is None:
+                timeout = httpx.Timeout(
+                    connect=10.0, read=TTFA_TIMEOUT_SECONDS, write=10.0, pool=10.0
+                )
+                self._http = httpx.AsyncClient(
                     timeout=timeout, follow_redirects=False, transport=self.transport
-                ) as client,
-                client.stream(
-                    "POST",
-                    self.config.speech_url,
-                    headers={
-                        "Authorization": f"Bearer {self.config.api_key}",
-                        "Content-Type": "application/json",
-                    },
-                    json={
-                        "model": self.config.model,
-                        "voice": self.config.voice_id,
-                        "input": text,
-                        "response_format": "pcm",
-                        "sample_rate": self.config.sample_rate,
-                    },
-                ) as response,
-            ):
+                )
+            client = self._http
+            async with client.stream(
+                "POST",
+                self.config.speech_url,
+                headers={
+                    "Authorization": f"Bearer {self.config.api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": self.config.model,
+                    "voice": self.config.voice_id,
+                    "input": text,
+                    "response_format": "pcm",
+                    "sample_rate": self.config.sample_rate,
+                },
+            ) as response:
                 measurement.request_id = response.headers.get("x-request-id")
                 if response.status_code != 200:
                     # Status only in the error: the body is the

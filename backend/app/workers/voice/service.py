@@ -27,7 +27,7 @@ Resource contract, sized for 0.2 vCPU / 512 MB shared with the pools:
   smaller reserve the pools must always keep, and then DURING the
   call: two consecutive readings under the reserve end the call
   safely with a named ``memory_pressure`` reason.
-* **Lazy everything.** Pipecat, Silero, RNNoise and onnxruntime are
+* **Lazy everything.** Pipecat, Silero and onnxruntime are
   imported on the first accepted call, after the config refusals
   (Sawtak key/voice/model, Deepgram key/model/language/endpoint)
   have had their say. With
@@ -244,6 +244,11 @@ class PipecatVoiceService:
         self._stopping = False
         self._probe_refusal: str | None = None
         self._probed = False
+        self._preload_task: asyncio.Task | None = None
+        #: One Sawtak client for the unit's life: its pooled HTTP
+        #: connection survives between calls, so no call pays a fresh
+        #: TLS handshake for its greeting.
+        self._sawtak_client: SawtakClient | None = None
         self.counts: dict[str, int] = {}
 
     # -- lifecycle -----------------------------------------------------
@@ -279,9 +284,50 @@ class PipecatVoiceService:
                     await task
             raise
         logger.info("voice.pipecat_unit_started concurrency=%s", MAX_CONCURRENT_CALLS)
+        # Warm preload: import Pipecat + load Silero NOW, in a thread so
+        # the pools never wait on it, instead of inside the first call's
+        # setup (11.5 s cold, production 2026-12-19). Memory-gated on
+        # the same floor a call must pass: a box without headroom keeps
+        # the lazy path and refuses calls by name as before.
+        if self._session_factory is None and not self._config_refusals():
+            self._preload_task = asyncio.create_task(
+                self._warm_preload(), name="pipecat-voice-preload"
+            )
+
+    async def _warm_preload(self) -> None:
+        """Probe the audio stack ahead of the first call, if memory allows."""
+        refusal = self._memory_refusal(stage="pre_build")
+        if refusal:
+            logger.info("voice.pipecat_preload_skipped reason=memory_gate")
+            return
+        started = time.perf_counter()
+        try:
+            from app.workers.voice.pipeline import probe_audio_stack
+
+            probe_refusal = await asyncio.to_thread(probe_audio_stack)
+        except Exception:  # noqa: BLE001 - preload never costs the unit
+            logger.warning("voice.pipecat_preload_failed", exc_info=True)
+            return
+        self._probe_refusal = probe_refusal
+        self._probed = True
+        logger.info(
+            "voice.pipecat_preload_done ms=%s refusal=%s memory=%s",
+            int((time.perf_counter() - started) * 1000),
+            probe_refusal,
+            self._memory_snapshot_detail(),
+        )
 
     async def stop(self) -> None:
         self._stopping = True
+        if self._preload_task is not None:
+            self._preload_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._preload_task
+            self._preload_task = None
+        if self._sawtak_client is not None:
+            with contextlib.suppress(Exception):
+                await self._sawtak_client.aclose()
+            self._sawtak_client = None
         # Listener first: an announcement landing during shutdown must
         # not spawn a call task after the snapshot below is taken.
         if self._task is not None:
@@ -1289,6 +1335,11 @@ class PipecatVoiceService:
             elif frame_type == "visual_context":
                 visual["ref"] = _visual_ref_from_payload(payload.get("ref"))
 
+    def _shared_sawtak_client(self) -> SawtakClient:
+        if self._sawtak_client is None:
+            self._sawtak_client = SawtakClient(SawtakConfig.from_settings(self._settings))
+        return self._sawtak_client
+
     def _build_session(
         self,
         *,
@@ -1310,7 +1361,7 @@ class PipecatVoiceService:
                 send_transcript=send_transcript,
                 send_playback_stop=send_playback_stop,
             )
-        # Probe the native stack once: a broken Pipecat/RNNoise install
+        # Probe the native stack once: a broken Pipecat install
         # refuses every call with the same named reason instead of
         # dying inside the first pipeline.
         if not self._probed:
@@ -1336,7 +1387,7 @@ class PipecatVoiceService:
             send_audio=send_audio,
             send_playback_stop=send_playback_stop,
             send_transcript=send_transcript,
-            sawtak_client=SawtakClient(SawtakConfig.from_settings(self._settings)),
+            sawtak_client=self._shared_sawtak_client(),
             stt_config=DeepgramConfig.from_settings(self._settings),
         )
 

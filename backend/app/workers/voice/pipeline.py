@@ -1,7 +1,10 @@
 """One Pipecat pipeline per call: ears, the same brain, Sawtak's voice.
 
-    caller PCM 24 kHz (relayed from the API socket)
-      -> RNNoise filter (noise suppression; Krisp only if licensed later)
+    caller PCM 24 kHz (relayed from the API socket; the browser's echo
+         cancellation + gain control are the only processing before STT —
+         RNNoise in front of Deepgram triple-processed the voice with the
+         browser's noise suppression and smeared consonants, production
+         2026-12-19)
       -> resample 24 kHz -> 16 kHz (Silero's rate)
       -> Silero VAD (speech start/stop; barge-in source)
       -> Deepgram streaming STT (Nova-3, Egyptian Arabic, EU endpoint)
@@ -13,7 +16,7 @@
 
 Pipecat is imported lazily inside :func:`build_call_session`: importing
 this module (workers discovery does) never imports Pipecat, Silero,
-RNNoise or onnxruntime. That only happens when a call opens with
+onnxruntime. That only happens when a call opens with
 ``VOICE_RUNTIME=pipecat``.
 
 Provider failures travel UPSTREAM in Pipecat: an ``ErrorFrame`` from
@@ -34,13 +37,16 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import threading
 import time
 import uuid
 from collections import deque
 from collections.abc import Awaitable, Callable
 
 from app.workers.voice.sawtak_tts import (
+    MAX_SENTENCE_CHARS,
     SawtakClient,
+    extract_complete_sentences,
     group_sentences_for_synthesis,
     split_sentences,
 )
@@ -80,9 +86,9 @@ GREETING_SENTENCE = "أهلًا بك في فهرست، تفضّل بسؤالك."
 #: final chunks flush as one turn after this bound instead of being
 #: silently discarded by the next speech start. Finalization normally
 #: arrives far sooner; this is the lost-confirmation backstop.
-TRANSCRIPT_FINALIZE_TIMEOUT_SECONDS = 2.0
+TRANSCRIPT_FINALIZE_TIMEOUT_SECONDS = 1.0
 
-#: The Silero analyzer and RNNoise filter the probe constructed, kept
+#: The Silero analyzer the probe constructed, kept
 #: for the first pipeline build to consume. Probing used to construct
 #: both, throw them away, and let the build construct them again — two
 #: Silero model loads inside one cold build on a 512 MB box (seen in
@@ -91,7 +97,9 @@ TRANSCRIPT_FINALIZE_TIMEOUT_SECONDS = 2.0
 #: anywhere; consumption is one-shot, so no analyzer or filter is ever
 #: shared between two calls.
 _probed_vad_analyzer = None
-_probed_rnnoise_filter = None
+#: Warm preload (thread) and a first call (event loop) can race to
+#: probe; one Silero load wins, the other waits and reuses it.
+_probe_lock = threading.Lock()
 
 
 def _vad_params():
@@ -99,8 +107,11 @@ def _vad_params():
 
     # stop_secs above Pipecat's 0.2 default: Egyptian Arabic pauses
     # mid-sentence longer than that, and a cut turn costs a whole
-    # extra round.
-    return VADParams(confidence=0.7, start_secs=0.2, stop_secs=0.4, min_volume=0.6)
+    # extra round. min_volume 0.6 (Pipecat's default) discarded quiet
+    # speech before Deepgram ever heard it — finals went missing and
+    # soft words transcribed as noise (production 2026-12-19); 0.3
+    # lets the STT, not a volume gate, decide what was said.
+    return VADParams(confidence=0.7, start_secs=0.1, stop_secs=0.4, min_volume=0.3)
 
 
 def _take_probed_vad_analyzer():
@@ -114,22 +125,14 @@ def _take_probed_vad_analyzer():
     return analyzer
 
 
-def _take_probed_rnnoise_filter():
-    """The probed RNNoise filter, once; a fresh one afterwards."""
-    global _probed_rnnoise_filter
-    rnnoise_filter, _probed_rnnoise_filter = _probed_rnnoise_filter, None
-    if rnnoise_filter is None:
-        from pipecat.audio.filters.rnnoise_filter import RNNoiseFilter
-
-        rnnoise_filter = RNNoiseFilter()
-    return rnnoise_filter
-
-
-#: Answer audio leaves in 20 ms frames at real-time pace. Publishing a
+#: Answer audio leaves in 80 ms frames at real-time pace. 20 ms frames
+#: meant a Redis publish await every 20 ms on the playback path — fifty
+#: chances a second for scheduling jitter to land in the caller's ear.
+#: Publishing a
 #: whole sentence the moment Sawtak streams it would let the browser
 #: schedule seconds of speech ahead — barge-in could then cancel
 #: synthesis but never the playback already queued in the tab.
-OUTPUT_FRAME_MS = 20
+OUTPUT_FRAME_MS = 80
 OUTPUT_FRAME_BYTES = WIRE_RATE * 2 * OUTPUT_FRAME_MS // 1000
 #: Paced-output queue ceiling (15 s of speech, ~720 KB). Past it the
 #: producer waits (backpressure) instead of the oldest frames dropping:
@@ -137,17 +140,22 @@ OUTPUT_FRAME_BYTES = WIRE_RATE * 2 * OUTPUT_FRAME_MS // 1000
 #: chopping callers report, while a bounded wait only slows synthesis
 #: consumption. Flush (barge-in/handoff/close) releases a waiting
 #: producer at once via the epoch check in ``PacedAudioOutput.enqueue``.
-OUTPUT_QUEUE_MAX_FRAMES = 750
-#: How far ahead of the browser's playhead frames are released. Sawtak
-#: streams at roughly 1x realtime, so pacing at exactly playback rate
-#: with zero lead meant every relay/network/scheduling hiccup — and
-#: every sentence boundary, where the next synthesis starts only after
-#: the previous one streamed — landed on the caller as a gap. The lead
-#: is a jitter cushion built by bursting the first frames of an
-#: utterance (first audio is not delayed; the browser starts on the
-#: first frame and the cushion is what arrives behind it), then pacing
-#: at playback rate. On underrun the cushion re-primes the same way.
-OUTPUT_JITTER_LEAD_SECONDS = 0.4
+OUTPUT_QUEUE_MAX_FRAMES = 188
+#: How far ahead of the browser's playhead frames are released once
+#: primed. The lead alone was a fiction (production 2026-12-19, still
+#: «تقطيع»): Sawtak generates at ~1x realtime, so the queue held no
+#: frames to burst and the browser's real cushion was its 180 ms
+#: rebuffer. The cushion is now REAL: the pacer holds the first
+#: OUTPUT_PREBUFFER_SECONDS of an utterance (and re-holds after an
+#: underrun) before releasing anything, trading ~0.8 s of first-audio
+#: delay — repaid many times by streaming the brain's first sentence
+#: instead of waiting for the whole answer — for a cushion that
+#: absorbs generation at 0.95x realtime for a 16 s answer with zero
+#: underruns (simulation in the tests). MAX_PRIME_WAIT caps the hold
+#: when generation is slower than that or the utterance is short.
+OUTPUT_JITTER_LEAD_SECONDS = 0.9
+OUTPUT_PREBUFFER_SECONDS = 0.8
+OUTPUT_MAX_PRIME_WAIT_SECONDS = 1.2
 #: Caller audio waiting to enter the pipeline, ceiling ~2 s. Past it
 #: the pipeline is behind real time and new frames drop (logged)
 #: rather than queueing stale speech into Pipecat's unbounded
@@ -198,6 +206,7 @@ class PacedAudioOutput:
         send_playback_stop: PlaybackStopSink | None = None,
         session_id: str = "",
         lead_seconds: float = OUTPUT_JITTER_LEAD_SECONDS,
+        prebuffer_seconds: float = OUTPUT_PREBUFFER_SECONDS,
         max_frames: int = OUTPUT_QUEUE_MAX_FRAMES,
         on_speaking_change: Callable[[bool], None] | None = None,
         on_frame_sending: Callable[[], None] | None = None,
@@ -206,10 +215,29 @@ class PacedAudioOutput:
         self._send_playback_stop = send_playback_stop
         self._session_id = session_id
         self._lead_seconds = max(0.0, lead_seconds)
+        self._prebuffer_seconds = max(0.0, prebuffer_seconds)
+        #: Priming: holding frames until the prebuffer is real. Starts
+        #: unprimed, re-primes after every underrun and flush.
+        self._primed = self._prebuffer_seconds <= 0
+        self._priming_since: float | None = None
+        #: Instrumentation, logged per utterance: publish cost, deepest
+        #: queue, underruns — the numbers that name the next chopping
+        #: cause instead of another guess.
+        self.stats: dict[str, float] = {
+            "frames_sent": 0,
+            "publish_ms_total": 0.0,
+            "publish_ms_max": 0.0,
+            "queue_depth_max": 0,
+            "underruns": 0,
+        }
         self._max_frames = max(1, max_frames)
         self._on_speaking_change = on_speaking_change
         self._on_frame_sending = on_frame_sending
         self._frames: deque[tuple[int, bytes]] = deque()
+        #: Partial-frame remainder: TTS delivers 40 ms chunks, the wire
+        #: frame is 80 ms — aggregate across enqueue calls or the frame
+        #: size (and the publish rate) is whatever the producer chose.
+        self._pending = bytearray()
         self._condition = asyncio.Condition()
         #: Held by the sender across one publish; flush takes it before
         #: sending playback-stop, so a frame already publishing cannot
@@ -263,7 +291,10 @@ class PacedAudioOutput:
             self._epoch += 1
             dropped = len(self._frames)
             self._frames.clear()
+            self._pending.clear()
             self._playout_cursor = None
+            self._primed = self._prebuffer_seconds <= 0
+            self._priming_since = None
             should_stop = self._dirty or force
             self._dirty = False
             self._condition.notify_all()
@@ -279,7 +310,7 @@ class PacedAudioOutput:
                 await self._send_playback_stop()
 
     async def enqueue(self, audio: bytes) -> bool:
-        """Queue answer PCM in 20 ms frames; wait rather than drop.
+        """Queue answer PCM in 80 ms frames; wait rather than drop.
 
         Returns False when a flush landed mid-enqueue: the rest of
         this audio belongs to an interrupted answer and is abandoned,
@@ -290,20 +321,65 @@ class PacedAudioOutput:
         epoch = self._epoch
         self._dirty = True
         self._set_speaking(True)
-        for start in range(0, len(audio), OUTPUT_FRAME_BYTES):
-            chunk = audio[start : start + OUTPUT_FRAME_BYTES]
+        if not self._primed and self._priming_since is None:
+            self._priming_since = time.monotonic()
+        self._pending.extend(audio)
+        while len(self._pending) >= OUTPUT_FRAME_BYTES:
+            chunk = bytes(self._pending[:OUTPUT_FRAME_BYTES])
+            del self._pending[:OUTPUT_FRAME_BYTES]
             async with self._condition:
                 while len(self._frames) >= self._max_frames and self._epoch == epoch:
                     await self._condition.wait()
                 if self._epoch != epoch:
                     return False
                 self._frames.append((epoch, chunk))
+                if len(self._frames) > self.stats["queue_depth_max"]:
+                    self.stats["queue_depth_max"] = len(self._frames)
                 self._condition.notify_all()
         return True
+
+    def _queued_seconds_locked(self) -> float:
+        return sum(len(chunk) for _, chunk in self._frames) / (WIRE_RATE * 2)
+
+    async def mark_utterance_end(self) -> None:
+        """The producer finished this utterance: release the prime hold.
+
+        A short answer («نعم.») never queues a full prebuffer; without
+        this signal it would wait out the prime cap in silence. The
+        TTS stop frame is the producer saying no more audio is coming
+        for this utterance, so whatever is queued is the whole cushion
+        there will ever be — play it.
+        """
+        async with self._condition:
+            if self._pending:
+                self._frames.append((self._epoch, bytes(self._pending)))
+                self._pending.clear()
+            self._primed = True
+            self._priming_since = None
+            self._condition.notify_all()
 
     async def _next_frame(self) -> tuple[int, bytes]:
         async with self._condition:
             while True:
+                if self._frames and not self._primed:
+                    # Real prebuffer: release nothing until the cushion
+                    # exists or the prime wait cap passes (short
+                    # utterance / slow generation must not hang).
+                    now = time.monotonic()
+                    since = self._priming_since if self._priming_since is not None else now
+                    if (
+                        self._queued_seconds_locked() >= self._prebuffer_seconds
+                        or now - since >= OUTPUT_MAX_PRIME_WAIT_SECONDS
+                    ):
+                        self._primed = True
+                        self._priming_since = None
+                    else:
+                        remaining = OUTPUT_MAX_PRIME_WAIT_SECONDS - (now - since)
+                        try:
+                            await asyncio.wait_for(self._condition.wait(), remaining)
+                        except TimeoutError:
+                            pass
+                        continue
                 if self._frames:
                     frame = self._frames.popleft()
                     self._condition.notify_all()
@@ -317,7 +393,10 @@ class PacedAudioOutput:
                     timeout = self._playout_cursor - time.monotonic()
                     if timeout <= 0:
                         self._playout_cursor = None
+                        self._primed = self._prebuffer_seconds <= 0
+                        self._priming_since = None
                         self._set_speaking(False)
+                        self._log_stats()
                         timeout = None
                 try:
                     if timeout is None:
@@ -326,6 +405,21 @@ class PacedAudioOutput:
                         await asyncio.wait_for(self._condition.wait(), timeout)
                 except TimeoutError:
                     continue
+
+    def _log_stats(self) -> None:
+        frames = int(self.stats["frames_sent"])
+        if not frames:
+            return
+        logger.info(
+            "voice.pipecat_output_stats session=%s frames=%s publish_ms_avg=%s "
+            "publish_ms_max=%s queue_depth_max=%s underruns=%s",
+            self._session_id,
+            frames,
+            round(self.stats["publish_ms_total"] / frames, 2),
+            round(self.stats["publish_ms_max"], 2),
+            int(self.stats["queue_depth_max"]),
+            int(self.stats["underruns"]),
+        )
 
     async def _send_loop(self) -> None:
         while True:
@@ -336,9 +430,27 @@ class PacedAudioOutput:
                 # answer's cushion.
                 continue
             now = time.monotonic()
-            if self._playout_cursor is None or self._playout_cursor < now:
-                # Idle or underrun: the browser starts (or restarts)
-                # on this frame, and the lead bursts behind it.
+            if self._playout_cursor is not None and self._playout_cursor < now - 0.02:
+                # Underrun: playback starved. Count it and re-prime —
+                # the next frames hold until a real cushion exists
+                # again instead of dribbling at generation rate.
+                self.stats["underruns"] += 1
+                logger.warning(
+                    "voice.pipecat_output_underrun session=%s underruns=%s queue_depth=%s",
+                    self._session_id,
+                    int(self.stats["underruns"]),
+                    len(self._frames),
+                )
+                self._primed = self._prebuffer_seconds <= 0
+                self._priming_since = now
+                self._playout_cursor = None
+                # Re-queue this frame at the head and let _next_frame
+                # apply the prime gate to it like any other.
+                async with self._condition:
+                    self._frames.appendleft((epoch, chunk))
+                    self._condition.notify_all()
+                continue
+            if self._playout_cursor is None:
                 self._playout_cursor = now
             due = self._playout_cursor - self._lead_seconds
             if due > now:
@@ -353,7 +465,13 @@ class PacedAudioOutput:
                     # for the lock behind the playback-stop.
                     if epoch != self._epoch:
                         continue
+                    publish_started = time.perf_counter()
                     await self._send_audio(chunk)
+                    publish_ms = (time.perf_counter() - publish_started) * 1000
+                    self.stats["frames_sent"] += 1
+                    self.stats["publish_ms_total"] += publish_ms
+                    if publish_ms > self.stats["publish_ms_max"]:
+                        self.stats["publish_ms_max"] = publish_ms
             except Exception:  # noqa: BLE001 - one frame, not the call
                 # A failed publish (a Redis blip) drops this frame;
                 # letting it kill the sender would silence every
@@ -603,6 +721,29 @@ class PipecatCallSession:
         logger.info("voice.pipecat_pipeline_closed session=%s", self._session_id)
 
 
+def _transcript_confidence(frame) -> float | None:
+    """Deepgram's confidence for a transcript frame, when it carries one.
+
+    Pipecat keeps the provider payload on ``frame.result``; the shape
+    varies by transport, so read defensively and log only the number —
+    never the transcript text. Confidence beside every final is what
+    separates "the caller mumbled" from "the pipeline mangled clear
+    speech" in the next hearing complaint.
+    """
+    result = getattr(frame, "result", None)
+    candidates = []
+    if isinstance(result, dict):
+        channel = result.get("channel") or {}
+        if isinstance(channel, dict):
+            candidates.extend(channel.get("alternatives") or [])
+        candidates.extend(result.get("alternatives") or [])
+    for candidate in candidates:
+        if isinstance(candidate, dict) and isinstance(candidate.get("confidence"), (int, float)):
+            return round(float(candidate["confidence"]), 3)
+    direct = getattr(frame, "confidence", None)
+    return round(float(direct), 3) if isinstance(direct, (int, float)) else None
+
+
 def build_call_session(
     *,
     session_id,
@@ -631,6 +772,7 @@ def build_call_session(
         StartFrame,
         TranscriptionFinalizedFrame,
         TranscriptionFrame,
+        TTSStoppedFrame,
         VADUserStartedSpeakingFrame,
         VADUserStoppedSpeakingFrame,
     )
@@ -662,49 +804,29 @@ def build_call_session(
     pending_input: dict[str, int] = {"bytes": 0}
 
     class InputProcessor(FrameProcessor):
-        """RNNoise, then 24 kHz -> 16 kHz for Silero/STT."""
+        """24 kHz -> 16 kHz for Silero/STT, nothing else.
+
+        No noise suppression here: browser echo cancellation + gain
+        control already shaped the signal, and RNNoise on top of that
+        (with the browser's own suppression) smeared the consonants
+        Deepgram needs — clear speech transcribed as noise (production
+        2026-12-19). The STT hears the voice, not a third filter.
+        """
 
         def __init__(self) -> None:
             super().__init__()
-            self._filter = _take_probed_rnnoise_filter()
-            self._filter_ready = False
-            self._filter_failed = False
             self._resampler = create_stream_resampler()
 
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
-            if isinstance(frame, StartFrame):
-                try:
-                    await self._filter.start(WIRE_RATE)
-                    self._filter_ready = True
-                except Exception:  # noqa: BLE001 - named, then unfiltered
-                    # The unit probes RNNoise before accepting calls, so
-                    # reaching here means it broke mid-flight: keep the
-                    # call alive unfiltered and say so in the log.
-                    self._filter_failed = True
-                    logger.exception("voice.rnnoise_start_failed session=%s", session_id)
-                await self.push_frame(frame, direction)
-                return
-            if isinstance(frame, (EndFrame, CancelFrame)):
-                with contextlib.suppress(Exception):
-                    await self._filter.stop()
-                await self.push_frame(frame, direction)
-                return
             if isinstance(frame, InputAudioRawFrame) and direction is FrameDirection.DOWNSTREAM:
                 # Consumed: the pending-input bound in queue_audio can
-                # admit the next slice. Decremented before filtering
-                # so a slow filter cannot wedge admission shut.
+                # admit the next slice. Decremented before resampling
+                # so a slow resample cannot wedge admission shut.
                 pending_input["bytes"] = max(0, pending_input["bytes"] - len(frame.audio or b""))
-                audio = frame.audio
-                if self._filter_ready and not self._filter_failed:
-                    try:
-                        audio = await self._filter.filter(audio)
-                    except Exception:  # noqa: BLE001 - degrade, never drop the call
-                        self._filter_failed = True
-                        logger.exception("voice.rnnoise_filter_failed session=%s", session_id)
-                if not audio:
+                if not frame.audio:
                     return
-                resampled = await self._resampler.resample(audio, WIRE_RATE, PIPELINE_RATE)
+                resampled = await self._resampler.resample(frame.audio, WIRE_RATE, PIPELINE_RATE)
                 if resampled:
                     await self.push_frame(
                         InputAudioRawFrame(
@@ -727,6 +849,7 @@ def build_call_session(
         def __init__(self) -> None:
             super().__init__()
             self._turn_task: asyncio.Task | None = None
+            self._speaker_task: asyncio.Task | None = None
             self._turn_number = 0
             self._speaking = False
             self._handed_off = False
@@ -758,6 +881,13 @@ def build_call_session(
             self.on_barge_in: PlaybackStopSink | None = None
 
         def cancel_turn(self) -> None:
+            # Prefetched synthesis belongs to the interrupted answer:
+            # cancel it with the turn, never let it sound later.
+            sawtak_client.cancel_prefetches()
+            if self._speaker_task is not None and not self._speaker_task.done():
+                # Queued sentences of the interrupted answer must not
+                # reach TTS after the barge-in.
+                self._speaker_task.cancel()
             if self._turn_task is not None and not self._turn_task.done():
                 self._turn_task.cancel()
 
@@ -949,12 +1079,14 @@ def build_call_session(
                     marks["first_interim_at"] = time.perf_counter()
                     started_at = marks["speech_started_at"]
                     logger.info(
-                        "voice.pipecat_stt_first_interim session=%s latency_ms=%s chars=%s",
+                        "voice.pipecat_stt_first_interim session=%s latency_ms=%s "
+                        "chars=%s confidence=%s",
                         session_id,
                         int((marks["first_interim_at"] - started_at) * 1000)
                         if started_at is not None
                         else None,
                         len(frame.text or ""),
+                        _transcript_confidence(frame),
                     )
                 return
             if isinstance(frame, TranscriptionFrame) and direction is FrameDirection.DOWNSTREAM:
@@ -975,6 +1107,14 @@ def build_call_session(
                         self._awaiting_late_finalize = False
                     return
                 if text:
+                    logger.info(
+                        "voice.pipecat_stt_final_chunk session=%s chars=%s "
+                        "confidence=%s finalized=%s",
+                        session_id,
+                        len(text),
+                        _transcript_confidence(frame),
+                        bool(getattr(frame, "finalized", False)),
+                    )
                     self._pending_transcript.append(text)
                 if getattr(frame, "finalized", False):
                     self._flush_pending_transcript()
@@ -1052,42 +1192,132 @@ def build_call_session(
             )
 
         async def _run_turn(self, transcript: str, turn_number: int) -> None:
+            """One brain turn, spoken as it is written.
+
+            The answer round streams (on_delta): each complete sentence
+            goes to TTS the moment the model finishes it, and the next
+            sentence prefetches while the current one plays. Waiting
+            for the whole answer before speaking was 6.4-9.3 s of
+            silence per turn (production 2026-12-19). The numbers gate
+            still judges the FINAL answer before it is stored; a draft
+            sentence already spoken cannot be unspoken, so a final that
+            diverges from the streamed draft is logged by name and only
+            its unspoken sentences are added — never a repeat.
+            """
             started = time.perf_counter()
+            buffer = ""
+            spoken: list[str] = []
+            queue: asyncio.Queue = asyncio.Queue()
+            speaker_task: asyncio.Task | None = None
+            first_sentence_ms: int | None = None
+
+            async def speaker() -> None:
+                async with self._push_lock:
+                    self._speaking = True
+                    try:
+                        await self.push_frame(LLMFullResponseStartFrame())
+                        while True:
+                            item = await queue.get()
+                            if item is None:
+                                break
+                            await self.push_frame(LLMTextFrame(item + " "))
+                        await self.push_frame(LLMFullResponseEndFrame())
+                    finally:
+                        self._speaking = False
+
+            def enqueue_sentence(sentence: str) -> None:
+                nonlocal speaker_task, first_sentence_ms
+                sentence = sentence.strip()
+                if not sentence:
+                    return
+                if first_sentence_ms is None:
+                    first_sentence_ms = int((time.perf_counter() - started) * 1000)
+                if speaker_task is None:
+                    speaker_task = asyncio.create_task(speaker(), name="pipecat-speaker")
+                    self._speaker_task = speaker_task
+                else:
+                    # Overlap the next synthesis with current playback.
+                    sawtak_client.prefetch(sentence)
+                spoken.append(sentence)
+                queue.put_nowait(sentence)
+
+            async def on_delta(delta: str) -> None:
+                nonlocal buffer
+                buffer += delta
+                sentences, buffer = extract_complete_sentences(buffer)
+                for sentence in sentences:
+                    enqueue_sentence(sentence)
+                if len(buffer) > MAX_SENTENCE_CHARS:
+                    # An unpunctuated run must not hold speech hostage
+                    # to a terminator that may never come.
+                    cut = buffer.rfind(" ", 0, MAX_SENTENCE_CHARS)
+                    if cut <= 0:
+                        cut = MAX_SENTENCE_CHARS
+                    enqueue_sentence(buffer[:cut])
+                    buffer = buffer[cut:].strip()
+
+            import inspect
+
+            params = inspect.signature(turn_runner).parameters
+            accepts_delta = "on_delta" in params or any(
+                param.kind is inspect.Parameter.VAR_KEYWORD for param in params.values()
+            )
             try:
-                answer = await turn_runner(
-                    transcript,
-                    f"pipecat:{session_id}:{turn_number}:{uuid.uuid4().hex[:8]}",
-                )
+                if accepts_delta:
+                    answer = await turn_runner(
+                        transcript,
+                        f"pipecat:{session_id}:{turn_number}:{uuid.uuid4().hex[:8]}",
+                        on_delta=on_delta,
+                    )
+                else:
+                    answer = await turn_runner(
+                        transcript,
+                        f"pipecat:{session_id}:{turn_number}:{uuid.uuid4().hex[:8]}",
+                    )
             except asyncio.CancelledError:
                 logger.info("voice.pipecat_turn_cancelled session=%s", session_id)
+                sawtak_client.cancel_prefetches()
+                if speaker_task is not None:
+                    speaker_task.cancel()
                 raise
             except Exception:  # noqa: BLE001 - spoken failure, never silence
                 logger.exception("voice.pipecat_turn_failed session=%s", session_id)
                 answer = ""
             if self._closed or self._handed_off:
+                if speaker_task is not None:
+                    speaker_task.cancel()
                 return
             sentences = split_sentences(answer or "") or [FAILURE_SENTENCE]
-            # One synthesis request per chunk of whole sentences, not
-            # per sentence: sequential per-sentence requests over
-            # ~1x-realtime generation gap at every boundary.
-            chunks = group_sentences_for_synthesis(sentences)
+            if spoken and sentences[: len(spoken)] == spoken:
+                tail = sentences[len(spoken) :]
+            elif spoken:
+                logger.warning(
+                    "voice.pipecat_streamed_final_mismatch session=%s "
+                    "streamed_sentences=%s final_sentences=%s",
+                    session_id,
+                    len(spoken),
+                    len(sentences),
+                )
+                tail = [sentence for sentence in sentences if sentence not in spoken]
+            else:
+                # Nothing streamed (no delta path): group whole
+                # sentences into synthesis chunks as before.
+                tail = group_sentences_for_synthesis(sentences)
+            for sentence in tail:
+                enqueue_sentence(sentence)
             logger.info(
-                "voice.pipecat_turn session=%s chars=%s sentences=%s chunks=%s turn_ms=%s",
+                "voice.pipecat_turn session=%s chars=%s sentences=%s "
+                "streamed_sentences=%s first_sentence_ms=%s turn_ms=%s",
                 session_id,
                 len(answer or ""),
                 len(sentences),
-                len(chunks),
+                len(spoken),
+                first_sentence_ms,
                 int((time.perf_counter() - started) * 1000),
             )
-            async with self._push_lock:
-                self._speaking = True
-                try:
-                    await self.push_frame(LLMFullResponseStartFrame())
-                    for chunk in chunks:
-                        await self.push_frame(LLMTextFrame(chunk + " "))
-                    await self.push_frame(LLMFullResponseEndFrame())
-                finally:
-                    self._speaking = False
+            if speaker_task is not None:
+                queue.put_nowait(None)
+                await speaker_task
 
     class OutputProcessor(FrameProcessor):
         """Answer PCM to the relay via :class:`PacedAudioOutput`.
@@ -1138,6 +1368,10 @@ def build_call_session(
                 return
             if isinstance(frame, InterruptionFrame):
                 await self.flush()
+                await self.push_frame(frame, direction)
+                return
+            if isinstance(frame, TTSStoppedFrame) and direction is FrameDirection.DOWNSTREAM:
+                await self._pacer.mark_utterance_end()
                 await self.push_frame(frame, direction)
                 return
             if isinstance(frame, OutputAudioRawFrame) and direction is FrameDirection.DOWNSTREAM:
@@ -1193,27 +1427,30 @@ def build_call_session(
 def probe_audio_stack() -> str | None:
     """Why the Pipecat audio stack cannot run here, or None when it can.
 
-    Importing Pipecat + Silero + RNNoise once at unit start turns a
+    Importing Pipecat + Silero once at unit start turns a
     missing/broken native dependency into a refused call with a named
     reason, instead of a pipeline that dies after the caller said hello.
+    The probed analyzer is kept for the first pipeline build to consume:
+    one Silero load per cold start, not a probe load plus a build load.
+    Called at workers start (warm preload, memory-gated by the service)
+    so the first call does not pay the cold import inside its setup —
+    11.5 s of the first call after a deploy (production 2026-12-19).
     """
-    global _probed_vad_analyzer, _probed_rnnoise_filter
+    global _probed_vad_analyzer
+    with _probe_lock:
+        return _probe_audio_stack_locked()
+
+
+def _probe_audio_stack_locked() -> str | None:
+    global _probed_vad_analyzer
+    if _probed_vad_analyzer is not None:
+        return None
     try:
-        # pyrnnoise is imported by the filter module; None means absent.
-        from pipecat.audio.filters import rnnoise_filter
-        from pipecat.audio.filters.rnnoise_filter import RNNoiseFilter
         from pipecat.audio.vad.silero import SileroVADAnalyzer
         from pipecat.services.deepgram.stt import DeepgramSTTService  # noqa: F401
 
-        if rnnoise_filter.RNNoise is None:
-            return "pyrnnoise is not installed (pipecat-ai[rnnoise]); Pipecat voice is refused"
-        # Constructed with the call's real parameters and kept for the
-        # first build to consume: one Silero load per cold start, not
-        # a probe load plus a build load.
         _probed_vad_analyzer = SileroVADAnalyzer(sample_rate=PIPELINE_RATE, params=_vad_params())
-        _probed_rnnoise_filter = RNNoiseFilter()
     except Exception as exc:  # noqa: BLE001 - the refusal names it
         _probed_vad_analyzer = None
-        _probed_rnnoise_filter = None
         return f"Pipecat audio stack unavailable: {type(exc).__name__}: {exc}"
     return None

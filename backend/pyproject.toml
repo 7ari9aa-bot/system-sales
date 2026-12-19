@@ -54,17 +54,18 @@ ocr = [
     "numpy>=2.5,<3",
 ]
 # Pipecat live voice inside system-workers (app/workers/voice): Silero
-# VAD is in pipecat core (onnxruntime), RNNoise is the [rnnoise] extra
-# and Deepgram streaming STT is the [deepgram] extra.
+# VAD is in pipecat core (onnxruntime) and Deepgram streaming STT is
+# the [deepgram] extra. No RNNoise: stacked noise suppression mangled
+# clear speech before the STT (production 2026-12-19).
 # Optional so API/dev installs stay lean by default; the backend image
 # installs it (infra/Dockerfile.backend) and only the workers voice unit
 # imports it, lazily, when VOICE_RUNTIME=pipecat. Dev includes it so CI
 # exercises the real pipeline classes, not a stand-in.
 voice = [
-    "pipecat-ai[deepgram,rnnoise]>=1.18,<2",
+    "pipecat-ai[deepgram]>=1.18,<2",
 ]
 dev = [
-    "pipecat-ai[deepgram,rnnoise]>=1.18,<2",  # voice unit tests import the real pipeline
+    "pipecat-ai[deepgram]>=1.18,<2",  # voice unit tests import the real pipeline
     "pytest>=8.3",
     "pytest-asyncio>=0.23",
     "pytest-cov>=5.0",
