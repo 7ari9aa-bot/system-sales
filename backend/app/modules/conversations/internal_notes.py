@@ -83,7 +83,7 @@ class ConversationNoteService:
             )
         ).scalar_one_or_none()
         if conversation is None:
-            raise NotFoundError("conversation not found")
+            raise NotFoundError("المحادثة غير موجودة")
         rows = await session.execute(
             select(ConversationNote)
             .where(
@@ -110,12 +110,12 @@ class ConversationNoteService:
     ) -> dict:
         body = (body or "").strip()
         if not body:
-            raise ValidationError("note body must not be empty")
+            raise ValidationError("نص الملاحظة مطلوب")
         if len(body) > MAX_BODY_LENGTH:
-            raise ValidationError("note body is too long")
+            raise ValidationError("نص الملاحظة طويل جدًا")
         mentions = list(dict.fromkeys(mentioned_user_ids or []))
         if len(mentions) > MAX_MENTIONS:
-            raise ValidationError("too many mentions")
+            raise ValidationError("عدد الأعضاء المذكورين في الملاحظة أكبر من الحد المسموح")
         # The author naming themselves needs no bell; drop it quietly rather
         # than refusing a note over a harmless self-mention.
         mentions = [m for m in mentions if m != author_user_id]
@@ -123,7 +123,7 @@ class ConversationNoteService:
         if any(m not in eligible for m in mentions):
             # Same refusal shape as manual assignment: never distinguish
             # "not on this team" from "cannot open this conversation".
-            raise NotFoundError("mentioned member cannot be mentioned here")
+            raise NotFoundError("لا يمكن تنبيه هذا العضو في هذه المحادثة")
 
         conversation = (
             await session.execute(
@@ -134,7 +134,7 @@ class ConversationNoteService:
             )
         ).scalar_one_or_none()
         if conversation is None:
-            raise NotFoundError("conversation not found")
+            raise NotFoundError("المحادثة غير موجودة")
 
         if idempotency_key:
             existing = (

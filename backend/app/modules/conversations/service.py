@@ -541,7 +541,11 @@ class ConversationService:
     ) -> Assignment:
         # Row lock: a manual assign and the assignment automation racing for
         # the same conversation must serialise, or both read the old
-        # assignee and the loser's write silently wins.
+        # assignee and the loser's write silently wins. populate_existing:
+        # without it the lock waits for the racing transaction and then
+        # hands back this session's stale identity-map copy, so
+        # previous_assignee (and the bell decision built on it) describes a
+        # owner who no longer owns the conversation.
         conversation = (
             await session.execute(
                 select(Conversation)
@@ -550,6 +554,7 @@ class ConversationService:
                     Conversation.id == conversation_id,
                 )
                 .with_for_update()
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if conversation is None:

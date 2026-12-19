@@ -55,20 +55,20 @@ def _validate_rule_fields(
     priority: int,
 ) -> None:
     if not name.strip():
-        raise ValidationError("rule name must not be empty")
+        raise ValidationError("اسم القاعدة مطلوب")
     if strategy not in STRATEGIES:
-        raise ValidationError(f"strategy must be one of {STRATEGIES}")
+        raise ValidationError("طريقة التوزيع غير معروفة")
     unknown = [c for c in channels if c not in KNOWN_CHANNELS]
     if unknown:
-        raise ValidationError(f"unknown channel: {unknown[0]}")
+        raise ValidationError("إحدى القنوات المحددة غير معروفة")
     if len(set(member_user_ids)) != len(member_user_ids):
-        raise ValidationError("member list contains duplicates")
+        raise ValidationError("قائمة الأعضاء تحتوي على عضو مكرر")
     if max_open_per_member is not None and max_open_per_member <= 0:
-        raise ValidationError("max_open_per_member must be positive")
+        raise ValidationError("الحد الأقصى للمحادثات المفتوحة لكل عضو يجب أن يكون أكبر من صفر")
     if escalate_after_minutes is not None and escalate_after_minutes <= 0:
-        raise ValidationError("escalate_after_minutes must be positive")
+        raise ValidationError("مدة الانتظار قبل التصعيد يجب أن تكون أكبر من صفر")
     if priority < 0:
-        raise ValidationError("priority must not be negative")
+        raise ValidationError("الأولوية لا يمكن أن تكون سالبة")
 
 
 class AssignmentRuleService:
@@ -78,6 +78,9 @@ class AssignmentRuleService:
             select(AssignmentRule)
             .where(AssignmentRule.tenant_id == tenant_id)
             .order_by(AssignmentRule.priority, AssignmentRule.created_at, AssignmentRule.id)
+            # A rule edited (or disabled) by another session mid-sweep must
+            # be read as it now stands, not as this session first loaded it.
+            .execution_options(populate_existing=True)
         )
         return list(rows.scalars())
 
@@ -87,14 +90,16 @@ class AssignmentRuleService:
     ) -> AssignmentRule:
         rule = (
             await session.execute(
-                select(AssignmentRule).where(
+                select(AssignmentRule)
+                .where(
                     AssignmentRule.tenant_id == tenant_id,
                     AssignmentRule.id == rule_id,
                 )
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if rule is None:
-            raise NotFoundError("assignment rule not found")
+            raise NotFoundError("قاعدة الإسناد غير موجودة")
         return rule
 
     @staticmethod
@@ -292,10 +297,11 @@ class AssignmentRuleService:
                     Conversation.id == conversation_id,
                 )
                 .with_for_update()
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if conversation is None:
-            raise NotFoundError("conversation not found")
+            raise NotFoundError("المحادثة غير موجودة")
         if conversation.assignee_user_id is not None or conversation.status == "closed":
             return None
         channel = conversation.channel
@@ -355,15 +361,12 @@ class AssignmentRuleService:
             .tuples()
             .all()
         )
-        eligible_cache: dict[str, list[uuid.UUID]] = {}
         for conversation_id, channel in unassigned:
-            if channel not in eligible_cache:
-                eligible_cache[channel] = await eligible_for_channel(channel)
             member = await AssignmentRuleService.try_assign(
                 session,
                 tenant_id,
                 conversation_id,
-                eligible_ids=eligible_cache[channel],
+                eligible_ids=await eligible_for_channel(channel),
             )
             if member is not None:
                 assigned += 1
@@ -373,7 +376,16 @@ class AssignmentRuleService:
             for rule in await AssignmentRuleService.list_rules(session, tenant_id)
             if rule.enabled and rule.escalate_after_minutes
         ]
-        for rule in rules:
+        for stale_rule in rules:
+            # Re-read the rule as it stands now: it may have been edited or
+            # disabled after the sweep began, and the identity-map copy
+            # would keep escalating by the old terms.
+            try:
+                rule = await AssignmentRuleService.get_rule(session, tenant_id, stale_rule.id)
+            except NotFoundError:
+                continue
+            if not rule.enabled or not rule.escalate_after_minutes:
+                continue
             threshold = now - timedelta(minutes=rule.escalate_after_minutes)
             waiting = (
                 (
@@ -417,9 +429,7 @@ class AssignmentRuleService:
                 channel = row["channel"]
                 if rule.channels and channel not in rule.channels:
                     continue
-                if channel not in eligible_cache:
-                    eligible_cache[channel] = await eligible_for_channel(channel)
-                pool = AssignmentRuleService._pool(rule, eligible_cache[channel])
+                pool = AssignmentRuleService._pool(rule, await eligible_for_channel(channel))
                 member = await AssignmentRuleService._pick(
                     session,
                     tenant_id,
@@ -430,7 +440,13 @@ class AssignmentRuleService:
                 if member is None:
                     continue
                 # Re-check under the row lock: the owner may have replied or
-                # been reassigned between the scan and now.
+                # been reassigned between the scan and now. The scan's two
+                # NOT EXISTS conditions are re-run here, against the locked
+                # row's own last-customer-message instant — a reply that
+                # committed after the scan (its transaction held the
+                # conversation row, so this lock waited for it) must stop
+                # the escalation, and so must a fresh assignment that
+                # restarted the clock.
                 conversation = (
                     await session.execute(
                         select(Conversation)
@@ -439,13 +455,41 @@ class AssignmentRuleService:
                             Conversation.id == row["id"],
                         )
                         .with_for_update()
+                        .execution_options(populate_existing=True)
                     )
                 ).scalar_one_or_none()
                 if (
                     conversation is None
                     or conversation.assignee_user_id != row["assignee_user_id"]
                     or conversation.status not in ("open", "waiting_human")
+                    or conversation.last_customer_message_at is None
+                    or conversation.last_customer_message_at >= threshold
                 ):
+                    continue
+                still_waiting = (
+                    await session.execute(
+                        text(
+                            "SELECT NOT EXISTS ("
+                            "  SELECT 1 FROM messages m "
+                            "  WHERE m.tenant_id = :t AND m.conversation_id = :cid "
+                            "  AND m.direction = 'outbound' "
+                            "  AND m.sender_type IN ('agent', 'ai') "
+                            "  AND m.created_at > :last_customer"
+                            ") AND NOT EXISTS ("
+                            "  SELECT 1 FROM assignments a "
+                            "  WHERE a.tenant_id = :t AND a.conversation_id = :cid "
+                            "  AND a.created_at >= :threshold"
+                            ")"
+                        ),
+                        {
+                            "t": tenant_id,
+                            "cid": row["id"],
+                            "last_customer": conversation.last_customer_message_at,
+                            "threshold": threshold,
+                        },
+                    )
+                ).scalar_one()
+                if not still_waiting:
                     continue
                 await ConversationService.assign(
                     session,

@@ -190,3 +190,97 @@ test("internal notes panel lists notes and posts with the chosen mention", async
   expect(post[1].body.mentioned_user_ids).toEqual(["user-mona"]);
   expect(post[1].body.idempotency_key).toBeTruthy();
 });
+
+test("a departed rule member is shown removable, and priority 0 saves as 0", async () => {
+  const staleRule = {
+    ...RULE,
+    priority: 0,
+    members: [
+      { user_id: "user-mona", name: "منى سامي" },
+      { user_id: "user-gone", name: null },
+    ],
+  };
+  apiMock.mockImplementation((path, opts) => {
+    const p = String(path);
+    if (p === "/inbox/assignment-rules" && !opts?.method) return Promise.resolve([staleRule]);
+    if (p.startsWith("/inbox/assignees")) {
+      return Promise.resolve([
+        { id: "user-me", name: "حامد" },
+        { id: "user-mona", name: "منى سامي" },
+      ]);
+    }
+    if (p === "/inbox/assignment-rules/rule-1" && opts?.method === "PUT") {
+      return Promise.resolve(staleRule);
+    }
+    return Promise.resolve({});
+  });
+  renderPage(<AssignmentRules />);
+  await screen.findByText("واتساب بالتناوب");
+  expect(screen.getByText(/عضو لم يعد مؤهلًا/)).toBeTruthy();
+
+  fireEvent.click(screen.getByText("تعديل"));
+  const staleChip = await screen.findByLabelText(/عضو لم يعد مؤهلًا — أزِله قبل الحفظ/);
+  expect(staleChip.checked).toBe(true);
+  fireEvent.click(staleChip);
+  fireEvent.click(screen.getByText("حفظ التعديل"));
+
+  await waitFor(() =>
+    expect(
+      apiMock.mock.calls.some(
+        ([path, opts]) => path === "/inbox/assignment-rules/rule-1" && opts?.method === "PUT"
+      )
+    ).toBe(true)
+  );
+  const put = apiMock.mock.calls.find(
+    ([path, opts]) => path === "/inbox/assignment-rules/rule-1" && opts?.method === "PUT"
+  );
+  expect(put[1].body.member_user_ids).toEqual(["user-mona"]);
+  expect(put[1].body.priority).toBe(0);
+});
+
+test("note idempotency key is stable across a failed submit and its retry", async () => {
+  let posts = 0;
+  apiMock.mockImplementation((path, opts) => {
+    const p = String(path);
+    if (p === "/conversations/conv-1/notes" && !opts?.method) return Promise.resolve([]);
+    if (p.startsWith("/inbox/assignees")) return Promise.resolve([{ id: "user-me", name: "حامد" }]);
+    if (p === "/conversations/conv-1/notes" && opts?.method === "POST") {
+      posts += 1;
+      if (posts === 1) return Promise.reject(new Error("انقطع الاتصال"));
+      return Promise.resolve({
+        id: "note-9",
+        conversation_id: "conv-1",
+        author_user_id: "user-me",
+        author_name: "حامد",
+        body: opts.body.body,
+        mentions: [],
+        created_at: "2026-12-19T08:05:00Z",
+      });
+    }
+    return Promise.resolve({});
+  });
+  render(
+    <ConversationNotesPanel
+      conversationId="conv-1"
+      channel="whatsapp"
+      lang="ar"
+      currentUserId="user-me"
+      onClose={() => {}}
+    />
+  );
+  await screen.findByText("لا ملاحظات داخلية على هذه المحادثة بعد.");
+  fireEvent.change(screen.getByPlaceholderText("اكتب ملاحظة للفريق…"), {
+    target: { value: "ملاحظة للفريق" },
+  });
+  fireEvent.click(screen.getByText("إضافة الملاحظة"));
+  await screen.findByText("انقطع الاتصال");
+  fireEvent.click(screen.getByText("إضافة الملاحظة"));
+  await screen.findByText("ملاحظة للفريق");
+
+  const keys = apiMock.mock.calls
+    .filter(([path, opts]) => path === "/conversations/conv-1/notes" && opts?.method === "POST")
+    .map(([, opts]) => opts.body.idempotency_key);
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+});

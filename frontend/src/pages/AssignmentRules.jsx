@@ -105,7 +105,7 @@ export default function AssignmentRules() {
         form.max_open_per_member === "" ? null : Number(form.max_open_per_member),
       escalate_after_minutes:
         form.escalate_after_minutes === "" ? null : Number(form.escalate_after_minutes),
-      priority: Number(form.priority) || 100,
+      priority: form.priority === "" ? 100 : Number(form.priority),
       enabled: form.enabled,
     };
     try {
@@ -270,7 +270,25 @@ export default function AssignmentRules() {
                   {member.name}
                 </label>
               ))}
-              {members.length === 0 && (
+              {form.member_user_ids
+                .filter((id) => !members.some((member) => member.id === id))
+                .map((id) => (
+                  <label
+                    key={id}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-destructive/40 bg-destructive/5 px-3 py-1.5 text-[12.5px] text-destructive"
+                  >
+                    <input
+                      type="checkbox"
+                      checked
+                      onChange={() => toggle("member_user_ids", id)}
+                    />
+                    {L(
+                      "عضو لم يعد مؤهلًا — أزِله قبل الحفظ",
+                      "No longer eligible — remove before saving"
+                    )}
+                  </label>
+                ))}
+              {members.length === 0 && form.member_user_ids.length === 0 && (
                 <span className="text-[12.5px] text-muted-foreground">
                   {L("لا أعضاء مؤهلين حاليًا.", "No eligible members yet.")}
                 </span>
@@ -403,7 +421,7 @@ export default function AssignmentRules() {
                     {" · "}
                     {L("الأعضاء: ", "Members: ")}
                     {rule.members?.length
-                      ? rule.members.map((member) => member.name || L("عضو الفريق", "Team member")).join("، ")
+                      ? rule.members.map((member) => member.name || L("عضو لم يعد مؤهلًا", "No longer eligible")).join("، ")
                       : L("كل المؤهلين", "Everyone eligible")}
                     {rule.max_open_per_member
                       ? ` · ${L(`الحد الأقصى ${rule.max_open_per_member} لكل عضو`, `Cap ${rule.max_open_per_member} per member`)}`

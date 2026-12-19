@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Send, StickyNote, X } from "lucide-react";
 import { api } from "@/lib/api";
 
@@ -54,6 +54,10 @@ export default function ConversationNotesPanel({
   const [body, setBody] = useState("");
   const [mentioned, setMentioned] = useState([]);
   const [sending, setSending] = useState(false);
+  // One idempotency key per draft, held until the server confirms the
+  // note: a retry after a lost response replays the same key and gets the
+  // note it already created instead of posting a duplicate.
+  const draftKeyRef = useRef(null);
 
   const load = useCallback(async () => {
     if (!conversationId) return;
@@ -85,24 +89,36 @@ export default function ConversationNotesPanel({
     load();
   }, [load]);
 
+  // A draft key belongs to one conversation: carrying it to another would
+  // replay the first conversation's note there.
+  useEffect(() => {
+    draftKeyRef.current = null;
+  }, [conversationId]);
+
   async function submit(event) {
     event.preventDefault();
     if (!body.trim() || sending) return;
     setSending(true);
     setError("");
+    if (!draftKeyRef.current) {
+      draftKeyRef.current =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random()}`;
+    }
     try {
       const note = await api(`/conversations/${conversationId}/notes`, {
         method: "POST",
         body: {
           body: body.trim(),
           mentioned_user_ids: mentioned,
-          idempotency_key:
-            typeof crypto !== "undefined" && crypto.randomUUID
-              ? crypto.randomUUID()
-              : `${Date.now()}-${Math.random()}`,
+          idempotency_key: draftKeyRef.current,
         },
       });
-      setNotes((current) => [...current, note]);
+      draftKeyRef.current = null;
+      setNotes((current) =>
+        current.some((existing) => existing.id === note.id) ? current : [...current, note]
+      );
       setBody("");
       setMentioned([]);
     } catch (e) {

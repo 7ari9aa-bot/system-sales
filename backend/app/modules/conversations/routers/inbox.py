@@ -1039,7 +1039,9 @@ async def _validate_rule_members(ctx: TenantContext, body: AssignmentRuleRequest
     for channel in channels:
         eligible.update(member["id"] for member in await _eligible_assignees(ctx, channel))
     if any(member not in eligible for member in body.member_user_ids):
-        raise NotFoundError("rule member cannot be assigned conversations")
+        raise NotFoundError(
+            "أحد أعضاء القاعدة لم يعد مؤهلًا لاستلام المحادثات؛ أزِله من القاعدة ثم احفظ"
+        )
 
 
 @router.get("/inbox/assignment-rules")
