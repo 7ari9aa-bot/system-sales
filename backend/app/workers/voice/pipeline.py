@@ -153,9 +153,18 @@ OUTPUT_QUEUE_MAX_FRAMES = 188
 #: absorbs generation at 0.95x realtime for a 16 s answer with zero
 #: underruns (simulation in the tests). MAX_PRIME_WAIT caps the hold
 #: when generation is slower than that or the utterance is short.
-OUTPUT_JITTER_LEAD_SECONDS = 0.9
-OUTPUT_PREBUFFER_SECONDS = 0.8
-OUTPUT_MAX_PRIME_WAIT_SECONDS = 1.2
+# One cushion budget across server and browser, not three stacked
+# ones (2026-12-19: 0.8 s server prebuffer + 0.9 s lead + browser
+# lead doubling to 0.9 s on every turn boundary it misread as an
+# underrun — first audio paid all of it). At 0.95x generation a
+# 12 s answer starves by 12*(1/0.95-1) = 0.63 s; a 0.5 s server
+# prebuffer plus the browser's 0.22 s lead covers that with the
+# simulation in the tests, and a two-sentence spoken answer (~8 s,
+# deficit 0.42 s) with margin. First audio now waits ~0.65 s of
+# cushion instead of ~1.05 s, before any brain improvement.
+OUTPUT_JITTER_LEAD_SECONDS = 0.7
+OUTPUT_PREBUFFER_SECONDS = 0.5
+OUTPUT_MAX_PRIME_WAIT_SECONDS = 0.8
 #: Caller audio waiting to enter the pipeline, ceiling ~2 s. Past it
 #: the pipeline is behind real time and new frames drop (logged)
 #: rather than queueing stale speech into Pipecat's unbounded
@@ -869,6 +878,10 @@ def build_call_session(
             self._user_speaking = False
             self._greeted = False
             self._last_interim_text = ""
+            #: One speculative preparation refresh per utterance:
+            #: interim transcripts arrive several times a second and
+            #: each refresh rebuilds the measured snapshot.
+            self._speculated_this_utterance = False
             self._interim_tasks: set[asyncio.Task] = set()
             self._interim_lock = asyncio.Lock()
             #: Serialises LLM response frames: the turn task and the
@@ -982,6 +995,7 @@ def build_call_session(
             await super().process_frame(frame, direction)
             if isinstance(frame, VADUserStartedSpeakingFrame):
                 self._user_speaking = True
+                self._speculated_this_utterance = False
                 # A new utterance may repeat the last one's words;
                 # its caption must not be deduped away.
                 self._last_interim_text = ""
@@ -1075,6 +1089,20 @@ def build_call_session(
                     task = asyncio.create_task(_send_interim(), name="pipecat-interim-caption")
                     self._interim_tasks.add(task)
                     task.add_done_callback(self._interim_tasks.discard)
+                # Speculate on the interim: refresh the read-only
+                # preparation (tenant context + measured snapshot)
+                # while the caller is still speaking, so the turn
+                # starts at the model even on a long call where the
+                # call-open prefetch passed its TTL. The transcript
+                # itself is never answered from — preparation only,
+                # exactly as the GPT-Live path already does. This
+                # wiring was missing in Pipecat: prefetch warmed once
+                # at call open and never renewed (2026-12-19).
+                speculate = getattr(turn_runner, "speculate", None)
+                if speculate is not None and interim_text and not self._speculated_this_utterance:
+                    self._speculated_this_utterance = True
+                    with contextlib.suppress(Exception):
+                        speculate(interim_text)
                 if marks["first_interim_at"] is None:
                     marks["first_interim_at"] = time.perf_counter()
                     started_at = marks["speech_started_at"]
@@ -1210,6 +1238,8 @@ def build_call_session(
             queue: asyncio.Queue = asyncio.Queue()
             speaker_task: asyncio.Task | None = None
             first_sentence_ms: int | None = None
+            first_delta_ms: int | None = None
+            first_tool_result_ms: int | None = None
 
             async def speaker() -> None:
                 async with self._push_lock:
@@ -1241,12 +1271,42 @@ def build_call_session(
                 spoken.append(sentence)
                 queue.put_nowait(sentence)
 
+            async def on_partial(outcome: dict) -> None:
+                # A finished tool read, handed over the moment it
+                # lands. Its raw result is NEVER spoken — figures
+                # reach the ear only through the model's validated
+                # answer. Wiring this callback is what enables early
+                # tool execution in the runtime (plain reads start
+                # while the model still writes the round); Pipecat
+                # never passed it, so every read waited for the
+                # whole round (2026-12-19).
+                nonlocal first_tool_result_ms
+                if first_tool_result_ms is None:
+                    first_tool_result_ms = int((time.perf_counter() - started) * 1000)
+                logger.info(
+                    "voice.pipecat_tool_result session=%s tool=%s status=%s at_ms=%s",
+                    session_id,
+                    outcome.get("name"),
+                    outcome.get("status"),
+                    int((time.perf_counter() - started) * 1000),
+                )
+
             async def on_delta(delta: str) -> None:
-                nonlocal buffer
+                nonlocal buffer, first_delta_ms
+                if first_delta_ms is None and delta:
+                    first_delta_ms = int((time.perf_counter() - started) * 1000)
                 buffer += delta
                 sentences, buffer = extract_complete_sentences(buffer)
                 for sentence in sentences:
                     enqueue_sentence(sentence)
+                # A long clause at an Arabic comma can speak while
+                # the model writes the rest of the sentence; the
+                # tail dedupe below joins spoken clauses back
+                # against the final text, so nothing repeats.
+                comma = buffer.rfind("،")
+                if comma >= 24 and len(buffer) >= 48:
+                    enqueue_sentence(buffer[: comma + 1])
+                    buffer = buffer[comma + 1 :].strip()
                 if len(buffer) > MAX_SENTENCE_CHARS:
                     # An unpunctuated run must not hold speech hostage
                     # to a terminator that may never come.
@@ -1262,12 +1322,17 @@ def build_call_session(
             accepts_delta = "on_delta" in params or any(
                 param.kind is inspect.Parameter.VAR_KEYWORD for param in params.values()
             )
+            accepts_partial = "on_partial" in params or any(
+                param.kind is inspect.Parameter.VAR_KEYWORD for param in params.values()
+            )
             try:
                 if accepts_delta:
+                    extra = {"on_partial": on_partial} if accepts_partial else {}
                     answer = await turn_runner(
                         transcript,
                         f"pipecat:{session_id}:{turn_number}:{uuid.uuid4().hex[:8]}",
                         on_delta=on_delta,
+                        **extra,
                     )
                 else:
                     answer = await turn_runner(
@@ -1288,7 +1353,14 @@ def build_call_session(
                     speaker_task.cancel()
                 return
             sentences = split_sentences(answer or "") or [FAILURE_SENTENCE]
-            if spoken and sentences[: len(spoken)] == spoken:
+            spoken_text = " ".join(spoken).strip()
+            answer_text = (answer or "").strip()
+            if spoken and answer_text.startswith(spoken_text):
+                # Spoken clauses are a prefix of the final answer:
+                # speak only what follows them, never a repeat.
+                remainder = answer_text[len(spoken_text) :].strip()
+                tail = split_sentences(remainder) if remainder else []
+            elif spoken and sentences[: len(spoken)] == spoken:
                 tail = sentences[len(spoken) :]
             elif spoken:
                 logger.warning(
@@ -1307,17 +1379,27 @@ def build_call_session(
                 enqueue_sentence(sentence)
             logger.info(
                 "voice.pipecat_turn session=%s chars=%s sentences=%s "
-                "streamed_sentences=%s first_sentence_ms=%s turn_ms=%s",
+                "streamed_sentences=%s first_delta_ms=%s first_sentence_ms=%s "
+                "first_tool_result_ms=%s turn_ms=%s",
                 session_id,
                 len(answer or ""),
                 len(sentences),
                 len(spoken),
+                first_delta_ms,
                 first_sentence_ms,
+                first_tool_result_ms,
                 int((time.perf_counter() - started) * 1000),
             )
             if speaker_task is not None:
                 queue.put_nowait(None)
                 await speaker_task
+            # Renew the read-only preparation for the NEXT turn while
+            # this answer plays: a long call must not fall off the
+            # prefetch TTL and pay identity+snapshot inline again.
+            renew = getattr(turn_runner, "renew", None)
+            if renew is not None and not self._closed and not self._handed_off:
+                with contextlib.suppress(Exception):
+                    renew()
 
     class OutputProcessor(FrameProcessor):
         """Answer PCM to the relay via :class:`PacedAudioOutput`.

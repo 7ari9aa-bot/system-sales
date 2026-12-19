@@ -232,7 +232,28 @@ def _turn_runner(
     answer is refused by that same gate.
     """
 
+    # One turn at a time per call, enforced here and not hoped for
+    # from the carrier: a barge-in cancels the previous turn task,
+    # but cancellation is not completion — the cancelled turn is
+    # still unwinding its session/commit while the next turn starts
+    # its own, and both write the same thread. That overlap is the
+    # asyncpg concurrent-session failure that lost a complete
+    # spoken answer (2026-12-19). The lock makes the new turn wait
+    # for the old one's session to actually close; speech already
+    # stopped at barge-in, so nothing audible waits on it.
+    import asyncio as _asyncio
+
+    _turn_lock = _asyncio.Lock()
+
     async def run(transcript: str, idempotency_key: str, *, on_partial=None, on_delta=None) -> str:
+        async with _turn_lock:
+            return await _run_locked(
+                transcript, idempotency_key, on_partial=on_partial, on_delta=on_delta
+            )
+
+    async def _run_locked(
+        transcript: str, idempotency_key: str, *, on_partial=None, on_delta=None
+    ) -> str:
         if not (transcript or "").strip():
             return ""
         await _tell(send_transcript, "user", transcript)
@@ -320,6 +341,15 @@ def _turn_runner(
                 task.add_done_callback(_visual_focus_tasks.discard)
             return answer
 
+    # Read-only preparation hooks for the carrier: speculate on an
+    # interim transcript, renew after a turn. Pipecat never wired
+    # either, so its prefetch warmed once at call open and expired
+    # 60 s into every long call (2026-12-19).
+    if prefetch is not None:
+        if getattr(prefetch, "speculate", None) is not None:
+            run.speculate = prefetch.speculate  # type: ignore[attr-defined]
+        if getattr(prefetch, "warm", None) is not None:
+            run.renew = prefetch.warm  # type: ignore[attr-defined]
     return run
 
 

@@ -335,7 +335,7 @@ export function createMicSource({
  *  currentTime then replays that jitter as chopped speech, frame
  *  after frame. One short rebuffer pause rebuilds the cushion so
  *  following frames schedule contiguously. */
-export const PCM_REBUFFER_LEAD_SECONDS = 0.25;
+export const PCM_REBUFFER_LEAD_SECONDS = 0.22;
 /** Adaptive cushion ceiling: each underrun doubles the rebuffer lead
  *  up to this, so a link that keeps starving the playhead trades a
  *  little latency for contiguous speech instead of chopping every
@@ -355,6 +355,12 @@ export function createPcmPlayer({ win = typeof window !== "undefined" ? window :
   let underruns = 0;
   let hasPlayed = false;
   let rebufferLead = PCM_REBUFFER_LEAD_SECONDS;
+  // When the last frame ARRIVED. A frame arriving long after the
+  // previous one is a new turn, not starvation: counting the turn
+  // boundary as an underrun doubled the lead every turn until it
+  // pinned at the 0.9 s ceiling and every answer paid it
+  // (production 2026-12-19).
+  let lastFrameAt = null;
 
   function ensure() {
     if (!context) {
@@ -404,13 +410,21 @@ export function createPcmPlayer({ win = typeof window !== "undefined" ? window :
     if (playhead > ctx.currentTime) {
       startAt = playhead;
     } else {
-      if (hasPlayed) {
+      const starvedMidStream =
+        hasPlayed && lastFrameAt !== null && ctx.currentTime - lastFrameAt < 1.0;
+      if (starvedMidStream) {
         underruns += 1;
         rebufferLead = Math.min(PCM_REBUFFER_MAX_SECONDS, rebufferLead * 2);
+      } else {
+        // New utterance (or first frame): the server prebuffer is
+        // the cushion; start from the base lead, never an adapted
+        // one carried over from a previous turn.
+        rebufferLead = PCM_REBUFFER_LEAD_SECONDS;
       }
       startAt = ctx.currentTime + rebufferLead;
     }
     hasPlayed = true;
+    lastFrameAt = ctx.currentTime;
     sources.add(source);
     source.onended = () => sources.delete(source);
     source.start(startAt);
@@ -435,6 +449,7 @@ export function createPcmPlayer({ win = typeof window !== "undefined" ? window :
     playhead = context ? context.currentTime : 0;
     underruns = 0;
     hasPlayed = false;
+    lastFrameAt = null;
     rebufferLead = PCM_REBUFFER_LEAD_SECONDS;
   }
 

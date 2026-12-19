@@ -613,6 +613,7 @@ class AIProvider:
         reasoning_effort: str | None = None,
         on_delta: Callable[[str], Awaitable[None]] | None = None,
         on_tool_call: Callable[[ToolCallRequest], Awaitable[None]] | None = None,
+        on_tool_call_start: Callable[[], Awaitable[None]] | None = None,
         _client: httpx.AsyncClient | None = None,
     ) -> ChatCompletionResult:
         """The same completion, delivered piece by piece as the provider writes it.
@@ -690,6 +691,7 @@ class AIProvider:
                         payload=payload,
                         on_delta=on_delta,
                         on_tool_call=on_tool_call,
+                        on_tool_call_start=on_tool_call_start,
                     )
                 except _StreamOptionsRefused:
                     # Some OpenAI-compatible endpoints refuse the usage flag
@@ -751,6 +753,7 @@ class AIProvider:
         payload: dict,
         on_delta: Callable[[str], Awaitable[None]] | None,
         on_tool_call: Callable[[ToolCallRequest], Awaitable[None]] | None = None,
+        on_tool_call_start: Callable[[], Awaitable[None]] | None = None,
     ) -> ChatCompletionResult:
         import time as _time
 
@@ -775,6 +778,7 @@ class AIProvider:
         # Early hand-over only happens when a carrier waits on parts
         # (on_tool_call); the plain streamed path keeps its old timing.
         pending: dict[int, dict] = {}
+        tool_call_started = False
         completed: list[ToolCallRequest] = []
         completed_by_index: dict[int, ToolCallRequest] = {}
 
@@ -853,6 +857,14 @@ class AIProvider:
                             first_token_ms = int((_time.perf_counter() - began) * 1000)
                         reasoning_parts.append(piece)
                 for fragment in delta_obj.get("tool_calls") or []:
+                    if not tool_call_started:
+                        # The round is a tool round, whatever content
+                        # preceded it: a carrier buffering that content
+                        # as a possible direct answer must drop it now,
+                        # before a sentence of preamble is spoken.
+                        tool_call_started = True
+                        if on_tool_call_start is not None:
+                            await on_tool_call_start()
                     if first_token_ms is None:
                         first_token_ms = int((_time.perf_counter() - began) * 1000)
                     index = int(fragment.get("index") or 0)
