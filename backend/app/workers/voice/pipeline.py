@@ -1067,9 +1067,7 @@ def build_call_session(
                 # way to the STT. Audio keeps appending while the
                 # verdict is computed; a resume before the verdict
                 # discards the held stop and the verdict with it.
-                asyncio.create_task(
-                    self._judge_pause(frame), name="pipecat-turn-gate-judge"
-                )
+                asyncio.create_task(self._judge_pause(frame), name="pipecat-turn-gate-judge")
                 return
             if isinstance(frame, InputAudioRawFrame):
                 # Audio always flows to the STT; the analyzer only
@@ -1328,9 +1326,7 @@ def build_call_session(
                     self._candidate_task = asyncio.create_task(
                         self._candidate_sustained(), name="pipecat-barge-in-candidate"
                     )
-                    logger.info(
-                        "voice.pipecat_interruption_candidate session=%s", session_id
-                    )
+                    logger.info("voice.pipecat_interruption_candidate session=%s", session_id)
                 else:
                     # Bot silent or only thinking: this speech is the
                     # turn. Cancel any thinking turn it supersedes
@@ -1838,18 +1834,14 @@ def build_call_session(
         contributions = " ".join(
             f"{c.key}={int(c.duration_secs * 1000)}ms" for c in breakdown.contributions
         )
-        ttfb = " ".join(
-            f"{m.processor}={int(m.duration_secs * 1000)}ms" for m in breakdown.ttfb
-        )
+        ttfb = " ".join(f"{m.processor}={int(m.duration_secs * 1000)}ms" for m in breakdown.ttfb)
         logger.info(
             "voice.pipecat_latency session=%s total_ms=%s measured_from=%s "
             "user_turn_ms=%s contributions=[%s] ttfb=[%s]",
             session_id,
             int(breakdown.total_secs * 1000),
             breakdown.measured_from,
-            int(breakdown.user_turn_secs * 1000)
-            if breakdown.user_turn_secs is not None
-            else None,
+            int(breakdown.user_turn_secs * 1000) if breakdown.user_turn_secs is not None else None,
             contributions,
             ttfb,
         )

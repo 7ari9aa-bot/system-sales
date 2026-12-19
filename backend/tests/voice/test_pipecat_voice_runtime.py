@@ -4341,9 +4341,7 @@ async def test_backchannel_does_not_interrupt_but_two_words_do():
 
     def sawtak_handler(request: httpx.Request) -> httpx.Response:
         # ~3 s of greeting audio: the bot is audibly speaking.
-        return httpx.Response(
-            200, content=b"\x05\x00" * 72000, headers={"x-sample-rate": "24000"}
-        )
+        return httpx.Response(200, content=b"\x05\x00" * 72000, headers={"x-sample-rate": "24000"})
 
     async def turn_runner(transcript: str, idempotency_key: str) -> str:  # pragma: no cover
         raise AssertionError("no final transcript, no turn")
