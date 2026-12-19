@@ -187,7 +187,9 @@ def extract_first_phrase(buffer: str) -> tuple[str, str]:
         if len(phrase) > FIRST_PHRASE_MAX_CHARS:
             return "", rest
         if len(phrase.split()) >= FIRST_PHRASE_MIN_WORDS:
-            return phrase, rest[match.end() :]
+            # Same markdown cleaning split_sentences applies: markers
+            # are never spoken as noise.
+            return _MARKDOWN_NOISE.sub("", phrase).strip(), rest[match.end() :]
     return "", rest
 
 

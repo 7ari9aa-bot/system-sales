@@ -4449,6 +4449,41 @@ async def test_streamed_first_phrase_is_not_respeaken_in_final():
         await session.close()
 
 
+async def test_smart_turn_real_analyzer_runs():
+    """The bundled Smart Turn v3 model builds and judges locally.
+
+    This is the production construction path (_build_turn_analyzer):
+    if the ONNX session or model data broke, the gate would silently
+    degrade to fixed-stop VAD on every call — this test makes that
+    loud in CI instead.
+    """
+    pytest.importorskip("pipecat")
+    import time
+
+    from pipecat.audio.turn.base_turn_analyzer import EndOfTurnState
+
+    from app.workers.voice.pipeline import _build_turn_analyzer
+
+    analyzer = _build_turn_analyzer()
+    assert analyzer is not None, "Smart Turn v3 failed to build; gate would degrade"
+    try:
+        # 1 s of silence, then judge: a verdict, fast, either way.
+        analyzer.append_audio(b"\x00\x00" * 16000, True)
+        analyzer.append_audio(b"\x00\x00" * 3200, False)
+        started = time.perf_counter()
+        state, prediction = await analyzer.analyze_end_of_turn()
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        assert state in (EndOfTurnState.COMPLETE, EndOfTurnState.INCOMPLETE)
+        assert prediction is not None
+        assert elapsed_ms < 1000, f"Smart Turn inference {elapsed_ms:.0f}ms is too slow"
+        print(
+            f"smart_turn inference_ms={elapsed_ms:.1f} "
+            f"probability={prediction.probability:.3f} complete={prediction.is_complete}"
+        )
+    finally:
+        await analyzer.cleanup()
+
+
 async def test_latency_breakdown_is_logged_per_turn(caplog):
     """UserBotLatencyObserver + metrics: one breakdown line per turn."""
     import logging
