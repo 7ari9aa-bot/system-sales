@@ -600,7 +600,9 @@ async def test_chat_03_a_customer_by_name_returns_their_own_invoices(db, tenant_
     match = result["matches"][0]
     assert "مريم" in str(match)
     # The other customer's invoice is not part of her record.
-    assert "999" not in str(match)
+    # "999.00" the amount, not "999" — a timestamp's microseconds can
+    # legitimately contain those digits.
+    assert "999.00" not in str(match)
 
 
 # ---------------------------------------------------------------- chat-02
