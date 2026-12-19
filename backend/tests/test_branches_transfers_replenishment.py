@@ -780,10 +780,18 @@ async def test_generation_racing_approval_never_resuggests_the_ordered_goods(db_
 
 
 async def test_branch_summary_row_survives_a_shop_with_no_variants(db, tenant_ctx) -> None:
-    """Zero variants: every branch still appears, with zeros."""
+    """Zero variants: the branch still appears, with zeros.
+
+    tenant_ctx seeds no warehouse, so the branch is created here — the
+    summary must contain exactly its row, not vanish with the catalogue.
+    """
+    branch = await _branch(db, tenant_ctx)
     summaries = await StockViewService.summaries_by_warehouse(db, tenant_ctx.tenant_id)
-    assert summaries, "branches must not vanish when the catalogue is empty"
-    for row in summaries:
-        assert row["variants"] == 0
-        assert row["pieces"] == 0
-        assert row["alerts"] == 0
+    assert [row["warehouse_id"] for row in summaries] == [str(branch.id)]
+    row = summaries[0]
+    assert row["variants"] == 0
+    assert row["pieces"] == 0
+    assert row["out"] == 0
+    assert row["low"] == 0
+    assert row["alerts"] == 0
+    assert row["incoming"] == 0
