@@ -1,0 +1,1049 @@
+"""Assignment automation, internal notes, identity-merge review + undo.
+
+Manual assignment shipped in #413; this pins what was missing around it:
+rules that hand unassigned work to a human (round-robin / least-loaded /
+cap / channel pool / wait-time escalation), staff notes with @mentions
+that never become customer messages, and a merge review queue whose
+merges reverse from a row snapshot instead of being one-way.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import pytest
+import sqlalchemy as sa
+
+from app.core.errors import ConflictError, NotFoundError, ValidationError
+from app.modules.conversations.assignment_rules import AssignmentRuleService
+from app.modules.conversations.internal_notes import ConversationNoteService
+from app.modules.conversations.models import Assignment, Conversation, Message
+from app.modules.conversations.service import ConversationService
+from app.modules.customers.models import (
+    Customer,
+    CustomerIdentity,
+    IdentityMergeCandidate,
+    IdentityMergeEvent,
+    Tag,
+    customer_tags,
+)
+from app.modules.customers.services.merge import IdentityMergeService
+from app.modules.identity.models import Role, TenantUser, User
+
+
+async def _member(db, tenant_id, *, name: str, email: str) -> User:
+    role = (await db.execute(sa.select(Role).where(Role.code == "staff"))).scalar_one()
+    user = User(
+        id=uuid.uuid4(),
+        email=email,
+        password_hash="not-a-real-hash",
+        full_name=name,
+        is_active=True,
+    )
+    db.add(user)
+    await db.flush()
+    db.add(TenantUser(tenant_id=tenant_id, user_id=user.id, role_id=role.id))
+    await db.flush()
+    return user
+
+
+async def _customer(db, tenant_id, *, name="سارة", phone=None, email=None) -> Customer:
+    customer = Customer(id=uuid.uuid4(), tenant_id=tenant_id, name=name, phone=phone, email=email)
+    db.add(customer)
+    await db.flush()
+    return customer
+
+
+async def _conversation(
+    db,
+    tenant_id,
+    customer_id,
+    *,
+    channel="whatsapp",
+    assignee=None,
+    status="open",
+    last_customer_message_at=None,
+) -> Conversation:
+    conversation = Conversation(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        customer_id=customer_id,
+        channel=channel,
+        status=status,
+        assignee_user_id=assignee,
+        last_customer_message_at=last_customer_message_at,
+        last_message_at=last_customer_message_at,
+    )
+    db.add(conversation)
+    await db.flush()
+    return conversation
+
+
+async def test_round_robin_rotates_in_pool_order_and_is_idempotent(db, tenant_ctx):
+    tid = tenant_ctx.tenant_id
+    mona = await _member(db, tid, name="منى", email="mona-rr@test.local")
+    omar = await _member(db, tid, name="عمر", email="omar-rr@test.local")
+    await AssignmentRuleService.create_rule(
+        db,
+        tid,
+        name="واتساب بالتناوب",
+        strategy="round_robin",
+        channels=["whatsapp"],
+        member_user_ids=[mona.id, omar.id],
+    )
+    first_customer = await _customer(db, tid)
+    second_customer = await _customer(db, tid, name="ليلى")
+    first = await _conversation(db, tid, first_customer.id)
+    second = await _conversation(db, tid, second_customer.id)
+
+    eligible = [mona.id, omar.id]
+    assert (
+        await AssignmentRuleService.try_assign(db, tid, first.id, eligible_ids=eligible) == mona.id
+    )
+    assert (
+        await AssignmentRuleService.try_assign(db, tid, second.id, eligible_ids=eligible) == omar.id
+    )
+    assert await AssignmentRuleService.try_assign(db, tid, first.id, eligible_ids=eligible) is None
+    history = await AssignmentRuleService.assignment_history(db, tid, first.id)
+    assert history[0].reason == "rule"
+    assert history[0].assigned_by_user_id is None
+
+
+async def test_rule_respects_channel_pool_cap_and_eligibility(db, tenant_ctx):
+    tid = tenant_ctx.tenant_id
+    mona = await _member(db, tid, name="منى", email="mona-cap@test.local")
+    omar = await _member(db, tid, name="عمر", email="omar-cap@test.local")
+    await AssignmentRuleService.create_rule(
+        db,
+        tid,
+        name="سقف واحد",
+        strategy="least_loaded",
+        channels=["whatsapp"],
+        member_user_ids=[mona.id, omar.id],
+        max_open_per_member=1,
+    )
+    c1 = await _customer(db, tid, name="أ")
+    c2 = await _customer(db, tid, name="ب")
+    c3 = await _customer(db, tid, name="ج")
+    conv1 = await _conversation(db, tid, c1.id)
+    conv2 = await _conversation(db, tid, c2.id)
+    conv3 = await _conversation(db, tid, c3.id)
+    telegram = await _conversation(db, tid, c1.id, channel="telegram")
+
+    eligible = [mona.id, omar.id]
+    assert await AssignmentRuleService.try_assign(db, tid, conv1.id, eligible_ids=eligible)
+    assert await AssignmentRuleService.try_assign(db, tid, conv2.id, eligible_ids=eligible)
+    # Both members at cap: stays unassigned rather than breaking the cap.
+    assert await AssignmentRuleService.try_assign(db, tid, conv3.id, eligible_ids=eligible) is None
+    # Channel not covered by the rule.
+    assert (
+        await AssignmentRuleService.try_assign(db, tid, telegram.id, eligible_ids=eligible) is None
+    )
+    # A pool member who is no longer eligible receives nothing.
+    await ConversationService.assign(
+        db, tid, conv1.id, assigned_to_user_id=None, assigned_by_user_id=tenant_ctx.user.id
+    )
+    assert await AssignmentRuleService.try_assign(db, tid, conv1.id, eligible_ids=[omar.id]) is None
+
+
+async def test_sweep_assigns_backlog_once_and_escalates_waiting(db, tenant_ctx):
+    tid = tenant_ctx.tenant_id
+    mona = await _member(db, tid, name="منى", email="mona-sw@test.local")
+    omar = await _member(db, tid, name="عمر", email="omar-sw@test.local")
+    await AssignmentRuleService.create_rule(
+        db,
+        tid,
+        name="تصعيد",
+        strategy="least_loaded",
+        member_user_ids=[mona.id, omar.id],
+        escalate_after_minutes=30,
+    )
+    now = datetime.now(UTC)
+    waiting_customer = await _customer(db, tid, name="منتظرة")
+    waiting = await _conversation(
+        db,
+        tid,
+        waiting_customer.id,
+        assignee=mona.id,
+        last_customer_message_at=now - timedelta(hours=2),
+    )
+    db.add(
+        Assignment(
+            tenant_id=tid,
+            conversation_id=waiting.id,
+            assigned_to_user_id=mona.id,
+            assigned_by_user_id=None,
+            reason="rule",
+            created_at=now - timedelta(hours=2),
+        )
+    )
+    backlog_customer = await _customer(db, tid, name="جديدة")
+    backlog = await _conversation(db, tid, backlog_customer.id, last_customer_message_at=now)
+    await db.flush()
+
+    async def eligible(channel: str):
+        return [mona.id, omar.id]
+
+    result = await AssignmentRuleService.sweep(db, tid, eligible_for_channel=eligible, now=now)
+    assert result == {"assigned": 1, "escalated": 1}
+    await db.refresh(waiting)
+    await db.refresh(backlog)
+    assert waiting.assignee_user_id == omar.id
+    assert backlog.assignee_user_id in (mona.id, omar.id)
+
+    result = await AssignmentRuleService.sweep(db, tid, eligible_for_channel=eligible, now=now)
+    assert result == {"assigned": 0, "escalated": 0}
+    history = await AssignmentRuleService.assignment_history(db, tid, waiting.id)
+    assert history[0].reason == "escalation"
+
+
+async def test_escalation_skips_conversation_already_answered(db, tenant_ctx):
+    tid = tenant_ctx.tenant_id
+    mona = await _member(db, tid, name="منى", email="mona-ans@test.local")
+    omar = await _member(db, tid, name="عمر", email="omar-ans@test.local")
+    await AssignmentRuleService.create_rule(
+        db,
+        tid,
+        name="تصعيد",
+        member_user_ids=[mona.id, omar.id],
+        escalate_after_minutes=30,
+    )
+    now = datetime.now(UTC)
+    customer = await _customer(db, tid)
+    conversation = await _conversation(
+        db,
+        tid,
+        customer.id,
+        assignee=mona.id,
+        last_customer_message_at=now - timedelta(hours=2),
+    )
+    db.add(
+        Message(
+            tenant_id=tid,
+            conversation_id=conversation.id,
+            channel="whatsapp",
+            direction="outbound",
+            sender_type="agent",
+            sender_user_id=mona.id,
+            body="تم الرد",
+            created_at=now - timedelta(hours=1),
+        )
+    )
+    await db.flush()
+
+    async def eligible(channel: str):
+        return [mona.id, omar.id]
+
+    result = await AssignmentRuleService.sweep(db, tid, eligible_for_channel=eligible, now=now)
+    assert result["escalated"] == 0
+    await db.refresh(conversation)
+    assert conversation.assignee_user_id == mona.id
+
+
+async def test_note_mention_notifies_via_outbox_and_retry_is_idempotent(db, tenant_ctx):
+    tid = tenant_ctx.tenant_id
+    author = await _member(db, tid, name="الكاتبة", email="author@test.local")
+    mentioned = await _member(db, tid, name="المذكور", email="mentioned@test.local")
+    customer = await _customer(db, tid)
+    conversation = await _conversation(db, tid, customer.id)
+
+    note = await ConversationNoteService.create_note(
+        db,
+        tid,
+        conversation.id,
+        author_user_id=author.id,
+        body="راجع المقاس قبل الرد",
+        mentioned_user_ids=[mentioned.id, author.id],
+        eligible_ids=[author.id, mentioned.id],
+        idempotency_key="note-key-1",
+    )
+    assert note["author_name"] == "الكاتبة"
+    assert [m["user_id"] for m in note["mentions"]] == [str(mentioned.id)]
+
+    events = (
+        (
+            await db.execute(
+                sa.text(
+                    "SELECT payload FROM outbox_events "
+                    "WHERE payload->>'event_type' = 'conversation.note_mentioned'"
+                ),
+                {},
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(events) == 1
+    assert events[0]["mentioned_user_ids"] == [str(mentioned.id)]
+    assert "راجع" not in str(events[0])
+    messages = (
+        await db.execute(
+            sa.select(sa.func.count()).where(Message.conversation_id == conversation.id)
+        )
+    ).scalar_one()
+    assert messages == 0
+
+    retry = await ConversationNoteService.create_note(
+        db,
+        tid,
+        conversation.id,
+        author_user_id=author.id,
+        body="راجع المقاس قبل الرد",
+        mentioned_user_ids=[mentioned.id],
+        eligible_ids=[author.id, mentioned.id],
+        idempotency_key="note-key-1",
+    )
+    assert retry["id"] == note["id"]
+    notes = await ConversationNoteService.list_notes(db, tid, conversation.id)
+    assert len(notes) == 1
+
+
+async def test_note_mention_of_ineligible_member_is_refused(db, tenant_ctx):
+    tid = tenant_ctx.tenant_id
+    author = await _member(db, tid, name="الكاتبة", email="author2@test.local")
+    customer = await _customer(db, tid)
+    conversation = await _conversation(db, tid, customer.id)
+    with pytest.raises(NotFoundError):
+        await ConversationNoteService.create_note(
+            db,
+            tid,
+            conversation.id,
+            author_user_id=author.id,
+            body="ملاحظة",
+            mentioned_user_ids=[uuid.uuid4()],
+            eligible_ids=[author.id],
+        )
+
+
+async def test_detect_queues_email_and_phone_identity_pairs_without_pii(db, tenant_ctx):
+    tid = tenant_ctx.tenant_id
+    await _customer(db, tid, name="سارة", email="Sara@Example.com")
+    await _customer(db, tid, name="سارة أحمد", email="sara@example.com")
+    await _customer(db, tid, name="منى", phone="+201012345678")
+    d = await _customer(db, tid, name="منى سامي")
+    db.add(
+        CustomerIdentity(
+            tenant_id=tid, customer_id=d.id, channel="whatsapp", external_id="201012345678"
+        )
+    )
+    await db.flush()
+
+    result = await IdentityMergeService.detect_candidates(db, tid)
+    assert result["queued"] == 2
+    candidates = await IdentityMergeService.list_candidates(db, tid)
+    assert len(candidates) == 2
+    evidence = str([cand["evidence"] for cand in candidates])
+    assert "same_email" in evidence
+    assert "phone_matches_channel_identity" in evidence
+    assert "sara@example.com" not in evidence.lower()
+    assert "201012345678" not in evidence
+    assert all(
+        cand["customer_a"]["email"] is None or cand["customer_a"]["email"].startswith("•••")
+        for cand in candidates
+    )
+    assert (await IdentityMergeService.detect_candidates(db, tid))["queued"] == 0
+
+
+async def test_merge_review_choose_survivor_then_undo_restores_everything(db, tenant_ctx):
+    tid = tenant_ctx.tenant_id
+    survivor = await _customer(db, tid, name="سارة", email="sara@example.com")
+    away = await _customer(db, tid, name="سارة أحمد", phone="+201099988877")
+    db.add(
+        CustomerIdentity(
+            tenant_id=tid, customer_id=away.id, channel="whatsapp", external_id="201099988877"
+        )
+    )
+    tag = Tag(id=uuid.uuid4(), tenant_id=tid, name="مهمة")
+    db.add(tag)
+    await db.flush()
+    await db.execute(customer_tags.insert().values(customer_id=away.id, tag_id=tag.id))
+    survivor_conv = await _conversation(db, tid, survivor.id)
+    away_conv = await _conversation(db, tid, away.id)
+    away_conv.unread_count = 3
+    db.add(
+        Message(
+            tenant_id=tid,
+            conversation_id=away_conv.id,
+            channel="whatsapp",
+            direction="inbound",
+            sender_type="customer",
+            body="أريد المقاس المتوسط",
+        )
+    )
+    await db.flush()
+    away.lifetime_value = 250
+    await db.flush()
+
+    candidate = await IdentityMergeService.create_merge_candidate(
+        db, tid, customer_a_id=away.id, customer_b_id=survivor.id, match_type="manual"
+    )
+    resolved = await IdentityMergeService.resolve_merge_candidate(
+        db,
+        tid,
+        candidate_id=candidate.id,
+        decision="merged",
+        canonical_customer_id=survivor.id,
+        decided_by_user_id=tenant_ctx.user.id,
+    )
+    assert resolved.status == "merged"
+    again = await IdentityMergeService.resolve_merge_candidate(
+        db, tid, candidate_id=candidate.id, decision="merged"
+    )
+    assert again.status == "merged"
+    with pytest.raises(ConflictError):
+        await IdentityMergeService.resolve_merge_candidate(
+            db, tid, candidate_id=candidate.id, decision="rejected"
+        )
+
+    await db.refresh(away)
+    await db.refresh(survivor)
+    await db.refresh(away_conv)
+    assert away.merged_into_customer_id == survivor.id
+    assert survivor.lifetime_value == 250
+    assert away_conv.status == "closed"
+    folded_messages = (
+        await db.execute(
+            sa.select(sa.func.count()).where(Message.conversation_id == survivor_conv.id)
+        )
+    ).scalar_one()
+    assert folded_messages == 1
+
+    events = await IdentityMergeService.list_merge_events(db, tid)
+    assert len(events) == 1
+    assert events[0]["reversible"] is True
+
+    undone = await IdentityMergeService.undo_merge(
+        db,
+        tid,
+        merge_event_id=uuid.UUID(events[0]["id"]),
+        performed_by_user_id=tenant_ctx.user.id,
+    )
+    assert undone["already_undone"] is False
+    undone2 = await IdentityMergeService.undo_merge(
+        db, tid, merge_event_id=uuid.UUID(events[0]["id"])
+    )
+    assert undone2["already_undone"] is True
+
+    await db.refresh(away)
+    await db.refresh(survivor)
+    await db.refresh(away_conv)
+    assert away.merged_into_customer_id is None
+    assert away.lifetime_value == 250
+    assert survivor.lifetime_value == 0
+    assert away_conv.status == "open"
+    assert away_conv.customer_id == away.id
+    assert away_conv.unread_count == 3
+    restored_messages = (
+        await db.execute(sa.select(sa.func.count()).where(Message.conversation_id == away_conv.id))
+    ).scalar_one()
+    assert restored_messages == 1
+    identity_owner = (
+        await db.execute(
+            sa.select(CustomerIdentity.customer_id).where(
+                CustomerIdentity.tenant_id == tid,
+                CustomerIdentity.external_id == "201099988877",
+            )
+        )
+    ).scalar_one()
+    assert identity_owner == away.id
+    away_tags = (
+        (
+            await db.execute(
+                sa.select(customer_tags.c.tag_id).where(customer_tags.c.customer_id == away.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert away_tags == [tag.id]
+    survivor_tags = (
+        (
+            await db.execute(
+                sa.select(customer_tags.c.tag_id).where(customer_tags.c.customer_id == survivor.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert survivor_tags == []
+    refreshed = (
+        await db.execute(
+            sa.select(IdentityMergeCandidate).where(IdentityMergeCandidate.id == candidate.id)
+        )
+    ).scalar_one()
+    await db.refresh(refreshed)
+    assert refreshed.status == "pending"
+
+
+async def test_rejected_pair_is_not_resurrected_by_detection(db, tenant_ctx):
+    tid = tenant_ctx.tenant_id
+    await _customer(db, tid, name="هبة", email="heba@example.com")
+    await _customer(db, tid, name="هبة محمد", email="heba@example.com")
+    await IdentityMergeService.detect_candidates(db, tid)
+    candidate = (
+        await db.execute(
+            sa.select(IdentityMergeCandidate).where(IdentityMergeCandidate.tenant_id == tid)
+        )
+    ).scalar_one()
+    await IdentityMergeService.resolve_merge_candidate(
+        db, tid, candidate_id=candidate.id, decision="rejected"
+    )
+    assert (await IdentityMergeService.detect_candidates(db, tid))["queued"] == 0
+
+
+async def test_undo_refuses_merge_without_snapshot(db, tenant_ctx):
+    tid = tenant_ctx.tenant_id
+    a = await _customer(db, tid, name="أ")
+    b = await _customer(db, tid, name="ب")
+    b.merged_into_customer_id = a.id
+    event = IdentityMergeEvent(
+        tenant_id=tid,
+        canonical_customer_id=a.id,
+        merged_away_customer_id=b.id,
+        source="human",
+        details={},
+    )
+    db.add(event)
+    await db.flush()
+    with pytest.raises(ConflictError):
+        await IdentityMergeService.undo_merge(db, tid, merge_event_id=event.id)
+
+
+async def test_fold_moves_notes_and_restores_assignee_and_status(db, tenant_ctx):
+    """Blocker: folding hid internal notes and lost owner/waiting state."""
+    tid = tenant_ctx.tenant_id
+    mona = await _member(db, tid, name="منى", email="mona-fold@test.local")
+    survivor = await _customer(db, tid, name="سارة")
+    away = await _customer(db, tid, name="سارة أحمد")
+    survivor_conv = await _conversation(db, tid, survivor.id)
+    away_conv = await _conversation(db, tid, away.id, assignee=mona.id, status="waiting_human")
+    await ConversationNoteService.create_note(
+        db,
+        tid,
+        away_conv.id,
+        author_user_id=mona.id,
+        body="ملاحظة داخلية مهمة",
+        eligible_ids=[mona.id],
+    )
+    await db.flush()
+
+    await IdentityMergeService.merge(
+        db, tid, canonical_customer_id=survivor.id, merged_away_customer_id=away.id
+    )
+    await db.refresh(survivor_conv)
+    await db.refresh(away_conv)
+    assert away_conv.status == "closed"
+    # The note is visible where the conversation now lives, and the work
+    # keeps its owner and waiting state.
+    notes = await ConversationNoteService.list_notes(db, tid, survivor_conv.id)
+    assert [n["body"] for n in notes] == ["ملاحظة داخلية مهمة"]
+    assert survivor_conv.assignee_user_id == mona.id
+    assert survivor_conv.status == "waiting_human"
+
+    events = await IdentityMergeService.list_merge_events(db, tid)
+    await IdentityMergeService.undo_merge(db, tid, merge_event_id=uuid.UUID(events[0]["id"]))
+    await db.refresh(survivor_conv)
+    await db.refresh(away_conv)
+    # Original status/assignee restored — not forced back to open/unassigned.
+    assert away_conv.status == "waiting_human"
+    assert away_conv.assignee_user_id == mona.id
+    assert away_conv.customer_id == away.id
+    assert survivor_conv.assignee_user_id is None
+    assert survivor_conv.status == "open"
+    assert await ConversationNoteService.list_notes(db, tid, survivor_conv.id) == []
+    notes = await ConversationNoteService.list_notes(db, tid, away_conv.id)
+    assert [n["body"] for n in notes] == ["ملاحظة داخلية مهمة"]
+
+
+async def test_merge_consolidates_credit_accounts_and_held_carts(db, tenant_ctx):
+    """Blocker: accounts/ledger/held carts stayed split on the dead record."""
+    from decimal import Decimal
+
+    from app.modules.customer_accounts.service import CustomerAccountService
+    from app.modules.inventory.models import Warehouse
+    from app.modules.orders.models import Order
+    from app.modules.pos.models import PosHeldCart, PosRegister, PosSession
+
+    tid = tenant_ctx.tenant_id
+    survivor = await _customer(db, tid, name="سارة")
+    away = await _customer(db, tid, name="سارة أحمد")
+    await CustomerAccountService.open_account(db, tid, survivor.id, credit_limit="100", note="أ")
+    away_account = await CustomerAccountService.open_account(
+        db, tid, away.id, credit_limit="100", note="ب"
+    )
+    await CustomerAccountService.adjust(db, tid, survivor.id, amount="30", reason="رصيد سابق")
+    order = Order(
+        id=uuid.uuid4(), tenant_id=tid, customer_id=away.id, number=f"M-{uuid.uuid4().hex[:8]}"
+    )
+    db.add(order)
+    await db.flush()
+    await CustomerAccountService.charge(db, tid, away.id, sale_total="70", order_id=order.id)
+    warehouse = Warehouse(tenant_id=tid, name="رئيسي", code=f"W{uuid.uuid4().hex[:4]}")
+    db.add(warehouse)
+    await db.flush()
+    register = PosRegister(
+        tenant_id=tid, name="كاشير", code=f"R{uuid.uuid4().hex[:4]}", warehouse_id=warehouse.id
+    )
+    db.add(register)
+    await db.flush()
+    pos_session = PosSession(tenant_id=tid, register_id=register.id, opening_float=Decimal("0"))
+    db.add(pos_session)
+    await db.flush()
+    cart = PosHeldCart(
+        tenant_id=tid, session_id=pos_session.id, customer_id=away.id, label="سلة", items=[]
+    )
+    db.add(cart)
+    await db.flush()
+
+    await IdentityMergeService.merge(
+        db, tid, canonical_customer_id=survivor.id, merged_away_customer_id=away.id
+    )
+    # One account, summed limit, combined balance; nothing on the dead row.
+    assert await CustomerAccountService.balance(db, tid, survivor.id) == Decimal("100.00")
+    assert await CustomerAccountService.balance(db, tid, away.id) == Decimal("0.00")
+    assert await CustomerAccountService.get_account(db, tid, away.id) is None
+    merged_account = await CustomerAccountService.get_account(db, tid, survivor.id)
+    assert Decimal(str(merged_account.credit_limit)) == Decimal("200.00")
+    # The per-invoice debt followed the order to the survivor.
+    assert await CustomerAccountService.unpaid_on_order(db, tid, survivor.id, order.id) == Decimal(
+        "70.00"
+    )
+    await db.refresh(cart)
+    assert cart.customer_id == survivor.id
+    await db.refresh(order)
+    assert order.customer_id == survivor.id
+
+    events = await IdentityMergeService.list_merge_events(db, tid)
+    await IdentityMergeService.undo_merge(db, tid, merge_event_id=uuid.UUID(events[0]["id"]))
+    assert await CustomerAccountService.balance(db, tid, survivor.id) == Decimal("30.00")
+    assert await CustomerAccountService.balance(db, tid, away.id) == Decimal("70.00")
+    restored = await CustomerAccountService.get_account(db, tid, away.id)
+    assert restored is not None and restored.id == away_account.id
+    assert Decimal(str(restored.credit_limit)) == Decimal("100.00")
+    survivor_account = await CustomerAccountService.get_account(db, tid, survivor.id)
+    await db.refresh(survivor_account)
+    assert Decimal(str(survivor_account.credit_limit)) == Decimal("100.00")
+    await db.refresh(cart)
+    assert cart.customer_id == away.id
+
+
+async def test_merge_moves_away_only_account_to_survivor_and_back(db, tenant_ctx):
+    from decimal import Decimal
+
+    from app.modules.customer_accounts.service import CustomerAccountService
+
+    tid = tenant_ctx.tenant_id
+    survivor = await _customer(db, tid, name="سارة")
+    away = await _customer(db, tid, name="سارة أحمد")
+    account = await CustomerAccountService.open_account(db, tid, away.id, credit_limit="200")
+    await CustomerAccountService.charge(db, tid, away.id, sale_total="80")
+
+    await IdentityMergeService.merge(
+        db, tid, canonical_customer_id=survivor.id, merged_away_customer_id=away.id
+    )
+    moved = await CustomerAccountService.get_account(db, tid, survivor.id)
+    assert moved is not None and moved.id == account.id
+    assert await CustomerAccountService.balance(db, tid, survivor.id) == Decimal("80.00")
+    assert await CustomerAccountService.balance(db, tid, away.id) == Decimal("0.00")
+
+    events = await IdentityMergeService.list_merge_events(db, tid)
+    await IdentityMergeService.undo_merge(db, tid, merge_event_id=uuid.UUID(events[0]["id"]))
+    back = await CustomerAccountService.get_account(db, tid, away.id)
+    assert back is not None and back.id == account.id
+    assert await CustomerAccountService.get_account(db, tid, survivor.id) is None
+    assert await CustomerAccountService.balance(db, tid, away.id) == Decimal("80.00")
+    assert await CustomerAccountService.balance(db, tid, survivor.id) == Decimal("0.00")
+
+
+async def test_detect_candidates_advances_past_the_first_page(db, tenant_ctx):
+    """Starvation: already-queued pairs must not refill every LIMIT page."""
+    tid = tenant_ctx.tenant_id
+    for index in range(3):
+        await _customer(db, tid, name=f"عميلة {index} أ", email=f"dup{index}@example.com")
+        await _customer(db, tid, name=f"عميلة {index} ب", email=f"DUP{index}@example.com")
+    first = await IdentityMergeService.detect_candidates(db, tid, limit=2)
+    assert first["queued"] == 2
+    second = await IdentityMergeService.detect_candidates(db, tid, limit=2)
+    assert second["queued"] == 1
+    third = await IdentityMergeService.detect_candidates(db, tid, limit=2)
+    assert third["queued"] == 0
+
+
+async def test_sweep_resolves_eligibility_fresh_for_each_conversation(db, tenant_ctx):
+    """A member who leaves mid-sweep stops receiving work immediately."""
+    tid = tenant_ctx.tenant_id
+    mona = await _member(db, tid, name="منى", email="mona-fresh@test.local")
+    omar = await _member(db, tid, name="عمر", email="omar-fresh@test.local")
+    await AssignmentRuleService.create_rule(
+        db, tid, name="بالتناوب", member_user_ids=[mona.id, omar.id]
+    )
+    first = await _conversation(db, tid, (await _customer(db, tid, name="أ")).id)
+    second = await _conversation(db, tid, (await _customer(db, tid, name="ب")).id)
+    calls = 0
+
+    async def eligible(channel: str):
+        nonlocal calls
+        calls += 1
+        # Omar leaves after the first assignment.
+        return [mona.id, omar.id] if calls == 1 else [mona.id]
+
+    result = await AssignmentRuleService.sweep(db, tid, eligible_for_channel=eligible)
+    assert result["assigned"] == 2
+    await db.refresh(first)
+    await db.refresh(second)
+    assert first.assignee_user_id == mona.id
+    assert second.assignee_user_id == mona.id
+
+
+async def test_priority_zero_rule_applies_first(db, tenant_ctx):
+    tid = tenant_ctx.tenant_id
+    mona = await _member(db, tid, name="منى", email="mona-p0@test.local")
+    omar = await _member(db, tid, name="عمر", email="omar-p0@test.local")
+    await AssignmentRuleService.create_rule(
+        db, tid, name="عادية", member_user_ids=[omar.id], priority=100
+    )
+    await AssignmentRuleService.create_rule(
+        db, tid, name="أولى", member_user_ids=[mona.id], priority=0
+    )
+    conversation = await _conversation(db, tid, (await _customer(db, tid)).id)
+    assert (
+        await AssignmentRuleService.try_assign(
+            db, tid, conversation.id, eligible_ids=[mona.id, omar.id]
+        )
+        == mona.id
+    )
+
+
+async def test_axis_errors_are_fusha(db, tenant_ctx):
+    tid = tenant_ctx.tenant_id
+    author = await _member(db, tid, name="الكاتبة", email="author-ar@test.local")
+    conversation = await _conversation(db, tid, (await _customer(db, tid)).id)
+    with pytest.raises(ValidationError) as note_error:
+        await ConversationNoteService.create_note(
+            db, tid, conversation.id, author_user_id=author.id, body="  ", eligible_ids=[author.id]
+        )
+    assert "الملاحظة" in str(note_error.value)
+    with pytest.raises(ValidationError) as rule_error:
+        await AssignmentRuleService.create_rule(db, tid, name=" ", priority=-1)
+    assert "اسم القاعدة" in str(rule_error.value)
+    a = await _customer(db, tid, name="أ")
+    b = await _customer(db, tid, name="ب")
+    b.merged_into_customer_id = a.id
+    event = IdentityMergeEvent(
+        tenant_id=tid, canonical_customer_id=a.id, merged_away_customer_id=b.id, details={}
+    )
+    db.add(event)
+    await db.flush()
+    with pytest.raises(ConflictError) as undo_error:
+        await IdentityMergeService.undo_merge(db, tid, merge_event_id=event.id)
+    assert "التراجع" in str(undo_error.value)
+
+
+# ---------------------------------------------------------------------------
+# Real concurrency: separate connections, committed rows. The savepoint
+# fixture above cannot express these races — the other transaction must be
+# able to commit (or block) independently.
+# ---------------------------------------------------------------------------
+
+
+async def _committed_tenant(_engine):
+    """A committed tenant + owner on its own connections; caller cleans up."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.core.db import bind_tenant
+    from tests._tenant_factory import make_tenant_row
+
+    factory = async_sessionmaker(_engine, expire_on_commit=False)
+    tenant_id = uuid.uuid4()
+    async with factory() as session:
+        owner = User(
+            id=uuid.uuid4(),
+            email=f"conc-{tenant_id.hex[:10]}@test.local",
+            password_hash="x",
+            full_name="مالك الاختبار",
+        )
+        session.add(owner)
+        await session.flush()
+        await make_tenant_row(
+            session,
+            tenant_id=tenant_id,
+            slug=f"conc-{tenant_id.hex[:10]}",
+            name="متجر التزامن",
+            owner_user_id=owner.id,
+        )
+        await bind_tenant(session, tenant_id)
+        await session.commit()
+    return factory, tenant_id, owner.id
+
+
+async def _purge_committed_tenant(_engine, tenant_id):
+    async with _engine.begin() as conn:
+        await conn.execute(sa.text("DELETE FROM tenants WHERE id = :id"), {"id": str(tenant_id)})
+
+
+async def test_escalation_rechecks_reply_that_commits_after_the_scan(_engine):
+    """Blocker 1: a reply landing between scan and lock stops escalation."""
+    import asyncio
+
+    from app.core.db import bind_tenant
+
+    factory, tid, owner_id = await _committed_tenant(_engine)
+    try:
+        now = datetime.now(UTC)
+        async with factory() as session:
+            await bind_tenant(session, tid)
+            mona = await _member(session, tid, name="منى", email=f"mona-{tid.hex[:6]}@t.local")
+            omar = await _member(session, tid, name="عمر", email=f"omar-{tid.hex[:6]}@t.local")
+            await AssignmentRuleService.create_rule(
+                session,
+                tid,
+                name="تصعيد",
+                member_user_ids=[mona.id, omar.id],
+                escalate_after_minutes=30,
+            )
+            customer = await _customer(session, tid)
+            waiting = await _conversation(
+                session,
+                tid,
+                customer.id,
+                assignee=mona.id,
+                last_customer_message_at=now - timedelta(hours=2),
+            )
+            session.add(
+                Assignment(
+                    tenant_id=tid,
+                    conversation_id=waiting.id,
+                    assigned_to_user_id=mona.id,
+                    reason="rule",
+                    created_at=now - timedelta(hours=2),
+                )
+            )
+            await session.commit()
+            mona_id, omar_id, waiting_id = mona.id, omar.id, waiting.id
+
+        replied = False
+
+        async def eligible(channel: str):
+            # The sweep has scanned and found the conversation waiting;
+            # before it locks the row, the owner replies on ANOTHER
+            # connection and commits.
+            nonlocal replied
+            if not replied:
+                replied = True
+                async with factory() as other:
+                    await bind_tenant(other, tid)
+                    other.add(
+                        Message(
+                            tenant_id=tid,
+                            conversation_id=waiting_id,
+                            channel="whatsapp",
+                            direction="outbound",
+                            sender_type="agent",
+                            sender_user_id=mona_id,
+                            body="تم الرد",
+                            created_at=datetime.now(UTC),
+                        )
+                    )
+                    await other.commit()
+            return [mona_id, omar_id]
+
+        async with factory() as session:
+            await bind_tenant(session, tid)
+            result = await asyncio.wait_for(
+                AssignmentRuleService.sweep(session, tid, eligible_for_channel=eligible, now=now),
+                timeout=30,
+            )
+            await session.commit()
+        assert replied
+        assert result["escalated"] == 0
+        async with factory() as session:
+            await bind_tenant(session, tid)
+            assignee = (
+                await session.execute(
+                    sa.select(Conversation.assignee_user_id).where(Conversation.id == waiting_id)
+                )
+            ).scalar_one()
+            assert assignee == mona_id
+    finally:
+        await _purge_committed_tenant(_engine, tid)
+
+
+async def test_merge_does_not_sweep_rows_created_after_the_snapshot(_engine):
+    """Blocker 2: a child row created during the merge is not moved by it,
+    and undo does not drag it anywhere either."""
+    import asyncio
+
+    from app.core.db import bind_tenant
+    from app.modules.customers.models import Note
+
+    factory, tid, owner_id = await _committed_tenant(_engine)
+    try:
+        async with factory() as session:
+            await bind_tenant(session, tid)
+            survivor = await _customer(session, tid, name="سارة")
+            away = await _customer(session, tid, name="سارة أحمد")
+            await session.commit()
+            survivor_id, away_id = survivor.id, away.id
+
+        async with factory() as merge_session:
+            await bind_tenant(merge_session, tid)
+            await IdentityMergeService.merge(
+                merge_session,
+                tid,
+                canonical_customer_id=survivor_id,
+                merged_away_customer_id=away_id,
+            )
+
+            # The merge transaction is still open (snapshot taken, rows
+            # moved). A note for the away customer created now, on another
+            # connection, must not be swept onto the survivor.
+            async def create_note():
+                async with factory() as other:
+                    await bind_tenant(other, tid)
+                    note = Note(id=uuid.uuid4(), tenant_id=tid, customer_id=away_id, body="لاحقة")
+                    other.add(note)
+                    await other.commit()
+                    return note.id
+
+            note_task = asyncio.create_task(create_note())
+            await asyncio.sleep(0.5)
+            await merge_session.commit()
+            note_id = await asyncio.wait_for(note_task, timeout=30)
+
+        async with factory() as session:
+            await bind_tenant(session, tid)
+            owner = (
+                await session.execute(sa.select(Note.customer_id).where(Note.id == note_id))
+            ).scalar_one()
+            assert owner == away_id
+            events = await IdentityMergeService.list_merge_events(session, tid)
+            await IdentityMergeService.undo_merge(
+                session, tid, merge_event_id=uuid.UUID(events[0]["id"])
+            )
+            await session.commit()
+        async with factory() as session:
+            await bind_tenant(session, tid)
+            owner = (
+                await session.execute(sa.select(Note.customer_id).where(Note.id == note_id))
+            ).scalar_one()
+            assert owner == away_id
+    finally:
+        await _purge_committed_tenant(_engine, tid)
+
+
+async def test_concurrent_double_undo_reverses_exactly_once(_engine):
+    """Two undos racing: one reverses, the other reports already-undone."""
+    import asyncio
+
+    from app.core.db import bind_tenant
+
+    factory, tid, owner_id = await _committed_tenant(_engine)
+    try:
+        async with factory() as session:
+            await bind_tenant(session, tid)
+            survivor = await _customer(session, tid, name="سارة")
+            away = await _customer(session, tid, name="سارة أحمد")
+            away.lifetime_value = 250
+            await session.flush()
+            await IdentityMergeService.merge(
+                session,
+                tid,
+                canonical_customer_id=survivor.id,
+                merged_away_customer_id=away.id,
+            )
+            await session.commit()
+            survivor_id, away_id = survivor.id, away.id
+        async with factory() as session:
+            await bind_tenant(session, tid)
+            events = await IdentityMergeService.list_merge_events(session, tid)
+            event_id = uuid.UUID(events[0]["id"])
+
+        async def undo_once():
+            async with factory() as session:
+                await bind_tenant(session, tid)
+                result = await IdentityMergeService.undo_merge(
+                    session, tid, merge_event_id=event_id
+                )
+                await session.commit()
+                return result
+
+        results = await asyncio.wait_for(asyncio.gather(undo_once(), undo_once()), timeout=30)
+        assert sorted(r["already_undone"] for r in results) == [False, True]
+        async with factory() as session:
+            await bind_tenant(session, tid)
+            rows = (
+                await session.execute(
+                    sa.select(Customer.id, Customer.lifetime_value).where(
+                        Customer.id.in_([survivor_id, away_id])
+                    )
+                )
+            ).all()
+            values = {row.id: row.lifetime_value for row in rows}
+            # Subtracted once, not twice.
+            assert values[survivor_id] == 0
+            assert values[away_id] == 250
+    finally:
+        await _purge_committed_tenant(_engine, tid)
+
+
+async def test_assign_reads_previous_assignee_committed_by_another_session(_engine):
+    """Stale previous_assignee must not ring the bell for a no-op reassign."""
+    from app.core.db import bind_tenant
+
+    factory, tid, owner_id = await _committed_tenant(_engine)
+    try:
+        async with factory() as session:
+            await bind_tenant(session, tid)
+            omar = await _member(session, tid, name="عمر", email=f"omar-{tid.hex[:6]}@t.local")
+            customer = await _customer(session, tid)
+            conversation = await _conversation(session, tid, customer.id)
+            await session.commit()
+            omar_id, conversation_id = omar.id, conversation.id
+
+        async with factory() as stale_session:
+            await bind_tenant(stale_session, tid)
+            # Load (and hold) the unassigned copy in this session.
+            loaded = (
+                await stale_session.execute(
+                    sa.select(Conversation).where(Conversation.id == conversation_id)
+                )
+            ).scalar_one()
+            assert loaded.assignee_user_id is None
+            # Another session assigns to Omar and commits.
+            async with factory() as other:
+                await bind_tenant(other, tid)
+                await ConversationService.assign(
+                    other,
+                    tid,
+                    conversation_id,
+                    assigned_to_user_id=omar_id,
+                    assigned_by_user_id=owner_id,
+                )
+                await other.commit()
+            # Re-assigning Omar from the stale session is a no-op for the
+            # bell: previous assignee IS Omar, read under the lock.
+            await ConversationService.assign(
+                stale_session,
+                tid,
+                conversation_id,
+                assigned_to_user_id=omar_id,
+                assigned_by_user_id=owner_id,
+            )
+            await stale_session.commit()
+
+        async with factory() as session:
+            await bind_tenant(session, tid)
+            events = (
+                await session.execute(
+                    sa.text(
+                        "SELECT count(*) FROM outbox_events "
+                        "WHERE payload->>'conversation_id' = :t "
+                        "AND payload->>'event_type' = 'conversation.assigned'"
+                    ),
+                    {"t": str(conversation_id)},
+                )
+            ).scalar_one()
+            assert events == 1
+    finally:
+        await _purge_committed_tenant(_engine, tid)

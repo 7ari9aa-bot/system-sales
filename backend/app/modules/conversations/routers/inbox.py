@@ -39,7 +39,9 @@ from app.modules.conversations.outbound_media import (
 )
 from app.modules.conversations.outbound_media_service import OutboundMediaService
 from app.modules.conversations.routers._deps import (
+    AssignmentRuleRequest,
     AssignRequest,
+    ConversationNoteRequest,
     ListStateRequest,
     ReactionRequest,
     ReadSignalRequest,
@@ -1003,6 +1005,165 @@ async def assign(
         "conversation_id": str(conversation_id),
         "assignee_user_id": str(body.user_id) if body.user_id else None,
     }
+
+
+def _rule_out(rule, member_names: dict) -> dict:
+    return {
+        "id": str(rule.id),
+        "name": rule.name,
+        "enabled": rule.enabled,
+        "priority": rule.priority,
+        "strategy": rule.strategy,
+        "channels": list(rule.channels or []),
+        "members": [
+            {"user_id": str(member), "name": member_names.get(uuid.UUID(str(member)))}
+            for member in (rule.member_user_ids or [])
+        ],
+        "max_open_per_member": rule.max_open_per_member,
+        "escalate_after_minutes": rule.escalate_after_minutes,
+        "last_assigned_user_id": (
+            str(rule.last_assigned_user_id) if rule.last_assigned_user_id else None
+        ),
+    }
+
+
+async def _validate_rule_members(ctx: TenantContext, body: AssignmentRuleRequest) -> None:
+    """Every named pool member must be eligible on at least one covered
+    channel — a rule naming someone who can never open the work is a
+    configuration error the merchant should hear about now, not a queue
+    that silently never moves. Same refusal shape as manual assignment."""
+    if not body.member_user_ids:
+        return
+    channels = body.channels or [None]
+    eligible: set[uuid.UUID] = set()
+    for channel in channels:
+        eligible.update(member["id"] for member in await _eligible_assignees(ctx, channel))
+    if any(member not in eligible for member in body.member_user_ids):
+        raise NotFoundError(
+            "أحد أعضاء القاعدة لم يعد مؤهلًا لاستلام المحادثات؛ أزِله من القاعدة ثم احفظ"
+        )
+
+
+@router.get("/inbox/assignment-rules")
+async def list_assignment_rules(
+    ctx: TenantContext = Depends(require_permission("conversations:read")),
+):
+    from app.modules.conversations.assignment_rules import AssignmentRuleService
+
+    rules = await AssignmentRuleService.list_rules(ctx.session, ctx.tenant_id)
+    names = {member["id"]: member["name"] for member in await _eligible_assignees(ctx, None)}
+    return [_rule_out(rule, names) for rule in rules]
+
+
+@router.post("/inbox/assignment-rules", status_code=201)
+async def create_assignment_rule(
+    body: AssignmentRuleRequest,
+    ctx: TenantContext = Depends(require_permission("settings:write")),
+):
+    from app.modules.conversations.assignment_rules import AssignmentRuleService
+
+    await _validate_rule_members(ctx, body)
+    rule = await AssignmentRuleService.create_rule(
+        ctx.session,
+        ctx.tenant_id,
+        name=body.name,
+        strategy=body.strategy,
+        channels=body.channels,
+        member_user_ids=body.member_user_ids,
+        max_open_per_member=body.max_open_per_member,
+        escalate_after_minutes=body.escalate_after_minutes,
+        priority=body.priority,
+        enabled=body.enabled,
+    )
+    names = {member["id"]: member["name"] for member in await _eligible_assignees(ctx, None)}
+    return _rule_out(rule, names)
+
+
+@router.put("/inbox/assignment-rules/{rule_id}")
+async def update_assignment_rule(
+    rule_id: uuid.UUID,
+    body: AssignmentRuleRequest,
+    ctx: TenantContext = Depends(require_permission("settings:write")),
+):
+    from app.modules.conversations.assignment_rules import AssignmentRuleService
+
+    await _validate_rule_members(ctx, body)
+    rule = await AssignmentRuleService.update_rule(
+        ctx.session,
+        ctx.tenant_id,
+        rule_id,
+        name=body.name,
+        strategy=body.strategy,
+        channels=body.channels,
+        member_user_ids=body.member_user_ids,
+        max_open_per_member=body.max_open_per_member,
+        escalate_after_minutes=body.escalate_after_minutes,
+        priority=body.priority,
+        enabled=body.enabled,
+    )
+    names = {member["id"]: member["name"] for member in await _eligible_assignees(ctx, None)}
+    return _rule_out(rule, names)
+
+
+@router.delete("/inbox/assignment-rules/{rule_id}")
+async def delete_assignment_rule(
+    rule_id: uuid.UUID,
+    ctx: TenantContext = Depends(require_permission("settings:write")),
+):
+    from app.modules.conversations.assignment_rules import AssignmentRuleService
+
+    await AssignmentRuleService.delete_rule(ctx.session, ctx.tenant_id, rule_id)
+    return {"ok": True}
+
+
+@router.post("/inbox/assignment-rules/run")
+async def run_assignment_rules(
+    ctx: TenantContext = Depends(require_permission("settings:write")),
+):
+    """One automation pass now (the scheduler also runs it every 5 minutes)."""
+    from app.modules.conversations.assignment_rules import AssignmentRuleService
+
+    async def eligible_for_channel(channel: str) -> list[uuid.UUID]:
+        return [member["id"] for member in await _eligible_assignees(ctx, channel)]
+
+    return await AssignmentRuleService.sweep(
+        ctx.session, ctx.tenant_id, eligible_for_channel=eligible_for_channel
+    )
+
+
+@router.get("/conversations/{conversation_id}/notes")
+async def list_conversation_notes(
+    conversation_id: uuid.UUID,
+    ctx: TenantContext = Depends(require_permission("conversations:read")),
+):
+    from app.modules.conversations.internal_notes import ConversationNoteService
+
+    conversation = await ConversationService.get(ctx.session, ctx.tenant_id, conversation_id)
+    await _ensure_channel_access(ctx, conversation)
+    return await ConversationNoteService.list_notes(ctx.session, ctx.tenant_id, conversation_id)
+
+
+@router.post("/conversations/{conversation_id}/notes", status_code=201)
+async def create_conversation_note(
+    conversation_id: uuid.UUID,
+    body: ConversationNoteRequest,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    from app.modules.conversations.internal_notes import ConversationNoteService
+
+    conversation = await ConversationService.get(ctx.session, ctx.tenant_id, conversation_id)
+    await _ensure_channel_access(ctx, conversation)
+    eligible = [member["id"] for member in await _eligible_assignees(ctx, conversation.channel)]
+    return await ConversationNoteService.create_note(
+        ctx.session,
+        ctx.tenant_id,
+        conversation_id,
+        author_user_id=ctx.user.id,
+        body=body.body,
+        mentioned_user_ids=body.mentioned_user_ids,
+        eligible_ids=eligible,
+        idempotency_key=body.idempotency_key,
+    )
 
 
 @router.post("/conversations/{conversation_id}/close")

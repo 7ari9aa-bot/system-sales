@@ -28,6 +28,7 @@ import { isSafeMediaLink, safeMediaUrl } from "@/lib/safeMediaUrl";
 import { approvalActionSentence, approvalPayloadLines } from "@/lib/approvalPayload";
 import ConversationAvatar from "@/components/inbox/ConversationAvatar";
 import AssignmentMenu from "@/components/inbox/AssignmentMenu";
+import ConversationNotesPanel from "@/components/inbox/ConversationNotesPanel";
 import { assigneeLabel } from "@/lib/inboxAssignment";
 import { MESSENGER_CHAT_THEMES } from "@/lib/channels";
 
@@ -113,6 +114,7 @@ export default function ChannelChat({
 }) {
   const [text, setText] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [telegramMessagesScrolling, setTelegramMessagesScrolling] = useState(false);
@@ -206,7 +208,7 @@ export default function ChannelChat({
     api(`/conversations/${conversation.id}/read-signal`, { method: "POST", body: readSignalBody(true) }).catch(() => {});
   }, [text, isWhatsApp, isInstagram, conversation?.id, conversation?.lastCustomerMessageAt]);
   // A different chat starts its own 20s clock.
-  useEffect(() => { typingSentAtRef.current = null; }, [conversation?.id]);
+  useEffect(() => { typingSentAtRef.current = null; setNotesOpen(false); }, [conversation?.id]);
   const isMessenger = channel.id === "messenger";
   const isTelegram = channel.id === "telegram";
   const messengerTheme = MESSENGER_CHAT_THEMES.find((theme) => theme.id === messengerThemeId) || MESSENGER_CHAT_THEMES[0];
@@ -496,6 +498,16 @@ export default function ChannelChat({
           onOpen={() => onLoadAssignees?.(conversation?.channel || channel?.id)}
         />
 
+        <button
+          type="button"
+          data-testid="conversation-notes-button"
+          aria-expanded={notesOpen}
+          onClick={() => setNotesOpen((value) => !value)}
+          className="flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[12px] font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        >
+          {lang === "ar" ? "ملاحظات داخلية" : "Internal notes"}
+        </button>
+
         {(
           <button
             type="button"
@@ -545,7 +557,26 @@ export default function ChannelChat({
             onAssign={onAssign}
             onOpen={() => onLoadAssignees?.(conversation?.channel || channel?.id)}
           />
+          <button
+            type="button"
+            data-testid="conversation-notes-button"
+            aria-expanded={notesOpen}
+            onClick={() => setNotesOpen((value) => !value)}
+            className="flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[12px] font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            {lang === "ar" ? "ملاحظات داخلية" : "Internal notes"}
+          </button>
         </div>
+      )}
+
+      {notesOpen && conversation?.id && (
+        <ConversationNotesPanel
+          conversationId={conversation.id}
+          channel={conversation.channel || channel?.id}
+          lang={lang}
+          currentUserId={currentUserId}
+          onClose={() => setNotesOpen(false)}
+        />
       )}
 
       {/* Messenger Theme Dialog */}

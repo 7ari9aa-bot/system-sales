@@ -93,6 +93,23 @@ class AssignRequest(BaseModel):
     user_id: uuid.UUID | None = None
 
 
+class AssignmentRuleRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=127)
+    strategy: Literal["round_robin", "least_loaded"] = "round_robin"
+    channels: list[str] = Field(default_factory=list, max_length=8)
+    member_user_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+    max_open_per_member: int | None = Field(default=None, gt=0, le=10000)
+    escalate_after_minutes: int | None = Field(default=None, gt=0, le=60 * 24 * 30)
+    priority: int = Field(default=100, ge=0, le=100000)
+    enabled: bool = True
+
+
+class ConversationNoteRequest(BaseModel):
+    body: str = Field(min_length=1, max_length=4000)
+    mentioned_user_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+    idempotency_key: str | None = Field(default=None, max_length=128)
+
+
 # §146 on the inbox surface. The read model ships the customer's phone under
 # ``customer_phone``, which is NOT the bare ``phone`` key ``PII_FIELDS`` names —
 # so ``redact_fields``' default set would walk past it and leak the number. The

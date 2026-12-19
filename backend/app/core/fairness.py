@@ -107,6 +107,7 @@ DOMAIN_PRIORITIES: dict[str, EventPriority] = {
     "message.received": EventPriority.AI_RESPONSE,
     # Assignment rings the assignee's bell: a human is waiting on it.
     "conversation.assigned": EventPriority.HUMAN_RESPONSE,
+    "conversation.note_mentioned": EventPriority.HUMAN_RESPONSE,
     # Critical system: money, privacy, security and restore lifecycle events.
     # Website builder: purchases are human/admin actions on the merchant's
     # behalf; publish/rollback refresh the public snapshot in-transaction and
@@ -168,6 +169,7 @@ DOMAIN_PRIORITIES: dict[str, EventPriority] = {
     "notification.created": EventPriority.NORMAL_AUTOMATION,
     "notification.updated": EventPriority.NORMAL_AUTOMATION,
     "customer.merged": EventPriority.NORMAL_AUTOMATION,
+    "customer.merge_undone": EventPriority.NORMAL_AUTOMATION,
     # A public comment or mention changed on a social post: it refreshes the interactions list and
     # nobody is blocked on it, so it is housekeeping, not an interactive reply path.
     "social_comment.changed": EventPriority.NORMAL_AUTOMATION,

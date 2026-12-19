@@ -243,7 +243,13 @@ class IdentityMergeEvent(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMi
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
     source: Mapped[str] = mapped_column(String(31), server_default="human")
+    # Snapshot of exactly which rows the merge moved (see services/merge.py);
+    # it is what makes the merge reversible instead of merely recorded.
     details: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    undone_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
 
     __table_args__ = (
         Index(

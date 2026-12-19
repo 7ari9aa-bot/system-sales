@@ -75,6 +75,12 @@ RECURRING_JOBS: dict[str, tuple[timedelta, dict]] = {
     # §46: without a sweep a deadline is decorative — nothing ever notices it
     # passing, so "SLA risk" would never turn into "breached".
     "sla.sweep": (timedelta(minutes=5), {}),
+    # Assignment automation backlog + wait-time escalation. The event path
+    # assigns on arrival; this sweep is what guarantees a conversation no
+    # event covered (rule created later, cap freed, member back) still
+    # reaches a human, and what moves a conversation whose customer has
+    # waited past the rule's threshold. No-op without enabled rules.
+    "inbox.assignment_sweep": (timedelta(minutes=5), {}),
     # §52: retention only happens if something runs it. The worker existed but
     # was not in POOLS and nothing ever scheduled it, so no tenant's
     # RetentionPolicy was ever enforced.
@@ -795,6 +801,16 @@ async def _handle_sla_sweep(session, tenant_id, payload: dict) -> dict:
 
 
 register_job_handler("sla.sweep", _handle_sla_sweep)
+
+
+async def _handle_assignment_sweep(session, tenant_id, payload: dict) -> dict:
+    """Assign the unassigned backlog and escalate long-waiting conversations."""
+    from app.workers.inbox_assignment import run_assignment_sweep
+
+    return await run_assignment_sweep(session, tenant_id, payload)
+
+
+register_job_handler("inbox.assignment_sweep", _handle_assignment_sweep)
 
 
 async def _handle_retention(session, tenant_id, payload: dict) -> dict:

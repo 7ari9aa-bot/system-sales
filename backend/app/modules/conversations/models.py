@@ -12,6 +12,8 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -213,6 +215,122 @@ class Assignment(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, Bas
     status: Mapped[str] = mapped_column(
         String(15), nullable=False, default="active", server_default="active"
     )
+    # Why this assignment happened: manual | rule | escalation. The audit
+    # trail must tell a merchant's own click from the automation's, or a
+    # conversation that moved by itself looks like someone moved it.
+    reason: Mapped[str] = mapped_column(
+        String(15), nullable=False, default="manual", server_default="manual"
+    )
+    rule_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("assignment_rules.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class AssignmentRule(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
+    """Merchant-owned auto-assignment for the inbox.
+
+    A rule names WHO may receive work (``member_user_ids``; empty means every
+    eligible member), on WHICH channels (empty means all), and HOW the next
+    owner is picked (round-robin in pool order, or least open load). The
+    pool is the merchant's skill statement — there is no separate skills
+    table to invent data from — and eligibility (active member, permission,
+    channel access) is re-checked at assignment time, so a member who left
+    the team stops receiving work even while still named here.
+    ``max_open_per_member`` caps open conversations per member; when every
+    member is at cap the conversation stays unassigned rather than breaking
+    the cap. ``escalate_after_minutes`` reassigns a conversation whose
+    customer has waited that long for a human reply to another pool member.
+    """
+
+    __tablename__ = "assignment_rules"
+    __table_args__ = (
+        Index(
+            "ix_assignment_rules_tenant_enabled_priority",
+            "tenant_id",
+            "enabled",
+            "priority",
+        ),
+        CheckConstraint(
+            "strategy IN ('round_robin', 'least_loaded')",
+            name="ck_assignment_rules_strategy",
+        ),
+        CheckConstraint("priority >= 0", name="ck_assignment_rules_priority"),
+        CheckConstraint(
+            "max_open_per_member IS NULL OR max_open_per_member > 0",
+            name="ck_assignment_rules_max_open",
+        ),
+        CheckConstraint(
+            "escalate_after_minutes IS NULL OR escalate_after_minutes > 0",
+            name="ck_assignment_rules_escalate_after",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(127), nullable=False)
+    enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    priority: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=100, server_default="100"
+    )
+    # round_robin | least_loaded
+    strategy: Mapped[str] = mapped_column(
+        String(15), nullable=False, default="round_robin", server_default="round_robin"
+    )
+    channels: Mapped[list] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'")
+    )
+    member_user_ids: Mapped[list] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'")
+    )
+    max_open_per_member: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    escalate_after_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Round-robin cursor: the member who received the last assignment.
+    last_assigned_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class ConversationNote(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, Base):
+    """An internal note on a conversation — staff only, never sent out.
+
+    Deliberately NOT a Message: a message row is customer-visible history
+    that channels, exports and the AI read. A note lives apart so no
+    outbound path can ever pick it up. ``mentioned_user_ids`` holds the
+    teammates the author named (validated against the eligible pool at
+    write time); each is notified through the outbox.
+    """
+
+    __tablename__ = "conversation_notes"
+    __table_args__ = (
+        Index(
+            "ix_conversation_notes_tenant_conversation_created",
+            "tenant_id",
+            "conversation_id",
+            "created_at",
+        ),
+        Index(
+            "uq_conversation_notes_idempotency",
+            "tenant_id",
+            "author_user_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False
+    )
+    author_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    mentioned_user_ids: Mapped[list] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'")
+    )
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
 
 class AISession(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):

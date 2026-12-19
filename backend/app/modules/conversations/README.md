@@ -4,7 +4,9 @@ CONVERSATIONS domain — conversations, messages, assignments, ai_sessions.
 
 ## Where things are
 
+- `assignment_rules.py` — merchant auto-assignment rules + escalation sweep
 - `gateway/`
+- `internal_notes.py` — staff-only conversation notes with @mentions
 - `inbox.py`
 - `media.py`
 - `models.py`
@@ -23,11 +25,13 @@ CONVERSATIONS domain — conversations, messages, assignments, ai_sessions.
 ## Tables
 
 - `ai_sessions`
+- `assignment_rules`
 - `assignments`
 - `attachments`
 - `call_legs`
 - `call_sessions`
 - `calls`
+- `conversation_notes`
 - `conversations`
 - `message_templates`
 - `messages`
