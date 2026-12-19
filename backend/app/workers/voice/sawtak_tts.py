@@ -1,15 +1,20 @@
-"""Sawtak Arabi TTS: one sentence in, streamed PCM out, TTFA measured.
+"""Sawtak Arabi TTS: one synthesis chunk in, streamed PCM out, TTFA measured.
 
 Sawtak's speech API is HTTP only — ``POST /v1/audio/speech`` takes one
 complete ``input`` string and streams the audio response (PCM16 mono,
 24 kHz by default). There is no text-streaming socket, so the unit of
-synthesis is the sentence: the assistant's answer is split at sentence
-boundaries and each sentence is its own request, which is what lets the
-first audio leave while later sentences are still synthesising, and
-what makes interruption cheap to reason about — cancelling the HTTP
-stream stops that sentence; Sawtak charges for delivered audio
-including partial streams, so a cancelled sentence is billed, never
-retried blindly.
+synthesis is a chunk of whole sentences (see
+:func:`group_sentences_for_synthesis`): one request streams the whole
+chunk continuously, and interruption cancels the HTTP stream; Sawtak
+charges for delivered audio including partial streams, so a cancelled
+chunk is billed, never retried blindly.
+
+Chunking replaced one-request-per-sentence after production
+2026-12-19: Pipecat synthesises sentences sequentially and Sawtak
+generates at ~1x realtime, so the next sentence's request started
+only when the previous had fully streamed, leaving its TTFA to land
+as a gap in the caller's ear (measured margin: 77 ms). A chunk has
+no internal boundaries to gap at.
 
 This module is deliberately split in two:
 
@@ -108,6 +113,33 @@ def split_sentences(text: str, *, max_chars: int = MAX_SENTENCE_CHARS) -> list[s
         if piece:
             sentences.append(piece)
     return sentences
+
+
+def group_sentences_for_synthesis(
+    sentences: list[str], *, max_chars: int = MAX_SENTENCE_CHARS
+) -> list[str]:
+    """Group whole sentences into synthesis chunks of at most ``max_chars``.
+
+    A sentence is never split here (``split_sentences`` already capped
+    each one); a chunk boundary falls between sentences, where the
+    pacer's jitter lead covers the next request's TTFA. Most answers
+    fit one chunk and synthesise as one continuous stream.
+    """
+    chunks: list[str] = []
+    current = ""
+    for sentence in sentences:
+        piece = sentence.strip()
+        if not piece:
+            continue
+        candidate = f"{current} {piece}" if current else piece
+        if current and len(candidate) > max_chars:
+            chunks.append(current)
+            current = piece
+        else:
+            current = candidate
+    if current:
+        chunks.append(current)
+    return chunks
 
 
 class SawtakUnavailable(Exception):
@@ -310,11 +342,14 @@ class SawtakClient:
 def build_sawtak_tts_service(client: SawtakClient):
     """Wrap the client in a Pipecat ``TTSService`` (lazy Pipecat import).
 
-    Sentence aggregation is Pipecat's (``TextAggregationMode.SENTENCE``):
-    the brain processor pushes the answer as text and the base class
-    hands this service one sentence at a time. Interruption cancels the
-    ``run_tts`` generator, which closes the Sawtak HTTP stream — the
-    framework's cancellation IS the provider cancellation.
+    ``TextAggregationMode.TOKEN`` passes each pushed text frame through
+    unchanged — deliberately: the brain processor already split the
+    answer into sentences and grouped them into synthesis chunks, and
+    Pipecat's sentence aggregation would re-split a chunk into
+    sequential per-sentence requests, re-creating the TTFA gap at
+    every boundary. Interruption cancels the ``run_tts`` generator,
+    which closes the Sawtak HTTP stream — the framework's
+    cancellation IS the provider cancellation.
     """
     from pipecat.frames.frames import ErrorFrame, Frame, TTSAudioRawFrame
     from pipecat.services.settings import TTSSettings
@@ -323,7 +358,7 @@ def build_sawtak_tts_service(client: SawtakClient):
     class SawtakTTSService(TTSService):
         def __init__(self) -> None:
             super().__init__(
-                text_aggregation_mode=TextAggregationMode.SENTENCE,
+                text_aggregation_mode=TextAggregationMode.TOKEN,
                 push_start_frame=True,
                 push_stop_frames=True,
                 sample_rate=client.config.sample_rate,

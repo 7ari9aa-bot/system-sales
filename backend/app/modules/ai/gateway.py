@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 import time
 from collections.abc import Awaitable, Callable
 from decimal import Decimal
@@ -115,22 +114,15 @@ ALIASES = frozenset({"fast", "strong", "cheap", "embedding", "fallback", "omni"}
 _PROVIDER_TRANSIENT_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
 
 
-# §43: PII redaction patterns. Applied to message content before sending to
-# an external AI provider when the tenant's AIProviderPolicy has
-# pii_redaction_required=True. The redactor is deliberately conservative — it
-# masks anything that looks like PII rather than attempting perfect detection,
-# because a false negative leaks PII while a false positive only degrades
-# the model's context.
-_PII_PATTERNS: list[tuple[str, str]] = [
-    # Email addresses
-    (re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b"), "[REDACTED_EMAIL]"),
-    # Phone numbers: international (+966...) and local (05...)
-    (re.compile(r"\+?\d[\d\s\-()]{7,}\d"), "[REDACTED_PHONE]"),
-    # Saudi national ID (10 digits)
-    (re.compile(r"\b[1-2]\d{9}\b"), "[REDACTED_ID]"),
-    # Credit card numbers (13-19 digits, with optional separators)
-    (re.compile(r"\b(?:\d[ -]*?){13,19}\b"), "[REDACTED_CARD]"),
-]
+# §43: PII redaction. Applied to message content before sending to an
+# external AI provider when the tenant's AIProviderPolicy has
+# pii_redaction_required=True. The detector is policy.py's — the same one
+# classification uses — so redaction masks exactly what classification
+# flagged as restricted (emails, real phone shapes, Luhn-valid cards,
+# structured national IDs, IBANs) and leaves ordinary business figures
+# and dates intact for the model. The previous gateway-local patterns
+# duplicated the classifier's and shared its flaw: any long digit run
+# (an ISO date in the system context) counted as a phone number.
 
 
 def _contains_nontext_media(messages: list[dict]) -> bool:
@@ -151,20 +143,23 @@ def _contains_nontext_media(messages: list[dict]) -> bool:
 def _redact_pii(messages: list[dict]) -> list[dict]:
     """§43: mask PII in message content before sending to an AI provider.
 
-    Returns a NEW list (does not mutate the input). Only the ``content``
-    field of role=user/assistant/system messages is scanned; tool_call
-    arguments and tool results are left as-is (they are server-side bound
-    and already tenant-scoped by §132).
+    Returns a NEW list (does not mutate the input). The ``content`` field
+    of user/assistant/system/tool messages is scanned — the same text
+    classification scans, so a customer phone inside a tool result is
+    masked here rather than re-flagged restricted after redaction and
+    either blocking the turn or, at restricted clearance, leaving
+    unredacted under a policy that demanded redaction. Tool-call
+    arguments are server-side bound and already tenant-scoped (§132).
     """
+    from app.modules.ai.policy import redact_pii_text
+
     redacted: list[dict] = []
     for msg in messages:
         role = msg.get("role", "")
         content = msg.get("content")
-        if role in ("user", "assistant", "system") and isinstance(content, str):
-            for pattern, replacement in _PII_PATTERNS:
-                content = pattern.sub(replacement, content)
-            redacted.append({**msg, "content": content})
-        elif role in ("user", "assistant", "system") and isinstance(content, list):
+        if role in ("user", "assistant", "system", "tool") and isinstance(content, str):
+            redacted.append({**msg, "content": redact_pii_text(content)})
+        elif role in ("user", "assistant", "system", "tool") and isinstance(content, list):
             parts = []
             for part in content:
                 if (
@@ -172,10 +167,7 @@ def _redact_pii(messages: list[dict]) -> list[dict]:
                     and part.get("type") == "text"
                     and isinstance(part.get("text"), str)
                 ):
-                    text = part["text"]
-                    for pattern, replacement in _PII_PATTERNS:
-                        text = pattern.sub(replacement, text)
-                    parts.append({**part, "text": text})
+                    parts.append({**part, "text": redact_pii_text(part["text"])})
                 else:
                     parts.append(part)
             redacted.append({**msg, "content": parts})

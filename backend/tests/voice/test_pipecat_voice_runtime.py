@@ -121,6 +121,23 @@ def test_split_sentences_arabic_and_markdown():
     assert pieces and all(len(piece) <= 600 for piece in pieces)
 
 
+def test_group_sentences_for_synthesis_one_continuous_chunk():
+    """Multi-sentence answers synthesise as one request: sequential
+    per-sentence requests over ~1x-realtime generation gap at every
+    boundary (production 2026-12-19). Chunks split only between
+    sentences, at the synthesis cap."""
+    from app.workers.voice.sawtak_tts import group_sentences_for_synthesis
+
+    assert group_sentences_for_synthesis(["أهلًا بك.", "مبيعات اليوم تمام.", "تحب تفاصيل؟"]) == [
+        "أهلًا بك. مبيعات اليوم تمام. تحب تفاصيل؟"
+    ]
+    long_sentences = ["جملة " * 100 + ".", "جملة " * 100 + "."]
+    chunks = group_sentences_for_synthesis(long_sentences)
+    assert len(chunks) == 2
+    assert all(len(chunk) <= 600 for chunk in chunks)
+    assert group_sentences_for_synthesis([]) == []
+
+
 def test_sawtak_config_fails_closed():
     from app.workers.voice.sawtak_tts import SawtakConfig
 
@@ -598,7 +615,8 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
         # The call opens with a greeting, never silence: the caller
         # hears the assistant is present before saying anything.
         assert spoken == split_sentences(GREETING_SENTENCE)
-        # A transcript reaches the brain; the answer is spoken per sentence.
+        # A transcript reaches the brain; the answer is spoken as one
+        # synthesis chunk (sequential per-sentence requests gap).
         await session._worker.queue_frame(
             TranscriptionFrame(
                 text="مبيعات النهارده كام",
@@ -609,14 +627,13 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
             )
         )
         for _ in range(100):
-            if len(spoken) >= 4 and received:
+            if len(spoken) >= 2 and received:
                 break
             await asyncio.sleep(0.1)
         assert turns == ["مبيعات النهارده كام"]
         assert spoken == [
             *split_sentences(GREETING_SENTENCE),
-            "مبيعات اليوم 450 جنيه.",
-            "ده أعلى من امبارح.",
+            "مبيعات اليوم 450 جنيه. ده أعلى من امبارح.",
         ]
         assert received and all(len(frame) % 2 == 0 for frame in received)
     finally:
@@ -1216,7 +1233,7 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
     try:
         expected = [
             *split_sentences(GREETING_SENTENCE),
-            *split_sentences(STT_FAILURE_SENTENCE),
+            STT_FAILURE_SENTENCE,
         ]
         await speak_a_segment()
         for _ in range(50):
@@ -1373,7 +1390,9 @@ async def test_tts_failure_ends_the_call_by_name_not_silence():
 
 
 async def test_answer_audio_is_paced_in_small_frames_and_flush_stops_it():
-    """20 ms frames at real-time pace; interrupt flushes + stop frame."""
+    """20 ms frames: jitter-lead burst, then playback pace; interrupt
+    flushes + stop frame. Zero-lead pacing chopped speech at every
+    synthesis/network hiccup (production 2026-12-19)."""
     pytest.importorskip("pipecat")
     import time as time_module
 
@@ -1403,13 +1422,16 @@ async def test_answer_audio_is_paced_in_small_frames_and_flush_stops_it():
     try:
         await _ask(session)
         for _ in range(100):
-            if len(received) >= 12:
+            if len(received) >= 30:
                 break
             await asyncio.sleep(0.05)
-        assert len(received) >= 12
+        assert len(received) >= 30
         assert all(len(frame) <= 960 for _at, frame in received)
-        # Paced, not dumped: 12 frames span ~220 ms of playback.
-        assert received[11][0] - received[0][0] >= 0.15
+        # The first ~400 ms (20 frames) burst as the jitter cushion...
+        assert received[11][0] - received[0][0] < 0.15
+        # ...then frames pace at playback rate, not dumped whole:
+        # frame 30 lands ~180 ms after the cushion, not with it.
+        assert received[29][0] - received[0][0] >= 0.12
         await session.interrupt()
         assert stops >= 1
         count_at_flush = len(received)
@@ -3838,3 +3860,97 @@ async def test_relay_close_publishes_twice_when_mark_lands_before_publish():
     finally:
         await relay.close()
         await pubsub.aclose()
+
+
+# ------------------------------------- pacer: lead + backpressure ----
+
+
+async def test_pacer_bursts_jitter_lead_then_paces():
+    """Production 2026-12-19 («تقطيع رهيب»): zero-lead realtime pacing
+    over ~1x-realtime synthesis left the browser playhead with no
+    cushion. The first lead_seconds of an utterance must burst out so
+    the browser holds a jitter buffer, then frames pace at playback
+    rate — first audio is not delayed by the lead."""
+    import time
+
+    from app.workers.voice.pipeline import PacedAudioOutput
+
+    sent: list[float] = []
+
+    async def send_audio(pcm: bytes):
+        sent.append(time.monotonic())
+
+    pacer = PacedAudioOutput(send_audio=send_audio, lead_seconds=0.4, max_frames=750)
+    await pacer.start()
+    try:
+        started = time.monotonic()
+        await pacer.enqueue(b"\x01\x00" * 24000)  # 1 s of speech, 50 frames
+        await asyncio.sleep(0.15)
+        # ~20 lead frames burst + a few paced ones, not ~7 realtime ones.
+        assert len(sent) >= 18
+        assert sent[0] - started < 0.05
+        await asyncio.sleep(1.0)
+        assert len(sent) == 50
+        assert pacer.speaking is False
+    finally:
+        await pacer.stop()
+
+
+async def test_pacer_backpressure_never_drops_frames():
+    """A full queue waits the producer instead of deleting the oldest
+    speech mid-sentence; every frame arrives, in order."""
+    from app.workers.voice.pipeline import OUTPUT_FRAME_BYTES, PacedAudioOutput
+
+    received: list[int] = []
+
+    async def send_audio(pcm: bytes):
+        received.append(pcm[0])
+
+    pacer = PacedAudioOutput(send_audio=send_audio, lead_seconds=0.0, max_frames=5)
+    await pacer.start()
+    try:
+        audio = b"".join(bytes([i]) * OUTPUT_FRAME_BYTES for i in range(20))
+        await asyncio.wait_for(pacer.enqueue(audio), timeout=5)
+        await asyncio.sleep(0.6)
+        assert received == list(range(20))
+    finally:
+        await pacer.stop()
+
+
+async def test_pacer_flush_releases_waiting_producer_and_abandons_stale_audio():
+    """Barge-in while the producer is backpressured: flush frees it at
+    once, the interrupted answer's remaining audio never sounds, and
+    the next answer plays normally."""
+    from app.workers.voice.pipeline import PacedAudioOutput
+
+    sent: list[bytes] = []
+    stops = 0
+
+    async def send_audio(pcm: bytes):
+        sent.append(pcm)
+
+    async def send_playback_stop():
+        nonlocal stops
+        stops += 1
+
+    pacer = PacedAudioOutput(
+        send_audio=send_audio,
+        send_playback_stop=send_playback_stop,
+        lead_seconds=0.0,
+        max_frames=3,
+    )
+    await pacer.start()
+    try:
+        producer = asyncio.create_task(pacer.enqueue(b"\x02\x00" * 24000 * 3))
+        await asyncio.sleep(0.1)
+        await pacer.flush()
+        assert await asyncio.wait_for(producer, timeout=2) is False
+        assert stops == 1
+        settled = len(sent)
+        await asyncio.sleep(0.3)
+        assert len(sent) == settled
+        await pacer.enqueue(b"\x03\x00" * 4800)
+        await asyncio.sleep(0.3)
+        assert len(sent) > settled
+    finally:
+        await pacer.stop()
