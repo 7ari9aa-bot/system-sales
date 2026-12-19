@@ -24,6 +24,10 @@ const CLOSED = {
     ar: "انتهت صلاحية هذا الرابط. اطلب من المتجر رابطًا جديدًا إن كنت ما زلت ترغب في الشراء.",
     en: "This link has expired. Ask the shop for a new link if you still want to buy.",
   },
+  completed: {
+    ar: "اكتمل الطلب عبر هذا الرابط بالفعل. تواصل مع المتجر إن احتجت تفاصيل طلبك.",
+    en: "The order behind this link was already completed. Contact the shop for its details.",
+  },
 };
 
 export default function DraftCheckout() {
@@ -42,35 +46,61 @@ export default function DraftCheckout() {
   const [submitting, setSubmitting] = useState(false);
   const [placed, setPlaced] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await api(`/public/draft-carts/${encodeURIComponent(token)}`);
-      setData(result);
-      setName(result.customer?.name || "");
-      setPhone(result.customer?.phone || "");
-      setFulfillment(result.fulfillment_type || "pickup");
-      const preset = result.pickup_point_id;
-      const firstFulfilling = (result.pickup_points || []).find((point) => point.can_fulfill);
-      setPickupPointId(preset || firstFulfilling?.id || result.pickup_points?.[0]?.id || "");
-      if (result.order) setPlaced(result.order);
-      setError("");
-    } catch (e) {
-      setError(
-        e?.status === 404
-          ? L("هذا الرابط غير صالح.", "This link is not valid.")
-          : e?.message || L("تعذّر تحميل السلة.", "Could not load the basket.")
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [token]);
+  // keepForm: a refresh after a refused checkout updates the basket
+  // without wiping what the customer typed — and never clears the refusal
+  // reason the submit handler is about to show.
+  const load = useCallback(
+    async ({ keepForm = false } = {}) => {
+      setLoading(true);
+      try {
+        const result = await api(`/public/draft-carts/${encodeURIComponent(token)}`);
+        setData(result);
+        if (!keepForm) {
+          setName(result.customer?.name || "");
+          setPhone(result.customer?.phone || "");
+          setFulfillment(result.fulfillment_type || "pickup");
+          const preset = result.pickup_point_id;
+          const firstFulfilling = (result.pickup_points || []).find((point) => point.can_fulfill);
+          setPickupPointId(preset || firstFulfilling?.id || result.pickup_points?.[0]?.id || "");
+          setError("");
+        }
+        if (result.order) setPlaced(result.order);
+        return result;
+      } catch (e) {
+        if (!keepForm) {
+          setError(
+            e?.status === 404
+              ? L("هذا الرابط غير صالح.", "This link is not valid.")
+              : e?.message || L("تعذّر تحميل السلة.", "Could not load the basket.")
+          );
+        }
+        return null;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [token]
+  );
 
   useEffect(() => {
     load();
   }, [load]);
 
   const submit = async () => {
+    // The server's bounds, checked before the round trip so the customer
+    // hears the reason in place instead of a bare refusal.
+    if (name.trim().length > 255) {
+      setError(L("الاسم طويل جدًا.", "The name is too long."));
+      return;
+    }
+    if (phone.trim().length < 5 || phone.trim().length > 31) {
+      setError(L("رقم الهاتف غير صحيح.", "The phone number is not valid."));
+      return;
+    }
+    if (fulfillment === "delivery" && !address.trim()) {
+      setError(L("يلزم إدخال عنوان التوصيل.", "A delivery address is required."));
+      return;
+    }
     setSubmitting(true);
     setError("");
     try {
@@ -91,14 +121,18 @@ export default function DraftCheckout() {
       });
       setPlaced(order);
     } catch (e) {
-      setError(
+      const refusal =
         e?.message ||
-          L(
-            "تعذّر إتمام الطلب. قد يكون صنف قد نفد؛ حدّث الصفحة وحاول مرة أخرى.",
-            "Could not complete the order. An item may have sold out; refresh and try again."
-          )
-      );
-      load();
+        L(
+          "تعذّر إتمام الطلب. قد يكون صنف قد نفد؛ حدّث الصفحة وحاول مرة أخرى.",
+          "Could not complete the order. An item may have sold out; refresh and try again."
+        );
+      // Refresh the basket (stock may have moved) but keep the customer's
+      // input, then show the server's refusal reason — the refresh must
+      // never erase it. If the refresh shows the order actually landed,
+      // the placed view speaks for itself.
+      const refreshed = await load({ keepForm: true });
+      if (!refreshed?.order) setError(refusal);
     } finally {
       setSubmitting(false);
     }
@@ -211,11 +245,11 @@ export default function DraftCheckout() {
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <label className="block text-[12.5px] font-medium">
                   {L("الاسم", "Name")}
-                  <input value={name} onChange={(e) => setName(e.target.value)} className={`${inputClass} mt-1.5`} />
+                  <input value={name} maxLength={255} onChange={(e) => setName(e.target.value)} className={`${inputClass} mt-1.5`} />
                 </label>
                 <label className="block text-[12.5px] font-medium">
                   {L("رقم الهاتف", "Phone number")}
-                  <input value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" className={`${inputClass} mt-1.5`} />
+                  <input value={phone} maxLength={31} onChange={(e) => setPhone(e.target.value)} dir="ltr" className={`${inputClass} mt-1.5`} />
                 </label>
               </div>
 

@@ -17,8 +17,13 @@ Money and stock rules, the same as every other order door:
   ``FOR UPDATE``, the order reserves with ``reserve_always`` in the same
   transaction, and a cart that cannot be filled in full books nothing and
   holds nothing. Two checkouts of the same link cannot both take the last
-  unit — the second waits on the lock and then sees ``completed`` and
-  returns the first order.
+  unit — the second waits on the lock, re-reads with ``populate_existing``
+  (sessions do not expire on commit, so a plain re-query would see the
+  stale status), sees ``completed`` and returns the first order. Every
+  transition — checkout, cancel, expiry — is a conditional UPDATE on the
+  expected status, so no path overwrites another's outcome. The hold a
+  checkout takes lives until fulfillment or cancellation, never until a
+  cart TTL.
 * The draft itself holds no stock, so expiry and cancellation are safe by
   construction: there is no hold to leak. An expired or cancelled link
   refuses checkout and says so; it never silently becomes a new basket.
@@ -47,6 +52,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import bind_tenant
@@ -60,6 +66,10 @@ from app.modules.orders.website_orders import _storefront_gate
 _MAX_LINES = 50
 _MAX_QTY = 1000
 _DEFAULT_EXPIRY_HOURS = 72
+# How long a completed link still shows the customer their own details and
+# order summary. After that the bearer link is a dead receipt: status only,
+# no name, phone, note, or order — a forwarded link must not leak forever.
+_COMPLETED_LINK_WINDOW = timedelta(hours=72)
 
 
 def _now() -> datetime:
@@ -70,6 +80,12 @@ def _catalog_service():
     from app.modules.catalog.service import CatalogService
 
     return CatalogService
+
+
+def _inventory_service():
+    from app.modules.inventory.service import InventoryService
+
+    return InventoryService
 
 
 def _hash_token(token: str) -> str:
@@ -101,20 +117,21 @@ async def _variant_rows(db: AsyncSession, tenant_id: UUID, variant_ids: list[UUI
 
 
 async def _variant_stock(db: AsyncSession, tenant_id: UUID, variant_ids: list[UUID]) -> dict:
-    """Available units per variant over all warehouses; absent = never counted."""
+    """Available units per variant over ACTIVE warehouses; absent = never counted.
+
+    Inventory owns the formula (``sellable_available_by_warehouse`` — the
+    same arithmetic ``reserve()`` checks, expired batches included), so the
+    preview can never promise units checkout would refuse.
+    """
     if not variant_ids:
         return {}
-    rows = await db.execute(
-        text(
-            "SELECT variant_id, "
-            "COALESCE(SUM(GREATEST(on_hand - quarantined - reserved, 0)), 0) AS available "
-            "FROM inventory_balances "
-            "WHERE tenant_id = :tid AND variant_id = ANY(:ids) "
-            "GROUP BY variant_id"
-        ),
-        {"tid": tenant_id, "ids": variant_ids},
+    by_warehouse = await _inventory_service().sellable_available_by_warehouse(
+        db, tenant_id, variant_ids
     )
-    return {r.variant_id: int(r.available) for r in rows}
+    stock: dict[UUID, int] = {}
+    for (_warehouse_id, variant_id), available in by_warehouse.items():
+        stock[variant_id] = stock.get(variant_id, 0) + available
+    return stock
 
 
 async def _pickup_points(
@@ -140,16 +157,12 @@ async def _pickup_points(
     if not items or not points:
         return points
     variant_ids = [UUID(i["variant_id"]) for i in items]
-    balances = await db.execute(
-        text(
-            "SELECT warehouse_id, variant_id, "
-            "GREATEST(on_hand - quarantined - reserved, 0) AS available "
-            "FROM inventory_balances "
-            "WHERE tenant_id = :tid AND variant_id = ANY(:ids)"
-        ),
-        {"tid": tenant_id, "ids": variant_ids},
+    # The same sellable formula reserve() checks. A variant never counted
+    # at a point is absent there and cannot be promised: checkout reserves
+    # atomically and would refuse it, so can_fulfill says so up front.
+    available = await _inventory_service().sellable_available_by_warehouse(
+        db, tenant_id, variant_ids
     )
-    available = {(r.warehouse_id, r.variant_id): int(r.available) for r in balances}
     for point in points:
         warehouse_id = UUID(point["id"])
         point["can_fulfill"] = all(
@@ -180,7 +193,7 @@ def _merge_items(items: list[dict]) -> list[dict]:
     if not lines:
         raise ValidationError("a draft cart needs at least one line")
     if len(lines) > _MAX_LINES:
-        raise ValidationError(f"a draft cart holds at most {_MAX_LINES} lines")
+        raise ValidationError("a draft cart holds at most 50 lines")
     for line in lines:
         if not 1 <= line["quantity"] <= _MAX_QTY:
             raise ValidationError("each line quantity must be between 1 and 1000")
@@ -258,26 +271,95 @@ async def _priced_lines(
                 "unit_price": str(unit_price),
                 "line_total": str(line_total),
                 "stock": available_stock,
+                # Never counted (stock None) is NOT available here: checkout
+                # reserves atomically and would refuse the line, so the
+                # preview must not promise it.
                 "available": bool(
                     row.is_active
                     and row.product_status == "active"
-                    and (available_stock is None or available_stock >= quantity)
+                    and available_stock is not None
+                    and available_stock >= quantity
                 ),
             }
         )
     return lines, subtotal
 
 
-async def _refresh_expiry(db: AsyncSession, draft: DraftCart) -> None:
-    """An open draft past its expiry IS expired; record it when first seen."""
+async def _reload_draft(db: AsyncSession, tenant_id: UUID, draft_id: UUID) -> DraftCart | None:
+    """Re-read a draft over whatever this session already holds.
+
+    Sessions run ``expire_on_commit=False``, so a plain re-query returns the
+    identity-map object with its stale status — a checkout that raced a
+    cancel (or the reverse) would act on yesterday's state.
+    ``populate_existing`` is what makes the re-read true.
+    """
+    return (
+        await db.execute(
+            select(DraftCart)
+            .where(DraftCart.tenant_id == tenant_id, DraftCart.id == draft_id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+
+
+async def _lock_draft(db: AsyncSession, tenant_id: UUID, draft_id: UUID) -> DraftCart | None:
+    """The draft row, locked and freshly read — every transition starts here."""
+    return (
+        await db.execute(
+            select(DraftCart)
+            .where(DraftCart.tenant_id == tenant_id, DraftCart.id == draft_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+
+
+async def _refresh_expiry(db: AsyncSession, draft: DraftCart) -> DraftCart:
+    """An open draft past its expiry IS expired; record it when first seen.
+
+    The transition is a conditional UPDATE (``status = 'open'``), never a
+    blind assignment: a draft that completed or was cancelled a moment ago
+    in another transaction keeps that state, and this session re-reads it
+    instead of overwriting it with ``expired``.
+    """
     if draft.status == "open" and draft.expires_at <= _now():
-        draft.status = "expired"
-        await db.flush()
+        result = await db.execute(
+            update(DraftCart)
+            .where(
+                DraftCart.tenant_id == draft.tenant_id,
+                DraftCart.id == draft.id,
+                DraftCart.status == "open",
+                DraftCart.expires_at <= _now(),
+            )
+            .values(status="expired")
+        )
+        if result.rowcount:
+            draft.status = "expired"
+            await db.flush()
+        else:
+            fresh = await _reload_draft(db, draft.tenant_id, draft.id)
+            if fresh is not None:
+                return fresh
+    return draft
 
 
 async def _draft_out(
-    db: AsyncSession, tenant_id: UUID, draft: DraftCart, *, cache: dict | None = None
+    db: AsyncSession,
+    tenant_id: UUID,
+    draft: DraftCart,
+    *,
+    cache: dict | None = None,
+    permission_codes: set[str] | None = None,
 ) -> dict:
+    """One draft for the merchant, under the orders PII rule (§146).
+
+    ``staff`` holds ``orders:write`` without ``pii:read``, so the phone and
+    the note (which routinely carries an address or a phone) are redacted
+    for anyone without it — on the list, the read, and every write echo,
+    exactly as ``_redact_order_pii`` guards order payloads. Fail closed:
+    no codes named, no PII shown.
+    """
+    can_read_pii = "pii:read" in (permission_codes or set())
     currency = cache["currency"] if cache else await resolve_tenant_currency(db, tenant_id)
     lines, subtotal = await _priced_lines(
         db, tenant_id, draft.items or [], currency=currency, cache=cache
@@ -304,11 +386,11 @@ async def _draft_out(
         "currency": currency,
         "customer": {
             "name": draft.customer_name,
-            "phone": draft.customer_phone,
+            "phone": draft.customer_phone if can_read_pii else None,
         },
         "fulfillment_type": draft.fulfillment_type,
         "pickup_point": pickup_point,
-        "note": draft.note,
+        "note": draft.note if can_read_pii else None,
         "expires_at": draft.expires_at.isoformat(),
         "created_at": draft.created_at.isoformat() if draft.created_at else None,
         "completed_order_id": (str(draft.completed_order_id) if draft.completed_order_id else None),
@@ -352,6 +434,11 @@ async def create_draft_cart(ctx: OrdersWriteCtx, body: DraftCartCreateIn):
     await _validate_sellable(db, tenant_id, items)
     if body.fulfillment_type == "pickup" and body.pickup_point_id is None:
         raise ValidationError("a pickup draft needs a pickup point")
+    if body.fulfillment_type != "pickup" and body.pickup_point_id is not None:
+        # A point named beside delivery (or no preset at all) is ambiguous:
+        # it used to double as the delivery preparation warehouse, so the
+        # customer saw a pickup point on a delivery basket. Refused whole.
+        raise ValidationError("only a pickup draft names a pickup point")
     if body.pickup_point_id is not None:
         point = await _warehouse_row(db, tenant_id, body.pickup_point_id)
         if point is None or not point.is_active:
@@ -372,7 +459,7 @@ async def create_draft_cart(ctx: OrdersWriteCtx, body: DraftCartCreateIn):
     )
     db.add(draft)
     await db.flush()
-    out = await _draft_out(db, tenant_id, draft)
+    out = await _draft_out(db, tenant_id, draft, permission_codes=ctx.permission_codes)
     # The token leaves exactly once, here. Only its hash is stored, so no
     # later read — merchant or otherwise — can reproduce the link.
     out["checkout_path"] = f"/checkout/{token}"
@@ -396,6 +483,9 @@ async def list_draft_carts(ctx: OrdersReadCtx, status: str | None = None, limit:
         .where(DraftCart.tenant_id == tenant_id)
         .order_by(DraftCart.created_at.desc())
         .limit(max(1, min(limit, 100)))
+        # The bulk expiry above writes by UPDATE; without populate_existing
+        # the identity map would hand back the pre-expiry status.
+        .execution_options(populate_existing=True)
     )
     if status:
         stmt = stmt.where(DraftCart.status == status)
@@ -413,38 +503,73 @@ async def list_draft_carts(ctx: OrdersReadCtx, status: str | None = None, limit:
             db, tenant_id, variant_ids, currency=currency
         ),
     }
-    return {"items": [await _draft_out(db, tenant_id, d, cache=cache) for d in drafts]}
+    return {
+        "items": [
+            await _draft_out(db, tenant_id, d, cache=cache, permission_codes=ctx.permission_codes)
+            for d in drafts
+        ]
+    }
 
 
 async def _merchant_draft(db: AsyncSession, tenant_id: UUID, draft_id: UUID) -> DraftCart:
-    draft = (
-        await db.execute(
-            select(DraftCart).where(DraftCart.tenant_id == tenant_id, DraftCart.id == draft_id)
-        )
-    ).scalar_one_or_none()
+    draft = await _reload_draft(db, tenant_id, draft_id)
     if draft is None:
         raise NotFoundError("draft cart not found")
-    await _refresh_expiry(db, draft)
-    return draft
+    return await _refresh_expiry(db, draft)
 
 
 @router.get("/orders/draft-carts/{draft_id}")
 async def get_draft_cart(ctx: OrdersReadCtx, draft_id: UUID):
     draft = await _merchant_draft(ctx.session, ctx.tenant_id, draft_id)
-    return await _draft_out(ctx.session, ctx.tenant_id, draft)
+    return await _draft_out(
+        ctx.session, ctx.tenant_id, draft, permission_codes=ctx.permission_codes
+    )
 
 
 @router.post("/orders/draft-carts/{draft_id}/cancel")
 async def cancel_draft_cart(ctx: OrdersWriteCtx, draft_id: UUID):
-    """Cancel an open draft. It held no stock, so nothing is released."""
-    draft = await _merchant_draft(ctx.session, ctx.tenant_id, draft_id)
+    """Cancel an open draft. It held no stock, so nothing is released.
+
+    Locked and freshly read, then a conditional transition: a checkout that
+    completed a moment ago in another transaction is seen as ``completed``
+    and refused, never overwritten back to ``cancelled``.
+    """
+    db, tenant_id = ctx.session, ctx.tenant_id
+    draft = await _lock_draft(db, tenant_id, draft_id)
+    if draft is None:
+        raise NotFoundError("draft cart not found")
+    draft = await _refresh_expiry(db, draft)
     if draft.status == "completed":
         raise ConflictError("this draft already became an order; cancel the order instead")
     if draft.status == "open":
-        draft.status = "cancelled"
-        draft.cancelled_at = _now()
-        await ctx.session.flush()
-    return await _draft_out(ctx.session, ctx.tenant_id, draft)
+        result = await db.execute(
+            update(DraftCart)
+            .where(
+                DraftCart.tenant_id == tenant_id,
+                DraftCart.id == draft_id,
+                DraftCart.status == "open",
+            )
+            .values(status="cancelled", cancelled_at=_now())
+        )
+        if result.rowcount:
+            draft.status = "cancelled"
+            await db.flush()
+        else:
+            fresh = await _reload_draft(db, tenant_id, draft_id)
+            if fresh is not None:
+                draft = fresh
+            if draft.status == "completed":
+                raise ConflictError("this draft already became an order; cancel the order instead")
+    return await _draft_out(db, tenant_id, draft, permission_codes=ctx.permission_codes)
+
+
+def _is_external_ref_conflict(exc: IntegrityError) -> bool:
+    """True only for the orders external-ref unique index, nothing else."""
+    diag = getattr(getattr(exc, "orig", None), "diag", None)
+    constraint = getattr(diag, "constraint_name", None)
+    if constraint:
+        return constraint == "uq_orders_tenant_channel_external_ref"
+    return "uq_orders_tenant_channel_external_ref" in str(getattr(exc, "orig", exc))
 
 
 # --------------------------------------------------------------------------
@@ -470,24 +595,38 @@ async def _resolve_draft(db: AsyncSession, token: str) -> tuple[UUID, DraftCart]
     await _storefront_gate(tenant_id=tenant_id, session=db)
     draft = (
         await db.execute(
-            select(DraftCart).where(
+            select(DraftCart)
+            .where(
                 DraftCart.tenant_id == tenant_id,
                 DraftCart.token_hash == _hash_token(token),
             )
+            .execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
     if draft is None:  # resolved a moment ago; treat any race as not found
         raise NotFoundError("this checkout link is not valid")
-    await _refresh_expiry(db, draft)
-    return tenant_id, draft
+    return tenant_id, await _refresh_expiry(db, draft)
 
 
 async def _public_out(db: AsyncSession, tenant_id: UUID, draft: DraftCart) -> dict:
+    """The link as its holder may see it — customer data only while it lives.
+
+    Open: the prefill the merchant built the basket with. Completed: the
+    customer's own details and order summary for ``_COMPLETED_LINK_WINDOW``
+    after completion, then nothing. Cancelled/expired: never — a dead link
+    forwarded to a stranger must not hand over a name, a phone, or a note.
+    """
     currency = await resolve_tenant_currency(db, tenant_id)
     shop_name = (
         await db.execute(text("SELECT name FROM tenants WHERE id = :tid"), {"tid": tenant_id})
     ).scalar_one_or_none()
     lines, subtotal = await _priced_lines(db, tenant_id, draft.items or [], currency=currency)
+    completed_recently = (
+        draft.status == "completed"
+        and draft.completed_at is not None
+        and draft.completed_at + _COMPLETED_LINK_WINDOW > _now()
+    )
+    show_customer = draft.status == "open" or completed_recently
     out = {
         "status": draft.status,
         "shop_name": shop_name,
@@ -495,17 +634,19 @@ async def _public_out(db: AsyncSession, tenant_id: UUID, draft: DraftCart) -> di
         "items": lines,
         "subtotal": str(subtotal),
         "customer": {
-            "name": draft.customer_name,
-            "phone": draft.customer_phone,
+            "name": draft.customer_name if show_customer else None,
+            "phone": draft.customer_phone if show_customer else None,
         },
         "fulfillment_type": draft.fulfillment_type,
         "pickup_point_id": (str(draft.pickup_warehouse_id) if draft.pickup_warehouse_id else None),
-        "pickup_points": await _pickup_points(db, tenant_id, draft.items or []),
-        "note": draft.note,
+        "pickup_points": (
+            await _pickup_points(db, tenant_id, draft.items or []) if draft.status == "open" else []
+        ),
+        "note": draft.note if show_customer else None,
         "expires_at": draft.expires_at.isoformat(),
         "order": None,
     }
-    if draft.completed_order_id is not None:
+    if completed_recently and draft.completed_order_id is not None:
         order = (
             await db.execute(
                 select(Order).where(
@@ -568,31 +709,35 @@ async def public_draft_checkout(
     The draft row lock serialises checkouts of the same link: the first
     books the order and marks the draft completed in one transaction; a
     retry (lost response, double tap) returns that same order and reserves
-    nothing twice. A cancelled/expired link refuses. Stock is reserved at
-    creation (``reserve_always``) at the pickup point, or at the merchant's
-    preset warehouse for delivery, so the promise made here is held.
+    nothing twice. The locked re-read is ``populate_existing`` — with
+    ``expire_on_commit=False`` sessions a plain re-query would see the
+    stale pre-lock status and book a second order. A cancelled/expired
+    link refuses. Stock is reserved at creation (``reserve_always``) at
+    the pickup point, or at the shop's default active warehouse for
+    delivery, and that hold lives until fulfillment or cancellation.
     """
     tenant_id, resolved = await _resolve_draft(db, token)
-    draft = (
-        await db.execute(
-            select(DraftCart)
-            .where(DraftCart.tenant_id == tenant_id, DraftCart.id == resolved.id)
-            .with_for_update()
-        )
-    ).scalar_one()
-    await _refresh_expiry(db, draft)
+    draft = await _lock_draft(db, tenant_id, resolved.id)
+    if draft is None:
+        raise NotFoundError("this checkout link is not valid")
+    draft = await _refresh_expiry(db, draft)
+    draft_id = draft.id
 
     if draft.status == "completed" and draft.completed_order_id is not None:
         order = (
             await db.execute(
-                select(Order).where(
-                    Order.tenant_id == tenant_id, Order.id == draft.completed_order_id
-                )
+                select(Order)
+                .where(Order.tenant_id == tenant_id, Order.id == draft.completed_order_id)
+                .execution_options(populate_existing=True)
             )
         ).scalar_one()
         return {**_order_summary(order), "already_completed": True}
+    if draft.status == "cancelled":
+        raise ConflictError("this checkout link was cancelled and cannot be completed")
+    if draft.status == "expired":
+        raise ConflictError("this checkout link has expired and cannot be completed")
     if draft.status != "open":
-        raise ConflictError(f"this checkout link is {draft.status} and cannot be completed")
+        raise ConflictError("this checkout link cannot be completed")
 
     name = (body.customer.name or draft.customer_name or "").strip()
     phone = (body.customer.phone or draft.customer_phone or "").strip()
@@ -613,41 +758,82 @@ async def public_draft_checkout(
         if not address:
             raise ValidationError("a delivery order needs an address")
         pickup_point_id = None
-        # The merchant's preset warehouse is where they staged this basket;
-        # delivery reserves there rather than guessing the default.
-        warehouse_id = draft.pickup_warehouse_id
+        # Delivery reserves at the shop's default ACTIVE warehouse
+        # (create_order refuses an inactive one); a pickup preset on the
+        # draft never doubles as a delivery warehouse.
+        warehouse_id = None
 
     items = _merge_items(draft.items or [])
     await _validate_sellable(db, tenant_id, items)
+    draft_note = draft.note
 
     customer = await OrderService.customer_for_channel_order(
         db, tenant_id, phone=phone, name=name, source="draft_cart"
     )
     if customer is None:
         raise ValidationError("this customer cannot place an order")
+    customer_id = customer.id
 
     # A savepoint around the booking itself: create_order reserves line by
     # line, so a basket whose last line cannot be filled must roll back the
     # holds it already took — the refusal is whole, the draft stays open for
     # a retry after restock, and no fillable line is left held by a checkout
     # that booked nothing. (Same pattern as website_orders' intake.)
-    async with db.begin_nested():
-        order = await OrderService.create_order(
-            db,
-            tenant_id,
-            customer.id,
-            items,
-            channel="draft_cart",
-            shipping_address=body.shipping_address if body.fulfillment_type == "delivery" else None,
-            warehouse_id=warehouse_id,
-            note=body.note or draft.note,
-            fulfillment_type=body.fulfillment_type,
-            pickup_warehouse_id=pickup_point_id,
-            reserve_always=True,
-        )
-        order.external_ref = f"draft:{draft.id}"
-        draft.status = "completed"
-        draft.completed_order_id = order.id
-        draft.completed_at = _now()
-        await db.flush()
+    try:
+        async with db.begin_nested():
+            order = await OrderService.create_order(
+                db,
+                tenant_id,
+                customer_id,
+                items,
+                channel="draft_cart",
+                shipping_address=(
+                    body.shipping_address if body.fulfillment_type == "delivery" else None
+                ),
+                warehouse_id=warehouse_id,
+                note=body.note or draft_note,
+                fulfillment_type=body.fulfillment_type,
+                pickup_warehouse_id=pickup_point_id,
+                reserve_always=True,
+            )
+            order.external_ref = f"draft:{draft_id}"
+            await db.flush()
+            # Conditional completion: only an OPEN draft becomes completed,
+            # in the same savepoint as the order and its holds.
+            result = await db.execute(
+                update(DraftCart)
+                .where(
+                    DraftCart.tenant_id == tenant_id,
+                    DraftCart.id == draft_id,
+                    DraftCart.status == "open",
+                )
+                .values(
+                    status="completed",
+                    completed_order_id=order.id,
+                    completed_at=_now(),
+                )
+            )
+            if not result.rowcount:
+                raise ConflictError("this checkout link cannot be completed")
+            await db.flush()
+    except IntegrityError as exc:
+        # The unique (tenant, channel, external_ref) index is the last
+        # arbiter when a twin checkout committed first: return ITS order,
+        # never a 500. Any other integrity failure is a real error.
+        if not _is_external_ref_conflict(exc):
+            raise
+        twin = (
+            await db.execute(
+                select(Order)
+                .where(
+                    Order.tenant_id == tenant_id,
+                    Order.channel == "draft_cart",
+                    Order.external_ref == f"draft:{draft_id}",
+                )
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
+        if twin is None:
+            raise
+        return {**_order_summary(twin), "already_completed": True}
     return {**_order_summary(order), "already_completed": False}

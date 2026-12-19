@@ -1046,3 +1046,62 @@ async def test_remove_member_revokes_workspace_and_location_grants(db) -> None:
     assert (
         await db.execute(select(UserLocationAccess).where(UserLocationAccess.user_id == staff.id))
     ).scalars().all() == []
+
+
+def test_slug_retry_only_for_the_tenant_slug_index():
+    """An unrelated integrity failure must surface, never retry as a slug."""
+    from types import SimpleNamespace
+
+    from sqlalchemy.exc import IntegrityError
+
+    from app.modules.identity.services.auth import _is_tenant_slug_conflict
+
+    def _exc(constraint):
+        orig = SimpleNamespace(diag=SimpleNamespace(constraint_name=constraint))
+        return IntegrityError("insert", {}, orig)
+
+    assert _is_tenant_slug_conflict(_exc("tenants_slug_key")) is True
+    assert _is_tenant_slug_conflict(_exc("users_email_key")) is False
+    assert _is_tenant_slug_conflict(_exc("fk_tenants_workspace")) is False
+
+
+async def test_concurrent_same_name_registration_both_succeed(_engine):
+    """Two shops with the same name registering at once: the loser of the
+    slug race retries with a suffix instead of dying on the unique index
+    (or on an expired-object read after the savepoint rollback)."""
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    factory = async_sessionmaker(_engine, expire_on_commit=False)
+    marker = uuid.uuid4().hex[:8]
+    store_name = f"Race Shop {marker}"
+    emails = [f"race-{marker}-{i}@test.local" for i in range(2)]
+
+    async def _register(email):
+        async with factory() as session:
+            _user, tenant = await AuthService.register(
+                session,
+                tenant_name=store_name,
+                tenant_slug=None,
+                email=email,
+                password="secret-password",
+                full_name="Race Owner",
+            )
+            slug = tenant.slug
+            await session.commit()
+            return slug
+
+    try:
+        slugs = await asyncio.gather(*(_register(email) for email in emails))
+        assert len(set(slugs)) == 2
+        assert all(slug.startswith(f"race-shop-{marker}") for slug in slugs)
+    finally:
+        async with _engine.begin() as conn:
+            await conn.execute(
+                text("DELETE FROM tenants WHERE slug LIKE :prefix"),
+                {"prefix": f"race-shop-{marker}%"},
+            )
+            await conn.execute(
+                text("DELETE FROM users WHERE email = ANY(:emails)"), {"emails": emails}
+            )

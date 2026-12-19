@@ -52,7 +52,13 @@ export default function DraftCarts() {
         api("/warehouses"),
       ]);
       setDrafts(draftData.items || []);
-      setWarehouses(Array.isArray(warehouseData) ? warehouseData : []);
+      // Only active branches can be a pickup point; a closed branch in the
+      // list would build a draft the server must refuse.
+      setWarehouses(
+        (Array.isArray(warehouseData) ? warehouseData : []).filter(
+          (warehouse) => warehouse.is_active !== false
+        )
+      );
       setError("");
     } catch (e) {
       setError(e?.message || L("تعذّر تحميل السلال المسودة.", "Could not load draft carts."));
@@ -91,9 +97,12 @@ export default function DraftCarts() {
       const existing = prev.find((line) => line.variant_id === variant.id);
       if (existing) {
         return prev.map((line) =>
-          line.variant_id === variant.id ? { ...line, quantity: line.quantity + 1 } : line
+          line.variant_id === variant.id
+            ? { ...line, quantity: Math.min(1000, line.quantity + 1) }
+            : line
         );
       }
+      if (prev.length >= 50) return prev;
       return [
         ...prev,
         {
@@ -106,8 +115,20 @@ export default function DraftCarts() {
     });
   };
 
+  const expiryValid =
+    Number.isInteger(Number(expiryHours)) && Number(expiryHours) >= 1 && Number(expiryHours) <= 720;
+  const phoneValid =
+    !customerPhone.trim() ||
+    (customerPhone.trim().length >= 5 && customerPhone.trim().length <= 31);
   const canCreate =
-    lines.length > 0 && !creating && (fulfillment !== "pickup" || pickupPointId);
+    lines.length > 0 &&
+    lines.length <= 50 &&
+    lines.every((line) => line.quantity >= 1 && line.quantity <= 1000) &&
+    expiryValid &&
+    phoneValid &&
+    customerName.trim().length <= 255 &&
+    !creating &&
+    (fulfillment !== "pickup" || pickupPointId);
 
   const create = async () => {
     setCreating(true);
@@ -120,8 +141,9 @@ export default function DraftCarts() {
           customer_name: customerName.trim() || null,
           customer_phone: customerPhone.trim() || null,
           fulfillment_type: fulfillment,
-          pickup_point_id: pickupPointId || null,
-          expires_in_hours: Number(expiryHours) || 72,
+          // A pickup point belongs to pickup only; delivery names none.
+          pickup_point_id: fulfillment === "pickup" ? pickupPointId || null : null,
+          expires_in_hours: Math.min(720, Math.max(1, Number(expiryHours) || 72)),
         },
       });
       setCreatedLink(`${window.location.origin}${created.checkout_path}`);
@@ -259,7 +281,7 @@ export default function DraftCarts() {
                     setLines((prev) =>
                       prev.map((item) =>
                         item.variant_id === line.variant_id
-                          ? { ...item, quantity: Math.max(1, Number(e.target.value) || 1) }
+                          ? { ...item, quantity: Math.min(1000, Math.max(1, Number(e.target.value) || 1)) }
                           : item
                       )
                     )
@@ -282,11 +304,16 @@ export default function DraftCarts() {
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="block text-[12.5px] font-medium">
             {L("اسم العميل (اختياري)", "Customer name (optional)")}
-            <input value={customerName} onChange={(e) => setCustomerName(e.target.value)} className={`${inputClass} mt-1.5`} />
+            <input value={customerName} maxLength={255} onChange={(e) => setCustomerName(e.target.value)} className={`${inputClass} mt-1.5`} />
           </label>
           <label className="block text-[12.5px] font-medium">
             {L("رقم هاتف العميل (اختياري)", "Customer phone (optional)")}
-            <input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} dir="ltr" className={`${inputClass} mt-1.5`} />
+            <input value={customerPhone} maxLength={31} onChange={(e) => setCustomerPhone(e.target.value)} dir="ltr" className={`${inputClass} mt-1.5`} />
+            {!phoneValid && (
+              <span className="mt-1 block text-[12px] text-destructive">
+                {L("رقم الهاتف غير صحيح.", "The phone number is not valid.")}
+              </span>
+            )}
           </label>
           <label className="block text-[12.5px] font-medium">
             {L("طريقة الاستلام المقترحة", "Suggested fulfillment")}
@@ -295,17 +322,26 @@ export default function DraftCarts() {
               <option value="delivery">{L("التوصيل إلى العنوان", "Delivery to address")}</option>
             </select>
           </label>
-          <label className="block text-[12.5px] font-medium">
-            {L("فرع الاستلام أو تجهيز الطلب", "Pickup / preparation branch")}
-            <select value={pickupPointId} onChange={(e) => setPickupPointId(e.target.value)} className={`${inputClass} mt-1.5`}>
-              <option value="">{L("اختر الفرع", "Choose a branch")}</option>
-              {warehouses.map((warehouse) => (
-                <option key={warehouse.id} value={warehouse.id}>
-                  {warehouse.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {fulfillment === "pickup" ? (
+            <label className="block text-[12.5px] font-medium">
+              {L("فرع الاستلام", "Pickup branch")}
+              <select value={pickupPointId} onChange={(e) => setPickupPointId(e.target.value)} className={`${inputClass} mt-1.5`}>
+                <option value="">{L("اختر الفرع", "Choose a branch")}</option>
+                {warehouses.map((warehouse) => (
+                  <option key={warehouse.id} value={warehouse.id}>
+                    {warehouse.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <p className="self-end pb-2 text-[12px] leading-5 text-muted-foreground">
+              {L(
+                "يُجهَّز طلب التوصيل من المخزن الرئيسي المفعّل، ولا يُحدَّد له فرع استلام.",
+                "A delivery order is prepared from the main active warehouse; no pickup branch is named."
+              )}
+            </p>
+          )}
           <label className="block text-[12.5px] font-medium">
             {L("صلاحية الرابط بالساعات", "Link validity in hours")}
             <input
@@ -316,6 +352,11 @@ export default function DraftCarts() {
               onChange={(e) => setExpiryHours(e.target.value)}
               className={`${inputClass} mt-1.5`}
             />
+            {!expiryValid && (
+              <span className="mt-1 block text-[12px] text-destructive">
+                {L("الصلاحية بين ساعة و٧٢٠ ساعة.", "Validity must be between 1 and 720 hours.")}
+              </span>
+            )}
           </label>
         </div>
 

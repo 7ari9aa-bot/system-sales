@@ -375,8 +375,128 @@ class InventoryReservationService:
         return result.rowcount or 0
 
     @staticmethod
+    async def ensure_active_hold(session: AsyncSession, tenant_id: UUID, order_id: UUID) -> int:
+        """Re-take any part of an order's hold that is no longer ACTIVE.
+
+        A pickup / draft-cart promise is made to the customer at checkout,
+        so confirming that order must find the goods still held. New holds
+        carry no TTL (see ``OrderService.create_order``) and ``expire_stale``
+        skips these orders, but a row written before that rule — or freed by
+        any other path — is re-reserved here, atomically in the caller's
+        transaction: ``reserve()`` refuses short stock whole, so a
+        confirmation that cannot be filled fails honestly instead of
+        confirming goods the shelf no longer has. Returns units re-held.
+        """
+        order_row = (
+            await session.execute(
+                text(
+                    "SELECT fulfillment_type, channel, pickup_warehouse_id, "
+                    "extra->>'warehouse_id' AS warehouse_id FROM orders "
+                    "WHERE tenant_id = :tid AND id = :oid"
+                ),
+                {"tid": tenant_id, "oid": order_id},
+            )
+        ).first()
+        if order_row is None:
+            return 0
+        if order_row.fulfillment_type != "pickup" and order_row.channel != "draft_cart":
+            return 0
+        warehouse_raw = order_row.pickup_warehouse_id or order_row.warehouse_id
+        try:
+            warehouse_id = UUID(str(warehouse_raw)) if warehouse_raw else None
+        except ValueError:
+            warehouse_id = None
+        if warehouse_id is None:
+            warehouse_id = (await BalanceServiceMixin.get_default_warehouse(session, tenant_id)).id
+
+        lines = (
+            await session.execute(
+                text(
+                    "SELECT variant_id, quantity FROM order_items "
+                    "WHERE tenant_id = :tid AND order_id = :oid"
+                ),
+                {"tid": tenant_id, "oid": order_id},
+            )
+        ).all()
+        demand: dict[UUID, int] = {}
+        for variant_id, quantity in lines:
+            if variant_id is None or int(quantity or 0) <= 0:
+                continue
+            demand[variant_id] = demand.get(variant_id, 0) + int(quantity)
+        if not demand:
+            return 0
+
+        rows = (
+            (
+                await session.execute(
+                    select(InventoryReservation)
+                    .where(
+                        InventoryReservation.tenant_id == tenant_id,
+                        InventoryReservation.order_id == order_id,
+                        InventoryReservation.warehouse_id == warehouse_id,
+                    )
+                    .with_for_update()
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if any(r.status == "CONVERTED" for r in rows):
+            return 0  # already sold; nothing to hold again
+        active: dict[UUID, int] = {}
+        reusable: dict[UUID, InventoryReservation] = {}
+        for row in rows:
+            if row.status == "ACTIVE":
+                active[row.variant_id] = active.get(row.variant_id, 0) + row.quantity
+            elif row.status == "EXPIRED":
+                reusable.setdefault(row.variant_id, row)
+
+        reheld = 0
+        # Variant-id order, the global lock order every reserve loop uses.
+        for variant_id in sorted(demand):
+            shortfall = demand[variant_id] - active.get(variant_id, 0)
+            if shortfall <= 0:
+                continue
+            await MovementServiceMixin.reserve(
+                session,
+                tenant_id,
+                variant_id,
+                warehouse_id,
+                shortfall,
+                channel=order_row.channel,
+            )
+            row = reusable.get(variant_id)
+            if row is not None and row.quantity == shortfall:
+                row.status = "ACTIVE"
+                row.expires_at = None
+                row.cancelled_at = None
+            else:
+                await MovementServiceMixin.create_reservation(
+                    session,
+                    tenant_id,
+                    variant_id=variant_id,
+                    warehouse_id=warehouse_id,
+                    order_id=order_id,
+                    quantity=shortfall,
+                    expires_at=None,
+                )
+            reheld += shortfall
+        if reheld:
+            await session.flush()
+        return reheld
+
+    @staticmethod
     async def expire_stale(session: AsyncSession, tenant_id: UUID) -> int:
-        """Expire past-TTL ACTIVE reservations and release their holds."""
+        """Expire past-TTL ACTIVE reservations and release their holds.
+
+        Pickup and draft-cart orders are exempt whatever their row says:
+        their hold is a promise made to a named customer at checkout, tied
+        to the fulfillment, not to a cart TTL. It ends when the order is
+        confirmed and collected, cancelled, or converted — never by a
+        15-minute sweep freeing the goods under a pending order. (New such
+        rows are written with ``expires_at`` NULL; this guards rows written
+        before that rule.)
+        """
         reservations = (
             (
                 await session.execute(
@@ -386,6 +506,12 @@ class InventoryReservationService:
                         InventoryReservation.status == "ACTIVE",
                         InventoryReservation.expires_at.is_not(None),
                         InventoryReservation.expires_at < _now(),
+                        text(
+                            "NOT EXISTS (SELECT 1 FROM orders o "
+                            "WHERE o.id = inventory_reservations.order_id "
+                            "AND (o.fulfillment_type = 'pickup' "
+                            "OR o.channel = 'draft_cart'))"
+                        ),
                     )
                     .with_for_update()
                 )

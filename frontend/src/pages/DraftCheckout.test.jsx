@@ -125,3 +125,26 @@ test("delivery asks for an address and sends no pickup point", async () => {
   expect(checkoutCall[1].body.pickup_point_id).toBeNull();
   expect(checkoutCall[1].body.shipping_address).toEqual({ address: "١٢ شارع التحرير" });
 });
+
+test("a refused checkout shows the server reason and keeps the typed details", async () => {
+  apiMock.mockImplementation((path, opts) => {
+    const p = String(path);
+    if (p === "/public/draft-carts/tok-1" && !opts?.method) return Promise.resolve(basket);
+    if (p === "/public/draft-carts/tok-1/checkout") {
+      return Promise.reject(
+        Object.assign(new Error("لا تتوفر الكمية المطلوبة من أحد الأصناف حاليًا"), {
+          status: 409,
+        })
+      );
+    }
+    return Promise.resolve({});
+  });
+  renderPage();
+  await screen.findByText("متجر الأمل");
+  fireEvent.change(screen.getByLabelText("الاسم"), { target: { value: "سارة" } });
+  fireEvent.click(screen.getByText("إتمام الطلب"));
+  await screen.findByText("لا تتوفر الكمية المطلوبة من أحد الأصناف حاليًا");
+  // The refresh after refusal must not wipe the form or the reason.
+  expect(screen.getByLabelText("الاسم").value).toBe("سارة");
+  expect(screen.getByText("إتمام الطلب")).toBeTruthy();
+});

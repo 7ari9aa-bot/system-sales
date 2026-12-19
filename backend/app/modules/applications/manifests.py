@@ -66,7 +66,7 @@ REGISTRY: dict[str, ApplicationManifest] = {
                 "orders",
                 "pos",
                 "products",
-                "public",
+                "public/draft-carts",
                 "reports",
                 "shipments",
                 "shop-type",

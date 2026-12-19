@@ -101,7 +101,7 @@ class StockLevelService:
             )
         ).first()
         if exists is None:
-            raise NotFoundError(f"variant {variant_id} not found")
+            raise NotFoundError("variant not found", details={"variant_id": str(variant_id)})
         stmt = pg_insert(VariantStockSetting).values(
             tenant_id=tenant_id, variant_id=variant_id, reorder_level=level
         )

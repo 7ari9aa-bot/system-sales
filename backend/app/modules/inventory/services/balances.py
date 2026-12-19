@@ -93,6 +93,57 @@ class BalanceServiceMixin:
         return {vid: int(total) for vid, total in rows.all()}
 
     @staticmethod
+    async def sellable_available_by_warehouse(
+        session: AsyncSession, tenant_id: UUID, variant_ids: list[UUID]
+    ) -> dict[tuple[UUID, UUID], int]:
+        """Units a selling surface may promise, per (warehouse, variant).
+
+        This is ``reserve()``'s own arithmetic, batched: only ACTIVE
+        warehouses count (stock in a closed branch cannot be promised),
+        expired-batch units are subtracted exactly when the shop tracks
+        expiry (``sellable_quantity``'s rule), then quarantined and reserved
+        come off, floored at zero per warehouse — a negative position in one
+        branch never eats another branch's shelf. A variant with no balance
+        row in an active warehouse is absent: never counted is not zero,
+        and the caller decides what unknown means on its surface.
+        """
+        if not variant_ids:
+            return {}
+        rows = (
+            await session.execute(
+                select(
+                    InventoryBalance.warehouse_id,
+                    InventoryBalance.variant_id,
+                    InventoryBalance.on_hand,
+                    InventoryBalance.quarantined,
+                    InventoryBalance.reserved,
+                )
+                .join(
+                    Warehouse,
+                    (Warehouse.id == InventoryBalance.warehouse_id)
+                    & (Warehouse.tenant_id == InventoryBalance.tenant_id),
+                )
+                .where(
+                    InventoryBalance.tenant_id == tenant_id,
+                    InventoryBalance.variant_id.in_(variant_ids),
+                    Warehouse.is_active.is_(True),
+                )
+            )
+        ).all()
+        if not rows:
+            return {}
+
+        from app.modules.inventory.services.expiry import expired_quantities_for_many
+
+        expired = await expired_quantities_for_many(session, tenant_id, variant_ids)
+
+        available: dict[tuple[UUID, UUID], int] = {}
+        for warehouse_id, variant_id, on_hand, quarantined, reserved in rows:
+            sellable = max(on_hand - expired.get((warehouse_id, variant_id), 0), 0)
+            available[(warehouse_id, variant_id)] = max(sellable - (quarantined or 0) - reserved, 0)
+        return available
+
+    @staticmethod
     async def list_balances(
         session: AsyncSession,
         tenant_id: UUID,
@@ -209,7 +260,7 @@ class BalanceServiceMixin:
             )
         ).scalar_one_or_none()
         if warehouse is None:
-            raise NotFoundError(f"warehouse {warehouse_id} not found")
+            raise NotFoundError("warehouse not found", details={"warehouse_id": str(warehouse_id)})
         return warehouse
 
     @staticmethod

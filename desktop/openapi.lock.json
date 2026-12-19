@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 861,
-    "sha256": "143e55fc2d3a8dbaa22a168bee860098df9fe655b60867bd923303c6d57f98b0",
+    "sha256": "594c8e4e45d22dbe2c4997919a768d24f4fa30828e2d6deb12f5bba17289006b",
     "typed_operations": 502
   },
   "spec": {
@@ -90842,7 +90842,7 @@
       },
       "/api/v1/orders/draft-carts/{draft_id}/cancel": {
         "post": {
-          "description": "Cancel an open draft. It held no stock, so nothing is released.",
+          "description": "Cancel an open draft. It held no stock, so nothing is released.\n\nLocked and freshly read, then a conditional transition: a checkout that\ncompleted a moment ago in another transaction is seen as ``completed``\nand refused, never overwritten back to ``cancelled``.",
           "operationId": "cancel_draft_cart_api_v1_orders_draft_carts__draft_id__cancel_post",
           "parameters": [
             {
@@ -111171,7 +111171,7 @@
       },
       "/api/v1/public/draft-carts/{token}/checkout": {
         "post": {
-          "description": "Book the order behind a checkout link, atomically.\n\nThe draft row lock serialises checkouts of the same link: the first\nbooks the order and marks the draft completed in one transaction; a\nretry (lost response, double tap) returns that same order and reserves\nnothing twice. A cancelled/expired link refuses. Stock is reserved at\ncreation (``reserve_always``) at the pickup point, or at the merchant's\npreset warehouse for delivery, so the promise made here is held.",
+          "description": "Book the order behind a checkout link, atomically.\n\nThe draft row lock serialises checkouts of the same link: the first\nbooks the order and marks the draft completed in one transaction; a\nretry (lost response, double tap) returns that same order and reserves\nnothing twice. The locked re-read is ``populate_existing`` — with\n``expire_on_commit=False`` sessions a plain re-query would see the\nstale pre-lock status and book a second order. A cancelled/expired\nlink refuses. Stock is reserved at creation (``reserve_always``) at\nthe pickup point, or at the shop's default active warehouse for\ndelivery, and that hold lives until fulfillment or cancellation.",
           "operationId": "public_draft_checkout_api_v1_public_draft_carts__token__checkout_post",
           "parameters": [
             {

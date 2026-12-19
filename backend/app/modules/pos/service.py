@@ -1584,7 +1584,7 @@ class PosService(PosReceiptReads):
                 raise ValidationError("each item needs a valid variant_id")
             variant = variants.get(variant_id) if variant_id is not None else None
             if variant is None or not variant.is_active:
-                raise NotFoundError(f"variant {variant_id} not found")
+                raise NotFoundError("variant not found", details={"variant_id": str(variant_id)})
             quantity = PosService._positive_qty(item.get("quantity"))
             unit_price = CatalogService.tiered_unit_price(
                 variant.price, ladders.get(variant.id, []), quantity

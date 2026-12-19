@@ -21,12 +21,17 @@ The contract a storefront can actually SELL from:
 * Money is in the TENANT's currency (``Tenant.currency``, resolved the same
   way order creation resolves it), never a hard-coded pound: a Saudi shop's
   catalog used to quote EGP while its orders booked SAR.
-* ``stock`` (product and per variant) — units a customer could buy now:
-  sum over warehouses of ``max(on_hand - quarantined - reserved, 0)``.
-  ``null`` means "no inventory record exists", NOT zero: a product nobody
-  has counted yet must not be advertised as sold out. Quarantined units are
-  physically present but not sellable, so they are subtracted like every
-  other availability reader does.
+* ``price`` — the price a customer buying ONE unit pays: the catalog's
+  price ladder at ``min_quantity=1`` (``tiered_unit_price``), the same
+  figure ``create_order`` captures for a one-unit line. The bare variant
+  price is only the ladder's fallback, never quoted over a tier.
+* ``stock`` (product and per variant) — units a customer could buy now,
+  by inventory's own sellable formula (``sellable_available_by_warehouse``:
+  active warehouses only, expired batches subtracted when the shop tracks
+  expiry, then quarantined and reserved) — the arithmetic ``reserve()``
+  checks, so the catalog never promises what checkout refuses. ``null``
+  means "no inventory record exists", NOT zero: a product nobody has
+  counted yet must not be advertised as sold out.
 * ``sizes`` / ``colors`` — the distinct ``size`` / ``color`` values of the
   active variants' ``option_values``. They are always exposed now that each
   variant carries its own price; ``priceVaries`` still says whether the
@@ -39,11 +44,10 @@ The contract a storefront can actually SELL from:
   held at: the order reserves at exactly the point the customer chose.
   ``id`` is what the order endpoint takes as ``pickup_point_id``.
 
-Stock and pickup points are read with grouped SQL instead of importing the
-inventory module: catalog -> inventory at module scope would add a
-cross-module edge (and risk a cycle), and ``tests/test_module_boundaries.py``
-is a ratchet. Same approach as ``inventory.stock_view``, which also reads
-across tables with ``text()``.
+Pickup points are read with grouped SQL; stock goes through inventory's
+service (function-scope, like the apparel grid) because availability is
+inventory's rule and a copied formula here is how the catalog drifted from
+``reserve()`` in the first place.
 """
 
 from __future__ import annotations
@@ -105,29 +109,28 @@ def _distinct_option(variants: list[ProductVariant], *names: str) -> list[str]:
     return list(seen)[:30]
 
 
-async def _available_stock(db: AsyncSession, variant_ids: list[UUID]) -> dict[UUID, int]:
-    """Sellable units per VARIANT, summed over warehouses.
+async def _available_stock(
+    db: AsyncSession, tenant_id: UUID, variant_ids: list[UUID]
+) -> dict[UUID, int]:
+    """Sellable units per VARIANT, summed over ACTIVE warehouses.
 
-    ``max(on_hand - quarantined - reserved, 0)`` per balance row. A variant
-    with no balance row at all is simply absent from the result (the caller
-    maps that to ``null`` = unknown), which is different from a variant whose
-    balances add up to zero (sold out). Tenant isolation is the session's RLS
-    binding (``bind_tenant``), not a filter written here.
+    Inventory's own formula (expired batches, quarantine, reservations —
+    exactly what ``reserve()`` checks). A variant with no balance row in an
+    active warehouse is simply absent from the result (the caller maps that
+    to ``null`` = unknown), which is different from a variant whose
+    balances add up to zero (sold out).
     """
     if not variant_ids:
         return {}
-    rows = await db.execute(
-        text(
-            "SELECT b.variant_id AS variant_id, "
-            "COALESCE(SUM(GREATEST(b.on_hand - b.quarantined - b.reserved, 0)), 0) "
-            "AS available "
-            "FROM inventory_balances b "
-            "WHERE b.variant_id = ANY(:ids) "
-            "GROUP BY b.variant_id"
-        ),
-        {"ids": variant_ids},
+    from app.modules.inventory.service import InventoryService
+
+    by_warehouse = await InventoryService.sellable_available_by_warehouse(
+        db, tenant_id, variant_ids
     )
-    return {r.variant_id: int(r.available) for r in rows}
+    stock: dict[UUID, int] = {}
+    for (_warehouse_id, variant_id), available in by_warehouse.items():
+        stock[variant_id] = stock.get(variant_id, 0) + available
+    return stock
 
 
 async def _pickup_points(db: AsyncSession) -> list[dict]:
@@ -229,8 +232,21 @@ async def website_platform_products(
             .scalars()
             .all()
         }
-    variant_stock = await _available_stock(db, [v.id for v in variant_rows])
+    variant_stock = await _available_stock(db, key_tenant, [v.id for v in variant_rows])
+    # The ladder create_order prices from, batched: a min_quantity=1 tier is
+    # the one-unit price, so the catalog must quote it, not the bare price.
+    from app.modules.catalog.service import CatalogService
 
+    ladders = await CatalogService.price_tiers_for_many(
+        db, key_tenant, [v.id for v in variant_rows], currency=currency
+    )
+
+    def _unit_price(v: ProductVariant) -> Decimal:
+        return CatalogService.tiered_unit_price(Decimal(str(v.price)), ladders.get(v.id, []), 1)
+
+    # Cheapest by the LADDER price a one-unit buyer pays (variant_rows is
+    # ordered by bare price, which a min_quantity=1 tier can undercut).
+    variant_rows.sort(key=lambda v: (_unit_price(v), v.created_at))
     first_variant: dict[UUID, ProductVariant] = {}
     variants_by_product: dict[UUID, list[ProductVariant]] = {}
     for v in variant_rows:
@@ -260,7 +276,7 @@ async def website_platform_products(
             "optionValues": v.option_values if isinstance(v.option_values, dict) else {},
             "size": _option_value(v, *_SIZE_KEYS),
             "color": _option_value(v, *_COLOR_KEYS),
-            "price": _money(v.price),
+            "price": _money(_unit_price(v)),
             "compareAtPrice": (
                 _money(v.compare_at_price) if v.compare_at_price is not None else None
             ),
@@ -275,7 +291,7 @@ async def website_platform_products(
         variant = first_variant.get(p.id)
         image = first_image.get(p.id)
         variants = variants_by_product.get(p.id, [])
-        price_varies = len({v.price for v in variants}) > 1
+        price_varies = len({_unit_price(v) for v in variants}) > 1
         # Product stock is the sum of the variants that HAVE a balance; it is
         # unknown (null) only when no variant has ever been counted.
         counted = [variant_stock[v.id] for v in variants if v.id in variant_stock]
@@ -287,7 +303,7 @@ async def website_platform_products(
                 "name": p.title,
                 "description": p.description,
                 "status": p.status,
-                "price": _money(variant.price if variant else None),
+                "price": _money(_unit_price(variant) if variant else None),
                 "compareAtPrice": (
                     _money(variant.compare_at_price)
                     if variant and variant.compare_at_price is not None

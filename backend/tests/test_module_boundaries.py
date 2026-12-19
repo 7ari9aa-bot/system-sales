@@ -411,7 +411,14 @@ MODULES_DIR = pathlib.Path(__file__).resolve().parent.parent / "app" / "modules"
 # orders/returns.py's three function-scope inventory imports into one
 # accessor and reading reservation variant ids as SQL (-3). Net -2, no new
 # edge pair, no new cycle.
-BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 390
+# 390 -> 392 on 2026-12-19 (PR #421 review blockers): the website catalog
+# and the draft-cart preview now read sellable stock through inventory's
+# service (+1 catalog -> inventory, +1 orders -> inventory, both pairs that
+# already existed) instead of copying the availability formula in SQL —
+# the copy is how they drifted from reserve() (inactive warehouses counted,
+# expired batches ignored). Net zero against main's 392; no new pair, no
+# new cycle.
+BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 392
 # 209 -> 235 on 2026-10-21 (owner-approved raise): the cashier POS build-out (pos, expenses,
 # purchasing, inventory stocktake, activity log, sales report) added ~24 function-scope reads of
 # the owning modules' services and models: pos -> orders/catalog/inventory/customers/identity,

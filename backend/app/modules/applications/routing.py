@@ -12,7 +12,7 @@ there is no route whose owner was never decided.
 
 from __future__ import annotations
 
-#: key = first path segment after /api/v1 (the same keys route_map uses)
+#: key = route group after /api/v1 (the same keys route_map uses)
 GROUP_APPLICATIONS: dict[str, str] = {
     # --- retail.core: the base every shop starts with ---
     "pos": "retail.core",
@@ -35,7 +35,9 @@ GROUP_APPLICATIONS: dict[str, str] = {
     "orders": "retail.core",
     # The draft-cart checkout link books an order for the base shop; its
     # handler already runs the retail.core storefront gate before any read.
-    "public": "retail.core",
+    # Narrow prefix: /public/telemetry and /public/contact-leads are
+    # platform ingress, sold with nothing, and stay out of this group.
+    "public/draft-carts": "retail.core",
     "shipments": "retail.core",
     # A workflow is shop configuration: activating one lets it act on the tenant's own data
     # on business events. The product is the base shop, and the writes already need settings:write.

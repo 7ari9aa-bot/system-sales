@@ -143,7 +143,9 @@ async def test_channel_availability_and_reservation_flow(db: AsyncSession, tenan
     assert avail_pos["available_quantity"] == 3
 
     # Attempting to reserve 2 in website is refused (only 1 left in website quota)
-    with pytest.raises(InsufficientStockError, match="cannot reserve 2 in channel 'website'"):
+    with pytest.raises(
+        InsufficientStockError, match="insufficient stock allocated to this channel"
+    ):
         await InventoryService.reserve(db, tid, var.id, wh.id, quantity=2, channel="website")
 
     # But pos can reserve its 3 units

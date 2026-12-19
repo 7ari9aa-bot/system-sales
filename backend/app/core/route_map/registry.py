@@ -73,7 +73,8 @@ class Group:
         return module == self.module or module in self.also
 
 
-# key = first path segment after /api/v1
+# key = first path segment after /api/v1 (a shared first segment may
+# register a two-segment prefix; longest match wins, see scan.py)
 GROUPS: dict[str, Group] = {
     # --- cashier ---
     "pos": Group("pos", note="registers, shifts, cash movements, selling, returns, exchanges"),
@@ -122,7 +123,9 @@ GROUPS: dict[str, Group] = {
     # --- expenses / orders / customers ---
     "expenses": Group("expenses"),
     "orders": Group("orders"),
-    "public": Group(
+    # Two-segment prefix on purpose: /public also serves platform ingress
+    # (telemetry, contact-leads) that is not the shop's product.
+    "public/draft-carts": Group(
         "orders",
         note="the draft-cart checkout link the customer opens; token-scoped, no account",
     ),

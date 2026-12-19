@@ -232,11 +232,9 @@ def sellable_refusal(product_status: str | None) -> str | None:
     """
     if product_status in SELLABLE_PRODUCT_STATUSES:
         return None
-    return (
-        f"this line is not on sale: its product is "
-        f"{product_status or 'missing'}, and only an active product may be "
-        "ordered"
-    )
+    # One canonical line: the product's internal status word is not the
+    # customer's business, and a public checkout must never read it.
+    return "this line is not on sale"
 
 
 async def _audit_shipping(
@@ -881,6 +879,8 @@ class OrderService:
             raise ConflictError(
                 "this pickup point is not active; the customer cannot collect there"
             )
+        if fulfillment_type == "delivery" and not warehouse.is_active:
+            raise ConflictError("this warehouse is not active; the order cannot be prepared there")
 
         # The price is CAPTURED here, once, and everything downstream — the
         # line totals, the order total, the outbox payload — reads that
@@ -926,7 +926,7 @@ class OrderService:
             # get_variant's refusal, replayed: an absent row and an inactive
             # one are the same NotFound, worded with the REQUESTED id.
             if variant is None or not variant.is_active:
-                raise NotFoundError(f"variant {variant_id} not found")
+                raise NotFoundError("variant not found", details={"variant_id": str(variant_id)})
             quantity = _positive_int(item.get("quantity"))
             unit_price = CatalogService.tiered_unit_price(
                 variant.price, ladders.get(variant.id, []), quantity
@@ -959,7 +959,10 @@ class OrderService:
             product = products.get(variant.product_id)
             refusal = sellable_refusal(None if product is None else product.status)
             if refusal is not None:
-                raise ConflictError(f"{refusal} (variant {variant.sku or variant.id})")
+                raise ConflictError(
+                    refusal,
+                    details={"variant_id": str(variant.id), "sku": variant.sku},
+                )
 
         # Reserve first — insufficient stock aborts the whole order. The loop
         # walks variants in VARIANT-ID order, never the customer's line order:
@@ -1205,7 +1208,13 @@ class OrderService:
         # Only created when reserve_at_create is on; otherwise there is no hold
         # to track (the hold comes at confirmation when reserve_on == "confirm").
         if reserve_at_create:
-            expires_at = _now() + await reservation_ttl(session, tenant_id)
+            # A pickup / draft-cart hold is a promise to a named customer:
+            # it lives until the order is confirmed/collected or cancelled,
+            # never until a 15-minute cart TTL frees it under a pending
+            # order (expire_stale exempts these orders too, for rows written
+            # before this rule). Ordinary orders keep the shop's TTL.
+            promised = reserve_always or fulfillment_type == "pickup"
+            expires_at = None if promised else _now() + await reservation_ttl(session, tenant_id)
             for variant, quantity, _price, _pct in prepared:
                 await InventoryService.create_reservation(
                     session,
@@ -1433,6 +1442,13 @@ class OrderService:
             )
         if to_status == "cancelled":
             await OrderService._release_order_stock(session, tenant_id, order)
+        if to_status == "confirmed":
+            # Confirming a pickup / draft-cart order re-takes any part of
+            # its promised hold that is no longer ACTIVE (a legacy TTL row
+            # the sweep freed), atomically: short stock refuses the
+            # confirmation whole rather than confirming goods that are gone.
+            _IRS = _inventory_service().InventoryReservationService
+            await _IRS.ensure_active_hold(session, tenant_id, order.id)
         if to_status == "refunded":
             # "refunded" is a MONEY claim, not a label. It may only be reached
             # once the merchant holds nothing for this order; otherwise the
@@ -1840,6 +1856,10 @@ class OrderService:
         # delivers, so deferring to ship/deliver would never deduct at all:
         # the POS caller forces deduction at the sale. Other channels keep
         # the shop's orders.deduct_stock_on timing.
+        # A promised hold that lapsed is re-taken before any conversion, so
+        # the sale never deducts units another order now holds.
+        _IRS = _inventory_service().InventoryReservationService
+        await _IRS.ensure_active_hold(session, tenant_id, order.id)
         deduct_on = await SettingsService(session, tenant_id).value("orders.deduct_stock_on")
         if force_stock_deduction or deduct_on == "confirm":
             await OrderService._convert_reservations(session, tenant_id, order.id, actor_user_id)
@@ -2119,7 +2139,12 @@ class OrderService:
                             item.quantity,
                             channel=order.channel,
                         )
-                        expires_at = _now() + await reservation_ttl(session, tenant_id)
+                        promised = (
+                            order.fulfillment_type == "pickup" or order.channel == "draft_cart"
+                        )
+                        expires_at = (
+                            None if promised else _now() + await reservation_ttl(session, tenant_id)
+                        )
                         await InventoryService.create_reservation(
                             session,
                             tenant_id,
