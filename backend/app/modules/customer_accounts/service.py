@@ -1,8 +1,13 @@
 """Customer account service: the only writer of the customer ledger.
 
-Every posting locks the customer's account row first, so two tills selling on credit to the same
-customer at the same moment are serialised: the second one sees the first one's debt and the
-credit limit holds. The balance comes from the ledger, never from a number somebody edited.
+Every posting locks the customer row FOR SHARE first (resolving a merge
+redirect to the survivor — a posting racing a merge blocks, then lands on
+the live record, never on the tombstone), then the account row FOR UPDATE,
+so two tills selling on credit to the same customer at the same moment are
+serialised: the second one sees the first one's debt and the credit limit
+holds. That customer-then-account order is the merge's order too, so the
+two never deadlock. The balance comes from the ledger, never from a number
+somebody edited.
 """
 
 from __future__ import annotations
@@ -45,8 +50,17 @@ class CustomerAccountService:
             except AccountRuleError as exc:
                 raise ValidationError(str(exc)) from exc
             if limit < 0:
-                raise ValidationError("credit_limit cannot be negative")
-        await CustomerAccountService._require_customer(session, tenant_id, customer_id)
+                raise ValidationError("حد الائتمان لا يمكن أن يكون سالبًا")
+        # Terms are a decision about a named record: refuse a merged-away
+        # one in words rather than silently overwriting the survivor's
+        # terms with values meant for the dead record. The share lock also
+        # serialises against a merge in flight — opening an account while
+        # the merge runs either lands before its snapshot (and is
+        # consolidated) or is refused after it, never split on the
+        # tombstone.
+        await CustomerAccountService._lock_customer(
+            session, tenant_id, customer_id, resolve_merged=False
+        )
         row = await CustomerAccountService._locked(session, tenant_id, customer_id)
         if row is None:
             row = CustomerAccount(
@@ -128,11 +142,18 @@ class CustomerAccountService:
 
         Returns None when the whole sale was paid now (nothing goes on account).
         """
+        resolved_id = await CustomerAccountService._lock_customer(session, tenant_id, customer_id)
         replay = await CustomerAccountService._replay(
-            session, tenant_id, idempotency_key, customer_id, "charge"
+            session,
+            tenant_id,
+            idempotency_key,
+            resolved_id,
+            "charge",
+            also_customer_ids={customer_id},
         )
         if replay is not None:
             return replay
+        customer_id = resolved_id
         account = await CustomerAccountService._require_open(session, tenant_id, customer_id)
         try:
             total = money(sale_total, "sale_total")
@@ -178,11 +199,18 @@ class CustomerAccountService:
     ) -> CustomerLedgerEntry:
         """The customer pays down what they owe. Paying more than they owe is refused: the
         surplus is a deposit and must be recorded as one, on purpose."""
+        resolved_id = await CustomerAccountService._lock_customer(session, tenant_id, customer_id)
         replay = await CustomerAccountService._replay(
-            session, tenant_id, idempotency_key, customer_id, "payment"
+            session,
+            tenant_id,
+            idempotency_key,
+            resolved_id,
+            "payment",
+            also_customer_ids={customer_id},
         )
         if replay is not None:
             return replay
+        customer_id = resolved_id
         await CustomerAccountService._require_open(session, tenant_id, customer_id)
         value = CustomerAccountService._positive(amount)
         current = await CustomerAccountService.balance(session, tenant_id, customer_id)
@@ -212,11 +240,18 @@ class CustomerAccountService:
         actor_user_id: uuid.UUID | None = None,
     ) -> CustomerLedgerEntry:
         """Money taken in advance: the shop now holds credit for the customer."""
+        resolved_id = await CustomerAccountService._lock_customer(session, tenant_id, customer_id)
         replay = await CustomerAccountService._replay(
-            session, tenant_id, idempotency_key, customer_id, "deposit"
+            session,
+            tenant_id,
+            idempotency_key,
+            resolved_id,
+            "deposit",
+            also_customer_ids={customer_id},
         )
         if replay is not None:
             return replay
+        customer_id = resolved_id
         await CustomerAccountService._require_open(session, tenant_id, customer_id)
         value = CustomerAccountService._positive(amount)
         current = await CustomerAccountService.balance(session, tenant_id, customer_id)
@@ -244,11 +279,18 @@ class CustomerAccountService:
     ) -> Decimal:
         """Use up as much of the customer's deposit as the sale can take. Returns the amount used
         (0.00 when they hold none), so the till knows what is left to collect."""
+        resolved_id = await CustomerAccountService._lock_customer(session, tenant_id, customer_id)
         replay = await CustomerAccountService._replay(
-            session, tenant_id, idempotency_key, customer_id, "deposit_applied"
+            session,
+            tenant_id,
+            idempotency_key,
+            resolved_id,
+            "deposit_applied",
+            also_customer_ids={customer_id},
         )
         if replay is not None:
             return Decimal(str(replay.amount))
+        customer_id = resolved_id
         await CustomerAccountService._require_open(session, tenant_id, customer_id)
         try:
             total = money(sale_total, "sale_total")
@@ -283,7 +325,8 @@ class CustomerAccountService:
     ) -> CustomerLedgerEntry:
         """A manager's correction. Always carries a reason; + raises debt, - lowers it."""
         if not reason or not reason.strip():
-            raise ValidationError("a reason is required for an adjustment")
+            raise ValidationError("التسوية تحتاج سببًا مكتوبًا")
+        customer_id = await CustomerAccountService._lock_customer(session, tenant_id, customer_id)
         await CustomerAccountService._require_open(session, tenant_id, customer_id)
         try:
             signed = signed_amount("adjustment", amount)
@@ -314,7 +357,10 @@ class CustomerAccountService:
         """Undo an entry with an equal and opposite one. History is never edited; an entry can be
         reversed once, and a reversal cannot itself be reversed."""
         if not reason or not reason.strip():
-            raise ValidationError("a reason is required to reverse an entry")
+            raise ValidationError("عكس القيد يحتاج سببًا مكتوبًا")
+        # No row lock on the original: the ledger grants SELECT/INSERT
+        # only. Two reversals racing are arbitrated by the partial unique
+        # index on reverses_entry_id — the loser's insert conflicts.
         original = (
             await session.execute(
                 select(CustomerLedgerEntry).where(
@@ -324,10 +370,16 @@ class CustomerAccountService:
             )
         ).scalar_one_or_none()
         if original is None:
-            raise NotFoundError(f"ledger entry {entry_id} not found")
+            raise NotFoundError("قيد الحساب غير موجود")
         if original.entry_type == "reversal":
-            raise ConflictError("a reversal cannot be reversed: post the entry again instead")
-        await CustomerAccountService._require_open(session, tenant_id, original.customer_id)
+            raise ConflictError("لا يمكن عكس قيد عكسي؛ سجّل القيد من جديد بدلًا من ذلك")
+        # The reversal posts where the balance now lives: if the entry's
+        # customer merged away, that is the survivor (the transfer entries
+        # moved the balance there), never the tombstone.
+        customer_id = await CustomerAccountService._lock_customer(
+            session, tenant_id, original.customer_id
+        )
+        await CustomerAccountService._require_open(session, tenant_id, customer_id)
         already = (
             await session.execute(
                 select(CustomerLedgerEntry.id).where(
@@ -337,12 +389,12 @@ class CustomerAccountService:
             )
         ).first()
         if already is not None:
-            raise ConflictError("this entry has already been reversed")
-        current = await CustomerAccountService.balance(session, tenant_id, original.customer_id)
+            raise ConflictError("عُكس هذا القيد بالفعل")
+        current = await CustomerAccountService.balance(session, tenant_id, customer_id)
         return await CustomerAccountService._post(
             session,
             tenant_id,
-            original.customer_id,
+            customer_id,
             "reversal",
             -Decimal(str(original.amount)),
             order_id=original.order_id,
@@ -371,6 +423,13 @@ class CustomerAccountService:
         Capped at the current balance on purpose: a shop never hands a customer credit for goods
         they already settled, and a stale figure must not push the account below zero.
         """
+        # Same lock order as every posting (customer share, then account):
+        # a POS return racing a merge either posts before the merge's
+        # snapshot (and its balance transfer includes the reversal) or
+        # resolves to the survivor after it — and never deadlocks the
+        # merge, which takes the same order.
+        customer_id = await CustomerAccountService._lock_customer(session, tenant_id, customer_id)
+        await CustomerAccountService._locked(session, tenant_id, customer_id)
         current = await CustomerAccountService.balance(session, tenant_id, customer_id)
         if current <= 0:
             return None
@@ -469,7 +528,7 @@ class CustomerAccountService:
         except AccountRuleError as exc:
             raise ValidationError(str(exc)) from exc
         if value <= 0:
-            raise ValidationError("the amount must be more than zero")
+            raise ValidationError("المبلغ يجب أن يكون أكبر من صفر")
         return value
 
     @staticmethod
@@ -514,7 +573,7 @@ class CustomerAccountService:
             )
             if replay is not None:
                 return replay
-            raise ConflictError("this ledger entry conflicts with an existing one") from exc
+            raise ConflictError("يتعارض هذا القيد مع قيد مسجل بالفعل") from exc
         return entry
 
     @staticmethod
@@ -524,6 +583,8 @@ class CustomerAccountService:
         key: str | None,
         customer_id: uuid.UUID,
         entry_type: str,
+        *,
+        also_customer_ids: set[uuid.UUID] | None = None,
     ) -> CustomerLedgerEntry | None:
         """The entry an earlier identical request already posted: resending changes nothing.
 
@@ -545,10 +606,14 @@ class CustomerAccountService:
         ).scalar_one_or_none()
         if entry is None:
             return None
-        if entry.customer_id != customer_id or entry.entry_type != entry_type:
-            raise ConflictError(
-                "this idempotency key was already used for a different ledger entry"
-            )
+        # also_customer_ids carries the pre-merge id a retry still names:
+        # the original entry may sit on either side of a merge that
+        # happened between the first attempt and the retry, and replaying
+        # it is still the honest answer. Any OTHER customer is the Stripe
+        # error below.
+        accepted = {customer_id} | (also_customer_ids or set())
+        if entry.customer_id not in accepted or entry.entry_type != entry_type:
+            raise ConflictError("استُخدم مفتاح عدم التكرار هذا لقيد حساب مختلف")
         return entry
 
     @staticmethod
@@ -578,13 +643,22 @@ class CustomerAccountService:
         return account
 
     @staticmethod
-    async def _require_customer(
-        session: AsyncSession, tenant_id: uuid.UUID, customer_id: uuid.UUID
-    ) -> None:
-        """The customer must be live: an archived or merged-away customer gets no account.
+    async def _lock_customer(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        customer_id: uuid.UUID,
+        *,
+        resolve_merged: bool = True,
+    ) -> uuid.UUID:
+        """Hold the live customer row FOR SHARE; return its (resolved) id.
 
-        Goes through the customers service (not its tables), which already refuses both.
+        Goes through the customers service (not its tables). This is the
+        first lock every posting takes — see the module docstring for why
+        the order matters against a concurrent merge.
         """
         from app.modules.customers.service import CustomerService
 
-        await CustomerService.get(session, tenant_id, customer_id)
+        customer = await CustomerService.lock_live_customer(
+            session, tenant_id, customer_id, resolve_merged=resolve_merged
+        )
+        return customer.id

@@ -46,7 +46,9 @@ class CustomerAccount(TenantMixin, TimestampMixin, IdMixin, Base):
     )
     # NULL = no limit. 0 = no credit at all (deposits and cash sales only).
     credit_limit: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
-    note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Text, not String(255): the input cap is 255, but a merge joins two
+    # accounts' notes into the survivor's (fe2026121903).
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "customer_id", name="uq_customer_accounts_tenant_customer"),

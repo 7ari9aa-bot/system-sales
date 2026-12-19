@@ -307,6 +307,7 @@ async def resolve_merge_candidate(
         decision=body.decision,
         canonical_customer_id=body.canonical_customer_id,
         decided_by_user_id=ctx.user.id,
+        permission_codes=ctx.permission_codes,
     )
     return {"id": str(candidate.id), "status": candidate.status}
 
@@ -332,6 +333,7 @@ async def undo_merge(merge_event_id: UUID, ctx: WriteCtx):
         ctx.tenant_id,
         merge_event_id=merge_event_id,
         performed_by_user_id=ctx.user.id,
+        permission_codes=ctx.permission_codes,
     )
 
 
@@ -485,6 +487,7 @@ async def merge_customers(
         canonical_customer_id=body.target_customer_id,
         merged_away_customer_id=body.source_customer_id,
         performed_by_user_id=ctx.user.id,
+        permission_codes=ctx.permission_codes,
     )
     customer = await CustomerService.get(ctx.session, ctx.tenant_id, canonical_id)
     return _customer_summary(customer, permission_codes=ctx.permission_codes)

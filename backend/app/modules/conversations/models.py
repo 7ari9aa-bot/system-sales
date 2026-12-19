@@ -58,6 +58,7 @@ class Conversation(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
             "last_message_at",
         ),
         Index("ix_conversations_tenant_customer", "tenant_id", "customer_id"),
+        Index("ix_conversations_merged_into", "merged_into_conversation_id"),
         # At most one open conversation per (tenant, customer, channel) —
         # prevents the select-then-insert duplicate-conversation race.
         Index(
@@ -99,6 +100,14 @@ class Conversation(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
     unread_count: Mapped[int] = mapped_column(default=0, server_default="0")
     assignee_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    # Set when an identity merge folds this conversation into the survivor
+    # customer's open conversation on the same channel (fe2026121903): the
+    # closed row names where its history now lives, so message/note/
+    # assignment doors resolve there instead of writing onto a dead row.
+    # Cleared by merge undo when the conversation reopens.
+    merged_into_conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True
     )
     # Store-wide list state (shared by every staff member; never sent to the provider).
     pinned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -215,7 +224,7 @@ class Assignment(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, Bas
     status: Mapped[str] = mapped_column(
         String(15), nullable=False, default="active", server_default="active"
     )
-    # Why this assignment happened: manual | rule | escalation. The audit
+    # Why this assignment happened: manual | rule | escalation | merge | merge_undo. The audit
     # trail must tell a merchant's own click from the automation's, or a
     # conversation that moved by itself looks like someone moved it.
     reason: Mapped[str] = mapped_column(

@@ -921,14 +921,16 @@ async def _eligible_assignees(ctx: TenantContext, channel: str | None = None) ->
     )
     if channel is None:
         return members
-    eligible = []
-    for member in members:
-        allowed = await _channel_access.allowed_providers(
-            ctx.session, ctx.tenant_id, member["id"], member["role_code"]
-        )
-        if allowed is None or channel in allowed:
-            eligible.append(member)
-    return eligible
+    allowed_by_member = await _channel_access.allowed_providers_bulk(
+        ctx.session,
+        ctx.tenant_id,
+        [(member["id"], member["role_code"]) for member in members],
+    )
+    return [
+        member
+        for member in members
+        if allowed_by_member.get(member["id"]) is None or channel in allowed_by_member[member["id"]]
+    ]
 
 
 @router.get("/inbox/assignees")
@@ -989,7 +991,7 @@ async def assign(
     if body.user_id is not None and body.user_id != ctx.user.id:
         eligible = await _eligible_assignees(ctx, conversation.channel)
         if body.user_id not in {member["id"] for member in eligible}:
-            raise NotFoundError("assignee cannot be assigned this conversation")
+            raise NotFoundError("لا يمكن إسناد هذه المحادثة إلى هذا العضو")
 
     assignment = await ConversationService.assign(
         ctx.session,

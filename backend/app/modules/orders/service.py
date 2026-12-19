@@ -847,10 +847,14 @@ class OrderService:
             )
         currency = tenant_currency
 
-        # M2: a tombstoned or merged-away customer never reaches this line —
-        # ``CustomerService.get`` refuses both. The block flag is checkout's own
-        # rule, so it is the only state still checked here.
-        customer = await CustomerService.get(session, tenant_id, customer_id)
+        # M2: the customer row is held FOR SHARE for the whole checkout,
+        # resolving a merge redirect to the survivor. An order created
+        # while its customer merges therefore blocks, then lands on the
+        # survivor — never on the tombstone, where undo (snapshot-only)
+        # would strand it. The block flag is checkout's own rule, so it is
+        # the only state still checked here.
+        customer = await CustomerService.lock_live_customer(session, tenant_id, customer_id)
+        customer_id = customer.id
         if customer.is_blocked:
             raise ConflictError("customer is blocked and cannot place orders")
 

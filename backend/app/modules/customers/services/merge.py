@@ -33,7 +33,7 @@ from decimal import Decimal
 
 from sqlalchemy import select, text
 
-from app.modules.errors import ConflictError, NotFoundError, ValidationError
+from app.modules.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
 
 
 class IdentityMergeService:
@@ -69,8 +69,60 @@ class IdentityMergeService:
     # tombstoned record.
 
     @staticmethod
+    async def _record_assignment(
+        session, tenant_id, conversation_id, *, assigned_to_user_id, assigned_by_user_id, reason
+    ) -> None:
+        """Assignment history + bell, the shape ConversationService.assign writes.
+
+        Merge/undo move conversations between owners without going through
+        assign (the row is mid-fold); the owner must still be told and the
+        audit trail must still show the hand-over.
+        """
+        assignment_id = uuid.uuid4()
+        await session.execute(
+            text(
+                "INSERT INTO assignments "
+                "(id, tenant_id, conversation_id, assigned_to_user_id, "
+                " assigned_by_user_id, reason) "
+                "VALUES (:id, :t, :cid, :assignee, :actor, :reason)"
+            ),
+            {
+                "id": assignment_id,
+                "t": tenant_id,
+                "cid": conversation_id,
+                "assignee": assigned_to_user_id,
+                "actor": assigned_by_user_id,
+                "reason": reason,
+            },
+        )
+        if assigned_to_user_id is not None and assigned_to_user_id != assigned_by_user_id:
+            from app.core.events.writer import add_outbox_event
+
+            await add_outbox_event(
+                session,
+                aggregate_type="conversation",
+                aggregate_id=conversation_id,
+                event_type="conversation.assigned",
+                tenant_id=tenant_id,
+                payload={
+                    "conversation_id": str(conversation_id),
+                    "assignment_id": str(assignment_id),
+                    "assigned_to_user_id": str(assigned_to_user_id),
+                    "assigned_by_user_id": (
+                        str(assigned_by_user_id) if assigned_by_user_id else None
+                    ),
+                    "reason": reason,
+                },
+            )
+
+    @staticmethod
     async def _merge_open_conversations(
-        session, tenant_id, canonical_customer_id, merged_away_customer_id
+        session,
+        tenant_id,
+        canonical_customer_id,
+        merged_away_customer_id,
+        *,
+        performed_by_user_id=None,
     ) -> list[dict]:
         """Resolve open-conversation conflicts BEFORE the generic FK remap.
 
@@ -118,7 +170,7 @@ class IdentityMergeService:
                 (
                     await session.execute(
                         text(
-                            "SELECT id, status, assignee_user_id FROM conversations "
+                            "SELECT id, status, assignee_user_id, unread_count FROM conversations "
                             "WHERE tenant_id = :t AND customer_id = :canonical "
                             "AND channel = :channel AND status <> 'closed' "
                             "LIMIT 1 FOR UPDATE"
@@ -244,6 +296,16 @@ class IdentityMergeService:
                         "assignee": carried_assignee,
                     },
                 )
+                # The carry is a real assignment: history row + bell, or
+                # the new owner inherits work nobody told them about.
+                await IdentityMergeService._record_assignment(
+                    session,
+                    tenant_id,
+                    canonical_open["id"],
+                    assigned_to_user_id=carried_assignee,
+                    assigned_by_user_id=performed_by_user_id,
+                    reason="merge",
+                )
             carried_status = None
             if canonical_open["status"] == "open" and row["status"] in (
                 "waiting_human",
@@ -259,13 +321,44 @@ class IdentityMergeService:
                 )
             await session.execute(
                 text(
-                    "UPDATE conversations SET status = 'closed', unread_count = 0 "
+                    "UPDATE conversations SET status = 'closed', unread_count = 0, "
+                    "merged_into_conversation_id = :canonical_conv "
                     "WHERE tenant_id = :t AND id = :cid"
                 ),
-                {"t": tenant_id, "cid": row["id"]},
+                {
+                    "t": tenant_id,
+                    "cid": row["id"],
+                    "canonical_conv": canonical_open["id"],
+                },
             )
+            inbound_counts = {
+                row_count["conversation_id"]: int(row_count["inbound"] or 0)
+                for row_count in (
+                    await session.execute(
+                        text(
+                            "SELECT conversation_id, count(*) AS inbound FROM messages "
+                            "WHERE tenant_id = :t AND direction = 'inbound' "
+                            "AND conversation_id IN (:merged_conv, :canonical_conv) "
+                            "GROUP BY conversation_id"
+                        ),
+                        {
+                            "t": tenant_id,
+                            "merged_conv": row["id"],
+                            "canonical_conv": canonical_open["id"],
+                        },
+                    )
+                )
+                .mappings()
+                .all()
+            }
             folds.append(
                 {
+                    # Inbound totals at fold time: undo derives post-merge
+                    # arrivals by subtraction, because created_at is the
+                    # transaction timestamp and cannot order a message
+                    # whose transaction started before the merge committed.
+                    "canonical_inbound_before": inbound_counts.get(canonical_open["id"], 0),
+                    "merged_inbound_before": inbound_counts.get(row["id"], 0),
                     "merged_conversation_id": str(row["id"]),
                     "canonical_conversation_id": str(canonical_open["id"]),
                     "channel": row["channel"],
@@ -282,6 +375,7 @@ class IdentityMergeService:
                         if canonical_open["assignee_user_id"]
                         else None
                     ),
+                    "canonical_unread_count_before": int(canonical_open["unread_count"] or 0),
                     "carried_assignee": str(carried_assignee) if carried_assignee else None,
                     "carried_status": carried_status,
                 }
@@ -296,12 +390,12 @@ class IdentityMergeService:
     async def _lock_customer_accounts(session, tenant_id, customer_ids) -> dict:
         """Both customers' account rows, locked in customer-id order.
 
-        Called BEFORE the customer rows are locked and again after: a
-        ledger posting locks the account row first and only then touches
-        the customer row (the ledger's FK), so taking the locks in the
-        opposite order here would deadlock against a till posting on
-        credit. The second read catches an account opened while the
-        customer lock was being waited on.
+        Called only AFTER both customer rows are held FOR UPDATE. Every
+        creation door takes the same order — customer row first (FOR
+        SHARE, resolving a merge redirect), then account/conversation/
+        order — so a posting, a POS return and a merge serialise instead
+        of deadlocking, and no child row can be created against a record
+        whose merge is in flight.
         """
         rows = {}
         for customer_id in sorted(customer_ids, key=str):
@@ -423,7 +517,21 @@ class IdentityMergeService:
             .mappings()
             .all()
         )
+        # The ledger boundary: entries with a higher seq were posted after
+        # this merge. Undo judges "the survivor adopted the account" from
+        # those alone — pre-merge entries (a balance held without an
+        # account) are the survivor's own history, not adoption.
+        ledger_seq_before = (
+            await session.execute(
+                text(
+                    "SELECT coalesce(max(seq), 0) FROM customer_ledger "
+                    "WHERE tenant_id = :t AND customer_id = :cid"
+                ),
+                {"t": tenant_id, "cid": canonical_customer_id},
+            )
+        ).scalar_one()
         record = {
+            "ledger_seq_before": int(ledger_seq_before or 0),
             "canonical_account_before": IdentityMergeService._account_snapshot(canonical_account),
             "away_account_before": IdentityMergeService._account_snapshot(away_account),
             "canonical_account_after": None,
@@ -461,7 +569,7 @@ class IdentityMergeService:
             record["canonical_account_created"] = True
             record["canonical_account_after"] = {
                 "id": str(created_id),
-                "credit_limit": "0",
+                "credit_limit": "0.00",
                 "note": None,
             }
         elif away_account is not None:
@@ -535,6 +643,63 @@ class IdentityMergeService:
         return record
 
     @staticmethod
+    def _account_terms(snapshot_or_row) -> tuple[Decimal | None, str | None]:
+        if snapshot_or_row is None:
+            return None, None
+        limit = snapshot_or_row.get("credit_limit") if isinstance(snapshot_or_row, dict) else None
+        return (Decimal(str(limit)) if limit is not None else None), snapshot_or_row.get("note")
+
+    @staticmethod
+    def _is_unchanged_account(current_row, snapshot) -> bool:
+        """The account the merge left behind, still exactly as it left it.
+
+        Same row id AND same terms as ``canonical_account_after``. A limit
+        the merchant raised (or a note they edited, or a fresh account
+        opened after deleting the merged one) is their newer decision:
+        undo must neither move that account to the restored customer nor
+        delete it — it stays the survivor's, and the restored customer
+        gets its own original terms back beside it.
+        """
+        if current_row is None or not snapshot:
+            return False
+        if str(current_row["id"]) != str(snapshot.get("id")):
+            return False
+        return IdentityMergeService._account_terms(
+            {
+                "credit_limit": current_row["credit_limit"],
+                "note": current_row["note"],
+            }
+        ) == IdentityMergeService._account_terms(snapshot)
+
+    @staticmethod
+    async def _restore_away_account(session, tenant_id, merged_away_customer_id, away_before):
+        """The restored customer's own account, original terms, fresh id.
+
+        Fresh id because the original row may still exist as the
+        survivor's (adopted/edited) account — reusing it would collide.
+        """
+        if away_before is None:
+            return
+        await session.execute(
+            text(
+                "INSERT INTO customer_accounts "
+                "(id, tenant_id, customer_id, credit_limit, note) "
+                "VALUES (:id, :t, :cid, :limit, :note)"
+            ),
+            {
+                "id": uuid.uuid4(),
+                "t": tenant_id,
+                "cid": merged_away_customer_id,
+                "limit": (
+                    Decimal(away_before["credit_limit"])
+                    if away_before.get("credit_limit") is not None
+                    else None
+                ),
+                "note": away_before.get("note"),
+            },
+        )
+
+    @staticmethod
     async def _undo_customer_account(
         session,
         tenant_id,
@@ -545,14 +710,21 @@ class IdentityMergeService:
         record: dict | None,
         event_id,
         performed_by_user_id,
+        event_created_at=None,
     ) -> None:
         """Reverse _merge_customer_account from its record.
 
         Transfer adjustments are mirrored back first. The account row then
-        returns to its pre-merge shape — unless the survivor's account has
-        since been used for real postings or its terms edited, in which
-        case it is the survivor's own account now and stays; the restored
-        customer simply gets its own account back beside it.
+        returns to its pre-merge shape — unless the survivor has since
+        adopted it (post-merge postings of its own, or edited terms), in
+        which case it is the survivor's own account now and stays; the
+        restored customer simply gets its own original account back beside
+        it. "Post-merge" is judged by the ledger seq boundary the merge
+        recorded: entries that predate the merge are the survivor's own
+        history (a balance held without an account is not adoption), and
+        counting them doubled the credit limit on an immediate undo — the
+        moved account stayed with the survivor AND a second one was
+        created for the restored customer.
         """
         if not record:
             return
@@ -585,90 +757,109 @@ class IdentityMergeService:
         away_now = accounts.get(merged_away_customer_id)
         away_before = record.get("away_account_before")
         canonical_before = record.get("canonical_account_before")
-        # Postings on the survivor beyond this merge's own transfers mean
-        # its account is in real use; taking it away would orphan them.
-        other_entries = (
-            await session.execute(
-                text(
-                    "SELECT count(*) FROM customer_ledger "
-                    "WHERE tenant_id = :t AND customer_id = :cid "
-                    "AND (idempotency_key IS NULL "
-                    "     OR (idempotency_key NOT LIKE :merge_key "
-                    "         AND idempotency_key NOT LIKE :undo_key))"
-                ),
-                {
-                    "t": tenant_id,
-                    "cid": canonical_customer_id,
-                    "merge_key": f"identity-merge:{event_id}:%",
-                    "undo_key": f"identity-merge-undo:{event_id}:%",
-                },
-            )
-        ).scalar_one()
-        # Entries that predate the merge belong to canonical_before; only a
-        # created/moved account with NO other history may be taken back.
-        survivor_account_in_use = int(other_entries or 0) > 0 and canonical_before is None
+        after = record.get("canonical_account_after")
 
-        if record.get("away_account_moved") and canonical_now is None:
-            # The moved account was deleted after the merge; the restored
-            # customer still gets its account back.
-            if away_now is None and away_before is not None:
-                await session.execute(
-                    text(
-                        "INSERT INTO customer_accounts "
-                        "(id, tenant_id, customer_id, credit_limit, note) "
-                        "VALUES (:id, :t, :cid, :limit, :note)"
-                    ),
-                    {
-                        "id": uuid.UUID(away_before["id"]),
-                        "t": tenant_id,
-                        "cid": merged_away_customer_id,
-                        "limit": (
-                            Decimal(away_before["credit_limit"])
-                            if away_before.get("credit_limit") is not None
-                            else None
-                        ),
-                        "note": away_before.get("note"),
-                    },
-                )
-            return
-
-        if record.get("away_account_moved") and canonical_now is not None:
-            if survivor_account_in_use:
-                if away_now is None and away_before is not None:
+        # Postings on the survivor AFTER the merge, beyond the merge's own
+        # transfers (and this undo's mirrors): real use of the account.
+        boundary = record.get("ledger_seq_before")
+        if boundary is None:
+            # Snapshot from before the boundary was recorded: the merge's
+            # own transfer entries are the last pre-undo fact on the
+            # survivor, so anything past their seq is post-merge. With no
+            # transfers either, fall back to the event's instant.
+            transfer_ids = [
+                transfer["canonical_entry_id"]
+                for transfer in record.get("transfers") or []
+                if transfer.get("canonical_entry_id")
+            ]
+            if transfer_ids:
+                boundary = (
                     await session.execute(
                         text(
-                            "INSERT INTO customer_accounts "
-                            "(id, tenant_id, customer_id, credit_limit, note) "
-                            "VALUES (:id, :t, :cid, :limit, :note)"
+                            "SELECT coalesce(max(seq), 0) FROM customer_ledger "
+                            "WHERE tenant_id = :t AND id = ANY(:ids)"
                         ),
                         {
-                            "id": uuid.uuid4(),
                             "t": tenant_id,
-                            "cid": merged_away_customer_id,
-                            "limit": (
-                                Decimal(away_before["credit_limit"])
-                                if away_before.get("credit_limit") is not None
-                                else None
-                            ),
-                            "note": away_before.get("note"),
+                            "ids": [uuid.UUID(entry_id) for entry_id in transfer_ids],
                         },
                     )
-            else:
+                ).scalar_one()
+        if boundary is not None:
+            post_merge_entries = (
                 await session.execute(
                     text(
-                        "UPDATE customer_accounts SET customer_id = :mid, "
-                        "updated_at = now() WHERE tenant_id = :t AND id = :id"
+                        "SELECT count(*) FROM customer_ledger "
+                        "WHERE tenant_id = :t AND customer_id = :cid AND seq > :boundary "
+                        "AND (idempotency_key IS NULL "
+                        "     OR (idempotency_key NOT LIKE :merge_key "
+                        "         AND idempotency_key NOT LIKE :undo_key))"
                     ),
                     {
                         "t": tenant_id,
-                        "mid": merged_away_customer_id,
-                        "id": canonical_now["id"],
+                        "cid": canonical_customer_id,
+                        "boundary": int(boundary),
+                        "merge_key": f"identity-merge:{event_id}:%",
+                        "undo_key": f"identity-merge-undo:{event_id}:%",
                     },
+                )
+            ).scalar_one()
+        else:
+            post_merge_entries = (
+                await session.execute(
+                    text(
+                        "SELECT count(*) FROM customer_ledger "
+                        "WHERE tenant_id = :t AND customer_id = :cid "
+                        "AND created_at > :event_at "
+                        "AND (idempotency_key IS NULL "
+                        "     OR (idempotency_key NOT LIKE :merge_key "
+                        "         AND idempotency_key NOT LIKE :undo_key))"
+                    ),
+                    {
+                        "t": tenant_id,
+                        "cid": canonical_customer_id,
+                        "event_at": event_created_at,
+                        "merge_key": f"identity-merge:{event_id}:%",
+                        "undo_key": f"identity-merge-undo:{event_id}:%",
+                    },
+                )
+            ).scalar_one()
+        survivor_adopted = int(post_merge_entries or 0) > 0
+        unchanged = IdentityMergeService._is_unchanged_account(canonical_now, after)
+
+        if record.get("away_account_moved"):
+            if canonical_now is not None and unchanged and not survivor_adopted:
+                if away_now is None:
+                    # Immediate undo: the very row that moved moves back —
+                    # pre-merge state exactly, limit not doubled.
+                    await session.execute(
+                        text(
+                            "UPDATE customer_accounts SET customer_id = :mid, "
+                            "updated_at = now() WHERE tenant_id = :t AND id = :id"
+                        ),
+                        {
+                            "t": tenant_id,
+                            "mid": merged_away_customer_id,
+                            "id": canonical_now["id"],
+                        },
+                    )
+                # away_now present: a second account already sits on the
+                # restored record; leave both where they are rather than
+                # violating the one-account-per-customer rule.
+            elif away_now is None:
+                # Adopted, terms-edited, replaced or deleted after the
+                # merge: whatever the survivor holds now is theirs; the
+                # restored customer gets its original terms back.
+                await IdentityMergeService._restore_away_account(
+                    session, tenant_id, merged_away_customer_id, away_before
                 )
             return
 
-        if record.get("canonical_account_created") and canonical_now is not None:
-            if not survivor_account_in_use:
+        if record.get("canonical_account_created"):
+            # The zero-limit holder the merge opened for a balance with no
+            # account anywhere: delete it only while it is still exactly
+            # that — used or re-termed since, it is the survivor's account.
+            if canonical_now is not None and unchanged and not survivor_adopted:
                 await session.execute(
                     text("DELETE FROM customer_accounts WHERE tenant_id = :t AND id = :id"),
                     {"t": tenant_id, "id": canonical_now["id"]},
@@ -677,9 +868,10 @@ class IdentityMergeService:
 
         if canonical_before is not None and away_before is not None:
             # Both accounts existed: give the restored customer its account
-            # back, and return the survivor's terms to what they were —
-            # unless they were edited after the merge, which is the
-            # merchant's newer decision and stands.
+            # back (original id — the merge deleted that row), and return
+            # the survivor's terms to what they were — unless they were
+            # edited after the merge, which is the merchant's newer
+            # decision and stands.
             if away_now is None:
                 await session.execute(
                     text(
@@ -699,17 +891,7 @@ class IdentityMergeService:
                         "note": away_before.get("note"),
                     },
                 )
-            after = record.get("canonical_account_after") or {}
-            if (
-                canonical_now is not None
-                and (
-                    str(canonical_now["credit_limit"])
-                    if canonical_now["credit_limit"] is not None
-                    else None
-                )
-                == after.get("credit_limit")
-                and canonical_now["note"] == after.get("note")
-            ):
+            if canonical_now is not None and unchanged:
                 await session.execute(
                     text(
                         "UPDATE customer_accounts SET credit_limit = :limit, "
@@ -729,6 +911,38 @@ class IdentityMergeService:
                 )
 
     @staticmethod
+    async def _require_credit_permission(
+        session, tenant_id, customer_ids, permission_codes
+    ) -> None:
+        """Merging (or undoing) records that carry credit is a credit act.
+
+        Consolidation sums the two limits onto the survivor — the same
+        widening ``open_account`` needs ``pos:override`` for — and moves
+        balances between records. A caller who may edit customers but not
+        open credit must not do it by merging. ``permission_codes=None``
+        is the trusted internal caller (workers/tests); HTTP passes the
+        caller's real codes.
+        """
+        if permission_codes is None or "pos:override" in permission_codes:
+            return
+        carries_credit = (
+            await session.execute(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM customer_accounts "
+                    "  WHERE tenant_id = :t AND customer_id = ANY(:ids)) "
+                    "OR EXISTS (SELECT 1 FROM customer_ledger "
+                    "  WHERE tenant_id = :t AND customer_id = ANY(:ids) "
+                    "  GROUP BY customer_id HAVING sum(amount) <> 0)"
+                ),
+                {"t": tenant_id, "ids": list(customer_ids)},
+            )
+        ).scalar_one()
+        if carries_credit:
+            raise PermissionDeniedError(
+                "لأحد السجلين حساب آجل أو رصيد؛ الدمج والتراجع عنه يحتاجان صلاحية تجاوز نقطة البيع"
+            )
+
+    @staticmethod
     async def merge(
         session,
         tenant_id,
@@ -737,6 +951,7 @@ class IdentityMergeService:
         merged_away_customer_id,
         performed_by_user_id=None,
         source: str = "human",
+        permission_codes=None,
     ):
         from app.core.audit import write_audit_row
         from app.core.events.writer import add_outbox_event
@@ -745,17 +960,23 @@ class IdentityMergeService:
         if canonical_customer_id == merged_away_customer_id:
             raise ConflictError("لا يمكن دمج سجل العميل في نفسه")
 
-        # Account rows first (a credit posting locks its account before it
-        # touches the customer row), then the customers in id order so two
-        # opposite merges serialise instead of deadlocking each other.
-        await IdentityMergeService._lock_customer_accounts(
-            session, tenant_id, (canonical_customer_id, merged_away_customer_id)
-        )
+        # Customers first, in id order, then their accounts — the one lock
+        # order every creation door takes (customer FOR SHARE, then
+        # account/conversation/order). A note/order/posting racing this
+        # merge blocks on the customer row and then resolves to the
+        # survivor; it can neither land on the tombstone nor deadlock the
+        # merge, and two opposite merges serialise on the id order.
         for customer_id in sorted((canonical_customer_id, merged_away_customer_id), key=str):
             await session.execute(
                 text("SELECT id FROM customers WHERE tenant_id = :t AND id = :cid FOR UPDATE"),
                 {"t": tenant_id, "cid": customer_id},
             )
+        await IdentityMergeService._require_credit_permission(
+            session,
+            tenant_id,
+            (canonical_customer_id, merged_away_customer_id),
+            permission_codes,
+        )
 
         canonical = (
             (
@@ -791,9 +1012,9 @@ class IdentityMergeService:
         if merged_away is None:
             raise NotFoundError("سجل العميل المراد دمجه غير موجود أو مدمج بالفعل")
 
-        # Re-read (and lock) the accounts now that both customer rows are
-        # held: an account opened while the customer lock was waited on is
-        # part of this merge, not a split left behind on the dead record.
+        # Lock the accounts now that both customer rows are held: an
+        # account opened while the customer lock was waited on is part of
+        # this merge, not a split left behind on the dead record.
         accounts = await IdentityMergeService._lock_customer_accounts(
             session, tenant_id, (canonical_customer_id, merged_away_customer_id)
         )
@@ -837,7 +1058,11 @@ class IdentityMergeService:
         # both customers already have an open conversation on the same
         # channel. Fold those conflicts here, then the remap is safe.
         folds = await IdentityMergeService._merge_open_conversations(
-            session, tenant_id, canonical_customer_id, merged_away_customer_id
+            session,
+            tenant_id,
+            canonical_customer_id,
+            merged_away_customer_id,
+            performed_by_user_id=performed_by_user_id,
         )
 
         # Remap every child table to the canonical customer — the snapshot
@@ -985,6 +1210,7 @@ class IdentityMergeService:
         *,
         merge_event_id,
         performed_by_user_id=None,
+        permission_codes=None,
     ) -> dict:
         """Reverse one merge from its snapshot, atomically.
 
@@ -1028,16 +1254,16 @@ class IdentityMergeService:
                 "سُجّلت عملية الدمج هذه قبل وجود لقطات التراجع، ولا يمكن التراجع عنها تلقائيًا"
             )
 
-        # Same lock order as merge (accounts, then customers) so undo
-        # cannot deadlock against a credit posting.
-        await IdentityMergeService._lock_customer_accounts(
-            session, tenant_id, (canonical_id, away_id)
-        )
+        # Same lock order as merge (customers, then accounts) so undo
+        # cannot deadlock against a credit posting or a POS return.
         for customer_id in sorted((canonical_id, away_id), key=str):
             await session.execute(
                 text("SELECT id FROM customers WHERE tenant_id = :t AND id = :cid FOR UPDATE"),
                 {"t": tenant_id, "cid": customer_id},
             )
+        await IdentityMergeService._require_credit_permission(
+            session, tenant_id, (canonical_id, away_id), permission_codes
+        )
         accounts = await IdentityMergeService._lock_customer_accounts(
             session, tenant_id, (canonical_id, away_id)
         )
@@ -1115,6 +1341,27 @@ class IdentityMergeService:
         # and any assignee/status it only carried for the fold goes back
         # if nobody has touched it since.
         for fold in folds:
+            current_rows = {
+                row["id"]: row
+                for row in (
+                    await session.execute(
+                        text(
+                            "SELECT id, assignee_user_id, unread_count FROM conversations "
+                            "WHERE tenant_id = :t AND id IN (:folded, :canonical_conv) "
+                            "FOR UPDATE"
+                        ),
+                        {
+                            "t": tenant_id,
+                            "folded": fold["merged_conversation_id"],
+                            "canonical_conv": fold["canonical_conversation_id"],
+                        },
+                    )
+                )
+                .mappings()
+                .all()
+            }
+            folded_now = current_rows.get(uuid.UUID(fold["merged_conversation_id"])) or {}
+            canonical_now_row = current_rows.get(uuid.UUID(fold["canonical_conversation_id"])) or {}
             if fold.get("note_ids"):
                 await session.execute(
                     text(
@@ -1150,7 +1397,8 @@ class IdentityMergeService:
                 text(
                     "UPDATE conversations SET status = :status, "
                     + assignee_clause
-                    + "unread_count = :unread, updated_at = now() "
+                    + "unread_count = :unread, merged_into_conversation_id = NULL, "
+                    "updated_at = now() "
                     "WHERE tenant_id = :t AND id = :folded"
                 ),
                 {
@@ -1162,11 +1410,31 @@ class IdentityMergeService:
                         if fold.get("merged_assignee_before")
                         else None
                     ),
-                    "unread": int(fold.get("merged_unread_count") or 0),
+                    # The snapshot count plus anything that landed on the
+                    # closed folded row since (a legacy producer): undo
+                    # must not hide unread work either side gained.
+                    "unread": int(fold.get("merged_unread_count") or 0)
+                    + int(folded_now.get("unread_count") or 0),
                     "t": tenant_id,
                     "folded": fold["merged_conversation_id"],
                 },
             )
+            restored_assignee = (
+                uuid.UUID(fold["merged_assignee_before"])
+                if fold.get("merged_assignee_before")
+                else None
+            )
+            if "merged_assignee_before" in fold and restored_assignee != folded_now.get(
+                "assignee_user_id"
+            ):
+                await IdentityMergeService._record_assignment(
+                    session,
+                    tenant_id,
+                    uuid.UUID(fold["merged_conversation_id"]),
+                    assigned_to_user_id=restored_assignee,
+                    assigned_by_user_id=performed_by_user_id,
+                    reason="merge_undo",
+                )
             for conversation_id in (
                 fold["merged_conversation_id"],
                 fold["canonical_conversation_id"],
@@ -1183,13 +1451,71 @@ class IdentityMergeService:
                     ),
                     {"t": tenant_id, "cid": conversation_id},
                 )
+            # Canonical unread: give back the folded count, but never
+            # below the post-merge arrivals still unread. Subtracting
+            # blindly hid new messages whenever the merged ones had been
+            # read in between (read all, two new arrive, undo subtracted
+            # the old folded count from the two). Messages carry no
+            # per-row read marker, so arrivals since the merge are the
+            # floor the counter may not cross.
+            canonical_unread_now = int(canonical_now_row.get("unread_count") or 0)
+            folded_unread = int(fold.get("merged_unread_count") or 0)
+            new_inbound = 0
+            if "canonical_inbound_before" in fold:
+                current_inbound = int(
+                    (
+                        await session.execute(
+                            text(
+                                "SELECT count(*) FROM messages "
+                                "WHERE tenant_id = :t AND conversation_id = :canonical_conv "
+                                "AND direction = 'inbound'"
+                            ),
+                            {
+                                "t": tenant_id,
+                                "canonical_conv": fold["canonical_conversation_id"],
+                            },
+                        )
+                    ).scalar_one()
+                    or 0
+                )
+                # Folded messages already moved back above, so what
+                # remains beyond the canonical conversation's own
+                # pre-merge inbound total arrived after the merge.
+                new_inbound = max(
+                    0, current_inbound - int(fold.get("canonical_inbound_before") or 0)
+                )
+            elif event.created_at is not None:
+                new_inbound = int(
+                    (
+                        await session.execute(
+                            text(
+                                "SELECT count(*) FROM messages "
+                                "WHERE tenant_id = :t AND conversation_id = :canonical_conv "
+                                "AND direction = 'inbound' AND created_at > :event_at "
+                                "AND NOT (id = ANY(:folded_ids))"
+                            ),
+                            {
+                                "t": tenant_id,
+                                "canonical_conv": fold["canonical_conversation_id"],
+                                "event_at": event.created_at,
+                                "folded_ids": [uuid.UUID(i) for i in fold.get("message_ids") or []]
+                                or [uuid.UUID(int=0)],
+                            },
+                        )
+                    ).scalar_one()
+                    or 0
+                )
+            canonical_unread_after = max(
+                canonical_unread_now - folded_unread,
+                min(canonical_unread_now, new_inbound),
+            )
             await session.execute(
                 text(
-                    "UPDATE conversations SET unread_count = GREATEST(unread_count - :unread, 0) "
+                    "UPDATE conversations SET unread_count = :unread "
                     "WHERE tenant_id = :t AND id = :canonical_conv"
                 ),
                 {
-                    "unread": int(fold.get("merged_unread_count") or 0),
+                    "unread": canonical_unread_after,
                     "t": tenant_id,
                     "canonical_conv": fold["canonical_conversation_id"],
                 },
@@ -1199,7 +1525,12 @@ class IdentityMergeService:
             # a reassignment or status change since the merge is newer
             # merchant intent and stands.
             if fold.get("carried_assignee"):
-                await session.execute(
+                before_assignee = (
+                    uuid.UUID(fold["canonical_assignee_before"])
+                    if fold.get("canonical_assignee_before")
+                    else None
+                )
+                reverted = await session.execute(
                     text(
                         "UPDATE conversations SET assignee_user_id = :before, "
                         "updated_at = now() WHERE tenant_id = :t AND id = :cid "
@@ -1209,13 +1540,18 @@ class IdentityMergeService:
                         "t": tenant_id,
                         "cid": fold["canonical_conversation_id"],
                         "carried": uuid.UUID(fold["carried_assignee"]),
-                        "before": (
-                            uuid.UUID(fold["canonical_assignee_before"])
-                            if fold.get("canonical_assignee_before")
-                            else None
-                        ),
+                        "before": before_assignee,
                     },
                 )
+                if reverted.rowcount:
+                    await IdentityMergeService._record_assignment(
+                        session,
+                        tenant_id,
+                        uuid.UUID(fold["canonical_conversation_id"]),
+                        assigned_to_user_id=before_assignee,
+                        assigned_by_user_id=performed_by_user_id,
+                        reason="merge_undo",
+                    )
             if fold.get("carried_status"):
                 await session.execute(
                     text(
@@ -1267,6 +1603,7 @@ class IdentityMergeService:
             record=details.get("customer_account"),
             event_id=event.id,
             performed_by_user_id=performed_by_user_id,
+            event_created_at=event.created_at,
         )
 
         # Lifetime values: the restored customer regains its pre-merge
@@ -1627,8 +1964,84 @@ class IdentityMergeService:
                     },
                 )
             }
+            # Post-merge money/goods movement on the survivor: the undo
+            # button warns from these counts, because undoing after a
+            # payment or a shipment does not un-pay or un-ship anything —
+            # balances are mirrored back whole and the merchant must see
+            # that before clicking, not after.
+            post_merge_payments = 0
+            post_merge_shipments = 0
+            if event.undone_at is None and event.created_at is not None:
+                boundary = ((event.details or {}).get("customer_account") or {}).get(
+                    "ledger_seq_before"
+                )
+                if boundary is not None:
+                    post_merge_payments = int(
+                        (
+                            await session.execute(
+                                text(
+                                    "SELECT count(*) FROM customer_ledger "
+                                    "WHERE tenant_id = :t AND customer_id = :cid "
+                                    "AND seq > :boundary "
+                                    "AND entry_type IN ('payment', 'deposit', 'charge') "
+                                    "AND (idempotency_key IS NULL "
+                                    "     OR idempotency_key NOT LIKE :merge_key)"
+                                ),
+                                {
+                                    "t": tenant_id,
+                                    "cid": event.canonical_customer_id,
+                                    "boundary": int(boundary),
+                                    "merge_key": f"identity-merge:{event.id}:%",
+                                },
+                            )
+                        ).scalar_one()
+                        or 0
+                    )
+                else:
+                    post_merge_payments = int(
+                        (
+                            await session.execute(
+                                text(
+                                    "SELECT count(*) FROM customer_ledger "
+                                    "WHERE tenant_id = :t AND customer_id = :cid "
+                                    "AND created_at > :event_at "
+                                    "AND entry_type IN ('payment', 'deposit', 'charge') "
+                                    "AND (idempotency_key IS NULL "
+                                    "     OR idempotency_key NOT LIKE :merge_key)"
+                                ),
+                                {
+                                    "t": tenant_id,
+                                    "cid": event.canonical_customer_id,
+                                    "event_at": event.created_at,
+                                    "merge_key": f"identity-merge:{event.id}:%",
+                                },
+                            )
+                        ).scalar_one()
+                        or 0
+                    )
+                post_merge_shipments = int(
+                    (
+                        await session.execute(
+                            text(
+                                "SELECT count(*) FROM shipments sh "
+                                "JOIN orders o ON o.id = sh.order_id "
+                                "AND o.tenant_id = sh.tenant_id "
+                                "WHERE sh.tenant_id = :t AND o.customer_id = :cid "
+                                "AND sh.shipped_at > :event_at"
+                            ),
+                            {
+                                "t": tenant_id,
+                                "cid": event.canonical_customer_id,
+                                "event_at": event.created_at,
+                            },
+                        )
+                    ).scalar_one()
+                    or 0
+                )
             out.append(
                 {
+                    "post_merge_payments": post_merge_payments,
+                    "post_merge_shipments": post_merge_shipments,
                     "id": str(event.id),
                     "canonical_customer_id": str(event.canonical_customer_id),
                     "canonical_name": names.get(event.canonical_customer_id),
@@ -1652,6 +2065,7 @@ class IdentityMergeService:
         decision: str,  # merged | rejected | dismissed
         canonical_customer_id=None,
         decided_by_user_id=None,
+        permission_codes=None,
     ):
         from app.modules.customers.models import IdentityMergeCandidate
 
@@ -1694,6 +2108,7 @@ class IdentityMergeService:
                 merged_away_customer_id=away,
                 performed_by_user_id=decided_by_user_id,
                 source="candidate",
+                permission_codes=permission_codes,
             )
 
         candidate.status = decision

@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError, ValidationError
-from app.modules.conversations.models import Conversation, ConversationNote
+from app.modules.conversations.models import ConversationNote
 
 MAX_BODY_LENGTH = 4000
 MAX_MENTIONS = 20
@@ -74,16 +74,13 @@ class ConversationNoteService:
         *,
         limit: int = 100,
     ) -> list[dict]:
-        conversation = (
-            await session.execute(
-                select(Conversation.id).where(
-                    Conversation.tenant_id == tenant_id,
-                    Conversation.id == conversation_id,
-                )
-            )
-        ).scalar_one_or_none()
-        if conversation is None:
-            raise NotFoundError("المحادثة غير موجودة")
+        # Notes moved with the fold: listing the folded row shows the
+        # survivor conversation's notes, where they now live.
+        from app.modules.conversations.service import ConversationService
+
+        conversation_id = (
+            await ConversationService.resolve_live_conversation(session, tenant_id, conversation_id)
+        ).id
         rows = await session.execute(
             select(ConversationNote)
             .where(
@@ -125,16 +122,13 @@ class ConversationNoteService:
             # "not on this team" from "cannot open this conversation".
             raise NotFoundError("لا يمكن تنبيه هذا العضو في هذه المحادثة")
 
-        conversation = (
-            await session.execute(
-                select(Conversation.id).where(
-                    Conversation.tenant_id == tenant_id,
-                    Conversation.id == conversation_id,
-                )
-            )
-        ).scalar_one_or_none()
-        if conversation is None:
-            raise NotFoundError("المحادثة غير موجودة")
+        # A note written while the conversation folds lands on the
+        # survivor conversation, never on the closed folded row.
+        from app.modules.conversations.service import ConversationService
+
+        conversation_id = (
+            await ConversationService.resolve_live_conversation(session, tenant_id, conversation_id)
+        ).id
 
         if idempotency_key:
             existing = (

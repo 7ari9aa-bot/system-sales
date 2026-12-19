@@ -426,6 +426,17 @@ class AssignmentRuleService:
                 .all()
             )
             for row in waiting:
+                # A rule disabled (or re-termed) while its waiting rows
+                # are being escalated stops here, not at the next sweep:
+                # re-read it per row, the same freshness try_assign gets
+                # by listing rules per conversation.
+                try:
+                    rule = await AssignmentRuleService.get_rule(session, tenant_id, rule.id)
+                except NotFoundError:
+                    break
+                if not rule.enabled or not rule.escalate_after_minutes:
+                    break
+                threshold = now - timedelta(minutes=rule.escalate_after_minutes)
                 channel = row["channel"]
                 if rule.channels and channel not in rule.channels:
                     continue

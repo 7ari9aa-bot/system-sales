@@ -22,14 +22,19 @@ async def eligible_member_ids(session, tenant_id: uuid.UUID, channel: str) -> li
     from app.modules.platform.services import channel_access
 
     members = await UserService.members_with_permission(session, tenant_id, "conversations:read")
-    eligible: list[uuid.UUID] = []
-    for member in members:
-        allowed = await channel_access.allowed_providers(
-            session, tenant_id, member["id"], member["role_code"]
-        )
-        if allowed is None or channel in allowed:
-            eligible.append(member["id"])
-    return eligible
+    # One bulk read, resolved fresh on every call: the sweep asks per
+    # conversation so a member who leaves mid-sweep stops receiving work,
+    # but the answer must not cost a query per member inside the lock.
+    allowed_by_member = await channel_access.allowed_providers_bulk(
+        session,
+        tenant_id,
+        [(member["id"], member["role_code"]) for member in members],
+    )
+    return [
+        member["id"]
+        for member in members
+        if allowed_by_member.get(member["id"]) is None or channel in allowed_by_member[member["id"]]
+    ]
 
 
 async def auto_assign_conversation(session, tenant_id: uuid.UUID, payload: dict) -> None:

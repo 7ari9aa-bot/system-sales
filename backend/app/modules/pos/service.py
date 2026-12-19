@@ -4323,6 +4323,22 @@ class PosService(PosReceiptReads):
                 ) from None
             requested[variant_id] = requested.get(variant_id, 0) + quantity
 
+        # Customer row FOR SHARE before the order row — the one lock order
+        # a merge takes (customers, then their child rows). Locking the
+        # order first and reaching the customer later (the ledger
+        # reversal's FK) deadlocked against a merge holding the customer
+        # and remapping this order. Resolving here also means a return
+        # racing the merge posts its reversal where the balance now lives.
+        _order_customer_id = (
+            await session.execute(
+                select(Order.customer_id).where(Order.tenant_id == tenant_id, Order.id == order_id)
+            )
+        ).scalar_one_or_none()
+        if _order_customer_id is not None:
+            await _customers_service().CustomerService.lock_live_customer(
+                session, tenant_id, _order_customer_id
+            )
+
         # Serialise returns of ONE sale. The cap below is "sold minus already returned": read,
         # decide, write. Without a lock two returns of the last unit both read "0 returned" and
         # both pass and the shelf grows twice for one unit. The row lock makes the second one wait,
@@ -6217,6 +6233,22 @@ class PosService(PosReceiptReads):
                     "each return line needs a variant_id and a positive quantity"
                 ) from None
             requested[variant_id] = requested.get(variant_id, 0) + quantity
+
+        # Customer row FOR SHARE before the order row — the one lock order
+        # a merge takes (customers, then their child rows). Locking the
+        # order first and reaching the customer later (the ledger
+        # reversal's FK) deadlocked against a merge holding the customer
+        # and remapping this order. Resolving here also means a return
+        # racing the merge posts its reversal where the balance now lives.
+        _order_customer_id = (
+            await session.execute(
+                select(Order.customer_id).where(Order.tenant_id == tenant_id, Order.id == order_id)
+            )
+        ).scalar_one_or_none()
+        if _order_customer_id is not None:
+            await _customers_service().CustomerService.lock_live_customer(
+                session, tenant_id, _order_customer_id
+            )
 
         # Serialise returns of ONE sale. The cap below is "sold minus already returned": read,
         # decide, write. Without a lock two returns of the last unit both read "0 returned" and

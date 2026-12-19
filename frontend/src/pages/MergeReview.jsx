@@ -105,6 +105,7 @@ export default function MergeReview() {
   const [survivors, setSurvivors] = useState({});
   const [busyId, setBusyId] = useState(null);
   const [detecting, setDetecting] = useState(false);
+  const [confirmUndoId, setConfirmUndoId] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -179,6 +180,16 @@ export default function MergeReview() {
   }
 
   async function undo(event) {
+    // Money or goods moved on the survivor after the merge: undo mirrors
+    // balances back whole, it does not un-pay or un-ship. Say so and make
+    // the merchant confirm with that in front of them.
+    const movedAfter =
+      (event.post_merge_payments || 0) + (event.post_merge_shipments || 0);
+    if (movedAfter > 0 && confirmUndoId !== event.id) {
+      setConfirmUndoId(event.id);
+      return;
+    }
+    setConfirmUndoId(null);
     setBusyId(event.id);
     setError("");
     setNotice("");
@@ -335,7 +346,7 @@ export default function MergeReview() {
                     <Badge tone="muted">{L("تُراجع عنه", "Undone")}</Badge>
                   )}
                 </div>
-                {event.reversible && (
+                {event.reversible && confirmUndoId !== event.id && (
                   <button
                     type="button"
                     disabled={busyId === event.id}
@@ -345,6 +356,31 @@ export default function MergeReview() {
                     <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
                     {L("التراجع عن الدمج", "Undo merge")}
                   </button>
+                )}
+                {event.reversible && confirmUndoId === event.id && (
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span role="alert" className="text-[12.5px] font-medium text-destructive">
+                      {L(
+                        `تنبيه: حدثت ${event.post_merge_payments || 0} حركة دفع و${event.post_merge_shipments || 0} شحنة بعد الدمج. التراجع يعيد الأرصدة كما كانت قبل الدمج ولا يلغي دفعًا أو شحنة حدثت فعلًا.`,
+                        `Warning: ${event.post_merge_payments || 0} payment(s) and ${event.post_merge_shipments || 0} shipment(s) happened after the merge. Undo restores pre-merge balances; it does not cancel a payment or shipment that already happened.`
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busyId === event.id}
+                      onClick={() => undo(event)}
+                      className="rounded-full bg-destructive px-3.5 py-1.5 text-[12.5px] font-medium text-destructive-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+                    >
+                      {L("التراجع رغم ذلك", "Undo anyway")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmUndoId(null)}
+                      className="rounded-full border border-border bg-card px-3.5 py-1.5 text-[12.5px] font-medium hover:bg-surface"
+                    >
+                      {L("إلغاء", "Cancel")}
+                    </button>
+                  </span>
                 )}
               </li>
             ))}

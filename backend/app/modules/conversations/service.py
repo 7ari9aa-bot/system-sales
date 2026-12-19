@@ -41,6 +41,15 @@ from app.modules.conversations.policy import (
 logger = logging.getLogger(__name__)
 
 
+def _customer_service():
+    """The customers module's service — one import site for the whole file
+    (the module-boundary ratchet counts sites, and this file needs it in
+    three places)."""
+    from app.modules.customers.service import CustomerService
+
+    return CustomerService
+
+
 class ConversationService:
     @staticmethod
     async def get_or_create(
@@ -50,6 +59,13 @@ class ConversationService:
         customer_id: uuid.UUID,
         channel: str,
     ) -> Conversation:
+        # Customer row FOR SHARE first (resolving a merge redirect): a
+        # conversation created while its customer merges either exists
+        # before the merge snapshot (and is remapped/folded) or is created
+        # for the survivor after it — never on the tombstone.
+        customer_id = (
+            await _customer_service().lock_live_customer(session, tenant_id, customer_id)
+        ).id
         conversation = (
             await session.execute(
                 select(Conversation)
@@ -78,9 +94,7 @@ class ConversationService:
         session_key: str,
     ) -> Conversation | None:
         """Find the active webchat conversation for a visitor session key."""
-        from app.modules.customers.service import CustomerService
-
-        customer = await CustomerService.find_by_identity(
+        customer = await _customer_service().find_by_identity(
             session, tenant_id, "webchat", session_key
         )
         if customer is None:
@@ -156,8 +170,72 @@ class ConversationService:
             )
         ).scalar_one_or_none()
         if conversation is None:
-            raise NotFoundError("conversation not found")
+            raise NotFoundError("المحادثة غير موجودة")
         return conversation
+
+    @staticmethod
+    async def resolve_live_conversation(
+        session: AsyncSession, tenant_id: uuid.UUID, conversation_id: uuid.UUID
+    ) -> Conversation:
+        """The conversation a new message/note belongs to, merge-proof.
+
+        Lock order is customer (FOR SHARE, following a merge redirect)
+        then conversation (FOR SHARE): a merge holds both customer rows
+        FOR UPDATE and folds open conversations under their row locks, so
+        a door racing it blocks, then re-reads — and follows
+        ``merged_into_conversation_id`` to the survivor conversation the
+        history moved to, instead of writing onto the closed folded row
+        where nobody would see it. ``populate_existing`` is load-bearing:
+        without it the lock waits for the merge and hands back the stale
+        pre-merge copy.
+        """
+        seen: set[uuid.UUID] = set()
+        current_id = conversation_id
+        while True:
+            if current_id in seen:
+                raise ConflictError("المحادثة تشير إلى نفسها عبر الدمج؛ راجع المحادثتين")
+            seen.add(current_id)
+            probe = (
+                await session.execute(
+                    select(Conversation.customer_id, Conversation.channel).where(
+                        Conversation.tenant_id == tenant_id,
+                        Conversation.id == current_id,
+                    )
+                )
+            ).one_or_none()
+            if probe is None:
+                raise NotFoundError("المحادثة غير موجودة")
+            live_customer = await _customer_service().lock_live_customer(
+                session, tenant_id, probe.customer_id
+            )
+            conversation = (
+                await session.execute(
+                    select(Conversation)
+                    .where(
+                        Conversation.tenant_id == tenant_id,
+                        Conversation.id == current_id,
+                    )
+                    .with_for_update(read=True)
+                    .execution_options(populate_existing=True)
+                )
+            ).scalar_one_or_none()
+            if conversation is None:
+                raise NotFoundError("المحادثة غير موجودة")
+            if conversation.merged_into_conversation_id is not None:
+                current_id = conversation.merged_into_conversation_id
+                continue
+            if conversation.customer_id != live_customer.id:
+                # The customer merged away and this row was not remapped
+                # (created after the snapshot by a legacy producer, or a
+                # closed row the fold never touched): the live thread for
+                # this person on this channel is the survivor's.
+                return await ConversationService.get_or_create(
+                    session,
+                    tenant_id,
+                    customer_id=live_customer.id,
+                    channel=conversation.channel,
+                )
+            return conversation
 
     @staticmethod
     async def add_message(
@@ -181,7 +259,10 @@ class ConversationService:
         media_storage: MediaStorage | None = None,
         inbound_media_bytes: tuple[bytes, str | None] | None = None,
     ) -> Message:
-        conversation = await ConversationService.get(session, tenant_id, conversation_id)
+        conversation = await ConversationService.resolve_live_conversation(
+            session, tenant_id, conversation_id
+        )
+        conversation_id = conversation.id
         # F22: a stored media URL is sender-controlled, and the inbox renders
         # it as <img>/<video>/<a>. Drop anything that is not an https: URL
         # (provider media, the app's own signed URLs) or an internal s3: URL
@@ -546,19 +627,31 @@ class ConversationService:
         # hands back this session's stale identity-map copy, so
         # previous_assignee (and the bell decision built on it) describes a
         # owner who no longer owns the conversation.
-        conversation = (
-            await session.execute(
-                select(Conversation)
-                .where(
-                    Conversation.tenant_id == tenant_id,
-                    Conversation.id == conversation_id,
+        # Follow a fold pointer: assigning the closed folded row would
+        # hand work to someone on a conversation nobody opens. The lock
+        # serialises against the merge folding it — populate_existing
+        # then shows the pointer the merge committed.
+        seen: set[uuid.UUID] = set()
+        while True:
+            if conversation_id in seen:
+                raise ConflictError("المحادثة تشير إلى نفسها عبر الدمج؛ راجع المحادثتين")
+            seen.add(conversation_id)
+            conversation = (
+                await session.execute(
+                    select(Conversation)
+                    .where(
+                        Conversation.tenant_id == tenant_id,
+                        Conversation.id == conversation_id,
+                    )
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
                 )
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
-        ).scalar_one_or_none()
-        if conversation is None:
-            raise NotFoundError("conversation not found")
+            ).scalar_one_or_none()
+            if conversation is None:
+                raise NotFoundError("المحادثة غير موجودة")
+            if conversation.merged_into_conversation_id is None:
+                break
+            conversation_id = conversation.merged_into_conversation_id
         previous_assignee = conversation.assignee_user_id
         conversation.assignee_user_id = assigned_to_user_id
         assignment = Assignment(

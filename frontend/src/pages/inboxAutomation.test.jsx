@@ -284,3 +284,38 @@ test("note idempotency key is stable across a failed submit and its retry", asyn
   expect(keys[0]).toBeTruthy();
   expect(keys[1]).toBe(keys[0]);
 });
+
+test("undo after a payment and shipment warns before it runs", async () => {
+  apiMock.mockImplementation((path, opts) => {
+    const p = String(path);
+    if (p.startsWith("/customers/merge-candidates?")) return Promise.resolve([]);
+    if (p === "/customers/merge-events") {
+      return Promise.resolve([
+        {
+          id: "event-9",
+          canonical_customer_id: "cust-a",
+          canonical_name: "سارة",
+          merged_away_customer_id: "cust-b",
+          merged_away_name: "سارة أحمد",
+          source: "candidate",
+          created_at: "2026-12-19T08:00:00Z",
+          undone_at: null,
+          reversible: true,
+          post_merge_payments: 1,
+          post_merge_shipments: 1,
+        },
+      ]);
+    }
+    if (p.includes("/undo")) return Promise.resolve({ id: "event-9", already_undone: false });
+    return Promise.resolve({});
+  });
+  renderPage(<MergeReview />);
+  fireEvent.click(await screen.findByText("التراجع عن الدمج"));
+  // First click only warns; nothing is sent yet.
+  expect(await screen.findByText(/حركة دفع/)).toBeTruthy();
+  expect(apiMock.mock.calls.some(([path]) => String(path).includes("/undo"))).toBe(false);
+  fireEvent.click(screen.getByText("التراجع رغم ذلك"));
+  await waitFor(() =>
+    expect(apiMock.mock.calls.some(([path]) => String(path).includes("/undo"))).toBe(true)
+  );
+});

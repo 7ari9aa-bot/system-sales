@@ -127,6 +127,10 @@ class MergeEventOut(BaseModel):
     created_at: str | None = None
     undone_at: str | None = None
     reversible: bool = False
+    # Money/goods that moved on the survivor after the merge; the undo
+    # control warns from these instead of pretending undo un-pays.
+    post_merge_payments: int = 0
+    post_merge_shipments: int = 0
 
 
 class MergeUndoOut(BaseModel):

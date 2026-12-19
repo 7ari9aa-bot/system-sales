@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 876,
-    "sha256": "8e5aba0c127bf48826c1c601910249123c4d7c353feb85fa02d45e9822029091",
+    "sha256": "fac1aa0a7e3d688a04adf04c3da14e00796c6c4783852063dbf68cd98a98cc07",
     "typed_operations": 508
   },
   "spec": {
@@ -19051,6 +19051,16 @@
                 }
               ],
               "title": "Merged Away Name"
+            },
+            "post_merge_payments": {
+              "default": 0,
+              "title": "Post Merge Payments",
+              "type": "integer"
+            },
+            "post_merge_shipments": {
+              "default": 0,
+              "title": "Post Merge Shipments",
+              "type": "integer"
             },
             "reversible": {
               "default": false,
