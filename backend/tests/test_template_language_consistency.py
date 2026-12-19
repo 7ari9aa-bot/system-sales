@@ -116,7 +116,8 @@ async def test_sending_asks_the_policy_about_the_language_it_will_send(
         seen.update(kw)
         raise _StopHere
 
-    monkeypatch.setattr(ConversationService, "get", staticmethod(get))
+    # add_message resolves through the merge-proof door, not a bare get.
+    monkeypatch.setattr(ConversationService, "resolve_live_conversation", staticmethod(get))
     monkeypatch.setattr(MessagingPolicyService, "evaluate_for_conversation", staticmethod(spy))
 
     with pytest.raises(_StopHere):
