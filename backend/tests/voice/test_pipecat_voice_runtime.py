@@ -1126,6 +1126,9 @@ def test_probe_constructs_silero_once_for_first_build(monkeypatch):
             self.sample_rate = sample_rate
             self.params = params
 
+        def set_sample_rate(self, rate):
+            self.sample_rate = rate
+
     def module(name, **attrs):
         mod = types.ModuleType(name)
         for key, value in attrs.items():
@@ -4441,14 +4444,18 @@ async def test_streamed_first_phrase_is_not_respeaken_in_final():
             if len(spoken) >= 3:
                 break
             await asyncio.sleep(0.05)
-        # The clause is spoken sentence-final (TTS aggregators do not
-        # flush on clause punctuation); order is phrase-first and
-        # nothing repeats.
-        assert spoken == [
-            "مبيعات النهارده أربعة آلاف جنيه.",
-            "وده أعلى من امبارح.",
-            "أكتر صنف اتباع الفستان.",
-        ]
+        # The clause is spoken sentence-final, each chunk its own
+        # TTS generation, and the whole first sentence never repeats.
+        # (Request order may race the parallel prefetch; audio order
+        # is the pacer's queue order.)
+        assert sorted(spoken) == sorted(
+            [
+                "مبيعات النهارده أربعة آلاف جنيه.",
+                "وده أعلى من امبارح.",
+                "أكتر صنف اتباع الفستان.",
+            ]
+        )
+        assert len(spoken) == 3
     finally:
         await session.close()
 

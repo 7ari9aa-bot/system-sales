@@ -1586,23 +1586,25 @@ def build_call_session(
                 async with self._push_lock:
                     self._speaking = True
                     try:
-                        await self.push_frame(LLMFullResponseStartFrame())
                         while True:
                             item = await queue.get()
                             if item is None:
                                 break
-                            # A first clause ends with clause
-                            # punctuation, which Pipecat's TTS
-                            # aggregator does not flush on — it held
-                            # the phrase and merged it into the whole
-                            # answer (CI 2026-12-19). Speak it as a
-                            # sentence; reconciliation keeps the
-                            # original text.
+                            # Each chunk is its own LLM response:
+                            # Pipecat's TTS aggregator holds text
+                            # until response end (CI 2026-12-19 log:
+                            # one generation for the whole answer),
+                            # so one response per answer would delay
+                            # the first clause/sentence until the
+                            # model finished. A clause also speaks
+                            # sentence-final; reconciliation keeps
+                            # the original text.
                             speakable = item
                             if speakable[-1:] in ("،", "؛", ",", ";"):
                                 speakable = speakable[:-1] + "."
+                            await self.push_frame(LLMFullResponseStartFrame())
                             await self.push_frame(LLMTextFrame(speakable + " "))
-                        await self.push_frame(LLMFullResponseEndFrame())
+                            await self.push_frame(LLMFullResponseEndFrame())
                     finally:
                         self._speaking = False
 
