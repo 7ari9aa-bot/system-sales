@@ -225,12 +225,15 @@ def _stub_message_services(monkeypatch) -> None:
         return SimpleNamespace(id=conversation_id, status="open")
 
     async def _add(_session, _tenant_id, **_kwargs):
-        return SimpleNamespace(id=uuid.uuid4(), status="queued")
+        return SimpleNamespace(
+            id=uuid.uuid4(), status="queued", conversation_id=_kwargs["conversation_id"]
+        )
 
     async def _outbox(*_args, **_kwargs) -> None:
         return None
 
     monkeypatch.setattr(ConversationService, "get", _get)
+    monkeypatch.setattr(ConversationService, "resolve_conversation_for_read", _get)
     monkeypatch.setattr(ConversationService, "add_message", _add)
     monkeypatch.setattr("app.core.events.writer.add_outbox_event", _outbox)
 

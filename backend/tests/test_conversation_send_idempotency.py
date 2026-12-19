@@ -68,12 +68,17 @@ def _install_fakes(monkeypatch) -> dict[str, list]:
 
     async def fake_add_message(session, tenant_id, **kwargs):
         seen["messages"].append(kwargs)
-        return SimpleNamespace(id=uuid.uuid4(), status="queued")
+        return SimpleNamespace(
+            id=uuid.uuid4(), status="queued", conversation_id=kwargs["conversation_id"]
+        )
 
     async def fake_outbox(session, **kwargs):
         seen["outbox"].append(kwargs)
 
     monkeypatch.setattr(ConversationService, "get", staticmethod(fake_get))
+    monkeypatch.setattr(
+        ConversationService, "resolve_conversation_for_read", staticmethod(fake_get)
+    )
     monkeypatch.setattr(ConversationService, "add_message", staticmethod(fake_add_message))
     # send_message imports add_outbox_event inside the function from this module.
     import app.core.events.writer as writer
