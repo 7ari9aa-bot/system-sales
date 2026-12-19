@@ -8,7 +8,7 @@
       -> brain processor: run_voice_turn via the shared turn runner —
          the SAME assistant, tools, memory and permissions as chat;
          voice contributes only the carrier
-      -> Sawtak Arabi TTS (sentence by sentence, HTTP PCM streaming)
+      -> Sawtak Arabi TTS (synthesis chunks, HTTP PCM streaming)
       -> answer PCM 24 kHz back over the relay
 
 Pipecat is imported lazily inside :func:`build_call_session`: importing
@@ -39,7 +39,11 @@ import uuid
 from collections import deque
 from collections.abc import Awaitable, Callable
 
-from app.workers.voice.sawtak_tts import SawtakClient, split_sentences
+from app.workers.voice.sawtak_tts import (
+    SawtakClient,
+    group_sentences_for_synthesis,
+    split_sentences,
+)
 from app.workers.voice.stt import DeepgramConfig
 
 logger = logging.getLogger(__name__)
@@ -1063,19 +1067,24 @@ def build_call_session(
             if self._closed or self._handed_off:
                 return
             sentences = split_sentences(answer or "") or [FAILURE_SENTENCE]
+            # One synthesis request per chunk of whole sentences, not
+            # per sentence: sequential per-sentence requests over
+            # ~1x-realtime generation gap at every boundary.
+            chunks = group_sentences_for_synthesis(sentences)
             logger.info(
-                "voice.pipecat_turn session=%s chars=%s sentences=%s turn_ms=%s",
+                "voice.pipecat_turn session=%s chars=%s sentences=%s chunks=%s turn_ms=%s",
                 session_id,
                 len(answer or ""),
                 len(sentences),
+                len(chunks),
                 int((time.perf_counter() - started) * 1000),
             )
             async with self._push_lock:
                 self._speaking = True
                 try:
                     await self.push_frame(LLMFullResponseStartFrame())
-                    for sentence in sentences:
-                        await self.push_frame(LLMTextFrame(sentence + " "))
+                    for chunk in chunks:
+                        await self.push_frame(LLMTextFrame(chunk + " "))
                     await self.push_frame(LLMFullResponseEndFrame())
                 finally:
                     self._speaking = False

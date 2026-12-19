@@ -121,6 +121,23 @@ def test_split_sentences_arabic_and_markdown():
     assert pieces and all(len(piece) <= 600 for piece in pieces)
 
 
+def test_group_sentences_for_synthesis_one_continuous_chunk():
+    """Multi-sentence answers synthesise as one request: sequential
+    per-sentence requests over ~1x-realtime generation gap at every
+    boundary (production 2026-12-19). Chunks split only between
+    sentences, at the synthesis cap."""
+    from app.workers.voice.sawtak_tts import group_sentences_for_synthesis
+
+    assert group_sentences_for_synthesis(["أهلًا بك.", "مبيعات اليوم تمام.", "تحب تفاصيل؟"]) == [
+        "أهلًا بك. مبيعات اليوم تمام. تحب تفاصيل؟"
+    ]
+    long_sentences = ["جملة " * 100 + ".", "جملة " * 100 + "."]
+    chunks = group_sentences_for_synthesis(long_sentences)
+    assert len(chunks) == 2
+    assert all(len(chunk) <= 600 for chunk in chunks)
+    assert group_sentences_for_synthesis([]) == []
+
+
 def test_sawtak_config_fails_closed():
     from app.workers.voice.sawtak_tts import SawtakConfig
 
