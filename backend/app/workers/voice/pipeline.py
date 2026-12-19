@@ -878,6 +878,10 @@ def build_call_session(
             self._user_speaking = False
             self._greeted = False
             self._last_interim_text = ""
+            #: One speculative preparation refresh per utterance:
+            #: interim transcripts arrive several times a second and
+            #: each refresh rebuilds the measured snapshot.
+            self._speculated_this_utterance = False
             self._interim_tasks: set[asyncio.Task] = set()
             self._interim_lock = asyncio.Lock()
             #: Serialises LLM response frames: the turn task and the
@@ -991,6 +995,7 @@ def build_call_session(
             await super().process_frame(frame, direction)
             if isinstance(frame, VADUserStartedSpeakingFrame):
                 self._user_speaking = True
+                self._speculated_this_utterance = False
                 # A new utterance may repeat the last one's words;
                 # its caption must not be deduped away.
                 self._last_interim_text = ""
@@ -1094,7 +1099,8 @@ def build_call_session(
                 # wiring was missing in Pipecat: prefetch warmed once
                 # at call open and never renewed (2026-12-19).
                 speculate = getattr(turn_runner, "speculate", None)
-                if speculate is not None and interim_text:
+                if speculate is not None and interim_text and not self._speculated_this_utterance:
+                    self._speculated_this_utterance = True
                     with contextlib.suppress(Exception):
                         speculate(interim_text)
                 if marks["first_interim_at"] is None:
