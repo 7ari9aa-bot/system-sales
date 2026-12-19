@@ -169,10 +169,17 @@ def _build_turn_analyzer():
             LocalSmartTurnAnalyzerV3,
         )
 
-        return LocalSmartTurnAnalyzerV3(
+        analyzer = LocalSmartTurnAnalyzerV3(
             sample_rate=PIPELINE_RATE,
             params=SmartTurnParams(stop_secs=SMART_TURN_STOP_SECS),
         )
+        # BaseTurnAnalyzer only records the constructor rate as
+        # pending: _sample_rate stays 0 until set_sample_rate, and
+        # append_audio divides by it on the first silence frame
+        # (ZeroDivisionError, CI 2026-12-19). The canonical strategy
+        # calls this in setup(); the gate must too.
+        analyzer.set_sample_rate(PIPELINE_RATE)
+        return analyzer
     except Exception:  # noqa: BLE001 - degrade to fixed-stop VAD, by name
         logger.warning("voice.pipecat_smart_turn_unavailable", exc_info=True)
         return None
@@ -956,6 +963,12 @@ def build_call_session(
         def __init__(self, analyzer) -> None:
             super().__init__()
             self._analyzer = analyzer
+            # append_audio divides by the analyzer's sample rate;
+            # never let it reach the gate unset (see
+            # _build_turn_analyzer).
+            set_rate = getattr(analyzer, "set_sample_rate", None)
+            if callable(set_rate):
+                set_rate(PIPELINE_RATE)
             self._vad_speaking = False
             self._held_stop = None
             self._held_since: float | None = None
@@ -1578,7 +1591,17 @@ def build_call_session(
                             item = await queue.get()
                             if item is None:
                                 break
-                            await self.push_frame(LLMTextFrame(item + " "))
+                            # A first clause ends with clause
+                            # punctuation, which Pipecat's TTS
+                            # aggregator does not flush on — it held
+                            # the phrase and merged it into the whole
+                            # answer (CI 2026-12-19). Speak it as a
+                            # sentence; reconciliation keeps the
+                            # original text.
+                            speakable = item
+                            if speakable[-1:] in ("،", "؛", ",", ";"):
+                                speakable = speakable[:-1] + "."
+                            await self.push_frame(LLMTextFrame(speakable + " "))
                         await self.push_frame(LLMFullResponseEndFrame())
                     finally:
                         self._speaking = False

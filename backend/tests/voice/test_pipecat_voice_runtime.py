@@ -1291,6 +1291,7 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
         ),
         stt_config=DeepgramConfig(api_key="test-key"),
         stt_service=fake_stt,
+        turn_analyzer=False,
     )
     await session.start()
     await session.greet()
@@ -4440,8 +4441,11 @@ async def test_streamed_first_phrase_is_not_respeaken_in_final():
             if len(spoken) >= 3:
                 break
             await asyncio.sleep(0.05)
+        # The clause is spoken sentence-final (TTS aggregators do not
+        # flush on clause punctuation); order is phrase-first and
+        # nothing repeats.
         assert spoken == [
-            "مبيعات النهارده أربعة آلاف جنيه،",
+            "مبيعات النهارده أربعة آلاف جنيه.",
             "وده أعلى من امبارح.",
             "أكتر صنف اتباع الفستان.",
         ]
