@@ -93,33 +93,6 @@ def _timestamps(*, updated: bool = True) -> list[sa.Column]:
     return columns
 
 
-def _customer_fk(name: str = "customer_id", *, nullable: bool = False) -> sa.Column:
-    return sa.Column(
-        name,
-        postgresql.UUID(as_uuid=True),
-        sa.ForeignKey("customers.id", ondelete="CASCADE" if not nullable else "SET NULL"),
-        nullable=nullable,
-    )
-
-
-def _user_fk(name: str) -> sa.Column:
-    return sa.Column(
-        name,
-        postgresql.UUID(as_uuid=True),
-        sa.ForeignKey("users.id", ondelete="SET NULL"),
-        nullable=True,
-    )
-
-
-def _money(name: str, *, nullable: bool = False, default: str | None = None) -> sa.Column:
-    return sa.Column(
-        name,
-        sa.Numeric(14, 2),
-        server_default=sa.text(default) if default is not None else None,
-        nullable=nullable,
-    )
-
-
 def _secure(table: str) -> None:
     op.create_index(f"ix_{table}_tenant_id", table, ["tenant_id"])
     op.create_index(f"ix_{table}_workspace_id", table, ["workspace_id"])
@@ -143,9 +116,14 @@ def upgrade() -> None:
     op.create_table(
         "store_credit_accounts",
         *_tenant_columns(),
-        _customer_fk(),
+        sa.Column(
+            "customer_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("customers.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("currency", sa.String(3), server_default="EGP", nullable=False),
-        _money("balance", default="0"),
+        sa.Column("balance", sa.Numeric(14, 2), server_default=sa.text("0"), nullable=False),
         sa.Column("version", sa.Integer(), server_default="1", nullable=False),
         *_timestamps(),
         sa.UniqueConstraint(
@@ -168,16 +146,26 @@ def upgrade() -> None:
             sa.ForeignKey("store_credit_accounts.id", ondelete="CASCADE"),
             nullable=False,
         ),
-        _customer_fk(),
+        sa.Column(
+            "customer_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("customers.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("kind", sa.String(31), nullable=False),
-        _money("amount"),
-        _money("balance_after"),
+        sa.Column("amount", sa.Numeric(14, 2), nullable=False),
+        sa.Column("balance_after", sa.Numeric(14, 2), nullable=False),
         sa.Column("currency", sa.String(3), server_default="EGP", nullable=False),
         sa.Column("reason", sa.String(255), nullable=True),
         sa.Column("reference_type", sa.String(31), nullable=True),
         sa.Column("reference_id", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("idempotency_key", sa.String(127), nullable=True),
-        _user_fk("created_by_user_id"),
+        sa.Column(
+            "created_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         *_timestamps(updated=False),
         sa.UniqueConstraint(
             "tenant_id", "idempotency_key", name="uq_store_credit_entries_idempotency"
@@ -198,17 +186,32 @@ def upgrade() -> None:
         *_tenant_columns(),
         sa.Column("code_hash", sa.String(64), nullable=False),
         sa.Column("code_last4", sa.String(4), nullable=False),
-        _money("initial_amount"),
-        _money("balance"),
+        sa.Column("initial_amount", sa.Numeric(14, 2), nullable=False),
+        sa.Column("balance", sa.Numeric(14, 2), nullable=False),
         sa.Column("currency", sa.String(3), server_default="EGP", nullable=False),
         sa.Column("status", sa.String(15), server_default="active", nullable=False),
-        _customer_fk("purchaser_customer_id", nullable=True),
-        _customer_fk("recipient_customer_id", nullable=True),
+        sa.Column(
+            "purchaser_customer_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("customers.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+        sa.Column(
+            "recipient_customer_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("customers.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         sa.Column("recipient_name", sa.String(255), nullable=True),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("voided_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("void_reason", sa.String(255), nullable=True),
-        _user_fk("created_by_user_id"),
+        sa.Column(
+            "created_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         sa.Column("version", sa.Integer(), server_default="1", nullable=False),
         *_timestamps(),
         sa.UniqueConstraint("tenant_id", "code_hash", name="uq_gift_cards_tenant_code_hash"),
@@ -234,14 +237,21 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("kind", sa.String(15), nullable=False),
-        _money("amount"),
-        _money("balance_after"),
+        sa.Column("amount", sa.Numeric(14, 2), nullable=False),
+        sa.Column("balance_after", sa.Numeric(14, 2), nullable=False),
         sa.Column("reference_type", sa.String(31), nullable=True),
         sa.Column("reference_id", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("idempotency_key", sa.String(127), nullable=True),
-        _user_fk("created_by_user_id"),
+        sa.Column(
+            "created_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         *_timestamps(updated=False),
-        sa.UniqueConstraint("tenant_id", "idempotency_key", name="uq_gift_card_entries_idempotency"),
+        sa.UniqueConstraint(
+            "tenant_id", "idempotency_key", name="uq_gift_card_entries_idempotency"
+        ),
     )
     op.create_index(
         "ix_gift_card_entries_tenant_card_created",
@@ -254,7 +264,9 @@ def upgrade() -> None:
         *_tenant_columns(),
         sa.Column("currency", sa.String(3), server_default="EGP", nullable=False),
         sa.Column("enabled", sa.Boolean(), server_default="false", nullable=False),
-        sa.Column("points_per_currency_unit", sa.Numeric(10, 4), server_default="1", nullable=False),
+        sa.Column(
+            "points_per_currency_unit", sa.Numeric(10, 4), server_default="1", nullable=False
+        ),
         sa.Column("points_per_credit_unit", sa.Integer(), server_default="100", nullable=False),
         sa.Column("min_redeem_points", sa.Integer(), server_default="100", nullable=False),
         sa.Column("version", sa.Integer(), server_default="1", nullable=False),
@@ -266,13 +278,20 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "points_per_credit_unit > 0", name="ck_loyalty_programs_redeem_rate_positive"
         ),
-        sa.CheckConstraint("min_redeem_points >= 1", name="ck_loyalty_programs_min_redeem_positive"),
+        sa.CheckConstraint(
+            "min_redeem_points >= 1", name="ck_loyalty_programs_min_redeem_positive"
+        ),
     )
 
     op.create_table(
         "loyalty_accounts",
         *_tenant_columns(),
-        _customer_fk(),
+        sa.Column(
+            "customer_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("customers.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("points_balance", sa.Integer(), server_default="0", nullable=False),
         sa.Column("lifetime_earned", sa.Integer(), server_default="0", nullable=False),
         sa.Column("lifetime_redeemed", sa.Integer(), server_default="0", nullable=False),
@@ -294,7 +313,12 @@ def upgrade() -> None:
             sa.ForeignKey("loyalty_accounts.id", ondelete="CASCADE"),
             nullable=False,
         ),
-        _customer_fk(),
+        sa.Column(
+            "customer_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("customers.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("kind", sa.String(15), nullable=False),
         sa.Column("points", sa.Integer(), nullable=False),
         sa.Column("balance_after", sa.Integer(), nullable=False),
@@ -302,7 +326,12 @@ def upgrade() -> None:
         sa.Column("reference_id", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("reason", sa.String(255), nullable=True),
         sa.Column("idempotency_key", sa.String(127), nullable=True),
-        _user_fk("created_by_user_id"),
+        sa.Column(
+            "created_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         *_timestamps(updated=False),
         sa.UniqueConstraint("tenant_id", "idempotency_key", name="uq_loyalty_entries_idempotency"),
         sa.CheckConstraint("points <> 0", name="ck_loyalty_entries_points_non_zero"),
@@ -319,7 +348,12 @@ def upgrade() -> None:
     op.create_table(
         "customer_preferences",
         *_tenant_columns(),
-        _customer_fk(),
+        sa.Column(
+            "customer_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("customers.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("preferred_size", sa.String(15), nullable=True),
         sa.Column(
             "preferred_colors",
@@ -339,7 +373,12 @@ def upgrade() -> None:
             sa.ForeignKey("consents.id", ondelete="SET NULL"),
             nullable=True,
         ),
-        _user_fk("updated_by_user_id"),
+        sa.Column(
+            "updated_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         sa.Column("version", sa.Integer(), server_default="1", nullable=False),
         *_timestamps(),
         sa.UniqueConstraint("tenant_id", "customer_id", name="uq_customer_preferences_customer"),
@@ -353,7 +392,12 @@ def upgrade() -> None:
     op.create_table(
         "no_receipt_returns",
         *_tenant_columns(),
-        _customer_fk(),
+        sa.Column(
+            "customer_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("customers.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column(
             "variant_id",
             postgresql.UUID(as_uuid=True),
@@ -369,7 +413,7 @@ def upgrade() -> None:
         sa.Column("item_description", sa.String(255), nullable=False),
         sa.Column("quantity", sa.Integer(), server_default="1", nullable=False),
         sa.Column("condition", sa.String(15), server_default="sellable", nullable=False),
-        _money("credit_amount"),
+        sa.Column("credit_amount", sa.Numeric(14, 2), nullable=False),
         sa.Column("currency", sa.String(3), server_default="EGP", nullable=False),
         sa.Column("restocked", sa.Boolean(), server_default="false", nullable=False),
         sa.Column(
@@ -379,10 +423,17 @@ def upgrade() -> None:
             nullable=True,
         ),
         sa.Column("note", sa.Text(), nullable=True),
-        _user_fk("approved_by_user_id"),
+        sa.Column(
+            "approved_by_user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         sa.Column("idempotency_key", sa.String(127), nullable=True),
         *_timestamps(),
-        sa.UniqueConstraint("tenant_id", "idempotency_key", name="uq_no_receipt_returns_idempotency"),
+        sa.UniqueConstraint(
+            "tenant_id", "idempotency_key", name="uq_no_receipt_returns_idempotency"
+        ),
         sa.CheckConstraint("quantity >= 1", name="ck_no_receipt_returns_quantity_positive"),
         sa.CheckConstraint("credit_amount > 0", name="ck_no_receipt_returns_credit_positive"),
     )

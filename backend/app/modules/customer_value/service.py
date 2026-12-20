@@ -1095,10 +1095,10 @@ class RfmService:
             await session.execute(
                 text(
                     "SELECT o.customer_id, c.name, "
-                    "EXTRACT(DAY FROM (now() - MAX(COALESCE(placed_at, created_at))))::int "
+                    "EXTRACT(DAY FROM (now() - MAX(COALESCE(o.placed_at, o.created_at))))::int "
                     "AS recency_days, "
                     "COUNT(*)::int AS frequency, "
-                    "COALESCE(SUM(grand_total), 0) AS monetary "
+                    "COALESCE(SUM(o.grand_total), 0) AS monetary "
                     "FROM orders o JOIN customers c ON c.id = o.customer_id "
                     "AND c.tenant_id = o.tenant_id "
                     "WHERE o.tenant_id = :tid AND o.currency = :currency "
