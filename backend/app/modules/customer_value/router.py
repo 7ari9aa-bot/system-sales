@@ -234,11 +234,15 @@ def _program_dict(program) -> dict | None:
 @router.get("/store-credit/accounts")
 async def list_credit_accounts(ctx: ReadCtx):
     accounts = await StoreCreditService.accounts(ctx.session, ctx.tenant_id)
+    names = await StoreCreditService.account_names(
+        ctx.session, ctx.tenant_id, [a.customer_id for a in accounts]
+    )
     return {
         "accounts": [
             {
                 "id": str(a.id),
                 "customer_id": str(a.customer_id),
+                "customer_name": names.get(a.customer_id, ""),
                 "currency": a.currency,
                 "balance": str(a.balance),
                 "updated_at": a.updated_at.isoformat(),
@@ -466,11 +470,11 @@ async def rfm(
     currency: Annotated[str, Query(min_length=3, max_length=3)] = "EGP",
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
 ):
-    scores = await RfmService.scores(
+    scored = await RfmService.scores(
         ctx.session, ctx.tenant_id, days=days, currency=currency, limit=limit
     )
     segments: dict[str, int] = {}
-    for score in scores:
+    for score, _name in scored:
         segments[score.segment] = segments.get(score.segment, 0) + 1
     return {
         "days": days,
@@ -478,6 +482,7 @@ async def rfm(
         "customers": [
             {
                 "customer_id": str(s.customer_id),
+                "customer_name": name,
                 "recency_days": s.recency_days,
                 "frequency": s.frequency,
                 "monetary": str(s.monetary),
@@ -486,7 +491,7 @@ async def rfm(
                 "monetary_score": s.monetary_score,
                 "segment": s.segment,
             }
-            for s in scores
+            for s, name in scored
         ],
         "segments": segments,
     }

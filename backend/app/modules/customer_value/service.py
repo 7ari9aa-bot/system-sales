@@ -164,8 +164,17 @@ class StoreCreditService:
             raise ValidationError("amount must not be zero")
         existing = await StoreCreditService._existing_entry(session, tenant_id, idempotency_key)
         if existing is not None:
+            if (
+                existing.customer_id != customer_id
+                or existing.kind != kind
+                or Decimal(existing.amount) != amount
+                or existing.currency != currency
+            ):
+                raise ConflictError("idempotency key was already used for a different movement")
             return existing
-        customer_id = (await _customers().lock_live_customer(session, tenant_id, customer_id)).id
+        customer_id = (
+            await _customers().lock_live_customer(session, tenant_id, customer_id, for_update=True)
+        ).id
         account = await StoreCreditService._account_for_update(
             session, tenant_id, customer_id, currency, create=True
         )
@@ -271,6 +280,21 @@ class StoreCreditService:
         )
 
     @staticmethod
+    async def account_names(
+        session: AsyncSession, tenant_id: uuid.UUID, customer_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, str]:
+        """Display names for account rows, read as a §137 read-model."""
+        if not customer_ids:
+            return {}
+        rows = (
+            await session.execute(
+                text("SELECT id, name FROM customers WHERE tenant_id = :tid AND id = ANY(:ids)"),
+                {"tid": tenant_id, "ids": customer_ids},
+            )
+        ).all()
+        return {row[0]: row[1] for row in rows}
+
+    @staticmethod
     async def total_liability(session: AsyncSession, tenant_id: uuid.UUID) -> list[dict]:
         rows = (
             await session.execute(
@@ -318,11 +342,15 @@ class GiftCardService:
         currency = clean_currency(currency)
         if purchaser_customer_id is not None:
             purchaser_customer_id = (
-                await _customers().lock_live_customer(session, tenant_id, purchaser_customer_id)
+                await _customers().lock_live_customer(
+                    session, tenant_id, purchaser_customer_id, for_update=True
+                )
             ).id
         if recipient_customer_id is not None:
             recipient_customer_id = (
-                await _customers().lock_live_customer(session, tenant_id, recipient_customer_id)
+                await _customers().lock_live_customer(
+                    session, tenant_id, recipient_customer_id, for_update=True
+                )
             ).id
         code = generate_gift_code()
         card = GiftCard(
@@ -478,6 +506,10 @@ class GiftCardService:
             raise NotFoundError("gift card not found")
         if card.status == "void":
             return card
+        if GiftCardService.effective_status(card) != "active":
+            raise ConflictError(
+                f"a {GiftCardService.effective_status(card)} gift card cannot be voided"
+            )
         remaining = Decimal(card.balance)
         card.status = "void"
         card.balance = ZERO
@@ -681,8 +713,16 @@ class LoyaltyService:
                 )
             ).scalar_one_or_none()
             if existing is not None:
+                if (
+                    existing.customer_id != customer_id
+                    or existing.kind != kind
+                    or existing.points != points
+                ):
+                    raise ConflictError("idempotency key was already used for a different movement")
                 return existing
-        customer_id = (await _customers().lock_live_customer(session, tenant_id, customer_id)).id
+        customer_id = (
+            await _customers().lock_live_customer(session, tenant_id, customer_id, for_update=True)
+        ).id
         account = await LoyaltyService._account_for_update(session, tenant_id, customer_id)
         new_balance = account.points_balance + points
         if new_balance < 0:
@@ -853,7 +893,9 @@ class PreferenceService:
         occasions: list[str],
         actor_user_id: uuid.UUID | None = None,
     ) -> CustomerPreference:
-        customer_id = (await _customers().lock_live_customer(session, tenant_id, customer_id)).id
+        customer_id = (
+            await _customers().lock_live_customer(session, tenant_id, customer_id, for_update=True)
+        ).id
         consent = await _consents().latest_granted(
             session, tenant_id, customer_id, purpose="personalization"
         )
@@ -940,7 +982,9 @@ class NoReceiptReturnService:
             ).scalar_one_or_none()
             if existing is not None:
                 return existing
-        customer_id = (await _customers().lock_live_customer(session, tenant_id, customer_id)).id
+        customer_id = (
+            await _customers().lock_live_customer(session, tenant_id, customer_id, for_update=True)
+        ).id
         record = NoReceiptReturn(
             tenant_id=tenant_id,
             customer_id=customer_id,
@@ -1036,7 +1080,7 @@ class RfmService:
         days: int = 365,
         currency: str = "EGP",
         limit: int = 200,
-    ) -> list[RfmScore]:
+    ) -> list[tuple[RfmScore, str]]:
         """RFM over real orders in the window, scored by the pure module.
 
         Monetary is the order grand total of completed/delivered orders in
@@ -1050,17 +1094,18 @@ class RfmService:
         rows = (
             await session.execute(
                 text(
-                    "SELECT customer_id, "
+                    "SELECT o.customer_id, c.name, "
                     "EXTRACT(DAY FROM (now() - MAX(COALESCE(placed_at, created_at))))::int "
                     "AS recency_days, "
                     "COUNT(*)::int AS frequency, "
                     "COALESCE(SUM(grand_total), 0) AS monetary "
-                    "FROM orders "
-                    "WHERE tenant_id = :tid AND currency = :currency "
-                    "AND status IN ('completed', 'delivered') "
-                    "AND deleted_at IS NULL "
-                    "AND COALESCE(placed_at, created_at) >= :since "
-                    "GROUP BY customer_id"
+                    "FROM orders o JOIN customers c ON c.id = o.customer_id "
+                    "AND c.tenant_id = o.tenant_id "
+                    "WHERE o.tenant_id = :tid AND o.currency = :currency "
+                    "AND o.status IN ('completed', 'delivered') "
+                    "AND o.deleted_at IS NULL "
+                    "AND COALESCE(o.placed_at, o.created_at) >= :since "
+                    "GROUP BY o.customer_id, c.name"
                 ),
                 {"tid": tenant_id, "currency": currency, "since": since},
             )
@@ -1068,10 +1113,14 @@ class RfmService:
         aggregates = [
             CustomerAggregate(
                 customer_id=row[0],
-                recency_days=max(int(row[1] or 0), 0),
-                frequency=int(row[2]),
-                monetary=Decimal(row[3]),
+                recency_days=max(int(row[2] or 0), 0),
+                frequency=int(row[3]),
+                monetary=Decimal(row[4]),
             )
             for row in rows
         ]
-        return score_customers(aggregates)[:limit]
+        names = {row[0]: row[1] for row in rows}
+        return [
+            (score, names.get(score.customer_id, ""))
+            for score in score_customers(aggregates)[:limit]
+        ]

@@ -354,7 +354,7 @@ async def test_rfm_reads_real_orders_only(db, tenant_ctx) -> None:
     await _order(db, t, small.id, total="100.00")
     await _order(db, t, small.id, total="9999.00", status="cancelled")
     scores = await RfmService.scores(db, t, days=365)
-    by_customer = {s.customer_id: s for s in scores}
+    by_customer = {s.customer_id: s for s, _name in scores}
     assert by_customer[big.id].frequency == 2
     assert by_customer[big.id].monetary == D("1500.00")
     assert by_customer[small.id].monetary == D("100.00")

@@ -250,7 +250,7 @@ export default function LoyaltyRfm() {
                 <tbody>
                   {rfm.customers.map((row) => (
                     <tr key={row.customer_id} className="border-b border-dashed border-border last:border-0">
-                      <td className="px-2 py-2.5 font-mono text-[12px]">{row.customer_id}</td>
+                      <td className="px-2 py-2.5">{row.customer_name || row.customer_id}</td>
                       <td className="px-2 py-2.5 tabular-nums">{row.recency_days}</td>
                       <td className="px-2 py-2.5 tabular-nums">{row.frequency}</td>
                       <td className="px-2 py-2.5 tabular-nums">{moneyText(row.monetary, rfm.currency)}</td>

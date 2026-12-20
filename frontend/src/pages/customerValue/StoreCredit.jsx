@@ -251,7 +251,7 @@ export default function StoreCredit() {
           <ul className="flex flex-col divide-y divide-dashed divide-border">
             {accounts.map((account) => (
               <li key={account.id} className="flex items-center gap-3 py-2.5 text-[13px]">
-                <span className="min-w-0 flex-1 truncate font-mono text-[12px]">{account.customer_id}</span>
+                <span className="min-w-0 flex-1 truncate">{account.customer_name || account.customer_id}</span>
                 <span className="font-semibold tabular-nums">
                   {moneyText(account.balance, account.currency)}
                 </span>
