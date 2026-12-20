@@ -18,7 +18,7 @@ with what is selling out first. Read-only.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from uuid import UUID
@@ -173,6 +173,8 @@ class SellThroughReportService:
         total_left = sum(r["units_on_hand"] for r in rows)
         return {
             "period": profit["period"],
+            # Shelf counts are as of now, not the period end — stated.
+            "as_of": datetime.now(UTC).isoformat(),
             "rows": rows,
             "totals": {
                 "units_sold": total_sold,

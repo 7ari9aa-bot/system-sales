@@ -1214,3 +1214,93 @@ class InventoryChannelAllocation(TenantMixin, TimestampMixin, WorkspaceScopeMixi
         Index("ix_channel_allocations_variant", "tenant_id", "variant_id"),
         Index("ix_channel_allocations_warehouse", "tenant_id", "warehouse_id"),
     )
+
+
+# ---------------------------------------------------------------------------
+# Stockout episodes: when a size actually ran out, and for how long.
+# ---------------------------------------------------------------------------
+
+
+class StockoutEpisode(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
+    """One continuous stretch where a variant had nothing sellable at a branch.
+
+    The definition is the shop's own out-of-stock definition, not a second
+    one: sellable = ``on_hand - quarantined`` (the stock view / dashboard
+    band), at the (warehouse, variant) grain the balance itself is keyed
+    on. The dashboard count sums that band per variant across branches;
+    an episode names the branch, which is where the merchant acts.
+
+    An episode OPENS only on the transition sellable > 0 -> 0 (a variant
+    that was never stocked is not "out of stock", it was never in), and
+    CLOSES when sellable rises above 0 again. ``closed_at IS NULL`` is the
+    open episode; the partial unique index makes a second open episode
+    for the same shelf impossible, so staying at zero never duplicates.
+    Duration is derived at read time (``COALESCE(closed_at, as_of) -
+    opened_at``), never stored, so an open episode's age is always
+    measured against the reader's stated ``as_of``.
+
+    ``cause`` is the movement reason that took the last sellable unit
+    (sale, damage, transfer_out, adjustment, ...) or ``quarantine`` when
+    inspection/return condition parked the last unit unsellable.
+    ``opening_movement_id`` points at the ledger row when one exists; no
+    FK, like ``inventory_movements.reference_id`` — the episode is a
+    measurement record and must not rewrite or block ledger history.
+
+    Demand during the episode (a customer asked and was refused) is NOT
+    recorded here: no capture exists for a refused order — short stock
+    refuses the whole order and the transaction rolls back — so the
+    report says that figure is unavailable instead of inventing it.
+    """
+
+    __tablename__ = "stockout_episodes"
+
+    warehouse_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("warehouses.id", ondelete="CASCADE")
+    )
+    variant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("product_variants.id", ondelete="CASCADE")
+    )
+    # clock_timestamp(), not now(): now() is the TRANSACTION start, so a
+    # long emptying transaction would backdate the episode before the
+    # previous episode's closed_at, and a refill whose transaction began
+    # before the episode opened would stamp closed_at < opened_at and
+    # abort on the check constraint. The wall clock at the write is the
+    # instant the shelf observably emptied (balance lock held).
+    opened_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("clock_timestamp()")
+    )
+    # NULL = still out of stock. Set exactly once, when sellable rises.
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # allowed: a movement reason (sale | damage | transfer_out | adjustment |
+    # supplier_return | return_reversal | ...) or quarantine
+    cause: Mapped[str] = mapped_column(String(31))
+    opening_movement_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+    __table_args__ = (
+        # One OPEN episode per shelf, enforced by the database: concurrent
+        # writers serialise on the balance row lock, and this index is the
+        # backstop that makes a duplicate open episode unrepresentable.
+        Index(
+            "uq_stockout_episodes_one_open",
+            "tenant_id",
+            "warehouse_id",
+            "variant_id",
+            unique=True,
+            postgresql_where=text("closed_at IS NULL"),
+        ),
+        Index(
+            "ix_stockout_episodes_tenant_opened",
+            "tenant_id",
+            "opened_at",
+        ),
+        Index(
+            "ix_stockout_episodes_tenant_variant",
+            "tenant_id",
+            "variant_id",
+            "opened_at",
+        ),
+        CheckConstraint(
+            "closed_at IS NULL OR closed_at >= opened_at",
+            name="ck_stockout_episodes_closed_after_opened",
+        ),
+    )

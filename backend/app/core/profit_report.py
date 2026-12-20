@@ -550,6 +550,9 @@ class ProfitReportService:
                 tot_conditions[state] = tot_conditions.get(state, 0) + units
         return {
             "period": {"start": lo.isoformat(), "end": hi.isoformat()},
+            # When these figures were computed — every merchant number
+            # states its as_of, like the dead-stock/reorder reports do.
+            "as_of": datetime.now(UTC).isoformat(),
             "rows": rows,
             "totals": {
                 "units_sold": sum(r["units_sold"] for r in rows),
@@ -652,6 +655,7 @@ class ProfitReportService:
         )
         return {
             "period": report["period"],
+            "as_of": report["as_of"],
             "by_product": _rollup(rows, lambda r: (r["product_id"], r["model"] or "")),
             "by_size": _rollup(rows, lambda r: (r["size"] or "", r["size"] or "")),
             "by_colour": _rollup(rows, lambda r: (r["colour"] or "", r["colour"] or "")),
@@ -846,6 +850,7 @@ class ProfitReportService:
         return {
             **report["totals"],
             "period": report["period"],
+            "as_of": report["as_of"],
             "expenses": _s(spent),
             "net_profit": _s(gross - spent),
             "stock_value_at_cost": _s(Decimal(valuation["total_valuation"])),

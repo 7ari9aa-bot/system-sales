@@ -102,7 +102,7 @@ export function PeriodBar({ period, custom, setPeriod, data, askHref, bare = fal
   useEffect(() => setDraft(custom), [custom.since, custom.until]);
   const draftError = period === "custom" ? customRangeError(draft.since, draft.until) : null;
   const comparisonCode = data?.comparison?.code || (period === "today" ? "same_weekday" : "previous_period");
-  const fresh = freshnessLabel(data?.freshness, t, lang);
+  const fresh = freshnessLabel(data?.freshness, t, lang, data?.timezone);
   return (
     <div className={bare ? "ms-auto" : "sticky top-0 z-20 -mx-1 bg-background px-1 py-2"}>
       <div className="flex flex-wrap items-center gap-3">

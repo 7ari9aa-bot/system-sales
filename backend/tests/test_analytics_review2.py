@@ -31,8 +31,9 @@ def test_net_bridge_sums_when_refunds_exceed_gross() -> None:
     assert excess == Decimal("110.00")
 
 
-def test_registry_v4_states_the_new_bases() -> None:
-    assert registry.REGISTRY_VERSION == "4"
+def test_registry_v5_states_the_new_bases() -> None:
+    assert registry.REGISTRY_VERSION == "5"
+    assert "stockout_episodes" in registry.get_spec("stockout").formula
     assert "first stocked" in registry.get_spec("dead_stock").formula
     assert "ex-VAT" in registry.get_spec("gross_margin").formula
     assert "till only" in registry.get_spec("busy_hours").formula

@@ -32,13 +32,19 @@ Pinned decisions (changing one bumps ``REGISTRY_VERSION``):
   ``insufficient_data`` is reserved for numbers that cannot be computed
   honestly (zero denominator, cost-coverage gate, missing capture);
   never an invented or annualised figure.
+* v5: ``stockout`` joins the registry. An episode is one continuous
+  stretch with nothing sellable (on hand minus quarantined — the stock
+  view's own band) for one variant at one branch, recorded at the
+  transition to zero and closed when sellable stock returns. Demand
+  during an episode is not captured anywhere (a refused order rolls
+  back), so that figure is stated unavailable, never estimated.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-REGISTRY_VERSION = "4"
+REGISTRY_VERSION = "5"
 
 
 @dataclass(frozen=True)
@@ -265,6 +271,24 @@ _SPECS: tuple[MetricSpec, ...] = (
         warnings=("الربط لسه بيتبني: الطلبات القديمة من غير محادثة مرتبطة مش هتتحسب.",),
     ),
     MetricSpec(
+        "stockout",
+        "نفاد المخزون",
+        "الأصناف التي نفدت كميتها القابلة للبيع في فرع ما، ومدة بقائها نافدة. "
+        "الكمية القابلة للبيع هي الموجود في الفرع ناقص المعزول للفحص، وتشمل "
+        "القطع المحجوزة لطلبات الاستلام. تُسجَّل بداية النفاد عند وصول الكمية "
+        "القابلة للبيع إلى صفر، ويُغلق التسجيل عند عودة كمية قابلة للبيع.",
+        "open stockout_episodes (sellable = on_hand - quarantined reached 0 at "
+        "one warehouse, not yet restocked); duration = as_of - opened_at; "
+        "closed episodes in period with their durations alongside",
+        "count",
+        ("variant", "branch"),
+        min_n=1,
+        warnings=(
+            "طلبات العملاء أثناء النفاد غير مسجلة في النظام، فلا يظهر عددها ولا يُقدَّر.",
+            "الأصناف النافدة قبل بدء التسجيل لا مدة معروفة لها، وتظهر منفصلة عن الحلقات المسجلة.",
+        ),
+    ),
+    MetricSpec(
         "inventory_snapshot",
         "لقطة المخزون اليومية",
         "المخزون وقيمته بالتكلفة في نهاية كل يوم، أساس حساب الدوران والراكد بعد كده.",
@@ -305,6 +329,10 @@ BASIS_AR: dict[str, str] = {
     "busy_hours": "فواتير الكاشير قبل المرتجعات حسب الساعة",
     "chat_funnel": "طلبات مرتبطة بمحادثتها بس، والقديم غير المرتبط بره الحساب",
     "inventory_snapshot": "قيمة المخزون بسعر التكلفة",
+    "stockout": (
+        "حلقات نفاد مسجلة على مستوى رف الفرع والصنف، بالموجود ناقص المعزول "
+        "للفحص شاملًا المحجوز لطلبات الاستلام"
+    ),
 }
 
 DEFINITION_EN: dict[str, str] = {
@@ -371,6 +399,11 @@ DEFINITION_EN: dict[str, str] = {
         "Stock and its value at cost at each day's end — the basis for turnover "
         "and dead-stock later."
     ),
+    "stockout": (
+        "Variants with nothing sellable at a branch, and how long they have "
+        "been out. Recording opens when sellable stock reaches zero and "
+        "closes when sellable stock returns."
+    ),
 }
 
 BASIS_EN: dict[str, str] = {
@@ -395,6 +428,7 @@ BASIS_EN: dict[str, str] = {
     "busy_hours": "Till invoices before returns, by hour",
     "chat_funnel": "Orders linked to their conversation only; unlinked older orders excluded",
     "inventory_snapshot": "Stock value at cost",
+    "stockout": "Recorded stockout episodes per branch and variant, on sellable stock",
 }
 
 REGISTRY: dict[str, MetricSpec] = {spec.id: spec for spec in _SPECS}

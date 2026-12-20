@@ -19,13 +19,23 @@ export function formatMetricValue(value, unit, lang) {
   return Number(value).toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-US");
 }
 
-export function freshnessLabel(freshness, t, lang) {
+export function freshnessLabel(freshness, t, lang, timeZone) {
   if (!freshness) return null;
   const when = new Date(freshness);
   if (Number.isNaN(when.getTime())) return String(freshness);
-  const stamp = when.toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-US", {
-    day: "numeric", month: "short", hour: "numeric", minute: "2-digit",
-  });
+  // Render in the shop's zone when the payload states it, not the
+  // browsing device's zone.
+  let stamp;
+  try {
+    stamp = when.toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-US", {
+      day: "numeric", month: "short", hour: "numeric", minute: "2-digit",
+      ...(timeZone ? { timeZone } : {}),
+    });
+  } catch {
+    stamp = when.toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-US", {
+      day: "numeric", month: "short", hour: "numeric", minute: "2-digit",
+    });
+  }
   return t("analytics.freshness", { when: stamp, _fallback: `آخر تحديث: ${stamp}` });
 }
 

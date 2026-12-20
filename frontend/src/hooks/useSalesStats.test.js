@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fillDailyTrend, refundRatePct } from "./useSalesStats";
+import { fillDailyTrend } from "./useSalesStats";
 
 describe("fillDailyTrend", () => {
   it("fills omitted zero-sale days so axis spacing is true time (live17)", () => {
@@ -17,18 +17,15 @@ describe("fillDailyTrend", () => {
   });
 });
 
-describe("refundRatePct", () => {
-  it("is refunded over gross for the same window, to one decimal", () => {
-    // The demo window that exposed the bug: 4,742.38 refunded of 19,509.78 gross is ~24.3%,
-    // not the hard-coded 2.1% the Analytics page used to print.
-    expect(refundRatePct(19509.78, 4742.38)).toBe(24.3);
-    expect(refundRatePct(1000, 0)).toBe(0);
-    expect(refundRatePct(1000, 1000)).toBe(100);
-  });
-
-  it("is null when nothing was sold — never a reassuring-looking zero", () => {
-    expect(refundRatePct(0, 0)).toBeNull();
-    expect(refundRatePct(0, 50)).toBeNull();
-    expect(refundRatePct(null, 50)).toBeNull();
+// The dashboard delta and the return rate are no longer computed in the
+// browser: the comparison percentage comes from the period_over_period
+// owner inside the overview payload (minimum-n gate included), and the
+// return rate is the return_rate metric. A second browser formula is
+// how the dashboard and the analytics card disagreed for one window.
+describe("single number owner", () => {
+  it("exports no browser-side percentage helpers", async () => {
+    const mod = await import("./useSalesStats");
+    expect(mod.refundRatePct).toBeUndefined();
+    expect(mod.percentDelta).toBeUndefined();
   });
 });

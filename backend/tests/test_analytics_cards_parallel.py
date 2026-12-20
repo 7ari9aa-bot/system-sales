@@ -63,6 +63,7 @@ def _fake_metrics(monkeypatch, tracker: _Tracker) -> None:
     monkeypatch.setattr(ms, "channel_sales", stub({"rows": []}))
     monkeypatch.setattr(ms, "branch_cashier", stub({"busy_hours": {"rows": []}}))
     monkeypatch.setattr(ms, "chat_funnel", stub({"rows": []}))
+    monkeypatch.setattr(ms, "stockouts", stub({"rows": []}))
     monkeypatch.setattr(ms, "recent_orders", stub([]))
     monkeypatch.setattr(ms, "rank_insights", lambda cards, previous: [])
     monkeypatch.setattr(cards_router, "frontend_cards", lambda cards: [])
@@ -105,13 +106,13 @@ async def test_cards_metrics_run_concurrently_on_sibling_sessions(monkeypatch) -
     payload = await cards_router.analytics_cards(ctx, period="7d")
     elapsed = time.perf_counter() - started
 
-    # 19 jobs x 50ms serial would be ~950ms; bounded fan-out (6) is ~4 waves.
+    # 20 jobs x 50ms serial would be ~1000ms; bounded fan-out (6) is ~4 waves.
     assert elapsed < 0.6, f"cards fan-out took {elapsed:.2f}s, expected parallel"
     assert 1 < tracker.max_active <= cards_router._METRIC_CONCURRENCY
     # Every sibling session got the tenant bound (RLS) before its query.
-    # 18, not 19: cod_refusal_rate is registered unavailable and must not
+    # 19, not 20: cod_refusal_rate is registered unavailable and must not
     # open a sibling session at all (loading-review2).
-    assert len(bound) == len(tracker.sessions) == 18
+    assert len(bound) == len(tracker.sessions) == 19
     assert payload["cards"]["cod_refusal_rate"]["status"] == "unavailable"
     assert payload["cards"]["net_sales"]["value"] == "1"
     assert payload["cards"]["chat_funnel"] == {"rows": []}

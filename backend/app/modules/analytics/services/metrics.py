@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from sqlalchemy import text
@@ -69,6 +69,49 @@ async def stock_health(
         "low_stock_count": low,
         "out_of_stock_count": out,
         "healthy_count": int(summary["variants"]) - low - out,
+        # The owner stamps when it counted; every surface quoting these
+        # bands quotes the same instant instead of inventing its own.
+        "as_of": datetime.now(UTC).isoformat(),
+    }
+
+
+async def overview_comparison(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    since: datetime,
+    until: datetime,
+) -> dict:
+    """Previous equal-length window vs this one, from the PoP owner.
+
+    The dashboard used to fetch a second overview for the previous
+    window and divide in the browser with no minimum-n, so its delta
+    could contradict the analytics card for the same window. The
+    comparison now rides the overview payload, computed by
+    ``metric_service.period_over_period`` with its gate intact:
+    percentages are ``None`` under 20 orders in either period (or a
+    non-positive base), and the difference alone is shown.
+    """
+    from app.modules.analytics import metric_service
+
+    pop = await metric_service.period_over_period(
+        session,
+        tenant_id,
+        since=since,
+        until=until,
+        prev_since=since - (until - since),
+        prev_until=since,
+    )
+    return {
+        "since": pop["previous_period"]["since"],
+        "until": pop["previous_period"]["until"],
+        "previous_net_revenue": pop["previous_net"],
+        "net_sales_delta": pop["delta"],
+        "net_sales_delta_pct": pop["value"],
+        "current_orders": pop["current_orders"],
+        "previous_orders": pop["previous_orders"],
+        "orders_delta_pct": pop["orders_delta_pct"],
+        "warnings": pop["warnings"],
     }
 
 

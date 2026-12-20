@@ -91,6 +91,7 @@ METRIC_PERMISSIONS: dict[str, str] = {
     "busy_hours": "orders:read",
     "chat_funnel": "conversations:read",
     "inventory_snapshot": "inventory:read",
+    "stockout": "inventory:read",
 }
 
 TOOL_DEFINITIONS: list[dict] = [

@@ -2,7 +2,7 @@
 import React from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { ColumnChart, Delta, RankedRows, buildCsv, fmtMoney, fmtPct, tierOf } from "./dense";
+import { ColumnChart, Delta, RankedRows, SizeColourMatrix, buildCsv, fmtMoney, fmtPct, tierOf } from "./dense";
 
 afterEach(cleanup);
 const t = (key, opts) => {
@@ -32,24 +32,58 @@ describe("tierOf", () => {
 });
 
 describe("Delta", () => {
-  it("sparse renders nothing — caveat is stated once per page, not per tile", () => {
-    const { container } = render(
-      <Delta current={450} previous={0} orders={2} prevOrders={0} t={t} />);
+  it("no server delta renders nothing — caveat is stated once per page", () => {
+    const { container } = render(<Delta delta={null} t={t} />);
     expect(container.textContent).toBe("");
   });
 
-  it("full shows arrow, %, absolute and baseline words", () => {
+  it("gated server delta shows the difference alone, never a browser %", () => {
+    // 15 orders: the old browser gate (10) showed a % here while the
+    // overview withheld it under the owner's 20-order gate.
     const { container } = render(
-      <Delta current={1180} previous={1000} orders={100} prevOrders={90} t={t} />);
+      <Delta delta={{ delta_pct: null, delta_abs: "180.00", gated: true }} t={t} />);
+    expect(container.textContent).not.toContain("%");
+    expect(container.textContent).toContain("عن الفترة السابقة");
+  });
+
+  it("full shows arrow, server %, absolute and baseline words", () => {
+    const { container } = render(
+      <Delta delta={{ delta_pct: "18.0", delta_abs: "180.00", gated: false }} t={t} />);
     expect(container.textContent).toContain("+\u206618%\u2069");
     expect(container.textContent).toContain("عن الفترة السابقة");
   });
 
   it("returns up is red semantics with points", () => {
     const { container } = render(
-      <Delta current={12} previous={8} unit="pct" invert orders={100} prevOrders={90} t={t} />);
+      <Delta delta={{ delta_pct: null, delta_abs: "4.0", gated: false }}
+        unit="pct" invert t={t} />);
     expect(container.textContent).toContain("نقطة");
     expect(container.querySelector(".text-red-600")).toBeTruthy();
+  });
+});
+
+describe("SizeColourMatrix", () => {
+  it("renders server cells as-is; a null rate shows no invented %", () => {
+    const { container } = render(
+      <SizeColourMatrix t={t} cells={[
+        { size: "M", colour: "أسود", units_sold: 90, on_hand: 10, sell_through_pct: "90.0" },
+        { size: "M", colour: "أبيض", units_sold: -2, on_hand: 10, sell_through_pct: null },
+      ]} />);
+    expect(container.textContent).toContain("90%");
+    expect(container.textContent).toContain("—");
+    expect(container.textContent).not.toContain("-25%");
+  });
+
+  it("null (unrecorded) and a typed «غير مسجل» size are separate rows", () => {
+    const { container } = render(
+      <SizeColourMatrix t={t} cells={[
+        { size: null, colour: "أسود", units_sold: 3, on_hand: 1, sell_through_pct: "75.0" },
+        { size: "غير مسجل", colour: "أسود", units_sold: 1, on_hand: 3, sell_through_pct: "25.0" },
+      ]} />);
+    // Both cells survive: neither overwrites the other in the Map.
+    expect(container.textContent).toContain("75%");
+    expect(container.textContent).toContain("25%");
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
   });
 });
 

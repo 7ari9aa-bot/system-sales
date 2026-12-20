@@ -13,6 +13,7 @@ from ._common import _now, check_physical_settlement
 from .balances import BalanceServiceMixin
 from .channel_allocation import ChannelAllocationService
 from .movements import MovementServiceMixin
+from .stockouts import sellable_of, sync_stockout
 from .valuation import ValuationService
 
 
@@ -146,6 +147,7 @@ class InventoryReservationService:
             # written with the post-sale count, so every sale read as a broken chain (122 rows on
             # one variant) — 40 held, then 39 released out of nothing, then 39 sold.
             on_hand_before_settlement = balance.on_hand
+            previous_sellable = sellable_of(balance)
             balance.reserved -= freed
             balance.on_hand -= sold
             if freed:
@@ -185,7 +187,7 @@ class InventoryReservationService:
                 else None
             )
 
-            await MovementServiceMixin._append(
+            movement = await MovementServiceMixin._append(
                 session,
                 tenant_id,
                 variant_id,
@@ -198,6 +200,16 @@ class InventoryReservationService:
                 reference_id=order_id,
                 actor_user_id=actor_user_id,
                 cost_value=cost_value,
+            )
+            # Settlement is a sale that bypasses move(); the stockout
+            # record must see the last unit leave here too.
+            await sync_stockout(
+                session,
+                tenant_id,
+                balance,
+                previous_sellable=previous_sellable,
+                cause="sale",
+                movement_id=movement.id,
             )
         for reservation in pending:
             reservation.status = "CONVERTED"

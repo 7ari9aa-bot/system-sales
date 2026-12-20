@@ -492,7 +492,31 @@ class InventoryReportingService:
         )
 
         default_level = await shop_default_level(session, tenant_id)
-        q_bal = select(InventoryBalance).where(InventoryBalance.tenant_id == tenant_id)
+        # Archived products, inactive variants and inactive branches
+        # raise no alert — the same shelf set the stockout counters
+        # describe, so the decision report's rows and counts agree.
+        q_bal = (
+            select(InventoryBalance)
+            .join(
+                ProductVariant,
+                (ProductVariant.id == InventoryBalance.variant_id)
+                & (ProductVariant.tenant_id == tenant_id)
+                & (ProductVariant.is_active.is_(True)),
+            )
+            .join(
+                Product,
+                (Product.id == ProductVariant.product_id)
+                & (Product.tenant_id == tenant_id)
+                & (func.coalesce(Product.status, "draft") != "archived"),
+            )
+            .join(
+                Warehouse,
+                (Warehouse.id == InventoryBalance.warehouse_id)
+                & (Warehouse.tenant_id == tenant_id)
+                & (Warehouse.is_active.is_(True)),
+            )
+            .where(InventoryBalance.tenant_id == tenant_id)
+        )
         if warehouse_id:
             q_bal = q_bal.where(InventoryBalance.warehouse_id == warehouse_id)
         balances = list((await session.execute(q_bal)).scalars())

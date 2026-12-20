@@ -1847,6 +1847,15 @@ class GoodsReceiptService:
             await CostService._locked(session, tenant_id, gr_line.variant_id)
             before = await CostService.total_on_hand(session, tenant_id, gr_line.variant_id)
 
+            # Pin the pre-transaction baseline before the receipt lands:
+            # goods received straight into quarantine on an empty shelf
+            # never raised sellable at a commit boundary, so no stockout
+            # episode may start here.
+            _bal = await _inventory()._locked_balance(
+                session, tenant_id, gr_line.variant_id, receipt.warehouse_id
+            )
+            previous_sellable = _inventory().note_stockout_baseline(session, tenant_id, _bal)
+
             await _inventory().move(
                 session,
                 tenant_id,
@@ -1865,6 +1874,17 @@ class GoodsReceiptService:
                     session, tenant_id, gr_line.variant_id, receipt.warehouse_id
                 )
                 bal.quarantined = (bal.quarantined or 0) + gr_line.quantity
+                # Received straight into quarantine: sellable never rose at
+                # a commit boundary, so an open stockout episode continues
+                # and an empty shelf gains no invented start.
+                # previous_sellable is the pinned pre-transaction baseline.
+                await _inventory().sync_stockout(
+                    session,
+                    tenant_id,
+                    bal,
+                    previous_sellable=previous_sellable,
+                    cause="quarantine",
+                )
 
             await CostService.apply_receipt(
                 session,

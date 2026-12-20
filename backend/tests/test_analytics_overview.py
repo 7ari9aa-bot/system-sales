@@ -140,6 +140,21 @@ def _stock() -> dict[str, Any]:
         "low_stock_count": 1,
         "out_of_stock_count": 7,
         "healthy_count": 42,
+        "as_of": UNTIL.isoformat(),
+    }
+
+
+def _comparison() -> dict[str, Any]:
+    return {
+        "since": (SINCE - (UNTIL - SINCE)).isoformat(),
+        "until": SINCE.isoformat(),
+        "previous_net_revenue": "50.00",
+        "net_sales_delta": "10.00",
+        "net_sales_delta_pct": None,
+        "current_orders": 3,
+        "previous_orders": 2,
+        "orders_delta_pct": None,
+        "warnings": [],
     }
 
 
@@ -190,9 +205,15 @@ def _stub_readers(monkeypatch: pytest.MonkeyPatch, calls: list[tuple]) -> None:
             "EGP",
         )
 
+    async def comparison(session, tenant_id, *, since, until):  # noqa: ANN001
+        _refuse_declarations("overview_comparison", since, until)
+        calls.append(("overview_comparison", tenant_id, since, until))
+        return _comparison()
+
     monkeypatch.setattr(analytics_service, "revenue_summary", summary)
     monkeypatch.setattr(analytics_service, "daily_revenue_series", series)
     monkeypatch.setattr(analytics_service, "stock_health", stock)
+    monkeypatch.setattr(analytics_service, "overview_comparison", comparison)
     monkeypatch.setattr(analytics_service, "resolve_locale", locale)
 
 
@@ -354,6 +375,9 @@ async def test_overview_delegates_every_figure_to_a_canonical_reader(
         "revenue_summary",
         "daily_revenue_series",
         "stock_health",
+        # The comparison delta is a canonical reader too (the
+        # period_over_period owner), never browser arithmetic.
+        "overview_comparison",
     }
     # One window, one zone, used by both money readers — a series bucketed on a
     # different zone than the summary cannot be reconciled against it.
@@ -377,6 +401,8 @@ async def test_overview_delegates_every_figure_to_a_canonical_reader(
         "net_aov",
         "daily_series",
         "stock",
+        "as_of",
+        "comparison",
     }
     # Counts and labels stay what they are; only money is stringified.
     assert payload["orders_count"] == 3

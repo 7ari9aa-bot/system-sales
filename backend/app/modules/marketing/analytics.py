@@ -401,4 +401,7 @@ async def dashboard_summary(session: AsyncSession, tenant_id: UUID) -> dict:
         "low_stock_count": health["low_stock_count"],
         "out_of_stock_count": health["out_of_stock_count"],
         "low_stock_threshold": health["low_stock_threshold"],
+        # When this summary was computed — the home screen states it
+        # beside its numbers instead of presenting them as timeless.
+        "as_of": datetime.now(UTC).isoformat(),
     }

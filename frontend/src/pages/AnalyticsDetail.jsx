@@ -36,7 +36,6 @@ export default function AnalyticsDetail() {
   const env = data?.env || {};
   const prev = data?.previous || {};
   const orders = num(env.orders_count?.value) ?? 0;
-  const prevOrders = num(prev.orders_count?.value) ?? 0;
   const tier = tierOf(orders);
   const trend = env.net_sales_trend?.rows || [];
   const prevTrend = prev.net_sales_trend?.rows || [];
@@ -85,12 +84,12 @@ export default function AnalyticsDetail() {
         label: r.product_title, barValue: r.returned_units, valueText: fmtMoney(r.refund),
         sub: `${r.variant_title || ""} · ${t("analytics.module.pieces", { n: fmtCount(r.returned_units) })}` })) },
       size: { id: "size", rows: rowsOf(env.size_curve?.by_size, (r) => ({
-        label: r.label, barValue: r.units_sold,
+        label: r.label ?? t("analytics.unrecorded"), barValue: r.units_sold,
         valueText: t("analytics.module.soldOf", { sold: fmtCount(r.units_sold),
           total: fmtCount((r.units_sold || 0) + (r.on_hand || 0)) }),
         shareText: r.sell_through_pct != null ? fmtPct(r.sell_through_pct) : null })) },
       colour: { id: "colour", rows: rowsOf(env.size_curve?.by_colour, (r) => ({
-        label: r.label, barValue: r.units_sold,
+        label: r.label ?? t("analytics.unrecorded"), barValue: r.units_sold,
         valueText: t("analytics.module.soldOf", { sold: fmtCount(r.units_sold),
           total: fmtCount((r.units_sold || 0) + (r.on_hand || 0)) }),
         shareText: r.sell_through_pct != null ? fmtPct(r.sell_through_pct) : null })) },
@@ -129,8 +128,8 @@ export default function AnalyticsDetail() {
       case "net-sales":
         return { ...base, headline: fmtMoney(e.value), bridge: moneyBridge,
           equation: moneyEquation,
-          delta: <Delta current={e.value} previous={prev.net_sales?.value} orders={orders}
-            prevOrders={prevOrders} comparisonCode={comparisonCode} t={t} />,
+          delta: <Delta delta={data.deltas?.net_sales}
+            comparisonCode={comparisonCode} t={t} />,
           breakdowns: [breakdowns.channel, breakdowns.branch, breakdowns.category, breakdowns.day],
           related: related([["orders-aov", t("analytics.kpi.orders"), fmtCount(orders)],
             ["channels", t("analytics.module.channels"),
@@ -141,8 +140,8 @@ export default function AnalyticsDetail() {
         return { ...base, headline: fmtMoney(e.gross_profit),
           headlineSub: e.value != null ? t("analytics.kpi.margin", { value: fmtPct(e.value) })
             : coverage != null ? t("analytics.kpi.profitCoverage", { pct: Math.round(coverage) }) : null,
-          delta: <Delta current={e.gross_profit} previous={prev.gross_margin?.gross_profit}
-            orders={orders} prevOrders={prevOrders} comparisonCode={comparisonCode} t={t} />,
+          delta: <Delta delta={data.deltas?.gross_profit}
+            comparisonCode={comparisonCode} t={t} />,
           breakdowns: [breakdowns.category, breakdowns.profitable],
           related: related([["net-sales", t("analytics.kpi.net_sales"), fmtMoney(env.net_sales?.value)],
             ["products", t("analytics.module.mostProfitable"),
@@ -157,8 +156,8 @@ export default function AnalyticsDetail() {
           equation: orders ? `${fmtMoney(ns.value)} ÷ ${fmtCount(orders)} = ${fmtMoney(env.aov?.value)}` : null,
           headlineSub: `${t("analytics.kpi.aov")} ${fmtMoney(env.aov?.value)}`,
           chart: daily("orders", fmtCount),
-          delta: <Delta current={e.value} previous={prevOrders} unit="count" orders={orders}
-            prevOrders={prevOrders} comparisonCode={comparisonCode} t={t} />,
+          delta: <Delta delta={data.deltas?.orders_count} unit="count"
+            comparisonCode={comparisonCode} t={t} />,
           breakdowns: [breakdowns.channel, breakdowns.branch, breakdowns.day],
           related: related([["net-sales", t("analytics.kpi.net_sales"), fmtMoney(env.net_sales?.value)],
             ["channels", t("analytics.module.channels"),
@@ -177,8 +176,8 @@ export default function AnalyticsDetail() {
           headlineSub: t("analytics.kpi.returnsOf", {
             returned: fmtCount(e.returned_units), sold: fmtCount(e.n) }),
           chart: daily("refunded", fmtMoney),
-          delta: <Delta current={e.value} previous={prev.return_rate?.value} unit="pct" invert
-            orders={orders} prevOrders={prevOrders} comparisonCode={comparisonCode} t={t} />,
+          delta: <Delta delta={data.deltas?.return_rate} unit="pct" invert
+            comparisonCode={comparisonCode} t={t} />,
           breakdowns: [breakdowns.reason, breakdowns.returnedProduct],
           related: related([["net-sales", t("analytics.kpi.net_sales"), fmtMoney(env.net_sales?.value)],
             ["size-colour", t("analytics.module.sizeColour"), fmtCount(env.size_curve?.n)],
@@ -439,7 +438,9 @@ export default function AnalyticsDetail() {
                 ))}
               </div>
               {active?.matrix ? (
-                <SizeColourMatrix rows={env.sell_through?.rows} t={t} />
+                <SizeColourMatrix cells={env.size_curve?.by_size_colour}
+                  total={env.size_curve?.by_size_colour_total}
+                  truncated={env.size_curve?.by_size_colour_truncated} t={t} />
               ) : (
                 <RankedRows rows={active?.rows.slice(0, 20)} emptyText={t("analytics.module.empty")} />
               )}

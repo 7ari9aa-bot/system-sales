@@ -26,6 +26,7 @@ from ._common import (
     check_movement_shape,
 )
 from .balances import BalanceServiceMixin
+from .stockouts import sellable_of, sync_stockout
 
 
 class MovementServiceMixin:
@@ -77,6 +78,7 @@ class MovementServiceMixin:
         balance = await BalanceServiceMixin._locked_balance(
             session, tenant_id, variant_id, warehouse_id
         )
+        previous_sellable = sellable_of(balance)
 
         if direction == "in":
             new_on_hand = balance.on_hand + quantity
@@ -141,7 +143,7 @@ class MovementServiceMixin:
                     },
                 )
         balance.on_hand = new_on_hand
-        return await MovementServiceMixin._append(
+        movement = await MovementServiceMixin._append(
             session,
             tenant_id,
             variant_id,
@@ -155,6 +157,18 @@ class MovementServiceMixin:
             actor_user_id=actor_user_id,
             cost_value=cost_value,
         )
+        # Stockout recording rides the same transaction and row lock: the
+        # last sellable unit leaving opens an episode, stock returning
+        # closes it, staying at zero records nothing twice.
+        await sync_stockout(
+            session,
+            tenant_id,
+            balance,
+            previous_sellable=previous_sellable,
+            cause=reason,
+            movement_id=movement.id,
+        )
+        return movement
 
     @staticmethod
     async def move_many(

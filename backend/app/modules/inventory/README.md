@@ -22,6 +22,7 @@ INVENTORY domain — warehouses, balances, movements, transfers.
 - `inventory_reconciliation_findings`
 - `inventory_reservations`
 - `inventory_transfers`
+- `stockout_episodes`
 - `stocktake_lines`
 - `stocktakes`
 - `variant_stock_settings`

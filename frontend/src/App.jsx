@@ -53,6 +53,7 @@ const ProductIntake = lazy(() => import('@/products/intake/ProductIntake'));
 const CASHIER_PREVIEW = import.meta.env.VITE_CASHIER_PREVIEW === '1';
 const SalesAssistant = lazy(() => import('@/pages/SalesAssistant'));
 const Analytics = lazy(() => import('@/pages/Analytics'));
+const DecisionReport = lazy(() => import('@/pages/DecisionReport'));
 const PlansSettings = lazy(() => import('@/pages/settings/redesign/PlansSettings.jsx'));
 const OwnerConsole = lazy(() => import('@/pages/OwnerConsole'));
 // «My Website» — a pointer to the standalone Fihrist Sites platform (Fihrist no longer builds sites).
@@ -214,6 +215,7 @@ const DashboardRoutes = () => (
             redirects it to /assistant); the settings console stays at
             /settings/ai. The old /ai -> /settings/ai shortcut is gone. */}
         <Route path="/sales-assistant" element={<SalesAssistant />} />
+        <Route path="/analytics/decision" element={<DecisionReport />} />
         <Route path="/analytics/:metricId?" element={<Analytics />} />
         <Route path="/plans" element={<Navigate to="/settings/plan?tab=compare" replace />} />
         <Route path="/owner" element={<OwnerConsole />} />

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import Query
@@ -47,7 +47,12 @@ async def revenue_summary(
     summary = await analytics_service.revenue_summary(
         ctx.session, ctx.tenant_id, since=since, until=until, timezone=timezone
     )
-    return {**_money_json(summary), "since": since.isoformat(), "until": until.isoformat()}
+    return {
+        **_money_json(summary),
+        "since": since.isoformat(),
+        "until": until.isoformat(),
+        "as_of": datetime.now(UTC).isoformat(),
+    }
 
 
 @router.get("/daily-series", response_model=schemas.DailySeriesOut)
@@ -78,6 +83,7 @@ async def daily_series(
         "timezone_source": _zone_source(zone),
         "since": since.isoformat(),
         "until": until.isoformat(),
+        "as_of": datetime.now(UTC).isoformat(),
         "currency": await _resolve_tenant_currency(ctx.session, ctx.tenant_id),
         "next_cursor": None,
         "items": [
@@ -187,12 +193,19 @@ async def analytics_overview(
     stock = await analytics_service.stock_health(
         ctx.session, ctx.tenant_id, low_stock_threshold=low_stock_threshold
     )
+    # The comparison is the period_over_period owner's, gate included
+    # (see services.metrics.overview_comparison).
+    comparison = await analytics_service.overview_comparison(
+        ctx.session, ctx.tenant_id, since=start, until=end
+    )
     summary.update(
         {
             "since": start.isoformat(),
             "until": end.isoformat(),
+            "as_of": datetime.now(UTC).isoformat(),
             "daily_series": [_money_json(row) for row in series],
             "stock": stock,
+            "comparison": comparison,
         }
     )
     return summary

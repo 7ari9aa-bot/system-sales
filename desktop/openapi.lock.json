@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 876,
-    "sha256": "fac1aa0a7e3d688a04adf04c3da14e00796c6c4783852063dbf68cd98a98cc07",
-    "typed_operations": 508
+    "operations": 877,
+    "sha256": "98bd6c6ba404de51e59c7f354d3a594e863434c274d014f468920913f2f8ab0c",
+    "typed_operations": 509
   },
   "spec": {
     "components": {
@@ -1945,6 +1945,14 @@
         "AnalyticsOverviewOut": {
           "description": "``GET /analytics/overview`` — the analytics screen in one call.\n\nA composition, not a computation: every figure comes from a reader in\n``analytics/service.py``, and the money strings travel with it. The screen\nreads ``timezone_source``, ``stock`` and ``daily_series`` off this one object,\nso the property list is the contract; a response model that silently dropped\na key would be worse than no response model at all, which is what\n``test_the_overview_payload_survives_its_own_schema`` holds.",
           "properties": {
+            "as_of": {
+              "description": "When these figures were computed; every merchant number states it.",
+              "title": "As Of",
+              "type": "string"
+            },
+            "comparison": {
+              "$ref": "#/components/schemas/OverviewComparisonOut"
+            },
             "currency": {
               "title": "Currency",
               "type": "string"
@@ -2031,6 +2039,7 @@
             "timezone_source",
             "since",
             "until",
+            "as_of",
             "gross_revenue",
             "refunded_amount",
             "net_revenue",
@@ -2039,7 +2048,8 @@
             "gross_aov",
             "net_aov",
             "daily_series",
-            "stock"
+            "stock",
+            "comparison"
           ],
           "title": "AnalyticsOverviewOut",
           "type": "object"
@@ -9918,6 +9928,15 @@
           "additionalProperties": true,
           "description": "``GET /analytics/daily-series`` — the series, under the ONE list envelope.\n\nIt used to answer a top-level ``{items, timezone, since, ...}`` object with no\ncursor key at all, which was a fifth spelling of \"a page of things\". The\npaging pair is now exactly ``items`` + ``next_cursor``, and the window\nmetadata rides BESIDE them: which zone the buckets were cut in, which layer\nchose it, and the two instants the query bound. Those four keys are not\ndecoration — they are W5-T2's answer to \"which window is this number\", and a\nroute that dropped them would re-open the defect ``test_analytics_window_binding``\nexists to hold shut. Hence ``extra=\"allow\"``: the ENVELOPE is the two paging\nkeys (which is what the list contract asserts) and the metadata travels with\nit unrenamed.",
           "properties": {
+            "as_of": {
+              "description": "When these figures were computed; every merchant number states it.",
+              "title": "As Of",
+              "type": "string"
+            },
+            "currency": {
+              "title": "Currency",
+              "type": "string"
+            },
             "items": {
               "items": {
                 "$ref": "#/components/schemas/DailySeriesRowOut"
@@ -9936,10 +9955,41 @@
               ],
               "description": "Always null: a bounded trailing series is not a page.",
               "title": "Next Cursor"
+            },
+            "since": {
+              "description": "ISO 8601 instant, offset-carrying (the exact text the query bound).",
+              "title": "Since",
+              "type": "string"
+            },
+            "timezone": {
+              "title": "Timezone",
+              "type": "string"
+            },
+            "timezone_source": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Timezone Source"
+            },
+            "until": {
+              "description": "ISO 8601 instant, offset-carrying (the exact text the query bound).",
+              "title": "Until",
+              "type": "string"
             }
           },
           "required": [
-            "items"
+            "items",
+            "timezone",
+            "timezone_source",
+            "since",
+            "until",
+            "as_of",
+            "currency"
           ],
           "title": "DailySeriesOut",
           "type": "object"
@@ -10017,6 +10067,11 @@
               "title": "Ai Orders 30D",
               "type": "integer"
             },
+            "as_of": {
+              "description": "ISO 8601 instant, offset-carrying (the text the server stored).",
+              "title": "As Of",
+              "type": "string"
+            },
             "conversations": {
               "$ref": "#/components/schemas/DashboardConversationsOut"
             },
@@ -10067,6 +10122,7 @@
             "low_stock_count",
             "out_of_stock_count",
             "low_stock_threshold",
+            "as_of",
             "daily_orders",
             "revenue_by_source"
           ],
@@ -10707,6 +10763,86 @@
             "risk_level"
           ],
           "title": "DecisionPropose",
+          "type": "object"
+        },
+        "DecisionReportOut": {
+          "additionalProperties": true,
+          "description": "``GET /analytics/decision-report`` — owner numbers as decisions.\n\nEvery figure inside is its owner's envelope or block (metric\nenvelopes carry definition/basis/freshness; stock bands and the\ninventory value carry their own ``as_of``), assembled under one\nreport ``as_of``. Nested blocks stay dicts, like the cards payload:\nthe envelope contract is ``MetricEnvelopeOut``, stated once there.",
+          "properties": {
+            "actions": {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Actions",
+              "type": "array"
+            },
+            "as_of": {
+              "description": "ISO 8601 instant, offset-carrying (the exact text the query bound).",
+              "title": "As Of",
+              "type": "string"
+            },
+            "comparison": {
+              "additionalProperties": true,
+              "title": "Comparison",
+              "type": "object"
+            },
+            "currency": {
+              "title": "Currency",
+              "type": "string"
+            },
+            "dead_stock": {
+              "$ref": "#/components/schemas/MetricEnvelopeOut"
+            },
+            "demand_during_stockout": {
+              "additionalProperties": true,
+              "title": "Demand During Stockout",
+              "type": "object"
+            },
+            "headline": {
+              "additionalProperties": true,
+              "title": "Headline",
+              "type": "object"
+            },
+            "margin": {
+              "additionalProperties": true,
+              "title": "Margin",
+              "type": "object"
+            },
+            "period": {
+              "additionalProperties": true,
+              "title": "Period",
+              "type": "object"
+            },
+            "registry_version": {
+              "title": "Registry Version",
+              "type": "string"
+            },
+            "stock": {
+              "additionalProperties": true,
+              "title": "Stock",
+              "type": "object"
+            },
+            "timezone": {
+              "title": "Timezone",
+              "type": "string"
+            }
+          },
+          "required": [
+            "as_of",
+            "timezone",
+            "currency",
+            "registry_version",
+            "period",
+            "comparison",
+            "actions",
+            "headline",
+            "margin",
+            "stock",
+            "dead_stock",
+            "demand_during_stockout"
+          ],
+          "title": "DecisionReportOut",
           "type": "object"
         },
         "DeepAnalysisQueuedOut": {
@@ -21509,6 +21645,83 @@
           "title": "OutboxEventOut",
           "type": "object"
         },
+        "OverviewComparisonOut": {
+          "description": "The previous equal-length window, from the period_over_period owner.\n\nPercentages are ``null`` under the owner's minimum-n gate (both\nperiods >= 20 orders, positive base for the money delta) — the\ndashboard renders the owner's verdict instead of dividing in the\nbrowser, which is how its delta used to contradict the analytics\ncard for the same window.",
+          "properties": {
+            "current_orders": {
+              "title": "Current Orders",
+              "type": "integer"
+            },
+            "net_sales_delta": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Net Sales Delta",
+              "type": "string"
+            },
+            "net_sales_delta_pct": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Net Sales Delta Pct"
+            },
+            "orders_delta_pct": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Orders Delta Pct"
+            },
+            "previous_net_revenue": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Previous Net Revenue",
+              "type": "string"
+            },
+            "previous_orders": {
+              "title": "Previous Orders",
+              "type": "integer"
+            },
+            "since": {
+              "description": "ISO 8601 instant, offset-carrying (the exact text the query bound).",
+              "title": "Since",
+              "type": "string"
+            },
+            "until": {
+              "description": "ISO 8601 instant, offset-carrying (the exact text the query bound).",
+              "title": "Until",
+              "type": "string"
+            },
+            "warnings": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Warnings",
+              "type": "array"
+            }
+          },
+          "required": [
+            "since",
+            "until",
+            "previous_net_revenue",
+            "net_sales_delta",
+            "net_sales_delta_pct",
+            "current_orders",
+            "previous_orders",
+            "orders_delta_pct"
+          ],
+          "title": "OverviewComparisonOut",
+          "type": "object"
+        },
         "OwnerChannelMatrixOut": {
           "properties": {
             "access": {
@@ -27303,6 +27516,11 @@
         "RevenueSummaryOut": {
           "description": "``GET /analytics/revenue/summary`` — gross and net for one window.\n\nShape honesty (§167/ADR-053): ``net_revenue`` is ``gross_revenue -\nrefunded_amount`` exactly (negative on a returns-heavy window), and the\npart of the refunds beyond the window's gross also comes back as\n``refund_excess``. No key\nis ever named plain ``revenue``. The averages are money too, so they are\nstrings beside the count that is an integer.",
           "properties": {
+            "as_of": {
+              "description": "When these figures were computed; every merchant number states it.",
+              "title": "As Of",
+              "type": "string"
+            },
             "currency": {
               "title": "Currency",
               "type": "string"
@@ -27380,6 +27598,7 @@
             "timezone_source",
             "since",
             "until",
+            "as_of",
             "gross_revenue",
             "refunded_amount",
             "net_revenue",
@@ -30698,6 +30917,11 @@
         "StockHealthOut": {
           "description": "The replenishment signal, split so an empty shelf is not \"low stock\" noise.\n\nGap M7: a sold-out variant used to be counted as low stock, which made the\nalert mostly noise and hid what needed reordering. ``healthy_count`` is the\nremainder, so the three bands add up to what the tenant tracks.",
           "properties": {
+            "as_of": {
+              "description": "When these bands were counted; stock figures state their instant.",
+              "title": "As Of",
+              "type": "string"
+            },
             "healthy_count": {
               "title": "Healthy Count",
               "type": "integer"
@@ -30719,7 +30943,8 @@
             "low_stock_threshold",
             "low_stock_count",
             "out_of_stock_count",
-            "healthy_count"
+            "healthy_count",
+            "as_of"
           ],
           "title": "StockHealthOut",
           "type": "object"
@@ -47828,6 +48053,170 @@
             }
           },
           "summary": "Dashboard",
+          "tags": [
+            "analytics"
+          ]
+        }
+      },
+      "/api/v1/analytics/decision-report": {
+        "get": {
+          "description": "What needs a decision, from the governed numbers, as of one instant.",
+          "operationId": "decision_report_api_v1_analytics_decision_report_get",
+          "parameters": [
+            {
+              "description": "Window length in days, ending now",
+              "in": "query",
+              "name": "days",
+              "required": false,
+              "schema": {
+                "default": 30,
+                "description": "Window length in days, ending now",
+                "maximum": 366,
+                "minimum": 1,
+                "title": "Days",
+                "type": "integer"
+              }
+            },
+            {
+              "description": "today|7d|30d|90d|month|custom (same windows as /analytics/cards)",
+              "in": "query",
+              "name": "period",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "today|7d|30d|90d|month|custom (same windows as /analytics/cards)",
+                "title": "Period"
+              }
+            },
+            {
+              "in": "query",
+              "name": "since",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Since"
+              }
+            },
+            {
+              "in": "query",
+              "name": "until",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Until"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/DecisionReportOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Decision Report",
           "tags": [
             "analytics"
           ]

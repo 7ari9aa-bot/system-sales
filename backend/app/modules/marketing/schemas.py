@@ -384,6 +384,7 @@ class DashboardOut(BaseModel):
     low_stock_count: int
     out_of_stock_count: int
     low_stock_threshold: int
+    as_of: IsoInstant
     daily_orders: list[DailyOrderRowOut]
     revenue_by_source: list[AttributedBySourceOut]
 

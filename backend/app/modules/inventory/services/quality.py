@@ -28,6 +28,11 @@ from app.modules.inventory.models import (
 )
 from app.modules.inventory.services.balances import BalanceServiceMixin
 from app.modules.inventory.services.movements import MovementServiceMixin
+from app.modules.inventory.services.stockouts import (
+    note_stockout_baseline,
+    sellable_of,
+    sync_stockout,
+)
 
 _VALID_SOURCES = frozenset({"goods_receipt", "return_receipt", "transfer_receipt"})
 _VALID_VERDICTS = frozenset({"pass", "quarantine", "reject"})
@@ -137,6 +142,12 @@ class QualityInspectionService:
             balance = await BalanceServiceMixin._locked_balance(
                 session, tenant_id, variant_id, inspection.warehouse_id
             )
+            previous_sellable = sellable_of(balance)
+            # Pin the pre-transaction baseline before any verdict leg:
+            # reject releases quarantine (sellable rises mid-transaction)
+            # before move() takes the goods out, and that intermediate
+            # rise must not invent an episode on an empty shelf.
+            note_stockout_baseline(session, tenant_id, balance)
 
             if verdict == "pass":
                 # Release from quarantine into sellable stock
@@ -168,6 +179,21 @@ class QualityInspectionService:
                         actor_user_id=user_id,
                         allow_reserved_breach=True,
                     )
+
+            # Every verdict reconciles the episode record, reject
+            # included: reject releases quarantine (sellable rises)
+            # before move() takes goods out, and when on_hand <
+            # quantity move() never runs — syncing only through move()
+            # left an open episode on a shelf the reject had just made
+            # sellable again. When move() did run, this second sync is
+            # a no-op against the pinned baseline.
+            await sync_stockout(
+                session,
+                tenant_id,
+                balance,
+                previous_sellable=previous_sellable,
+                cause="quarantine",
+            )
 
         result = InventoryInspectionResult(
             tenant_id=tenant_id,
