@@ -45,17 +45,18 @@ describe("palette page index", () => {
 });
 
 describe("grouped server hits", () => {
-  it("groups in shelf-first order and flags a full group as capped", () => {
+  it("groups in shelf-first order; capped only when the server says more exist", () => {
     const hits = [
       { entity_type: "conversation", entity_id: "c1", title: "أ" },
       { entity_type: "product", entity_id: "p1", title: "ب" },
       { entity_type: "product", entity_id: "p2", title: "ج" },
-      { entity_type: "order", entity_id: "o1", title: "ORD-1" },
+      { entity_type: "order", entity_id: "o1", title: "ORD-1", group_truncated: true },
     ];
     const groups = groupHits(hits, 2);
     expect(groups.map((g) => g.type)).toEqual(["product", "order", "conversation"]);
-    expect(groups[0].capped).toBe(true);
-    expect(groups[1].capped).toBe(false);
+    // Exactly filling the cap is complete, not capped.
+    expect(groups[0].capped).toBe(false);
+    expect(groups[1].capped).toBe(true);
   });
 
   it("rows open the entity itself", () => {

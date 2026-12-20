@@ -40,7 +40,9 @@ function renderPalette() {
 }
 
 function openPalette() {
-  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  // Arabic keyboard layout: the physical K key reports key «ن»; only
+  // event.code identifies it.
+  fireEvent.keyDown(window, { key: "ن", code: "KeyK", ctrlKey: true });
 }
 
 beforeEach(() => {
@@ -93,17 +95,57 @@ describe("CommandPalette", () => {
   test("arrow keys move the highlight and Enter opens the row", async () => {
     apiMock.mockResolvedValue([
       { entity_type: "customer", entity_id: "cu1", title: "سارة خالد", snippet: null },
+      { entity_type: "customer", entity_id: "cu2", title: "سارة منى", snippet: null },
     ]);
     renderPalette();
     openPalette();
     const input = await screen.findByPlaceholderText(/ابحث عن منتج/);
     fireEvent.change(input, { target: { value: "سارة" } });
     expect(await screen.findByText("سارة خالد")).toBeTruthy();
-    // Pages matching «سارة» are none, so the customer row is first.
+    // Pages matching «سارة» are none, so the first customer is
+    // highlighted; ArrowDown must actually move to the second.
+    fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() =>
-      expect(screen.getByTestId("location").textContent).toBe("/customers?customer=cu1"),
+      expect(screen.getByTestId("location").textContent).toBe("/customers?customer=cu2"),
     );
+  });
+
+  test("Cmd+K by physical code opens too; input is capped at the server limit", async () => {
+    renderPalette();
+    fireEvent.keyDown(window, { key: "ن", code: "KeyK", metaKey: true });
+    const input = await screen.findByPlaceholderText(/ابحث عن منتج/);
+    expect(input.maxLength).toBe(200);
+  });
+
+  test("stale hits stay with a busy indicator; errors are friendly, never raw", async () => {
+    apiMock.mockResolvedValueOnce([
+      { entity_type: "customer", entity_id: "cu1", title: "سارة خالد", snippet: null },
+    ]);
+    renderPalette();
+    openPalette();
+    const input = await screen.findByPlaceholderText(/ابحث عن منتج/);
+    fireEvent.change(input, { target: { value: "سارة" } });
+    expect(await screen.findByText("سارة خالد")).toBeTruthy();
+
+    let rejectSearch;
+    apiMock.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectSearch = reject;
+        }),
+    );
+    fireEvent.change(input, { target: { value: "سارة خ" } });
+    // Previous hits remain visible while the new search runs, and the
+    // busy state is announced instead of silently stale results.
+    expect(await screen.findByRole("status")).toBeTruthy();
+    expect(screen.getByText("سارة خالد")).toBeTruthy();
+    await waitFor(() => expect(apiMock.mock.calls.length).toBe(2));
+
+    rejectSearch(new Error("422: q String should have at most 200 characters"));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByText(/تعذّر البحث الآن/)).toBeTruthy();
+    expect(screen.queryByText(/422/)).toBeNull();
   });
 
   test("empty results say so honestly; a failed search offers retry", async () => {
@@ -134,6 +176,25 @@ describe("CommandPalette", () => {
     const locked = await screen.findByTestId("palette-page-locked");
     expect(locked.textContent).toContain("الأعمال");
     fireEvent.click(locked);
+    await waitFor(() =>
+      expect(screen.getByTestId("location").textContent).toContain("/settings/plan"),
+    );
+  });
+
+  test("Enter on the locked entry routes to plans, not the locked page", async () => {
+    gateMock.mockReturnValue({
+      locked: true,
+      label: "الأعمال",
+      color: { bg: "#fdf0d5", fg: "#b45309", border: "#fcd34d" },
+      billingUrl: "/settings/plan?tab=compare&plan=business",
+    });
+    apiMock.mockResolvedValue([]);
+    renderPalette();
+    openPalette();
+    const input = await screen.findByPlaceholderText(/ابحث عن منتج/);
+    fireEvent.change(input, { target: { value: "تسويق" } });
+    expect(await screen.findByTestId("palette-page-locked")).toBeTruthy();
+    fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() =>
       expect(screen.getByTestId("location").textContent).toContain("/settings/plan"),
     );

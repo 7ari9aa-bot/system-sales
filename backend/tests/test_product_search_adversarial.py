@@ -397,7 +397,14 @@ async def test_punctuation_query_abstains_never_500(tenant_ctx):
             assert not result.abstained
         else:
             assert result.abstained and result.reason == "empty_query"
-    hits = await PostgresSearch().search(db, tid, "!!!", entity_types=["product"])
+    hits = await PostgresSearch().search(
+        db,
+        tid,
+        "!!!",
+        entity_types=["product"],
+        permission_codes=frozenset({"products:read"}),
+        allowed_channels=frozenset(),
+    )
     assert hits == []
 
 
@@ -513,9 +520,23 @@ async def test_unified_surfaces_all_modes_and_tenant_isolation(
         assert not result.abstained, (bm25, exact, result.reason)
         assert result.hits[0].matched_variant.variant_id == shop["hero_m"].id
         assert result.hits[0].exact_match is True
-        hits = await PostgresSearch().search(db, tid, "قميص كتان", entity_types=["product"])
+        hits = await PostgresSearch().search(
+            db,
+            tid,
+            "قميص كتان",
+            entity_types=["product"],
+            permission_codes=frozenset({"products:read"}),
+            allowed_channels=frozenset(),
+        )
         assert hits and hits[0].entity_id == shop["shirt"].id, (bm25, exact)
-        punct = await PostgresSearch().search(db, tid, "!!!", entity_types=["product"])
+        punct = await PostgresSearch().search(
+            db,
+            tid,
+            "!!!",
+            entity_types=["product"],
+            permission_codes=frozenset({"products:read"}),
+            allowed_channels=frozenset(),
+        )
         assert punct == []
 
     # Another tenant sees none of it, in the strongest mode.

@@ -65,16 +65,22 @@ export function matchPages(pages, term) {
 export const ENTITY_GROUPS = ["product", "customer", "order", "conversation"];
 
 /**
- * Server hits grouped for display, in shelf-first order. A group that
- * filled its per-group cap is flagged so the palette can disclose
- * "first N — narrow the search" instead of implying completeness.
+ * Server hits grouped for display, in shelf-first order. A group is
+ * flagged capped only when the server says more hits exist than the
+ * per-group cap returned (group_truncated, known by fetching cap+1):
+ * a group that exactly fills the cap is complete, and disclosing
+ * "first N" for it would be false.
  */
 export function groupHits(hits, perGroup) {
   const groups = [];
   for (const type of ENTITY_GROUPS) {
     const items = (hits ?? []).filter((hit) => hit.entity_type === type);
     if (items.length) {
-      groups.push({ type, items, capped: items.length >= perGroup });
+      groups.push({
+        type,
+        items: items.slice(0, perGroup),
+        capped: items.some((hit) => hit.group_truncated),
+      });
     }
   }
   return groups;

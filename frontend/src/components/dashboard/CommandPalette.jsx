@@ -65,7 +65,12 @@ export default function CommandPalette() {
 
   useEffect(() => {
     function onKey(event) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      // event.code is the physical key: on an Arabic layout Ctrl+K
+      // reports key «ن», so key === "k" never fired there.
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        (event.code === "KeyK" || event.key?.toLowerCase() === "k")
+      ) {
         event.preventDefault();
         setOpen((value) => !value);
       }
@@ -105,7 +110,9 @@ export default function CommandPalette() {
         .catch((requestError) => {
           if (requestError?.name === "AbortError" || seqRef.current !== seq) return;
           setHits([]);
-          setError(requestError?.message || t("search.loadError", "تعذّر البحث الآن."));
+          // Never the raw server/validation message: the palette speaks
+          // one friendly فصحى line whatever the failure was.
+          setError(t("search.loadError", "تعذّر البحث الآن."));
         })
         .finally(() => {
           if (seqRef.current === seq) setBusy(false);
@@ -151,6 +158,7 @@ export default function CommandPalette() {
           <CommandInput
             value={q}
             onValueChange={setQ}
+            maxLength={200}
             placeholder={t(
               "search.palette.placeholder",
               "ابحث عن منتج أو عميل أو طلب أو صفحة…",
@@ -182,7 +190,7 @@ export default function CommandPalette() {
                     )}
                   </div>
                 )}
-                {busy && hits === null && (
+                {busy && (
                   <div
                     className="flex items-center gap-2 px-4 py-3 text-[12.5px] text-muted-foreground"
                     role="status"

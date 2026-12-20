@@ -212,3 +212,63 @@ def arabic_regex(fragment: str) -> str:
             parts.append(ch)
         parts.append(glue)
     return article + "".join(parts)
+
+
+def arabic_name_regex(fragment: str) -> str:
+    """A POSIX regex matching a PERSON's name under spelling variants only.
+
+    ``arabic_regex`` is a shelf vocabulary: it widens «حقيبة» to its
+    synonym «شنطة» and «محمود» to its consonant skeleton, which also
+    matches «محمد». Applied to people that bleed is wrong — a customer
+    named «شنطة» is not the customer «حقيبة», and محمود is not محمد.
+    Names get the letter folding alone (ة/ه, ي/ى, hamza forms, tashkeel
+    either way, Arabic-Indic digits): no synonyms, no skeleton, no
+    article stripping, no separator widening. Empty when the fragment
+    carries nothing but marks — callers must not bind that as a pattern,
+    because an empty regex matches every row.
+    """
+    cleaned = normalize_digits(fragment).translate(_MARKS_TABLE).strip()
+    parts: list[str] = []
+    for ch in cleaned:
+        if ch in _ARABIC_CLASSES:
+            parts.append(_ARABIC_CLASSES[ch])
+        elif ch in _REGEX_SPECIAL:
+            parts.append("\\" + ch)
+        else:
+            parts.append(ch)
+        parts.append(_OPTIONAL_MARKS)
+    return "".join(parts)
+
+
+#: A search box is not a query language: beyond this many words the extra
+#: tokens only grow the SQL (a 200-char query of single letters built a
+#: ~100-token statement). Eight covers a full name and a described
+#: product («قميص كتان بيج M») with room to spare.
+MAX_SEARCH_TOKENS = 8
+
+
+def meaningful_tokens(term: str, limit: int = MAX_SEARCH_TOKENS) -> list[str]:
+    """The words of a search term that can match anything, capped.
+
+    Punctuation-only and tashkeel-only tokens («--», «!!!», a stray
+    diacritic) clean down to an empty regex, and an empty regex matches
+    every row — searching «--» enumerated the first page of customers.
+    They are dropped here, once, for every arm. Edge punctuation is
+    stripped («سارة،» searches سارة); inner characters stay («ORD-1»,
+    an email). At most ``limit`` tokens survive, so the SQL a caller can
+    make the server build is bounded however the term is shaped.
+    """
+    tokens: list[str] = []
+    for raw in term.split():
+        cleaned = normalize_digits(raw).translate(_MARKS_TABLE)
+        start, end = 0, len(cleaned)
+        while start < end and not cleaned[start].isalnum():
+            start += 1
+        while end > start and not cleaned[end - 1].isalnum():
+            end -= 1
+        token = cleaned[start:end]
+        if token and any(ch.isalnum() for ch in token):
+            tokens.append(token)
+        if len(tokens) >= limit:
+            break
+    return tokens

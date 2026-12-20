@@ -111,7 +111,18 @@ def test_global_search_escapes_wildcards_and_keeps_an_apostrophe() -> None:
     from app.core.search import PostgresSearch
 
     session = _Capture()
-    asyncio.run(PostgresSearch().search(session, uuid.uuid4(), TERM, limit=5))
+    asyncio.run(
+        PostgresSearch().search(
+            session,
+            uuid.uuid4(),
+            TERM,
+            limit=5,
+            permission_codes=frozenset(
+                {"products:read", "customers:read", "orders:read", "conversations:read", "pii:read"}
+            ),
+            allowed_channels=None,
+        )
+    )
     sql, values = session.rendered()
     has_escape, patterns = _ilike_claims(sql, values)
 
@@ -123,7 +134,18 @@ def test_global_search_escapes_wildcards_and_keeps_an_apostrophe() -> None:
     # bound parameter, not SQL text, so `O'Neil` needs no quoting — and once it
     # gets `O''Neil` the merchant searches for a customer who is right there.
     quote_session = _Capture()
-    asyncio.run(PostgresSearch().search(quote_session, uuid.uuid4(), "O'Neil", limit=5))
+    asyncio.run(
+        PostgresSearch().search(
+            quote_session,
+            uuid.uuid4(),
+            "O'Neil",
+            limit=5,
+            permission_codes=frozenset(
+                {"products:read", "customers:read", "orders:read", "conversations:read", "pii:read"}
+            ),
+            allowed_channels=None,
+        )
+    )
     _, quote_values = quote_session.rendered()
     assert any("O'Neil" in v for v in quote_values), (
         f"apostrophe was mangled before binding: {quote_values}"

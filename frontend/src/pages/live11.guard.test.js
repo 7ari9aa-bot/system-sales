@@ -19,7 +19,9 @@ describe("live11 search on every surface", () => {
     ]) {
       const src = readBackend(p);
       expect(src, p).toContain("option_values");
-      expect(src, p).toMatch(/\.split\(\)/);
+      // Tokenized: either an inline split or the shared meaningful_tokens
+      // (global search caps/drops punctuation-only tokens there).
+      expect(src, p).toMatch(/\.split\(\)|meaningful_tokens\(/);
     }
     const global = readBackend("app/core/search.py");
     expect(global).toContain("option_values->>'color'");
