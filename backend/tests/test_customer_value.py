@@ -128,8 +128,8 @@ async def test_store_credit_is_tenant_isolated(db, tenant_ctx, make_tenant) -> N
         db, t, customer_id=customer.id, kind="issue", amount=D("80"), reason="x"
     )
     other = await make_tenant(slug=f"other-{uuid.uuid4().hex[:8]}")
-    assert await StoreCreditService.balance(db, other.tenant.id, customer.id) == D("0.00")
-    assert await StoreCreditService.entries(db, other.tenant.id, customer.id) == []
+    assert await StoreCreditService.balance(db, other.id, customer.id) == D("0.00")
+    assert await StoreCreditService.entries(db, other.id, customer.id) == []
 
 
 # --------------------------------------------------------------- gift cards ----
