@@ -8,6 +8,7 @@ Metrics and findings: the semantic metric layer, retention, evidence-backed answ
 - `compiler.py`
 - `confidence.py`
 - `contracts.py`
+- `decision_report.py` — the decision report: owner envelopes/bands assembled under one `as_of` with ranked actions (stockout, low stock, dead stock, falling margin); no figure recomputed here
 - `coverage.py`
 - `drivers.py`
 - `engines.py`
@@ -33,7 +34,7 @@ Metrics and findings: the semantic metric layer, retention, evidence-backed answ
 
 ## HTTP
 
-11 endpoints. Route prefixes: `/analytics`. Registered in `app/main.py`.
+12 endpoints. Route prefixes: `/analytics`. Registered in `app/main.py`.
 
 ## Tables
 

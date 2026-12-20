@@ -640,6 +640,7 @@ def _stub_marketing_readers(monkeypatch) -> None:  # noqa: ANN001
             "low_stock_count": 0,
             "out_of_stock_count": 0,
             "low_stock_threshold": 2,
+            "as_of": "2026-09-01T09:00:00+00:00",
         }
 
     monkeypatch.setattr(marketing_analytics, "orders_summary", orders)
@@ -908,10 +909,24 @@ def _stub_analytics_readers(monkeypatch) -> None:  # noqa: ANN001
             "low_stock_count": 1,
             "out_of_stock_count": 0,
             "healthy_count": 42,
+            "as_of": "2026-09-01T09:00:00+00:00",
         }
 
     async def metric(session, tenant_id, **kw):  # noqa: ANN001, ARG001
         return Decimal("150.00")
+
+    async def comparison(session, tenant_id, **kw):  # noqa: ANN001, ARG001
+        return {
+            "since": "2026-02-15T00:00:00+00:00",
+            "until": "2026-03-01T00:00:00+00:00",
+            "previous_net_revenue": "50.00",
+            "net_sales_delta": "10.00",
+            "net_sales_delta_pct": None,
+            "current_orders": 3,
+            "previous_orders": 2,
+            "orders_delta_pct": None,
+            "warnings": [],
+        }
 
     async def zone(session, tenant_id, caller_timezone=None):  # noqa: ANN001, ARG001
         return "Africa/Cairo"
@@ -932,6 +947,7 @@ def _stub_analytics_readers(monkeypatch) -> None:  # noqa: ANN001
     monkeypatch.setattr(service, "revenue_summary", summary)
     monkeypatch.setattr(service, "daily_revenue_series", series)
     monkeypatch.setattr(service, "stock_health", stock)
+    monkeypatch.setattr(service, "overview_comparison", comparison)
     monkeypatch.setattr(service, "compute_metric", metric)
     monkeypatch.setattr(service, "resolve_report_timezone", zone)
     monkeypatch.setattr(service, "resolve_locale", locale)
@@ -968,6 +984,8 @@ async def test_the_overview_payload_survives_its_own_schema(monkeypatch) -> None
         "net_aov",
         "daily_series",
         "stock",
+        "as_of",
+        "comparison",
     } <= set(body), sorted(body)
     assert body["gross_revenue"] == "100.00", body
     assert body["daily_series"][0]["gross_revenue"] == "70.00", body

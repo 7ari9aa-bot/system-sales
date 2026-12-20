@@ -1,0 +1,241 @@
+"""The decision report — owner numbers assembled as decisions, one ``as_of``.
+
+Every figure here is read from its single owner, never recomputed:
+sales/orders/AOV/comparison/margin/dead-stock/stockout from
+``metric_service`` envelopes, low/out bands from ``stock_health`` (the
+stock view aggregate), low-stock rows from ``low_stock_alerts`` (the one
+low-stock definition), inventory value from
+``ValuationService.calculate_valuation`` (moving average, FIFO fallback,
+unpriced units named). This module only assembles and ranks what needs
+action; if a number cannot be supported it arrives as its owner's
+``insufficient_data``/``unavailable`` envelope, and demand during a
+stockout — captured nowhere — is stated unavailable rather than
+estimated. No forecast, no black box: every action row is a real count
+the merchant can open and verify.
+
+The whole report carries one ``as_of``: the instant its window closed.
+Durations (stockout age, dead-stock ageing) are measured against that
+same instant, so the page never mixes clocks.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.analytics import metric_service, registry
+from app.modules.analytics import service as analytics_service
+
+_LOW_STOCK_ROW_LIMIT = 20
+
+
+def _margin_block(current: dict, previous: dict) -> dict:
+    """Margin now vs the comparison window; delta only when both are real."""
+    cur = current.get("value")
+    prev = previous.get("value")
+    if cur is None or prev is None:
+        return {
+            "current": current,
+            "previous": previous,
+            "delta_pp": None,
+            "direction": None,
+        }
+    delta = Decimal(str(cur)) - Decimal(str(prev))
+    direction = "down" if delta < 0 else "up" if delta > 0 else "flat"
+    return {
+        "current": current,
+        "previous": previous,
+        "delta_pp": str(delta.quantize(Decimal("0.1"))),
+        "direction": direction,
+    }
+
+
+def _inventory_value_block(valuation: dict, *, as_of: datetime) -> dict:
+    """Stock value on the valuation owner's basis, unpriced units named.
+
+    A shelf whose every unit is unpriced has no honest value: ``null``
+    with the reason, never a flattering ``0.00``. A partly priced shelf
+    shows its priced value WITH the unpriced count beside it.
+    """
+    units = int(valuation.get("total_quantity") or 0)
+    unpriced = int(valuation.get("unpriced_quantity") or 0)
+    total = Decimal(str(valuation.get("total_valuation") or 0))
+    if units > 0 and unpriced >= units:
+        return {
+            "status": "unavailable",
+            "value": None,
+            "units": units,
+            "unpriced_units": unpriced,
+            "basis_ar": "قيمة المخزون بسعر التكلفة",
+            "reason_ar": "لا توجد تكلفة مسجلة لوحدات المخزون، فلا تظهر قيمة تقديرية.",
+            "as_of": as_of.isoformat(),
+        }
+    return {
+        "status": "ok",
+        "value": str(total.quantize(Decimal("0.01"))),
+        "units": units,
+        "unpriced_units": unpriced,
+        "basis_ar": "قيمة المخزون بسعر التكلفة (المتوسط المتحرك، والوحدات بلا تكلفة مذكورة منفصلة)",
+        "reason_ar": None,
+        "as_of": as_of.isoformat(),
+    }
+
+
+def _actions(
+    *,
+    stockout_env: dict,
+    health: dict,
+    dead_env: dict,
+    margin: dict,
+) -> list[dict]:
+    """What needs action, ranked: empty shelves first, then near-empty,
+    then tied-up dead stock, then a falling margin. Counts only — the
+    page renders the words, so both languages stay in the dictionary."""
+    actions: list[dict] = []
+    open_episodes = int(stockout_env.get("open_count") or 0)
+    if open_episodes > 0:
+        actions.append(
+            {
+                "code": "stockout_open",
+                "severity": "high",
+                "count": open_episodes,
+                "href": "/cashier/inventory",
+            }
+        )
+    low = int(health.get("low_stock_count") or 0)
+    if low > 0:
+        actions.append(
+            {
+                "code": "low_stock",
+                "severity": "medium",
+                "count": low,
+                "href": "/cashier/inventory",
+            }
+        )
+    dead_value = dead_env.get("value")
+    if dead_value is not None and Decimal(str(dead_value)) > 0:
+        actions.append(
+            {
+                "code": "dead_stock",
+                "severity": "medium",
+                "count": int(dead_env.get("n") or 0),
+                "value": str(dead_value),
+                "href": "/analytics/dead-stock",
+            }
+        )
+    if margin.get("direction") == "down":
+        actions.append(
+            {
+                "code": "margin_down",
+                "severity": "medium",
+                "count": 1,
+                "delta_pp": margin.get("delta_pp"),
+                "href": "/analytics/profit",
+            }
+        )
+    zero_without = int(stockout_env.get("zero_without_episode") or 0)
+    if zero_without > 0:
+        actions.append(
+            {
+                "code": "zero_without_episode",
+                "severity": "info",
+                "count": zero_without,
+                "href": "/cashier/inventory",
+            }
+        )
+    return actions
+
+
+async def decision_report(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    since: datetime,
+    until: datetime,
+    prev_since: datetime,
+    prev_until: datetime,
+    period_code: str,
+    comparison_code: str,
+    timezone_name: str,
+    currency: str,
+    as_of: datetime | None = None,
+) -> dict[str, Any]:
+    """Assemble the report for one window and its comparison window."""
+    as_of = as_of or datetime.now(UTC)
+
+    summary = await metric_service.sales_summary(session, tenant_id, since=since, until=until)
+    comparison = await metric_service.period_over_period(
+        session,
+        tenant_id,
+        since=since,
+        until=until,
+        prev_since=prev_since,
+        prev_until=prev_until,
+    )
+    margin_current = await metric_service.gross_margin(session, tenant_id, since=since, until=until)
+    margin_previous = await metric_service.gross_margin(
+        session, tenant_id, since=prev_since, until=prev_until
+    )
+    margin = _margin_block(margin_current, margin_previous)
+    dead = await metric_service.dead_stock(session, tenant_id, now=as_of)
+    stockout_env = await metric_service.stockouts(
+        session, tenant_id, since=since, until=until, now=as_of
+    )
+    # stock_health stamps its own as_of; the report's as_of is the window
+    # close. Both are stated, neither is overwritten with the other.
+    health = await analytics_service.stock_health(session, tenant_id)
+
+    # Function-scope imports, the marketing _canonical pattern: these are
+    # the inventory owners, read here and nowhere re-derived.
+    from app.modules.inventory.services import InventoryReportingService, ValuationService
+
+    alerts = await InventoryReportingService.low_stock_alerts(session, tenant_id)
+    # "About to run out" is the low band only; empty shelves are the
+    # stockout section above, never counted twice in two actions.
+    low_rows = [row for row in alerts if int(row.get("available") or 0) > 0]
+    low_rows.sort(key=lambda row: -int(row.get("deficit") or 0))
+    valuation = await ValuationService.calculate_valuation(session, tenant_id)
+
+    return {
+        "as_of": as_of.isoformat(),
+        "timezone": timezone_name,
+        "currency": currency,
+        "registry_version": registry.REGISTRY_VERSION,
+        "period": {
+            "since": since.isoformat(),
+            "until": until.isoformat(),
+            "code": period_code,
+        },
+        "comparison": {
+            "since": prev_since.isoformat(),
+            "until": prev_until.isoformat(),
+            "code": comparison_code,
+        },
+        "actions": _actions(stockout_env=stockout_env, health=health, dead_env=dead, margin=margin),
+        "headline": {
+            "net_sales": summary["net_sales"],
+            "orders_count": summary["orders_count"],
+            "aov": summary["aov"],
+            "period_over_period": comparison,
+        },
+        "margin": margin,
+        "stock": {
+            "health": health,
+            "stockout": stockout_env,
+            "low_stock_rows": low_rows[:_LOW_STOCK_ROW_LIMIT],
+            "low_stock_rows_total": len(low_rows),
+            "inventory_value": _inventory_value_block(valuation, as_of=as_of),
+        },
+        "dead_stock": dead,
+        "demand_during_stockout": {
+            "status": "unavailable",
+            "value": None,
+            "reason_ar": (
+                "طلبات العملاء أثناء النفاد غير مسجلة في النظام، فلا يظهر عددها ولا يُقدَّر."
+            ),
+        },
+    }

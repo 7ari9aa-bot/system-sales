@@ -2,7 +2,8 @@ import React from "react";
 import { DollarSign, ShoppingBag, Sparkles, TrendingUp, Users } from "lucide-react";
 import { KpiCard, KpiSkeleton } from "@/components/dashboard/ui";
 import { formatCount, formatCurrency } from "@/lib/dashboardData";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
+import { freshnessLabel } from "@/components/analytics/MetricCard";
 import useSalesStats from "@/hooks/useSalesStats";
 import useUsageSummary from "@/hooks/useUsageSummary";
 
@@ -12,6 +13,7 @@ import useUsageSummary from "@/hooks/useUsageSummary";
  *  وهمية — الـbackend مش بينشر delta، فالشارة مش بتظهر. */
 export default function BusinessPulse() {
   const t = useT();
+  const { lang } = useI18n();
   const live = useSalesStats();
   const usage = useUsageSummary();
 
@@ -78,6 +80,11 @@ export default function BusinessPulse() {
         to="/usage"
         accent={{ icon: <TrendingUp />, bg: "bg-chart-3/15", color: "text-chart-3" }}
       />
+      {live.asOf && (
+        <p className="col-span-full text-[11.5px] tabular-nums text-muted-foreground">
+          {freshnessLabel(live.asOf, t, lang)}
+        </p>
+      )}
     </div>
   );
 }

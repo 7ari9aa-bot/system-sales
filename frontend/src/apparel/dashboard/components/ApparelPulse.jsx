@@ -3,12 +3,14 @@ import { Banknote, ReceiptText, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { KpiCard, KpiSkeleton, Skeleton } from "@/components/dashboard/ui";
 import { formatCount, formatCurrency } from "@/lib/dashboardData";
-import { useI18n } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
+import { freshnessLabel } from "@/components/analytics/MetricCard";
 import useSalesStats from "@/hooks/useSalesStats";
 import useUsageSummary from "@/hooks/useUsageSummary";
 
 export default function ApparelPulse() {
   const { lang } = useI18n();
+  const t = useT();
   const isRtl = lang !== "en";
   const live = useSalesStats();
   const usage = useUsageSummary();
@@ -122,6 +124,11 @@ export default function ApparelPulse() {
           <span className="text-muted-foreground">{isRtl ? "طلبات قناة الذكاء (آخر 30 يومًا)" : "AI-channel orders (last 30 days)"}</span>
           <b className="tabular-nums">{kpiValue(aiOrders, false, "w-10", formatCount)}</b>
         </Link>
+        {live?.asOf && (
+          <span className="tabular-nums text-muted-foreground">
+            {freshnessLabel(live.asOf, t, lang)}
+          </span>
+        )}
         <Link to="/usage" className="inline-flex items-baseline gap-2 hover:underline">
           <span className="text-muted-foreground">{isRtl ? "تكلفة الذكاء (هذا الشهر)" : "AI cost (this month)"}</span>
           <b className="tabular-nums">{kpiValue(aiCost, usage == null, "w-16", (v) => formatCurrency(Number(v), false, "USD"))}</b>

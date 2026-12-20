@@ -347,6 +347,9 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.social_comments", "delete"),
     ("public.social_posts", "delete"),
     ("public.source_of_truth_policies", "delete"),
+    # Child of warehouses/product_variants (both later in the manifest);
+    # fe2026122001.
+    ("public.stockout_episodes", "delete"),
     ("public.stocktake_assignments", "delete"),
     ("public.stocktake_lines", "guarded"),
     ("public.subscription_items", "delete"),

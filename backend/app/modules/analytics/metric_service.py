@@ -296,6 +296,14 @@ async def period_over_period(
         if base_orders >= POP_MIN_BASE_ORDERS and current_orders >= POP_MIN_BASE_ORDERS and prev > 0
         else None
     )
+    # The orders delta rides the same gate: the dashboard used to compute
+    # both percentages in the browser with no minimum-n at all, so a
+    # two-order week read as a trend there while this envelope refused.
+    orders_pct = (
+        _pct(current_orders - base_orders, base_orders)
+        if base_orders >= POP_MIN_BASE_ORDERS and current_orders >= POP_MIN_BASE_ORDERS
+        else None
+    )
     warnings = []
     if pct is None:
         warnings.append(
@@ -325,6 +333,7 @@ async def period_over_period(
             "delta": _money(cur - prev),
             "current_orders": current_orders,
             "previous_orders": base_orders,
+            "orders_delta_pct": orders_pct,
             "previous_period": {"since": prev_since.isoformat(), "until": prev_until.isoformat()},
         },
     )
@@ -1538,6 +1547,118 @@ async def chat_funnel(
     )
 
 
+async def stockouts(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    since: datetime,
+    until: datetime,
+    limit: int = 50,
+    now: datetime | None = None,
+) -> dict:
+    """Recorded stockout episodes: open now (longest first) + closed in period.
+
+    The headline is the count of OPEN episodes at branch grain. Duration
+    is measured against ``now`` (the envelope's freshness ``as_of``), so
+    the age a merchant reads is always as of a stated instant. Shelves
+    sitting at zero with no recorded episode — out before recording
+    began, or never stocked at that branch — are counted separately with
+    no invented start time, and demand during an episode is stated
+    unavailable: a refused order rolls back, so no capture exists.
+    """
+    now = now or datetime.now(UTC)
+    limit = max(1, min(int(limit), 200))
+    open_rows = await _rows(
+        session,
+        """
+        SELECT e.id, e.variant_id, e.warehouse_id, e.opened_at, e.cause,
+               p.title AS product_title, v.title AS variant_title,
+               v.sku, w.name AS warehouse_name,
+               EXTRACT(EPOCH FROM (:now - e.opened_at)) / 3600.0 AS duration_hours
+          FROM stockout_episodes e
+          JOIN product_variants v
+            ON v.id = e.variant_id AND v.tenant_id = e.tenant_id
+          JOIN products p
+            ON p.id = v.product_id AND p.tenant_id = e.tenant_id
+          JOIN warehouses w
+            ON w.id = e.warehouse_id AND w.tenant_id = e.tenant_id
+         WHERE e.tenant_id = :tenant_id AND e.closed_at IS NULL
+         ORDER BY e.opened_at ASC
+         LIMIT :limit
+        """,
+        {"tenant_id": str(tenant_id), "now": now, "limit": limit},
+    )
+    totals = (
+        await _rows(
+            session,
+            """
+            SELECT
+              (SELECT COUNT(*) FROM stockout_episodes
+                WHERE tenant_id = :tenant_id AND closed_at IS NULL) AS open_count,
+              (SELECT COUNT(*) FROM stockout_episodes
+                WHERE tenant_id = :tenant_id AND closed_at IS NOT NULL
+                  AND closed_at >= :since AND closed_at < :until) AS closed_count,
+              (SELECT AVG(EXTRACT(EPOCH FROM (closed_at - opened_at)) / 3600.0)
+                 FROM stockout_episodes
+                WHERE tenant_id = :tenant_id AND closed_at IS NOT NULL
+                  AND closed_at >= :since AND closed_at < :until) AS closed_avg_hours,
+              (SELECT COUNT(*) FROM inventory_balances b
+                WHERE b.tenant_id = :tenant_id
+                  AND GREATEST(b.on_hand - b.quarantined, 0) <= 0
+                  AND NOT EXISTS (
+                      SELECT 1 FROM stockout_episodes e
+                       WHERE e.tenant_id = b.tenant_id
+                         AND e.warehouse_id = b.warehouse_id
+                         AND e.variant_id = b.variant_id
+                         AND e.closed_at IS NULL)) AS zero_without_episode
+            """,
+            {"tenant_id": str(tenant_id), "since": since, "until": until},
+        )
+    )[0]
+    rows = [
+        {
+            "episode_id": str(r["id"]),
+            "variant_id": str(r["variant_id"]),
+            "warehouse_id": str(r["warehouse_id"]),
+            "product_title": r["product_title"],
+            "variant_title": r["variant_title"],
+            "sku": r["sku"],
+            "warehouse_name": r["warehouse_name"],
+            "opened_at": r["opened_at"].isoformat(),
+            "cause": r["cause"],
+            "duration_hours": str(
+                Decimal(str(r["duration_hours"] or 0)).quantize(_TENTH, ROUND_HALF_UP)
+            ),
+        }
+        for r in open_rows
+    ]
+    open_count = int(totals["open_count"] or 0)
+    closed_count = int(totals["closed_count"] or 0)
+    closed_avg = totals["closed_avg_hours"]
+    return envelope(
+        "stockout",
+        since=since,
+        until=until,
+        value=open_count,
+        n=open_count + closed_count,
+        rows=rows,
+        extra={
+            "open_count": open_count,
+            "closed_in_period": closed_count,
+            "closed_avg_duration_hours": (
+                None
+                if closed_avg is None
+                else str(Decimal(str(closed_avg)).quantize(_TENTH, ROUND_HALF_UP))
+            ),
+            "zero_without_episode": int(totals["zero_without_episode"] or 0),
+            "demand_during_stockout": None,
+            "demand_unavailable_reason_ar": (
+                "طلبات العملاء أثناء النفاد غير مسجلة في النظام، فلا يظهر عددها ولا يُقدَّر."
+            ),
+        },
+    )
+
+
 async def get_metric(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -1599,6 +1720,10 @@ async def get_metric(
         )[metric_id]
     if metric_id == "chat_funnel":
         return await chat_funnel(session, tenant_id, since=since, until=until)
+    if metric_id == "stockout":
+        return await stockouts(
+            session, tenant_id, since=since, until=until, limit=kwargs.get("limit", 50)
+        )
     if metric_id == "inventory_snapshot":
         from app.modules.analytics import rollups
 

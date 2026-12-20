@@ -128,6 +128,19 @@ _STOCK = {
     "low_stock_count": 1,
     "out_of_stock_count": 0,
     "healthy_count": 42,
+    "as_of": "2026-09-01T09:00:00+00:00",
+}
+
+_COMPARISON = {
+    "since": "2026-08-18T09:00:00+00:00",
+    "until": "2026-08-31T21:00:00+00:00",
+    "previous_net_revenue": "50.00",
+    "net_sales_delta": "10.00",
+    "net_sales_delta_pct": None,
+    "current_orders": 3,
+    "previous_orders": 2,
+    "orders_delta_pct": None,
+    "warnings": [],
 }
 
 
@@ -209,6 +222,10 @@ def _stub_readers(monkeypatch: pytest.MonkeyPatch, seen: list[tuple], zones: lis
     async def stock(session, tenant_id, *, low_stock_threshold=2):  # noqa: ANN001
         return dict(_STOCK)
 
+    async def comparison(session, tenant_id, *, since, until):  # noqa: ANN001
+        seen.append((since, until))
+        return dict(_COMPARISON)
+
     async def metric(session, tenant_id, *, metric_name, since, until):  # noqa: ANN001
         seen.append((since, until))
         return Decimal("12.00")
@@ -230,6 +247,7 @@ def _stub_readers(monkeypatch: pytest.MonkeyPatch, seen: list[tuple], zones: lis
     monkeypatch.setattr(analytics_service, "revenue_summary", summary)
     monkeypatch.setattr(analytics_service, "daily_revenue_series", series)
     monkeypatch.setattr(analytics_service, "stock_health", stock)
+    monkeypatch.setattr(analytics_service, "overview_comparison", comparison)
     monkeypatch.setattr(analytics_service, "compute_metric", metric)
     monkeypatch.setattr(analytics_service, "resolve_report_timezone", zone)
     monkeypatch.setattr(analytics_service, "resolve_locale", locale)

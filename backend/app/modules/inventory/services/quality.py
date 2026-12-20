@@ -28,6 +28,7 @@ from app.modules.inventory.models import (
 )
 from app.modules.inventory.services.balances import BalanceServiceMixin
 from app.modules.inventory.services.movements import MovementServiceMixin
+from app.modules.inventory.services.stockouts import sellable_of, sync_stockout
 
 _VALID_SOURCES = frozenset({"goods_receipt", "return_receipt", "transfer_receipt"})
 _VALID_VERDICTS = frozenset({"pass", "quarantine", "reject"})
@@ -137,6 +138,7 @@ class QualityInspectionService:
             balance = await BalanceServiceMixin._locked_balance(
                 session, tenant_id, variant_id, inspection.warehouse_id
             )
+            previous_sellable = sellable_of(balance)
 
             if verdict == "pass":
                 # Release from quarantine into sellable stock
@@ -168,6 +170,18 @@ class QualityInspectionService:
                         actor_user_id=user_id,
                         allow_reserved_breach=True,
                     )
+
+            if verdict in ("pass", "quarantine"):
+                # Pass/quarantine change sellable without a ledger movement;
+                # reject already synced through move(). The stockout record
+                # follows sellable, whichever door changed it.
+                await sync_stockout(
+                    session,
+                    tenant_id,
+                    balance,
+                    previous_sellable=previous_sellable,
+                    cause="quarantine",
+                )
 
         result = InventoryInspectionResult(
             tenant_id=tenant_id,

@@ -3,19 +3,13 @@ import { OVERVIEW_PATH, apiCached, isWorkspaceUnavailableError, peekCache, subsc
 import { setRegionalConfig } from "@/lib/regional";
 import { subscribeRealtime } from "@/lib/realtimeHub";
 
-/** نافذة سابقة بنفس الطول، محسوبة من `since`/`until` اللي رجّعهم السيرفر نفسه —
- *  فالمقارنة بتبقى بين نافذتين متطابقتي الطول ومن نفس المرجع الزمني، مش تقدير
- *  من الساعة بتاعة المتصفح. */
-function previousWindow(overview) {
-  const from = Date.parse(overview?.since ?? "");
-  const to = Date.parse(overview?.until ?? "");
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return null;
-  const span = to - from;
-  const params = new URLSearchParams();
-  params.set("since", new Date(from - span).toISOString());
-  params.set("until", new Date(from).toISOString());
-  if (overview.timezone) params.set("timezone", overview.timezone);
-  return `/analytics/overview?${params.toString()}`;
+/** المقارنة بالفترة السابقة تأتي من الخادم داخل حمولة overview نفسها
+ *  (مالكها مقياس period_over_period بحدّه الأدنى لعدد الطلبات)، فلا تُحسب
+ *  النسبة في المتصفح ولا تُطلب نافذة سابقة ثانية. */
+function deltaPct(value) {
+  if (value == null) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 }
 
 /** Fill the calendar days the server omitted (days with no sales have no
@@ -38,31 +32,12 @@ export function fillDailyTrend(rows) {
   return out;
 }
 
-function percentDelta(current, previous) {
-  const now = Number(current);
-  const before = Number(previous);
-  if (!Number.isFinite(now) || !Number.isFinite(before) || before === 0) return null;
-  return ((now - before) / Math.abs(before)) * 100;
-}
-
-/**
- * Return rate for one window, in percent with one decimal: refunded / gross. Null when
- * nothing was sold — a rate over zero sales is not 0%, it does not exist.
- */
-export function refundRatePct(gross, refunded) {
-  const g = Number(gross);
-  const r = Number(refunded);
-  if (!Number.isFinite(g) || !Number.isFinite(r) || g <= 0) return null;
-  return Math.round((r / g) * 1000) / 10;
-}
-
 /** أرقام المبيعات الحقيقية لآخر 30 يومًا من read models السيرفر:
  *  GET /analytics/dashboard للبيانات المساندة وGET /analytics/overview
  *  للمبيعات اليومية، محسوبة حسب المنطقة الزمنية لإعداد المتجر. */
 function useSalesStatsInternal(enabled = true) {
   const [dash, setDash] = useState(() => peekCache("/analytics/dashboard") || null);
   const [overviewState, setOverviewState] = useState({ path: null, data: null });
-  const [previous, setPrevious] = useState({ path: null, data: null });
   const [overviewFailure, setOverviewFailure] = useState({ path: null, error: "" });
   const [dashboardError, setDashboardError] = useState("");
   const [dashboardAttempt, setDashboardAttempt] = useState(0);
@@ -146,23 +121,6 @@ function useSalesStatsInternal(enabled = true) {
     return () => { alive = false; unsubscribe(); };
   }, [path, overviewAttempt, enabled]);
 
-  const prevPath = useMemo(() => (overview ? previousWindow(overview) : null), [overview]);
-
-  useEffect(() => {
-    if (!enabled || !prevPath) {
-      setPrevious({ path: null, data: null });
-      return undefined;
-    }
-    let alive = true;
-    const cached = peekCache(prevPath);
-    if (cached) setPrevious({ path: prevPath, data: cached });
-    apiCached(prevPath)
-      .then((d) => alive && setPrevious({ path: prevPath, data: d }))
-      .catch(() => alive && setPrevious({ path: prevPath, data: null }));
-    const unsubscribe = subscribeCache(prevPath, (d) => alive && setPrevious({ path: prevPath, data: d }));
-    return () => { alive = false; unsubscribe(); };
-  }, [prevPath, enabled]);
-
   // Live numbers: these reads used to run once on mount, so an open
   // dashboard froze until navigation — a sale on another till, a new
   // order, or a customer message never moved a single figure. The hub
@@ -205,7 +163,6 @@ function useSalesStatsInternal(enabled = true) {
         : null;
     }
     const customers = dash.customers ?? null;
-    const before = prevPath && previous.path === prevPath ? previous.data : null;
     const trend = (overview?.daily_series ?? []).map((r) => ({
       label: r.day,
       revenue: Number(r.net_revenue ?? 0),
@@ -217,13 +174,13 @@ function useSalesStatsInternal(enabled = true) {
       // Analytics page used to print a hard-coded 2.1% while the till had refunded ~24%.
       grossRevenue: overview == null ? null : Number(overview.gross_revenue ?? 0),
       refundedAmount: overview == null ? null : Number(overview.refunded_amount ?? 0),
-      netSalesDelta: before ? percentDelta(overview?.net_revenue, before.net_revenue) : null,
+      netSalesDelta: deltaPct(overview?.comparison?.net_sales_delta_pct),
       orders: overview == null ? null : overview.orders_count ?? 0,
       // The server's own net AOV for this window — the card used to
       // recompute a rounded net/orders, so dashboard AOV disagreed with
       // analytics AOV for the same window.
       netAov: overview == null || overview.net_aov == null ? null : Number(overview.net_aov),
-      ordersDelta: before ? percentDelta(overview?.orders_count, before.orders_count) : null,
+      ordersDelta: deltaPct(overview?.comparison?.orders_delta_pct),
       customers,
       aiOrders: dash.ai_orders_30d ?? null,
       activeProducts: dash.products_active ?? null,
@@ -232,6 +189,7 @@ function useSalesStatsInternal(enabled = true) {
       lowStock: dash.low_stock_count ?? null,
       outOfStock: dash.out_of_stock_count ?? null,
       sources: dash.revenue_by_source ?? null,
+      asOf: overview?.as_of ?? dash.as_of ?? null,
       trend: fillDailyTrend(trend),
       overviewLoading: overview == null && !overviewError,
       overviewError,
@@ -240,7 +198,7 @@ function useSalesStatsInternal(enabled = true) {
       retryDashboard,
       retryOverview,
     };
-  }, [dash, overview, previous, prevPath, dashboardError, overviewError, workspaceUnavailable, retryDashboard, retryOverview]);
+  }, [dash, overview, dashboardError, overviewError, workspaceUnavailable, retryDashboard, retryOverview]);
 }
 
 const SalesStatsContext = createContext(null);

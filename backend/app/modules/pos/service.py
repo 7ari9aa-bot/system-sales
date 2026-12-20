@@ -4949,8 +4949,7 @@ class PosService(PosReceiptReads):
           shelf and hide the loss.
         * ``supplier`` — going back to the supplier. Also not stock.
         """
-        from app.modules.inventory.service import InventoryService
-        from app.modules.inventory.services.balances import BalanceServiceMixin
+        from app.modules.inventory.services import BalanceServiceMixin, InventoryService
 
         condition = entry.get("condition") or "sellable"
         codes = list(entry.get("serial_codes") or [])
@@ -4981,7 +4980,18 @@ class PosService(PosReceiptReads):
             balance = await BalanceServiceMixin._locked_balance(
                 session, tenant_id, entry["variant_id"], warehouse_id
             )
+            previous_sellable = InventoryService.sellable_of(balance)
             balance.quarantined = int(balance.quarantined or 0) + int(entry["quantity"])
+            # The return landed unsellable: sellable never rose at any
+            # commit boundary, so an open stockout episode continues
+            # instead of closing on the `in` and re-opening here.
+            await InventoryService.sync_stockout(
+                session,
+                tenant_id,
+                balance,
+                previous_sellable=previous_sellable,
+                cause="quarantine",
+            )
         # The serial follows the goods: sellable is back on the rail
         # (``in_stock``, the only state checkout offers), quarantine/damage
         # park it unsellable with the units.

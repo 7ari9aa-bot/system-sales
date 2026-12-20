@@ -240,6 +240,12 @@ async def analytics_cards(
             cur,
         ),
         (
+            "cards",
+            ("stockout",),
+            lambda s: metric_service.stockouts(s, tenant_id, since=since, until=until),
+            cur,
+        ),
+        (
             "previous",
             ("net_sales", "orders_count", "aov", "upt"),
             lambda s: metric_service.sales_summary(

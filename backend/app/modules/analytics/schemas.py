@@ -178,6 +178,9 @@ class RevenueSummaryOut(BaseModel):
     )
     since: IsoInstant
     until: IsoInstant
+    as_of: IsoInstant = Field(
+        description="When these figures were computed; every merchant number states it."
+    )
     gross_revenue: MoneyStr
     refunded_amount: MoneyStr
     net_revenue: MoneyStr
@@ -216,6 +219,9 @@ class DailySeriesOut(ItemList):
     model_config = ConfigDict(extra="allow")
 
     items: list[DailySeriesRowOut]
+    as_of: IsoInstant = Field(
+        description="When this series was computed; every merchant number states it."
+    )
     next_cursor: str | None = Field(
         default=None,
         description="Always null: a bounded trailing series is not a page.",
@@ -234,6 +240,30 @@ class StockHealthOut(BaseModel):
     low_stock_count: int
     out_of_stock_count: int
     healthy_count: int
+    as_of: IsoInstant = Field(
+        description="When these bands were counted; stock figures state their instant."
+    )
+
+
+class OverviewComparisonOut(BaseModel):
+    """The previous equal-length window, from the period_over_period owner.
+
+    Percentages are ``null`` under the owner's minimum-n gate (both
+    periods >= 20 orders, positive base for the money delta) — the
+    dashboard renders the owner's verdict instead of dividing in the
+    browser, which is how its delta used to contradict the analytics
+    card for the same window.
+    """
+
+    since: IsoInstant
+    until: IsoInstant
+    previous_net_revenue: MoneyStr
+    net_sales_delta: MoneyStr
+    net_sales_delta_pct: str | None
+    current_orders: int
+    previous_orders: int
+    orders_delta_pct: str | None
+    warnings: list[str] = []
 
 
 class AnalyticsOverviewOut(BaseModel):
@@ -252,6 +282,9 @@ class AnalyticsOverviewOut(BaseModel):
     timezone_source: str | None
     since: IsoInstant
     until: IsoInstant
+    as_of: IsoInstant = Field(
+        description="When these figures were computed; every merchant number states it."
+    )
     gross_revenue: MoneyStr
     refunded_amount: MoneyStr
     net_revenue: MoneyStr
@@ -261,6 +294,7 @@ class AnalyticsOverviewOut(BaseModel):
     net_aov: MoneyStr
     daily_series: list[DailySeriesRowOut]
     stock: StockHealthOut
+    comparison: OverviewComparisonOut
 
 
 # ========================================================== §55-57 retention ===
@@ -419,3 +453,29 @@ class AnalyticsCardsOut(BaseModel):
     period: dict[str, Any]
     cards: dict[str, MetricEnvelopeOut]
     items: list[dict[str, Any]] = []
+
+
+class DecisionReportOut(BaseModel):
+    """``GET /analytics/decision-report`` — owner numbers as decisions.
+
+    Every figure inside is its owner's envelope or block (metric
+    envelopes carry definition/basis/freshness; stock bands and the
+    inventory value carry their own ``as_of``), assembled under one
+    report ``as_of``. Nested blocks stay dicts, like the cards payload:
+    the envelope contract is ``MetricEnvelopeOut``, stated once there.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    as_of: IsoInstant
+    timezone: str
+    currency: str
+    registry_version: str
+    period: dict[str, Any]
+    comparison: dict[str, Any]
+    actions: list[dict[str, Any]]
+    headline: dict[str, Any]
+    margin: dict[str, Any]
+    stock: dict[str, Any]
+    dead_stock: MetricEnvelopeOut
+    demand_during_stockout: dict[str, Any]

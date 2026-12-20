@@ -1864,7 +1864,17 @@ class GoodsReceiptService:
                 bal = await _inventory()._locked_balance(
                     session, tenant_id, gr_line.variant_id, receipt.warehouse_id
                 )
+                previous_sellable = _inventory().sellable_of(bal)
                 bal.quarantined = (bal.quarantined or 0) + gr_line.quantity
+                # Received straight into quarantine: sellable never rose at
+                # a commit boundary, so an open stockout episode continues.
+                await _inventory().sync_stockout(
+                    session,
+                    tenant_id,
+                    bal,
+                    previous_sellable=previous_sellable,
+                    cause="quarantine",
+                )
 
             await CostService.apply_receipt(
                 session,

@@ -1,5 +1,5 @@
 {
- "version": "1.854f98d34b4e",
+ "version": "1.ecee9e273b1c",
  "generated_by": "backend/scripts/generate_assistant_knowledge.py",
  "sources": [
   "backend/app/modules/settings/registry.py",
@@ -9,8 +9,8 @@
   "backend/scripts/assistant_knowledge_content.py (curated)"
  ],
  "counts": {
-  "chunks": 295,
-  "routes": 228,
+  "chunks": 296,
+  "routes": 229,
   "settings": 140
  },
  "chunks": [
@@ -390,6 +390,24 @@
     "/cashier/reports",
     "/cashier/activity-log",
     "/analytics/:metricId?"
+   ]
+  },
+  {
+   "id": "page-decision-report",
+   "kind": "page",
+   "title": "تقرير القرار",
+   "body": "صفحة تجمع الأرقام المالكة في مكان واحد بصيغة قرار: ما الذي يحتاج إجراء الآن من نفاد مخزون قائم أو قارب، ومخزون راكد، وهامش متراجع، مع صافي المبيعات والطلبات وقيمة المخزون، وكل رقم يحمل وقت حسابه. الأرقام من مصادرها المالكة نفسها في التحليلات والمخزون، لا حسابات منفصلة. مدة نفاد المخزون مسجلة منذ بدء التسجيل، والطلب أثناء النفاد غير متاح لأنه لا مصدر حقيقيًا له بعد.",
+   "path": "القائمة الجانبية ← تقرير القرار",
+   "keywords": [
+    "تقرير قرار",
+    "قرار",
+    "نفاد مخزون",
+    "مدة النفاد",
+    "decision report",
+    "stockout"
+   ],
+   "routes": [
+    "/analytics/decision"
    ]
   },
   {
