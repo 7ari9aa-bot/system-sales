@@ -219,9 +219,9 @@ class DailySeriesOut(ItemList):
     model_config = ConfigDict(extra="allow")
 
     items: list[DailySeriesRowOut]
-    as_of: IsoInstant = Field(
-        description="When this series was computed; every merchant number states it."
-    )
+    # ``as_of`` rides beside the envelope as undeclared metadata, like
+    # timezone/since/until above: declaring it would make this list's
+    # envelope a second spelling of the ONE list contract.
     next_cursor: str | None = Field(
         default=None,
         description="Always null: a bounded trailing series is not a page.",
