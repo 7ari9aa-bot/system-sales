@@ -503,6 +503,8 @@ async def test_reservation_convert_of_last_unit_opens_episode(db, tenant_ctx) ->
 
     tid = tenant_ctx.tenant_id
     variant, warehouse = await _shelf(db, tid, stock=1)
+    # Only an active product sells; _shelf leaves it draft.
+    await CatalogService.update_product(db, tid, variant.product_id, status="active")
     customer = await CustomerService.get_or_create_by_identity(
         db, tid, "whatsapp", f"wa-{uuid.uuid4().hex[:10]}", name="مشتري"
     )

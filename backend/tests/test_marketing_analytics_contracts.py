@@ -571,11 +571,28 @@ def test_every_list_route_publishes_the_same_envelope() -> None:
     ``{items}`` (journey runs) and a bare top-level array (daily-orders). Four
     spellings of one concept is four client readers, which is what P8 counts.
     """
+    # daily-series carries declared window metadata beside the envelope
+    # (which zone the buckets were cut in, the bound instants, as_of,
+    # currency): a generated client must see them in the contract.
+    # Declaring them is not a second envelope spelling — the paging
+    # pair is still exactly items + next_cursor, and the metadata set
+    # is pinned here so it cannot grow silently.
+    declared_metadata = {
+        "/analytics/daily-series": {
+            "timezone",
+            "timezone_source",
+            "since",
+            "until",
+            "as_of",
+            "currency",
+        },
+    }
     offenders = {}
     for path in LIST_ROUTES:
         model = _route(path).response_model
         fields = set(getattr(model, "model_fields", {}))
-        if fields != {"items", "next_cursor"}:
+        expected = {"items", "next_cursor"} | declared_metadata.get(path, set())
+        if fields != expected:
             offenders[path] = fields or getattr(model, "__name__", model)
     assert not offenders, f"these lists do not share the envelope: {offenders}"
 
