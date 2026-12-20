@@ -2,7 +2,15 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Copy } from "lucide-react";
 import { PageHeader, SectionCard, Badge } from "@/components/dashboard/ui";
 import { api } from "@/lib/api";
-import { CustomerValueNav, ErrorNote, inputClass, moneyText, useL } from "./shared";
+import {
+  CustomerValueNav,
+  ErrorNote,
+  inputClass,
+  merchantCurrency,
+  moneyText,
+  useAttemptKey,
+  useL,
+} from "./shared";
 
 const STATUS = {
   active: ["سارية", "Active", "primary"],
@@ -26,6 +34,8 @@ export default function GiftCards() {
   const [checked, setChecked] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [replayed, setReplayed] = useState(false);
+  const [issueKey, rotateIssueKey] = useAttemptKey(JSON.stringify([amount, recipientName]));
 
   const load = useCallback(async () => {
     try {
@@ -49,10 +59,14 @@ export default function GiftCards() {
         method: "POST",
         body: JSON.stringify({
           amount,
+          currency: merchantCurrency(),
           recipient_name: recipientName.trim() || null,
+          idempotency_key: issueKey,
         }),
       });
-      setIssuedCode(card.code);
+      rotateIssueKey();
+      setIssuedCode(card.code || "");
+      setReplayed(Boolean(card.replayed));
       setCopied(false);
       setAmount("");
       setRecipientName("");
@@ -98,11 +112,22 @@ export default function GiftCards() {
         title={L("بطاقات الهدايا", "Gift cards")}
         subtitle={L(
           "بطاقات مدفوعة مقدمًا تُستبدل جزئيًا أو كليًا. يظهر رمز البطاقة مرة واحدة عند إصدارها ولا يمكن استرجاعه بعد ذلك.",
-          "Prepaid cards redeemed in part or in full. The code is shown once at issue and cannot be retrieved afterwards."
+          "Prepaid cards redeemed in part or in full. Issuing requires manager approval. The code is shown once at issue and cannot be retrieved afterwards."
         )}
       />
       <CustomerValueNav />
       <ErrorNote error={error} />
+
+      {replayed && !issuedCode && (
+        <SectionCard title={L("أُصدرت هذه البطاقة من قبل", "This card was already issued")}>
+          <p className="text-[12.5px] leading-5 text-muted-foreground">
+            {L(
+              "هذه المحاولة مكررة، فلم تُصدر بطاقة ثانية. رمز البطاقة الأصلية لا يمكن استرجاعه؛ إن لم يصل إلى العميل فألغِ البطاقة وأصدر بطاقة جديدة.",
+              "This attempt was a retry, so no second card was issued. The original code cannot be retrieved; if it never reached the customer, void the card and issue a new one."
+            )}
+          </p>
+        </SectionCard>
+      )}
 
       {issuedCode && (
         <SectionCard title={L("رمز البطاقة الجديدة", "New card code")}>
@@ -193,7 +218,7 @@ export default function GiftCards() {
                 <span className="font-semibold tabular-nums">
                   {moneyText(card.balance, card.currency)}
                 </span>
-                {card.status === "active" && (
+                {(card.status === "active" || card.status === "expired") && (
                   <button
                     type="button"
                     onClick={() => voidCard(card)}

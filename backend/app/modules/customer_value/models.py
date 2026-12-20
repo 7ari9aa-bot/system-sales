@@ -70,6 +70,7 @@ class StoreCreditAccount(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Versi
             "tenant_id", "customer_id", "currency", name="uq_store_credit_account_customer"
         ),
         CheckConstraint("balance >= 0", name="ck_store_credit_accounts_balance_non_negative"),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'", name="ck_store_credit_accounts_currency"),
         Index("ix_store_credit_accounts_tenant_customer", "tenant_id", "customer_id"),
     )
 
@@ -113,6 +114,11 @@ class StoreCreditEntry(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixi
         CheckConstraint(
             "balance_after >= 0", name="ck_store_credit_entries_balance_after_non_negative"
         ),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'", name="ck_store_credit_entries_currency"),
+        CheckConstraint(
+            "kind IN ('issue','redeem','adjust','refund','no_receipt_return','loyalty_redemption')",
+            name="ck_store_credit_entries_kind",
+        ),
     )
 
 
@@ -147,6 +153,14 @@ class GiftCard(TenantMixin, TimestampMixin, WorkspaceScopeMixin, VersionMixin, B
     __table_args__ = (
         UniqueConstraint("tenant_id", "code_hash", name="uq_gift_cards_tenant_code_hash"),
         CheckConstraint("initial_amount > 0", name="ck_gift_cards_initial_positive"),
+        CheckConstraint("initial_amount <= 100000", name="ck_gift_cards_initial_within_limit"),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'", name="ck_gift_cards_currency"),
+        CheckConstraint(
+            "status IN ('active','redeemed','void','expired')", name="ck_gift_cards_status"
+        ),
+        CheckConstraint(
+            "expires_at IS NULL OR expires_at > created_at", name="ck_gift_cards_expiry_future"
+        ),
         CheckConstraint(
             "balance >= 0 AND balance <= initial_amount",
             name="ck_gift_cards_balance_within_initial",
@@ -164,10 +178,11 @@ class GiftCardEntry(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, 
     gift_card_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("gift_cards.id", ondelete="CASCADE")
     )
-    # allowed: issue | redeem | void
+    # allowed: issue | redeem | void | expire
     kind: Mapped[str] = mapped_column(String(15))
     amount: Mapped[Decimal] = mapped_column(MONEY)
     balance_after: Mapped[Decimal] = mapped_column(MONEY)
+    currency: Mapped[str] = mapped_column(String(3), server_default="EGP")
     reference_type: Mapped[str | None] = mapped_column(String(31))
     reference_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     idempotency_key: Mapped[str | None] = mapped_column(String(127))
@@ -179,6 +194,13 @@ class GiftCardEntry(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, 
         UniqueConstraint("tenant_id", "idempotency_key", name="uq_gift_card_entries_idempotency"),
         Index(
             "ix_gift_card_entries_tenant_card_created", "tenant_id", "gift_card_id", "created_at"
+        ),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'", name="ck_gift_card_entries_currency"),
+        CheckConstraint(
+            "kind IN ('issue','redeem','void','expire')", name="ck_gift_card_entries_kind"
+        ),
+        CheckConstraint(
+            "balance_after >= 0", name="ck_gift_card_entries_balance_after_non_negative"
         ),
     )
 
@@ -206,6 +228,7 @@ class LoyaltyProgram(TenantMixin, TimestampMixin, WorkspaceScopeMixin, VersionMi
             "points_per_credit_unit > 0", name="ck_loyalty_programs_redeem_rate_positive"
         ),
         CheckConstraint("min_redeem_points >= 1", name="ck_loyalty_programs_min_redeem_positive"),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'", name="ck_loyalty_programs_currency"),
     )
 
 
@@ -218,13 +241,15 @@ class LoyaltyAccount(TenantMixin, TimestampMixin, WorkspaceScopeMixin, VersionMi
     customer_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("customers.id", ondelete="CASCADE")
     )
+    # May go negative: points earned on an order later cancelled/refunded
+    # are clawed back even if already converted — the negative balance is
+    # a debt future earnings offset, never a reason to block a refund.
     points_balance: Mapped[int] = mapped_column(Integer, server_default="0")
     lifetime_earned: Mapped[int] = mapped_column(Integer, server_default="0")
     lifetime_redeemed: Mapped[int] = mapped_column(Integer, server_default="0")
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "customer_id", name="uq_loyalty_accounts_customer"),
-        CheckConstraint("points_balance >= 0", name="ck_loyalty_accounts_balance_non_negative"),
         Index("ix_loyalty_accounts_tenant_customer", "tenant_id", "customer_id"),
     )
 
@@ -241,7 +266,7 @@ class LoyaltyEntry(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, B
     customer_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("customers.id", ondelete="CASCADE")
     )
-    # allowed: earn | redeem | adjust
+    # allowed: earn | redeem | adjust | earn_reversal
     kind: Mapped[str] = mapped_column(String(15))
     points: Mapped[int] = mapped_column(Integer)
     balance_after: Mapped[int] = mapped_column(Integer)
@@ -262,7 +287,10 @@ class LoyaltyEntry(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, B
             "created_at",
         ),
         CheckConstraint("points <> 0", name="ck_loyalty_entries_points_non_zero"),
-        CheckConstraint("balance_after >= 0", name="ck_loyalty_entries_balance_after_non_negative"),
+        CheckConstraint(
+            "kind IN ('earn','redeem','adjust','earn_reversal')",
+            name="ck_loyalty_entries_kind",
+        ),
     )
 
 
@@ -337,6 +365,13 @@ class NoReceiptReturn(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
         UniqueConstraint("tenant_id", "idempotency_key", name="uq_no_receipt_returns_idempotency"),
         CheckConstraint("quantity >= 1", name="ck_no_receipt_returns_quantity_positive"),
         CheckConstraint("credit_amount > 0", name="ck_no_receipt_returns_credit_positive"),
+        CheckConstraint(
+            "credit_amount <= 100000", name="ck_no_receipt_returns_credit_within_limit"
+        ),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'", name="ck_no_receipt_returns_currency"),
+        CheckConstraint(
+            "condition IN ('sellable','damaged')", name="ck_no_receipt_returns_condition"
+        ),
         Index(
             "ix_no_receipt_returns_tenant_customer_created",
             "tenant_id",

@@ -1,26 +1,37 @@
 """CUSTOMER_VALUE routes — store credit, gift cards, loyalty, RFM, consent centre.
 
 Apparel-only rollout (HAMED, 2026-12-20): a non-apparel workspace gets the
-same 404 as a surface that does not exist, exactly like Brand Marketing.
-Reads require ``customers:read``; ordinary writes ``customers:write`` or
-``orders:write`` (till redemption); money-creating manager actions
-(issuing credit, voiding a card, adjusting points, a no-receipt return)
-require ``pos:override``. No new permission codes are invented.
+same 404 as a surface that does not exist, exactly like Brand Marketing —
+the vertical is judged first so the entitlement answer never leaks that
+the surface exists. Reads require ``customers:read``; ordinary writes
+``customers:write`` or ``orders:write`` (till redemption); money-creating
+manager actions (issuing credit, issuing or voiding a gift card,
+adjusting points, a no-receipt return) require ``pos:override``. No new
+permission codes are invented.
+
+Money schemas refuse a fraction of a cent and anything past the door's
+cap at the edge (422), and every money door requires an idempotency key
+the client keeps stable across retries of one attempt. Currency is the
+tenant's own (§47) unless the caller states it — and then it must match.
 """
 
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 from app.core.verticals import resolve_tenant_vertical
 from app.modules.applications.dependencies import workspace_gate
 from app.modules.customer_value.service import (
+    MAX_GIFT_CARD_AMOUNT,
+    MAX_MOVEMENT_AMOUNT,
+    MAX_NO_RECEIPT_CREDIT,
+    MAX_POINTS_MOVEMENT,
     GiftCardService,
     LoyaltyService,
     NoReceiptReturnService,
@@ -32,13 +43,13 @@ from app.modules.identity.deps import TenantContext, get_tenant_ctx, require_per
 
 
 async def _apparel_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
-    """Retail core entitlement + apparel vertical, fail-closed as 404."""
-    await workspace_gate("retail.core", ctx)
+    """Apparel vertical first (404), then retail core entitlement."""
     vertical = await resolve_tenant_vertical(
         ctx.session, ctx.tenant_id, getattr(ctx, "workspace_id", None)
     )
     if vertical != "apparel":
         raise HTTPException(status_code=404, detail="Not found")
+    await workspace_gate("retail.core", ctx)
 
 
 router = APIRouter(
@@ -50,42 +61,54 @@ WriteCtx = Annotated[TenantContext, Depends(require_permission("customers:write"
 TillCtx = Annotated[TenantContext, Depends(require_permission("orders:write"))]
 ManagerCtx = Annotated[TenantContext, Depends(require_permission("pos:override"))]
 
-
 # --------------------------------------------------------------- schemas ----
+
+Currency = Annotated[str | None, Field(default=None, pattern=r"^[A-Za-z]{3}$")]
+IdempotencyKey = Annotated[str, Field(min_length=8, max_length=127)]
+MovementAmount = Annotated[Decimal, Field(gt=0, le=MAX_MOVEMENT_AMOUNT, decimal_places=2)]
+_CHANNEL_PATTERN = r"^(whatsapp|instagram|messenger|facebook|telegram|webchat|in_store|email|sms)$"
+_PURPOSE_PATTERN = r"^(service_messages|marketing|ai_processing|analytics|personalization)$"
 
 
 class CreditIssue(BaseModel):
     customer_id: uuid.UUID
-    amount: Decimal = Field(gt=0)
-    currency: str = Field(default="EGP", min_length=3, max_length=3)
+    amount: MovementAmount
+    currency: Currency = None
     reason: str = Field(min_length=1, max_length=255)
-    idempotency_key: str | None = Field(default=None, max_length=127)
+    idempotency_key: IdempotencyKey
 
 
 class CreditRedeem(BaseModel):
     customer_id: uuid.UUID
-    amount: Decimal = Field(gt=0)
-    currency: str = Field(default="EGP", min_length=3, max_length=3)
-    reference_type: str | None = Field(default=None, max_length=31)
-    reference_id: uuid.UUID | None = None
-    idempotency_key: str | None = Field(default=None, max_length=127)
+    order_id: uuid.UUID
+    amount: MovementAmount
+    currency: Currency = None
+    idempotency_key: IdempotencyKey
 
 
 class CreditAdjust(BaseModel):
     customer_id: uuid.UUID
-    amount: Decimal
-    currency: str = Field(default="EGP", min_length=3, max_length=3)
+    amount: Decimal = Field(ge=-MAX_MOVEMENT_AMOUNT, le=MAX_MOVEMENT_AMOUNT, decimal_places=2)
+    currency: Currency = None
     reason: str = Field(min_length=1, max_length=255)
-    idempotency_key: str | None = Field(default=None, max_length=127)
+    idempotency_key: IdempotencyKey
 
 
 class GiftCardIssue(BaseModel):
-    amount: Decimal = Field(gt=0)
-    currency: str = Field(default="EGP", min_length=3, max_length=3)
+    amount: Decimal = Field(gt=0, le=MAX_GIFT_CARD_AMOUNT, decimal_places=2)
+    currency: Currency = None
     purchaser_customer_id: uuid.UUID | None = None
     recipient_customer_id: uuid.UUID | None = None
     recipient_name: str | None = Field(default=None, max_length=255)
-    expires_at: datetime | None = None
+    expires_at: AwareDatetime | None = None
+    idempotency_key: IdempotencyKey
+
+    @field_validator("expires_at")
+    @classmethod
+    def _expiry_must_be_future(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value <= datetime.now(UTC):
+            raise ValueError("تاريخ انتهاء البطاقة يجب أن يكون في المستقبل")
+        return value
 
 
 class GiftCardCheck(BaseModel):
@@ -94,10 +117,9 @@ class GiftCardCheck(BaseModel):
 
 class GiftCardRedeem(BaseModel):
     code: str = Field(min_length=4, max_length=64)
-    amount: Decimal = Field(gt=0)
-    reference_type: str | None = Field(default=None, max_length=31)
-    reference_id: uuid.UUID | None = None
-    idempotency_key: str | None = Field(default=None, max_length=127)
+    order_id: uuid.UUID
+    amount: MovementAmount
+    idempotency_key: IdempotencyKey
 
 
 class GiftCardVoid(BaseModel):
@@ -105,11 +127,11 @@ class GiftCardVoid(BaseModel):
 
 
 class LoyaltyProgramIn(BaseModel):
-    currency: str = Field(default="EGP", min_length=3, max_length=3)
+    currency: Currency = None
     enabled: bool
-    points_per_currency_unit: Decimal = Field(gt=0)
-    points_per_credit_unit: int = Field(ge=1)
-    min_redeem_points: int = Field(ge=1)
+    points_per_currency_unit: Decimal = Field(gt=0, le=Decimal("1000"), decimal_places=4)
+    points_per_credit_unit: int = Field(ge=1, le=1_000_000)
+    min_redeem_points: int = Field(ge=1, le=MAX_POINTS_MOVEMENT)
 
 
 class LoyaltyEarn(BaseModel):
@@ -118,37 +140,37 @@ class LoyaltyEarn(BaseModel):
 
 class LoyaltyAdjust(BaseModel):
     customer_id: uuid.UUID
-    points: int
+    points: int = Field(ge=-MAX_POINTS_MOVEMENT, le=MAX_POINTS_MOVEMENT)
     reason: str = Field(min_length=1, max_length=255)
-    idempotency_key: str | None = Field(default=None, max_length=127)
+    idempotency_key: IdempotencyKey
 
 
 class LoyaltyRedeem(BaseModel):
     customer_id: uuid.UUID
-    points: int = Field(ge=1)
-    currency: str = Field(default="EGP", min_length=3, max_length=3)
-    idempotency_key: str | None = Field(default=None, max_length=127)
+    points: int = Field(ge=1, le=MAX_POINTS_MOVEMENT)
+    currency: Currency = None
+    idempotency_key: IdempotencyKey
 
 
 class PreferenceIn(BaseModel):
     preferred_size: str | None = Field(default=None, max_length=15)
-    preferred_colors: list[str] = Field(default_factory=list, max_length=20)
-    occasions: list[str] = Field(default_factory=list, max_length=20)
+    preferred_colors: list[Annotated[str, Field(max_length=63)]] = Field(
+        default_factory=list, max_length=20
+    )
+    occasions: list[Annotated[str, Field(max_length=63)]] = Field(
+        default_factory=list, max_length=20
+    )
 
 
 class ConsentGrantIn(BaseModel):
-    channel: str = Field(min_length=1, max_length=31)
-    purpose: str = Field(
-        pattern="^(service_messages|marketing|ai_processing|analytics|personalization)$"
-    )
+    channel: str = Field(pattern=_CHANNEL_PATTERN)
+    purpose: str = Field(pattern=_PURPOSE_PATTERN)
     source: str | None = Field(default=None, max_length=63)
 
 
 class ConsentRevokeIn(BaseModel):
-    purpose: str = Field(
-        pattern="^(service_messages|marketing|ai_processing|analytics|personalization)$"
-    )
-    channel: str | None = Field(default=None, max_length=31)
+    purpose: str = Field(pattern=_PURPOSE_PATTERN)
+    channel: str | None = Field(default=None, pattern=_CHANNEL_PATTERN)
 
 
 class NoReceiptReturnIn(BaseModel):
@@ -156,12 +178,12 @@ class NoReceiptReturnIn(BaseModel):
     item_description: str = Field(min_length=1, max_length=255)
     quantity: int = Field(default=1, ge=1, le=1000)
     condition: str = Field(default="sellable", pattern="^(sellable|damaged)$")
-    credit_amount: Decimal = Field(gt=0)
-    currency: str = Field(default="EGP", min_length=3, max_length=3)
+    credit_amount: Decimal = Field(gt=0, le=MAX_NO_RECEIPT_CREDIT, decimal_places=2)
+    currency: Currency = None
     variant_id: uuid.UUID | None = None
     warehouse_id: uuid.UUID | None = None
     note: str | None = Field(default=None, max_length=2000)
-    idempotency_key: str | None = Field(default=None, max_length=127)
+    idempotency_key: IdempotencyKey
 
 
 # ----------------------------------------------------------------- dicts ----
@@ -228,6 +250,11 @@ def _program_dict(program) -> dict | None:
     }
 
 
+def _currency(ctx: TenantContext, stated: str | None) -> str:
+    """The stated currency, or the tenant's own from the request context."""
+    return stated or ctx.currency
+
+
 # ----------------------------------------------------------- store credit ----
 
 
@@ -249,6 +276,7 @@ async def list_credit_accounts(ctx: ReadCtx):
             }
             for a in accounts
         ],
+        "total_accounts": await StoreCreditService.account_count(ctx.session, ctx.tenant_id),
         "liability": await StoreCreditService.total_liability(ctx.session, ctx.tenant_id),
     }
 
@@ -257,13 +285,14 @@ async def list_credit_accounts(ctx: ReadCtx):
 async def customer_credit(
     ctx: ReadCtx,
     customer_id: uuid.UUID,
-    currency: Annotated[str, Query(min_length=3, max_length=3)] = "EGP",
+    currency: Annotated[str | None, Query(pattern=r"^[A-Za-z]{3}$")] = None,
 ):
-    balance = await StoreCreditService.balance(ctx.session, ctx.tenant_id, customer_id, currency)
+    stated = _currency(ctx, currency)
+    balance = await StoreCreditService.balance(ctx.session, ctx.tenant_id, customer_id, stated)
     entries = await StoreCreditService.entries(ctx.session, ctx.tenant_id, customer_id)
     return {
         "customer_id": str(customer_id),
-        "currency": currency.upper(),
+        "currency": stated.upper(),
         "balance": str(balance),
         "entries": [_credit_entry_dict(e) for e in entries],
     }
@@ -277,7 +306,7 @@ async def issue_credit(ctx: ManagerCtx, body: CreditIssue):
         customer_id=body.customer_id,
         kind="issue",
         amount=body.amount,
-        currency=body.currency,
+        currency=_currency(ctx, body.currency),
         reason=body.reason,
         idempotency_key=body.idempotency_key,
         actor_user_id=ctx.user.id,
@@ -287,15 +316,13 @@ async def issue_credit(ctx: ManagerCtx, body: CreditIssue):
 
 @router.post("/store-credit/redeem", status_code=201)
 async def redeem_credit(ctx: TillCtx, body: CreditRedeem):
-    entry = await StoreCreditService.move(
+    entry = await StoreCreditService.redeem(
         ctx.session,
         ctx.tenant_id,
         customer_id=body.customer_id,
-        kind="redeem",
-        amount=-body.amount,
-        currency=body.currency,
-        reference_type=body.reference_type,
-        reference_id=body.reference_id,
+        order_id=body.order_id,
+        amount=body.amount,
+        currency=_currency(ctx, body.currency),
         idempotency_key=body.idempotency_key,
         actor_user_id=ctx.user.id,
     )
@@ -310,7 +337,7 @@ async def adjust_credit(ctx: ManagerCtx, body: CreditAdjust):
         customer_id=body.customer_id,
         kind="adjust",
         amount=body.amount,
-        currency=body.currency,
+        currency=_currency(ctx, body.currency),
         reason=body.reason,
         idempotency_key=body.idempotency_key,
         actor_user_id=ctx.user.id,
@@ -327,24 +354,30 @@ async def list_gift_cards(
     status: Annotated[str | None, Query(pattern="^(active|redeemed|void|expired)$")] = None,
 ):
     cards = await GiftCardService.list_cards(ctx.session, ctx.tenant_id, status=status)
-    return {"cards": [_gift_card_dict(c) for c in cards]}
+    return {
+        "cards": [_gift_card_dict(c) for c in cards],
+        "total_cards": await GiftCardService.card_count(ctx.session, ctx.tenant_id),
+    }
 
 
 @router.post("/gift-cards", status_code=201)
-async def issue_gift_card(ctx: TillCtx, body: GiftCardIssue):
+async def issue_gift_card(ctx: ManagerCtx, body: GiftCardIssue):
+    """Issuing a card creates shop liability: a manager action, capped."""
     card, code = await GiftCardService.issue(
         ctx.session,
         ctx.tenant_id,
         amount=body.amount,
-        currency=body.currency,
+        currency=_currency(ctx, body.currency),
         purchaser_customer_id=body.purchaser_customer_id,
         recipient_customer_id=body.recipient_customer_id,
         recipient_name=body.recipient_name,
         expires_at=body.expires_at,
+        idempotency_key=body.idempotency_key,
         actor_user_id=ctx.user.id,
     )
-    # The plaintext code exists only in this response.
-    return {**_gift_card_dict(card), "code": code}
+    # The plaintext code exists only in the first response; a replay of
+    # the same attempt returns the card without it.
+    return {**_gift_card_dict(card), "code": code, "replayed": code is None}
 
 
 @router.post("/gift-cards/check")
@@ -359,9 +392,8 @@ async def redeem_gift_card(ctx: TillCtx, body: GiftCardRedeem):
         ctx.session,
         ctx.tenant_id,
         code=body.code,
+        order_id=body.order_id,
         amount=body.amount,
-        reference_type=body.reference_type,
-        reference_id=body.reference_id,
         idempotency_key=body.idempotency_key,
         actor_user_id=ctx.user.id,
     )
@@ -370,6 +402,8 @@ async def redeem_gift_card(ctx: TillCtx, body: GiftCardRedeem):
         "gift_card_id": str(entry.gift_card_id),
         "amount": str(entry.amount),
         "balance_after": str(entry.balance_after),
+        "currency": entry.currency,
+        "order_id": str(entry.reference_id) if entry.reference_id else None,
         "created_at": entry.created_at.isoformat(),
     }
 
@@ -388,9 +422,9 @@ async def void_gift_card(ctx: ManagerCtx, card_id: uuid.UUID, body: GiftCardVoid
 @router.get("/loyalty/program")
 async def get_loyalty_program(
     ctx: ReadCtx,
-    currency: Annotated[str, Query(min_length=3, max_length=3)] = "EGP",
+    currency: Annotated[str | None, Query(pattern=r"^[A-Za-z]{3}$")] = None,
 ):
-    program = await LoyaltyService.program(ctx.session, ctx.tenant_id, currency)
+    program = await LoyaltyService.program(ctx.session, ctx.tenant_id, _currency(ctx, currency))
     return {"program": _program_dict(program)}
 
 
@@ -399,7 +433,7 @@ async def put_loyalty_program(ctx: ManagerCtx, body: LoyaltyProgramIn):
     program = await LoyaltyService.upsert_program(
         ctx.session,
         ctx.tenant_id,
-        currency=body.currency,
+        currency=_currency(ctx, body.currency),
         enabled=body.enabled,
         points_per_currency_unit=body.points_per_currency_unit,
         points_per_credit_unit=body.points_per_credit_unit,
@@ -450,7 +484,7 @@ async def redeem_loyalty(ctx: TillCtx, body: LoyaltyRedeem):
         ctx.tenant_id,
         customer_id=body.customer_id,
         points=body.points,
-        currency=body.currency,
+        currency=_currency(ctx, body.currency),
         idempotency_key=body.idempotency_key,
         actor_user_id=ctx.user.id,
     )
@@ -467,18 +501,17 @@ async def redeem_loyalty(ctx: TillCtx, body: LoyaltyRedeem):
 async def rfm(
     ctx: ReadCtx,
     days: Annotated[int, Query(ge=1, le=1825)] = 365,
-    currency: Annotated[str, Query(min_length=3, max_length=3)] = "EGP",
+    currency: Annotated[str | None, Query(pattern=r"^[A-Za-z]{3}$")] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
 ):
-    scored = await RfmService.scores(
-        ctx.session, ctx.tenant_id, days=days, currency=currency, limit=limit
+    stated = _currency(ctx, currency)
+    scored, segments, total_customers = await RfmService.scores(
+        ctx.session, ctx.tenant_id, days=days, currency=stated, limit=limit
     )
-    segments: dict[str, int] = {}
-    for score, _name in scored:
-        segments[score.segment] = segments.get(score.segment, 0) + 1
     return {
         "days": days,
-        "currency": currency.upper(),
+        "currency": stated.upper(),
+        "total_customers": total_customers,
         "customers": [
             {
                 "customer_id": str(s.customer_id),
@@ -571,6 +604,9 @@ async def grant_consent(ctx: WriteCtx, customer_id: uuid.UUID, body: ConsentGran
 @router.post("/consents/customers/{customer_id}/revoke")
 async def revoke_consent(ctx: WriteCtx, customer_id: uuid.UUID, body: ConsentRevokeIn):
     _purposes, ConsentService = _consent_centre()
+    had_preference = body.purpose == "personalization" and await PreferenceService.exists(
+        ctx.session, ctx.tenant_id, customer_id
+    )
     revoked = await ConsentService.revoke_purpose(
         ctx.session,
         ctx.tenant_id,
@@ -578,10 +614,11 @@ async def revoke_consent(ctx: WriteCtx, customer_id: uuid.UUID, body: ConsentRev
         purpose=body.purpose,
         channel=body.channel,
     )
-    preference_erased = False
-    if body.purpose == "personalization":
-        # The profile exists only under this consent; revoking erases it.
-        preference_erased = await PreferenceService.erase(ctx.session, ctx.tenant_id, customer_id)
+    # The profile exists only under this consent; the revoke service
+    # erases it when no granted channel remains.
+    preference_erased = had_preference and not await PreferenceService.exists(
+        ctx.session, ctx.tenant_id, customer_id
+    )
     return {"revoked": revoked, "preference_erased": preference_erased}
 
 
@@ -621,6 +658,8 @@ async def list_no_receipt_returns(ctx: ReadCtx):
                 "condition": r.condition,
                 "credit_amount": str(r.credit_amount),
                 "currency": r.currency,
+                "variant_id": str(r.variant_id) if r.variant_id else None,
+                "warehouse_id": str(r.warehouse_id) if r.warehouse_id else None,
                 "restocked": r.restocked,
                 "created_at": r.created_at.isoformat(),
             }
@@ -639,7 +678,7 @@ async def create_no_receipt_return(ctx: ManagerCtx, body: NoReceiptReturnIn):
         quantity=body.quantity,
         condition=body.condition,
         credit_amount=body.credit_amount,
-        currency=body.currency,
+        currency=_currency(ctx, body.currency),
         variant_id=body.variant_id,
         warehouse_id=body.warehouse_id,
         note=body.note,
@@ -654,6 +693,8 @@ async def create_no_receipt_return(ctx: ManagerCtx, body: NoReceiptReturnIn):
         "condition": record.condition,
         "credit_amount": str(record.credit_amount),
         "currency": record.currency,
+        "variant_id": str(record.variant_id) if record.variant_id else None,
+        "warehouse_id": str(record.warehouse_id) if record.warehouse_id else None,
         "restocked": record.restocked,
         "store_credit_entry_id": (
             str(record.store_credit_entry_id) if record.store_credit_entry_id else None

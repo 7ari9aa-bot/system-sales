@@ -212,9 +212,11 @@ DOMAIN_PRIORITIES: dict[str, EventPriority] = {
     "gift_card.issued": EventPriority.CRITICAL_SYSTEM,
     "gift_card.redeemed": EventPriority.CRITICAL_SYSTEM,
     "gift_card.voided": EventPriority.CRITICAL_SYSTEM,
+    "gift_card.expired": EventPriority.CRITICAL_SYSTEM,
     "loyalty.earn": EventPriority.CRITICAL_SYSTEM,
     "loyalty.redeem": EventPriority.CRITICAL_SYSTEM,
     "loyalty.adjust": EventPriority.CRITICAL_SYSTEM,
+    "loyalty.earn_reversal": EventPriority.CRITICAL_SYSTEM,
     "no_receipt_return.created": EventPriority.CRITICAL_SYSTEM,
 }
 

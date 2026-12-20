@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { Search } from "lucide-react";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { shopCurrencyCode } from "@/cashier/lib/format";
 
 /**
  * Shared pieces for the customer-value pages (store credit, gift cards,
@@ -142,4 +143,111 @@ export function moneyText(value, currency) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })} ${currency || ""}`.trim();
+}
+
+/** The merchant's own currency for a money write, or undefined while the
+ *  session has not named it yet (the server then uses the tenant's). */
+export function merchantCurrency() {
+  return shopCurrencyCode() || undefined;
+}
+
+function freshAttemptKey() {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+  return `ui-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+/**
+ * One idempotency key per attempt: stable while the same form values are
+ * retried (a lost response replays instead of moving money twice), new
+ * when the values change, and rotated after a success so the next
+ * identical operation is a new movement, not a replay.
+ */
+export function useAttemptKey(signature) {
+  const [nonce, setNonce] = useState(0);
+  const key = useMemo(() => freshAttemptKey(), [signature, nonce]);
+  return [key, () => setNonce((n) => n + 1)];
+}
+
+/** Pick a real product variant by name/SKU search, for a restock return. */
+export function VariantPicker({ value, onChange }) {
+  const L = useL();
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState([]);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setResults([]);
+      return undefined;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const data = await api(`/products/page?q=${encodeURIComponent(q)}&status=active&limit=20`);
+        setResults(data.items || []);
+      } catch {
+        setResults([]);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  if (value) {
+    return (
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2">
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{value.label}</span>
+        <button
+          type="button"
+          onClick={() => onChange(null)}
+          className="rounded-lg border border-border px-2.5 py-1.5 text-[12.5px] font-medium hover:border-primary"
+        >
+          {L("تغيير الصنف", "Change item")}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <span className="relative block">
+        <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={L("ابحث باسم المنتج أو رمز الصنف", "Search by product name or SKU")}
+          aria-label={L("ابحث عن صنف", "Search for an item")}
+          className={`${inputClass} ps-9`}
+        />
+      </span>
+      {results.length > 0 && (
+        <ul className="mt-2 flex flex-col gap-2">
+          {results.flatMap((product) =>
+            (product.variants || [])
+              .filter((variant) => variant.is_active)
+              .map((variant) => {
+                const options = Object.values(variant.option_values || {})
+                  .filter(Boolean)
+                  .join(" / ");
+                const label = options ? `${product.title} — ${options}` : product.title;
+                return (
+                  <li key={variant.id}>
+                    <button
+                      type="button"
+                      onClick={() => onChange({ id: variant.id, label })}
+                      className="flex w-full items-center gap-3 rounded-xl border border-border px-3 py-2 text-start hover:border-primary"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-[13px]">{label}</span>
+                      {variant.sku && (
+                        <span className="text-[12.5px] text-muted-foreground" dir="ltr">
+                          {variant.sku}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })
+          )}
+        </ul>
+      )}
+    </div>
+  );
 }

@@ -109,6 +109,11 @@ _GUARDED_TABLES: frozenset[str] = frozenset(
         "supplier_return_lines",
         "variant_cost_history",
         "variant_stock_settings",
+        # Customer-value ledgers (fe2026122002): append-only, DELETE
+        # revoked from sales_app, removed by the guarded function.
+        "store_credit_entries",
+        "gift_card_entries",
+        "loyalty_entries",
     }
 )
 _SKIPPED_TABLES: frozenset[str] = frozenset(
@@ -198,11 +203,13 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     # customer_value ledgers, child-first: no-receipt returns point at
     # store-credit entries, entries point at their accounts/cards.
     ("public.no_receipt_returns", "delete"),
-    ("public.store_credit_entries", "delete"),
+    # The three entry ledgers are append-only (DELETE revoked from the
+    # app role, trigger behind it): the guarded function removes them.
+    ("public.store_credit_entries", "guarded"),
     ("public.store_credit_accounts", "delete"),
-    ("public.gift_card_entries", "delete"),
+    ("public.gift_card_entries", "guarded"),
     ("public.gift_cards", "delete"),
-    ("public.loyalty_entries", "delete"),
+    ("public.loyalty_entries", "guarded"),
     ("public.loyalty_accounts", "delete"),
     ("public.loyalty_programs", "delete"),
     ("public.customer_preferences", "delete"),

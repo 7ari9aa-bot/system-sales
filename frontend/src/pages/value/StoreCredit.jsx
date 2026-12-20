@@ -1,7 +1,17 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { PageHeader, SectionCard } from "@/components/dashboard/ui";
 import { api } from "@/lib/api";
-import { CustomerPicker, CustomerValueNav, ErrorNote, inputClass, moneyText, useL } from "./shared";
+import {
+  CustomerPicker,
+  CustomerValueNav,
+  ErrorNote,
+  VariantPicker,
+  inputClass,
+  merchantCurrency,
+  moneyText,
+  useAttemptKey,
+  useL,
+} from "./shared";
 
 const KIND = {
   issue: ["إصدار رصيد", "Issued"],
@@ -30,6 +40,24 @@ export default function StoreCredit() {
   const [returnItem, setReturnItem] = useState("");
   const [returnAmount, setReturnAmount] = useState("");
   const [returnCondition, setReturnCondition] = useState("sellable");
+  const [returnVariant, setReturnVariant] = useState(null);
+  const [returnQuantity, setReturnQuantity] = useState("1");
+  const [warehouses, setWarehouses] = useState([]);
+  const [returnWarehouse, setReturnWarehouse] = useState("");
+  const [issueKey, rotateIssueKey] = useAttemptKey(
+    JSON.stringify([customer?.id, amount, reason])
+  );
+  const [returnKey, rotateReturnKey] = useAttemptKey(
+    JSON.stringify([
+      customer?.id,
+      returnItem,
+      returnAmount,
+      returnCondition,
+      returnVariant?.id,
+      returnQuantity,
+      returnWarehouse,
+    ])
+  );
 
   const load = useCallback(async () => {
     try {
@@ -44,6 +72,13 @@ export default function StoreCredit() {
 
   useEffect(() => {
     load();
+    api("/warehouses")
+      .then((data) =>
+        setWarehouses(
+          (Array.isArray(data) ? data : []).filter((w) => w.is_active !== false)
+        )
+      )
+      .catch(() => setWarehouses([]));
   }, [load]);
 
   useEffect(() => {
@@ -51,7 +86,10 @@ export default function StoreCredit() {
       setDetail(null);
       return;
     }
-    api(`/customer-value/store-credit/customers/${customer.id}`)
+    api(
+        `/customer-value/store-credit/customers/${customer.id}` +
+          (merchantCurrency() ? `?currency=${merchantCurrency()}` : "")
+      )
       .then(setDetail)
       .catch((e) => setError(e?.message || L("تعذّر تحميل رصيد العميل.", "Could not load the customer balance.")));
   }, [customer]);
@@ -65,14 +103,19 @@ export default function StoreCredit() {
         body: JSON.stringify({
           customer_id: customer.id,
           amount,
+          currency: merchantCurrency(),
           reason: reason.trim(),
-          idempotency_key: `ui-issue-${customer.id}-${Date.now()}`,
+          idempotency_key: issueKey,
         }),
       });
+      rotateIssueKey();
       setAmount("");
       setReason("");
       const [fresh] = await Promise.all([
-        api(`/customer-value/store-credit/customers/${customer.id}`),
+        api(
+        `/customer-value/store-credit/customers/${customer.id}` +
+          (merchantCurrency() ? `?currency=${merchantCurrency()}` : "")
+      ),
         load(),
       ]);
       setDetail(fresh);
@@ -93,15 +136,25 @@ export default function StoreCredit() {
         body: JSON.stringify({
           customer_id: customer.id,
           item_description: returnItem.trim(),
+          quantity: Number(returnQuantity) || 1,
           condition: returnCondition,
           credit_amount: returnAmount,
-          idempotency_key: `ui-nrr-${customer.id}-${Date.now()}`,
+          currency: merchantCurrency(),
+          variant_id: returnVariant?.id || null,
+          warehouse_id: returnWarehouse || null,
+          idempotency_key: returnKey,
         }),
       });
+      rotateReturnKey();
       setReturnItem("");
       setReturnAmount("");
+      setReturnVariant(null);
+      setReturnQuantity("1");
       const [fresh] = await Promise.all([
-        api(`/customer-value/store-credit/customers/${customer.id}`),
+        api(
+        `/customer-value/store-credit/customers/${customer.id}` +
+          (merchantCurrency() ? `?currency=${merchantCurrency()}` : "")
+      ),
         load(),
       ]);
       setDetail(fresh);
@@ -213,9 +266,50 @@ export default function StoreCredit() {
             </select>
           </label>
         </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <label className="block text-[12.5px] font-medium">
+            {L("الصنف المحدد (لإعادته إلى المخزون)", "Identified item (to restock)")}
+            <span className="mt-1.5 block">
+              <VariantPicker value={returnVariant} onChange={setReturnVariant} />
+            </span>
+          </label>
+          <label className="block text-[12.5px] font-medium">
+            {L("الكمية", "Quantity")}
+            <input
+              type="number"
+              min="1"
+              max="1000"
+              step="1"
+              value={returnQuantity}
+              onChange={(e) => setReturnQuantity(e.target.value)}
+              className={`${inputClass} mt-1.5`}
+            />
+          </label>
+          <label className="block text-[12.5px] font-medium">
+            {L("المخزن", "Warehouse")}
+            <select
+              value={returnWarehouse}
+              onChange={(e) => setReturnWarehouse(e.target.value)}
+              className={`${inputClass} mt-1.5`}
+            >
+              <option value="">{L("المخزن الافتراضي", "Default warehouse")}</option>
+              {warehouses.map((warehouse) => (
+                <option key={warehouse.id} value={warehouse.id}>
+                  {warehouse.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <button
           type="button"
-          disabled={busy || !customer || !returnItem.trim() || !(Number(returnAmount) > 0)}
+          disabled={
+            busy ||
+            !customer ||
+            !returnItem.trim() ||
+            !(Number(returnAmount) > 0) ||
+            !(Number(returnQuantity) >= 1)
+          }
           onClick={noReceiptReturn}
           className="mt-3 rounded-xl border border-border bg-card px-4 py-2 text-[13px] font-semibold hover:border-primary disabled:opacity-50"
         >

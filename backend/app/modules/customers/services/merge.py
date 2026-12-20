@@ -36,6 +36,14 @@ from sqlalchemy import select, text
 from app.modules.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
 
 
+def _customer_value():
+    """The customer-value merge door — core, so no import cycle closes
+    (the customer_value module imports customers for its live lock)."""
+    from app.core import customer_value
+
+    return customer_value
+
+
 class IdentityMergeService:
     """Spec §27-28: resolve duplicate customers into one canonical record.
 
@@ -1069,14 +1077,24 @@ class IdentityMergeService:
                     "  WHERE tenant_id = :t AND customer_id = ANY(:ids)) "
                     "OR EXISTS (SELECT 1 FROM customer_ledger "
                     "  WHERE tenant_id = :t AND customer_id = ANY(:ids) "
-                    "  GROUP BY customer_id HAVING sum(amount) <> 0)"
+                    "  GROUP BY customer_id HAVING sum(amount) <> 0) "
+                    # Store credit and loyalty points are money the shop
+                    # owes; consolidating them onto the survivor is the
+                    # same manager act as consolidating a credit account.
+                    "OR EXISTS (SELECT 1 FROM store_credit_accounts "
+                    "  WHERE tenant_id = :t AND customer_id = ANY(:ids) "
+                    "  AND balance <> 0) "
+                    "OR EXISTS (SELECT 1 FROM loyalty_accounts "
+                    "  WHERE tenant_id = :t AND customer_id = ANY(:ids) "
+                    "  AND points_balance <> 0)"
                 ),
                 {"t": tenant_id, "ids": list(customer_ids)},
             )
         ).scalar_one()
         if carries_credit:
             raise PermissionDeniedError(
-                "لأحد السجلين حساب آجل أو رصيد؛ الدمج والتراجع عنه يحتاجان صلاحية تجاوز نقطة البيع"
+                "لأحد السجلين حساب آجل أو رصيد متجر أو نقاط ولاء؛ "
+                "الدمج والتراجع عنه يحتاجان صلاحية تجاوز نقطة البيع"
             )
 
     @staticmethod
@@ -1258,6 +1276,18 @@ class IdentityMergeService:
             performed_by_user_id=performed_by_user_id,
         )
 
+        # Store credit, loyalty points, gift-card pointers, the consented
+        # profile and no-receipt returns move to the survivor too —
+        # balances by ledger entries, never left split on the tombstone.
+        customer_value_record = await _customer_value().transfer_customer_value_on_merge(
+            session,
+            tenant_id,
+            canonical_customer_id=canonical_customer_id,
+            merged_away_customer_id=merged_away_customer_id,
+            event_id=event_id,
+            actor_user_id=performed_by_user_id,
+        )
+
         # Tombstone the merged-away customer with a redirect.
         await session.execute(
             text(
@@ -1297,6 +1327,7 @@ class IdentityMergeService:
                 "remapped": remapped,
                 "folded_conversations": folds,
                 "customer_account": account_record,
+                "customer_value": customer_value_record,
                 "canonical_tag_ids_before": canonical_tag_ids,
                 "away_tag_ids_before": away_tag_ids,
                 "lifetime_value_before": {
@@ -1747,6 +1778,18 @@ class IdentityMergeService:
             event_id=event.id,
             performed_by_user_id=performed_by_user_id,
             event_created_at=event.created_at,
+        )
+
+        # The customer-value transfer reverses from its own record
+        # (absent on merges recorded before it existed: nothing moved).
+        await _customer_value().reverse_customer_value_on_undo(
+            session,
+            tenant_id,
+            canonical_customer_id=canonical_id,
+            merged_away_customer_id=away_id,
+            record=details.get("customer_value"),
+            event_id=event.id,
+            actor_user_id=performed_by_user_id,
         )
 
         # Lifetime values: the restored customer regains its pre-merge

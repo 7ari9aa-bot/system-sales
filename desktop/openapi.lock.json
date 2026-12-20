@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 900,
-    "sha256": "2e03645ff8a0b038f987982d5d4f3253b054eda9be62efb114b9b04696793fb1",
+    "sha256": "390d8c6117e1ba541a2819b2b15a69794f34ae799d547658ddb3448592269303",
     "typed_operations": 509
   },
   "spec": {
@@ -6836,8 +6836,7 @@
         "ConsentGrant": {
           "properties": {
             "channel": {
-              "maxLength": 31,
-              "minLength": 1,
+              "pattern": "^(whatsapp|instagram|messenger|facebook|telegram|webchat|in_store|email|sms)$",
               "title": "Channel",
               "type": "string"
             },
@@ -6880,8 +6879,7 @@
         "ConsentGrantIn": {
           "properties": {
             "channel": {
-              "maxLength": 31,
-              "minLength": 1,
+              "pattern": "^(whatsapp|instagram|messenger|facebook|telegram|webchat|in_store|email|sms)$",
               "title": "Channel",
               "type": "string"
             },
@@ -6915,7 +6913,7 @@
             "channel": {
               "anyOf": [
                 {
-                  "maxLength": 31,
+                  "pattern": "^(whatsapp|instagram|messenger|facebook|telegram|webchat|in_store|email|sms)$",
                   "type": "string"
                 },
                 {
@@ -8670,21 +8668,28 @@
             "amount": {
               "anyOf": [
                 {
+                  "maximum": 1000000.0,
+                  "minimum": -1000000.0,
                   "type": "number"
                 },
                 {
-                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
                   "type": "string"
                 }
               ],
               "title": "Amount"
             },
             "currency": {
-              "default": "EGP",
-              "maxLength": 3,
-              "minLength": 3,
-              "title": "Currency",
-              "type": "string"
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z]{3}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
             },
             "customer_id": {
               "format": "uuid",
@@ -8692,16 +8697,10 @@
               "type": "string"
             },
             "idempotency_key": {
-              "anyOf": [
-                {
-                  "maxLength": 127,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Idempotency Key"
+              "maxLength": 127,
+              "minLength": 8,
+              "title": "Idempotency Key",
+              "type": "string"
             },
             "reason": {
               "maxLength": 255,
@@ -8713,7 +8712,8 @@
           "required": [
             "customer_id",
             "amount",
-            "reason"
+            "reason",
+            "idempotency_key"
           ],
           "title": "CreditAdjust",
           "type": "object"
@@ -8724,21 +8724,27 @@
               "anyOf": [
                 {
                   "exclusiveMinimum": 0.0,
+                  "maximum": 1000000.0,
                   "type": "number"
                 },
                 {
-                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
                   "type": "string"
                 }
               ],
               "title": "Amount"
             },
             "currency": {
-              "default": "EGP",
-              "maxLength": 3,
-              "minLength": 3,
-              "title": "Currency",
-              "type": "string"
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z]{3}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
             },
             "customer_id": {
               "format": "uuid",
@@ -8746,16 +8752,10 @@
               "type": "string"
             },
             "idempotency_key": {
-              "anyOf": [
-                {
-                  "maxLength": 127,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Idempotency Key"
+              "maxLength": 127,
+              "minLength": 8,
+              "title": "Idempotency Key",
+              "type": "string"
             },
             "reason": {
               "maxLength": 255,
@@ -8767,7 +8767,8 @@
           "required": [
             "customer_id",
             "amount",
-            "reason"
+            "reason",
+            "idempotency_key"
           ],
           "title": "CreditIssue",
           "type": "object"
@@ -8778,21 +8779,27 @@
               "anyOf": [
                 {
                   "exclusiveMinimum": 0.0,
+                  "maximum": 1000000.0,
                   "type": "number"
                 },
                 {
-                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
                   "type": "string"
                 }
               ],
               "title": "Amount"
             },
             "currency": {
-              "default": "EGP",
-              "maxLength": 3,
-              "minLength": 3,
-              "title": "Currency",
-              "type": "string"
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z]{3}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
             },
             "customer_id": {
               "format": "uuid",
@@ -8800,45 +8807,22 @@
               "type": "string"
             },
             "idempotency_key": {
-              "anyOf": [
-                {
-                  "maxLength": 127,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Idempotency Key"
+              "maxLength": 127,
+              "minLength": 8,
+              "title": "Idempotency Key",
+              "type": "string"
             },
-            "reference_id": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Reference Id"
-            },
-            "reference_type": {
-              "anyOf": [
-                {
-                  "maxLength": 31,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Reference Type"
+            "order_id": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
             }
           },
           "required": [
             "customer_id",
-            "amount"
+            "order_id",
+            "amount",
+            "idempotency_key"
           ],
           "title": "CreditRedeem",
           "type": "object"
@@ -15582,21 +15566,27 @@
               "anyOf": [
                 {
                   "exclusiveMinimum": 0.0,
+                  "maximum": 100000.0,
                   "type": "number"
                 },
                 {
-                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
                   "type": "string"
                 }
               ],
               "title": "Amount"
             },
             "currency": {
-              "default": "EGP",
-              "maxLength": 3,
-              "minLength": 3,
-              "title": "Currency",
-              "type": "string"
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z]{3}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
             },
             "expires_at": {
               "anyOf": [
@@ -15609,6 +15599,12 @@
                 }
               ],
               "title": "Expires At"
+            },
+            "idempotency_key": {
+              "maxLength": 127,
+              "minLength": 8,
+              "title": "Idempotency Key",
+              "type": "string"
             },
             "purchaser_customer_id": {
               "anyOf": [
@@ -15648,7 +15644,8 @@
             }
           },
           "required": [
-            "amount"
+            "amount",
+            "idempotency_key"
           ],
           "title": "GiftCardIssue",
           "type": "object"
@@ -15659,10 +15656,11 @@
               "anyOf": [
                 {
                   "exclusiveMinimum": 0.0,
+                  "maximum": 1000000.0,
                   "type": "number"
                 },
                 {
-                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
                   "type": "string"
                 }
               ],
@@ -15675,45 +15673,22 @@
               "type": "string"
             },
             "idempotency_key": {
-              "anyOf": [
-                {
-                  "maxLength": 127,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Idempotency Key"
+              "maxLength": 127,
+              "minLength": 8,
+              "title": "Idempotency Key",
+              "type": "string"
             },
-            "reference_id": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Reference Id"
-            },
-            "reference_type": {
-              "anyOf": [
-                {
-                  "maxLength": 31,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Reference Type"
+            "order_id": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
             }
           },
           "required": [
             "code",
-            "amount"
+            "order_id",
+            "amount",
+            "idempotency_key"
           ],
           "title": "GiftCardRedeem",
           "type": "object"
@@ -18927,18 +18902,14 @@
               "type": "string"
             },
             "idempotency_key": {
-              "anyOf": [
-                {
-                  "maxLength": 127,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Idempotency Key"
+              "maxLength": 127,
+              "minLength": 8,
+              "title": "Idempotency Key",
+              "type": "string"
             },
             "points": {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
               "title": "Points",
               "type": "integer"
             },
@@ -18952,7 +18923,8 @@
           "required": [
             "customer_id",
             "points",
-            "reason"
+            "reason",
+            "idempotency_key"
           ],
           "title": "LoyaltyAdjust",
           "type": "object"
@@ -18974,22 +18946,29 @@
         "LoyaltyProgramIn": {
           "properties": {
             "currency": {
-              "default": "EGP",
-              "maxLength": 3,
-              "minLength": 3,
-              "title": "Currency",
-              "type": "string"
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z]{3}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
             },
             "enabled": {
               "title": "Enabled",
               "type": "boolean"
             },
             "min_redeem_points": {
+              "maximum": 10000000.0,
               "minimum": 1.0,
               "title": "Min Redeem Points",
               "type": "integer"
             },
             "points_per_credit_unit": {
+              "maximum": 1000000.0,
               "minimum": 1.0,
               "title": "Points Per Credit Unit",
               "type": "integer"
@@ -18998,10 +18977,11 @@
               "anyOf": [
                 {
                   "exclusiveMinimum": 0.0,
+                  "maximum": 1000.0,
                   "type": "number"
                 },
                 {
-                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,4}0*$",
                   "type": "string"
                 }
               ],
@@ -19020,11 +19000,16 @@
         "LoyaltyRedeem": {
           "properties": {
             "currency": {
-              "default": "EGP",
-              "maxLength": 3,
-              "minLength": 3,
-              "title": "Currency",
-              "type": "string"
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z]{3}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
             },
             "customer_id": {
               "format": "uuid",
@@ -19032,18 +19017,13 @@
               "type": "string"
             },
             "idempotency_key": {
-              "anyOf": [
-                {
-                  "maxLength": 127,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Idempotency Key"
+              "maxLength": 127,
+              "minLength": 8,
+              "title": "Idempotency Key",
+              "type": "string"
             },
             "points": {
+              "maximum": 10000000.0,
               "minimum": 1.0,
               "title": "Points",
               "type": "integer"
@@ -19051,7 +19031,8 @@
           },
           "required": [
             "customer_id",
-            "points"
+            "points",
+            "idempotency_key"
           ],
           "title": "LoyaltyRedeem",
           "type": "object"
@@ -21402,21 +21383,27 @@
               "anyOf": [
                 {
                   "exclusiveMinimum": 0.0,
+                  "maximum": 100000.0,
                   "type": "number"
                 },
                 {
-                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
                   "type": "string"
                 }
               ],
               "title": "Credit Amount"
             },
             "currency": {
-              "default": "EGP",
-              "maxLength": 3,
-              "minLength": 3,
-              "title": "Currency",
-              "type": "string"
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z]{3}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
             },
             "customer_id": {
               "format": "uuid",
@@ -21424,16 +21411,10 @@
               "type": "string"
             },
             "idempotency_key": {
-              "anyOf": [
-                {
-                  "maxLength": 127,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Idempotency Key"
+              "maxLength": 127,
+              "minLength": 8,
+              "title": "Idempotency Key",
+              "type": "string"
             },
             "item_description": {
               "maxLength": 255,
@@ -21488,7 +21469,8 @@
           "required": [
             "customer_id",
             "item_description",
-            "credit_amount"
+            "credit_amount",
+            "idempotency_key"
           ],
           "title": "NoReceiptReturnIn",
           "type": "object"
@@ -24812,6 +24794,7 @@
           "properties": {
             "occasions": {
               "items": {
+                "maxLength": 63,
                 "type": "string"
               },
               "maxItems": 20,
@@ -24820,6 +24803,7 @@
             },
             "preferred_colors": {
               "items": {
+                "maxLength": 63,
                 "type": "string"
               },
               "maxItems": 20,
@@ -59584,6 +59568,7 @@
           ]
         },
         "post": {
+          "description": "Issuing a card creates shop liability: a manager action, capped.",
           "operationId": "issue_gift_card_api_v1_customer_value_gift_cards_post",
           "parameters": [
             {
@@ -60336,11 +60321,16 @@
               "name": "currency",
               "required": false,
               "schema": {
-                "default": "EGP",
-                "maxLength": 3,
-                "minLength": 3,
-                "title": "Currency",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "pattern": "^[A-Za-z]{3}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Currency"
               }
             },
             {
@@ -60976,11 +60966,16 @@
               "name": "currency",
               "required": false,
               "schema": {
-                "default": "EGP",
-                "maxLength": 3,
-                "minLength": 3,
-                "title": "Currency",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "pattern": "^[A-Za-z]{3}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Currency"
               }
             },
             {
@@ -61305,11 +61300,16 @@
               "name": "currency",
               "required": false,
               "schema": {
-                "default": "EGP",
-                "maxLength": 3,
-                "minLength": 3,
-                "title": "Currency",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "pattern": "^[A-Za-z]{3}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Currency"
               }
             },
             {
@@ -113563,7 +113563,7 @@
           ]
         },
         "post": {
-          "description": "Record a grant of consent for one purpose + channel, with source/proof.",
+          "description": "Record a grant of consent for one purpose + channel, with source/proof.\n\n``personalization`` is the apparel profile's consent: granting it is\npart of the apparel-only customer-value surface, so a non-apparel\nworkspace gets the same 404 as there instead of a side door.\nRevoking it stays open everywhere — withdrawing consent must never\ndepend on the shop's vertical.",
           "operationId": "grant_consent_api_v1_privacy_consents_post",
           "parameters": [
             {
@@ -113669,7 +113669,7 @@
       },
       "/api/v1/privacy/consents/{consent_id}/revoke": {
         "post": {
-          "description": "Revoke a consent (recorded, not deleted — the ledger stays append-only).",
+          "description": "Revoke a consent (recorded, not deleted — the ledger stays append-only).\n\nThrough the service, never a bare status flip here: revoking the\nlast personalization grant erases the derived profile with it.",
           "operationId": "revoke_consent_api_v1_privacy_consents__consent_id__revoke_post",
           "parameters": [
             {

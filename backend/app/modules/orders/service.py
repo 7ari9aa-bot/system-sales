@@ -71,6 +71,14 @@ def _pricing_service():
     return service
 
 
+def _customer_value():
+    # Core, not the customer_value module: that module imports customers,
+    # and an orders -> customer_value edge would close an import cycle.
+    from app.core import customer_value
+
+    return customer_value
+
+
 logger = logging.getLogger(__name__)
 
 # pending -> confirmed -> processing -> shipped -> delivered -> completed -> refunded
@@ -1605,6 +1613,28 @@ class OrderService:
 
             await PricingService(session, tenant_id).reverse_redemptions(order_id=order.id)
 
+        # Loyalty follows the order's life on EVERY transition path:
+        # points are earned when the order completes (delivered/completed,
+        # or a counter sale confirmed at the till) and clawed back when
+        # it is cancelled, returned or fully refunded. Earning never
+        # blocks the order (no programme = no points); the clawback is
+        # a ledger entry, so converted points become a negative balance
+        # future earnings offset instead of blocking the refund.
+        if to_status in ("delivered", "completed") or (
+            to_status == "confirmed" and order.channel == "pos"
+        ):
+            await _customer_value().earn_loyalty_for_order_if_enabled(
+                session,
+                tenant_id,
+                order_id=order.id,
+                workspace_id=getattr(order, "workspace_id", None),
+                actor_user_id=by_user_id,
+            )
+        elif to_status in ("cancelled", "returned", "refunded") and from_status != to_status:
+            await _customer_value().reverse_loyalty_earn_for_order(
+                session, tenant_id, order_id=order.id, actor_user_id=by_user_id
+            )
+
         # Gap 9: the bell hears the milestones — confirmed / being prepared
         # ("ready") / shipped / delivered. Anything else (cancelled, refunded,
         # returned) has its own notification or none at all.
@@ -2205,6 +2235,17 @@ class OrderService:
                 session, tenant_id, order, "confirmed", note="sale recorded"
             )
         await OrderService._recompute_lifetime_value(session, tenant_id, order.id)
+        # A counter sale is complete when recorded; if the transition
+        # above did not run (a payment already confirmed it), earning is
+        # still owed exactly once — the earn door is idempotent per order.
+        if order.channel == "pos":
+            await _customer_value().earn_loyalty_for_order_if_enabled(
+                session,
+                tenant_id,
+                order_id=order.id,
+                workspace_id=getattr(order, "workspace_id", None),
+                actor_user_id=actor_user_id,
+            )
         return order
 
     @staticmethod
@@ -2403,6 +2444,32 @@ class OrderService:
             "refunded" if refunded_total + refund_amount >= payment_total else "partially_refunded"
         )
         await session.flush()
+
+        # Loyalty points follow the money back: claw back the refunded
+        # share of what this order earned, cumulatively across refunds.
+        order_refunded_total = Decimal(
+            str(
+                (
+                    await session.execute(
+                        select(func.coalesce(func.sum(Refund.amount), 0))
+                        .select_from(Refund)
+                        .join(OrderPayment, OrderPayment.id == Refund.payment_id)
+                        .where(
+                            Refund.tenant_id == tenant_id,
+                            OrderPayment.order_id == order.id,
+                            Refund.status.in_(CONFIRMED_REFUND_STATES),
+                        )
+                    )
+                ).scalar_one()
+            )
+        )
+        await _customer_value().clawback_loyalty_for_refund(
+            session,
+            tenant_id,
+            order_id=order.id,
+            refunded_total=order_refunded_total,
+            actor_user_id=by_user_id,
+        )
 
         # A fully refunded order must not stay "completed" — dashboards and
         # analytics counted refunded money as revenue.
@@ -2853,6 +2920,16 @@ class OrderService:
             )
         still_held = to_money(collected_total - confirmed_back, "still held")
         fully_refunded = still_held <= 0
+
+        # The till's refund claws loyalty points back by the same
+        # cumulative share as the shared refund path.
+        if confirmed_back > 0:
+            await _customer_value().clawback_loyalty_for_refund(
+                session,
+                tenant_id,
+                order_id=order.id,
+                refunded_total=confirmed_back,
+            )
 
         # A fully refunded sale must not stay "completed": dashboards and analytics would keep
         # counting refunded money as revenue. Same rule and same transition as the shared path.

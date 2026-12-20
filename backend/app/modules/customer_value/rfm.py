@@ -5,8 +5,9 @@ and Monetary (total spent) are each scored 1-5 by quintile across the
 customers who actually ordered in the window. Quintiles are computed from
 the shop's own distribution, never from invented thresholds: a small shop
 and a large one each get scores relative to their own customers. Ties
-share the better score boundary deterministically (rank by value, then by
-customer id), so the same data always yields the same scores.
+share one score: customers with the same value are the same customer
+for scoring purposes, and splitting them by id would invent a
+difference the orders do not show.
 
 Segment names are the standard RFM vocabulary, decided from the scores
 alone. This module does no I/O: the service aggregates orders in SQL and
@@ -49,15 +50,23 @@ def _quintile_scores(values: list[tuple[uuid.UUID, Decimal]], *, higher_is_bette
     """
     if not values:
         return {}
-    ordered = sorted(values, key=lambda item: (item[1], str(item[0])), reverse=higher_is_better)
-    n = len(ordered)
+    n = len(values)
     scores: dict[uuid.UUID, int] = {}
-    for rank, (customer_id, _value) in enumerate(ordered):
+    for customer_id, value in values:
         if n == 1:
             scores[customer_id] = 5
-        else:
-            # rank 0 (best) -> 5, rank n-1 (worst) -> 1, linear in between.
-            scores[customer_id] = 5 - round(rank * 4 / (n - 1))
+            continue
+        # Competition rank: how many customers are strictly better.
+        # Tied values share that rank and therefore the score; the
+        # worst distinct value still lands on 1 only when somebody is
+        # strictly better than almost everybody, which is the honest
+        # quintile reading of a tied distribution.
+        better = sum(
+            1
+            for _other_id, other in values
+            if (other > value if higher_is_better else other < value)
+        )
+        scores[customer_id] = 5 - round(better * 4 / (n - 1))
     return scores
 
 

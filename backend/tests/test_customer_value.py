@@ -140,37 +140,67 @@ async def test_gift_card_partial_redeem_until_empty(db, tenant_ctx) -> None:
     card, code = await GiftCardService.issue(db, t, amount=D("300"))
     assert card.code_hash == hash_gift_code(code)
     assert code not in card.code_hash
+    buyer = await _customer(db, tenant_ctx)
+    order = await _order(db, t, buyer.id, total="300.00")
     entry = await GiftCardService.redeem(
-        db, t, code=code.lower(), amount=D("120"), idempotency_key="gc-1"
+        db, t, code=code.lower(), amount=D("120"), order_id=order.id, idempotency_key="gc-1"
     )
-    replay = await GiftCardService.redeem(db, t, code=code, amount=D("120"), idempotency_key="gc-1")
+    replay = await GiftCardService.redeem(
+        db, t, code=code, amount=D("120"), order_id=order.id, idempotency_key="gc-1"
+    )
     assert replay.id == entry.id
     checked = await GiftCardService.check(db, t, code)
     assert D(str(checked.balance)) == D("180.00")
-    await GiftCardService.redeem(db, t, code=code, amount=D("180"))
+    await GiftCardService.redeem(db, t, code=code, amount=D("180"), order_id=order.id)
     checked = await GiftCardService.check(db, t, code)
     assert checked.status == "redeemed"
     with pytest.raises(ConflictError):
-        await GiftCardService.redeem(db, t, code=code, amount=D("1"))
+        await GiftCardService.redeem(db, t, code=code, amount=D("1"), order_id=order.id)
 
 
 async def test_gift_card_overspend_void_and_expiry_are_refused(db, tenant_ctx) -> None:
     t = tenant_ctx.tenant_id
     card, code = await GiftCardService.issue(db, t, amount=D("100"))
+    buyer = await _customer(db, tenant_ctx)
+    order = await _order(db, t, buyer.id, total="1000.00")
     with pytest.raises(ConflictError):
-        await GiftCardService.redeem(db, t, code=code, amount=D("100.01"))
+        await GiftCardService.redeem(db, t, code=code, amount=D("100.01"), order_id=order.id)
     voided = await GiftCardService.void(db, t, card.id, reason="أُصدرت بالخطأ")
     assert voided.status == "void" and D(str(voided.balance)) == D("0.00")
     with pytest.raises(ConflictError):
-        await GiftCardService.redeem(db, t, code=code, amount=D("10"))
+        await GiftCardService.redeem(db, t, code=code, amount=D("10"), order_id=order.id)
 
-    _expired, expired_code = await GiftCardService.issue(
-        db, t, amount=D("50"), expires_at=datetime.now(UTC) - timedelta(days=1)
+    # A past expiry is refused at issue; an expired card is made by time
+    # passing, then voiding it zeroes the balance instead of refusing.
+    from app.core.errors import ValidationError
+
+    with pytest.raises(ValidationError):
+        await GiftCardService.issue(
+            db, t, amount=D("50"), expires_at=datetime.now(UTC) - timedelta(days=1)
+        )
+    with pytest.raises(ValidationError):
+        await GiftCardService.issue(db, t, amount=D("50"), expires_at=datetime(2030, 1, 1))
+    expired_card, expired_code = await GiftCardService.issue(
+        db, t, amount=D("50"), expires_at=datetime.now(UTC) + timedelta(days=1)
     )
+    from sqlalchemy import text as sa_text
+
+    await db.execute(
+        sa_text(
+            "UPDATE gift_cards SET created_at = now() - interval '2 days', "
+            "expires_at = now() - interval '1 day' WHERE id = :id"
+        ),
+        {"id": expired_card.id},
+    )
+    await db.flush()
+    expired_card_id, order_id = expired_card.id, order.id
+    db.expire_all()
     checked = await GiftCardService.check(db, t, expired_code)
     assert GiftCardService.effective_status(checked) == "expired"
     with pytest.raises(ConflictError):
-        await GiftCardService.redeem(db, t, code=expired_code, amount=D("10"))
+        await GiftCardService.redeem(db, t, code=expired_code, amount=D("10"), order_id=order_id)
+    zeroed = await GiftCardService.void(db, t, expired_card_id, reason="انتهت صلاحيتها")
+    assert zeroed.status == "expired" and D(str(zeroed.balance)) == D("0.00")
     with pytest.raises(NotFoundError):
         await GiftCardService.check(db, t, "XXXX-XXXX-XXXX-XXXX")
 
@@ -279,7 +309,8 @@ async def test_preference_needs_personalization_consent_and_revoke_erases(db, te
     )
     assert revoked == 1
     assert await PreferenceService.get(db, t, customer.id) is None
-    assert await PreferenceService.erase(db, t, customer.id) is True
+    # The revoke itself erased the profile; a second erase finds nothing.
+    assert await PreferenceService.erase(db, t, customer.id) is False
     latest = await ConsentService.latest_for_customer(db, t, customer.id)
     assert latest[0].status == "revoked"
 
@@ -353,8 +384,291 @@ async def test_rfm_reads_real_orders_only(db, tenant_ctx) -> None:
     await _order(db, t, big.id, total="500.00")
     await _order(db, t, small.id, total="100.00")
     await _order(db, t, small.id, total="9999.00", status="cancelled")
-    scores = await RfmService.scores(db, t, days=365)
-    by_customer = {s.customer_id: s for s, _name in scores}
+    page, segments, total = await RfmService.scores(db, t, days=365, limit=1)
+    assert total == 2
+    assert sum(segments.values()) == 2  # counters cover every customer, not the page
+    assert len(page) == 1
+    page, _segments, _total = await RfmService.scores(db, t, days=365)
+    by_customer = {s.customer_id: s for s, _name in page}
     assert by_customer[big.id].frequency == 2
     assert by_customer[big.id].monetary == D("1500.00")
     assert by_customer[small.id].monetary == D("100.00")
+
+
+# ------------------------------------------------------- review blockers ----
+
+
+def test_rfm_ties_share_a_score() -> None:
+    aggregates = [
+        CustomerAggregate(uuid.uuid4(), recency_days=5, frequency=3, monetary=D("100"))
+        for _ in range(4)
+    ]
+    scored = score_customers(aggregates)
+    assert len({(s.recency_score, s.frequency_score, s.monetary_score) for s in scored}) == 1
+
+
+async def test_money_rejects_sub_cent_and_over_cap(db, tenant_ctx) -> None:
+    from app.core.errors import ValidationError
+
+    t = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_ctx)
+    with pytest.raises(ValidationError):
+        await StoreCreditService.move(
+            db, t, customer_id=customer.id, kind="issue", amount=D("10.005"), reason="x"
+        )
+    with pytest.raises(ValidationError):
+        await GiftCardService.issue(db, t, amount=D("100000.01"))
+    with pytest.raises(ValidationError):
+        await NoReceiptReturnService.create(
+            db,
+            t,
+            customer_id=customer.id,
+            item_description="قميص",
+            quantity=1,
+            condition="damaged",
+            credit_amount=D("100001"),
+        )
+
+
+async def test_gift_issue_idempotency_replay_and_mismatch(db, tenant_ctx) -> None:
+    t = tenant_ctx.tenant_id
+    card, code = await GiftCardService.issue(db, t, amount=D("80"), idempotency_key="gift-issue-1")
+    assert code
+    replay, replay_code = await GiftCardService.issue(
+        db, t, amount=D("80"), idempotency_key="gift-issue-1"
+    )
+    assert replay.id == card.id
+    assert replay_code is None  # the code is never stored, so never re-shown
+    with pytest.raises(ConflictError):
+        await GiftCardService.issue(db, t, amount=D("81"), idempotency_key="gift-issue-1")
+
+
+async def test_replay_mismatch_is_refused_for_credit_and_return(db, tenant_ctx) -> None:
+    t = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_ctx)
+    other = await _customer(db, tenant_ctx)
+    await StoreCreditService.move(
+        db,
+        t,
+        customer_id=customer.id,
+        kind="issue",
+        amount=D("40"),
+        reason="x",
+        idempotency_key="credit-key-1",
+    )
+    with pytest.raises(ConflictError):
+        await StoreCreditService.move(
+            db,
+            t,
+            customer_id=other.id,
+            kind="issue",
+            amount=D("40"),
+            reason="x",
+            idempotency_key="credit-key-1",
+        )
+    await NoReceiptReturnService.create(
+        db,
+        t,
+        customer_id=customer.id,
+        item_description="قميص",
+        quantity=1,
+        condition="damaged",
+        credit_amount=D("30"),
+        idempotency_key="nrr-key-1",
+    )
+    with pytest.raises(ConflictError):
+        await NoReceiptReturnService.create(
+            db,
+            t,
+            customer_id=customer.id,
+            item_description="قميص",
+            quantity=1,
+            condition="damaged",
+            credit_amount=D("31"),
+            idempotency_key="nrr-key-1",
+        )
+
+
+async def test_redemption_is_bound_to_a_verified_order(db, tenant_ctx) -> None:
+    t = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_ctx)
+    other = await _customer(db, tenant_ctx)
+    await StoreCreditService.move(
+        db, t, customer_id=customer.id, kind="issue", amount=D("500"), reason="x"
+    )
+    order = await _order(db, t, customer.id, total="120.00")
+    with pytest.raises(ConflictError):  # more than the order still owes
+        await StoreCreditService.redeem(
+            db, t, customer_id=customer.id, amount=D("120.01"), order_id=order.id
+        )
+    other_order = await _order(db, t, other.id, total="120.00")
+    with pytest.raises(ConflictError):  # another customer's order
+        await StoreCreditService.redeem(
+            db, t, customer_id=customer.id, amount=D("10"), order_id=other_order.id
+        )
+    entry = await StoreCreditService.redeem(
+        db,
+        t,
+        customer_id=customer.id,
+        amount=D("70"),
+        order_id=order.id,
+        idempotency_key="credit-redeem-1",
+    )
+    # A gift card cannot take the order past what remains after credit.
+    _card, code = await GiftCardService.issue(db, t, amount=D("100"))
+    with pytest.raises(ConflictError):
+        await GiftCardService.redeem(db, t, code=code, amount=D("50.01"), order_id=order.id)
+    await GiftCardService.redeem(db, t, code=code, amount=D("50"), order_id=order.id)
+    # The original credit redemption replays even though the order is settled.
+    replay = await StoreCreditService.redeem(
+        db,
+        t,
+        customer_id=customer.id,
+        amount=D("70"),
+        order_id=order.id,
+        idempotency_key="credit-redeem-1",
+    )
+    assert replay.id == entry.id
+
+
+async def test_loyalty_automatic_earn_clawback_and_original_rate_replay(db, tenant_ctx) -> None:
+    t = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_ctx)
+    # No programme: automatic earn is a no-op, never an order blocker.
+    order = await _order(db, t, customer.id, total="200.00")
+    assert await LoyaltyService.earn_for_order_if_enabled(db, t, order_id=order.id) is None
+    await LoyaltyService.upsert_program(
+        db,
+        t,
+        enabled=True,
+        points_per_currency_unit=D("1"),
+        points_per_credit_unit=10,
+        min_redeem_points=10,
+    )
+    entry = await LoyaltyService.earn_for_order_if_enabled(db, t, order_id=order.id)
+    assert entry is not None and entry.points == 200
+    # Partial refund claws back its share; a second, larger refund only the delta.
+    await LoyaltyService.clawback_for_refund(db, t, order_id=order.id, refunded_total=D("50"))
+    account = await LoyaltyService.account(db, t, customer.id)
+    assert account.points_balance == 150
+    await LoyaltyService.clawback_for_refund(db, t, order_id=order.id, refunded_total=D("50"))
+    account = await LoyaltyService.account(db, t, customer.id)
+    assert account.points_balance == 150
+    # Convert, then change the rate: the replay keeps the original rate.
+    _loyalty, credit = await LoyaltyService.redeem_to_credit(
+        db, t, customer_id=customer.id, points=100, idempotency_key="points-rate-1"
+    )
+    assert D(str(credit.amount)) == D("10.00")
+    await LoyaltyService.upsert_program(
+        db,
+        t,
+        enabled=True,
+        points_per_currency_unit=D("1"),
+        points_per_credit_unit=5,
+        min_redeem_points=10,
+    )
+    _loyalty2, credit2 = await LoyaltyService.redeem_to_credit(
+        db, t, customer_id=customer.id, points=100, idempotency_key="points-rate-1"
+    )
+    assert credit2.id == credit.id
+    assert D(str(credit2.amount)) == D("10.00")
+    # Cancellation reversal takes back what remains earned.
+    await LoyaltyService.reverse_earn_for_order(db, t, order_id=order.id)
+    account = await LoyaltyService.account(db, t, customer.id)
+    # 200 earned - 50 refund clawback - 100 converted - 150 reversal.
+    assert account.points_balance == -100  # converted points become a debt
+
+
+async def test_merge_moves_customer_value_and_replay_follows(db, tenant_ctx) -> None:
+    from app.modules.customers.services.merge import IdentityMergeService
+
+    t = tenant_ctx.tenant_id
+    survivor = await _customer(db, tenant_ctx)
+    away = await _customer(db, tenant_ctx)
+    await StoreCreditService.move(
+        db,
+        t,
+        customer_id=away.id,
+        kind="issue",
+        amount=D("90"),
+        reason="x",
+        idempotency_key="pre-merge-issue",
+    )
+    await LoyaltyService.upsert_program(
+        db,
+        t,
+        enabled=True,
+        points_per_currency_unit=D("1"),
+        points_per_credit_unit=10,
+        min_redeem_points=10,
+    )
+    await LoyaltyService.adjust(db, t, customer_id=away.id, points=70, reason="x")
+    card, _code = await GiftCardService.issue(db, t, amount=D("60"), recipient_customer_id=away.id)
+    record = await NoReceiptReturnService.create(
+        db,
+        t,
+        customer_id=away.id,
+        item_description="قميص",
+        quantity=1,
+        condition="damaged",
+        credit_amount=D("10"),
+        idempotency_key="pre-merge-return",
+    )
+    await ConsentService.grant(
+        db,
+        t,
+        customer_id=away.id,
+        channel="in_store",
+        purpose="personalization",
+        source="consent_centre",
+    )
+    await PreferenceService.upsert(
+        db, t, customer_id=away.id, preferred_size="L", preferred_colors=[], occasions=[]
+    )
+
+    await IdentityMergeService.merge(
+        db,
+        t,
+        canonical_customer_id=survivor.id,
+        merged_away_customer_id=away.id,
+        permission_codes={"pos:override"},
+    )
+    assert await StoreCreditService.balance(db, t, survivor.id) == D("100.00")
+    account = await LoyaltyService.account(db, t, survivor.id)
+    assert account.points_balance == 70
+    preference = await PreferenceService.get(db, t, survivor.id)
+    assert preference is not None and preference.preferred_size == "L"
+    card_id, record_id, survivor_id, away_id = card.id, record.id, survivor.id, away.id
+    db.expire_all()
+    from sqlalchemy import select as sa_select
+
+    from app.modules.customer_value.models import GiftCard, NoReceiptReturn
+
+    moved_card = (
+        await db.execute(
+            sa_select(GiftCard)
+            .where(GiftCard.id == card_id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    assert moved_card.recipient_customer_id == survivor_id
+    moved_return = (
+        await db.execute(
+            sa_select(NoReceiptReturn)
+            .where(NoReceiptReturn.id == record_id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    assert moved_return.customer_id == survivor_id
+    # A pre-merge idempotency key replays against the survivor.
+    replay = await StoreCreditService.move(
+        db,
+        t,
+        customer_id=away_id,
+        kind="issue",
+        amount=D("90"),
+        reason="x",
+        idempotency_key="pre-merge-issue",
+    )
+    assert D(str(replay.amount)) == D("90.00")
+    assert await StoreCreditService.balance(db, t, survivor_id) == D("100.00")

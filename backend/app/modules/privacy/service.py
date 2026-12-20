@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ValidationError
+from app.core.errors import NotFoundError, ValidationError
 from app.core.events.writer import add_outbox_event
 from app.modules.privacy.models import Consent, DataSubjectRequest
 
@@ -39,6 +39,90 @@ LEDGER_PURPOSES = (
     "personalization",
 )
 
+#: The channels a consent can be scoped to — one vocabulary everywhere
+#: (centre, privacy routes, the STOP signal). ``facebook`` is the Page
+#: spelling of the Messenger surface; it canonicalises to ``messenger``
+#: so a grant and a revocation under the two spellings govern one scope,
+#: exactly as the outbound gate already treats them.
+LEDGER_CHANNELS = (
+    "whatsapp",
+    "instagram",
+    "messenger",
+    "telegram",
+    "webchat",
+    "in_store",
+    "email",
+    "sms",
+)
+
+
+def canonical_channel(channel: str) -> str:
+    """The one spelling a channel is stored and compared under."""
+    normalised = (channel or "").strip().lower()
+    if normalised == "facebook":
+        return "messenger"
+    if normalised not in LEDGER_CHANNELS:
+        raise ValidationError("قناة الموافقة غير معروفة")
+    return normalised
+
+
+async def _lock_customer_for_consent(session, tenant_id, customer_id):
+    """Lock the customer row (resolving a merge) for a consent write.
+
+    The same lock the preference upsert takes: a grant/revoke racing a
+    profile write serialises with it, so a revocation cannot slip
+    between the consent check and the profile write. Archived records
+    still lock — revoking consent and erasing derived data must remain
+    possible for them. Returns the surviving customer id.
+    """
+    seen = set()
+    current = customer_id
+    while current not in seen:
+        seen.add(current)
+        merged_into = (
+            await session.execute(
+                text(
+                    "SELECT merged_into_customer_id FROM customers "
+                    "WHERE tenant_id = :t AND id = :cid FOR UPDATE"
+                ),
+                {"t": tenant_id, "cid": current},
+            )
+        ).scalar_one_or_none()
+        # scalar_one_or_none cannot tell "no row" from "row, not merged";
+        # probe existence separately only when the value is None.
+        if merged_into is None:
+            exists = (
+                await session.execute(
+                    text("SELECT 1 FROM customers WHERE tenant_id = :t AND id = :cid"),
+                    {"t": tenant_id, "cid": current},
+                )
+            ).scalar_one_or_none()
+            if exists is None:
+                raise NotFoundError("العميل غير موجود")
+            return current
+        current = merged_into
+    return current
+
+
+async def _erase_preference_if_unconsented(session, tenant_id, customer_id) -> bool:
+    """Delete the apparel profile when no personalization grant remains."""
+    remaining = (
+        await session.execute(
+            text(
+                "SELECT 1 FROM consents WHERE tenant_id = :t AND customer_id = :c "
+                "AND purpose = 'personalization' AND status = 'granted' LIMIT 1"
+            ),
+            {"t": tenant_id, "c": customer_id},
+        )
+    ).scalar_one_or_none()
+    if remaining is not None:
+        return False
+    result = await session.execute(
+        text("DELETE FROM customer_preferences WHERE tenant_id = :t AND customer_id = :c"),
+        {"t": tenant_id, "c": customer_id},
+    )
+    return bool(result.rowcount)
+
 
 class ConsentService:
     @staticmethod
@@ -58,20 +142,33 @@ class ConsentService:
         rows = (
             (
                 await session.execute(
-                    select(Consent)
-                    .where(
+                    select(Consent).where(
                         Consent.tenant_id == tenant_id,
                         Consent.customer_id == customer_id,
                     )
-                    .order_by(Consent.captured_at.desc(), Consent.created_at.desc())
                 )
             )
             .scalars()
             .all()
         )
+
+        def _effective(row: Consent):
+            # A revocation recorded in place moves the decision instant
+            # to revoked_at; an exact tie resolves to revoked, the same
+            # fail-closed rule the outbound marketing gate applies.
+            instant = max(row.captured_at, row.revoked_at or row.captured_at)
+            return (instant, row.status == "revoked", row.created_at)
+
         latest: dict[tuple[str, str], Consent] = {}
         for row in rows:
-            latest.setdefault((row.purpose, row.channel), row)
+            try:
+                channel = canonical_channel(row.channel)
+            except ValidationError:
+                channel = row.channel
+            key = (row.purpose, channel)
+            current = latest.get(key)
+            if current is None or _effective(row) > _effective(current):
+                latest[key] = row
         return list(latest.values())
 
     @staticmethod
@@ -105,10 +202,16 @@ class ConsentService:
         """Revoke every live grant of one purpose; returns rows revoked.
 
         Recorded on the ledger rows themselves (status + revoked_at), the
-        same shape the single-row revoke route has always written.
+        same shape the single-row revoke route has always written. The
+        customer row is locked first — the preference upsert's lock — and
+        a personalization revocation that leaves no granted channel
+        erases the derived profile in the same transaction.
         """
         from sqlalchemy import select
 
+        if purpose not in LEDGER_PURPOSES:
+            raise ValidationError("غرض الموافقة غير معروف")
+        customer_id = await _lock_customer_for_consent(session, tenant_id, customer_id)
         stmt = select(Consent).where(
             Consent.tenant_id == tenant_id,
             Consent.customer_id == customer_id,
@@ -116,14 +219,64 @@ class ConsentService:
             Consent.status == "granted",
         )
         if channel is not None:
-            stmt = stmt.where(Consent.channel == channel)
-        rows = (await session.execute(stmt)).scalars().all()
+            canonical = canonical_channel(channel)
+            spellings = [canonical, "facebook"] if canonical == "messenger" else [canonical]
+            stmt = stmt.where(Consent.channel.in_(spellings))
+        rows = (await session.execute(stmt.with_for_update())).scalars().all()
         now = datetime.now(UTC)
         for row in rows:
             row.status = "revoked"
             row.revoked_at = now
         await session.flush()
+        if purpose == "personalization":
+            await _erase_preference_if_unconsented(session, tenant_id, customer_id)
+            await session.flush()
         return len(rows)
+
+    @staticmethod
+    async def revoke_one(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        consent_id: uuid.UUID,
+    ) -> Consent:
+        """Revoke one ledger row by id, erasing derived data it carried.
+
+        The single-row route used to flip the status itself, which left
+        a personalization profile standing after its only consent was
+        revoked through that door. Every revoke path goes through here
+        or ``revoke_purpose`` now.
+        """
+        from sqlalchemy import select
+
+        consent = (
+            await session.execute(
+                select(Consent).where(
+                    Consent.tenant_id == tenant_id,
+                    Consent.id == consent_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if consent is None:
+            raise NotFoundError("الموافقة غير موجودة")
+        customer_id = await _lock_customer_for_consent(session, tenant_id, consent.customer_id)
+        # Re-read under the customer lock: a concurrent revoke may have
+        # landed while the lock was waited on.
+        consent = (
+            await session.execute(
+                select(Consent)
+                .where(Consent.tenant_id == tenant_id, Consent.id == consent_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        if consent.status != "revoked":
+            consent.status = "revoked"
+            consent.revoked_at = datetime.now(UTC)
+            await session.flush()
+        if consent.purpose == "personalization":
+            await _erase_preference_if_unconsented(session, tenant_id, customer_id)
+            await session.flush()
+        return consent
 
     @staticmethod
     async def grant(
@@ -144,8 +297,13 @@ class ConsentService:
         other-tenant customer id is refused instead of writing a ledger
         row nobody can ever honour.
         """
+        if purpose not in LEDGER_PURPOSES:
+            raise ValidationError("غرض الموافقة غير معروف")
+        channel = canonical_channel(channel)
         customer_id = (
-            await _customer_service().lock_live_customer(session, tenant_id, customer_id)
+            await _customer_service().lock_live_customer(
+                session, tenant_id, customer_id, for_update=True
+            )
         ).id
         consent = Consent(
             tenant_id=tenant_id,
@@ -197,6 +355,29 @@ class DeletionService:
             {"t": tenant_id, "c": customer_id},
         )
         report["steps"].append({"step": "memories_deleted", "rows": result.rowcount or 0})
+
+        # The consented apparel profile is derived personal data with no
+        # retention basis once the subject is erased.
+        result = await session.execute(
+            text("DELETE FROM customer_preferences WHERE tenant_id = :t AND customer_id = :c"),
+            {"t": tenant_id, "c": customer_id},
+        )
+        report["steps"].append(
+            {"step": "customer_preference_deleted", "rows": result.rowcount or 0}
+        )
+        # A gift card addressed to this customer carries their name as
+        # free text; the card's money history stays, the name goes.
+        result = await session.execute(
+            text(
+                "UPDATE gift_cards SET recipient_name = NULL "
+                "WHERE tenant_id = :t AND recipient_customer_id = :c "
+                "AND recipient_name IS NOT NULL"
+            ),
+            {"t": tenant_id, "c": customer_id},
+        )
+        report["steps"].append(
+            {"step": "gift_card_recipient_name_cleared", "rows": result.rowcount or 0}
+        )
 
         # §131: delete knowledge chunks that carry this customer's conversation
         # content from the vector store. These are the embeddings used for

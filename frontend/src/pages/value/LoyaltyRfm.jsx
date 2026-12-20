@@ -1,7 +1,16 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { PageHeader, SectionCard, Badge } from "@/components/dashboard/ui";
 import { api } from "@/lib/api";
-import { CustomerPicker, CustomerValueNav, ErrorNote, inputClass, moneyText, useL } from "./shared";
+import {
+  CustomerPicker,
+  CustomerValueNav,
+  ErrorNote,
+  inputClass,
+  merchantCurrency,
+  moneyText,
+  useAttemptKey,
+  useL,
+} from "./shared";
 
 const SEGMENT = {
   champions: ["الأبطال", "Champions"],
@@ -33,12 +42,19 @@ export default function LoyaltyRfm() {
   const [rfm, setRfm] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [redeemKey, rotateRedeemKey] = useAttemptKey(
+    JSON.stringify([customer?.id, redeemPoints])
+  );
 
   const load = useCallback(async () => {
     try {
+      const currencyQuery = merchantCurrency() ? `&currency=${merchantCurrency()}` : "";
       const [programData, rfmData] = await Promise.all([
-        api("/customer-value/loyalty/program"),
-        api("/customer-value/rfm?days=365"),
+        api(
+          "/customer-value/loyalty/program" +
+            (merchantCurrency() ? `?currency=${merchantCurrency()}` : "")
+        ),
+        api(`/customer-value/rfm?days=365${currencyQuery}`),
       ]);
       setProgram(programData.program);
       if (programData.program) {
@@ -76,6 +92,7 @@ export default function LoyaltyRfm() {
       const data = await api("/customer-value/loyalty/program", {
         method: "PUT",
         body: JSON.stringify({
+          currency: merchantCurrency(),
           enabled: form.enabled,
           points_per_currency_unit: form.points_per_currency_unit,
           points_per_credit_unit: Number(form.points_per_credit_unit),
@@ -100,9 +117,11 @@ export default function LoyaltyRfm() {
         body: JSON.stringify({
           customer_id: customer.id,
           points: Number(redeemPoints),
-          idempotency_key: `ui-loyalty-${customer.id}-${Date.now()}`,
+          currency: merchantCurrency(),
+          idempotency_key: redeemKey,
         }),
       });
+      rotateRedeemKey();
       setRedeemPoints("");
       setLoyalty(await api(`/customer-value/loyalty/customers/${customer.id}`));
       setError("");

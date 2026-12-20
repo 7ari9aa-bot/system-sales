@@ -12,6 +12,7 @@ import StoreCredit from "./StoreCredit";
 import GiftCards from "./GiftCards";
 import LoyaltyRfm from "./LoyaltyRfm";
 import ConsentCentre from "./ConsentCentre";
+import { setShopCurrency } from "@/cashier/lib/format";
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
 vi.mock("@/lib/api", () => ({
@@ -95,4 +96,33 @@ test("consent centre hides the profile without personalization consent", async (
   fireEvent.click(await screen.findByText("منى أحمد"));
   await screen.findByText(/لا توجد موافقة تخصيص سارية/);
   expect(screen.queryByText("حفظ الملف")).toBeNull();
+});
+
+test("gift issue retry reuses one idempotency key and sends the shop currency", async () => {
+  setShopCurrency("SAR");
+  const posts = [];
+  apiMock.mockImplementation((path, opts) => {
+    const p = String(path);
+    if (p === "/customer-value/gift-cards" && !opts?.method) {
+      return Promise.resolve({ cards: [] });
+    }
+    if (p === "/customer-value/gift-cards" && opts?.method === "POST") {
+      posts.push(JSON.parse(opts.body));
+      if (posts.length === 1) return Promise.reject(new Error("انقطع الاتصال"));
+      return Promise.resolve({ id: "g-2", code: "WXYZ-2345-6789-ABCD", code_last4: "ABCD" });
+    }
+    return Promise.resolve({});
+  });
+  renderPage(GiftCards, "/value/gift");
+  await screen.findByText("لا توجد بطاقات هدايا بعد.");
+  fireEvent.change(screen.getByLabelText("القيمة"), { target: { value: "300" } });
+  fireEvent.click(screen.getByText("إصدار البطاقة"));
+  await screen.findByText("انقطع الاتصال");
+  fireEvent.click(screen.getByText("إصدار البطاقة"));
+  await screen.findByDisplayValue("WXYZ-2345-6789-ABCD");
+  expect(posts).toHaveLength(2);
+  expect(posts[0].idempotency_key).toBeTruthy();
+  expect(posts[1].idempotency_key).toBe(posts[0].idempotency_key);
+  expect(posts[0].currency).toBe("SAR");
+  setShopCurrency("");
 });
