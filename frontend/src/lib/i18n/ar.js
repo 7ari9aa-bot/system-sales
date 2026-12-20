@@ -207,6 +207,7 @@ export default {
   "nav.reportsAndLogs": "التقارير وسجل العمليات",
   "nav.analytics": "التحليلات",
   "nav.decisionReport": "تقرير القرار",
+  "nav.customerValue": "رصيد العملاء وولاؤهم",
   "nav.usage": "الباقة والاستخدام",
   "nav.settings": "الإعدادات",
   "settings.nav.usage": "الباقة والاستخدام",

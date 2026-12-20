@@ -59,6 +59,10 @@ const OwnerConsole = lazy(() => import('@/pages/OwnerConsole'));
 // «My Website» — a pointer to the standalone Fihrist Sites platform (Fihrist no longer builds sites).
 const Websites = lazy(() => import('@/pages/Websites'));
 const DraftCarts = lazy(() => import('@/pages/DraftCarts'));
+const StoreCredit = lazy(() => import('@/pages/customerValue/StoreCredit'));
+const GiftCards = lazy(() => import('@/pages/customerValue/GiftCards'));
+const LoyaltyRfm = lazy(() => import('@/pages/customerValue/LoyaltyRfm'));
+const ConsentCentre = lazy(() => import('@/pages/customerValue/ConsentCentre'));
 const DraftCheckout = lazy(() => import('@/pages/DraftCheckout'));
 // Lazy like every other route: the settings shell (sidebar, search,
 // access context, settings CSS) was the only eager layout besides the
@@ -222,6 +226,13 @@ const DashboardRoutes = () => (
         <Route path="/usage" element={<Navigate to="/settings/usage" replace />} />
         <Route path="/website" element={<Websites />} />
         <Route path="/website/draft-carts" element={<DraftCarts />} />
+        {/* Customer value (apparel-only rollout): store credit, gift
+            cards, loyalty/RFM, consent centre — one independent page
+            per function, reached from the plain function nav. */}
+        <Route path="/customer-value/store-credit" element={<StoreCredit />} />
+        <Route path="/customer-value/gift-cards" element={<GiftCards />} />
+        <Route path="/customer-value/loyalty" element={<LoyaltyRfm />} />
+        <Route path="/customer-value/consents" element={<ConsentCentre />} />
       </Route>
       <Route element={<ProtectedRoute />}>
         {/* Sign-in/apps layer, outside the dashboard shell: the one-click

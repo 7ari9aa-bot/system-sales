@@ -12,6 +12,7 @@ import {
   Lock,
   PanelLeft,
   ShieldCheck,
+  Wallet,
 } from "lucide-react";
 import { isNavItemActive, toCashierNav } from "@/cashier/components/layout/navItems";
 import { useI18n, useT } from "@/lib/i18n";
@@ -176,6 +177,11 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
       items: [
         { to: "/inbox", also: ["/instagram", "/facebook"], label: t("nav.inbox"), icon: Inbox, badge: unread },
         { to: "/customers", label: t("nav.customers"), icon: Users },
+        // Customer value (store credit / gift cards / loyalty / consents)
+        // is apparel-only in this rollout; the API 404s for other verticals.
+        ...(apparel
+          ? [{ to: "/customer-value/store-credit", also: ["/customer-value"], label: t("nav.customerValue", "رصيد العملاء وولاؤهم"), icon: Wallet, testId: "sidebar-customer-value" }]
+          : []),
         // Apparel order queue («يحتاج إجراء») — apparel-only in this
         // rollout, like Brand Marketing below; other verticals keep the
         // cashier sales log and never see a queue they do not use.
