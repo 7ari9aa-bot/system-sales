@@ -207,7 +207,7 @@ export default {
   "nav.reportsAndLogs": "Reports & Operations",
   "nav.analytics": "Analytics",
   "nav.decisionReport": "Decision report",
-  "nav.customerValue": "Customer credit and loyalty",
+  "nav.customerValue": "Credit & loyalty",
   "nav.usage": "Plan & usage",
   "nav.settings": "Settings",
   "settings.nav.usage": "Plan & Usage",
