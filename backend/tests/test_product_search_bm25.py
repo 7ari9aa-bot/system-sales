@@ -363,7 +363,14 @@ def test_flag_off_search_never_calls_ranked_arm(monkeypatch):
             return FakeResult()
 
     hits = asyncio.run(
-        search_mod.PostgresSearch().search(FakeSession(), TENANT, "قميص", entity_types=["product"])
+        search_mod.PostgresSearch().search(
+            FakeSession(),
+            TENANT,
+            "قميص",
+            entity_types=["product"],
+            permission_codes=frozenset({"products:read"}),
+            allowed_channels=frozenset(),
+        )
     )
     assert hits == []
 
@@ -627,7 +634,14 @@ def test_ranked_snippet_reads_bare_keys_and_partial_tier(monkeypatch):
     monkeypatch.setattr(ranking_mod, "search_products_ranked", fake_ranked)
     session = SimpleNamespace(bind=SimpleNamespace(dialect=SimpleNamespace(name="postgresql")))
     hits = asyncio.run(
-        search_mod.PostgresSearch().search(session, TENANT, "JN", entity_types=["product"])
+        search_mod.PostgresSearch().search(
+            session,
+            TENANT,
+            "JN",
+            entity_types=["product"],
+            permission_codes=frozenset({"products:read"}),
+            allowed_channels=frozenset(),
+        )
     )
     assert hits[0].snippet == "JN-32 · أسود · 32"
     assert 0.5 <= hits[0].rank < 1.0

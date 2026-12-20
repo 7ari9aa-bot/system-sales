@@ -84,7 +84,8 @@ describe('<AppShell> navigation follows real server permissions', () => {
 
   it('opens the command palette with Ctrl+K and navigates by keyboard', async () => {
     setup(['analytics:read', 'inventory:read'])
-    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    // Arabic layout: physical K reports key «ن»; event.code identifies it.
+    fireEvent.keyDown(window, { key: 'ن', code: 'KeyK', ctrlKey: true })
     const input = await screen.findByLabelText('بحث في الأوامر')
     fireEvent.change(input, { target: { value: 'مخزون' } })
     fireEvent.keyDown(input, { key: 'Enter' })

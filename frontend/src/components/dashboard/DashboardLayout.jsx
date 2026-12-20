@@ -6,6 +6,9 @@ import ActivitySetupGate from "@/cashier/components/setup/ActivitySetupGate";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
 import GlobalSearch from "./GlobalSearch";
+// Lazy: cmdk rides in its own chunk, off the dashboard true-load budget;
+// mounted immediately so the Ctrl+K listener is live once it lands.
+const CommandPalette = React.lazy(() => import("./CommandPalette"));
 import { cn } from "@/lib/utils";
 import { useI18n, useOptionalT } from "@/lib/i18n";
 import { scheduleIdlePrefetch } from "@/lib/routePrefetch";
@@ -81,6 +84,10 @@ export default function DashboardLayout() {
   // every page for the sidebar badges alone (loading-root).
   return (
     <SalesStatsProvider enabled={isDashboardHome || pathname === "/setup"}>
+    {/* Ctrl/Cmd+K: بحث شامل وتنقّل سريع من أي صفحة في لوحة التحكم. */}
+    <Suspense fallback={null}>
+      <CommandPalette />
+    </Suspense>
     <div data-dashboard-theme-scope className="min-h-screen bg-background">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} collapsed={collapsed} onToggleCollapse={toggleCollapsed} />
       <div className={cn("flex min-h-dvh flex-col transition-[padding] duration-300", collapsed ? "lg:pl-[68px]" : "lg:pl-[248px]")}>

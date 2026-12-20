@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Users, ShoppingBag, Package, Loader2, X, Pencil } from "lucide-react";
+import { Search, Users, ShoppingBag, Package, Loader2, X, Pencil, MessagesSquare } from "lucide-react";
 import { api } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-const ENTITY_ICONS = { customer: Users, order: ShoppingBag, product: Package };
+const ENTITY_ICONS = { customer: Users, order: ShoppingBag, product: Package, conversation: MessagesSquare };
 
 /**
  * Matched-only snippet: the backend lists EVERY matched variant
@@ -23,17 +23,32 @@ export function snippetSummary(snippet, max = 2) {
  * A result opens the entity itself, not the unfiltered list it came from
  * (review team 2: a product hit landed on inventory, a customer hit on the
  * customers list, and the searched-for row had to be found again).
- * The backend search returns customers and products only.
+ * Backend groups: products, customers, orders, conversations — each
+ * permission-gated server-side, so a hit here is one the caller may open.
  */
 export function hrefForHit(item) {
   const id = encodeURIComponent(String(item?.entity_id ?? ""));
   if (item?.entity_type === "product" && id) return `/cashier/products/${id}/edit`;
   if (item?.entity_type === "customer" && id) return `/customers?customer=${id}`;
+  if (item?.entity_type === "order" && id) return `/orders?order=${id}`;
+  if (item?.entity_type === "conversation" && id) return `/inbox?conversation=${id}`;
   return "/dashboard";
 }
 
 /** البحث الشامل — بحث الـbackend الحقيقي (GET /search) بدل البحث
  *  المحلي في نسخ الكيانات. النتيجة بتفتح الشاشة المناسبة. */
+/**
+ * A conversation snippet carries the channel code («whatsapp · +20…»);
+ * render the channel's name, never the raw code, in either language.
+ */
+export function snippetLabel(hit, t) {
+  const snippet = String(hit?.snippet ?? "");
+  if (hit?.entity_type !== "conversation" || !snippet) return snippet;
+  const [channel, ...rest] = snippet.split(" · ");
+  const name = t(`search.channel.${channel}`, channel);
+  return rest.length ? `${name} · ${rest.join(" · ")}` : name;
+}
+
 export default function GlobalSearch({ autoFocus, className, onPick }) {
   const t = useT();
   const navigate = useNavigate();
@@ -221,11 +236,11 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
                     {hit.snippet && (() => {
                       const { shown, extra } = hit.entity_type === "product"
                         ? snippetSummary(hit.snippet)
-                        : { shown: [hit.snippet], extra: 0 };
+                        : { shown: [snippetLabel(hit, t)], extra: 0 };
                       return (
                         <span
                           className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] leading-relaxed text-muted-foreground"
-                          title={hit.snippet}
+                          title={snippetLabel(hit, t)}
                         >
                           {hit.entity_type === "product" && (
                             <span className="shrink-0 whitespace-nowrap font-semibold">{t("search.matchedOnly", "المطابق فقط:")}</span>

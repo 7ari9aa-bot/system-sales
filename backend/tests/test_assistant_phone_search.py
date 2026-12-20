@@ -173,7 +173,14 @@ async def test_the_unified_search_finds_local_spellings(db, tenant_ctx):
         ("0512345678", "سارة العتيبي"),
         ("+966512345678", "سارة العتيبي"),
     ]:
-        hits = await PostgresSearch().search(db, t, q, entity_types=["customer"])
+        hits = await PostgresSearch().search(
+            db,
+            t,
+            q,
+            entity_types=["customer"],
+            permission_codes=frozenset({"customers:read"}),
+            allowed_channels=frozenset(),
+        )
         assert [h.title for h in hits] == [name], q
 
 

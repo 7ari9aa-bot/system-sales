@@ -475,18 +475,41 @@ async def test_search_never_crosses_the_tenant_boundary(
 
     search = PostgresSearch()
 
-    own = await search.search(db, tenant_ctx.tenant_id, f"Shared {suffix}")
+    own = await search.search(
+        db,
+        tenant_ctx.tenant_id,
+        f"Shared {suffix}",
+        permission_codes=frozenset(
+            {"products:read", "customers:read", "orders:read", "conversations:read", "pii:read"}
+        ),
+        allowed_channels=None,
+    )
     assert {hit.entity_id for hit in own} == {mine.id, my_product.id}, (
         "identical names in another tenant must not leak into our hits"
     )
 
     own_customers = await search.search(
-        db, tenant_ctx.tenant_id, f"Shared {suffix}", entity_types=["customer"]
+        db,
+        tenant_ctx.tenant_id,
+        f"Shared {suffix}",
+        entity_types=["customer"],
+        permission_codes=frozenset(
+            {"products:read", "customers:read", "orders:read", "conversations:read", "pii:read"}
+        ),
+        allowed_channels=None,
     )
     assert [hit.entity_id for hit in own_customers] == [mine.id]
 
     # Asking for the OTHER tenant's id while bound to ours: the explicit
     # tenant filter and the RLS GUC disagree, and the result is zero rows —
     # a caller can never read across by passing a foreign tenant id.
-    cross = await search.search(db, other_tenant.id, f"Shared {suffix}")
+    cross = await search.search(
+        db,
+        other_tenant.id,
+        f"Shared {suffix}",
+        permission_codes=frozenset(
+            {"products:read", "customers:read", "orders:read", "conversations:read", "pii:read"}
+        ),
+        allowed_channels=None,
+    )
     assert cross == []

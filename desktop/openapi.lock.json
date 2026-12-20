@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 877,
-    "sha256": "98bd6c6ba404de51e59c7f354d3a594e863434c274d014f468920913f2f8ab0c",
+    "sha256": "5e818cf3fd7e356e0f987d2d67ee72559db14754acb2bd2367fc9fccfe586b39",
     "typed_operations": 509
   },
   "spec": {
@@ -28962,6 +28962,11 @@
             "entity_type": {
               "title": "Entity Type",
               "type": "string"
+            },
+            "group_truncated": {
+              "default": false,
+              "title": "Group Truncated",
+              "type": "boolean"
             },
             "snippet": {
               "anyOf": [
@@ -116453,7 +116458,7 @@
       },
       "/api/v1/search": {
         "get": {
-          "description": "§45: unified search through the SearchPort (engine-agnostic).",
+          "description": "§45: unified search through the SearchPort (engine-agnostic).\n\nPermission-aware: each entity group (products, customers, orders,\nconversations) answers only when the caller holds that entity's\nread permission AND the workspace is entitled to that group's\napplication, and customer phone/email snippets need pii:read.\nConversations additionally obey the inbox's per-user channel\nvisibility: a channel disabled for this user is absent here too.\n``per_group`` caps each group separately (the Ctrl+K palette, which\ndiscloses a group only when ``group_truncated`` says more exist);\nwithout it ``limit`` caps the merged list.",
           "operationId": "global_search_api_v1_search_get",
           "parameters": [
             {
@@ -116477,6 +116482,24 @@
                 "minimum": 1,
                 "title": "Limit",
                 "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "per_group",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maximum": 10,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Per Group"
               }
             },
             {

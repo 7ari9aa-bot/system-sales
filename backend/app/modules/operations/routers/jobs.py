@@ -22,6 +22,7 @@ from app.modules.operations.schemas import (
 
 from ._deps import (
     Job,
+    ScheduledJob,
     SettingsCtx,
     TenantCtxDep,
     _job_out,
@@ -146,8 +147,6 @@ async def cancel_scheduled_job(
     ctx: SettingsCtx,
 ) -> ScheduledJobStatusResult:
     """§154: cancel a queued/retrying scheduled job."""
-    from app.modules.platform.models import ScheduledJob
-
     job = (
         await ctx.session.execute(
             select(ScheduledJob).where(
@@ -174,8 +173,6 @@ async def reschedule_scheduled_job(
     ctx: SettingsCtx,
 ) -> ScheduledJobRescheduleResult:
     """§154: move a scheduled job's run_at."""
-    from app.modules.platform.models import ScheduledJob
-
     job = (
         await ctx.session.execute(
             select(ScheduledJob).where(

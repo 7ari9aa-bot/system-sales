@@ -18,7 +18,7 @@ from app.modules.operations.schemas import (
     SLAPolicyOut,
     SLOMeasurement,
 )
-from app.modules.platform.models import Job
+from app.modules.platform.models import Job, ScheduledJob  # noqa: F401  (re-exported)
 
 router = APIRouter(tags=["operations"])
 search_router = APIRouter(prefix="/search", tags=["search"])

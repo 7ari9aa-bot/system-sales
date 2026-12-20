@@ -180,7 +180,9 @@ export const AppShell: FC<{
   // Ctrl+K palette + Alt+1…8 direct navigation, shell-wide.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      // e.code is the physical key: on an Arabic layout Ctrl+K
+      // reports key «ن», so key === 'k' never fired there.
+      if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyK' || e.key.toLowerCase() === 'k')) {
         e.preventDefault()
         setPaletteOpen((open) => !open)
         return
