@@ -16,7 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.contact_norm import phone_search_candidates, phone_search_digits
-from app.core.sql import arabic_regex, like_pattern
+from app.core.sql import arabic_regex, like_pattern, normalize_digits
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +30,23 @@ class SearchHit:
     rank: float = 0.0
 
 
+#: The read permission each searchable entity's own screen requires. A
+#: caller without it never sees that entity in search either — search is
+#: a window onto the same records, not a side door around RBAC. (Before
+#: this map existed, /search answered customers and products to ANY
+#: tenant member, including the billing-only role.)
+ENTITY_PERMISSIONS = {
+    "product": "products:read",
+    "customer": "customers:read",
+    "order": "orders:read",
+    "conversation": "conversations:read",
+}
+
+#: Stable group order for the palette (products first: the shelf is what
+#: a shop searches most), used only to break rank ties.
+_ENTITY_ORDER = {"product": 0, "customer": 1, "order": 2, "conversation": 3}
+
+
 class SearchPort(Protocol):
     async def search(
         self,
@@ -39,6 +56,8 @@ class SearchPort(Protocol):
         *,
         entity_types: list[str] | None = None,
         limit: int = 20,
+        permission_codes: frozenset[str] | None = None,
+        per_group: int | None = None,
     ) -> list[SearchHit]: ...
 
     async def delete_from_index(
@@ -108,12 +127,21 @@ class PostgresSearch:
         *,
         entity_types: list[str] | None = None,
         limit: int = 20,
+        permission_codes: frozenset[str] | None = None,
+        per_group: int | None = None,
     ) -> list[SearchHit]:
         term = query.strip()
         if not term:
             return []
         pattern = like_pattern(term)
-        wanted = set(entity_types or ("customer", "product"))
+        wanted = set(entity_types or ENTITY_PERMISSIONS)
+        if permission_codes is not None:
+            wanted = {kind for kind in wanted if ENTITY_PERMISSIONS.get(kind) in permission_codes}
+        # per_group caps EACH entity group (the palette discloses a full
+        # group as "first N — narrow the search"); without it, `limit`
+        # caps the merged list exactly as before.
+        group_limit = per_group if per_group is not None else limit
+        reveal_pii = permission_codes is None or "pii:read" in permission_codes
         hits: list[SearchHit] = []
 
         bind = getattr(session, "bind", None)
@@ -132,11 +160,15 @@ class PostgresSearch:
             phone_binds = {f"pq{i}": p for i, p in enumerate(sorted(phone_patterns))}
             phone_sql = "".join(rf" OR phone ILIKE :{name} ESCAPE '\'" for name in phone_binds)
             if is_postgres:
+                # The name arm is arabic_regex, like products: «حقيبه»
+                # typed must find «حقيبة» stored, «شتوى» find «شتوي»,
+                # tashkeel either way. ILIKE alone missed every one.
                 sql = (
                     "SELECT id, name, email, phone FROM customers "
                     "WHERE tenant_id = :t AND deleted_at IS NULL AND ("
                     "search_ts @@ websearch_to_tsquery('simple', :raw_q) "
-                    r"OR name ILIKE :q ESCAPE '\' OR email ILIKE :q ESCAPE '\'"
+                    "OR name ~* :name_rx "
+                    r"OR email ILIKE :q ESCAPE '\'"
                     r" OR phone ILIKE :q ESCAPE '\'" + phone_sql + ") "
                     "ORDER BY ts_rank("
                     "search_ts, websearch_to_tsquery('simple', :raw_q)"
@@ -157,7 +189,8 @@ class PostgresSearch:
                         "t": tenant_id,
                         "q": pattern,
                         "raw_q": term,
-                        "limit": limit,
+                        "name_rx": arabic_regex(term),
+                        "limit": group_limit,
                         **phone_binds,
                     },
                 )
@@ -168,7 +201,9 @@ class PostgresSearch:
                         entity_type="customer",
                         entity_id=r.id,
                         title=r.name,
-                        snippet=r.email or r.phone,
+                        # §146: phone/email are PII — the same redaction
+                        # the customers screen applies without pii:read.
+                        snippet=(r.email or r.phone) if reveal_pii else None,
                         rank=(
                             0.0
                             if term.lower() in r.name.lower()
@@ -203,7 +238,7 @@ class PostgresSearch:
                     audience=Audience.OWNER,
                     permission_codes=frozenset({"products:read"}),
                 ),
-                ProductSearchRequest(query=term, limit=max(1, min(limit, 200))),
+                ProductSearchRequest(query=term, limit=max(1, min(group_limit, 200))),
             )
             if result.abstained:
                 logger.info(
@@ -313,7 +348,7 @@ class PostgresSearch:
             rows = (
                 await session.execute(
                     text(sql),
-                    {"t": tenant_id, "q": pattern, "limit": limit, **token_binds},
+                    {"t": tenant_id, "q": pattern, "limit": group_limit, **token_binds},
                 )
             ).all()
             for r in rows:
@@ -327,12 +362,128 @@ class PostgresSearch:
                     )
                 )
 
+        if "order" in wanted:
+            # Orders/invoices by number: the order number itself, the POS
+            # receipt number printed on the invoice, or the customer's
+            # name. arabic_regex normalises Arabic-Indic digits and makes
+            # separators optional, so «٠٠٢٩٩٩» and «R 002999» both land.
+            # (tenant_id, number) is unique on both tables — no new index.
+            if is_postgres:
+                sql = (
+                    "SELECT o.id, o.number, c.name AS customer_name, "
+                    "CASE WHEN upper(o.number) = upper(:exact) THEN 0 "
+                    "WHEN EXISTS (SELECT 1 FROM pos_receipts r "
+                    "WHERE r.tenant_id = :t AND r.order_id = o.id "
+                    "AND upper(r.number) = upper(:exact)) THEN 0 "
+                    "WHEN o.number ~* :rx THEN 1 ELSE 2 END AS rank "
+                    "FROM orders o JOIN customers c "
+                    "ON c.id = o.customer_id AND c.tenant_id = :t "
+                    "WHERE o.tenant_id = :t AND o.deleted_at IS NULL AND ("
+                    "o.number ~* :rx OR c.name ~* :rx OR EXISTS ("
+                    "SELECT 1 FROM pos_receipts r WHERE r.tenant_id = :t "
+                    "AND r.order_id = o.id AND r.number ~* :rx)) "
+                    "ORDER BY rank, o.placed_at DESC NULLS LAST, o.number "
+                    "LIMIT :limit"
+                )
+            else:
+                sql = (
+                    "SELECT o.id, o.number, c.name AS customer_name, 2 AS rank "
+                    "FROM orders o JOIN customers c "
+                    "ON c.id = o.customer_id AND c.tenant_id = :t "
+                    "WHERE o.tenant_id = :t AND o.deleted_at IS NULL AND ("
+                    r"o.number ILIKE :q ESCAPE '\' OR c.name ILIKE :q ESCAPE '\') "
+                    "ORDER BY o.number LIMIT :limit"
+                )
+            rows = (
+                await session.execute(
+                    text(sql),
+                    {
+                        "t": tenant_id,
+                        "q": pattern,
+                        "rx": arabic_regex(term),
+                        "exact": normalize_digits(term),
+                        "limit": group_limit,
+                    },
+                )
+            ).all()
+            for r in rows:
+                hits.append(
+                    SearchHit(
+                        entity_type="order",
+                        entity_id=r.id,
+                        title=r.number,
+                        snippet=r.customer_name,
+                        rank=float(r.rank),
+                    )
+                )
+
+        if "conversation" in wanted:
+            # Conversations by the customer's name (Arabic-tolerant) or
+            # phone (same canonical forms as the customer arm). Merged
+            # and deleted rows never surface: their history lives on
+            # the survivor the inbox opens.
+            phone_patterns = {like_pattern(v) for v in phone_search_candidates(term)}
+            if national := phone_search_digits(term):
+                phone_patterns.add(like_pattern(national))
+            phone_binds = {f"cp{i}": p for i, p in enumerate(sorted(phone_patterns))}
+            phone_sql = "".join(rf" OR c.phone ILIKE :{name} ESCAPE '\'" for name in phone_binds)
+            if is_postgres:
+                sql = (
+                    "SELECT cv.id, cv.channel, c.name AS customer_name, c.phone "
+                    "FROM conversations cv JOIN customers c "
+                    "ON c.id = cv.customer_id AND c.tenant_id = :t "
+                    "WHERE cv.tenant_id = :t AND cv.deleted_at IS NULL "
+                    "AND cv.merged_into_conversation_id IS NULL "
+                    "AND c.deleted_at IS NULL AND (c.name ~* :rx"
+                    + phone_sql
+                    + ") ORDER BY cv.last_message_at DESC NULLS LAST "
+                    "LIMIT :limit"
+                )
+            else:
+                sql = (
+                    "SELECT cv.id, cv.channel, c.name AS customer_name, c.phone "
+                    "FROM conversations cv JOIN customers c "
+                    "ON c.id = cv.customer_id AND c.tenant_id = :t "
+                    "WHERE cv.tenant_id = :t AND cv.deleted_at IS NULL "
+                    "AND cv.merged_into_conversation_id IS NULL "
+                    "AND c.deleted_at IS NULL AND ("
+                    r"c.name ILIKE :q ESCAPE '\'" + phone_sql + ") "
+                    "ORDER BY c.name LIMIT :limit"
+                )
+            rows = (
+                await session.execute(
+                    text(sql),
+                    {
+                        "t": tenant_id,
+                        "q": pattern,
+                        "rx": arabic_regex(term),
+                        "limit": group_limit,
+                        **phone_binds,
+                    },
+                )
+            ).all()
+            for r in rows:
+                # Snippet carries the channel code; the client renders
+                # its localised name. Phone joins it only with pii:read.
+                snippet = r.channel
+                if reveal_pii and r.phone:
+                    snippet = f"{r.channel} · {r.phone}"
+                hits.append(
+                    SearchHit(
+                        entity_type="conversation",
+                        entity_id=r.id,
+                        title=r.customer_name,
+                        snippet=snippet,
+                        rank=1.0,
+                    )
+                )
+
         # Order by relevance, not by entity block: exact phrase, then all
         # words in the title/name, then one variant matching every word
         # (بيج M on the same variant), then title+variant mixes. Products
         # before customers only inside the same rank.
-        hits.sort(key=lambda h: (h.rank, 0 if h.entity_type == "product" else 1, h.title.lower()))
-        return hits[:limit]
+        hits.sort(key=lambda h: (h.rank, _ENTITY_ORDER.get(h.entity_type, 9), h.title.lower()))
+        return hits if per_group is not None else hits[:limit]
 
     async def delete_from_index(
         self,

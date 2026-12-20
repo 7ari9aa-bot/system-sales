@@ -1,5 +1,5 @@
 {
- "version": "1.ecee9e273b1c",
+ "version": "1.348370c125d5",
  "generated_by": "backend/scripts/generate_assistant_knowledge.py",
  "sources": [
   "backend/app/modules/settings/registry.py",
@@ -9,7 +9,7 @@
   "backend/scripts/assistant_knowledge_content.py (curated)"
  ],
  "counts": {
-  "chunks": 296,
+  "chunks": 297,
   "routes": 229,
   "settings": 140
  },
@@ -1602,6 +1602,24 @@
     "كيبورد",
     "keyboard",
     "shortcut"
+   ],
+   "routes": [
+    "/dashboard"
+   ]
+  },
+  {
+   "id": "global-search-palette",
+   "kind": "howto",
+   "title": "البحث الشامل ولوحة الأوامر (Ctrl+K)",
+   "body": "من أي صفحة في لوحة التحكم، Ctrl+K (أو Cmd+K) بيفتح بحث شامل: منتجات بالاسم أو SKU أو الباركود، عملاء بالاسم أو رقم الموبايل، طلبات وفواتير برقمها، محادثات باسم العميل، وصفحات وإجراءات للتنقل السريع. النتائج مجمعة حسب النوع، وكل مجموعة بتظهر بس للي عنده صلاحية قراءتها. البحث بيفهم اختلافات الكتابة العربية (ة/ه، ي/ى، التشكيل) والأرقام العربية في أرقام الموبايل والفواتير.",
+   "path": "Ctrl+K من أي صفحة",
+   "keywords": [
+    "بحث شامل",
+    "بحث",
+    "ctrl k",
+    "لوحة الأوامر",
+    "global search",
+    "command palette"
    ],
    "routes": [
     "/dashboard"

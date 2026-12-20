@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 877,
-    "sha256": "98bd6c6ba404de51e59c7f354d3a594e863434c274d014f468920913f2f8ab0c",
+    "sha256": "dc0d4b8746fc928d6470ed3a7b58bed81ae5aaff83c72d18f6f9f8291c4a4a74",
     "typed_operations": 509
   },
   "spec": {
@@ -116453,7 +116453,7 @@
       },
       "/api/v1/search": {
         "get": {
-          "description": "§45: unified search through the SearchPort (engine-agnostic).",
+          "description": "§45: unified search through the SearchPort (engine-agnostic).\n\nPermission-aware: each entity group (products, customers, orders,\nconversations) answers only when the caller holds that entity's\nread permission, and customer phone/email snippets need pii:read.\n``per_group`` caps each group separately (the Ctrl+K palette, which\ndiscloses a full group); without it ``limit`` caps the merged list.",
           "operationId": "global_search_api_v1_search_get",
           "parameters": [
             {
@@ -116477,6 +116477,24 @@
                 "minimum": 1,
                 "title": "Limit",
                 "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "per_group",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maximum": 10,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Per Group"
               }
             },
             {
