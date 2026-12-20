@@ -10,6 +10,7 @@ import {
   parsePlaybackStopFrame,
   parseCallReadyFrame,
   createPcmPlayer,
+  PCM_REBUFFER_LEAD_SECONDS,
   describeStreamState,
   floatToPcm16,
   resampleTo,
@@ -161,6 +162,13 @@ describe("browserCall helpers", () => {
     const input = new Float32Array(4800);
     expect(resampleTo(input, 48000, 24000)).toHaveLength(2400);
     expect(resampleTo(input, 24000, 24000)).toBe(input);
+  });
+
+  it("averages instead of nearest-neighbour, so HF noise does not alias into speech", () => {
+    // Alternating +1/-1 is energy above the 24k Nyquist: nearest
+    // neighbour kept it at full amplitude, area averaging cancels it.
+    const input = new Float32Array([1, -1, 1, -1, 1, -1, 1, -1]);
+    expect(Array.from(resampleTo(input, 48000, 24000))).toEqual([0, 0, 0, 0]);
   });
 });
 
@@ -1001,16 +1009,66 @@ describe("playback stop", () => {
     player.play(new Int16Array(2400).buffer);
     player.play(new Int16Array(2400).buffer);
     expect(sources).toHaveLength(2);
-    // Second frame scheduled after the first (0.1 s of audio).
-    expect(sources[1].start).toHaveBeenCalledWith(10.1);
+    // First frame re-primes the jitter cushion; the second schedules
+    // contiguously after it (0.1 s of audio), no rebuffer gap between.
+    expect(sources[0].start).toHaveBeenCalledWith(10 + PCM_REBUFFER_LEAD_SECONDS);
+    expect(sources[1].start).toHaveBeenCalledWith(10 + PCM_REBUFFER_LEAD_SECONDS + 0.1);
 
     player.flush();
 
     expect(sources[0].stop).toHaveBeenCalledTimes(1);
     expect(sources[1].stop).toHaveBeenCalledTimes(1);
-    // Next answer plays immediately, not behind the flushed schedule.
+    // Next answer is not behind the flushed schedule: it re-primes the
+    // cushion from now instead of waiting out the old playhead.
     player.play(new Int16Array(2400).buffer);
-    expect(sources[2].start).toHaveBeenCalledWith(10);
+    expect(sources[2].start).toHaveBeenCalledWith(10 + PCM_REBUFFER_LEAD_SECONDS);
+    player.stop();
+  });
+
+  it("a turn boundary is not an underrun and never grows the lead", () => {
+    const sources = [];
+    let now = 10;
+    class FakeAudioContext {
+      constructor() {
+        this.destination = {};
+      }
+      get currentTime() {
+        return now;
+      }
+      createBuffer(_channels, length, rate) {
+        return { duration: length / rate, copyToChannel: vi.fn() };
+      }
+      createBufferSource() {
+        const source = {
+          buffer: null,
+          onended: null,
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+        };
+        sources.push(source);
+        return source;
+      }
+      close() {}
+    }
+    const player = createPcmPlayer({ win: { AudioContext: FakeAudioContext } });
+    player.play(new Int16Array(2400).buffer); // turn 1, 0.1 s
+    now = 20; // long silence: the next turn's first frame
+    player.play(new Int16Array(2400).buffer);
+    now = 30;
+    player.play(new Int16Array(2400).buffer);
+    // Every turn starts at the base lead; none counts as starvation.
+    expect(player.stats()).toEqual({
+      underruns: 0,
+      rebufferLeadSeconds: PCM_REBUFFER_LEAD_SECONDS,
+    });
+    expect(sources[2].start).toHaveBeenCalledWith(30 + PCM_REBUFFER_LEAD_SECONDS);
+    // Mid-stream starvation still counts and grows the lead.
+    now = 30.5; // frame arrives 0.5 s after the last, playhead passed
+    player.play(new Int16Array(2400).buffer);
+    expect(player.stats().underruns).toBe(1);
+    expect(player.stats().rebufferLeadSeconds).toBe(PCM_REBUFFER_LEAD_SECONDS * 2);
     player.stop();
   });
 });

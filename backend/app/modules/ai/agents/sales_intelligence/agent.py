@@ -820,8 +820,12 @@ async def run_sales_analysis(
             "the figure first, no lists — unless a tool result says to name "
             "every item (a complete low-stock list, say): completeness "
             "outranks brevity, so name them all, grouped, however many "
-            "sentences that takes. Call every tool you need in parallel "
-            "in your first round; there is no second tool round."
+            "sentences that takes. Make the FIRST sentence very short — "
+            "a few words carrying the figure — then put any detail in the "
+            "second: speech starts at the first sentence, so a long first "
+            "sentence is silence in the owner's ear. Call every tool you "
+            "need in parallel in your first round; there is no second "
+            "tool round."
         )
         style_directive = f"{style_directive}\n\n{_spoken}" if style_directive else _spoken
     if spoken and history:

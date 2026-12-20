@@ -2,7 +2,7 @@
 
 Pins the 2026-12-16 direction: ``VOICE_RUNTIME=off|gpt_live|pipecat``
 with ``off`` the default, the Pipecat pipeline on the workers (Silero
-VAD + RNNoise, same ``run_voice_turn`` brain, Sawtak Arabi TTS sentence
+VAD, same ``run_voice_turn`` brain, Sawtak Arabi TTS sentence
 by sentence with TTFA measured and interruption cancelling synthesis),
 concurrency 1, a memory gate, and lazy Pipecat imports — importing the
 workers package or opening a call with the flag off never imports it.
@@ -119,6 +119,23 @@ def test_split_sentences_arabic_and_markdown():
     long_piece = "كلمة " * 400
     pieces = split_sentences(long_piece.strip())
     assert pieces and all(len(piece) <= 600 for piece in pieces)
+
+
+def test_group_sentences_for_synthesis_one_continuous_chunk():
+    """Multi-sentence answers synthesise as one request: sequential
+    per-sentence requests over ~1x-realtime generation gap at every
+    boundary (production 2026-12-19). Chunks split only between
+    sentences, at the synthesis cap."""
+    from app.workers.voice.sawtak_tts import group_sentences_for_synthesis
+
+    assert group_sentences_for_synthesis(["أهلًا بك.", "مبيعات اليوم تمام.", "تحب تفاصيل؟"]) == [
+        "أهلًا بك. مبيعات اليوم تمام. تحب تفاصيل؟"
+    ]
+    long_sentences = ["جملة " * 100 + ".", "جملة " * 100 + "."]
+    chunks = group_sentences_for_synthesis(long_sentences)
+    assert len(chunks) == 2
+    assert all(len(chunk) <= 600 for chunk in chunks)
+    assert group_sentences_for_synthesis([]) == []
 
 
 def test_sawtak_config_fails_closed():
@@ -263,7 +280,7 @@ def test_deepgram_config_fails_closed_and_egress_is_narrow():
 
 def test_deepgram_service_construction_is_eu_ar_eg_and_mip_opt_out():
     """The official service is built with the reviewed settings only."""
-    from app.workers.voice.stt import DeepgramConfig, build_deepgram_stt_service
+    from app.workers.voice.stt import KEYTERMS, DeepgramConfig, build_deepgram_stt_service
 
     seen = {}
 
@@ -286,10 +303,16 @@ def test_deepgram_service_construction_is_eu_ar_eg_and_mip_opt_out():
         "language": "ar-EG",
         "interim_results": True,
         "endpointing": 300,
+        "keyterm": list(KEYTERMS),
         "punctuate": True,
         "numerals": True,
         "smart_format": False,
     }
+    # Apparel/shop vocabulary is boosted; utterance_end_ms stays unset
+    # (Pipecat's Deepgram service ignores UtteranceEnd — dead config,
+    # not a safety net; the brain's finalize timeout is).
+    assert {"مقاس", "مرتجع", "كاشير", "مخزون"} <= set(KEYTERMS)
+    assert "utterance_end_ms" not in seen["settings"]
     init = seen["init"]
     assert init["base_url"] == "https://api.eu.deepgram.com"
     assert init["sample_rate"] == 16000
@@ -591,14 +614,15 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
     await session.start()
     await session.greet()
     try:
-        # Caller silence through RNNoise + Silero + STT: no crash, no turn.
+        # Caller silence through Silero + STT: no crash, no turn.
         await session.queue_audio(b"\x00\x00" * 4800)
         await asyncio.sleep(0.5)
         assert turns == []
         # The call opens with a greeting, never silence: the caller
         # hears the assistant is present before saying anything.
         assert spoken == split_sentences(GREETING_SENTENCE)
-        # A transcript reaches the brain; the answer is spoken per sentence.
+        # A transcript reaches the brain; the answer is spoken as one
+        # synthesis chunk (sequential per-sentence requests gap).
         await session._worker.queue_frame(
             TranscriptionFrame(
                 text="مبيعات النهارده كام",
@@ -609,14 +633,13 @@ async def test_real_pipeline_speaks_the_brains_answer_sentence_by_sentence():
             )
         )
         for _ in range(100):
-            if len(spoken) >= 4 and received:
+            if len(spoken) >= 2 and received:
                 break
             await asyncio.sleep(0.1)
         assert turns == ["مبيعات النهارده كام"]
         assert spoken == [
             *split_sentences(GREETING_SENTENCE),
-            "مبيعات اليوم 450 جنيه.",
-            "ده أعلى من امبارح.",
+            "مبيعات اليوم 450 جنيه. ده أعلى من امبارح.",
         ]
         assert received and all(len(frame) % 2 == 0 for frame in received)
     finally:
@@ -1071,14 +1094,17 @@ def test_memory_refusal_carries_the_numeric_reading():
     assert unit._memory_refusal(stage="post_build") is None
 
 
-def test_probe_constructs_silero_and_rnnoise_once_for_first_build(monkeypatch):
-    """The probe's analyzer/filter are consumed by the first build —
-    one Silero load per cold start — and never shared with a second."""
+def test_probe_constructs_silero_once_for_first_build(monkeypatch):
+    """The probe's analyzers are consumed by the first build — one
+    Silero + Smart Turn load per cold start — and never shared with a
+    second call. With the turn gate present the VAD stop is 0.2 s
+    (pause detection; Smart Turn judges the pause). No RNNoise
+    anywhere: stacked suppression mangled clear speech."""
     import types
 
     import app.workers.voice.pipeline as pipeline
 
-    counts = {"vad": 0, "rnnoise": 0}
+    counts = {"vad": 0, "turn": 0}
 
     class FakeVADParams:
         def __init__(self, **kwargs):
@@ -1090,9 +1116,18 @@ def test_probe_constructs_silero_and_rnnoise_once_for_first_build(monkeypatch):
             self.sample_rate = sample_rate
             self.params = params
 
-    class FakeRNNoiseFilter:
-        def __init__(self):
-            counts["rnnoise"] += 1
+    class FakeSmartTurnParams:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    class FakeSmartTurn:
+        def __init__(self, sample_rate=None, params=None):
+            counts["turn"] += 1
+            self.sample_rate = sample_rate
+            self.params = params
+
+        def set_sample_rate(self, rate):
+            self.sample_rate = rate
 
     def module(name, **attrs):
         mod = types.ModuleType(name)
@@ -1103,35 +1138,92 @@ def test_probe_constructs_silero_and_rnnoise_once_for_first_build(monkeypatch):
 
     module("pipecat")
     module("pipecat.audio")
-    module("pipecat.audio.filters")
-    rnnoise_mod = module(
-        "pipecat.audio.filters.rnnoise_filter", RNNoiseFilter=FakeRNNoiseFilter, RNNoise=object()
-    )
-    monkeypatch.setattr(
-        sys.modules["pipecat.audio.filters"], "rnnoise_filter", rnnoise_mod, raising=False
-    )
     module("pipecat.audio.vad")
     module("pipecat.audio.vad.silero", SileroVADAnalyzer=FakeSilero)
     module("pipecat.audio.vad.vad_analyzer", VADParams=FakeVADParams)
+    module("pipecat.audio.turn")
+    module("pipecat.audio.turn.smart_turn")
+    module(
+        "pipecat.audio.turn.smart_turn.base_smart_turn",
+        SmartTurnParams=FakeSmartTurnParams,
+    )
+    module(
+        "pipecat.audio.turn.smart_turn.local_smart_turn_v3",
+        LocalSmartTurnAnalyzerV3=FakeSmartTurn,
+    )
     module("pipecat.services")
     module("pipecat.services.deepgram")
     module("pipecat.services.deepgram.stt", DeepgramSTTService=object)
 
     monkeypatch.setattr(pipeline, "_probed_vad_analyzer", None)
-    monkeypatch.setattr(pipeline, "_probed_rnnoise_filter", None)
+    monkeypatch.setattr(pipeline, "_probed_turn_analyzer", None)
     assert pipeline.probe_audio_stack() is None
-    assert counts == {"vad": 1, "rnnoise": 1}
-    analyzer = pipeline._take_probed_vad_analyzer()
-    rnnoise_filter = pipeline._take_probed_rnnoise_filter()
-    # Consumed, not reconstructed, and built with the call's parameters.
-    assert counts == {"vad": 1, "rnnoise": 1}
+    # A second probe (warm preload racing a first call) reuses, not reloads.
+    assert pipeline.probe_audio_stack() is None
+    assert counts == {"vad": 1, "turn": 1}
+    analyzer, turn = pipeline._take_probed_analyzers()
+    assert counts == {"vad": 1, "turn": 1}
     assert analyzer.sample_rate == pipeline.PIPELINE_RATE
+    assert analyzer.params.kwargs["stop_secs"] == 0.2
+    assert analyzer.params.kwargs["min_volume"] == 0.3
+    assert turn.params.kwargs["stop_secs"] == pipeline.SMART_TURN_STOP_SECS
+    # A second call constructs fresh analyzers: nothing is shared.
+    pipeline._take_probed_analyzers()
+    assert counts == {"vad": 2, "turn": 2}
+
+
+def test_probe_without_smart_turn_falls_back_to_fixed_vad_stop(monkeypatch):
+    """Smart Turn failing to build degrades to the old 0.4 s fixed
+    VAD stop — never a refused call, never a 0.2 s fuse with no
+    gate behind it."""
+    import types
+
+    import app.workers.voice.pipeline as pipeline
+
+    class FakeVADParams:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    class FakeSilero:
+        def __init__(self, sample_rate, params=None):
+            self.params = params
+
+    class BrokenSmartTurn:
+        def __init__(self, **kwargs):
+            raise RuntimeError("onnx session failed")
+
+    def module(name, **attrs):
+        mod = types.ModuleType(name)
+        for key, value in attrs.items():
+            setattr(mod, key, value)
+        monkeypatch.setitem(sys.modules, name, mod)
+        return mod
+
+    module("pipecat")
+    module("pipecat.audio")
+    module("pipecat.audio.vad")
+    module("pipecat.audio.vad.silero", SileroVADAnalyzer=FakeSilero)
+    module("pipecat.audio.vad.vad_analyzer", VADParams=FakeVADParams)
+    module("pipecat.audio.turn")
+    module("pipecat.audio.turn.smart_turn")
+    module(
+        "pipecat.audio.turn.smart_turn.base_smart_turn",
+        SmartTurnParams=lambda **kwargs: kwargs,
+    )
+    module(
+        "pipecat.audio.turn.smart_turn.local_smart_turn_v3",
+        LocalSmartTurnAnalyzerV3=BrokenSmartTurn,
+    )
+    module("pipecat.services")
+    module("pipecat.services.deepgram")
+    module("pipecat.services.deepgram.stt", DeepgramSTTService=object)
+
+    monkeypatch.setattr(pipeline, "_probed_vad_analyzer", None)
+    monkeypatch.setattr(pipeline, "_probed_turn_analyzer", None)
+    assert pipeline.probe_audio_stack() is None
+    analyzer, turn = pipeline._take_probed_analyzers()
+    assert turn is None
     assert analyzer.params.kwargs["stop_secs"] == 0.4
-    assert isinstance(rnnoise_filter, FakeRNNoiseFilter)
-    # A second call constructs fresh instances: nothing is shared.
-    pipeline._take_probed_vad_analyzer()
-    pipeline._take_probed_rnnoise_filter()
-    assert counts == {"vad": 2, "rnnoise": 2}
 
 
 async def test_unit_refuses_sawtak_model_off_allowlist_before_opening():
@@ -1202,6 +1294,7 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
         ),
         stt_config=DeepgramConfig(api_key="test-key"),
         stt_service=fake_stt,
+        turn_analyzer=False,
     )
     await session.start()
     await session.greet()
@@ -1216,7 +1309,7 @@ async def test_stt_failure_is_spoken_in_fusha_not_silence():
     try:
         expected = [
             *split_sentences(GREETING_SENTENCE),
-            *split_sentences(STT_FAILURE_SENTENCE),
+            STT_FAILURE_SENTENCE,
         ]
         await speak_a_segment()
         for _ in range(50):
@@ -1300,6 +1393,7 @@ def _pipeline_session(
     send_playback_stop=None,
     send_transcript=None,
     stt_service=None,
+    turn_analyzer=False,
 ):
     from app.workers.voice.pipeline import build_call_session
     from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
@@ -1317,6 +1411,7 @@ def _pipeline_session(
         ),
         stt_config=DeepgramConfig(api_key="test-key"),
         stt_service=stt_service if stt_service is not None else _fake_stt_service(),
+        turn_analyzer=turn_analyzer,
     )
 
 
@@ -1373,7 +1468,9 @@ async def test_tts_failure_ends_the_call_by_name_not_silence():
 
 
 async def test_answer_audio_is_paced_in_small_frames_and_flush_stops_it():
-    """20 ms frames at real-time pace; interrupt flushes + stop frame."""
+    """80 ms frames behind a real prebuffer, then playback pace;
+    interrupt flushes + stop frame. 20 ms frames with a fictional
+    lead chopped speech at every hiccup (production 2026-12-19)."""
     pytest.importorskip("pipecat")
     import time as time_module
 
@@ -1406,10 +1503,11 @@ async def test_answer_audio_is_paced_in_small_frames_and_flush_stops_it():
             if len(received) >= 12:
                 break
             await asyncio.sleep(0.05)
+        # 1 s of audio in 80 ms frames (last one partial).
         assert len(received) >= 12
-        assert all(len(frame) <= 960 for _at, frame in received)
-        # Paced, not dumped: 12 frames span ~220 ms of playback.
-        assert received[11][0] - received[0][0] >= 0.15
+        assert all(len(frame) <= 3840 for _at, frame in received)
+        # The prebuffered cushion bursts once it exists...
+        assert received[9][0] - received[0][0] < 0.15
         await session.interrupt()
         assert stops >= 1
         count_at_flush = len(received)
@@ -3838,3 +3936,1066 @@ async def test_relay_close_publishes_twice_when_mark_lands_before_publish():
     finally:
         await relay.close()
         await pubsub.aclose()
+
+
+# ------------------------------------- pacer: lead + backpressure ----
+
+
+async def test_pacer_prebuffers_then_bursts_jitter_lead_then_paces():
+    """Production 2026-12-19 («تقطيع»): the 400 ms lead was fiction —
+    generation at ~1x realtime meant no frames existed to burst and
+    the browser cushion was 180 ms. The pacer now holds a REAL
+    prebuffer before first release, bursts the lead, then paces."""
+    import time
+
+    from app.workers.voice.pipeline import PacedAudioOutput
+
+    sent: list[float] = []
+
+    async def send_audio(pcm: bytes):
+        sent.append(time.monotonic())
+
+    pacer = PacedAudioOutput(
+        send_audio=send_audio, lead_seconds=0.4, prebuffer_seconds=0.3, max_frames=750
+    )
+    await pacer.start()
+    try:
+        started = time.monotonic()
+
+        # Dribble 1 s of speech at realtime: nothing may leave until
+        # 0.3 s is queued (the cushion must exist, not be promised).
+        async def dribble():
+            for _ in range(10):
+                await pacer.enqueue(b"\x01\x00" * 2400)  # 100 ms
+                await asyncio.sleep(0.1)
+
+        task = asyncio.create_task(dribble())
+        await asyncio.sleep(0.15)
+        assert sent == []
+        await task
+        await asyncio.sleep(0.05)
+        # Prebuffer released as a burst, not realtime dribble.
+        assert len(sent) >= 4
+        assert sent[0] - started >= 0.18
+        await pacer.mark_utterance_end()
+        await asyncio.sleep(1.2)
+        assert len(sent) == 13  # 1 s in 80 ms frames, last one partial
+        assert pacer.speaking is False
+        assert pacer.stats["frames_sent"] == 13
+        assert pacer.stats["underruns"] == 0
+    finally:
+        await pacer.stop()
+
+
+def test_pacer_cushion_simulation_zero_underrun_at_095x():
+    """Analytic playback simulation at generation rates 0.9-1.1x:
+    before (lead only, 180 ms browser cushion) chops at 0.95x; the
+    shipped single cushion budget (0.5 s server prebuffer + 0.22 s
+    browser lead) holds zero underruns at 0.95x for a 12 s answer —
+    the deficit there is 12*(1/0.95-1) = 0.63 s."""
+
+    def sim(rate, *, prebuffer, cushion, frame=0.08, length=12.0):
+        n = int(length / frame)
+        arrivals = []
+        for i in range(n):
+            gen = (i + 1) * frame / rate
+            if prebuffer and i * frame < prebuffer:
+                arrivals.append(prebuffer / rate)
+            elif prebuffer:
+                arrivals.append(max(gen, prebuffer / rate + (i * frame - prebuffer)))
+            else:
+                arrivals.append(gen)
+        sched = arrivals[0] + cushion
+        gaps = 0
+        for i, arrival in enumerate(arrivals):
+            if arrival > sched + i * frame + 1e-9:
+                gaps += 1
+                sched += arrival - (sched + i * frame)
+        return gaps
+
+    for rate in (0.9, 0.95, 1.0, 1.1):
+        before = sim(rate, prebuffer=0, cushion=0.18)
+        after = sim(rate, prebuffer=0.5, cushion=0.22)
+        if rate == 0.95:
+            assert before > 0
+            assert after == 0
+        if rate >= 1.0:
+            assert after == 0
+
+
+async def test_pacer_backpressure_never_drops_frames():
+    """A full queue waits the producer instead of deleting the oldest
+    speech mid-sentence; every frame arrives, in order."""
+    from app.workers.voice.pipeline import OUTPUT_FRAME_BYTES, PacedAudioOutput
+
+    received: list[int] = []
+
+    async def send_audio(pcm: bytes):
+        received.append(pcm[0])
+
+    pacer = PacedAudioOutput(
+        send_audio=send_audio, lead_seconds=0.0, prebuffer_seconds=0.0, max_frames=5
+    )
+    await pacer.start()
+    try:
+        audio = b"".join(bytes([i]) * OUTPUT_FRAME_BYTES for i in range(20))
+        await asyncio.wait_for(pacer.enqueue(audio), timeout=5)
+        await asyncio.sleep(0.6)
+        assert received == list(range(20))
+    finally:
+        await pacer.stop()
+
+
+async def test_pacer_flush_releases_waiting_producer_and_abandons_stale_audio():
+    """Barge-in while the producer is backpressured: flush frees it at
+    once, the interrupted answer's remaining audio never sounds, and
+    the next answer plays normally."""
+    from app.workers.voice.pipeline import PacedAudioOutput
+
+    sent: list[bytes] = []
+    stops = 0
+
+    async def send_audio(pcm: bytes):
+        sent.append(pcm)
+
+    async def send_playback_stop():
+        nonlocal stops
+        stops += 1
+
+    pacer = PacedAudioOutput(
+        send_audio=send_audio,
+        send_playback_stop=send_playback_stop,
+        lead_seconds=0.0,
+        prebuffer_seconds=0.0,
+        max_frames=3,
+    )
+    await pacer.start()
+    try:
+        producer = asyncio.create_task(pacer.enqueue(b"\x02\x00" * 24000 * 3))
+        await asyncio.sleep(0.1)
+        await pacer.flush()
+        assert await asyncio.wait_for(producer, timeout=2) is False
+        assert stops == 1
+        settled = len(sent)
+        await asyncio.sleep(0.3)
+        assert len(sent) == settled
+        await pacer.enqueue(b"\x03\x00" * 4800)
+        await asyncio.sleep(0.3)
+        assert len(sent) > settled
+    finally:
+        await pacer.stop()
+
+
+def test_extract_complete_sentences_streams_first_sentence_early():
+    """Delta buffer: only terminator+space completes a sentence, so
+    decimals and a terminator still arriving stay buffered."""
+    from app.workers.voice.sawtak_tts import extract_complete_sentences
+
+    sentences, rest = extract_complete_sentences("مبيعات اليوم 450 جنيه. ده أعلى")
+    assert sentences == ["مبيعات اليوم 450 جنيه."]
+    assert rest == "ده أعلى"
+    sentences, rest = extract_complete_sentences("السعر 3.5 جنيه")
+    assert sentences == []
+    assert rest == "السعر 3.5 جنيه"
+    sentences, rest = extract_complete_sentences("تمام؟ أيوه.")
+    assert sentences == ["تمام؟"]
+    assert rest == "أيوه."
+
+
+async def test_sawtak_prefetch_overlaps_and_client_is_reused():
+    """Next sentence synthesises while the current plays (prefetch),
+    on ONE pooled HTTP client — no fresh TLS per chunk boundary."""
+    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
+
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        calls.append(json.loads(request.content)["input"])
+        return httpx.Response(200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"})
+
+    client = SawtakClient(
+        SawtakConfig(api_key="test-key", voice_id="v"),
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        client.prefetch("الجملة الثانية.")
+        await asyncio.sleep(0.05)
+        # Prefetch started before anyone consumed it.
+        assert calls == ["الجملة الثانية."]
+        chunks = [chunk async for chunk in client.stream_sentence("الجملة الثانية.")]
+        assert chunks
+        assert calls == ["الجملة الثانية."]  # consumed, not re-synthesised
+        http = client._http
+        assert http is not None
+        [chunk async for chunk in client.stream_sentence("جملة أخرى.")]
+        assert client._http is http  # pooled, not rebuilt per sentence
+    finally:
+        await client.aclose()
+
+
+async def test_relay_discards_pre_ready_audio_instead_of_flushing_stale_speech():
+    """Mic audio accumulated during cold build used to flush into the
+    fresh pipeline at ready and bury it (input_dropped, lost finals).
+    It is discarded now; only post-ready audio is published."""
+    redis = _fake_redis()
+    call, _received = _relay(redis)
+    await call.push_audio(b"\x01\x00" * 480)
+    await call.push_audio(b"\x01\x00" * 480)
+    assert call.counts["pre_ready_frames_dropped"] == 2
+    assert call.counts.get("audio_in", 0) == 0
+    await call.close()
+
+
+async def test_streamed_answer_speaks_first_sentence_before_turn_returns():
+    """Real pipeline: the brain streams deltas; the first complete
+    sentence reaches Sawtak while the turn is still running, instead
+    of after the whole 6-9 s answer."""
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import TranscriptionFrame
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    from app.workers.voice.pipeline import build_call_session
+    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
+    from app.workers.voice.stt import DeepgramConfig
+
+    spoken: list[str] = []
+    turn_returned = asyncio.Event()
+
+    def sawtak_handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        spoken.append(json.loads(request.content)["input"])
+        return httpx.Response(200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"})
+
+    async def turn_runner(transcript: str, idempotency_key: str, *, on_delta=None) -> str:
+        await on_delta("مبيعات اليوم 450 جنيه. ")
+        # The first sentence must be synthesising BEFORE the turn ends.
+        for _ in range(50):
+            if any("450" in text for text in spoken):
+                break
+            await asyncio.sleep(0.05)
+        assert any("450" in text for text in spoken)
+        assert not turn_returned.is_set()
+        await on_delta("ده أعلى من امبارح.")
+        turn_returned.set()
+        return "مبيعات اليوم 450 جنيه. ده أعلى من امبارح."
+
+    async def send_audio(pcm: bytes):
+        pass
+
+    session = build_call_session(
+        session_id=SESSION,
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+        sawtak_client=SawtakClient(
+            SawtakConfig(api_key="test-key", voice_id="v"),
+            transport=httpx.MockTransport(sawtak_handler),
+        ),
+        stt_config=DeepgramConfig(api_key="test-key"),
+        stt_service=_fake_stt_service(),
+    )
+    await session.start()
+    try:
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="مبيعات النهارده كام",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+                finalized=True,
+            )
+        )
+        for _ in range(100):
+            if len(spoken) >= 2:
+                break
+            await asyncio.sleep(0.05)
+        assert spoken == ["مبيعات اليوم 450 جنيه.", "ده أعلى من امبارح."]
+    finally:
+        await session.close()
+
+
+def test_extract_first_phrase_clause_bounds():
+    """First streamed chunk is a clause, not a shard and not a sentence."""
+    from app.workers.voice.sawtak_tts import extract_first_phrase
+
+    phrase, rest = extract_first_phrase("مبيعات النهارده أربعة آلاف جنيه، وده أعلى من امبارح")
+    assert phrase == "مبيعات النهارده أربعة آلاف جنيه،"
+    assert rest == "وده أعلى من امبارح"
+    # One-word opener is a shard: keep buffering for the sentence.
+    assert extract_first_phrase("أيوه، الفستان موجود") == ("", "أيوه، الفستان موجود")
+    # No clause boundary yet: keep buffering.
+    assert extract_first_phrase("مبيعات النهارده وصلت") == ("", "مبيعات النهارده وصلت")
+    # Latin thousands separator is not a clause boundary.
+    assert extract_first_phrase("المبلغ 4,500 جنيه بالظبط") == (
+        "",
+        "المبلغ 4,500 جنيه بالظبط",
+    )
+
+
+class _FakeTurnAnalyzer:
+    """Smart Turn stand-in: scripted verdicts, silence-ceiling append."""
+
+    def __init__(self, verdicts, *, ceiling_bytes=32000):
+        self.verdicts = list(verdicts)
+        self.ceiling_bytes = ceiling_bytes
+        self.silence_bytes = 0
+        self.appended = 0
+
+    async def analyze_end_of_turn(self):
+        from pipecat.audio.turn.base_turn_analyzer import EndOfTurnState
+
+        verdict = self.verdicts.pop(0) if self.verdicts else "complete"
+        state = EndOfTurnState.COMPLETE if verdict == "complete" else EndOfTurnState.INCOMPLETE
+        return state, None
+
+    def append_audio(self, buffer, is_speech):
+        from pipecat.audio.turn.base_turn_analyzer import EndOfTurnState
+
+        self.appended += len(buffer)
+        if is_speech:
+            self.silence_bytes = 0
+            return EndOfTurnState.INCOMPLETE
+        self.silence_bytes += len(buffer)
+        if self.silence_bytes >= self.ceiling_bytes:
+            self.silence_bytes = 0
+            return EndOfTurnState.COMPLETE
+        return EndOfTurnState.INCOMPLETE
+
+    async def cleanup(self):
+        return None
+
+
+async def test_turn_gate_holds_incomplete_pause_and_releases_on_ceiling():
+    """A VAD stop Smart Turn calls incomplete never reaches the STT
+    (no Finalize cutting the utterance); the silence ceiling releases
+    it, and a resumed speaker discards the held stop entirely."""
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import (
+        UserStoppedSpeakingFrame,
+        VADUserStartedSpeakingFrame,
+        VADUserStoppedSpeakingFrame,
+    )
+
+    spoken: list[str] = []
+
+    def sawtak_handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        spoken.append(json.loads(request.content)["input"])
+        return httpx.Response(200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"})
+
+    async def turn_runner(transcript: str, idempotency_key: str) -> str:  # pragma: no cover
+        raise AssertionError("no transcript, no turn")
+
+    async def send_audio(pcm: bytes):
+        return None
+
+    seen_stops: list[str] = []
+    fake_stt = _fake_stt_service()
+    original_process = fake_stt.process_frame
+
+    async def recording_process(frame, direction):
+        if isinstance(frame, VADUserStoppedSpeakingFrame):
+            seen_stops.append("vad_stop")
+        if isinstance(frame, UserStoppedSpeakingFrame):
+            seen_stops.append("user_stopped")
+        await original_process(frame, direction)
+
+    fake_stt.process_frame = recording_process
+    analyzer = _FakeTurnAnalyzer(["incomplete", "incomplete"])
+    session = _pipeline_session(
+        sawtak_handler=sawtak_handler,
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+        stt_service=fake_stt,
+        turn_analyzer=analyzer,
+    )
+    await session.start()
+    try:
+        # Pause judged incomplete, then speech resumes: held stop dies.
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+        await asyncio.sleep(0.2)
+        assert seen_stops == []
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await asyncio.sleep(0.1)
+        assert seen_stops == []
+        # Pause judged incomplete, silence reaches the ceiling: released.
+        await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+        await asyncio.sleep(0.2)
+        assert seen_stops == []
+        for _ in range(30):
+            await session.queue_audio(b"\x00\x00" * 4800)
+            await asyncio.sleep(0.02)
+            if seen_stops:
+                break
+        assert seen_stops == ["vad_stop", "user_stopped"]
+    finally:
+        await session.close()
+
+
+async def test_backchannel_does_not_interrupt_but_two_words_do():
+    """«تمام» over the greeting is a backchannel; two words stop it."""
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import InterimTranscriptionFrame, VADUserStartedSpeakingFrame
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    def sawtak_handler(request: httpx.Request) -> httpx.Response:
+        # ~3 s of greeting audio: the bot is audibly speaking.
+        return httpx.Response(200, content=b"\x05\x00" * 72000, headers={"x-sample-rate": "24000"})
+
+    async def turn_runner(transcript: str, idempotency_key: str) -> str:  # pragma: no cover
+        raise AssertionError("no final transcript, no turn")
+
+    received: list[bytes] = []
+    stops: list[bool] = []
+
+    async def send_audio(pcm: bytes):
+        received.append(pcm)
+
+    async def send_playback_stop():
+        stops.append(True)
+
+    session = _pipeline_session(
+        sawtak_handler=sawtak_handler,
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+        send_playback_stop=send_playback_stop,
+    )
+    await session.start()
+    try:
+        await session.greet()
+        for _ in range(50):
+            if received:
+                break
+            await asyncio.sleep(0.05)
+        assert received, "greeting audio never reached the caller"
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await session._worker.queue_frame(
+            InterimTranscriptionFrame(
+                text="تمام",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        await asyncio.sleep(0.3)
+        assert stops == [], "one-word backchannel interrupted the bot"
+        await session._worker.queue_frame(
+            InterimTranscriptionFrame(
+                text="تمام بس استنى",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        for _ in range(50):
+            if stops:
+                break
+            await asyncio.sleep(0.05)
+        assert stops, "two-word interruption never stopped the bot"
+    finally:
+        await session.close()
+
+
+async def test_streamed_first_phrase_is_not_respeaken_in_final():
+    """First clause speaks early; the final answer's whole first
+    sentence is never repeated over it."""
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import TranscriptionFrame
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    spoken: list[str] = []
+
+    def sawtak_handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        spoken.append(json.loads(request.content)["input"])
+        return httpx.Response(200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"})
+
+    async def turn_runner(transcript: str, idempotency_key: str, *, on_delta=None) -> str:
+        await on_delta("مبيعات النهارده أربعة آلاف جنيه، ")
+        await on_delta("وده أعلى من امبارح. ")
+        await on_delta("أكتر صنف اتباع الفستان.")
+        return "مبيعات النهارده أربعة آلاف جنيه، وده أعلى من امبارح. أكتر صنف اتباع الفستان."
+
+    async def send_audio(pcm: bytes):
+        return None
+
+    session = _pipeline_session(
+        sawtak_handler=sawtak_handler, turn_runner=turn_runner, send_audio=send_audio
+    )
+    await session.start()
+    try:
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="مبيعات النهارده كام",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+                finalized=True,
+            )
+        )
+        for _ in range(100):
+            if len(spoken) >= 3:
+                break
+            await asyncio.sleep(0.05)
+        # The clause is spoken sentence-final, each chunk its own
+        # TTS generation, and the whole first sentence never repeats.
+        # (Request order may race the parallel prefetch; audio order
+        # is the pacer's queue order.)
+        assert sorted(spoken) == sorted(
+            [
+                "مبيعات النهارده أربعة آلاف جنيه.",
+                "وده أعلى من امبارح.",
+                "أكتر صنف اتباع الفستان.",
+            ]
+        )
+        assert len(spoken) == 3
+    finally:
+        await session.close()
+
+
+async def test_smart_turn_real_analyzer_runs():
+    """The bundled Smart Turn v3 model builds and judges locally.
+
+    This is the production construction path (_build_turn_analyzer):
+    if the ONNX session or model data broke, the gate would silently
+    degrade to fixed-stop VAD on every call — this test makes that
+    loud in CI instead.
+    """
+    pytest.importorskip("pipecat")
+    import time
+
+    from pipecat.audio.turn.base_turn_analyzer import EndOfTurnState
+
+    from app.workers.voice.pipeline import _build_turn_analyzer
+
+    analyzer = _build_turn_analyzer()
+    assert analyzer is not None, "Smart Turn v3 failed to build; gate would degrade"
+    try:
+        # 1 s of silence, then judge: a verdict, fast, either way.
+        analyzer.append_audio(b"\x00\x00" * 16000, True)
+        analyzer.append_audio(b"\x00\x00" * 3200, False)
+        started = time.perf_counter()
+        state, prediction = await analyzer.analyze_end_of_turn()
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        assert state in (EndOfTurnState.COMPLETE, EndOfTurnState.INCOMPLETE)
+        assert prediction is not None
+        assert elapsed_ms < 1000, f"Smart Turn inference {elapsed_ms:.0f}ms is too slow"
+        print(
+            f"smart_turn inference_ms={elapsed_ms:.1f} "
+            f"probability={prediction.probability:.3f} complete={prediction.is_complete}"
+        )
+    finally:
+        await analyzer.cleanup()
+
+
+async def test_latency_breakdown_is_logged_per_turn(caplog):
+    """UserBotLatencyObserver + metrics: one breakdown line per turn."""
+    import logging
+
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import TranscriptionFrame, VADUserStoppedSpeakingFrame
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    def sawtak_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"\x05\x00" * 2400, headers={"x-sample-rate": "24000"})
+
+    async def turn_runner(transcript: str, idempotency_key: str) -> str:
+        return "مبيعات اليوم 450 جنيه."
+
+    async def send_audio(pcm: bytes):
+        return None
+
+    session = _pipeline_session(
+        sawtak_handler=sawtak_handler, turn_runner=turn_runner, send_audio=send_audio
+    )
+    await session.start()
+    try:
+        with caplog.at_level(logging.INFO, logger="app.workers.voice.pipeline"):
+            await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+            await session._worker.queue_frame(
+                TranscriptionFrame(
+                    text="مبيعات النهارده كام",
+                    user_id="",
+                    timestamp=time_now_iso8601(),
+                    language=Language.AR_EG,
+                    finalized=True,
+                )
+            )
+            for _ in range(100):
+                if "voice.pipecat_latency" in caplog.text:
+                    break
+                await asyncio.sleep(0.05)
+        assert "voice.pipecat_latency" in caplog.text
+        assert "total_ms=" in caplog.text
+    finally:
+        await session.close()
+
+
+@pytest.mark.live_eval
+async def test_egyptian_speech_wer_through_production_settings():
+    """WER on known Egyptian phrases: Sawtak synthesises, Deepgram
+    (Nova-3, ar-EG, EU — the production settings) transcribes.
+
+    Live only: needs SAWTAK_API_KEY/SAWTAK_VOICE_ID/DEEPGRAM_API_KEY in
+    the environment and costs provider credit, so CI never runs it
+    (`-m live_eval` to ask). This is the hearing regression gate: run
+    it after any mic/VAD/STT change and record the number.
+    """
+    import os
+
+    sawtak_key = os.environ.get("SAWTAK_API_KEY")
+    sawtak_voice = os.environ.get("SAWTAK_VOICE_ID")
+    deepgram_key = os.environ.get("DEEPGRAM_API_KEY")
+    if not (sawtak_key and sawtak_voice and deepgram_key):
+        pytest.skip("live WER needs SAWTAK_*/DEEPGRAM_API_KEY in env")
+
+    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
+    from app.workers.voice.stt import DEEPGRAM_EU_BASE_URL, DEEPGRAM_LANGUAGE, DEEPGRAM_MODEL
+
+    phrases = [
+        "مبيعات النهارده كام",
+        "عايز أعرف المخزون اللي فاضل في الفرع",
+        "الطلبات اللي لسه ما اتسلمتش قد إيه",
+    ]
+    client = SawtakClient(SawtakConfig(api_key=sawtak_key, voice_id=sawtak_voice))
+    total_ref = total_err = 0
+    try:
+        async with httpx.AsyncClient(timeout=60) as http:
+            for phrase in phrases:
+                pcm = b"".join([chunk async for chunk in client.stream_sentence(phrase)])
+                response = await http.post(
+                    f"{DEEPGRAM_EU_BASE_URL}/v1/listen",
+                    params={
+                        "model": DEEPGRAM_MODEL,
+                        "language": DEEPGRAM_LANGUAGE,
+                        "punctuate": "true",
+                        "numerals": "true",
+                    },
+                    headers={
+                        "Authorization": f"Token {deepgram_key}",
+                        "Content-Type": "audio/l16;rate=24000;channels=1",
+                    },
+                    content=pcm,
+                )
+                response.raise_for_status()
+                heard = response.json()["results"]["channels"][0]["alternatives"][0]["transcript"]
+                ref = phrase.split()
+                hyp = heard.split()
+                # Levenshtein over words.
+                dist = list(range(len(hyp) + 1))
+                for i, ref_word in enumerate(ref, 1):
+                    prev, dist[0] = dist[0], i
+                    for j, hyp_word in enumerate(hyp, 1):
+                        cur = dist[j]
+                        dist[j] = min(
+                            dist[j] + 1,
+                            dist[j - 1] + 1,
+                            prev + (ref_word != hyp_word),
+                        )
+                        prev = cur
+                total_ref += len(ref)
+                total_err += dist[-1]
+    finally:
+        await client.aclose()
+    wer = total_err / max(1, total_ref)
+    print(f"egyptian WER={wer:.3f} errors={total_err}/{total_ref}")
+    assert wer < 0.35
+
+
+# ---------------- sender death / watchdog / barge-in windows ----------------
+
+
+async def test_pacer_flush_during_publish_does_not_kill_sender():
+    """Production 2026-12-19 20:50 («مفيش صوت»): the greeting flush
+    landed while a frame was publishing, reset the playout cursor to
+    None under the sender, and the unconditional cursor advance then
+    killed the sender task silently — the whole 128-frame answer
+    queued behind a dead pacer, no ttfa/output_stats/send_failed."""
+    from app.workers.voice.pipeline import OUTPUT_FRAME_BYTES, PacedAudioOutput
+
+    frame = b"\x01\x00" * (OUTPUT_FRAME_BYTES // 2)
+    sent: list[bytes] = []
+    gate = asyncio.Event()
+
+    async def send_audio(pcm: bytes):
+        if not gate.is_set():
+            await gate.wait()  # publish in flight while the flush lands
+        sent.append(pcm)
+
+    async def send_playback_stop():
+        return None
+
+    pacer = PacedAudioOutput(
+        send_audio=send_audio,
+        send_playback_stop=send_playback_stop,
+        lead_seconds=0.0,
+        prebuffer_seconds=0.0,
+    )
+    await pacer.start()
+    try:
+        for _ in range(42):  # the greeting
+            await pacer.enqueue(frame)
+        await asyncio.sleep(0.2)  # sender inside the first publish
+        flush_task = asyncio.create_task(pacer.flush())
+        await asyncio.sleep(0.1)
+        gate.set()  # publish completes after the flush reset the cursor
+        await asyncio.wait_for(flush_task, timeout=3)
+        assert not pacer._sender.done(), "flush during publish killed the sender"
+        for _ in range(128):  # the answer that never sounded
+            await pacer.enqueue(frame)
+        await pacer.mark_utterance_end()
+        for _ in range(50):
+            if len(sent) >= 10:
+                break
+            await asyncio.sleep(0.05)
+        assert len(sent) >= 10, "answer queued behind a dead sender"
+    finally:
+        await pacer.stop()
+
+
+async def test_pacer_sender_survives_callback_fault_and_hung_publish():
+    """A raising on_frame_sending and a publish that hangs past its
+    bound each drop at most one frame; the flush never hangs behind
+    the hung publish and the next answer still leaves."""
+    from app.workers.voice.pipeline import OUTPUT_FRAME_BYTES, PacedAudioOutput
+
+    frame = b"\x01\x00" * (OUTPUT_FRAME_BYTES // 2)
+    sent: list[bytes] = []
+    calls = {"n": 0}
+
+    def on_frame_sending():
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise RuntimeError("announce exploded")
+
+    async def send_audio(pcm: bytes):
+        if calls["n"] == 5:
+            await asyncio.sleep(3600)  # hung publish, bounded by the pacer
+        sent.append(pcm)
+
+    async def send_playback_stop():
+        await asyncio.sleep(3600)  # hung stop must not hang the flush
+
+    pacer = PacedAudioOutput(
+        send_audio=send_audio,
+        send_playback_stop=send_playback_stop,
+        lead_seconds=0.0,
+        prebuffer_seconds=0.0,
+        on_frame_sending=on_frame_sending,
+        send_timeout_seconds=0.2,
+    )
+    await pacer.start()
+    try:
+        for _ in range(10):
+            await pacer.enqueue(frame)
+        await pacer.mark_utterance_end()
+        await asyncio.sleep(0.6)
+        assert not pacer._sender.done()
+        assert len(sent) >= 5
+        await asyncio.wait_for(pacer.flush(), timeout=3)
+        settled = len(sent)
+        for _ in range(10):
+            await pacer.enqueue(frame)
+        await pacer.mark_utterance_end()
+        for _ in range(50):
+            if len(sent) > settled + 3:
+                break
+            await asyncio.sleep(0.05)
+        assert len(sent) > settled + 3, "next answer never left the pacer"
+    finally:
+        await pacer.stop()
+
+
+async def test_pacer_watchdog_names_stall_and_restarts_stuck_sender(caplog):
+    """Frames queued with nothing sent (the missing ttfa) are named
+    in the log, and a sender stuck past another stall window is
+    restarted so the queued answer sounds."""
+    import logging
+
+    from app.workers.voice.pipeline import OUTPUT_FRAME_BYTES, PacedAudioOutput
+
+    frame = b"\x01\x00" * (OUTPUT_FRAME_BYTES // 2)
+    sent: list[bytes] = []
+    hang = {"on": True}
+
+    async def send_audio(pcm: bytes):
+        if hang["on"]:
+            await asyncio.sleep(3600)
+        sent.append(pcm)
+
+    pacer = PacedAudioOutput(
+        send_audio=send_audio,
+        lead_seconds=0.0,
+        prebuffer_seconds=0.0,
+        send_timeout_seconds=30.0,  # watchdog, not the bound, must act
+        stall_seconds=0.2,
+        watchdog_interval_seconds=0.05,
+    )
+    await pacer.start()
+    try:
+        with caplog.at_level(logging.ERROR, logger="app.workers.voice.pipeline"):
+            for _ in range(10):
+                await pacer.enqueue(frame)
+            await pacer.mark_utterance_end()
+            for _ in range(60):
+                if "voice.pipecat_output_stalled" in caplog.text:
+                    break
+                await asyncio.sleep(0.05)
+            assert "voice.pipecat_output_stalled" in caplog.text
+            assert "epoch_frames_sent=0" in caplog.text
+            hang["on"] = False
+            for _ in range(80):
+                if sent:
+                    break
+                await asyncio.sleep(0.05)
+            assert sent, "watchdog never restarted the stuck sender"
+            assert "voice.pipecat_output_sender_restarted" in caplog.text
+    finally:
+        await pacer.stop()
+
+
+async def test_pacer_dead_sender_is_restarted_and_named(caplog):
+    """An externally cancelled sender (the silent-death class) is
+    logged by name and replaced; queued speech still sounds."""
+    import logging
+
+    from app.workers.voice.pipeline import OUTPUT_FRAME_BYTES, PacedAudioOutput
+
+    frame = b"\x01\x00" * (OUTPUT_FRAME_BYTES // 2)
+    sent: list[bytes] = []
+
+    async def send_audio(pcm: bytes):
+        sent.append(pcm)
+
+    pacer = PacedAudioOutput(send_audio=send_audio, lead_seconds=0.0, prebuffer_seconds=0.0)
+    await pacer.start()
+    try:
+        with caplog.at_level(logging.ERROR, logger="app.workers.voice.pipeline"):
+            pacer._sender.cancel()
+            await asyncio.sleep(0.1)
+            assert "voice.pipecat_output_sender_died" in caplog.text
+            for _ in range(10):
+                await pacer.enqueue(frame)
+            await pacer.mark_utterance_end()
+            for _ in range(50):
+                if len(sent) >= 5:
+                    break
+                await asyncio.sleep(0.05)
+            assert len(sent) >= 5
+    finally:
+        await pacer.stop()
+
+
+async def test_vad_during_greeting_ttfa_does_not_kill_greeting():
+    """Speech starting while the greeting is still synthesising (no
+    audio yet) is an interruption candidate with the word floor, not
+    speech over silence: one word keeps the greeting, two stop it."""
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import InterimTranscriptionFrame, VADUserStartedSpeakingFrame
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    from app.workers.voice.pipeline import build_call_session
+    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
+    from app.workers.voice.stt import DeepgramConfig
+
+    class SlowSawtak(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request):
+            await asyncio.sleep(0.8)  # Sawtak TTFA window
+            return httpx.Response(
+                200, content=b"\x05\x00" * 72000, headers={"x-sample-rate": "24000"}
+            )
+
+    async def turn_runner(transcript, key):  # pragma: no cover - no final
+        raise AssertionError("no final transcript, no turn")
+
+    received: list[bytes] = []
+    stops: list[bool] = []
+
+    async def send_audio(pcm: bytes):
+        received.append(pcm)
+
+    async def send_playback_stop():
+        stops.append(True)
+
+    session = build_call_session(
+        session_id=SESSION,
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+        send_playback_stop=send_playback_stop,
+        sawtak_client=SawtakClient(
+            SawtakConfig(api_key="test-key", voice_id="v"), transport=SlowSawtak()
+        ),
+        stt_config=DeepgramConfig(api_key="test-key"),
+        stt_service=_fake_stt_service(),
+        turn_analyzer=False,
+    )
+    await session.start()
+    try:
+        await session.greet()
+        await asyncio.sleep(0.15)  # inside the TTFA window, no audio yet
+        assert received == []
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await session._worker.queue_frame(
+            InterimTranscriptionFrame(
+                text="تمام",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        await asyncio.sleep(0.3)
+        assert stops == [], "one word during greeting TTFA killed the greeting"
+        for _ in range(60):
+            if received:
+                break
+            await asyncio.sleep(0.05)
+        assert received, "greeting audio never arrived after TTFA"
+        assert stops == []
+        await session._worker.queue_frame(
+            InterimTranscriptionFrame(
+                text="تمام بس استنى",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        for _ in range(50):
+            if stops:
+                break
+            await asyncio.sleep(0.05)
+        assert stops, "two words never interrupted the greeting"
+    finally:
+        await session.close()
+
+
+async def test_backchannel_incomplete_hold_never_sustained_interrupts(monkeypatch):
+    """«تمام» over the greeting, VAD stop held INCOMPLETE by Smart
+    Turn: the sustained timer must read the true VAD state, not the
+    brain's stale flag, and never interrupt for speech that ended."""
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import (
+        InterimTranscriptionFrame,
+        TranscriptionFrame,
+        VADUserStartedSpeakingFrame,
+        VADUserStoppedSpeakingFrame,
+    )
+    from pipecat.transcriptions.language import Language
+    from pipecat.utils.time import time_now_iso8601
+
+    from app.workers.voice import pipeline as pipeline_module
+
+    monkeypatch.setattr(pipeline_module, "BARGE_IN_SUSTAINED_SECONDS", 0.3)
+
+    def sawtak_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"\x05\x00" * 144000, headers={"x-sample-rate": "24000"})
+
+    turns: list[str] = []
+
+    async def turn_runner(transcript, key):
+        turns.append(transcript)
+        return "تمام."
+
+    received: list[bytes] = []
+    stops: list[bool] = []
+
+    async def send_audio(pcm: bytes):
+        received.append(pcm)
+
+    async def send_playback_stop():
+        stops.append(True)
+
+    session = _pipeline_session(
+        sawtak_handler=sawtak_handler,
+        turn_runner=turn_runner,
+        send_audio=send_audio,
+        send_playback_stop=send_playback_stop,
+        turn_analyzer=_FakeTurnAnalyzer(["incomplete"]),
+    )
+    await session.start()
+    try:
+        await session.greet()
+        for _ in range(50):
+            if received:
+                break
+            await asyncio.sleep(0.05)
+        assert received, "greeting audio never reached the caller"
+        await session._worker.queue_frame(VADUserStartedSpeakingFrame())
+        await session._worker.queue_frame(
+            InterimTranscriptionFrame(
+                text="تمام",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+            )
+        )
+        # The caller already stopped; the gate holds the stop.
+        await session._worker.queue_frame(VADUserStoppedSpeakingFrame())
+        await asyncio.sleep(0.8)  # well past the sustained bound
+        assert stops == [], "ended backchannel sustained-interrupted the bot"
+        # Its final, under the word floor while the bot still talks,
+        # is discarded as a backchannel — no turn, no interruption.
+        await session._worker.queue_frame(
+            TranscriptionFrame(
+                text="تمام",
+                user_id="",
+                timestamp=time_now_iso8601(),
+                language=Language.AR_EG,
+                finalized=True,
+            )
+        )
+        await asyncio.sleep(0.3)
+        assert stops == []
+        assert turns == []
+    finally:
+        await session.close()
+
+
+async def test_comma_clause_prefetch_is_consumed_by_spoken_form():
+    """A clause prefetched as «…،» is consumed when spoken as «….»:
+    one synthesis, no producer stranded holding a semaphore slot, and
+    clause after clause never stalls the answer."""
+    from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig, speakable_sentence
+
+    assert speakable_sentence("مبيعات النهارده وصلت،") == "مبيعات النهارده وصلت."
+    assert speakable_sentence("تمام؛") == "تمام."
+    assert speakable_sentence("تمام.") == "تمام."
+
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        calls.append(json.loads(request.content)["input"])
+        # >64 prefetch chunks: an unconsumed producer blocks on its
+        # full queue holding the slot — the leak this pins.
+        return httpx.Response(
+            200, content=b"\x05\x00" * 24000 * 3, headers={"x-sample-rate": "24000"}
+        )
+
+    client = SawtakClient(
+        SawtakConfig(api_key="test-key", voice_id="v"),
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        clauses = [f"الجملة رقم {index} وصلت،" for index in range(4)]
+        for clause in clauses:
+            client.prefetch(clause)
+            await asyncio.sleep(0.05)
+            chunks = [chunk async for chunk in client.stream_sentence(speakable_sentence(clause))]
+            assert chunks
+        # Each clause synthesised exactly once, in its spoken form.
+        assert calls == [speakable_sentence(clause) for clause in clauses]
+        assert client._prefetch_queues == {}
+        assert client._prefetch_tasks == {}
+    finally:
+        await client.aclose()

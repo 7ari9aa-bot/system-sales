@@ -192,6 +192,28 @@ async def _tell(
         logger.debug("voice.transcript_send_failed role=%s", role, exc_info=True)
 
 
+#: Background visual-focus lookups, held so they are not garbage
+#: collected mid-flight; each removes itself when done.
+_visual_focus_tasks: set = set()
+
+
+async def _focus_visual_card(tenant_uuid, answer: str, send_transcript) -> None:
+    """Focus the named product/supplier card, off the speech path."""
+    try:
+        from app.core.db import bind_tenant, get_sessionmaker
+        from app.modules.voice.application.visual_context import find_visual_focus
+
+        async with get_sessionmaker()() as session:
+            await bind_tenant(session, tenant_uuid)
+            focus = await find_visual_focus(session, tenant_id=tenant_uuid, answer=answer)
+        if focus is not None:
+            await send_transcript(
+                {"type": "visual_focus", "deck": focus.deck, "item_id": focus.item_id}
+            )
+    except Exception:  # noqa: BLE001 — a card never costs the answer
+        logger.debug("voice.visual_focus_send_failed", exc_info=True)
+
+
 def _turn_runner(
     session_id,
     tenant_id,
@@ -210,7 +232,28 @@ def _turn_runner(
     answer is refused by that same gate.
     """
 
-    async def run(transcript: str, idempotency_key: str, *, on_partial=None) -> str:
+    # One turn at a time per call, enforced here and not hoped for
+    # from the carrier: a barge-in cancels the previous turn task,
+    # but cancellation is not completion — the cancelled turn is
+    # still unwinding its session/commit while the next turn starts
+    # its own, and both write the same thread. That overlap is the
+    # asyncpg concurrent-session failure that lost a complete
+    # spoken answer (2026-12-19). The lock makes the new turn wait
+    # for the old one's session to actually close; speech already
+    # stopped at barge-in, so nothing audible waits on it.
+    import asyncio as _asyncio
+
+    _turn_lock = _asyncio.Lock()
+
+    async def run(transcript: str, idempotency_key: str, *, on_partial=None, on_delta=None) -> str:
+        async with _turn_lock:
+            return await _run_locked(
+                transcript, idempotency_key, on_partial=on_partial, on_delta=on_delta
+            )
+
+    async def _run_locked(
+        transcript: str, idempotency_key: str, *, on_partial=None, on_delta=None
+    ) -> str:
         if not (transcript or "").strip():
             return ""
         await _tell(send_transcript, "user", transcript)
@@ -256,6 +299,7 @@ def _turn_runner(
                 idempotency_key=idempotency_key,
                 visual_ref=(visual or {}).get("ref"),
                 on_tool_result=on_partial,
+                on_delta=on_delta,
                 prefetched_context=snapshot[0] if snapshot else None,
                 prefetched_numbers=snapshot[1] if snapshot else (),
             )
@@ -280,31 +324,32 @@ def _turn_runner(
             # product/supplier, focus its card on the owner's screen. Only
             # when the owner has no card focused — a closed deck, an open
             # but empty/loading one, or no screen state at all. The owner's
-            # own focus wins.
+            # own focus wins. This runs in the BACKGROUND on its own
+            # session: the card lookup used to sit between the answer and
+            # its first spoken word, and with streamed speech it would
+            # still delay the tail. A card never costs the answer.
             visual_ref = (visual or {}).get("ref")
             owner_focused = visual_ref is not None and visual_ref.item_id is not None
             if send_transcript is not None and not owner_focused and answer:
-                from app.core.db import bind_tenant
-                from app.modules.voice.application.visual_context import find_visual_focus
+                import asyncio
 
-                # The commit above ended the transaction-local RLS binding;
-                # without re-binding this read sees no rows and the card
-                # never focuses.
-                await bind_tenant(session, tenant_uuid)
-                focus = await find_visual_focus(session, tenant_id=tenant_uuid, answer=answer)
-                if focus is not None:
-                    try:
-                        await send_transcript(
-                            {
-                                "type": "visual_focus",
-                                "deck": focus.deck,
-                                "item_id": focus.item_id,
-                            }
-                        )
-                    except Exception:  # noqa: BLE001 — a card never costs the answer
-                        logger.debug("voice.visual_focus_send_failed", exc_info=True)
+                task = asyncio.create_task(
+                    _focus_visual_card(tenant_uuid, answer, send_transcript),
+                    name="voice-visual-focus",
+                )
+                _visual_focus_tasks.add(task)
+                task.add_done_callback(_visual_focus_tasks.discard)
             return answer
 
+    # Read-only preparation hooks for the carrier: speculate on an
+    # interim transcript, renew after a turn. Pipecat never wired
+    # either, so its prefetch warmed once at call open and expired
+    # 60 s into every long call (2026-12-19).
+    if prefetch is not None:
+        if getattr(prefetch, "speculate", None) is not None:
+            run.speculate = prefetch.speculate  # type: ignore[attr-defined]
+        if getattr(prefetch, "warm", None) is not None:
+            run.renew = prefetch.warm  # type: ignore[attr-defined]
     return run
 
 

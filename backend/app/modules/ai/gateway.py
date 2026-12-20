@@ -19,8 +19,8 @@ env var, so the misconfiguration was invisible until the provider returned a
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
-import re
 import time
 from collections.abc import Awaitable, Callable
 from decimal import Decimal
@@ -115,22 +115,15 @@ ALIASES = frozenset({"fast", "strong", "cheap", "embedding", "fallback", "omni"}
 _PROVIDER_TRANSIENT_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
 
 
-# §43: PII redaction patterns. Applied to message content before sending to
-# an external AI provider when the tenant's AIProviderPolicy has
-# pii_redaction_required=True. The redactor is deliberately conservative — it
-# masks anything that looks like PII rather than attempting perfect detection,
-# because a false negative leaks PII while a false positive only degrades
-# the model's context.
-_PII_PATTERNS: list[tuple[str, str]] = [
-    # Email addresses
-    (re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b"), "[REDACTED_EMAIL]"),
-    # Phone numbers: international (+966...) and local (05...)
-    (re.compile(r"\+?\d[\d\s\-()]{7,}\d"), "[REDACTED_PHONE]"),
-    # Saudi national ID (10 digits)
-    (re.compile(r"\b[1-2]\d{9}\b"), "[REDACTED_ID]"),
-    # Credit card numbers (13-19 digits, with optional separators)
-    (re.compile(r"\b(?:\d[ -]*?){13,19}\b"), "[REDACTED_CARD]"),
-]
+# §43: PII redaction. Applied to message content before sending to an
+# external AI provider when the tenant's AIProviderPolicy has
+# pii_redaction_required=True. The detector is policy.py's — the same one
+# classification uses — so redaction masks exactly what classification
+# flagged as restricted (emails, real phone shapes, Luhn-valid cards,
+# structured national IDs, IBANs) and leaves ordinary business figures
+# and dates intact for the model. The previous gateway-local patterns
+# duplicated the classifier's and shared its flaw: any long digit run
+# (an ISO date in the system context) counted as a phone number.
 
 
 def _contains_nontext_media(messages: list[dict]) -> bool:
@@ -151,20 +144,25 @@ def _contains_nontext_media(messages: list[dict]) -> bool:
 def _redact_pii(messages: list[dict]) -> list[dict]:
     """§43: mask PII in message content before sending to an AI provider.
 
-    Returns a NEW list (does not mutate the input). Only the ``content``
-    field of role=user/assistant/system messages is scanned; tool_call
-    arguments and tool results are left as-is (they are server-side bound
-    and already tenant-scoped by §132).
+    Returns a NEW list (does not mutate the input). EVERY message's
+    ``content`` is scanned whatever its role, and tool-call arguments
+    with it — exactly the text classification scans, so a customer
+    phone inside a tool result (or echoed into a tool call, or riding
+    a role this function did not list) is masked here rather than
+    re-flagged restricted after redaction and blocking the turn, or
+    leaving unredacted under a policy that demanded redaction. The
+    role list this used to carry was a classify/redact mismatch: a
+    payload could classify restricted on text redaction never touched.
     """
+    from app.modules.ai.policy import redact_pii_text
+
     redacted: list[dict] = []
     for msg in messages:
-        role = msg.get("role", "")
+        out = dict(msg)
         content = msg.get("content")
-        if role in ("user", "assistant", "system") and isinstance(content, str):
-            for pattern, replacement in _PII_PATTERNS:
-                content = pattern.sub(replacement, content)
-            redacted.append({**msg, "content": content})
-        elif role in ("user", "assistant", "system") and isinstance(content, list):
+        if isinstance(content, str):
+            out["content"] = redact_pii_text(content)
+        elif isinstance(content, list):
             parts = []
             for part in content:
                 if (
@@ -172,15 +170,23 @@ def _redact_pii(messages: list[dict]) -> list[dict]:
                     and part.get("type") == "text"
                     and isinstance(part.get("text"), str)
                 ):
-                    text = part["text"]
-                    for pattern, replacement in _PII_PATTERNS:
-                        text = pattern.sub(replacement, text)
-                    parts.append({**part, "text": text})
+                    parts.append({**part, "text": redact_pii_text(part["text"])})
                 else:
                     parts.append(part)
-            redacted.append({**msg, "content": parts})
-        else:
-            redacted.append(msg)
+            out["content"] = parts
+        calls = msg.get("tool_calls")
+        if isinstance(calls, list):
+            masked_calls = []
+            for call in calls:
+                if isinstance(call, dict) and isinstance(call.get("function"), dict):
+                    function = dict(call["function"])
+                    if isinstance(function.get("arguments"), str):
+                        function["arguments"] = redact_pii_text(function["arguments"])
+                    masked_calls.append({**call, "function": function})
+                else:
+                    masked_calls.append(call)
+            out["tool_calls"] = masked_calls
+        redacted.append(out)
     return redacted
 
 
@@ -382,6 +388,9 @@ class AIGateway:
         # Each tool call the moment its arguments complete on a streamed
         # tool round, so a plain read starts while the model still writes.
         on_tool_call: Callable[[Any], Awaitable[None]] | None = None,
+        # Fired the moment a streamed round's first tool-call fragment
+        # arrives, so buffered content can be dropped unspoken.
+        on_tool_call_start: Callable[[], Awaitable[None]] | None = None,
         _client: Any | None = None,
     ) -> ChatCompletionResult:
         # §42 reserve: hold budget BEFORE anything else, so a run that cannot
@@ -402,10 +411,40 @@ class AIGateway:
         # failed, which no reader shows.
         from app.modules.ai.chat import trace as chat_trace
 
-        reservation_id, trace_id = await asyncio.gather(
-            reserve_budget(session, tenant_id, agent_id=agent_id, estimated_cost=estimated),
-            chat_trace.start("model", tools_offered=len(tools or [])),
-        )
+        # Config resolution joins the same gather ONLY when the
+        # reservation runs on its own short transaction (voice/chat
+        # turns): then the three are independent round trips and
+        # serialising them was silence before the model started.
+        # Without that mark the reservation writes on THIS session,
+        # and gathering a second query on it is concurrent use of one
+        # async session — the asyncpg InterfaceError that lost a
+        # whole spoken answer (2026-12-19). That path keeps the old
+        # serial order exactly.
+        if _budget._wants_short_transaction(session):
+            gathered = await asyncio.gather(
+                reserve_budget(session, tenant_id, agent_id=agent_id, estimated_cost=estimated),
+                chat_trace.start("model", tools_offered=len(tools or [])),
+                resolve_model_config(session, tenant_id, alias),
+                return_exceptions=True,
+            )
+            reservation_id, trace_id, config = gathered
+            if isinstance(reservation_id, BaseException):
+                raise reservation_id
+            if isinstance(trace_id, BaseException):
+                trace_id = None  # a trace line never costs the answer
+            if isinstance(config, BaseException):
+                # The hold was taken in parallel; settle it here, the
+                # finally below has not been entered yet.
+                with contextlib.suppress(Exception):
+                    await asyncio.shield(settle_reservation(session, reservation_id))
+                    await asyncio.shield(session.flush())
+                raise config
+        else:
+            reservation_id, trace_id = await asyncio.gather(
+                reserve_budget(session, tenant_id, agent_id=agent_id, estimated_cost=estimated),
+                chat_trace.start("model", tools_offered=len(tools or [])),
+            )
+            config = None  # resolved inside the try, as before
 
         # ── Everything below MUST settle the reservation, even if a pre-send
         #    gate (fairness, egress policy) rejects the call.  A single outer
@@ -413,14 +452,13 @@ class AIGateway:
         started = time.perf_counter()
         status = "ok"
         result: ChatCompletionResult | None = None
-        config: dict | None = None
         # Tokens charged to the tenant's daily fairness counter before the call (0 until charged).
         fairness_charged = 0
         # The owner's assistant times each model call onto the answer being written (a no-op
         # anywhere else); started above, in parallel with the budget hold.
         try:
-            config = await resolve_model_config(session, tenant_id, alias)
-
+            if config is None:
+                config = await resolve_model_config(session, tenant_id, alias)
             # §144: tenant fairness budget — a single tenant's AI consumption
             # must not starve the rest of the platform. This is a token-level
             # gate (estimated tokens), separate from the cost-level gate (§42)
@@ -429,17 +467,6 @@ class AIGateway:
             from app.core.fairness import consume as consume_fairness
 
             fairness_charged = (len(str(messages)) // 4) + (max_tokens or 1024)
-            fairness_ok = await consume_fairness(
-                tenant_id, ResourceType.AI_TOKENS, units=fairness_charged
-            )
-            if not fairness_ok:
-                # Deliberately NOT a ValidationError: the worker treats that as
-                # a permanent failure and dead-letters the customer's message
-                # immediately. A spent fairness budget is a spend ceiling, and
-                # the auto-reply hook turns it into a human handover.
-                raise AIBudgetExhaustedError(
-                    "tenant AI token fairness budget exhausted — daily limit reached"
-                )
 
             # §43: data-egress policy — is this tenant allowed to send data to
             # this provider/model? This is NOT authorization (the entitlement
@@ -451,18 +478,34 @@ class AIGateway:
             # can downgrade the class (masked PII is no longer restricted), so
             # the gate is evaluated with the class the payload actually has when
             # it would leave this process.
+            #
+            # Fairness (Redis) and egress evaluation (one policy SELECT)
+            # are independent round trips on the pre-model path; paying
+            # them serially was silence the caller hears. The fairness
+            # refusal still wins exactly as before.
             from app.modules.ai.policy import AIProviderPolicyService, classify_data
 
             region = str((config.get("extra") or {}).get("region") or "")
             data_class = classify_data(messages)
-            egress_decision = await AIProviderPolicyService.evaluate(
-                session,
-                tenant_id,
-                provider=config["provider"],
-                model=config["model"],
-                data_class=data_class,
-                region=region or None,
+            fairness_ok, egress_decision = await asyncio.gather(
+                consume_fairness(tenant_id, ResourceType.AI_TOKENS, units=fairness_charged),
+                AIProviderPolicyService.evaluate(
+                    session,
+                    tenant_id,
+                    provider=config["provider"],
+                    model=config["model"],
+                    data_class=data_class,
+                    region=region or None,
+                ),
             )
+            if not fairness_ok:
+                # Deliberately NOT a ValidationError: the worker treats that as
+                # a permanent failure and dead-letters the customer's message
+                # immediately. A spent fairness budget is a spend ceiling, and
+                # the auto-reply hook turns it into a human handover.
+                raise AIBudgetExhaustedError(
+                    "tenant AI token fairness budget exhausted — daily limit reached"
+                )
             if egress_decision.redact_required:
                 if _contains_nontext_media(messages):
                     # Text redaction cannot remove spoken PII, labels embedded
@@ -474,6 +517,7 @@ class AIGateway:
                         "non-text media that cannot be redacted"
                     )
                 # §43: actually redact PII before sending to the provider.
+                class_before_redaction = data_class
                 messages = _redact_pii(messages)
                 data_class = classify_data(messages)
                 egress_decision = await AIProviderPolicyService.evaluate(
@@ -485,9 +529,13 @@ class AIGateway:
                     region=region or None,
                 )
                 logger.info(
-                    "ai.provider_redaction_applied tenant=%s provider=%s",
+                    "ai.provider_redaction_applied tenant=%s provider=%s "
+                    "class_before=%s class_after=%s allowed=%s",
                     tenant_id,
                     config["provider"],
+                    class_before_redaction,
+                    data_class,
+                    egress_decision.allowed,
                 )
             if not egress_decision.allowed:
                 raise ValidationError(
@@ -504,9 +552,16 @@ class AIGateway:
             # Streaming is for the round that only WRITES the answer: with tools offered the
             # model may be deciding, and a half-written tool call cannot be acted on. A streamed
             # send returns the same complete, accounted result, so everything below is unchanged.
-            _stream = (on_delta is not None and not tools) or (
-                on_tool_call is not None and bool(tools)
-            )
+            # A tool round streams too when a carrier waits on its
+            # content: a direct answer (no tool call) is written in
+            # that round, and waiting for the whole round before the
+            # first sentence reached TTS was the measured voice delay
+            # (2026-12-19: brain 7.17s, model 3.38s, first audio
+            # 7.40s, streamed_sentences=1 at turn end). The caller
+            # gates the content (see runtime's delta gate): nothing
+            # is spoken until a sentence completes with no tool call
+            # started, and on_tool_call_start drops the buffer.
+            _stream = on_delta is not None or on_tool_call is not None
 
             async def _send(active: dict) -> ChatCompletionResult:
                 if _stream:
@@ -527,6 +582,7 @@ class AIGateway:
                         reasoning_effort=reasoning_effort,
                         on_delta=on_delta,
                         on_tool_call=on_tool_call,
+                        on_tool_call_start=on_tool_call_start,
                         _client=_client,
                     )
                 return await self._provider_breaker(active).call(
@@ -586,6 +642,21 @@ class AIGateway:
             raise
         finally:
             latency_ms = int((time.perf_counter() - started) * 1000)
+            logger.info(
+                "ai.model_call alias=%s model=%s latency_ms=%s first_token_ms=%s "
+                "first_tool_call_ms=%s tools_offered=%s tool_calls=%s "
+                "tokens_in=%s tokens_out=%s status=%s",
+                alias,
+                config.get("model") if config else None,
+                latency_ms,
+                result.first_token_ms if result else None,
+                result.first_tool_call_ms if result else None,
+                len(tools or []),
+                len(result.tool_calls) if result else 0,
+                result.tokens_in if result else 0,
+                result.tokens_out if result else 0,
+                status,
+            )
             tokens_in = result.tokens_in if result else 0
             tokens_out = result.tokens_out if result else 0
             if trace_id is not None:

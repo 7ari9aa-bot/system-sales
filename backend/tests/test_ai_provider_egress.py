@@ -83,6 +83,78 @@ def test_classify_data_detects_pii_in_message_content() -> None:
     assert classify_data(pii) == "restricted"
 
 
+def test_classify_data_ordinary_business_context_is_internal() -> None:
+    """Regression (production voice 2026-12-19): the system context always
+    carries ISO dates (``today_context``), so a phone pattern matching any
+    long digit run classified every ordinary turn ``restricted`` and an
+    internal-cleared provider blocked all five turns of a call. Dates,
+    figures, epochs and UUIDs are not identifiers."""
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "النهارده عند صاحب المحل: 2026-12-19 (السبت). أمس: 2026-12-18. "
+                "start_date=2026-12-01 وend_date=2026-12-19"
+            ),
+        },
+        {"role": "user", "content": "كام مبيعات النهارده؟"},
+        {
+            "role": "tool",
+            "content": (
+                '{"as_of": "2026-12-19T12:25:58+02:00", "total": 125000, '
+                '"orders": 34000, "epoch": 1797661266, '
+                '"id": "378983f4-13c2-4697-4892-85a48c2040c7"}'
+            ),
+        },
+    ]
+    assert classify_data(messages) == "internal"
+    decision = decide(
+        _policy(data_classification="internal"),
+        provider="openai",
+        model="qwen/qwen3.8-flash",
+        data_class=classify_data(messages),
+    )
+    assert decision.allowed is True
+
+
+def test_classify_data_real_identifiers_stay_restricted() -> None:
+    """The structural detector still catches what identifies a person:
+    EG/SA mobiles (incl. Arabic-Indic digits), email, Luhn-valid card,
+    structured Egyptian national ID, landlines."""
+    for text in (
+        "رقمي 01012345678",
+        "واتساب ٠١٠١٢٣٤٥٦٧٨",
+        "call +20 100 555 7788",
+        "saudi mobile 0551234567 or +966 55 123 4567",
+        "email nour@example.com",
+        "card 4111 1111 1111 1111",
+        "my national id is 29811051234567",
+        "cairo landline 02 2345 6789",
+    ):
+        assert classify_data([{"role": "user", "content": text}]) == "restricted", text
+    # A card-shaped run that fails Luhn is a figure, not a card.
+    assert classify_data(["reference 4111 1111 1111 1112"]) == "internal"
+
+
+def test_redaction_masks_identifiers_and_leaves_dates_and_figures() -> None:
+    """Redaction and classification share one detector: masking downgrades
+    exactly the restricted payload, and business context survives."""
+    messages = [
+        {
+            "role": "user",
+            "content": "كلّم العميل على 01012345678 يوم 2026-12-19 بخصوص طلب 125000",
+        },
+        {"role": "tool", "content": '{"phone": "01012345678", "date": "2026-12-19"}'},
+    ]
+    redacted = _redact_pii(messages)
+    assert "01012345678" not in redacted[0]["content"]
+    assert "[REDACTED_PHONE]" in redacted[0]["content"]
+    assert "2026-12-19" in redacted[0]["content"]
+    assert "125000" in redacted[0]["content"]
+    assert "01012345678" not in redacted[1]["content"]
+    assert classify_data(redacted) == "internal"
+
+
 def test_classify_data_treats_multimodal_parts_as_restricted() -> None:
     image = [
         {
@@ -269,11 +341,134 @@ async def test_chat_redacts_pii_when_policy_requires_it(db, tenant_ctx, monkeypa
     assert "[REDACTED_EMAIL]" in captured["body"]
 
 
-async def test_chat_blocks_restricted_payload_above_clearance_on_the_send_path(
+def test_clearance_denial_carries_redaction_demand_for_downgrade() -> None:
+    """A clearance denial ALWAYS demands redaction, whatever the
+    mandatory-redaction flag says: the gateway redacts the payload
+    down to its downgraded class and re-evaluates (Classify -> Redact
+    -> Apply policy). Production 2026-12-19: internal clearance with
+    redaction NOT required blocked every real voice question
+    restricted>internal because tool/history context carried a phone
+    — masking sends strictly less than clearance allows, so the flag
+    governs already-cleared payloads, never whether an ordinary turn
+    may proceed masked."""
+    for required in (True, False):
+        decision = decide(
+            _policy(data_classification="internal", pii_redaction_required=required),
+            provider="openai",
+            model="qwen/qwen3.8-flash",
+            data_class="restricted",
+        )
+        assert decision.allowed is False
+        assert decision.redact_required is True
+
+
+async def test_chat_redacts_then_sends_under_internal_clearance(db, tenant_ctx, monkeypatch):
+    """Send-path proof of the downgrade: a customer phone in the prompt,
+    an internal-cleared provider, mandatory redaction — the call goes
+    out masked instead of dying as an egress block (voice turns carry
+    tool results with customer phones; blocking them silences the
+    assistant, sending them raw leaks PII)."""
+    tenant_id = tenant_ctx.tenant_id
+    monkeypatch.setattr(ai_gateway, "get_settings", lambda: _StubSettings())
+    db.add(
+        AIProviderPolicy(
+            tenant_id=tenant_id,
+            provider="openai",
+            status="allowed",
+            allowed_models=[],
+            pii_redaction_required=True,
+            data_classification="internal",
+        )
+    )
+    await db.flush()
+
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = request.content.decode()
+        return httpx.Response(200, json=_ok_chat_response())
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await AIGateway().chat(
+            db,
+            tenant_id,
+            alias="fast",
+            messages=[
+                {"role": "system", "content": "today is 2026-12-19"},
+                {"role": "tool", "content": '{"phone": "01012345678", "total": 125000}'},
+            ],
+            _client=client,
+        )
+
+    assert "01012345678" not in captured["body"]
+    assert "[REDACTED_PHONE]" in captured["body"]
+    assert "2026-12-19" in captured["body"]
+    assert "125000" in captured["body"]
+
+
+async def test_chat_masks_then_sends_above_clearance_without_mandatory_redaction(
     db, tenant_ctx, monkeypatch
 ):
-    """With classify wired in, a PII-bearing prompt against an
-    internal-cleared provider is a policy violation, not a silent send."""
+    """The production voice shape: internal clearance, redaction not
+    required, a customer phone in tool context. The turn must go out
+    MASKED — PII never leaves, the ordinary question still answers —
+    not die as an egress block."""
+    tenant_id = tenant_ctx.tenant_id
+    monkeypatch.setattr(ai_gateway, "get_settings", lambda: _StubSettings())
+    db.add(
+        AIProviderPolicy(
+            tenant_id=tenant_id,
+            provider="openai",
+            status="allowed",
+            allowed_models=[],
+            pii_redaction_required=False,
+            data_classification="internal",
+        )
+    )
+    await db.flush()
+
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = request.content.decode()
+        return httpx.Response(200, json=_ok_chat_response())
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await AIGateway().chat(
+            db,
+            tenant_id,
+            alias="fast",
+            messages=[
+                {"role": "user", "content": "طيب انت اسمك ايه"},
+                {"role": "tool", "content": '{"phone": "01012345678", "total": 125000}'},
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "c1",
+                            "type": "function",
+                            "function": {
+                                "name": "lookup",
+                                "arguments": '{"email": "nour@example.com"}',
+                            },
+                        }
+                    ],
+                },
+            ],
+            _client=client,
+        )
+
+    assert "01012345678" not in captured["body"]
+    assert "nour@example.com" not in captured["body"]
+    assert "[REDACTED_PHONE]" in captured["body"]
+    assert "[REDACTED_EMAIL]" in captured["body"]
+    assert "125000" in captured["body"]
+
+
+async def test_chat_still_blocks_unmaskable_media_above_clearance(db, tenant_ctx, monkeypatch):
+    """Masking is not a weakening: media that cannot be redacted still
+    blocks above clearance instead of leaving raw."""
     tenant_id = tenant_ctx.tenant_id
     monkeypatch.setattr(ai_gateway, "get_settings", lambda: _StubSettings())
     db.add(
@@ -289,15 +484,23 @@ async def test_chat_blocks_restricted_payload_above_clearance_on_the_send_path(
     await db.flush()
 
     def handler(request: httpx.Request) -> httpx.Response:  # pragma: no cover
-        raise AssertionError("PII payload over clearance must not reach the provider")
+        raise AssertionError("unmaskable media must not reach the provider")
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        with pytest.raises(ValidationError, match="data-egress"):
+        with pytest.raises(ValidationError, match="redaction"):
             await AIGateway().chat(
                 db,
                 tenant_id,
                 alias="fast",
-                messages=[{"role": "user", "content": "email me at nour@example.com"}],
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": "شوف الصورة"},
+                            {"type": "image_url", "image_url": {"url": "https://x/y.jpg"}},
+                        ],
+                    }
+                ],
                 _client=client,
             )
 
