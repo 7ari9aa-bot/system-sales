@@ -179,7 +179,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
         // Customer value (store credit / gift cards / loyalty / consents)
         // is apparel-only in this rollout; the API 404s for other verticals.
         ...(apparel
-          ? [{ to: "/customer-value/store-credit", also: ["/customer-value"], label: t("nav.customerValue", "رصيد وولاء"), icon: Users, testId: "sidebar-customer-value" }]
+          ? [{ to: "/value/credit", also: ["/value"], label: t("nav.customerValue", "رصيد وولاء"), icon: Users, testId: "sidebar-customer-value" }]
           : []),
         // Apparel order queue («يحتاج إجراء») — apparel-only in this
         // rollout, like Brand Marketing below; other verticals keep the
