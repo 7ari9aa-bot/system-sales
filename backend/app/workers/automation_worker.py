@@ -57,6 +57,15 @@ class AutomationWorker(StreamWorker):
                 await defer_unless_tenant_allows(session, tenant_id, "allows_automation")
                 if envelope.type == "conversation.assigned":
                     await self._notify_assignee(session, tenant_id, envelope.payload)
+                elif envelope.type == "message.received":
+                    # Assignment automation: a customer wrote into an
+                    # unassigned conversation — a matching rule hands it to
+                    # a human now instead of at the next sweep.
+                    from app.workers.inbox_assignment import auto_assign_conversation
+
+                    await auto_assign_conversation(session, tenant_id, envelope.payload)
+                elif envelope.type == "conversation.note_mentioned":
+                    await self._notify_mentioned(session, tenant_id, envelope.payload)
                 executions = await WorkflowService.execute_for_event(
                     session,
                     tenant_id,
@@ -104,10 +113,43 @@ class AutomationWorker(StreamWorker):
             assignee,
             kind="conversation_assigned",
             title="A conversation was assigned to you",
-            title_ar="اتعيّنت لك محادثة",
-            body="A teammate assigned a customer conversation to you. Open the inbox to reply.",
-            body_ar="زميلك عيّن لك محادثة عميل — افتح صندوق الوارد ورد عليها.",
+            title_ar="أُسندت إليك محادثة",
+            body="A customer conversation was assigned to you. Open the inbox to reply.",
+            body_ar="أُسندت إليك محادثة عميل. افتح صندوق الوارد للرد عليها.",
             action_url="/inbox",
             payload={"conversation_id": payload.get("conversation_id")},
             dedup_key=f"conversation_assigned:{payload.get('assignment_id')}",
         )
+
+    @staticmethod
+    async def _notify_mentioned(session, tenant_id, payload: dict) -> None:
+        """Ring each teammate @mentioned in an internal note.
+
+        Deduped on (note, user) so an at-least-once redelivery of the
+        event cannot ring twice. The note body never rides the
+        notification — it is internal text; the bell only says where.
+        """
+        from app.modules.notifications.service import NotificationService
+
+        note_id = payload.get("note_id")
+        for raw_user_id in payload.get("mentioned_user_ids") or []:
+            try:
+                user_id = uuid.UUID(str(raw_user_id))
+            except ValueError:
+                continue
+            await NotificationService.create(
+                session,
+                tenant_id,
+                user_id,
+                kind="conversation_note_mention",
+                title="You were mentioned in an internal note",
+                title_ar="ذُكرت في ملاحظة داخلية",
+                body="A teammate mentioned you in an internal note on a customer conversation.",
+                body_ar="ذكرك أحد أعضاء الفريق في ملاحظة داخلية على محادثة عميل.",
+                action_url="/inbox",
+                payload={
+                    "conversation_id": payload.get("conversation_id"),
+                    "note_id": note_id,
+                },
+                dedup_key=f"conversation_note_mention:{note_id}:{user_id}",
+            )

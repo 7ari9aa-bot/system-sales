@@ -112,6 +112,73 @@ class CustomerService:
         return customer
 
     @staticmethod
+    async def lock_live_customer(
+        session: AsyncSession,
+        tenant_id: UUID,
+        customer_id: UUID,
+        *,
+        resolve_merged: bool = True,
+        for_update: bool = False,
+        allow_archived: bool = False,
+    ) -> Customer:
+        """The live customer row, held locked for the transaction.
+
+        Every door that creates a child row (note, order, account, ledger
+        posting, conversation) must come through here FIRST — before it
+        locks any account/conversation/order row. A merge holds both
+        customer rows ``FOR UPDATE`` while it snapshots and remaps, so a
+        creation racing it blocks on this lock instead of inserting
+        against a record that is about to become a tombstone; when the
+        merge commits, the re-read under the lock sees the redirect and
+        the child lands on the survivor (``resolve_merged``) or is refused
+        in words (credit-terms edits, where silently retargeting would
+        overwrite the survivor's own terms). Lock order is therefore one
+        everywhere: customer → account/conversation/order.
+        ``populate_existing`` is load-bearing: without it the lock waits
+        for the merge and then hands back this session's stale copy,
+        which still looks alive.
+
+        The default lock is ``FOR SHARE`` — enough to keep a merge out.
+        A door that will UPDATE the customer row itself (the identity
+        touch on ingest, an order payment rewriting lifetime value) must
+        pass ``for_update=True``: two transactions each holding SHARE and
+        then updating the row deadlock on the lock upgrade, which is
+        exactly what two messages from one customer used to do.
+
+        ``allow_archived`` is for doors on an EXISTING thread/record (a
+        reply or note on a conversation whose customer was archived):
+        archiving a customer never closed their conversations, and the
+        inbox still shows them, so those doors behave as they always
+        did. Child-creation doors keep the default refusal.
+        """
+        seen: set[UUID] = set()
+        current_id = customer_id
+        while True:
+            if current_id in seen:  # a redirect cycle is data corruption
+                raise ConflictError("سجل العميل يشير إلى نفسه عبر الدمج؛ راجع السجلين")
+            seen.add(current_id)
+            customer = (
+                await session.execute(
+                    select(Customer)
+                    .where(Customer.id == current_id, Customer.tenant_id == tenant_id)
+                    .with_for_update(read=not for_update)
+                    .execution_options(populate_existing=True)
+                )
+            ).scalar_one_or_none()
+            if customer is None:
+                raise NotFoundError("العميل غير موجود")
+            if customer.deleted_at is not None and not allow_archived:
+                raise NotFoundError("العميل غير موجود (مؤرشف)")
+            if customer.merged_into_customer_id is None:
+                return customer
+            if not resolve_merged:
+                raise ConflictError(
+                    "دُمج سجل هذا العميل في سجل آخر؛ نفّذ العملية على السجل الباقي",
+                    details={"merged_into_customer_id": str(customer.merged_into_customer_id)},
+                )
+            current_id = customer.merged_into_customer_id
+
+    @staticmethod
     async def get_for_erasure(
         session: AsyncSession, tenant_id: UUID, customer_id: UUID
     ) -> Customer:
@@ -928,6 +995,15 @@ class CustomerService:
                 session, tenant_id, channel, external_id
             )
             if customer is not None:
+                # Hold the live row FOR UPDATE (resolving a merge redirect):
+                # the conversation/message this ingest is about to create
+                # must not land on a record a concurrent merge tombstones,
+                # and _touch below updates this very row — under FOR SHARE
+                # two concurrent ingests for one customer deadlocked on
+                # the lock upgrade.
+                customer = await CustomerService.lock_live_customer(
+                    session, tenant_id, customer.id, for_update=True
+                )
                 if identity_extra:
                     # What the channel says about this handle (a WhatsApp BSUID, a username) lives
                     # on the IDENTITY, not the customer: the same human is a different handle on
@@ -948,6 +1024,10 @@ class CustomerService:
                 session, tenant_id, email
             )
             if contact_customer is not None:
+                # FOR UPDATE: _touch updates this row (see above).
+                contact_customer = await CustomerService.lock_live_customer(
+                    session, tenant_id, contact_customer.id, for_update=True
+                )
                 try:
                     async with session.begin_nested():
                         session.add(
@@ -1122,7 +1202,7 @@ class CustomerService:
         session: AsyncSession, tenant_id: UUID, customer_id: UUID, tag_name: str
     ) -> Tag:
         """Link a tag to a customer; the tag row is created on first use."""
-        await CustomerService.get(session, tenant_id, customer_id)
+        customer_id = (await CustomerService.lock_live_customer(session, tenant_id, customer_id)).id
         tag_name = tag_name.strip()
         if not tag_name:
             raise ValueError("tag name must not be empty")
@@ -1182,7 +1262,10 @@ class CustomerService:
         author_user_id: UUID | None,
         body: str,
     ) -> Note:
-        await CustomerService.get(session, tenant_id, customer_id)
+        # A note written while the record merges lands on the survivor,
+        # never on the tombstone (lock_live_customer blocks on the merge,
+        # then follows its redirect).
+        customer_id = (await CustomerService.lock_live_customer(session, tenant_id, customer_id)).id
         note = Note(
             tenant_id=tenant_id,
             customer_id=customer_id,
@@ -1300,8 +1383,14 @@ class CustomerService:
         event_type: str,
         payload: dict | None = None,
     ) -> CustomerEvent:
-        """Append to the per-customer event log (channel messages, etc.)."""
-        await CustomerService.get(session, tenant_id, customer_id)
+        """Append to the per-customer event log (channel messages, etc.).
+
+        Through the lock like every child-creation door: an event racing
+        a merge lands on the survivor, never on the tombstone, and an
+        archived customer is refused in words instead of collecting new
+        history nobody will read.
+        """
+        customer_id = (await CustomerService.lock_live_customer(session, tenant_id, customer_id)).id
         event = CustomerEvent(
             tenant_id=tenant_id,
             customer_id=customer_id,

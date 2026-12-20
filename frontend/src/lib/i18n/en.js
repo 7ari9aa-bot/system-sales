@@ -2121,6 +2121,7 @@ export default {
   "notifications.loadMore": "Load more",
   "notifications.viewAll": "View all notifications",
   "notifications.kind.conversation_assigned": "Conversation assigned to you",
+  "notifications.kind.conversation_note_mention": "Mentioned in an internal note",
   "notifications.kind.system": "System notice",
   "notifications.kind.new_message": "New message",
   "notifications.kind.daily_sales_summary": "Daily sales summary",

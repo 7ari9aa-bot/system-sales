@@ -71,6 +71,76 @@ class MergeBody(BaseModel):
     target_customer_id: UUID
 
 
+class MergeCandidateDecision(BaseModel):
+    decision: Literal["merged", "rejected", "dismissed"]
+    # Which side of the pair survives; required reading for "merged" —
+    # omitted means customer_a, the review screen always sends it.
+    canonical_customer_id: UUID | None = None
+
+
+class MergeReviewIdentity(BaseModel):
+    channel: str
+    external_id: str | None = None  # masked (§146) without pii:read
+
+
+class MergeReviewCustomer(BaseModel):
+    id: UUID
+    name: str
+    phone: str | None = None  # masked (§146) without pii:read
+    email: str | None = None
+    lifetime_value: str
+    created_at: str | None = None
+    merged_away: bool = False
+    identities: list[MergeReviewIdentity] = []
+    conversations_count: int = 0
+    orders_count: int = 0
+
+
+class MergeCandidateOut(BaseModel):
+    id: UUID
+    match_type: str
+    confidence: float
+    status: str
+    evidence: dict = {}
+    created_at: str | None = None
+    customer_a: MergeReviewCustomer
+    customer_b: MergeReviewCustomer
+
+
+class MergeCandidateResolved(BaseModel):
+    id: UUID
+    status: str
+
+
+class MergeDetectOut(BaseModel):
+    detected_pairs: int
+    queued: int
+
+
+class MergeEventOut(BaseModel):
+    id: UUID
+    canonical_customer_id: UUID
+    canonical_name: str | None = None
+    merged_away_customer_id: UUID
+    merged_away_name: str | None = None
+    source: str
+    created_at: str | None = None
+    undone_at: str | None = None
+    reversible: bool = False
+    # Money/goods that moved on the survivor after the merge; the undo
+    # control warns from these instead of pretending undo un-pays.
+    post_merge_payments: int = 0
+    post_merge_shipments: int = 0
+
+
+class MergeUndoOut(BaseModel):
+    id: UUID
+    canonical_customer_id: UUID
+    merged_away_customer_id: UUID
+    undone_at: str
+    already_undone: bool = False
+
+
 class TagBody(BaseModel):
     name: str = Field(min_length=1, max_length=63)
 

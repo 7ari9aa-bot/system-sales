@@ -256,6 +256,87 @@ def _identity_out(identity) -> dict:
     return out
 
 
+@router.get(
+    "/customers/merge-candidates",
+    response_model=list[schemas.MergeCandidateOut],
+)
+async def list_merge_candidates(
+    ctx: ReadCtx,
+    status: Annotated[str, Query(max_length=15)] = "pending",
+):
+    """The identity-merge review queue: duplicate pairs awaiting a human.
+
+    Phone/email/handles are masked unless the caller holds ``pii:read``
+    (§146) — the review judges channels, counts and evidence, and only a
+    PII holder sees the raw values the pair matched on.
+    """
+    from app.modules.customers.service import IdentityMergeService
+
+    return await IdentityMergeService.list_candidates(
+        ctx.session,
+        ctx.tenant_id,
+        status=status,
+        reveal_pii="pii:read" in ctx.permission_codes,
+    )
+
+
+@router.post("/customers/merge-candidates/detect", response_model=schemas.MergeDetectOut)
+async def detect_merge_candidates(ctx: WriteCtx):
+    """Queue deterministic duplicate pairs (same email / phone-as-identity /
+    same name + phone suffix). Detection never merges: a human decides."""
+    from app.modules.customers.service import IdentityMergeService
+
+    return await IdentityMergeService.detect_candidates(ctx.session, ctx.tenant_id)
+
+
+@router.post(
+    "/customers/merge-candidates/{candidate_id}/resolve",
+    response_model=schemas.MergeCandidateResolved,
+)
+async def resolve_merge_candidate(
+    candidate_id: UUID,
+    body: schemas.MergeCandidateDecision,
+    ctx: WriteCtx,
+):
+    from app.modules.customers.service import IdentityMergeService
+
+    candidate = await IdentityMergeService.resolve_merge_candidate(
+        ctx.session,
+        ctx.tenant_id,
+        candidate_id=candidate_id,
+        decision=body.decision,
+        canonical_customer_id=body.canonical_customer_id,
+        decided_by_user_id=ctx.user.id,
+        permission_codes=ctx.permission_codes,
+    )
+    return {"id": str(candidate.id), "status": candidate.status}
+
+
+@router.get("/customers/merge-events", response_model=list[schemas.MergeEventOut])
+async def list_merge_events(ctx: ReadCtx):
+    """Executed merges, newest first — the audit trail behind undo."""
+    from app.modules.customers.service import IdentityMergeService
+
+    return await IdentityMergeService.list_merge_events(ctx.session, ctx.tenant_id)
+
+
+@router.post(
+    "/customers/merge-events/{merge_event_id}/undo",
+    response_model=schemas.MergeUndoOut,
+)
+async def undo_merge(merge_event_id: UUID, ctx: WriteCtx):
+    """Reverse one merge from its row snapshot (see services/merge.py)."""
+    from app.modules.customers.service import IdentityMergeService
+
+    return await IdentityMergeService.undo_merge(
+        ctx.session,
+        ctx.tenant_id,
+        merge_event_id=merge_event_id,
+        performed_by_user_id=ctx.user.id,
+        permission_codes=ctx.permission_codes,
+    )
+
+
 @router.get("/customers/{customer_id}", response_model=schemas.CustomerDetail)
 async def get_customer(ctx: ReadCtx, customer_id: UUID, response: Response):
     customer = await CustomerService.get(ctx.session, ctx.tenant_id, customer_id)
@@ -406,6 +487,7 @@ async def merge_customers(
         canonical_customer_id=body.target_customer_id,
         merged_away_customer_id=body.source_customer_id,
         performed_by_user_id=ctx.user.id,
+        permission_codes=ctx.permission_codes,
     )
     customer = await CustomerService.get(ctx.session, ctx.tenant_id, canonical_id)
     return _customer_summary(customer, permission_codes=ctx.permission_codes)

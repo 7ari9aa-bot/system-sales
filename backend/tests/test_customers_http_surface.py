@@ -67,12 +67,14 @@ BASE = datetime(2026, 1, 1, 9, 0, tzinfo=UTC)
 #: is exactly what a `float`-typed response field would destroy.
 LTV = Decimal("999999999999.99")
 
-#: The measured size of the module's HTTP surface: 17 routes on the customers
+#: The measured size of the module's HTTP surface: 22 routes on the customers
 #: router plus the 4 platform routes that live in the same file.
-#: 15 -> 17 (S-01/S-02): POST /customers and GET /customers/lookup. A route added
-#: here changes the gap-register claim P8 is written against, so it must be an
-#: explicit edit rather than a silent drift.
-CUSTOMERS_ROUTE_COUNT = 17
+#: 15 -> 17 (S-01/S-02): POST /customers and GET /customers/lookup.
+#: 17 -> 22 (identity-merge review): list/detect/resolve merge candidates,
+#: list merge events, undo a merge. A route added here changes the
+#: gap-register claim P8 is written against, so it must be an explicit edit
+#: rather than a silent drift.
+CUSTOMERS_ROUTE_COUNT = 22
 # 6 -> 7 (hardening package 2.1): added POST
 # /integrations/{integration_id}/disconnect — the §145 disconnected state
 # (active|restricted -> disconnected) had no route driving it, so a channel
@@ -116,12 +118,17 @@ GATED_READS: dict[str, str] = {
     "GET /customers/{customer_id}/360": "customers:read",
     "GET /customers/{customer_id}/tags": "customers:read",
     "GET /customers/{customer_id}/notes": "customers:read",
+    "GET /customers/merge-candidates": "customers:read",
+    "GET /customers/merge-events": "customers:read",
     "GET /integrations": "settings:read",
 }
 GATED_WRITES: dict[str, str] = {
     # S-01: registering a regular before selling to them (was 405).
     "POST /customers": "customers:write",
     "POST /customers/merge": "customers:write",
+    "POST /customers/merge-candidates/detect": "customers:write",
+    "POST /customers/merge-candidates/{candidate_id}/resolve": "customers:write",
+    "POST /customers/merge-events/{merge_event_id}/undo": "customers:write",
     "POST /customers/{customer_id}/block": "customers:write",
     "POST /customers/{customer_id}/unblock": "customers:write",
     "POST /customers/{customer_id}/archive": "customers:write",

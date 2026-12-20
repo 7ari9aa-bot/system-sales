@@ -39,6 +39,8 @@ const FacebookActivityPage = lazy(() => import('@/pages/facebook/FacebookActivit
 const FacebookInsightsPage = lazy(() => import('@/pages/facebook/FacebookInsightsPage'));
 const FacebookReelsPage = lazy(() => import('@/pages/facebook/FacebookReelsPage'));
 const Customers = lazy(() => import('@/pages/Customers'));
+const AssignmentRules = lazy(() => import('@/pages/AssignmentRules'));
+const MergeReview = lazy(() => import('@/pages/MergeReview'));
 const Orders = lazy(() => import('@/pages/Orders'));
 const Notifications = lazy(() => import('@/pages/Notifications'));
 const BrandMarketing = lazy(() => import('@/pages/brandMarketing/BrandMarketingShell'));
@@ -150,6 +152,7 @@ const DashboardRoutes = () => (
         {/* Design-system gallery: protected, no nav entry (phase 1). */}
         <Route path="/design-system" element={<DesignSystem />} />
         <Route path="/inbox" element={<Inbox />} />
+        <Route path="/inbox/assignment-rules" element={<AssignmentRules />} />
         {/* Instagram: one real page per section, so links, back and refresh keep your place. */}
         <Route path="/instagram" element={<InstagramLayout />}>
           {/* Same addresses as instagram.com, under /instagram. */}
@@ -181,6 +184,7 @@ const DashboardRoutes = () => (
           <Route path="*" element={<Navigate to="/facebook/posts" replace />} />
         </Route>
         <Route path="/customers" element={<Customers />} />
+        <Route path="/customers/merge-review" element={<MergeReview />} />
         {/* Full notifications page: bell + profile card are entry only;
             sounds/delivery switches stay in /settings/notifications. */}
         <Route path="/notifications" element={<Notifications />} />

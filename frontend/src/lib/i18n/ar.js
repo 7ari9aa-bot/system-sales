@@ -2121,6 +2121,7 @@ export default {
   "notifications.loadMore": "عرض المزيد",
   "notifications.viewAll": "عرض كل الإشعارات",
   "notifications.kind.conversation_assigned": "محادثة أُسندت إليك",
+  "notifications.kind.conversation_note_mention": "ذُكرت في ملاحظة داخلية",
   "notifications.kind.system": "تنبيه من النظام",
   "notifications.kind.new_message": "رسالة جديدة",
   "notifications.kind.daily_sales_summary": "ملخص مبيعات اليوم",

@@ -21,6 +21,7 @@ from __future__ import annotations
 import inspect
 import uuid
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -97,6 +98,9 @@ class _Result:
     def scalar_one_or_none(self):
         return self._value
 
+    def one_or_none(self):
+        return self._value
+
 
 class _Conversation:
     """Minimal conversation stub — webchat is unregulated (§30 cannot mask us)."""
@@ -107,8 +111,10 @@ class _Conversation:
     last_message_at = None
     unread_count = 0
     messaging_policy_state = "open"
+    merged_into_conversation_id = None
 
     def __init__(self):
+        self.id = uuid.uuid4()
         self.customer_id = uuid.uuid4()
 
 
@@ -123,6 +129,17 @@ class _Session:
     def __init__(self, consent_status):
         self._consent_status = consent_status
         self.conversation = _Conversation()
+        # The merge-proof door locks the customer row before the conversation;
+        # the stub customer is live and unmerged.
+        self.customer = type(
+            "_Customer",
+            (),
+            {
+                "id": self.conversation.customer_id,
+                "merged_into_customer_id": None,
+                "deleted_at": None,
+            },
+        )()
         self.statements: list[tuple[str, dict | None]] = []
         self.added: list = []
         self.flushed = False
@@ -132,6 +149,16 @@ class _Session:
         self.statements.append((sql, params))
         if "FROM consents" in sql:
             return _Result(self._consent_status)
+        if sql.startswith("SELECT conversations.customer_id, conversations.channel"):
+            # The door's probe reads (customer_id, channel) before locking.
+            return _Result(
+                SimpleNamespace(
+                    customer_id=self.conversation.customer_id,
+                    channel=self.conversation.channel,
+                )
+            )
+        if "FROM customers" in sql:
+            return _Result(self.customer)
         return _Result(self.conversation)
 
     def add(self, obj):

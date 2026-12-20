@@ -22,7 +22,7 @@ from sqlalchemy import select
 from app.core.errors import NotFoundError, ValidationError
 from app.modules.identity.deps import DbSession, TenantContext, require_permission
 from app.modules.privacy.models import Consent, DataSubjectRequest
-from app.modules.privacy.service import DataRequestService, DeletionService
+from app.modules.privacy.service import ConsentService, DataRequestService, DeletionService
 
 router = APIRouter(prefix="/privacy", tags=["privacy"])
 
@@ -107,17 +107,15 @@ async def list_consents(
 @router.post("/consents", status_code=201)
 async def grant_consent(ctx: WriteCtx, body: ConsentGrant):
     """Record a grant of consent for one purpose + channel, with source/proof."""
-    consent = Consent(
-        tenant_id=ctx.tenant_id,
+    consent = await ConsentService.grant(
+        ctx.session,
+        ctx.tenant_id,
         customer_id=body.customer_id,
         channel=body.channel,
         purpose=body.purpose,
-        status="granted",
         source=body.source,
         proof=body.proof,
     )
-    ctx.session.add(consent)
-    await ctx.session.flush()
     return _consent_dict(consent)
 
 

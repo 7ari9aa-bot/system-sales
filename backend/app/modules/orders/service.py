@@ -334,13 +334,35 @@ class OrderService:
 
         Every mutating path also takes the ORDER lock before it takes a payment
         lock, so the two never deadlock against each other.
+
+        A mutating path takes the CUSTOMER row first (FOR UPDATE): the
+        payment/refund paths rewrite the customer's lifetime value, and
+        a merge holds the customer rows while it remaps their orders —
+        order-then-customer deadlocked against merge's
+        customer-then-order, and SHARE-then-update deadlocked two
+        payments for one customer against each other. Archived is
+        allowed: paying/refunding an archived customer's order is
+        ordinary work; a merged-away owner resolves to the survivor
+        whose row the money now belongs to.
         """
+        if for_update:
+            owner_id = (
+                await session.execute(
+                    select(Order.customer_id).where(
+                        Order.id == order_id, Order.tenant_id == tenant_id
+                    )
+                )
+            ).scalar_one_or_none()
+            if owner_id is not None:
+                await OrderService._customer_service().lock_live_customer(
+                    session, tenant_id, owner_id, for_update=True, allow_archived=True
+                )
         stmt = select(Order).where(
             Order.id == order_id,
             Order.tenant_id == tenant_id,
         )
         if for_update:
-            stmt = stmt.with_for_update()
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
         order = (await session.execute(stmt)).scalar_one_or_none()
         if order is None:
             raise NotFoundError(f"order {order_id} not found")
@@ -847,10 +869,19 @@ class OrderService:
             )
         currency = tenant_currency
 
-        # M2: a tombstoned or merged-away customer never reaches this line —
-        # ``CustomerService.get`` refuses both. The block flag is checkout's own
-        # rule, so it is the only state still checked here.
-        customer = await CustomerService.get(session, tenant_id, customer_id)
+        # M2: the customer row is held FOR UPDATE for the whole checkout,
+        # resolving a merge redirect to the survivor. An order created
+        # while its customer merges therefore blocks, then lands on the
+        # survivor — never on the tombstone, where undo (snapshot-only)
+        # would strand it. FOR UPDATE, not SHARE: the till pays in this
+        # same transaction and the payment rewrites lifetime value —
+        # upgrading SHARE there deadlocked two sales for one customer.
+        # The block flag is checkout's own rule, so it is the only state
+        # still checked here.
+        customer = await CustomerService.lock_live_customer(
+            session, tenant_id, customer_id, for_update=True
+        )
+        customer_id = customer.id
         if customer.is_blocked:
             raise ConflictError("customer is blocked and cannot place orders")
 

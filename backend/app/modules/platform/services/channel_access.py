@@ -136,6 +136,46 @@ async def allowed_providers(
     }
 
 
+async def allowed_providers_bulk(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    members: list[tuple[uuid.UUID, str | None]],
+) -> dict[uuid.UUID, set[str] | None]:
+    """``allowed_providers`` for a whole roster in ONE query.
+
+    The assignment sweep resolves eligibility per conversation; asking
+    member-by-member made that an N+1 inside the sweep's advisory lock,
+    so every other assignment attempt waited behind roster-sized query
+    fan-out. Same semantics, one read of the grant table.
+    """
+    result: dict[uuid.UUID, set[str] | None] = {}
+    plain: list[uuid.UUID] = []
+    for user_id, role_code in members:
+        if (role_code or "").lower() in _ALL_ACCESS_ROLES:
+            result[user_id] = None
+        else:
+            plain.append(user_id)
+    if plain:
+        rows = (
+            await session.execute(
+                select(ChannelUserAccess).where(
+                    ChannelUserAccess.tenant_id == tenant_id,
+                    ChannelUserAccess.user_id.in_(plain),
+                )
+            )
+        ).scalars()
+        by_user: dict[uuid.UUID, dict[str, ChannelUserAccess]] = {u: {} for u in plain}
+        for row in rows:
+            by_user[row.user_id][row.provider] = row
+        known = {spec.name for spec in list_connection_specs()}
+        for user_id in plain:
+            grants = by_user[user_id]
+            result[user_id] = {p for p, row in grants.items() if row.is_enabled} | (
+                known - set(grants)
+            )
+    return result
+
+
 async def sendable_providers(
     session: AsyncSession,
     tenant_id: uuid.UUID,

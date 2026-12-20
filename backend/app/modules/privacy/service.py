@@ -16,9 +16,53 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ValidationError
 from app.core.events.writer import add_outbox_event
-from app.modules.privacy.models import DataSubjectRequest
+from app.modules.privacy.models import Consent, DataSubjectRequest
 
 logger = logging.getLogger(__name__)
+
+
+def _customer_service():
+    """The customers module's service — one import site for this file."""
+    from app.modules.customers.service import CustomerService
+
+    return CustomerService
+
+
+class ConsentService:
+    @staticmethod
+    async def grant(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        customer_id: uuid.UUID,
+        channel: str,
+        purpose: str,
+        source: str | None = None,
+        proof: dict | None = None,
+    ) -> Consent:
+        """Record a consent grant for a LIVE customer of this tenant.
+
+        Through the customer lock like every child-creation door: a
+        grant recorded while the customer merges lands on the survivor
+        (where the marketing gate will read it), and an archived or
+        other-tenant customer id is refused instead of writing a ledger
+        row nobody can ever honour.
+        """
+        customer_id = (
+            await _customer_service().lock_live_customer(session, tenant_id, customer_id)
+        ).id
+        consent = Consent(
+            tenant_id=tenant_id,
+            customer_id=customer_id,
+            channel=channel,
+            purpose=purpose,
+            status="granted",
+            source=source,
+            proof=proof or {},
+        )
+        session.add(consent)
+        await session.flush()
+        return consent
 
 
 class DeletionService:
@@ -37,9 +81,8 @@ class DeletionService:
         """
 
         from app.core.audit import write_audit_row
-        from app.modules.customers.service import CustomerService
 
-        customer = await CustomerService.get_for_erasure(session, tenant_id, customer_id)
+        customer = await _customer_service().get_for_erasure(session, tenant_id, customer_id)
         if customer.deleted_at is not None:
             raise ValidationError("customer already deleted")
 

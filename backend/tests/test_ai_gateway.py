@@ -595,7 +595,6 @@ async def test_the_budget_hold_and_the_trace_start_pay_one_wait_not_two(
         return httpx.Response(200, json=_ok_chat_response())
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        started = time.perf_counter()
         await AIGateway().chat(
             db,
             tenant_ctx.tenant_id,
@@ -603,7 +602,7 @@ async def test_the_budget_hold_and_the_trace_start_pay_one_wait_not_two(
             messages=[{"role": "user", "content": "hi"}],
             _client=client,
         )
-        elapsed = time.perf_counter() - started
 
+    # peak == 2 is the proof they overlapped; a wall-clock bound on top
+    # of it only measures CI jitter (0.286s observed for parallel waits).
     assert in_flight["peak"] == 2, "the hold and the trace start ran one after the other"
-    assert elapsed < 0.28, f"two 150ms waits cost {elapsed:.2f}s"

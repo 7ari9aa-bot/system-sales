@@ -27,6 +27,21 @@ from app.modules.conversations.voice import omni_audio_format
 
 logger = logging.getLogger(__name__)
 
+
+def _settings_service():
+    """One import site for the settings service (boundary ratchet)."""
+    from app.modules.settings.service import SettingsService
+
+    return SettingsService
+
+
+def _conversation_models():
+    """One import site for the conversations tables this file reads."""
+    from app.modules.conversations import models
+
+    return models
+
+
 KNOWLEDGE_SNIPPETS = 3
 HISTORY_MESSAGES = 10
 
@@ -231,7 +246,7 @@ async def _do_auto_reply(
     # includes AI but a shop that turned the agent off should NOT reply. Unlike
     # the entitlement gate, this is a preference, not a plan limitation, so the
     # conversation simply waits for a human instead of creating a handover row.
-    from app.modules.settings.service import SettingsService
+    SettingsService = _settings_service()
 
     agent_enabled = await SettingsService(session, tenant_id).value("customer_agent.enabled")
     if not agent_enabled:
@@ -329,7 +344,7 @@ async def _do_auto_reply(
     # §8: intake belongs to the turn coordinator, not to six inline ways of
     # asking "did the customer send a photo?". Fetch the attachments once and
     # hand the coordinator the raw shape (§155 kinds + (mime, key) pairs).
-    from app.modules.conversations.models import Attachment
+    Attachment = _conversation_models().Attachment
 
     att_rows = (
         (
@@ -568,7 +583,7 @@ async def _do_auto_reply(
         # lookup) — and resolved the same way the voice and sales-intelligence
         # readers resolve it: the owner's choice, else the currency's, else
         # neutral. A read that fails must never block the reply.
-        from app.modules.settings.service import SettingsService
+        SettingsService = _settings_service()
 
         _svc = SettingsService(session, tenant_id)
         dialect = await resolve_tenant_dialect(session, tenant_id)
@@ -606,7 +621,7 @@ async def _do_auto_reply(
             "customer_agent.max_turns_before_handoff"
         )
         if max_turns and max_turns > 0:
-            from app.modules.conversations.models import Message
+            Message = _conversation_models().Message
 
             ai_reply_count = (
                 await session.execute(

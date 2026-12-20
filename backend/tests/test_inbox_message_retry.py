@@ -172,7 +172,7 @@ async def test_retry_refuses_a_message_owned_by_another_tenant(db, make_tenant, 
     await db.flush()
     await bind_tenant(db, tenant_ctx.tenant_id)
 
-    with pytest.raises(NotFoundError, match="conversation not found"):
+    with pytest.raises(NotFoundError, match="المحادثة غير موجودة"):
         await retry_message(conv.id, msg.id, ctx=await ctx_for(db, tenant_ctx, "owner"))
     # The foreign row was not touched.
     await bind_tenant(db, other.id)
