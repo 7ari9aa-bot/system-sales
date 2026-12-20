@@ -672,3 +672,300 @@ async def test_merge_moves_customer_value_and_replay_follows(db, tenant_ctx) -> 
     )
     assert D(str(replay.amount)) == D("90.00")
     assert await StoreCreditService.balance(db, t, survivor_id) == D("100.00")
+
+
+# ------------------------------------------- re-review defects (PR #434) ----
+
+
+async def test_redemption_counts_in_every_payment_door_and_restores_on_cancel(
+    db, tenant_ctx
+) -> None:
+    from app.modules.orders.service import OrderService
+
+    t = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_ctx)
+    await StoreCreditService.move(
+        db, t, customer_id=customer.id, kind="issue", amount=D("200"), reason="x"
+    )
+    _card, code = await GiftCardService.issue(db, t, amount=D("100"))
+    order = await _order(db, t, customer.id, total="120.00", status="pending")
+    await StoreCreditService.redeem(
+        db, t, customer_id=customer.id, amount=D("70"), order_id=order.id
+    )
+    await GiftCardService.redeem(db, t, code=code, amount=D("50"), order_id=order.id)
+    # The order is fully paid by redemption: no payment door may collect again.
+    with pytest.raises(ConflictError):
+        await OrderService.add_payment(db, t, order.id, method="cash", amount=D("0.01"))
+    positions = await OrderService.payment_positions(db, t, [order.id])
+    assert positions[order.id]["redeemed"] == D("120.00")
+    position = await OrderService.refund_position(db, t, order.id)
+    assert position["redeemed"] == D("120.00")
+    assert position["net_collected"] == D("120.00")
+    # Cancelling unbinds both: credit and card hold their money again.
+    await OrderService.cancel_order(db, t, order.id)
+    assert await StoreCreditService.balance(db, t, customer.id) == D("200.00")
+    card = await GiftCardService.check(db, t, code)
+    assert D(str(card.balance)) == D("100.00")
+    assert card.status == "active"
+
+
+async def test_redemption_restores_on_full_refund_and_cod_door_counts_it(db, tenant_ctx) -> None:
+    from app.modules.orders.service import OrderService
+
+    t = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_ctx)
+    await StoreCreditService.move(
+        db, t, customer_id=customer.id, kind="issue", amount=D("200"), reason="x"
+    )
+    # COD door: redemption already paid 40 of 100, courier may take 60 only.
+    shipped = await _order(db, t, customer.id, total="100.00", status="shipped")
+    await StoreCreditService.redeem(
+        db, t, customer_id=customer.id, amount=D("40"), order_id=shipped.id
+    )
+    with pytest.raises(ConflictError):
+        await OrderService.record_cod_collection(db, t, shipped.id, amount=D("60.01"))
+    await OrderService.record_cod_collection(db, t, shipped.id, amount=D("60"))
+    # Full refund of the cash tender closes the order and frees the credit.
+    order = await _order(db, t, customer.id, total="100.00", status="completed")
+    await StoreCreditService.redeem(
+        db, t, customer_id=customer.id, amount=D("40"), order_id=order.id
+    )
+    payment = await OrderService.add_payment(db, t, order.id, method="cash", amount=D("60"))
+    assert await StoreCreditService.balance(db, t, customer.id) == D("120.00")
+    await OrderService.register_refund(db, t, order.id, payment.id, amount=D("60"))
+    assert await StoreCreditService.balance(db, t, customer.id) == D("160.00")
+
+
+async def test_loyalty_never_reearns_refunded_money_across_cycles(db, tenant_ctx) -> None:
+    from app.modules.orders.models import OrderPayment, Refund
+
+    t = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_ctx)
+    await LoyaltyService.upsert_program(
+        db,
+        t,
+        enabled=True,
+        points_per_currency_unit=D("1"),
+        points_per_credit_unit=10,
+        min_redeem_points=10,
+    )
+    order = await _order(db, t, customer.id, total="200.00")
+    payment = OrderPayment(
+        tenant_id=t,
+        order_id=order.id,
+        method="cash",
+        status="partially_refunded",
+        amount=D("200"),
+        currency="EGP",
+    )
+    db.add(payment)
+    await db.flush()
+    db.add(
+        Refund(
+            tenant_id=t,
+            payment_id=payment.id,
+            amount=D("50"),
+            status="processed",
+        )
+    )
+    await db.flush()
+    # Gross earn 200, refunded share clawed back at once: net 150, and
+    # the refunded 50 never sits in the balance.
+    entry = await LoyaltyService.earn_for_order_if_enabled(db, t, order_id=order.id)
+    assert entry is not None and entry.points == 200
+    account = await LoyaltyService.account(db, t, customer.id)
+    assert account.points_balance == 150
+    await LoyaltyService.clawback_for_refund(db, t, order_id=order.id, refunded_total=D("50"))
+    account = await LoyaltyService.account(db, t, customer.id)
+    assert account.points_balance == 150
+    # Two full reverse -> re-earn cycles: fresh movements each time, and
+    # the refunded share stays out of every cycle.
+    for _ in range(2):
+        await LoyaltyService.reverse_earn_for_order(db, t, order_id=order.id)
+        account = await LoyaltyService.account(db, t, customer.id)
+        assert account.points_balance == 0
+        await LoyaltyService.earn_for_order_if_enabled(db, t, order_id=order.id)
+        account = await LoyaltyService.account(db, t, customer.id)
+        assert account.points_balance == 150
+
+
+async def test_loyalty_earn_cap_clamps_instead_of_blocking(db, tenant_ctx) -> None:
+    t = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_ctx)
+    await LoyaltyService.upsert_program(
+        db,
+        t,
+        enabled=True,
+        points_per_currency_unit=D("1000"),
+        points_per_credit_unit=10,
+        min_redeem_points=10,
+    )
+    order = await _order(db, t, customer.id, total="50000.00")
+    entry = await LoyaltyService.earn_for_order_if_enabled(db, t, order_id=order.id)
+    assert entry is not None and entry.points == 10_000_000
+    order2 = await _order(db, t, customer.id, total="50000.00")
+    entry2 = await LoyaltyService.earn_for_order(db, t, order_id=order2.id)
+    assert entry2.points == 10_000_000
+
+
+async def test_merge_undo_does_not_revive_profile_without_consent(db, tenant_ctx) -> None:
+    from app.modules.customers.services.merge import IdentityMergeService
+
+    t = tenant_ctx.tenant_id
+    survivor = await _customer(db, tenant_ctx)
+    away = await _customer(db, tenant_ctx)
+    await ConsentService.grant(
+        db,
+        t,
+        customer_id=away.id,
+        channel="in_store",
+        purpose="personalization",
+        source="consent_centre",
+    )
+    await PreferenceService.upsert(
+        db, t, customer_id=away.id, preferred_size="L", preferred_colors=[], occasions=[]
+    )
+    await IdentityMergeService.merge(
+        db,
+        t,
+        canonical_customer_id=survivor.id,
+        merged_away_customer_id=away.id,
+        permission_codes={"pos:override"},
+    )
+    assert await PreferenceService.get(db, t, survivor.id) is not None
+    await ConsentService.revoke_purpose(db, t, customer_id=survivor.id, purpose="personalization")
+    events = await IdentityMergeService.list_merge_events(db, t)
+    await IdentityMergeService.undo_merge(
+        db, t, merge_event_id=uuid.UUID(events[0]["id"]), permission_codes={"pos:override"}
+    )
+    assert await PreferenceService.get(db, t, away.id) is None
+    assert await PreferenceService.get(db, t, survivor.id) is None
+
+
+async def test_preference_read_erases_unconsented_profile(db, tenant_ctx) -> None:
+    from sqlalchemy import text
+
+    t = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_ctx)
+    await ConsentService.grant(
+        db,
+        t,
+        customer_id=customer.id,
+        channel="in_store",
+        purpose="personalization",
+        source="consent_centre",
+    )
+    await PreferenceService.upsert(
+        db, t, customer_id=customer.id, preferred_size="M", preferred_colors=[], occasions=[]
+    )
+    # A stale profile whose consent row vanished: reading erases it.
+    await db.execute(
+        text("DELETE FROM consents WHERE tenant_id = :t AND customer_id = :c"),
+        {"t": t, "c": customer.id},
+    )
+    await db.flush()
+    assert await PreferenceService.get(db, t, customer.id) is None
+    assert await PreferenceService.exists(db, t, customer.id) is False
+
+
+async def test_loyalty_program_upsert_is_one_row_under_resave(db, tenant_ctx) -> None:
+    from sqlalchemy import func, select
+
+    from app.modules.customer_value.models import LoyaltyProgram
+
+    t = tenant_ctx.tenant_id
+    first = await LoyaltyService.upsert_program(
+        db,
+        t,
+        enabled=True,
+        points_per_currency_unit=D("1"),
+        points_per_credit_unit=10,
+        min_redeem_points=10,
+    )
+    second = await LoyaltyService.upsert_program(
+        db,
+        t,
+        enabled=False,
+        points_per_currency_unit=D("2"),
+        points_per_credit_unit=20,
+        min_redeem_points=20,
+    )
+    assert second.id == first.id
+    assert second.enabled is False
+    count = (
+        await db.execute(select(func.count(LoyaltyProgram.id)).where(LoyaltyProgram.tenant_id == t))
+    ).scalar_one()
+    assert count == 1
+
+
+async def test_gift_issue_both_sides_in_either_role(db, tenant_ctx) -> None:
+    t = tenant_ctx.tenant_id
+    first = await _customer(db, tenant_ctx)
+    second = await _customer(db, tenant_ctx)
+    card1, _ = await GiftCardService.issue(
+        db, t, amount=D("10"), purchaser_customer_id=first.id, recipient_customer_id=second.id
+    )
+    card2, _ = await GiftCardService.issue(
+        db, t, amount=D("10"), purchaser_customer_id=second.id, recipient_customer_id=first.id
+    )
+    assert card1.purchaser_customer_id == first.id
+    assert card2.purchaser_customer_id == second.id
+
+
+def test_rfm_scores_large_population_with_ties() -> None:
+    aggregates = [
+        CustomerAggregate(
+            uuid.uuid4(),
+            recency_days=i % 90,
+            frequency=(i % 7) + 1,
+            monetary=D(i % 500),
+        )
+        for i in range(5000)
+    ]
+    scored = score_customers(aggregates)
+    assert len(scored) == 5000
+    assert all(1 <= s.recency_score <= 5 for s in scored)
+    assert all(1 <= s.frequency_score <= 5 for s in scored)
+    assert all(1 <= s.monetary_score <= 5 for s in scored)
+    # Ties share a score at scale too.
+    by_frequency: dict[int, set[int]] = {}
+    for s in scored:
+        by_frequency.setdefault(s.frequency, set()).add(s.frequency_score)
+    assert all(len(scores) == 1 for scores in by_frequency.values())
+
+
+async def test_pos_return_restores_bound_store_credit(db, tenant_ctx) -> None:
+    from app.modules.pos.service import PosService
+    from tests._pos_sell import sell as pos_sell
+    from tests.test_pos_returns import _register, _sellable_variant
+
+    t = tenant_ctx.tenant_id
+    register = await _register(db, tenant_ctx)
+    pos_session = await PosService.open_session(db, t, register.id)
+    variant = await _sellable_variant(db, tenant_ctx)
+    customer = await _customer(db, tenant_ctx)
+    sold = await pos_sell(
+        db,
+        t,
+        pos_session.id,
+        customer_id=customer.id,
+        items=[{"variant_id": str(variant.id), "quantity": 2}],
+    )
+    await StoreCreditService.move(
+        db, t, customer_id=customer.id, kind="issue", amount=D("50"), reason="x"
+    )
+    await StoreCreditService.redeem(
+        db, t, customer_id=customer.id, amount=D("50"), order_id=sold["order_id"]
+    )
+    assert await StoreCreditService.balance(db, t, customer.id) == D("0.00")
+    result = await PosService.return_sale(
+        db,
+        t,
+        pos_session.id,
+        order_id=sold["order_id"],
+        lines=[{"variant_id": str(variant.id), "quantity": 1}],
+    )
+    assert D(result["refunded_total"]) == D("25.00")
+    # Half the goods came back, so half the bound credit is the
+    # customer's again — not cash from a drawer that never took it.
+    assert await StoreCreditService.balance(db, t, customer.id) == D("25.00")

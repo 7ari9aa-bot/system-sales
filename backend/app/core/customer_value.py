@@ -26,6 +26,12 @@ from app.core.errors import ConflictError
 from app.core.events.writer import add_outbox_event
 
 ZERO = Decimal("0.00")
+_CENT = Decimal("0.01")
+#: One earn movement never exceeds this many points. The cap CLAMPS the
+#: earn instead of refusing it: a huge order at a generous rate must still
+#: complete — loyalty is a reward on the sale, never a gate in front of it.
+#: Mirrors ``MAX_POINTS_MOVEMENT`` in the customer_value service.
+MAX_EARN_POINTS = 10_000_000
 
 
 async def _lock_customer(session: AsyncSession, tenant_id: uuid.UUID, customer_id: uuid.UUID):
@@ -235,6 +241,45 @@ async def _net_earned(session, tenant_id, order_id) -> int:
     return int(total or 0)
 
 
+async def refunded_total_for_order(session, tenant_id, order_id) -> Decimal:
+    """Confirmed money given back on an order (the refunds ledger)."""
+    total = (
+        await session.execute(
+            text(
+                "SELECT coalesce(sum(r.amount), 0) FROM refunds r "
+                "JOIN order_payments p ON p.id = r.payment_id "
+                "WHERE r.tenant_id = :t AND p.tenant_id = :t AND p.order_id = :oid "
+                "AND r.status IN ('approved', 'processed')"
+            ),
+            {"t": tenant_id, "oid": order_id},
+        )
+    ).scalar_one()
+    return Decimal(str(total or 0))
+
+
+async def loyalty_event_seq(session, tenant_id, order_id) -> int:
+    """How many earn/reversal movements an order already carries.
+
+    Idempotency keys for earn/reversal/clawback carry this sequence, so a
+    SECOND earn->reverse cycle (a return saga compensated, an order
+    completed again) writes fresh movements instead of replaying the
+    first cycle's keys and silently moving nothing. A true replay of the
+    same event computes the same sequence and the same key — and the
+    net-points guard in each door returns before writing anyway.
+    """
+    total = (
+        await session.execute(
+            text(
+                "SELECT count(*) FROM loyalty_entries "
+                "WHERE tenant_id = :t AND reference_type = 'order' "
+                "AND reference_id = :oid AND kind IN ('earn', 'earn_reversal')"
+            ),
+            {"t": tenant_id, "oid": order_id},
+        )
+    ).scalar_one()
+    return int(total or 0)
+
+
 async def _earn_entry(session, tenant_id, order_id):
     return (
         (
@@ -264,7 +309,10 @@ async def earn_loyalty_for_order_if_enabled(
     No programme, a disabled programme, a sub-point total, or a
     non-apparel workspace (this axis is apparel-only) earns nothing.
     Exactly once per order: a replay returns the original entry, and
-    an order that completed again after a clawback re-earns the delta.
+    an order that completed again after a clawback re-earns the delta —
+    but only up to what the money the shop still holds earns: refunded
+    money never earns twice. The per-movement cap clamps the earn; it
+    never refuses the order.
     """
     from app.core.verticals import resolve_tenant_vertical
 
@@ -288,33 +336,52 @@ async def earn_loyalty_for_order_if_enabled(
     )
     if program is None or not program["enabled"]:
         return None
-    points = int(
-        (
-            Decimal(str(row["grand_total"])) * Decimal(str(program["points_per_currency_unit"]))
-        ).to_integral_value(rounding=ROUND_DOWN)
-    )
-    if points < 1:
-        return None
+    grand_total = Decimal(str(row["grand_total"]))
+    refunded = await refunded_total_for_order(session, tenant_id, order_id)
     earn = await _earn_entry(session, tenant_id, order_id)
     if earn is not None:
+        # The original earn is the ceiling, and the refunded share of it
+        # stays clawed back: re-completing the order re-earns only what
+        # the money still held earns, at the rate it first earned at.
+        if grand_total > 0:
+            clawed = int(
+                (
+                    Decimal(earn["points"]) * min(refunded, grand_total) / grand_total
+                ).to_integral_value(rounding=ROUND_DOWN)
+            )
+        else:
+            clawed = earn["points"]
+        target = earn["points"] - clawed
         net = await _net_earned(session, tenant_id, order_id)
-        if net >= earn["points"]:
+        if net >= target:
             return earn["id"]
-        delta = points - net
-        if delta < 1:
-            return earn["id"]
+        seq = await loyalty_event_seq(session, tenant_id, order_id)
         return await _loyalty_move(
             session,
             tenant_id,
             customer_id=row["customer_id"],
             kind="earn",
-            points=delta,
+            points=target - net,
             order_id=order_id,
             reason=None,
-            idempotency_key=f"loyalty-earn:{order_id}:net{net}",
+            idempotency_key=f"loyalty-earn:{order_id}:seq{seq}",
             actor_user_id=actor_user_id,
         )
-    return await _loyalty_move(
+    # The first earn writes the GROSS points (the ceiling every later
+    # clawback/re-earn measures against), then the refunded share is
+    # clawed back in the same transaction: money already given back
+    # never sits in the balance, and the ledger shows both movements.
+    points = min(
+        MAX_EARN_POINTS,
+        int(
+            (grand_total * Decimal(str(program["points_per_currency_unit"]))).to_integral_value(
+                rounding=ROUND_DOWN
+            )
+        ),
+    )
+    if points < 1:
+        return None
+    entry_id = await _loyalty_move(
         session,
         tenant_id,
         customer_id=row["customer_id"],
@@ -325,6 +392,15 @@ async def earn_loyalty_for_order_if_enabled(
         idempotency_key=f"loyalty-earn:{order_id}",
         actor_user_id=actor_user_id,
     )
+    if entry_id is not None and refunded > 0:
+        await clawback_loyalty_for_refund(
+            session,
+            tenant_id,
+            order_id=order_id,
+            refunded_total=refunded,
+            actor_user_id=actor_user_id,
+        )
+    return entry_id
 
 
 async def reverse_loyalty_earn_for_order(
@@ -346,6 +422,7 @@ async def reverse_loyalty_earn_for_order(
     net = await _net_earned(session, tenant_id, order_id)
     if net <= 0:
         return None
+    seq = await loyalty_event_seq(session, tenant_id, order_id)
     return await _loyalty_move(
         session,
         tenant_id,
@@ -354,7 +431,7 @@ async def reverse_loyalty_earn_for_order(
         points=-net,
         order_id=order_id,
         reason="استرجاع نقاط طلب أُلغي أو أُرجع أو استُرد",
-        idempotency_key=f"loyalty-earn-reversal:{order_id}:net{net}",
+        idempotency_key=f"loyalty-earn-reversal:{order_id}:seq{seq}",
         actor_user_id=actor_user_id,
     )
 
@@ -390,6 +467,7 @@ async def clawback_loyalty_for_refund(
     delta = target - (earn["points"] - net)
     if delta <= 0:
         return None
+    seq = await loyalty_event_seq(session, tenant_id, order_id)
     return await _loyalty_move(
         session,
         tenant_id,
@@ -398,9 +476,444 @@ async def clawback_loyalty_for_refund(
         points=-delta,
         order_id=order_id,
         reason="استرجاع نقاط عن مبلغ مسترد من الطلب",
-        idempotency_key=f"loyalty-refund-clawback:{order_id}:{target}",
+        idempotency_key=f"loyalty-refund-clawback:{order_id}:seq{seq}",
         actor_user_id=actor_user_id,
     )
+
+
+# ------------------------------------------------- redemption on an order ----
+#
+# A store-credit / gift-card redemption bound to an order is money the
+# order has collected, exactly like a captured payment: every payment
+# door's remaining balance subtracts the NET redemption (redeemed minus
+# restored), so the customer is never charged the same amount twice.
+# When the goods/money come back — cancel, return, refund — the bound
+# redemption is restored to the credit account / gift card it came from
+# instead of stranding on a dead order.
+
+
+async def order_redemption_net(session, tenant_id, order_id) -> Decimal:
+    """Net credit+gift redemption still bound to one order."""
+    total = (
+        await session.execute(
+            text(
+                "SELECT coalesce((SELECT -sum(amount) FROM store_credit_entries "
+                "  WHERE tenant_id = :t AND reference_type = 'order' "
+                "  AND reference_id = :oid AND kind IN ('redeem', 'refund')), 0) "
+                "+ coalesce((SELECT -sum(amount) FROM gift_card_entries "
+                "  WHERE tenant_id = :t AND reference_type = 'order' "
+                "  AND reference_id = :oid AND kind IN ('redeem', 'refund')), 0) "
+                # A gift restore paid out as store credit (void/expired
+                # card) unbinds the same money under its own reference.
+                "+ coalesce((SELECT -sum(amount) FROM store_credit_entries "
+                "  WHERE tenant_id = :t AND reference_type = 'order_gift_restore' "
+                "  AND reference_id = :oid AND kind = 'refund'), 0)"
+            ),
+            {"t": tenant_id, "oid": order_id},
+        )
+    ).scalar_one()
+    return Decimal(str(total or 0)).quantize(_CENT)
+
+
+async def order_redemption_nets(session, tenant_id, order_ids) -> dict:
+    """``order_redemption_net`` for a page of orders, grouped."""
+    nets = {order_id: ZERO for order_id in order_ids}
+    if not order_ids:
+        return nets
+    rows = (
+        await session.execute(
+            text(
+                "SELECT reference_id, -sum(amount) FROM ("
+                "  SELECT reference_id, amount FROM store_credit_entries "
+                "  WHERE tenant_id = :t AND reference_id = ANY(:ids) "
+                "  AND ((reference_type = 'order' AND kind IN ('redeem', 'refund')) "
+                "       OR (reference_type = 'order_gift_restore' AND kind = 'refund')) "
+                "  UNION ALL "
+                "  SELECT reference_id, amount FROM gift_card_entries "
+                "  WHERE tenant_id = :t AND reference_type = 'order' "
+                "  AND reference_id = ANY(:ids) AND kind IN ('redeem', 'refund')"
+                ") bound GROUP BY reference_id"
+            ),
+            {"t": tenant_id, "ids": list(order_ids)},
+        )
+    ).all()
+    for order_id, total in rows:
+        if order_id in nets:
+            nets[order_id] = Decimal(str(total or 0)).quantize(_CENT)
+    return nets
+
+
+async def _lock_customer_row(session, tenant_id, customer_id):
+    """Lock a customer row resolving merges; archived rows still lock.
+
+    Restoring money owed must work for an archived customer too — the
+    balance is the shop's liability either way.
+    """
+    seen: set[uuid.UUID] = set()
+    current = customer_id
+    while current not in seen:
+        seen.add(current)
+        row = (
+            (
+                await session.execute(
+                    text(
+                        "SELECT merged_into_customer_id FROM customers "
+                        "WHERE tenant_id = :t AND id = :cid FOR UPDATE"
+                    ),
+                    {"t": tenant_id, "cid": current},
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if row is None:
+            return None
+        if row["merged_into_customer_id"] is None:
+            return current
+        current = row["merged_into_customer_id"]
+    return None
+
+
+async def _credit_groups(session, tenant_id, order_id):
+    """Per-currency (gross redeemed, already restored) for an order."""
+    rows = (
+        (
+            await session.execute(
+                text(
+                    "SELECT currency, "
+                    "coalesce(-sum(amount) FILTER (WHERE kind = 'redeem'), 0) AS redeemed, "
+                    "coalesce(sum(amount) FILTER (WHERE kind = 'refund'), 0) AS restored, "
+                    "count(*) FILTER (WHERE kind = 'refund') AS restores "
+                    "FROM store_credit_entries "
+                    "WHERE tenant_id = :t AND reference_type = 'order' "
+                    "AND reference_id = :oid AND kind IN ('redeem', 'refund') "
+                    "GROUP BY currency ORDER BY currency"
+                ),
+                {"t": tenant_id, "oid": order_id},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return [dict(row) for row in rows]
+
+
+async def _gift_groups(session, tenant_id, order_id):
+    """Per-card (gross redeemed, already restored) for an order.
+
+    A restore paid as store credit because the card was void/expired
+    counts here too — its idempotency key names the card — so the same
+    money is never restored twice through the two ledgers.
+    """
+    rows = (
+        (
+            await session.execute(
+                text(
+                    "SELECT gift_card_id, currency, "
+                    "coalesce(-sum(amount) FILTER (WHERE kind = 'redeem'), 0) AS redeemed, "
+                    "coalesce(sum(amount) FILTER (WHERE kind = 'refund'), 0) AS restored, "
+                    "count(*) FILTER (WHERE kind = 'refund') AS restores "
+                    "FROM gift_card_entries "
+                    "WHERE tenant_id = :t AND reference_type = 'order' "
+                    "AND reference_id = :oid AND kind IN ('redeem', 'refund') "
+                    "GROUP BY gift_card_id, currency ORDER BY gift_card_id"
+                ),
+                {"t": tenant_id, "oid": order_id},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    groups = []
+    for row in rows:
+        group = dict(row)
+        converted = (
+            await session.execute(
+                text(
+                    "SELECT coalesce(sum(amount), 0), count(*) FROM store_credit_entries "
+                    "WHERE tenant_id = :t AND reference_type = 'order_gift_restore' "
+                    "AND reference_id = :oid AND kind = 'refund' "
+                    "AND idempotency_key LIKE :prefix"
+                ),
+                {
+                    "t": tenant_id,
+                    "oid": order_id,
+                    "prefix": f"order-gift-restore:{group['gift_card_id']}:%",
+                },
+            )
+        ).one()
+        group["restored"] = Decimal(str(group["restored"])) + Decimal(str(converted[0] or 0))
+        group["restores"] = int(group["restores"]) + int(converted[1] or 0)
+        groups.append(group)
+    return groups
+
+
+async def restore_order_redemptions(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    order_id: uuid.UUID,
+    amount: Decimal | None = None,
+    actor_user_id: uuid.UUID | None = None,
+) -> Decimal:
+    """Give bound redemption back to its credit account / gift card.
+
+    ``amount=None`` restores everything still bound (cancel / return /
+    full refund); a stated amount restores at most that much (a till
+    return whose value no payment tender covers — the rest of the
+    return was already given back in cash/card). Gift cards are
+    restored before store credit: a card can expire, credit cannot.
+    A void or expired card cannot receive its money back, so that share
+    lands as store credit for the order's customer instead of stranding
+    on a dead card. Returns how much was restored by THIS call; a
+    replay finds nothing bound and restores zero.
+
+    Lock order is the house one: customer, then order, then the credit
+    accounts and gift cards in id order.
+    """
+    order = (
+        (
+            await session.execute(
+                text(
+                    "SELECT customer_id, currency FROM orders "
+                    "WHERE tenant_id = :t AND id = :oid AND deleted_at IS NULL"
+                ),
+                {"t": tenant_id, "oid": order_id},
+            )
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if order is None:
+        return ZERO
+    customer_id = await _lock_customer_row(session, tenant_id, order["customer_id"])
+    if customer_id is None:
+        return ZERO
+    await session.execute(
+        text("SELECT id FROM orders WHERE tenant_id = :t AND id = :oid FOR UPDATE"),
+        {"t": tenant_id, "oid": order_id},
+    )
+    # Lock every account/card the restore may touch, in id order, before
+    # reading the bound totals — a concurrent restore serialises here
+    # and then sees this one's entries in its own totals.
+    credit_groups = await _credit_groups(session, tenant_id, order_id)
+    gift_groups = await _gift_groups(session, tenant_id, order_id)
+    for group in credit_groups:
+        await _credit_account_for_update(
+            session, tenant_id, customer_id, group["currency"], create=True
+        )
+    if gift_groups:
+        await session.execute(
+            text(
+                "SELECT id FROM gift_cards WHERE tenant_id = :t AND id = ANY(:ids) "
+                "ORDER BY id FOR UPDATE"
+            ),
+            {"t": tenant_id, "ids": [g["gift_card_id"] for g in gift_groups]},
+        )
+    credit_groups = await _credit_groups(session, tenant_id, order_id)
+    gift_groups = await _gift_groups(session, tenant_id, order_id)
+
+    remaining = None if amount is None else Decimal(str(amount)).quantize(_CENT)
+    if remaining is not None and remaining <= ZERO:
+        return ZERO
+    restored_total = ZERO
+
+    for group in gift_groups:
+        net = Decimal(str(group["redeemed"])) - Decimal(str(group["restored"]))
+        if net <= ZERO:
+            continue
+        give = net if remaining is None else min(net, remaining)
+        if give <= ZERO:
+            continue
+        card = (
+            (
+                await session.execute(
+                    text(
+                        "SELECT balance, status, expires_at FROM gift_cards "
+                        "WHERE tenant_id = :t AND id = :id FOR UPDATE"
+                    ),
+                    {"t": tenant_id, "id": group["gift_card_id"]},
+                )
+            )
+            .mappings()
+            .one()
+        )
+        from datetime import UTC, datetime
+
+        expired = card["expires_at"] is not None and card["expires_at"] <= datetime.now(UTC)
+        if card["status"] in ("void", "expired") or expired:
+            account = await _credit_account_for_update(
+                session, tenant_id, customer_id, group["currency"], create=True
+            )
+            new_balance = Decimal(str(account["balance"])) + give
+            await session.execute(
+                text(
+                    "UPDATE store_credit_accounts SET balance = :balance, "
+                    "updated_at = now() WHERE tenant_id = :t AND id = :id"
+                ),
+                {"balance": new_balance, "t": tenant_id, "id": account["id"]},
+            )
+            entry_id = uuid.uuid4()
+            await session.execute(
+                text(
+                    "INSERT INTO store_credit_entries "
+                    "(id, tenant_id, account_id, customer_id, kind, amount, "
+                    " balance_after, currency, reason, reference_type, reference_id, "
+                    " idempotency_key, created_by_user_id) "
+                    "VALUES (:id, :t, :account, :cid, 'refund', :amount, "
+                    " :balance_after, :currency, :reason, 'order_gift_restore', "
+                    " :oid, :key, :actor)"
+                ),
+                {
+                    "id": entry_id,
+                    "t": tenant_id,
+                    "account": account["id"],
+                    "cid": customer_id,
+                    "amount": give,
+                    "balance_after": new_balance,
+                    "currency": group["currency"],
+                    "reason": "أُعيد مبلغ بطاقة هدية ملغاة أو منتهية رصيدًا للمتجر عند إرجاع الطلب",
+                    "oid": order_id,
+                    "key": (
+                        f"order-gift-restore:{group['gift_card_id']}:{group['restores']}:{give}"
+                    ),
+                    "actor": actor_user_id,
+                },
+            )
+            await add_outbox_event(
+                session,
+                aggregate_type="store_credit_account",
+                aggregate_id=account["id"],
+                event_type="store_credit.refund",
+                tenant_id=tenant_id,
+                payload={
+                    "customer_id": str(customer_id),
+                    "amount": str(give),
+                    "balance_after": str(new_balance),
+                    "currency": group["currency"],
+                    "entry_id": str(entry_id),
+                    "order_id": str(order_id),
+                },
+            )
+        else:
+            new_balance = Decimal(str(card["balance"])) + give
+            await session.execute(
+                text(
+                    "UPDATE gift_cards SET balance = :balance, status = 'active', "
+                    "updated_at = now() WHERE tenant_id = :t AND id = :id"
+                ),
+                {"balance": new_balance, "t": tenant_id, "id": group["gift_card_id"]},
+            )
+            entry_id = uuid.uuid4()
+            await session.execute(
+                text(
+                    "INSERT INTO gift_card_entries "
+                    "(id, tenant_id, gift_card_id, kind, amount, balance_after, "
+                    " currency, reference_type, reference_id, idempotency_key, "
+                    " created_by_user_id) "
+                    "VALUES (:id, :t, :card, 'refund', :amount, :balance_after, "
+                    " :currency, 'order', :oid, :key, :actor)"
+                ),
+                {
+                    "id": entry_id,
+                    "t": tenant_id,
+                    "card": group["gift_card_id"],
+                    "amount": give,
+                    "balance_after": new_balance,
+                    "currency": group["currency"],
+                    "oid": order_id,
+                    "key": (
+                        f"order-gift-restore:{group['gift_card_id']}:{group['restores']}:{give}"
+                    ),
+                    "actor": actor_user_id,
+                },
+            )
+            await add_outbox_event(
+                session,
+                aggregate_type="gift_card",
+                aggregate_id=group["gift_card_id"],
+                event_type="gift_card.refunded",
+                tenant_id=tenant_id,
+                payload={
+                    "amount": str(give),
+                    "balance_after": str(new_balance),
+                    "currency": group["currency"],
+                    "entry_id": str(entry_id),
+                    "order_id": str(order_id),
+                },
+            )
+        restored_total += give
+        if remaining is not None:
+            remaining -= give
+            if remaining <= ZERO:
+                return restored_total
+
+    for group in credit_groups:
+        net = Decimal(str(group["redeemed"])) - Decimal(str(group["restored"]))
+        if net <= ZERO:
+            continue
+        give = net if remaining is None else min(net, remaining)
+        if give <= ZERO:
+            continue
+        account = await _credit_account_for_update(
+            session, tenant_id, customer_id, group["currency"], create=True
+        )
+        new_balance = Decimal(str(account["balance"])) + give
+        await session.execute(
+            text(
+                "UPDATE store_credit_accounts SET balance = :balance, "
+                "updated_at = now() WHERE tenant_id = :t AND id = :id"
+            ),
+            {"balance": new_balance, "t": tenant_id, "id": account["id"]},
+        )
+        entry_id = uuid.uuid4()
+        await session.execute(
+            text(
+                "INSERT INTO store_credit_entries "
+                "(id, tenant_id, account_id, customer_id, kind, amount, "
+                " balance_after, currency, reason, reference_type, reference_id, "
+                " idempotency_key, created_by_user_id) "
+                "VALUES (:id, :t, :account, :cid, 'refund', :amount, "
+                " :balance_after, :currency, :reason, 'order', :oid, :key, :actor)"
+            ),
+            {
+                "id": entry_id,
+                "t": tenant_id,
+                "account": account["id"],
+                "cid": customer_id,
+                "amount": give,
+                "balance_after": new_balance,
+                "currency": group["currency"],
+                "reason": "أُعيد رصيد المتجر المستبدل عند إلغاء الطلب أو إرجاعه أو استرداده",
+                "oid": order_id,
+                "key": (
+                    f"order-credit-restore:{order_id}:{group['currency']}:"
+                    f"{group['restores']}:{give}"
+                ),
+                "actor": actor_user_id,
+            },
+        )
+        await add_outbox_event(
+            session,
+            aggregate_type="store_credit_account",
+            aggregate_id=account["id"],
+            event_type="store_credit.refund",
+            tenant_id=tenant_id,
+            payload={
+                "customer_id": str(customer_id),
+                "amount": str(give),
+                "balance_after": str(new_balance),
+                "currency": group["currency"],
+                "entry_id": str(entry_id),
+                "order_id": str(order_id),
+            },
+        )
+        restored_total += give
+        if remaining is not None:
+            remaining -= give
+            if remaining <= ZERO:
+                break
+    return restored_total
 
 
 # ------------------------------------------------------------- merge move ----
@@ -510,6 +1023,40 @@ async def _points_entry(
             "actor": actor_user_id,
         },
     )
+
+
+async def _personalization_consented(session, tenant_id, customer_ids) -> bool:
+    """A live personalization grant for any of these records.
+
+    The privacy ledger's rule, spelled in SQL: per channel the newest
+    row decides (a revocation moves the instant to ``revoked_at``, an
+    exact tie resolves to revoked), and one granted channel is enough.
+    ``facebook`` is the Messenger spelling and canonicalises to it.
+    """
+    rows = (
+        (
+            await session.execute(
+                text(
+                    "SELECT channel, status, captured_at, revoked_at, created_at "
+                    "FROM consents WHERE tenant_id = :t "
+                    "AND customer_id = ANY(:ids) AND purpose = 'personalization'"
+                ),
+                {"t": tenant_id, "ids": list(customer_ids)},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    latest: dict[str, tuple] = {}
+    for row in rows:
+        channel = (row["channel"] or "").strip().lower()
+        if channel == "facebook":
+            channel = "messenger"
+        instant = max(row["captured_at"], row["revoked_at"] or row["captured_at"])
+        key = (instant, row["status"] == "revoked", row["created_at"])
+        if channel not in latest or key > latest[channel][0]:
+            latest[channel] = (key, row["status"])
+    return any(status == "granted" for _key, status in latest.values())
 
 
 async def transfer_customer_value_on_merge(
@@ -705,22 +1252,30 @@ async def transfer_customer_value_on_merge(
             },
         )
 
+    # Both sides of every card lock in ONE id-ordered pass: locking the
+    # purchaser side first and the recipient side second (or the reverse
+    # in undo) lets two merges/undos touching the same cards in opposite
+    # roles deadlock each other.
+    card_rows = (
+        (
+            await session.execute(
+                text(
+                    "SELECT id, purchaser_customer_id, recipient_customer_id "
+                    "FROM gift_cards WHERE tenant_id = :t "
+                    "AND (purchaser_customer_id = :mid OR recipient_customer_id = :mid) "
+                    "ORDER BY id FOR UPDATE"
+                ),
+                {"t": tenant_id, "mid": merged_away_customer_id},
+            )
+        )
+        .mappings()
+        .all()
+    )
     for column, key in (
         ("purchaser_customer_id", "gift_card_purchaser_ids"),
         ("recipient_customer_id", "gift_card_recipient_ids"),
     ):
-        ids = [
-            str(card_id)
-            for card_id in (
-                await session.execute(
-                    text(
-                        f"SELECT id FROM gift_cards WHERE tenant_id = :t "
-                        f"AND {column} = :mid ORDER BY id FOR UPDATE"
-                    ),
-                    {"t": tenant_id, "mid": merged_away_customer_id},
-                )
-            ).scalars()
-        ]
+        ids = [str(row["id"]) for row in card_rows if row[column] == merged_away_customer_id]
         if ids:
             await session.execute(
                 text(
@@ -757,6 +1312,17 @@ async def transfer_customer_value_on_merge(
     )
     preference_by_customer = {p["customer_id"]: dict(p) for p in preference_rows}
     away_preference = preference_by_customer.get(merged_away_customer_id)
+    if away_preference is not None and not await _personalization_consented(
+        session, tenant_id, [canonical_customer_id, merged_away_customer_id]
+    ):
+        # A profile whose consent is gone is derived data without a
+        # basis; the merge erases it instead of carrying it onto the
+        # survivor (and undo then has nothing to revive).
+        await session.execute(
+            text("DELETE FROM customer_preferences WHERE tenant_id = :t AND id = :id"),
+            {"t": tenant_id, "id": away_preference["id"]},
+        )
+        away_preference = None
     if away_preference is not None:
         survivor_preference = preference_by_customer.get(canonical_customer_id)
         away_snapshot = {
@@ -869,6 +1435,44 @@ async def reverse_customer_value_on_undo(
     """
     if not record:
         return
+    # The same lock order the merge took — credit accounts, loyalty
+    # accounts, gift cards, profiles, each in id order across BOTH
+    # records — before any of them is touched in survivor/away order.
+    await session.execute(
+        text(
+            "SELECT id FROM store_credit_accounts WHERE tenant_id = :t "
+            "AND customer_id IN (:canonical, :away) "
+            "ORDER BY customer_id, currency FOR UPDATE"
+        ),
+        {"t": tenant_id, "canonical": canonical_customer_id, "away": merged_away_customer_id},
+    )
+    await session.execute(
+        text(
+            "SELECT id FROM loyalty_accounts WHERE tenant_id = :t "
+            "AND customer_id IN (:canonical, :away) ORDER BY customer_id FOR UPDATE"
+        ),
+        {"t": tenant_id, "canonical": canonical_customer_id, "away": merged_away_customer_id},
+    )
+    gift_ids = [
+        uuid.UUID(i)
+        for key in ("gift_card_purchaser_ids", "gift_card_recipient_ids")
+        for i in (record.get(key) or [])
+    ]
+    if gift_ids:
+        await session.execute(
+            text(
+                "SELECT id FROM gift_cards WHERE tenant_id = :t AND id = ANY(:ids) "
+                "ORDER BY id FOR UPDATE"
+            ),
+            {"t": tenant_id, "ids": gift_ids},
+        )
+    await session.execute(
+        text(
+            "SELECT id FROM customer_preferences WHERE tenant_id = :t "
+            "AND customer_id IN (:canonical, :away) ORDER BY customer_id FOR UPDATE"
+        ),
+        {"t": tenant_id, "canonical": canonical_customer_id, "away": merged_away_customer_id},
+    )
     for transfer in record.get("store_credit") or []:
         currency = transfer["currency"]
         amount = Decimal(str(transfer["amount"]))
@@ -1013,8 +1617,30 @@ async def reverse_customer_value_on_undo(
 
     preference_record = record.get("preference")
     if preference_record:
+        # Undo never revives a profile whose consent has since been
+        # revoked: the away snapshot stays deleted, a moved profile is
+        # erased rather than handed back, and the survivor's own
+        # pre-merge fields are restored only under its live consent.
+        away_consented = await _personalization_consented(
+            session, tenant_id, [merged_away_customer_id, canonical_customer_id]
+        )
+        canonical_consented = await _personalization_consented(
+            session, tenant_id, [canonical_customer_id]
+        )
         moved = preference_record.get("moved")
-        if moved:
+        if moved and not away_consented:
+            await session.execute(
+                text(
+                    "DELETE FROM customer_preferences WHERE tenant_id = :t AND id = :id "
+                    "AND customer_id = :canonical"
+                ),
+                {
+                    "t": tenant_id,
+                    "id": uuid.UUID(moved["id"]),
+                    "canonical": canonical_customer_id,
+                },
+            )
+        elif moved:
             await session.execute(
                 text(
                     "UPDATE customer_preferences SET customer_id = :mid, "
@@ -1032,27 +1658,36 @@ async def reverse_customer_value_on_undo(
             import json
 
             canonical_before = preference_record.get("canonical_before") or {}
-            await session.execute(
-                text(
-                    "UPDATE customer_preferences SET preferred_size = :size, "
-                    "preferred_colors = CAST(:colors AS jsonb), "
-                    "occasions = CAST(:occasions AS jsonb), updated_at = now() "
-                    "WHERE tenant_id = :t AND customer_id = :canonical"
-                ),
-                {
-                    "size": canonical_before.get("preferred_size"),
-                    "colors": json.dumps(
-                        canonical_before.get("preferred_colors") or [], ensure_ascii=False
+            if canonical_consented:
+                await session.execute(
+                    text(
+                        "UPDATE customer_preferences SET preferred_size = :size, "
+                        "preferred_colors = CAST(:colors AS jsonb), "
+                        "occasions = CAST(:occasions AS jsonb), updated_at = now() "
+                        "WHERE tenant_id = :t AND customer_id = :canonical"
                     ),
-                    "occasions": json.dumps(
-                        canonical_before.get("occasions") or [], ensure_ascii=False
+                    {
+                        "size": canonical_before.get("preferred_size"),
+                        "colors": json.dumps(
+                            canonical_before.get("preferred_colors") or [], ensure_ascii=False
+                        ),
+                        "occasions": json.dumps(
+                            canonical_before.get("occasions") or [], ensure_ascii=False
+                        ),
+                        "t": tenant_id,
+                        "canonical": canonical_customer_id,
+                    },
+                )
+            else:
+                await session.execute(
+                    text(
+                        "DELETE FROM customer_preferences "
+                        "WHERE tenant_id = :t AND customer_id = :canonical"
                     ),
-                    "t": tenant_id,
-                    "canonical": canonical_customer_id,
-                },
-            )
+                    {"t": tenant_id, "canonical": canonical_customer_id},
+                )
             away_snapshot = preference_record.get("away_snapshot") or {}
-            if away_snapshot:
+            if away_snapshot and away_consented:
                 await session.execute(
                     text(
                         "INSERT INTO customer_preferences "

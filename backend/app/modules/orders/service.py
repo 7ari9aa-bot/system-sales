@@ -573,6 +573,7 @@ class OrderService:
         """
         order = await OrderService.get(session, tenant_id, order_id, with_items=False)
         settled, refunded = await OrderService._settled_and_refunded(session, tenant_id, order)
+        redeemed = await _customer_value().order_redemption_net(session, tenant_id, order.id)
         return {
             "order_id": str(order.id),
             "order_status": order.status,
@@ -580,7 +581,11 @@ class OrderService:
             "refund_state": refund_state(settled, refunded),
             "gross_settled": settled,
             "refunded": refunded,
-            "net_collected": net_collected(settled, refunded),
+            # Store-credit / gift-card redemption bound to the order is
+            # collected money too: leaving it out reads the order as
+            # still owing what the customer already paid with credit.
+            "redeemed": redeemed,
+            "net_collected": net_collected(settled, refunded) + redeemed,
         }
 
     @staticmethod
@@ -602,6 +607,7 @@ class OrderService:
         empty = {
             "settled": Decimal("0.00"),
             "refunded": Decimal("0.00"),
+            "redeemed": Decimal("0.00"),
             "cod_awaiting_settlement": Decimal("0.00"),
             "cod_settled": Decimal("0.00"),
         }
@@ -652,6 +658,9 @@ class OrderService:
         ).all()
         for order_id, total in refund_rows:
             positions[order_id]["refunded"] = to_money(total, "refunded")
+        redeemed = await _customer_value().order_redemption_nets(session, tenant_id, order_ids)
+        for order_id, total in redeemed.items():
+            positions[order_id]["redeemed"] = total
         return positions
 
     # ---------------------------------------------------------- create ----
@@ -1634,6 +1643,12 @@ class OrderService:
             await _customer_value().reverse_loyalty_earn_for_order(
                 session, tenant_id, order_id=order.id, actor_user_id=by_user_id
             )
+            # Bound store-credit / gift-card redemption goes back to the
+            # account/card it came from: a cancelled, returned or
+            # refunded order must not keep the customer's credit spent.
+            await _customer_value().restore_order_redemptions(
+                session, tenant_id, order_id=order.id, actor_user_id=by_user_id
+            )
 
         # Gap 9: the bell hears the milestones — confirmed / being prepared
         # ("ready") / shipped / delivered. Anything else (cancelled, refunded,
@@ -1890,7 +1905,8 @@ class OrderService:
         # the payments GROSS counted a refunded amount as still collected, so
         # the refunded part could never be charged again.
         settled, refunded = await OrderService._settled_and_refunded(session, tenant_id, order)
-        remaining = order_balance(order.grand_total, settled, refunded)
+        redeemed = await _customer_value().order_redemption_net(session, tenant_id, order.id)
+        remaining = order_balance(order.grand_total, settled, refunded) - redeemed
         if captured > remaining:
             raise ConflictError(
                 f"payment exceeds order balance: remaining={remaining}, requested={captured}"
@@ -1986,7 +2002,8 @@ class OrderService:
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
         settled, refunded = await OrderService._settled_and_refunded(session, tenant_id, order)
-        remaining = order_balance(order.grand_total, settled, refunded)
+        redeemed = await _customer_value().order_redemption_net(session, tenant_id, order.id)
+        remaining = order_balance(order.grand_total, settled, refunded) - redeemed
         if collected > remaining:
             raise ConflictError(
                 f"COD collection exceeds order balance: remaining={remaining}, "

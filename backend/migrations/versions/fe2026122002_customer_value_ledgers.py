@@ -375,7 +375,7 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint("currency ~ '^[A-Z]{3}$'", name="ck_gift_card_entries_currency"),
         sa.CheckConstraint(
-            "kind IN ('issue','redeem','void','expire')", name="ck_gift_card_entries_kind"
+            "kind IN ('issue','redeem','refund','void','expire')", name="ck_gift_card_entries_kind"
         ),
         sa.CheckConstraint(
             "balance_after >= 0", name="ck_gift_card_entries_balance_after_non_negative"

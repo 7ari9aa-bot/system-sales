@@ -178,7 +178,7 @@ class GiftCardEntry(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, 
     gift_card_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("gift_cards.id", ondelete="CASCADE")
     )
-    # allowed: issue | redeem | void | expire
+    # allowed: issue | redeem | refund | void | expire
     kind: Mapped[str] = mapped_column(String(15))
     amount: Mapped[Decimal] = mapped_column(MONEY)
     balance_after: Mapped[Decimal] = mapped_column(MONEY)
@@ -197,7 +197,7 @@ class GiftCardEntry(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, 
         ),
         CheckConstraint("currency ~ '^[A-Z]{3}$'", name="ck_gift_card_entries_currency"),
         CheckConstraint(
-            "kind IN ('issue','redeem','void','expire')", name="ck_gift_card_entries_kind"
+            "kind IN ('issue','redeem','refund','void','expire')", name="ck_gift_card_entries_kind"
         ),
         CheckConstraint(
             "balance_after >= 0", name="ck_gift_card_entries_balance_after_non_negative"

@@ -5248,6 +5248,9 @@ class PosService(PosReceiptReads):
         # second void must find it already reversed. Through the orders
         # transition, not a direct assignment, so the history, saga, event
         # and offer-redemption reversal happen as a cancellation's do.
+        from app.core.customer_value import order_redemption_net
+
+        redeemed_before = await order_redemption_net(session, tenant_id, order_id)
         await PosService._order_service().mark_cancelled(
             session, tenant_id, order, by_user_id=actor_user_id
         )
@@ -5259,7 +5262,10 @@ class PosService(PosReceiptReads):
         # the collected part left a voided credit sale's debt still owed for
         # goods that were back on the shelf.
         tenders, _payments = await PosService._refundable_tenders(session, tenant_id, order_id)
-        collected = to_money(sum((tender.room for tender in tenders), Decimal("0")), "collected")
+        collected = to_money(
+            sum((tender.room for tender in tenders), Decimal("0")) + redeemed_before,
+            "collected",
+        )
         sale_total = to_money(order.grand_total, "grand_total")
         settlement = await PosService._settle_refund(
             session,
@@ -5269,6 +5275,7 @@ class PosService(PosReceiptReads):
             sale_total,
             reason=f"void: {reason_text}",
             actor_user_id=actor_user_id,
+            already_restored=redeemed_before,
         )
         if settlement["mode"] == "record_only" and sale_total > collected:
             # Payments recording was turned off after the credit sale: no money
@@ -5436,6 +5443,7 @@ class PosService(PosReceiptReads):
         actor_user_id: UUID | None = None,
         references: dict[str, str] | None = None,
         exchange_credit_order: object | None = None,
+        already_restored: object = ZERO,
     ) -> dict:
         """Give the money back, across the tenders the sale collected.
 
@@ -5475,11 +5483,38 @@ class PosService(PosReceiptReads):
         OrderService = _orders_service().OrderService
 
         value = to_money(amount, "refund_total")
+        # Store-credit / gift-card redemption bound to the sale is a
+        # tender the payment rows do not show: the share of this refund
+        # no payment tender covers comes back as restored credit/card,
+        # never as cash and never left spent on returned goods. A void
+        # already restored it in the cancellation transition and passes
+        # that amount in, so it is counted once here and not restored
+        # twice. Restoring is a ledger movement, not drawer money, so
+        # it happens even when the till does not take payments.
+        from app.core.customer_value import restore_order_redemptions
+
+        restored = to_money(already_restored, "already_restored")
+
+        async def _restore_share(share: object) -> Decimal:
+            """Restore bound redemption up to ``share`` (the uncollected part)."""
+            nonlocal restored
+            share_money = to_money(share, "uncollected")
+            if restored > ZERO or share_money <= ZERO:
+                return restored
+            restored = await restore_order_redemptions(
+                session,
+                tenant_id,
+                order_id=order.id,
+                amount=share_money,
+                actor_user_id=actor_user_id,
+            )
+            return restored
+
         record_only = {
             "mode": "record_only",
-            "refunded": to_money(0, "refunded"),
-            "uncollected": value,
-            "by_method": {},
+            "refunded": restored,
+            "uncollected": to_money(value - restored, "uncollected"),
+            "by_method": {"credit_gift": restored} if restored > ZERO else {},
             "slices": [],
             "awaiting_confirmation": [],
             "terminal_only": [],
@@ -5487,34 +5522,54 @@ class PosService(PosReceiptReads):
         if not bool(
             await PosService._setting(session, tenant_id, "pos.take_payments", pos_session)
         ):
-            return record_only
+            # No tender moves through this till; bound redemption is
+            # still given back on the ledger, or it strands spent on
+            # returned goods with no door to free it.
+            await _restore_share(value)
+            return {
+                **record_only,
+                "refunded": restored,
+                "uncollected": to_money(value - restored, "uncollected"),
+                "by_method": {"credit_gift": restored} if restored > ZERO else {},
+            }
         tenders, _payments = await PosService._refundable_tenders(session, tenant_id, order.id)
         if not tenders:
+            # No payment tender covers any of this refund, so bound
+            # redemption is restored up to the whole value.
+            await _restore_share(value)
             if exchange_credit_order is not None:
-                # Nothing was collected, so the whole credit is the manual
-                # leg; the account debt stands against the replacement.
-                if value > ZERO:
+                # Nothing was collected through a payment tender, so the
+                # credit is the manual leg — minus any bound redemption
+                # already restored above, which the customer can spend
+                # again instead of the replacement pretending it was paid.
+                manual_leg = to_money(value - restored, "manual leg")
+                if manual_leg > ZERO:
                     await OrderService.add_payment(
                         session,
                         tenant_id,
                         exchange_credit_order.id,
                         method="manual",
-                        amount=value,
+                        amount=manual_leg,
                         provider="exchange_credit",
                         actor_user_id=actor_user_id,
                         force_stock_deduction=True,
                     )
+                by_method = {"manual": manual_leg} if manual_leg > ZERO else {}
+                if restored > ZERO:
+                    by_method["credit_gift"] = restored
                 return {
                     **record_only,
                     "mode": "exchange_credit",
                     "refunded": value,
                     "uncollected": ZERO,
-                    "by_method": {"manual": value} if value > ZERO else {},
+                    "by_method": by_method,
                 }
             # A sale that collected nothing has no tender to give back to — a full credit sale, or
             # one covered entirely by a deposit. The goods coming back still cancel what that
             # invoice owes, so the ledger follows the goods even though no money moves.
-            await PosService._reverse_uncollected(session, tenant_id, order, value, actor_user_id)
+            await PosService._reverse_uncollected(
+                session, tenant_id, order, value - restored, actor_user_id
+            )
             return {**record_only, "mode": "nothing_collected"}
         cash_only = exchange_credit_order is None and bool(
             await PosService._setting(session, tenant_id, "pos.refund_cash_only", pos_session)
@@ -5584,15 +5639,22 @@ class PosService(PosReceiptReads):
             cash_tenders = [tender for tender in tenders if tender.method == CASH]
             if cash_part <= ZERO or not cash_tenders:
                 # Nothing for the drawer: the whole refund is the cashier's manual reversal.
+                # Bound redemption restored above covers part of the
+                # uncollected share; only the rest is account debt.
+                await _restore_share(source_plan.uncollected)
+                uncollected_left = to_money(
+                    max(source_plan.uncollected - restored, ZERO), "uncollected"
+                )
                 await PosService._reverse_uncollected(
-                    session, tenant_id, order, source_plan.uncollected, actor_user_id
+                    session, tenant_id, order, uncollected_left, actor_user_id
                 )
                 return {
                     **record_only,
                     "mode": "cash_only",
+                    "refunded": restored,
                     # The invoice's own unpaid part, not zero: a cash-only shop still has to show
                     # that part of the sale was never collected.
-                    "uncollected": source_plan.uncollected,
+                    "uncollected": uncollected_left,
                     "terminal_only": terminal_only,
                     "awaiting_confirmation": awaiting_manual,
                     "slices": [
@@ -5657,9 +5719,15 @@ class PosService(PosReceiptReads):
         # sale still reading "captured" on the order and the customer still worth money the shop
         # had already given back — so lifetime value, segments and the payment's own state
         # disagreed with the refunds that caused them.
+        # The plan's uncollected share is where bound credit/gift
+        # redemption sits: restored above, it is neither account debt
+        # to reverse nor a manual leg on the replacement invoice.
+        await _restore_share(plan.uncollected)
+        restored_share = min(restored, plan.uncollected)
+        uncollected_left = to_money(plan.uncollected - restored_share, "uncollected")
         if exchange_credit_order is None:
             await PosService._reverse_uncollected(
-                session, tenant_id, order, plan.uncollected, actor_user_id
+                session, tenant_id, order, uncollected_left, actor_user_id
             )
 
         touched = [slice_.payment_id for slice_ in plan.slices if slice_.payment_id is not None]
@@ -5709,19 +5777,23 @@ class PosService(PosReceiptReads):
                     actor_user_id=actor_user_id,
                     force_stock_deduction=True,
                 )
-            if plan.uncollected > ZERO:
+            if uncollected_left > ZERO:
                 await OrderService.add_payment(
                     session,
                     tenant_id,
                     exchange_credit_order.id,
                     method="manual",
-                    amount=plan.uncollected,
+                    amount=uncollected_left,
                     provider="exchange_credit",
                     actor_user_id=actor_user_id,
                     force_stock_deduction=True,
                 )
                 settled_by_method["manual"] = (
-                    settled_by_method.get("manual", ZERO) + plan.uncollected
+                    settled_by_method.get("manual", ZERO) + uncollected_left
+                )
+            if restored_share > ZERO:
+                settled_by_method["credit_gift"] = (
+                    settled_by_method.get("credit_gift", ZERO) + restored_share
                 )
             return {
                 "mode": "exchange_credit",
@@ -5732,10 +5804,14 @@ class PosService(PosReceiptReads):
                 "awaiting_confirmation": [],
                 "terminal_only": [],
             }
+        if restored_share > ZERO:
+            settled_by_method["credit_gift"] = (
+                settled_by_method.get("credit_gift", ZERO) + restored_share
+            )
         return {
             "mode": "tender",
-            "refunded": settled_total,
-            "uncollected": plan.uncollected,
+            "refunded": to_money(settled_total + restored_share, "refunded"),
+            "uncollected": uncollected_left,
             "by_method": settled_by_method,
             "slices": list(plan.slices),
             "awaiting_confirmation": awaiting_manual + awaiting,

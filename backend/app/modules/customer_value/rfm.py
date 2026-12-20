@@ -17,6 +17,7 @@ hands rows in, which keeps the arithmetic testable without a database.
 from __future__ import annotations
 
 import uuid
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -51,21 +52,21 @@ def _quintile_scores(values: list[tuple[uuid.UUID, Decimal]], *, higher_is_bette
     if not values:
         return {}
     n = len(values)
+    if n == 1:
+        return {values[0][0]: 5}
+    # Competition rank: how many customers are strictly better. Tied
+    # values share that rank and therefore the score; the worst distinct
+    # value still lands on 1 only when somebody is strictly better than
+    # almost everybody, which is the honest quintile reading of a tied
+    # distribution. One sort + bisect per customer — O(n log n), never
+    # the O(n^2) pairwise count this used to be.
+    ordered = sorted(value for _customer_id, value in values)
     scores: dict[uuid.UUID, int] = {}
     for customer_id, value in values:
-        if n == 1:
-            scores[customer_id] = 5
-            continue
-        # Competition rank: how many customers are strictly better.
-        # Tied values share that rank and therefore the score; the
-        # worst distinct value still lands on 1 only when somebody is
-        # strictly better than almost everybody, which is the honest
-        # quintile reading of a tied distribution.
-        better = sum(
-            1
-            for _other_id, other in values
-            if (other > value if higher_is_better else other < value)
-        )
+        if higher_is_better:
+            better = n - bisect_right(ordered, value)
+        else:
+            better = bisect_left(ordered, value)
         scores[customer_id] = 5 - round(better * 4 / (n - 1))
     return scores
 

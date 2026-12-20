@@ -222,6 +222,7 @@ DOMAIN_EVENT_TYPES: tuple[str, ...] = (
     "store_credit.loyalty_redemption",
     "gift_card.issued",
     "gift_card.redeemed",
+    "gift_card.refunded",
     "gift_card.voided",
     "gift_card.expired",
     "loyalty.earn",

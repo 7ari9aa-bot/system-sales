@@ -264,7 +264,7 @@ async def _order_remaining_for_redemption(
             text(
                 "SELECT coalesce(sum(amount), 0) FROM order_payments "
                 "WHERE tenant_id = :t AND order_id = :oid "
-                "AND status IN ('captured', 'partially_refunded', 'refunded')"
+                "AND status IN ('captured', 'partially_refunded', 'refunded', 'authorized')"
             ),
             {"t": tenant_id, "oid": order_id},
         )
@@ -280,12 +280,16 @@ async def _order_remaining_for_redemption(
             {"t": tenant_id, "oid": order_id},
         )
     ).scalar_one()
+    # Net bound redemption: a restore (cancel/return/refund gave the
+    # money back) unbinds it, so the order owes that much again.
     redeemed = (
         await session.execute(
             text(
                 "SELECT coalesce(sum(-amount), 0) FROM store_credit_entries "
-                "WHERE tenant_id = :t AND kind = 'redeem' "
-                "AND reference_type = 'order' AND reference_id = :oid"
+                "WHERE tenant_id = :t AND kind IN ('redeem', 'refund') "
+                "AND ((reference_type = 'order') "
+                "     OR (reference_type = 'order_gift_restore' AND kind = 'refund')) "
+                "AND reference_id = :oid"
             ),
             {"t": tenant_id, "oid": order_id},
         )
@@ -294,7 +298,7 @@ async def _order_remaining_for_redemption(
         await session.execute(
             text(
                 "SELECT coalesce(sum(-amount), 0) FROM gift_card_entries "
-                "WHERE tenant_id = :t AND kind = 'redeem' "
+                "WHERE tenant_id = :t AND kind IN ('redeem', 'refund') "
                 "AND reference_type = 'order' AND reference_id = :oid"
             ),
             {"t": tenant_id, "oid": order_id},
@@ -534,6 +538,25 @@ class StoreCreditService:
                 reference_type="order",
                 reference_id=order_id,
             )
+        # Customer before order — the house lock order. Locking the
+        # order first here deadlocked against every payment door, which
+        # takes the customer row first (OrderService.get for_update).
+        customer_id = (
+            await _customers().lock_live_customer(session, tenant_id, customer_id, for_update=True)
+        ).id
+        existing = await StoreCreditService._existing_entry(session, tenant_id, idempotency_key)
+        if existing is not None:
+            return await StoreCreditService._replay_or_refuse(
+                session,
+                tenant_id,
+                existing,
+                customer_id=customer_id,
+                kind="redeem",
+                amount=-amount,
+                currency=currency,
+                reference_type="order",
+                reference_id=order_id,
+            )
         remaining = await _order_remaining_for_redemption(
             session, tenant_id, order_id, currency=currency, customer_id=customer_id
         )
@@ -565,11 +588,15 @@ class StoreCreditService:
         customer_id = await canonical_customer_id(session, tenant_id, customer_id)
         account = (
             await session.execute(
-                select(StoreCreditAccount).where(
+                select(StoreCreditAccount)
+                .where(
                     StoreCreditAccount.tenant_id == tenant_id,
                     StoreCreditAccount.customer_id == customer_id,
                     StoreCreditAccount.currency == currency,
                 )
+                # populate_existing: core (order lifecycle restore/merge)
+                # writes these rows with raw SQL in the same session.
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         return Decimal(account.balance) if account else ZERO
@@ -748,18 +775,22 @@ class GiftCardService:
                 recipient_name=recipient_name,
                 expires_at=expires_at,
             )
+        # Both sides of the card lock in id order: two issues naming the
+        # same pair in opposite roles must not deadlock each other.
+        sides = {
+            side_id
+            for side_id in (purchaser_customer_id, recipient_customer_id)
+            if side_id is not None
+        }
+        resolved_sides: dict[uuid.UUID, uuid.UUID] = {}
+        for side_id in sorted(sides, key=str):
+            resolved_sides[side_id] = (
+                await _customers().lock_live_customer(session, tenant_id, side_id, for_update=True)
+            ).id
         if purchaser_customer_id is not None:
-            purchaser_customer_id = (
-                await _customers().lock_live_customer(
-                    session, tenant_id, purchaser_customer_id, for_update=True
-                )
-            ).id
+            purchaser_customer_id = resolved_sides[purchaser_customer_id]
         if recipient_customer_id is not None:
-            recipient_customer_id = (
-                await _customers().lock_live_customer(
-                    session, tenant_id, recipient_customer_id, for_update=True
-                )
-            ).id
+            recipient_customer_id = resolved_sides[recipient_customer_id]
         code = generate_gift_code()
         card = GiftCard(
             tenant_id=tenant_id,
@@ -877,10 +908,14 @@ class GiftCardService:
         """Balance check by code — read-only, no lock, no entry."""
         card = (
             await session.execute(
-                select(GiftCard).where(
+                select(GiftCard)
+                .where(
                     GiftCard.tenant_id == tenant_id,
                     GiftCard.code_hash == hash_gift_code(code),
                 )
+                # populate_existing: a restore in this session wrote the
+                # balance with raw SQL (core), not through this object.
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if card is None:
@@ -926,6 +961,30 @@ class GiftCardService:
                 ):
                     raise ConflictError(_IDEMPOTENCY_MISMATCH)
                 return existing
+        # Customer, then order, then card — the house lock order. The
+        # card used to lock first, which deadlocked against a merge
+        # (customers, then cards) and against the payment doors
+        # (customer, then order). Peek both rows unlocked to learn whose
+        # customer row and which currency, then lock in order and
+        # re-validate everything under the locks.
+        peeked = await GiftCardService.check(session, tenant_id, code)
+        order_customer_id = (
+            await session.execute(
+                text(
+                    "SELECT customer_id FROM orders WHERE tenant_id = :t "
+                    "AND id = :oid AND deleted_at IS NULL"
+                ),
+                {"t": tenant_id, "oid": order_id},
+            )
+        ).scalar_one_or_none()
+        if order_customer_id is None:
+            raise NotFoundError("الطلب غير موجود")
+        await _customers().lock_live_customer(
+            session, tenant_id, order_customer_id, for_update=True, allow_archived=True
+        )
+        remaining = await _order_remaining_for_redemption(
+            session, tenant_id, order_id, currency=peeked.currency, customer_id=None
+        )
         card = await GiftCardService._by_code_for_update(session, tenant_id, code)
         status = GiftCardService.effective_status(card)
         if status != "active":
@@ -935,9 +994,6 @@ class GiftCardService:
             raise ConflictError(
                 f"رصيد بطاقة الهدية {card.balance} {card.currency} لا يكفي لتغطية {amount}"
             )
-        remaining = await _order_remaining_for_redemption(
-            session, tenant_id, order_id, currency=card.currency, customer_id=None
-        )
         if amount > remaining:
             raise ConflictError(
                 f"المبلغ المتبقي على الطلب {remaining} {card.currency} لا يكفي لاستبدال {amount}"
@@ -1134,25 +1190,46 @@ class LoyaltyService:
             raise ValidationError("نقاط التحويل مقابل وحدة رصيد واحدة خارج النطاق المسموح به")
         if min_redeem_points < 1 or min_redeem_points > MAX_POINTS_MOVEMENT:
             raise ValidationError("الحد الأدنى لنقاط التحويل خارج النطاق المسموح به")
-        program = (
+        # One atomic upsert: select-then-insert raced two first-time
+        # saves into a unique violation (a 500 for whoever lost). The
+        # conflict target is the (tenant, currency) unique constraint,
+        # so concurrent creators serialise on the row itself and the
+        # later save simply wins, exactly as a sequential re-save does.
+        from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+        stmt = (
+            pg_insert(LoyaltyProgram)
+            .values(
+                id=uuid.uuid4(),
+                tenant_id=tenant_id,
+                currency=currency,
+                enabled=enabled,
+                points_per_currency_unit=rate,
+                points_per_credit_unit=points_per_credit_unit,
+                min_redeem_points=min_redeem_points,
+            )
+            .on_conflict_do_update(
+                index_elements=["tenant_id", "currency"],
+                set_={
+                    "enabled": enabled,
+                    "points_per_currency_unit": rate,
+                    "points_per_credit_unit": points_per_credit_unit,
+                    "min_redeem_points": min_redeem_points,
+                    "updated_at": datetime.now(UTC),
+                    "version": LoyaltyProgram.version + 1,
+                },
+            )
+            .returning(LoyaltyProgram.id)
+        )
+        program_id = (await session.execute(stmt)).scalar_one()
+        await session.flush()
+        return (
             await session.execute(
                 select(LoyaltyProgram)
-                .where(
-                    LoyaltyProgram.tenant_id == tenant_id,
-                    LoyaltyProgram.currency == currency,
-                )
-                .with_for_update()
+                .where(LoyaltyProgram.id == program_id)
+                .execution_options(populate_existing=True)
             )
-        ).scalar_one_or_none()
-        if program is None:
-            program = LoyaltyProgram(tenant_id=tenant_id, currency=currency)
-            session.add(program)
-        program.enabled = enabled
-        program.points_per_currency_unit = rate
-        program.points_per_credit_unit = points_per_credit_unit
-        program.min_redeem_points = min_redeem_points
-        await session.flush()
-        return program
+        ).scalar_one()
 
     @staticmethod
     async def _account_for_update(
@@ -1249,49 +1326,73 @@ class LoyaltyService:
         programme has since been disabled or the order refunded — the
         clawback is its own entry, not a rewrite of this one.
         """
+        from app.core.customer_value import (
+            MAX_EARN_POINTS,
+            loyalty_event_seq,
+            refunded_total_for_order,
+        )
+
         row = await LoyaltyService._order_row(session, tenant_id, order_id)
         if row is None:
             raise NotFoundError("الطلب غير موجود")
+        grand_total = Decimal(str(row["grand_total"]))
+        refunded = await refunded_total_for_order(session, tenant_id, order_id)
         existing = await LoyaltyService._existing_entry(
             session, tenant_id, f"loyalty-earn:{order_id}"
         )
         if existing is not None:
-            # Points already earned and not clawed back: a replay. If a
-            # clawback took them and the order completed again (a return
-            # saga compensated), the net is short and the delta is earned
-            # under its own key below.
+            # The original earn is the ceiling and its refunded share
+            # stays clawed back: refunded money never earns twice, even
+            # when the order completes again after a clawback.
+            if grand_total > 0:
+                clawed = int(
+                    (
+                        Decimal(existing.points) * min(refunded, grand_total) / grand_total
+                    ).to_integral_value(rounding=ROUND_DOWN)
+                )
+            else:
+                clawed = existing.points
+            target = existing.points - clawed
             net = await LoyaltyService._net_earned(session, tenant_id, order_id)
-            if net >= existing.points:
+            if net >= target:
                 return existing
-        if not LoyaltyService._order_qualifies(row["status"], row["channel"]):
-            raise ConflictError("هذا الطلب لم يكتمل بعد، فلا يكسب نقاط ولاء")
-        program = await LoyaltyService.program(session, tenant_id, row["currency"])
-        if program is None or not program.enabled:
-            raise ConflictError("برنامج الولاء غير مفعّل لهذه العملة")
-        points = int(
-            (
-                Decimal(str(row["grand_total"])) * Decimal(program.points_per_currency_unit)
-            ).to_integral_value(rounding=ROUND_DOWN)
-        )
-        if points < 1:
-            raise ConflictError("إجمالي الطلب يكسب أقل من نقطة واحدة")
-        if existing is not None:
-            net = await LoyaltyService._net_earned(session, tenant_id, order_id)
-            delta = points - net
-            if delta < 1:
-                return existing
+            if not LoyaltyService._order_qualifies(row["status"], row["channel"]):
+                raise ConflictError("هذا الطلب لم يكتمل بعد، فلا يكسب نقاط ولاء")
+            program = await LoyaltyService.program(session, tenant_id, row["currency"])
+            if program is None or not program.enabled:
+                raise ConflictError("برنامج الولاء غير مفعّل لهذه العملة")
+            seq = await loyalty_event_seq(session, tenant_id, order_id)
             return await LoyaltyService._move(
                 session,
                 tenant_id,
                 customer_id=row["customer_id"],
                 kind="earn",
-                points=delta,
+                points=target - net,
                 reference_type="order",
                 reference_id=order_id,
-                idempotency_key=f"loyalty-earn:{order_id}:net{net}",
+                idempotency_key=f"loyalty-earn:{order_id}:seq{seq}",
                 actor_user_id=actor_user_id,
+                enforce_cap=False,
             )
-        return await LoyaltyService._move(
+        if not LoyaltyService._order_qualifies(row["status"], row["channel"]):
+            raise ConflictError("هذا الطلب لم يكتمل بعد، فلا يكسب نقاط ولاء")
+        program = await LoyaltyService.program(session, tenant_id, row["currency"])
+        if program is None or not program.enabled:
+            raise ConflictError("برنامج الولاء غير مفعّل لهذه العملة")
+        # Gross earn clamped at the per-movement cap (the cap never
+        # refuses the earn, and so never the order), then the refunded
+        # share clawed back at once: refunded money never earns.
+        points = min(
+            MAX_EARN_POINTS,
+            int(
+                (grand_total * Decimal(program.points_per_currency_unit)).to_integral_value(
+                    rounding=ROUND_DOWN
+                )
+            ),
+        )
+        if points < 1:
+            raise ConflictError("إجمالي الطلب يكسب أقل من نقطة واحدة")
+        entry = await LoyaltyService._move(
             session,
             tenant_id,
             customer_id=row["customer_id"],
@@ -1301,7 +1402,17 @@ class LoyaltyService:
             reference_id=order_id,
             idempotency_key=f"loyalty-earn:{order_id}",
             actor_user_id=actor_user_id,
+            enforce_cap=False,
         )
+        if refunded > 0:
+            await LoyaltyService.clawback_for_refund(
+                session,
+                tenant_id,
+                order_id=order_id,
+                refunded_total=refunded,
+                actor_user_id=actor_user_id,
+            )
+        return entry
 
     @staticmethod
     async def earn_for_order_if_enabled(
@@ -1685,14 +1796,21 @@ class PreferenceService:
 
     @staticmethod
     async def exists(session: AsyncSession, tenant_id: uuid.UUID, customer_id: uuid.UUID) -> bool:
-        customer_id = await canonical_customer_id(session, tenant_id, customer_id)
-        return await PreferenceService._row(session, tenant_id, customer_id) is not None
+        return await PreferenceService.get(session, tenant_id, customer_id) is not None
 
     @staticmethod
     async def get(
         session: AsyncSession, tenant_id: uuid.UUID, customer_id: uuid.UUID
     ) -> CustomerPreference | None:
-        customer_id = await canonical_customer_id(session, tenant_id, customer_id)
+        # The customer row locks first — the same lock grant/revoke/
+        # upsert take. Erasing on read without it raced a concurrent
+        # grant+upsert: this read saw no consent, waited on the new
+        # profile row, then deleted a profile that WAS consented.
+        customer_id = (
+            await _customers().lock_live_customer(
+                session, tenant_id, customer_id, for_update=True, allow_archived=True
+            )
+        ).id
         consent = await _consents().latest_granted(
             session, tenant_id, customer_id, purpose="personalization"
         )
@@ -1741,7 +1859,11 @@ class PreferenceService:
     @staticmethod
     async def erase(session: AsyncSession, tenant_id: uuid.UUID, customer_id: uuid.UUID) -> bool:
         """Delete the profile row (consent revoked): derived data goes with it."""
-        canonical = await canonical_customer_id(session, tenant_id, customer_id)
+        canonical = (
+            await _customers().lock_live_customer(
+                session, tenant_id, customer_id, for_update=True, allow_archived=True
+            )
+        ).id
         erased = False
         for target in {customer_id, canonical}:
             preference = await PreferenceService._row(session, tenant_id, target, for_update=True)
