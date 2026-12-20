@@ -84,12 +84,12 @@ export default function AnalyticsDetail() {
         label: r.product_title, barValue: r.returned_units, valueText: fmtMoney(r.refund),
         sub: `${r.variant_title || ""} · ${t("analytics.module.pieces", { n: fmtCount(r.returned_units) })}` })) },
       size: { id: "size", rows: rowsOf(env.size_curve?.by_size, (r) => ({
-        label: r.label, barValue: r.units_sold,
+        label: r.label ?? t("analytics.unrecorded"), barValue: r.units_sold,
         valueText: t("analytics.module.soldOf", { sold: fmtCount(r.units_sold),
           total: fmtCount((r.units_sold || 0) + (r.on_hand || 0)) }),
         shareText: r.sell_through_pct != null ? fmtPct(r.sell_through_pct) : null })) },
       colour: { id: "colour", rows: rowsOf(env.size_curve?.by_colour, (r) => ({
-        label: r.label, barValue: r.units_sold,
+        label: r.label ?? t("analytics.unrecorded"), barValue: r.units_sold,
         valueText: t("analytics.module.soldOf", { sold: fmtCount(r.units_sold),
           total: fmtCount((r.units_sold || 0) + (r.on_hand || 0)) }),
         shareText: r.sell_through_pct != null ? fmtPct(r.sell_through_pct) : null })) },
@@ -438,7 +438,9 @@ export default function AnalyticsDetail() {
                 ))}
               </div>
               {active?.matrix ? (
-                <SizeColourMatrix cells={env.size_curve?.by_size_colour} t={t} />
+                <SizeColourMatrix cells={env.size_curve?.by_size_colour}
+                  total={env.size_curve?.by_size_colour_total}
+                  truncated={env.size_curve?.by_size_colour_truncated} t={t} />
               ) : (
                 <RankedRows rows={active?.rows.slice(0, 20)} emptyText={t("analytics.module.empty")} />
               )}

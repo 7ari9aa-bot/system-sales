@@ -123,7 +123,7 @@ test("actions first, stockout row with duration, demand stated unavailable", asy
   renderPage();
   expect(await screen.findByText("تقرير القرار")).toBeTruthy();
   expect(await screen.findByText(/الأرقام حتى/)).toBeTruthy();
-  expect(screen.getByText(/صنف نافد في فرع ما/)).toBeTruthy();
+  expect(screen.getByText(/رف فرع نافد/)).toBeTruthy();
   expect(screen.getByText("قميص")).toBeTruthy();
   expect(screen.getByText(/24\.0 ساعة/)).toBeTruthy();
   expect(screen.getByText("رصيد افتتاحي")).toBeTruthy();

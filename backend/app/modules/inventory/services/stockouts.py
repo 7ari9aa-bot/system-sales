@@ -42,9 +42,16 @@ Hot path: a sync that cannot change the episode row issues NO query —
 the common movement (stock stays above zero, or stays at zero) costs
 nothing beyond the movement itself.
 
-Timestamps are the transaction timestamp (``now()``), exactly like the
-ledger's ``created_at``, so an episode and the movement that caused it
-share one clock.
+Timestamps are ``clock_timestamp()`` — the wall clock at the write,
+under the balance row lock — never ``now()``. ``now()`` is the
+transaction START: a receiving transaction that began before a sale
+emptied the shelf would stamp ``closed_at`` before the episode's
+``opened_at`` and abort the receipt on the check constraint, and a
+long emptying transaction would backdate ``opened_at`` before the
+previous episode closed. Row identity inside the transaction (which
+episode THIS transaction opened or closed) is tracked by episode id,
+never by timestamp equality, which is only sound within one
+transaction's frozen clock.
 """
 
 from __future__ import annotations
@@ -87,9 +94,12 @@ def _baselines(session: AsyncSession) -> dict:
 
         def _soft_rollback(sync_session, *_args) -> None:
             # A savepoint rollback undoes episode writes but not the
-            # pre-transaction baseline (still true). Forget what this
-            # transaction did to the row; the next sync reconciles
-            # against the database instead of trusting stale flags.
+            # pre-transaction baseline (still true). Forget the flags;
+            # the next sync reconciles against the database instead of
+            # trusting them. The episode ids stay: a write the savepoint
+            # undid leaves an id that matches no row (or a row back in
+            # its prior state, which the state guards reject), while a
+            # write from before the savepoint still names its row.
             for entry in sync_session.info.get(_INFO_KEY, {}).values():
                 entry["opened"] = None
                 entry["closed"] = None
@@ -113,7 +123,15 @@ def _entry(
     state = _baselines(session)
     entry = state.get(key)
     if entry is None:
-        entry = {"pre": int(baseline), "opened": False, "closed": False}
+        entry = {
+            "pre": int(baseline),
+            "opened": False,
+            "closed": False,
+            # Ids of the episode row this transaction opened / closed.
+            # Identity by id, never by timestamp equality.
+            "opened_id": None,
+            "closed_id": None,
+        }
         state[key] = entry
     return entry
 
@@ -163,18 +181,24 @@ async def sync_stockout(
         if pre == 0 and entry["closed"] is True:
             return  # already closed by an earlier leg
         # Opened and closed inside this transaction: never observable.
-        await session.execute(
-            delete(StockoutEpisode).where(
-                *shelf,
-                StockoutEpisode.closed_at.is_(None),
-                StockoutEpisode.opened_at == func.now(),
+        # Delete exactly the row this transaction opened, by id.
+        if entry["opened_id"] is not None:
+            await session.execute(
+                delete(StockoutEpisode).where(
+                    StockoutEpisode.id == entry["opened_id"],
+                    StockoutEpisode.closed_at.is_(None),
+                )
             )
-        )
-        await session.execute(
+            entry["opened_id"] = None
+        closed = await session.execute(
             update(StockoutEpisode)
             .where(*shelf, StockoutEpisode.closed_at.is_(None))
-            .values(closed_at=func.now(), updated_at=func.now())
+            .values(closed_at=func.clock_timestamp(), updated_at=func.clock_timestamp())
+            .returning(StockoutEpisode.id)
         )
+        closed_id = closed.scalar_one_or_none()
+        if closed_id is not None:
+            entry["closed_id"] = closed_id
         entry["opened"] = False
         entry["closed"] = pre == 0
         return
@@ -192,23 +216,14 @@ async def sync_stockout(
         # stretch of emptiness continues on the same row. If no row was
         # closed (it was opened-and-deleted, or never existed), there is
         # nothing to re-open and nothing is invented.
-        await session.execute(
-            update(StockoutEpisode)
-            .where(*shelf, StockoutEpisode.closed_at == func.now())
-            .values(closed_at=None, updated_at=func.now())
-        )
+        await _reopen(session, entry)
         entry["closed"] = False
         return
     # pre > 0, now == 0: a real transition across the boundary. A row
     # closed earlier in this transaction (stale open episode closed by
     # an earlier leg) re-opens; otherwise a new episode opens.
-    reopened = await session.execute(
-        update(StockoutEpisode)
-        .where(*shelf, StockoutEpisode.closed_at == func.now())
-        .values(closed_at=None, updated_at=func.now())
-    )
-    if not reopened.rowcount:
-        await session.execute(
+    if not await _reopen(session, entry):
+        inserted = await session.execute(
             pg_insert(StockoutEpisode)
             .values(
                 tenant_id=tenant_id,
@@ -223,6 +238,30 @@ async def sync_stockout(
                 index_elements=["tenant_id", "warehouse_id", "variant_id"],
                 index_where=text("closed_at IS NULL"),
             )
+            .returning(StockoutEpisode.id)
         )
+        # No row back = an open episode already existed (conflict):
+        # this transaction did not open it, so a later refill closes
+        # it instead of deleting it.
+        entry["opened_id"] = inserted.scalar_one_or_none()
     entry["opened"] = True
     entry["closed"] = False
+
+
+async def _reopen(session: AsyncSession, entry: dict) -> bool:
+    """Re-open the exact row this transaction closed, if it is still closed."""
+    if entry["closed_id"] is None:
+        return False
+    reopened = await session.execute(
+        update(StockoutEpisode)
+        .where(
+            StockoutEpisode.id == entry["closed_id"],
+            StockoutEpisode.closed_at.is_not(None),
+        )
+        .values(closed_at=None, updated_at=func.clock_timestamp())
+        .returning(StockoutEpisode.id)
+    )
+    if reopened.scalar_one_or_none() is None:
+        return False
+    entry["closed_id"] = None
+    return True

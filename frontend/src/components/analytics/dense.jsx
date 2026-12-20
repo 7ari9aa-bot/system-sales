@@ -320,16 +320,21 @@ export function Heatmap({ rows, lang, t }) {
  * Cells arrive aggregated by the server owner over EVERY variant
  * (size_curve.by_size_colour); re-aggregating the LIMIT-200 display
  * rows here made the matrix silently partial past 200 variants. */
-export function SizeColourMatrix({ cells: serverCells, t }) {
+export function SizeColourMatrix({ cells: serverCells, total, truncated, t }) {
   const cells = new Map();
   const sizes = [];
   const colours = [];
+  // The unrecorded bucket arrives as null and stays null in the keys:
+  // a merchant-typed size/colour literally named «غير مسجل» is a
+  // different bucket and must not overwrite (or be overwritten by) it.
+  const cellKey = (size, colour) => JSON.stringify([size ?? null, colour ?? null]);
+  const label = (v) => (v == null ? t("analytics.unrecorded", "غير مسجل") : v);
   for (const r of serverCells || []) {
-    const size = r.size || "—";
-    const colour = r.colour || "—";
+    const size = r.size ?? null;
+    const colour = r.colour ?? null;
     if (!sizes.includes(size)) sizes.push(size);
     if (!colours.includes(colour)) colours.push(colour);
-    cells.set(`${size}|${colour}`, {
+    cells.set(cellKey(size, colour), {
       sold: num(r.units_sold) ?? 0,
       onHand: num(r.on_hand) ?? 0,
       pct: num(r.sell_through_pct),
@@ -338,6 +343,7 @@ export function SizeColourMatrix({ cells: serverCells, t }) {
   if (!sizes.length || !colours.length) return null;
   const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "XXXL"];
   sizes.sort((a, b) => {
+    if (a == null || b == null) return a == null ? 1 : -1;
     const ia = SIZE_ORDER.indexOf(String(a).toUpperCase());
     const ib = SIZE_ORDER.indexOf(String(b).toUpperCase());
     if (ia >= 0 || ib >= 0) return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
@@ -352,26 +358,26 @@ export function SizeColourMatrix({ cells: serverCells, t }) {
           <tr>
             <th />
             {shownColours.map((c) => (
-              <th key={c} scope="col" className="text-[11.5px] font-semibold text-muted-foreground">
-                <bdi>{c}</bdi>
+              <th key={cellKey(null, c)} scope="col" className="text-[11.5px] font-semibold text-muted-foreground">
+                <bdi>{label(c)}</bdi>
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
           {sizes.map((size) => (
-            <tr key={size}>
+            <tr key={cellKey(size, null)}>
               <th scope="row" className="pe-1 text-start text-[11.5px] font-semibold">
-                <bdi>{size}</bdi>
+                <bdi>{label(size)}</bdi>
               </th>
               {shownColours.map((colour) => {
-                const c = cells.get(`${size}|${colour}`);
+                const c = cells.get(cellKey(size, colour));
                 if (!c || c.sold + c.onHand === 0) {
-                  return <td key={colour} className="rounded bg-muted/40 py-2 text-center text-[11px] text-muted-foreground">—</td>;
+                  return <td key={cellKey(size, colour)} className="rounded bg-muted/40 py-2 text-center text-[11px] text-muted-foreground">—</td>;
                 }
                 const pct = c.pct;
                 return (
-                  <td key={colour} className="rounded px-1 py-2 text-center"
+                  <td key={cellKey(size, colour)} className="rounded px-1 py-2 text-center"
                     style={{ backgroundColor: `color-mix(in srgb, hsl(var(--primary)) ${Math.round((pct ?? 0) * 0.45)}%, transparent)` }}>
                     <span className="block text-[12px] font-bold tabular-nums">{fmtPct(pct)}</span>
                     <span className="block text-[10.5px] tabular-nums text-muted-foreground">
@@ -388,6 +394,13 @@ export function SizeColourMatrix({ cells: serverCells, t }) {
       {colours.length > shownColours.length ? (
         <p className="mt-1 text-[11px] text-muted-foreground">
           {t("analytics.chart.other", "ألوان أخرى")}: {colours.length - shownColours.length}
+        </p>
+      ) : null}
+      {truncated ? (
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          {t("analytics.module.matrixTruncated", {
+            shown: (serverCells || []).length, total: total ?? (serverCells || []).length,
+          })}
         </p>
       ) : null}
     </div>

@@ -131,7 +131,6 @@ function AnalyticsOverview() {
   const prev = data?.previous || {};
   const ordersRaw = num(env.orders_count?.value);
   const orders = ordersRaw ?? 0;
-  const prevOrders = num(prev.orders_count?.value) ?? 0;
   const tier = tierOf(orders);
   const sparse = tier === "sparse" || tier === "empty";
   const net = num(env.net_sales?.value);
@@ -205,12 +204,14 @@ function AnalyticsOverview() {
 
   const kpis = [
     { slug: "net-sales", label: t("analytics.kpi.net_sales"), value: fmtMoney(net),
-      sub: popPct != null && prevOrders >= 10
+      // popPct is the server owner's gated verdict (null under the
+      // 20-order gate); no second browser-side threshold.
+      sub: popPct != null
         ? `${popPct >= 0 ? "▲" : "▼"} ${fmtPct(Math.abs(popPct))} ${t("analytics.delta.vsPrevious")}`
         : t("analytics.ov.prevValue", { value: fmtMoney(prevNet) }),
       // Colour only a real delta %: colouring the previous-period
       // value itself read as a verdict the sparse data cannot support.
-      cls: popPct != null && prevOrders >= 10
+      cls: popPct != null
         ? (popPct >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400")
         : undefined },
     { slug: "orders-aov", label: t("analytics.kpi.orders"), value: fmtCount(ordersRaw),
@@ -454,10 +455,10 @@ function AnalyticsOverview() {
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.sizesNote")}</div>
               <div className="flex flex-wrap gap-3">
                 {sizes.filter((s) => (s.units_sold || 0) > 0).map((s) => (
-                  <span key={s.label} className={cn("rounded-lg px-2 py-1 text-center text-[12px]",
+                  <span key={JSON.stringify(s.label ?? null)} className={cn("rounded-lg px-2 py-1 text-center text-[12px]",
                     (s.units_sold || 0) === sizeMax && sizeMax > 0
                       ? "bg-primary text-primary-foreground" : "bg-muted")}>
-                    <b className="block text-[14px]"><bdi>{s.label}</bdi></b>
+                    <b className="block text-[14px]"><bdi>{s.label ?? t("analytics.unrecorded")}</bdi></b>
                     {t("analytics.module.pieces", { n: fmtCount(s.units_sold) })}
                   </span>
                 ))}
@@ -465,8 +466,8 @@ function AnalyticsOverview() {
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.colours")}</div>
               <div className="flex flex-wrap gap-3">
                 {colours.filter((c) => (c.units_sold || 0) > 0).map((c) => (
-                  <span key={c.label} className="rounded-lg bg-muted px-2 py-1 text-center text-[12px]">
-                    <b className="block text-[14px]"><bdi>{c.label}</bdi></b>
+                  <span key={JSON.stringify(c.label ?? null)} className="rounded-lg bg-muted px-2 py-1 text-center text-[12px]">
+                    <b className="block text-[14px]"><bdi>{c.label ?? t("analytics.unrecorded")}</bdi></b>
                     {t("analytics.module.pieces", { n: fmtCount(c.units_sold) })}
                   </span>
                 ))}

@@ -42,7 +42,7 @@ function withServerAggregates(cards) {
       || { product_id: r.product_title, label: r.product_title, units_sold: 0, on_hand: 0 };
     prod.units_sold += r.units_sold; prod.on_hand += r.on_hand;
     byProduct.set(r.product_title, prod);
-    const key = `${r.size}|${r.colour}`;
+    const key = JSON.stringify([r.size ?? null, r.colour ?? null]);
     const cell = cells.get(key)
       || { size: r.size, colour: r.colour, units_sold: 0, on_hand: 0 };
     cell.units_sold += r.units_sold; cell.on_hand += r.on_hand;
@@ -57,6 +57,8 @@ function withServerAggregates(cards) {
   if (cards.size_curve) {
     cards.size_curve.by_size_colour = [...cells.values()]
       .map((c) => ({ ...c, sell_through_pct: pct(c.units_sold, c.on_hand) }));
+    cards.size_curve.by_size_colour_total = cards.size_curve.by_size_colour.length;
+    cards.size_curve.by_size_colour_truncated = false;
   }
   return cards;
 }
@@ -82,7 +84,9 @@ function serverDeltas(cards, previous) {
     net_sales: delta(cards.net_sales?.value, previous.net_sales?.value, "money"),
     gross_profit: delta(cards.gross_margin?.gross_profit,
       previous.gross_margin?.gross_profit, "money"),
-    orders_count: delta(curOrders, prevOrders, "count"),
+    // Raw values, not the gate counts: an unavailable orders envelope
+    // (value null) must not become a 0 the delta is computed against.
+    orders_count: delta(cards.orders_count?.value, previous.orders_count?.value, "count"),
     return_rate: delta(cards.return_rate?.value, previous.return_rate?.value, "pct"),
   };
 }

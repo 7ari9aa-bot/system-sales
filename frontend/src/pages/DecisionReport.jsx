@@ -204,7 +204,10 @@ export default function DecisionReport() {
                         {t(`analytics.decision.action.${action.code}`, {
                           count: fmtCount(action.count),
                           value: action.value != null ? fmtMoney(action.value) : "",
-                          delta: action.delta_pp ?? "",
+                          // The copy already says "down by"; the
+                          // signed delta would read "down by -2.0".
+                          delta: action.delta_pp != null
+                            ? Math.abs(Number(action.delta_pp)).toFixed(1) : "",
                         })}
                       </bdi>
                     </span>

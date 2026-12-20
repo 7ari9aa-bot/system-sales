@@ -69,7 +69,8 @@ async def _report(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
         comparison_code="previous_period",
         timezone_name="Africa/Cairo",
         currency="EGP",
-        as_of=now,
+        # No pinned as_of: the helper exercises the real route's path,
+        # where the stamp is taken when assembly finishes.
     )
 
 
@@ -232,3 +233,135 @@ async def test_low_stock_shelf_action_despite_healthy_variant_total(db, tenant_c
     assert report["stock"]["health"]["grain"] == "variant"
     low = [a for a in report["actions"] if a["code"] == "low_stock"]
     assert low and low[0]["count"] == 1
+
+
+async def test_comparison_deltas_unavailable_orders_invent_no_delta() -> None:
+    """An unavailable orders envelope (value None) is not a measured 0:
+    current unavailable against a real 90 used to render -90, and both
+    unavailable rendered +0. The delta propagates None like net sales."""
+    base = {
+        "net_sales": {"value": "1000.00"},
+        "gross_margin": {"gross_profit": "250.00"},
+        "return_rate": {"value": "8.0"},
+    }
+    for current_value, previous_value in ((None, 90), (90, None), (None, None)):
+        cards = {**base, "orders_count": {"value": current_value}}
+        previous = {**base, "orders_count": {"value": previous_value}}
+        deltas = metric_service.comparison_deltas(cards, previous)
+        assert deltas["orders_count"]["delta_abs"] is None
+        assert deltas["orders_count"]["delta_pct"] is None
+
+
+async def test_margin_delta_below_display_precision_is_flat() -> None:
+    """-0.04pp rounds to the printed precision as zero: it must read
+    "0.0"/flat, never "-0.0"/down with a margin_down action."""
+    block = decision_service._margin_block(
+        {"value": "29.96"},
+        {"value": "30.0"},
+        current_orders=100,
+        previous_orders=100,
+    )
+    assert block["delta_pp"] == "0.0"
+    assert block["direction"] == "flat"
+    actions = decision_service._actions(
+        stockout_env={"open_count": 0, "zero_without_episode": 0},
+        low_stock_shelves=0,
+        dead_env={"value": None, "n": 0},
+        margin=block,
+    )
+    assert "margin_down" not in [a["code"] for a in actions]
+
+
+async def test_decision_report_route_stamps_as_of_at_completion(db, tenant_ctx) -> None:
+    """Router path: as_of is stamped when assembly finishes, so it
+    never predates the figures (health stamp, episode opened_at,
+    inventory value) printed under «الأرقام حتى»."""
+    from app.modules.analytics.routers.decision import decision_report as route
+
+    tid = tenant_ctx.tenant_id
+    await _seed(db, tid)
+
+    class _Ctx:
+        session = db
+        tenant_id = tid
+
+    before = datetime.now(UTC)
+    body = await route(_Ctx(), days=30)
+    after = datetime.now(UTC)
+    as_of = datetime.fromisoformat(body["as_of"])
+    assert before <= as_of <= after
+    assert datetime.fromisoformat(body["stock"]["health"]["as_of"]) <= as_of
+    assert body["stock"]["inventory_value"]["as_of"] == body["as_of"]
+    for row in body["stock"]["stockout"]["rows"]:
+        assert datetime.fromisoformat(row["opened_at"]) <= as_of
+        assert Decimal(row["duration_hours"]) >= 0
+
+
+async def test_size_colour_aggregates_cover_every_variant(db, tenant_ctx) -> None:
+    """by_product / by_size_colour aggregate past the 200 display rows;
+    the unrecorded bucket is null (a typed «غير مسجل» size is its own
+    bucket); negative net sold yields a null rate, not a negative %."""
+    from app.modules.catalog.models import Product, ProductVariant
+    from app.modules.inventory.models import InventoryBalance, InventoryMovement, Warehouse
+
+    tid = tenant_ctx.tenant_id
+    product = Product(tenant_id=tid, title="تشكيلة", slug=f"agg-{uuid.uuid4().hex[:8]}")
+    warehouse = Warehouse(tenant_id=tid, name="فرع", code=f"W{uuid.uuid4().hex[:6]}")
+    db.add_all([product, warehouse])
+    await db.flush()
+    variants = []
+    for i in range(205):
+        if i < 100:
+            options = {"size": "غير مسجل", "colour": "أسود"}
+        elif i < 200:
+            options = {"colour": "أسود"}  # no size recorded -> null bucket
+        else:
+            options = {"size": "M", "colour": "أبيض"}
+        variant = ProductVariant(
+            tenant_id=tid,
+            product_id=product.id,
+            title=f"V{i}",
+            option_values=options,
+            price=Decimal("10"),
+        )
+        db.add(variant)
+        variants.append(variant)
+    await db.flush()
+    for variant in variants:
+        db.add(
+            InventoryBalance(
+                tenant_id=tid, warehouse_id=warehouse.id, variant_id=variant.id, on_hand=1
+            )
+        )
+    # Returns of earlier sales, no sales in window: net sold negative.
+    db.add(
+        InventoryMovement(
+            tenant_id=tid,
+            variant_id=variants[204].id,
+            warehouse_id=warehouse.id,
+            direction="in",
+            quantity=5,
+            reason="return",
+            balance_after=6,
+        )
+    )
+    await db.flush()
+    now = datetime.now(UTC)
+    perf = await metric_service.variant_performance(
+        db, tid, since=now - timedelta(days=30), until=now + timedelta(hours=1)
+    )
+    sell = perf["sell_through"]
+    assert sell["total_variants"] == 205
+    assert sell["rows_returned"] == 200
+    by_product = {row["product_id"]: row for row in sell["by_product"]}
+    assert by_product[str(product.id)]["on_hand"] == 205
+    cells = {(row["size"], row["colour"]): row for row in perf["size_curve"]["by_size_colour"]}
+    assert cells[("غير مسجل", "أسود")]["on_hand"] == 100
+    assert cells[(None, "أسود")]["on_hand"] == 100
+    assert cells[("M", "أبيض")]["units_sold"] == -5
+    assert cells[("M", "أبيض")]["sell_through_pct"] is None
+    assert perf["size_curve"]["by_size_colour_total"] == 3
+    assert perf["size_curve"]["by_size_colour_truncated"] is False
+    by_size = {row["label"]: row for row in perf["size_curve"]["by_size"]}
+    assert by_size["غير مسجل"]["on_hand"] == 100
+    assert by_size[None]["on_hand"] == 100

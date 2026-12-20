@@ -1,10 +1,10 @@
 """Stockout episodes: recorded once at zero, closed on return, tenant-scoped.
 
-The per-test ``db`` fixture is one transaction, and episode timestamps
-are the transaction timestamp (like the ledger), so a test that needs a
+The per-test ``db`` fixture is one transaction, so a test that needs a
 prior committed state backdates ``opened_at`` and clears the pinned
 stockout baselines (``_boundary``) — exactly the state a later request
-would see. The race test uses committed connections.
+would see. Episode timestamps are ``clock_timestamp()`` at the write;
+the concurrency tests use committed connections.
 """
 
 from __future__ import annotations
@@ -555,3 +555,252 @@ async def test_movement_staying_above_zero_issues_no_episode_query(db, tenant_ct
         sa.event.remove(engine, "before_cursor_execute", _count)
     assert statements == []
     assert await _episodes(db, tid) == []
+
+
+async def test_quality_reject_beyond_on_hand_closes_episode(db, tenant_ctx) -> None:
+    """on_hand=2, quarantined=2, open episode; reject qty=5 releases the
+    quarantine (sellable 0 -> 2) but on_hand < quantity, so move()
+    never runs. The reject itself must close the episode — syncing
+    only through move() left it open forever on a sellable shelf."""
+    from app.modules.inventory.services.quality import QualityInspectionService
+
+    tid = tenant_ctx.tenant_id
+    variant, warehouse = await _shelf(db, tid, stock=2)
+    inspection = await QualityInspectionService.create(
+        db, tid, source_type="goods_receipt", source_id=None, warehouse_id=warehouse.id
+    )
+    await QualityInspectionService.record_result(
+        db,
+        tid,
+        inspection_id=inspection.id,
+        variant_id=variant.id,
+        quantity=2,
+        verdict="quarantine",
+    )
+    episodes = await _episodes(db, tid)
+    assert len(episodes) == 1 and episodes[0].closed_at is None
+    _boundary(db)
+    inspection2 = await QualityInspectionService.create(
+        db, tid, source_type="goods_receipt", source_id=None, warehouse_id=warehouse.id
+    )
+    await QualityInspectionService.record_result(
+        db,
+        tid,
+        inspection_id=inspection2.id,
+        variant_id=variant.id,
+        quantity=5,
+        verdict="reject",
+    )
+    episodes = await _episodes(db, tid)
+    assert len(episodes) == 1
+    assert episodes[0].closed_at is not None
+    assert episodes[0].closed_at >= episodes[0].opened_at
+
+
+async def _committed_shelf(factory, tenant_id, stock: int):
+    async def setup(s):
+        product = await CatalogService.create_product(
+            s, tenant_id, title="تزامن", slug=f"c-{uuid.uuid4().hex[:8]}"
+        )
+        variant = await CatalogService.add_variant(s, tenant_id, product.id, price="100.00")
+        warehouse = await InventoryService.get_default_warehouse(s, tenant_id)
+        await InventoryService.move(
+            s,
+            tenant_id,
+            variant.id,
+            warehouse.id,
+            direction="in",
+            quantity=stock,
+            reason="purchase",
+        )
+        return variant.id, warehouse.id
+
+    result = await _in_tx(factory, tenant_id, setup)
+    assert not isinstance(result, Exception), result
+    return result
+
+
+async def _committed_episodes(factory, tenant_id, variant_id):
+    async def read(s):
+        rows = (
+            (
+                await s.execute(
+                    sa.select(StockoutEpisode)
+                    .where(
+                        StockoutEpisode.tenant_id == tenant_id,
+                        StockoutEpisode.variant_id == variant_id,
+                    )
+                    .order_by(StockoutEpisode.opened_at, StockoutEpisode.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [(row.opened_at, row.closed_at) for row in rows]
+
+    result = await _in_tx(factory, tenant_id, read)
+    assert not isinstance(result, Exception), result
+    return result
+
+
+async def test_refill_transaction_started_before_episode_opened_closes_it(
+    committed_tenant,  # noqa: F811
+) -> None:
+    """B1: the receiving transaction BEGINs before the sale empties
+    the shelf. With now() (transaction start) its close stamped
+    closed_at < opened_at and the receipt aborted on the check
+    constraint; clock_timestamp() closes it cleanly."""
+    factory, tenant_id = committed_tenant
+    variant_id, warehouse_id = await _committed_shelf(factory, tenant_id, stock=1)
+
+    async with factory() as receiving:
+        await bind_tenant(receiving, tenant_id)
+        # Start the transaction (and its now()) before the episode opens.
+        await receiving.execute(sa.text("SELECT 1"))
+        await asyncio.sleep(0.05)
+
+        async def sell(s):
+            await InventoryService.move(
+                s,
+                tenant_id,
+                variant_id,
+                warehouse_id,
+                direction="out",
+                quantity=1,
+                reason="sale",
+            )
+
+        result = await _in_tx(factory, tenant_id, sell)
+        assert not isinstance(result, Exception), result
+
+        await InventoryService.move(
+            receiving,
+            tenant_id,
+            variant_id,
+            warehouse_id,
+            direction="in",
+            quantity=1,
+            reason="purchase",
+        )
+        await receiving.commit()
+
+    episodes = await _committed_episodes(factory, tenant_id, variant_id)
+    assert len(episodes) == 1
+    opened_at, closed_at = episodes[0]
+    assert closed_at is not None
+    assert closed_at >= opened_at
+
+
+async def test_long_emptying_transaction_does_not_overlap_previous_episode(
+    committed_tenant,  # noqa: F811
+) -> None:
+    """B1, other side: a transaction that began before the previous
+    episode closed, then empties the shelf, must open its episode at
+    the write — not backdated to its start, overlapping the last one."""
+    factory, tenant_id = committed_tenant
+    variant_id, warehouse_id = await _committed_shelf(factory, tenant_id, stock=2)
+
+    async with factory() as long_tx:
+        await bind_tenant(long_tx, tenant_id)
+        await long_tx.execute(sa.text("SELECT 1"))
+        await asyncio.sleep(0.05)
+
+        async def sell_all(s):
+            await InventoryService.move(
+                s,
+                tenant_id,
+                variant_id,
+                warehouse_id,
+                direction="out",
+                quantity=2,
+                reason="sale",
+            )
+
+        async def restock(s):
+            await InventoryService.move(
+                s,
+                tenant_id,
+                variant_id,
+                warehouse_id,
+                direction="in",
+                quantity=2,
+                reason="purchase",
+            )
+
+        assert not isinstance(await _in_tx(factory, tenant_id, sell_all), Exception)
+        assert not isinstance(await _in_tx(factory, tenant_id, restock), Exception)
+
+        await InventoryService.move(
+            long_tx,
+            tenant_id,
+            variant_id,
+            warehouse_id,
+            direction="out",
+            quantity=2,
+            reason="sale",
+        )
+        await long_tx.commit()
+
+    episodes = await _committed_episodes(factory, tenant_id, variant_id)
+    assert len(episodes) == 2
+    assert episodes[0][1] is not None
+    assert episodes[1][1] is None
+    assert episodes[1][0] >= episodes[0][1]
+
+
+async def test_savepoint_rollback_reconciles_episode(db, tenant_ctx) -> None:
+    """A savepoint rollback undoes the episode write; the next sync in
+    the same transaction must reconcile against the database, not the
+    stale flags — sell out inside a savepoint, roll it back, sell out
+    for real: exactly one open episode."""
+    tid = tenant_ctx.tenant_id
+    variant, warehouse = await _shelf(db, tid, stock=1)
+    savepoint = await db.begin_nested()
+    await _sell(db, tid, variant.id, warehouse.id, 1)
+    assert len(await _episodes(db, tid)) == 1
+    await savepoint.rollback()
+    assert await _episodes(db, tid) == []
+    await _sell(db, tid, variant.id, warehouse.id, 1)
+    episodes = await _episodes(db, tid)
+    assert len(episodes) == 1
+    assert episodes[0].closed_at is None
+
+
+async def test_rolled_back_sellout_leaves_no_episode_or_baseline(
+    committed_tenant,  # noqa: F811
+) -> None:
+    """Real rollback: the episode and the pinned baseline die with the
+    transaction; the next committed sellout opens exactly one."""
+    factory, tenant_id = committed_tenant
+    variant_id, warehouse_id = await _committed_shelf(factory, tenant_id, stock=1)
+
+    async with factory() as s:
+        await bind_tenant(s, tenant_id)
+        await InventoryService.move(
+            s,
+            tenant_id,
+            variant_id,
+            warehouse_id,
+            direction="out",
+            quantity=1,
+            reason="sale",
+        )
+        await s.rollback()
+
+    assert await _committed_episodes(factory, tenant_id, variant_id) == []
+
+    async def sell(s):
+        await InventoryService.move(
+            s,
+            tenant_id,
+            variant_id,
+            warehouse_id,
+            direction="out",
+            quantity=1,
+            reason="sale",
+        )
+
+    assert not isinstance(await _in_tx(factory, tenant_id, sell), Exception)
+    episodes = await _committed_episodes(factory, tenant_id, variant_id)
+    assert len(episodes) == 1
+    assert episodes[0][1] is None

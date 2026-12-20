@@ -1260,7 +1260,15 @@ class StockoutEpisode(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin,
     variant_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("product_variants.id", ondelete="CASCADE")
     )
-    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # clock_timestamp(), not now(): now() is the TRANSACTION start, so a
+    # long emptying transaction would backdate the episode before the
+    # previous episode's closed_at, and a refill whose transaction began
+    # before the episode opened would stamp closed_at < opened_at and
+    # abort on the check constraint. The wall clock at the write is the
+    # instant the shelf observably emptied (balance lock held).
+    opened_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("clock_timestamp()")
+    )
     # NULL = still out of stock. Set exactly once, when sellable rises.
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # allowed: a movement reason (sale | damage | transfer_out | adjustment |

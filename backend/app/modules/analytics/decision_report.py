@@ -14,16 +14,16 @@ estimated. No forecast, no black box: every action row is a real count
 the merchant can open and verify.
 
 The report ``as_of`` is stamped when assembly finishes; durations are
-measured against the instant reading began (clamped at zero), and
-blocks with their own owner stamp (health bands, inventory value)
-state it beside the figure.
+measured at their owner's read instant, and blocks with their own
+owner stamp (health bands, inventory value) state it beside the
+figure.
 """
 
 from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -60,8 +60,15 @@ def _margin_block(
     }
     if cur is None or prev is None or gated:
         return block
-    delta = Decimal(str(cur)) - Decimal(str(prev))
-    block["delta_pp"] = str(delta.quantize(Decimal("0.1")))
+    # Direction follows the ROUNDED delta the page prints: a -0.04pp
+    # move renders "-0.0" and used to raise a margin_down action for a
+    # change smaller than the displayed precision. Sub-0.05pp is flat.
+    delta = (Decimal(str(cur)) - Decimal(str(prev))).quantize(
+        Decimal("0.1"), rounding=ROUND_HALF_UP
+    )
+    if delta == 0:
+        delta = abs(delta)  # never "-0.0"
+    block["delta_pp"] = str(delta)
     block["direction"] = "down" if delta < 0 else "up" if delta > 0 else "flat"
     return block
 
@@ -183,12 +190,14 @@ async def decision_report(
     currency: str,
     as_of: datetime | None = None,
 ) -> dict[str, Any]:
-    """Assemble the report for one window and its comparison window."""
-    # Durations are measured against the instant the report started
-    # reading; the report's own as_of is stamped when assembly
-    # finishes, so nothing in it is dated after its own stamp (an
-    # episode opened mid-request used to read a negative duration).
-    read_as_of = as_of or datetime.now(UTC)
+    """Assemble the report for one window and its comparison window.
+
+    ``as_of`` pins the whole report to one instant (tests). On the
+    real route it is None: each owner measures durations at its own
+    read instant and the report stamp is taken when assembly
+    finishes, so «الأرقام حتى» never predates a figure under it and
+    an episode opened mid-assembly is never dated after the stamp.
+    """
 
     summary = await metric_service.sales_summary(session, tenant_id, since=since, until=until)
     comparison = await metric_service.period_over_period(
@@ -209,9 +218,9 @@ async def decision_report(
         current_orders=int(comparison.get("current_orders") or 0),
         previous_orders=int(comparison.get("previous_orders") or 0),
     )
-    dead = await metric_service.dead_stock(session, tenant_id, now=read_as_of)
+    dead = await metric_service.dead_stock(session, tenant_id, now=as_of)
     stockout_env = await metric_service.stockouts(
-        session, tenant_id, since=since, until=until, now=read_as_of
+        session, tenant_id, since=since, until=until, now=as_of
     )
     # stock_health stamps its own as_of; the report's as_of is the window
     # close. Both are stated, neither is overwritten with the other.

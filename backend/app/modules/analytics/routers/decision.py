@@ -36,10 +36,13 @@ async def decision_report(
 ) -> dict[str, Any]:
     """What needs a decision, from the governed numbers, as of one instant."""
     session, tenant_id = ctx.session, ctx.tenant_id
-    as_of = datetime.now(UTC)
+    # The window anchor only. The report's as_of is stamped by the
+    # service when assembly finishes — passing this start-of-request
+    # instant through made «الأرقام حتى» predate the figures under it.
+    window_now = datetime.now(UTC)
     tz_name = str(resolve_timezone(None, tenant_timezone=await tenant_timezone(session, tenant_id)))
     since, until, prev_since, prev_until, comparison_code = resolve_window(
-        period, days, tz_name, custom_since=since_date, custom_until=until_date, now=as_of
+        period, days, tz_name, custom_since=since_date, custom_until=until_date, now=window_now
     )
     from app.modules.analytics import service as analytics_service
 
@@ -55,5 +58,4 @@ async def decision_report(
         comparison_code=comparison_code,
         timezone_name=tz_name,
         currency=currency,
-        as_of=as_of,
     )

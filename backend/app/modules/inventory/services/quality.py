@@ -180,17 +180,20 @@ class QualityInspectionService:
                         allow_reserved_breach=True,
                     )
 
-            if verdict in ("pass", "quarantine"):
-                # Pass/quarantine change sellable without a ledger movement;
-                # reject already synced through move(). The stockout record
-                # follows sellable, whichever door changed it.
-                await sync_stockout(
-                    session,
-                    tenant_id,
-                    balance,
-                    previous_sellable=previous_sellable,
-                    cause="quarantine",
-                )
+            # Every verdict reconciles the episode record, reject
+            # included: reject releases quarantine (sellable rises)
+            # before move() takes goods out, and when on_hand <
+            # quantity move() never runs — syncing only through move()
+            # left an open episode on a shelf the reject had just made
+            # sellable again. When move() did run, this second sync is
+            # a no-op against the pinned baseline.
+            await sync_stockout(
+                session,
+                tenant_id,
+                balance,
+                previous_sellable=previous_sellable,
+                cause="quarantine",
+            )
 
         result = InventoryInspectionResult(
             tenant_id=tenant_id,

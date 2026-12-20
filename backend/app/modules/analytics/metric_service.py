@@ -318,9 +318,17 @@ def comparison_deltas(cards: dict, previous: dict) -> dict:
     :func:`_gated_delta`. The browser renders these numbers; it never
     re-derives a percentage from ``previous`` itself.
     """
-    current_orders = int((cards.get("orders_count") or {}).get("value") or 0)
-    previous_orders = int((previous.get("orders_count") or {}).get("value") or 0)
-    gate = {"current_orders": current_orders, "previous_orders": previous_orders}
+    # An unavailable orders envelope carries value=None; coercing it to
+    # 0 invented a delta (-90 against a real previous window, +0 when
+    # both were unavailable). The orders delta propagates None like
+    # every other KPI; only the gate counts fall back to 0, which
+    # withholds percentages without inventing a difference.
+    current_orders_raw = (cards.get("orders_count") or {}).get("value")
+    previous_orders_raw = (previous.get("orders_count") or {}).get("value")
+    gate = {
+        "current_orders": int(current_orders_raw or 0),
+        "previous_orders": int(previous_orders_raw or 0),
+    }
     return {
         "net_sales": _gated_delta(
             (cards.get("net_sales") or {}).get("value"),
@@ -334,7 +342,7 @@ def comparison_deltas(cards: dict, previous: dict) -> dict:
             unit="money",
             **gate,
         ),
-        "orders_count": _gated_delta(current_orders, previous_orders, unit="count", **gate),
+        "orders_count": _gated_delta(current_orders_raw, previous_orders_raw, unit="count", **gate),
         "return_rate": _gated_delta(
             (cards.get("return_rate") or {}).get("value"),
             (previous.get("return_rate") or {}).get("value"),
@@ -812,14 +820,19 @@ async def variant_performance(
                FROM perf""",
         params,
     )
+    # The unrecorded bucket travels as NULL, never as the literal
+    # «غير مسجل»: a merchant can type that exact size/colour, and
+    # labelling both buckets alike merged them in SQL output and let
+    # the browser's Map overwrite one with the other. The page renders
+    # the null bucket's name; the literal stays a real label.
     curve_rows = await _rows(
         session,
         cte
-        + """SELECT 'size' AS kind, COALESCE(size, 'غير مسجل') AS label,
+        + """SELECT 'size' AS kind, size AS label,
                     SUM(units_sold) AS units_sold, SUM(on_hand) AS on_hand
                FROM perf GROUP BY size
              UNION ALL
-             SELECT 'colour', COALESCE(colour, 'غير مسجل'),
+             SELECT 'colour', colour,
                     SUM(units_sold), SUM(on_hand)
                FROM perf GROUP BY colour""",
         params,
@@ -840,8 +853,7 @@ async def variant_performance(
     matrix_rows = await _rows(
         session,
         cte
-        + """SELECT COALESCE(size, 'غير مسجل') AS size,
-                    COALESCE(colour, 'غير مسجل') AS colour,
+        + """SELECT size, colour,
                     SUM(units_sold) AS units_sold, SUM(on_hand) AS on_hand
                FROM perf GROUP BY size, colour""",
         params,
@@ -912,9 +924,15 @@ async def variant_performance(
             -b["units_sold"],
         ),
     )
-    by_size_colour = [
-        {"size": r["size"], "colour": r["colour"], **aggregate(r)} for r in matrix_rows
-    ]
+    # Bounded like by_product: a catalogue with hundreds of typed
+    # sizes x colours must not ship an unbounded matrix. The head by
+    # units sold ships; the total and truncation are stated, never
+    # silent.
+    by_size_colour_all = sorted(
+        ({"size": r["size"], "colour": r["colour"], **aggregate(r)} for r in matrix_rows),
+        key=lambda c: -c["units_sold"],
+    )
+    by_size_colour = by_size_colour_all[:500]
 
     total_sold = int(agg[0]["total_sold"] or 0)
     total_hand = int(agg[0]["total_hand"] or 0)
@@ -958,6 +976,8 @@ async def variant_performance(
                 "by_size": curve("size"),
                 "by_colour": curve("colour"),
                 "by_size_colour": by_size_colour,
+                "by_size_colour_total": len(by_size_colour_all),
+                "by_size_colour_truncated": len(by_size_colour_all) > len(by_size_colour),
             },
         ),
     }
@@ -1737,13 +1757,35 @@ async def stockouts(
                   AND v.is_active IS TRUE
                   AND COALESCE(p.status, 'draft') != 'archived'
                   AND w.is_active IS TRUE) AS open_count,
-              (SELECT COUNT(*) FROM stockout_episodes
-                WHERE tenant_id = :tenant_id AND closed_at IS NOT NULL
-                  AND closed_at >= :since AND closed_at < :until) AS closed_count,
-              (SELECT AVG(EXTRACT(EPOCH FROM (closed_at - opened_at)) / 3600.0)
-                 FROM stockout_episodes
-                WHERE tenant_id = :tenant_id AND closed_at IS NOT NULL
-                  AND closed_at >= :since AND closed_at < :until) AS closed_avg_hours,
+              -- Closed count/average exclude archived/inactive shelves
+              -- exactly like the open and zero counters beside them;
+              -- counting them here made the three numbers describe
+              -- different shelves.
+              (SELECT COUNT(*) FROM stockout_episodes e
+                JOIN product_variants v
+                  ON v.id = e.variant_id AND v.tenant_id = e.tenant_id
+                JOIN products p
+                  ON p.id = v.product_id AND p.tenant_id = e.tenant_id
+                JOIN warehouses w
+                  ON w.id = e.warehouse_id AND w.tenant_id = e.tenant_id
+                WHERE e.tenant_id = :tenant_id AND e.closed_at IS NOT NULL
+                  AND e.closed_at >= :since AND e.closed_at < :until
+                  AND v.is_active IS TRUE
+                  AND COALESCE(p.status, 'draft') != 'archived'
+                  AND w.is_active IS TRUE) AS closed_count,
+              (SELECT AVG(EXTRACT(EPOCH FROM (e.closed_at - e.opened_at)) / 3600.0)
+                 FROM stockout_episodes e
+                JOIN product_variants v
+                  ON v.id = e.variant_id AND v.tenant_id = e.tenant_id
+                JOIN products p
+                  ON p.id = v.product_id AND p.tenant_id = e.tenant_id
+                JOIN warehouses w
+                  ON w.id = e.warehouse_id AND w.tenant_id = e.tenant_id
+                WHERE e.tenant_id = :tenant_id AND e.closed_at IS NOT NULL
+                  AND e.closed_at >= :since AND e.closed_at < :until
+                  AND v.is_active IS TRUE
+                  AND COALESCE(p.status, 'draft') != 'archived'
+                  AND w.is_active IS TRUE) AS closed_avg_hours,
               (SELECT COUNT(*) FROM inventory_balances b
                 JOIN product_variants v
                   ON v.id = b.variant_id AND v.tenant_id = b.tenant_id

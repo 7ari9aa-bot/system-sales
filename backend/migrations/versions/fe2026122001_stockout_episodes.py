@@ -86,7 +86,15 @@ def upgrade() -> None:
         sa.Column(
             "opened_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            # clock_timestamp(), not now(): now() is the transaction
+            # start. A refill transaction that began before the episode
+            # opened would otherwise stamp closed_at < opened_at and
+            # abort on ck_stockout_episodes_closed_after_opened, and a
+            # long emptying transaction would backdate opened_at before
+            # the previous episode closed (overlap). Episode writes
+            # happen under the balance row lock, so wall-clock stamps
+            # are ordered by the lock.
+            server_default=sa.text("clock_timestamp()"),
             nullable=False,
         ),
         sa.Column("closed_at", sa.DateTime(timezone=True), nullable=True),

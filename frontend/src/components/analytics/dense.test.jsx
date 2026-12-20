@@ -73,6 +73,18 @@ describe("SizeColourMatrix", () => {
     expect(container.textContent).toContain("—");
     expect(container.textContent).not.toContain("-25%");
   });
+
+  it("null (unrecorded) and a typed «غير مسجل» size are separate rows", () => {
+    const { container } = render(
+      <SizeColourMatrix t={t} cells={[
+        { size: null, colour: "أسود", units_sold: 3, on_hand: 1, sell_through_pct: "75.0" },
+        { size: "غير مسجل", colour: "أسود", units_sold: 1, on_hand: 3, sell_through_pct: "25.0" },
+      ]} />);
+    // Both cells survive: neither overwrites the other in the Map.
+    expect(container.textContent).toContain("75%");
+    expect(container.textContent).toContain("25%");
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+  });
 });
 
 describe("ColumnChart", () => {
