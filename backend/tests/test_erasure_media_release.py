@@ -113,6 +113,12 @@ class _ErasureSession:
             return _Result(rowcount=len(parsed.get("ids", [])))
         if "DELETE FROM memories" in sql:
             return _Result(rowcount=1)
+        if "DELETE FROM customer_preferences" in sql:
+            # The consented profile is erased with the subject (PR #434).
+            return _Result(rowcount=1)
+        if sql.strip().upper().startswith("UPDATE") and "gift_cards" in sql:
+            # The recipient name on gift cards is cleared, not the card.
+            return _Result(rowcount=1)
         if sql.strip().upper().startswith("UPDATE") and "messages" in sql:
             return _Result(rowcount=2)
         if sql.strip().upper().startswith("UPDATE") and "data_subject_requests" in sql:
