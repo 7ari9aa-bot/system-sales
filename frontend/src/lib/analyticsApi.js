@@ -197,6 +197,7 @@ export function normalizeAnalyticsResponse(raw, lang = "ar") {
     annotations: Array.isArray(raw?.annotations) ? raw.annotations : [],
     orders: Array.isArray(raw?.orders) ? raw.orders : [],
     comparison: raw?.comparison ?? null,
+    deltas: raw?.deltas && typeof raw.deltas === "object" ? raw.deltas : {},
     timezone: raw?.timezone ?? null,
   };
 }

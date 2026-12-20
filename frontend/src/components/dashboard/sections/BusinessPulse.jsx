@@ -82,7 +82,7 @@ export default function BusinessPulse() {
       />
       {live.asOf && (
         <p className="col-span-full text-[11.5px] tabular-nums text-muted-foreground">
-          {freshnessLabel(live.asOf, t, lang)}
+          {freshnessLabel(live.asOf, t, lang, live.timezone)}
         </p>
       )}
     </div>

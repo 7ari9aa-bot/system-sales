@@ -8,7 +8,7 @@ Metrics and findings: the semantic metric layer, retention, evidence-backed answ
 - `compiler.py`
 - `confidence.py`
 - `contracts.py`
-- `decision_report.py` — the decision report: owner envelopes/bands assembled under one `as_of` with ranked actions (stockout, low stock, dead stock, falling margin); no figure recomputed here
+- `decision_report.py` — the decision report: owner envelopes/bands assembled under a completion-stamped `as_of` with ranked actions (stockout and low stock at branch-shelf grain, dead stock, falling margin under the comparison gate); no figure recomputed here. Comparison deltas for the detail pages are server-owned (`metric_service.comparison_deltas`, one 20-order gate) and sell-through product/size×colour aggregates are computed over every variant, never re-aggregated from display rows in the browser
 - `coverage.py`
 - `drivers.py`
 - `engines.py`

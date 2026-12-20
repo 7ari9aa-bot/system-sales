@@ -246,18 +246,15 @@ function AnalyticsOverview() {
   const topCategory = !sparse && margin.rows?.length
     ? [...margin.rows].sort((a, b) => (num(b.margin_pct) ?? 0) - (num(a.margin_pct) ?? 0))[0] : null;
 
-  const sellByProduct = (() => {
-    const by = new Map();
-    for (const r of env.sell_through?.rows || []) {
-      const b = by.get(r.product_title) || { sold: 0, onHand: 0 };
-      b.sold += r.units_sold || 0; b.onHand += r.on_hand || 0;
-      by.set(r.product_title, b);
-    }
-    return [...by.entries()].map(([label, b]) => ({
-      label, sold: b.sold, total: b.sold + b.onHand,
-      pct: b.sold + b.onHand > 0 ? (b.sold / (b.sold + b.onHand)) * 100 : 0,
-    })).sort((a, b) => b.pct - a.pct || b.sold - a.sold).slice(0, 4);
-  })();
+  // Per-product sell-through is aggregated by the server owner over
+  // every variant (sell_through.by_product, ranked there); summing
+  // the LIMIT-200 display rows here was silently partial past 200
+  // variants and rendered negative rates the owner refuses as null.
+  const sellByProduct = (env.sell_through?.by_product || []).slice(0, 4).map((r) => ({
+    label: r.label, sold: r.units_sold || 0,
+    total: (r.units_sold || 0) + (r.on_hand || 0),
+    pct: num(r.sell_through_pct),
+  }));
   const deadRows = dead.rows || [];
   const deadRest = Math.max(0, (num(dead.value) ?? 0) - (num(deadRows[0]?.value_at_cost) ?? 0));
   const weeksRows = env.weeks_of_supply?.rows || [];
@@ -437,7 +434,7 @@ function AnalyticsOverview() {
                 {sellByProduct.map((r) => (
                   <BarRow key={r.label} label={r.label} pct={r.pct}
                   value={`${fmtPct(r.pct)} · ${fmtCount(r.sold)}/${fmtCount(r.total)}`}
-                    color={r.pct >= 50 ? TEAL : r.pct >= 15 ? "hsl(var(--warning))" : "hsl(var(--destructive))"} />
+                    color={r.pct == null ? "hsl(var(--muted-foreground))" : r.pct >= 50 ? TEAL : r.pct >= 15 ? "hsl(var(--warning))" : "hsl(var(--destructive))"} />
                 ))}
               </div>
               <Rows rows={[

@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 877,
-    "sha256": "2d485b8718e3f097a21c5af1bb182792c6509d78859631875574597fc0621758",
+    "sha256": "98bd6c6ba404de51e59c7f354d3a594e863434c274d014f468920913f2f8ab0c",
     "typed_operations": 509
   },
   "spec": {
@@ -9928,6 +9928,15 @@
           "additionalProperties": true,
           "description": "``GET /analytics/daily-series`` — the series, under the ONE list envelope.\n\nIt used to answer a top-level ``{items, timezone, since, ...}`` object with no\ncursor key at all, which was a fifth spelling of \"a page of things\". The\npaging pair is now exactly ``items`` + ``next_cursor``, and the window\nmetadata rides BESIDE them: which zone the buckets were cut in, which layer\nchose it, and the two instants the query bound. Those four keys are not\ndecoration — they are W5-T2's answer to \"which window is this number\", and a\nroute that dropped them would re-open the defect ``test_analytics_window_binding``\nexists to hold shut. Hence ``extra=\"allow\"``: the ENVELOPE is the two paging\nkeys (which is what the list contract asserts) and the metadata travels with\nit unrenamed.",
           "properties": {
+            "as_of": {
+              "description": "When these figures were computed; every merchant number states it.",
+              "title": "As Of",
+              "type": "string"
+            },
+            "currency": {
+              "title": "Currency",
+              "type": "string"
+            },
             "items": {
               "items": {
                 "$ref": "#/components/schemas/DailySeriesRowOut"
@@ -9946,10 +9955,41 @@
               ],
               "description": "Always null: a bounded trailing series is not a page.",
               "title": "Next Cursor"
+            },
+            "since": {
+              "description": "ISO 8601 instant, offset-carrying (the exact text the query bound).",
+              "title": "Since",
+              "type": "string"
+            },
+            "timezone": {
+              "title": "Timezone",
+              "type": "string"
+            },
+            "timezone_source": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Timezone Source"
+            },
+            "until": {
+              "description": "ISO 8601 instant, offset-carrying (the exact text the query bound).",
+              "title": "Until",
+              "type": "string"
             }
           },
           "required": [
-            "items"
+            "items",
+            "timezone",
+            "timezone_source",
+            "since",
+            "until",
+            "as_of",
+            "currency"
           ],
           "title": "DailySeriesOut",
           "type": "object"

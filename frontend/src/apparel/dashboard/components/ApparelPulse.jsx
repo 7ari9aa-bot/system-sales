@@ -126,7 +126,7 @@ export default function ApparelPulse() {
         </Link>
         {live?.asOf && (
           <span className="tabular-nums text-muted-foreground">
-            {freshnessLabel(live.asOf, t, lang)}
+            {freshnessLabel(live.asOf, t, lang, live.timezone)}
           </span>
         )}
         <Link to="/usage" className="inline-flex items-baseline gap-2 hover:underline">

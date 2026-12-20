@@ -302,6 +302,10 @@ async def analytics_cards(
         "currency": cards.get("net_sales", {}).get("currency"),
         "cards": cards,
         "previous": previous,
+        # Server-owned comparison deltas (one gate, the
+        # period_over_period owner's): detail pages render these
+        # instead of dividing by `previous` in the browser.
+        "deltas": metric_service.comparison_deltas(cards, previous),
         "orders": buckets["orders"],
         "annotations": metric_service.islamic_annotations(since, until),
         "insights": metric_service.rank_insights(cards, previous),

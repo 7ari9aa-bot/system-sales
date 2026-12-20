@@ -2,8 +2,9 @@
 
 The per-test ``db`` fixture is one transaction, and episode timestamps
 are the transaction timestamp (like the ledger), so a test that needs a
-prior committed state backdates ``opened_at`` — exactly the state a
-later request would see. The race test uses committed connections.
+prior committed state backdates ``opened_at`` and clears the pinned
+stockout baselines (``_boundary``) — exactly the state a later request
+would see. The race test uses committed connections.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from app.core.db import bind_tenant
 from app.modules.catalog.service import CatalogService
 from app.modules.inventory.models import StockoutEpisode
 from app.modules.inventory.service import InventoryService
+from app.modules.inventory.services.stockouts import clear_stockout_baselines
 from tests.test_purchasing_concurrency import (  # noqa: F401  (fixtures by name)
     _in_tx,
     admin_url,
@@ -45,7 +47,13 @@ async def _shelf(db: AsyncSession, tenant_id: uuid.UUID, stock: int = 3):
             quantity=stock,
             reason="purchase",
         )
+    _boundary(db)
     return variant, warehouse
+
+
+def _boundary(db: AsyncSession) -> None:
+    """Simulate a commit boundary inside the fixture's one transaction."""
+    clear_stockout_baselines(db)
 
 
 async def _episodes(db: AsyncSession, tenant_id: uuid.UUID) -> list[StockoutEpisode]:
@@ -136,6 +144,7 @@ async def test_restock_closes_and_next_sellout_opens_a_new_episode(db, tenant_ct
         ),
         {"t": str(tid)},
     )
+    _boundary(db)
     await InventoryService.move(
         db,
         tid,
@@ -158,7 +167,7 @@ async def test_restock_closes_and_next_sellout_opens_a_new_episode(db, tenant_ct
         ),
         {"t": str(tid)},
     )
-
+    _boundary(db)
     await _sell(db, tid, variant.id, warehouse.id, 2)
     episodes = await _episodes(db, tid)
     assert len(episodes) == 2
@@ -197,6 +206,7 @@ async def test_quarantine_of_last_unit_opens_and_release_closes(db, tenant_ctx) 
         ),
         {"t": str(tid)},
     )
+    _boundary(db)
     inspection2 = await QualityInspectionService.create(
         db,
         tid,
@@ -318,3 +328,228 @@ async def test_parallel_sales_of_last_units_open_exactly_one_episode(
     assert len(episodes) == 1
     assert episodes[0][0] is None
     assert episodes[0][1] == "sale"
+
+
+# ------------------------------------------------- composite transactions ----
+# The commit boundary is the unit of truth: intermediate sellable counts
+# inside one transaction are never observable, so they must neither open
+# an episode nor reset one's clock.
+
+
+async def test_in_then_out_inside_one_transaction_opens_nothing(db, tenant_ctx) -> None:
+    tid = tenant_ctx.tenant_id
+    variant, warehouse = await _shelf(db, tid, stock=0)
+    await InventoryService.move(
+        db, tid, variant.id, warehouse.id, direction="in", quantity=2, reason="purchase"
+    )
+    await _sell(db, tid, variant.id, warehouse.id, 2)
+    assert await _episodes(db, tid) == []
+
+
+async def test_restock_and_sellout_in_one_transaction_reopens_same_row(db, tenant_ctx) -> None:
+    tid = tenant_ctx.tenant_id
+    variant, warehouse = await _shelf(db, tid, stock=1)
+    await _sell(db, tid, variant.id, warehouse.id, 1)
+    await db.execute(
+        sa.text(
+            "UPDATE stockout_episodes SET opened_at = opened_at - interval '3 hours' "
+            "WHERE tenant_id = :t"
+        ),
+        {"t": str(tid)},
+    )
+    _boundary(db)
+    opened_before = (await _episodes(db, tid))[0].opened_at
+    # One transaction: restock, then sell out again. The shelf was empty
+    # at both commit boundaries, so the same episode continues.
+    await InventoryService.move(
+        db, tid, variant.id, warehouse.id, direction="in", quantity=1, reason="purchase"
+    )
+    await _sell(db, tid, variant.id, warehouse.id, 1)
+    episodes = await _episodes(db, tid)
+    assert len(episodes) == 1
+    assert episodes[0].closed_at is None
+    assert episodes[0].opened_at == opened_before
+
+
+async def test_damaged_pos_return_on_zero_shelf_invents_no_episode(db, tenant_ctx) -> None:
+    from app.modules.pos.service import PosService
+
+    tid = tenant_ctx.tenant_id
+    variant, warehouse = await _shelf(db, tid, stock=0)
+    await PosService._restock_returned(
+        db,
+        tid,
+        {"variant_id": variant.id, "quantity": 1, "condition": "damaged"},
+        warehouse.id,
+        order_id=uuid.uuid4(),
+        actor_user_id=None,
+    )
+    assert await _episodes(db, tid) == []
+
+
+async def test_damaged_pos_return_continues_existing_episode(db, tenant_ctx) -> None:
+    from app.modules.pos.service import PosService
+
+    tid = tenant_ctx.tenant_id
+    variant, warehouse = await _shelf(db, tid, stock=1)
+    await _sell(db, tid, variant.id, warehouse.id, 1)
+    await db.execute(
+        sa.text(
+            "UPDATE stockout_episodes SET opened_at = opened_at - interval '5 hours' "
+            "WHERE tenant_id = :t"
+        ),
+        {"t": str(tid)},
+    )
+    _boundary(db)
+    opened_before = (await _episodes(db, tid))[0].opened_at
+    await PosService._restock_returned(
+        db,
+        tid,
+        {"variant_id": variant.id, "quantity": 1, "condition": "damaged"},
+        warehouse.id,
+        order_id=uuid.uuid4(),
+        actor_user_id=None,
+    )
+    episodes = await _episodes(db, tid)
+    assert len(episodes) == 1
+    assert episodes[0].closed_at is None
+    assert episodes[0].opened_at == opened_before
+
+
+async def _quarantine_receipt(db, tid, variant_id, qty: int = 3) -> None:
+    from app.modules.purchasing.service import (
+        GoodsReceiptService,
+        PurchaseService,
+        SupplierService,
+    )
+
+    supplier = await SupplierService.create(db, tid, name=f"مورد {uuid.uuid4().hex[:6]}")
+    po = await PurchaseService.create(
+        db,
+        tid,
+        supplier_id=supplier.id,
+        lines=[{"variant_id": str(variant_id), "quantity": qty, "unit_cost": "10.00"}],
+    )
+    line = (await PurchaseService._lines_in(db, tid, po.id))[0]
+    gr = await GoodsReceiptService.create(
+        db,
+        tid,
+        purchase_order_id=po.id,
+        lines=[
+            {
+                "purchase_order_line_id": str(line.id),
+                "variant_id": str(variant_id),
+                "quantity": qty,
+                "unit_cost": "10.00",
+                "condition": "quarantine",
+            }
+        ],
+    )
+    await GoodsReceiptService.post(db, tid, gr.id)
+
+
+async def test_quarantine_receipt_on_zero_shelf_invents_no_episode(db, tenant_ctx) -> None:
+    tid = tenant_ctx.tenant_id
+    variant, _warehouse = await _shelf(db, tid, stock=0)
+    await _quarantine_receipt(db, tid, variant.id)
+    assert await _episodes(db, tid) == []
+
+
+async def test_quarantine_receipt_continues_existing_episode(db, tenant_ctx) -> None:
+    tid = tenant_ctx.tenant_id
+    variant, warehouse = await _shelf(db, tid, stock=1)
+    await _sell(db, tid, variant.id, warehouse.id, 1)
+    await db.execute(
+        sa.text(
+            "UPDATE stockout_episodes SET opened_at = opened_at - interval '2 hours' "
+            "WHERE tenant_id = :t"
+        ),
+        {"t": str(tid)},
+    )
+    _boundary(db)
+    opened_before = (await _episodes(db, tid))[0].opened_at
+    await _quarantine_receipt(db, tid, variant.id)
+    episodes = await _episodes(db, tid)
+    assert len(episodes) == 1
+    assert episodes[0].closed_at is None
+    assert episodes[0].opened_at == opened_before
+
+
+async def test_quality_reject_on_quarantined_zero_shelf_invents_no_episode(db, tenant_ctx) -> None:
+    from app.modules.inventory.services.quality import QualityInspectionService
+
+    tid = tenant_ctx.tenant_id
+    variant, warehouse = await _shelf(db, tid, stock=0)
+    await _quarantine_receipt(db, tid, variant.id, qty=2)
+    _boundary(db)
+    inspection = await QualityInspectionService.create(
+        db, tid, source_type="goods_receipt", source_id=None, warehouse_id=warehouse.id
+    )
+    await QualityInspectionService.record_result(
+        db,
+        tid,
+        inspection_id=inspection.id,
+        variant_id=variant.id,
+        quantity=2,
+        verdict="reject",
+    )
+    assert await _episodes(db, tid) == []
+
+
+async def test_reservation_convert_of_last_unit_opens_episode(db, tenant_ctx) -> None:
+    from app.modules.customers.service import CustomerService
+    from app.modules.inventory.services.reservations import InventoryReservationService
+    from app.modules.orders.service import OrderService
+
+    tid = tenant_ctx.tenant_id
+    variant, warehouse = await _shelf(db, tid, stock=1)
+    customer = await CustomerService.get_or_create_by_identity(
+        db, tid, "whatsapp", f"wa-{uuid.uuid4().hex[:10]}", name="مشتري"
+    )
+    order = await OrderService.create_order(
+        db,
+        tid,
+        customer.id,
+        [{"variant_id": variant.id, "quantity": 1}],
+        warehouse_id=warehouse.id,
+    )
+    _boundary(db)
+    assert await InventoryReservationService.convert(db, tid, order.id) == 1
+    episodes = await _episodes(db, tid)
+    assert len(episodes) == 1
+    assert episodes[0].closed_at is None
+    assert episodes[0].cause == "sale"
+
+
+async def test_movement_staying_above_zero_issues_no_episode_query(db, tenant_ctx) -> None:
+    """Hot path: no possible transition, no delete+update pair per move."""
+    tid = tenant_ctx.tenant_id
+    variant, warehouse = await _shelf(db, tid, stock=5)
+    statements: list[str] = []
+
+    def _count(conn, cursor, statement, parameters, context, executemany):
+        if "stockout_episodes" in statement:
+            statements.append(statement)
+
+    engine = db.bind.sync_engine
+    sa.event.listen(engine, "before_cursor_execute", _count)
+    try:
+        await InventoryService.move_many(
+            db,
+            tid,
+            [
+                {
+                    "variant_id": variant.id,
+                    "warehouse_id": warehouse.id,
+                    "direction": "in",
+                    "quantity": 1,
+                    "reason": "purchase",
+                }
+                for _ in range(5)
+            ],
+        )
+        await _sell(db, tid, variant.id, warehouse.id, 2)
+    finally:
+        sa.event.remove(engine, "before_cursor_execute", _count)
+    assert statements == []
+    assert await _episodes(db, tid) == []

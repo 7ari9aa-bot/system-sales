@@ -28,7 +28,11 @@ from app.modules.inventory.models import (
 )
 from app.modules.inventory.services.balances import BalanceServiceMixin
 from app.modules.inventory.services.movements import MovementServiceMixin
-from app.modules.inventory.services.stockouts import sellable_of, sync_stockout
+from app.modules.inventory.services.stockouts import (
+    note_stockout_baseline,
+    sellable_of,
+    sync_stockout,
+)
 
 _VALID_SOURCES = frozenset({"goods_receipt", "return_receipt", "transfer_receipt"})
 _VALID_VERDICTS = frozenset({"pass", "quarantine", "reject"})
@@ -139,6 +143,11 @@ class QualityInspectionService:
                 session, tenant_id, variant_id, inspection.warehouse_id
             )
             previous_sellable = sellable_of(balance)
+            # Pin the pre-transaction baseline before any verdict leg:
+            # reject releases quarantine (sellable rises mid-transaction)
+            # before move() takes the goods out, and that intermediate
+            # rise must not invent an episode on an empty shelf.
+            note_stockout_baseline(session, tenant_id, balance)
 
             if verdict == "pass":
                 # Release from quarantine into sellable stock

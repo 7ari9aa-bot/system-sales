@@ -189,7 +189,11 @@ function useSalesStatsInternal(enabled = true) {
       lowStock: dash.low_stock_count ?? null,
       outOfStock: dash.out_of_stock_count ?? null,
       sources: dash.revenue_by_source ?? null,
-      asOf: overview?.as_of ?? dash.as_of ?? null,
+      // Numbers come from two payloads (overview + dashboard); the
+      // stamp is the OLDER of the two, so it never claims fresher
+      // than the stalest figure on screen.
+      asOf: [overview?.as_of, dash.as_of].filter(Boolean).sort()[0] ?? null,
+      timezone: overview?.timezone ?? dash.timezone ?? null,
       trend: fillDailyTrend(trend),
       overviewLoading: overview == null && !overviewError,
       overviewError,

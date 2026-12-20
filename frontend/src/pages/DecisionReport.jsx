@@ -18,16 +18,34 @@ const cardCls =
   "flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-card px-5 py-5 shadow-card";
 const mutCls = "text-muted-foreground";
 
-function stamp(iso, lang) {
+function stamp(iso, lang, timeZone) {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return String(iso);
-  return d.toLocaleString(lang === "en" ? "en-GB" : "ar-EG", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  // The shop's zone, not the browsing device's: data.timezone is the
+  // zone the figures were bucketed in.
+  try {
+    return d.toLocaleString(lang === "en" ? "en-GB" : "ar-EG", {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      ...(timeZone ? { timeZone } : {}),
+    });
+  } catch {
+    return d.toLocaleString(lang === "en" ? "en-GB" : "ar-EG", {
+      day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+    });
+  }
+}
+
+function ShowingOf({ shown, total, t }) {
+  if (total == null || shown >= total) return null;
+  return (
+    <p className="mt-2 text-[12px] text-muted-foreground">
+      {t("analytics.decision.showingOf", { shown: fmtCount(shown), total: fmtCount(total) })}
+    </p>
+  );
 }
 
 function SectionTitle({ children }) {
@@ -117,7 +135,7 @@ export default function DecisionReport() {
           </p>
           {data?.as_of ? (
             <p className={cn("text-[12.5px] tabular-nums", mutCls)}>
-              {t("analytics.decision.asOf", { when: stamp(data.as_of, lang) })}
+              {t("analytics.decision.asOf", { when: stamp(data.as_of, lang, data.timezone) })}
             </p>
           ) : null}
         </div>
@@ -125,7 +143,7 @@ export default function DecisionReport() {
           period={period}
           custom={custom}
           setPeriod={setPeriod}
-          data={data ? { comparison: data.comparison } : null}
+          data={data ? { comparison: data.comparison, timezone: data.timezone } : null}
           bare
         />
       </header>
@@ -323,12 +341,14 @@ export default function DecisionReport() {
                   row.product_title,
                   row.variant_title || row.sku || "—",
                   row.warehouse_name,
-                  stamp(row.opened_at, lang),
+                  stamp(row.opened_at, lang, data.timezone),
                   t("analytics.decision.hours", { hours: row.duration_hours }),
-                  t(`analytics.decision.cause.${row.cause}`, row.cause),
+                  t(`analytics.decision.cause.${row.cause}`, t("analytics.decision.cause.unknown")),
                 ])}
               />
             )}
+            <ShowingOf shown={data.stock.stockout.rows.length}
+              total={data.stock.stockout.open_count} t={t} />
             <p className={cn("text-[12.5px] leading-relaxed", mutCls)}>
               {data.stock.stockout.basis_ar} — {t("analytics.decision.demandUnavailable")}
             </p>
@@ -359,6 +379,8 @@ export default function DecisionReport() {
                   ])}
                 />
               )}
+              <ShowingOf shown={data.stock.low_stock_rows.length}
+                total={data.stock.low_stock_rows_total} t={t} />
             </section>
 
             <section className={cardCls}>
@@ -430,6 +452,8 @@ export default function DecisionReport() {
                 ])}
               />
             ) : null}
+            <ShowingOf shown={Math.min(10, data.dead_stock.rows?.length || 0)}
+              total={data.dead_stock.total_balances} t={t} />
           </section>
         </>
       ) : null}

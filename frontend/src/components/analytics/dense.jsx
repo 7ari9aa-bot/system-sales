@@ -60,17 +60,18 @@ const WEEKDAYS = {
 export const weekdayLabel = (isodow, lang) =>
   (WEEKDAYS[lang] || WEEKDAYS.ar)[isodow] || "";
 
-export function Delta({ current, previous, unit = "money", orders, prevOrders,
-  comparisonCode, invert = false, t }) {
-  const cur = num(current);
-  const prev = num(previous);
-  if (cur == null || prev == null) return null;
-  // Sparse: a % on a handful of orders misleads. Render nothing — the
-  // small-n caveat is stated ONCE per page (answer bar / definition box),
-  // not repeated under every tile (live finding 2026-12-09).
-  if ((num(orders) ?? 0) < 10 || (num(prevOrders) ?? 0) < 10) return null;
-  const diff = cur - prev;
-  const pct = prev !== 0 ? (diff / Math.abs(prev)) * 100 : null;
+export function Delta({ delta, unit = "money", comparisonCode, invert = false, t }) {
+  // Presentational only: the server owner (metric_service
+  // comparison_deltas, the period_over_period gate) computed the
+  // percentage and the absolute difference. This component used to
+  // divide current by previous in the browser behind a 10-order gate,
+  // so detail pages showed a % at 10-19 orders that the overview
+  // withheld under the owner's 20-order gate. A gated delta arrives
+  // with delta_pct null and renders the difference alone; no delta at
+  // all renders nothing (the caveat is stated once per page).
+  const pct = num(delta?.delta_pct);
+  const diff = num(delta?.delta_abs);
+  if (diff == null) return null;
   const up = diff >= 0;
   const good = invert ? !up : up;
   const Icon = up ? ArrowUp : ArrowDown;
@@ -315,21 +316,24 @@ export function Heatmap({ rows, lang, t }) {
   );
 }
 
-/** Size x colour matrix heat-shaded by sell-through; every cell «باع X من Y». */
-export function SizeColourMatrix({ rows, t }) {
+/** Size x colour matrix heat-shaded by sell-through; every cell «باع X من Y».
+ * Cells arrive aggregated by the server owner over EVERY variant
+ * (size_curve.by_size_colour); re-aggregating the LIMIT-200 display
+ * rows here made the matrix silently partial past 200 variants. */
+export function SizeColourMatrix({ cells: serverCells, t }) {
   const cells = new Map();
   const sizes = [];
   const colours = [];
-  for (const r of rows || []) {
+  for (const r of serverCells || []) {
     const size = r.size || "—";
     const colour = r.colour || "—";
     if (!sizes.includes(size)) sizes.push(size);
     if (!colours.includes(colour)) colours.push(colour);
-    const key = `${size}|${colour}`;
-    const c = cells.get(key) || { sold: 0, onHand: 0 };
-    c.sold += num(r.units_sold) ?? 0;
-    c.onHand += num(r.on_hand) ?? 0;
-    cells.set(key, c);
+    cells.set(`${size}|${colour}`, {
+      sold: num(r.units_sold) ?? 0,
+      onHand: num(r.on_hand) ?? 0,
+      pct: num(r.sell_through_pct),
+    });
   }
   if (!sizes.length || !colours.length) return null;
   const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "XXXL"];
@@ -365,7 +369,7 @@ export function SizeColourMatrix({ rows, t }) {
                 if (!c || c.sold + c.onHand === 0) {
                   return <td key={colour} className="rounded bg-muted/40 py-2 text-center text-[11px] text-muted-foreground">—</td>;
                 }
-                const pct = c.sold < 0 ? null : (c.sold / (c.sold + c.onHand)) * 100;
+                const pct = c.pct;
                 return (
                   <td key={colour} className="rounded px-1 py-2 text-center"
                     style={{ backgroundColor: `color-mix(in srgb, hsl(var(--primary)) ${Math.round((pct ?? 0) * 0.45)}%, transparent)` }}>

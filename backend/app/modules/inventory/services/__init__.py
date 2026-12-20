@@ -26,7 +26,7 @@ from .quality import QualityInspectionService
 from .replenishment import ReplenishmentService
 from .reporting import InventoryReportingService
 from .reservations import InventoryReservationService
-from .stockouts import sellable_of, sync_stockout
+from .stockouts import note_stockout_baseline, sellable_of, sync_stockout
 from .stocktakes import StocktakeService
 from .traceability import TraceabilityService
 from .transfers import TransferServiceMixin
@@ -42,6 +42,7 @@ class InventoryService(BalanceServiceMixin, MovementServiceMixin, TransferServic
     # quarantine): they reach it through this public surface.
     sync_stockout = staticmethod(sync_stockout)
     sellable_of = staticmethod(sellable_of)
+    note_stockout_baseline = staticmethod(note_stockout_baseline)
 
 
 __all__ = [

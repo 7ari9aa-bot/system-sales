@@ -13,9 +13,10 @@ stockout — captured nowhere — is stated unavailable rather than
 estimated. No forecast, no black box: every action row is a real count
 the merchant can open and verify.
 
-The whole report carries one ``as_of``: the instant its window closed.
-Durations (stockout age, dead-stock ageing) are measured against that
-same instant, so the page never mixes clocks.
+The report ``as_of`` is stamped when assembly finishes; durations are
+measured against the instant reading began (clamped at zero), and
+blocks with their own owner stamp (health bands, inventory value)
+state it beside the figure.
 """
 
 from __future__ import annotations
@@ -29,29 +30,40 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.analytics import metric_service, registry
 from app.modules.analytics import service as analytics_service
+from app.modules.analytics.metric_service import POP_MIN_BASE_ORDERS
 
 _LOW_STOCK_ROW_LIMIT = 20
 
 
-def _margin_block(current: dict, previous: dict) -> dict:
-    """Margin now vs the comparison window; delta only when both are real."""
+def _margin_block(
+    current: dict, previous: dict, *, current_orders: int, previous_orders: int
+) -> dict:
+    """Margin now vs the comparison window, under the comparison gate.
+
+    The delta (and the margin_down action built on it) needs the same
+    minimum orders as every period comparison: one piece sold at a
+    discount is not a margin trend. Under the gate both margins still
+    show; only the verdict is withheld, with the counts stated.
+    """
     cur = current.get("value")
     prev = previous.get("value")
-    if cur is None or prev is None:
-        return {
-            "current": current,
-            "previous": previous,
-            "delta_pp": None,
-            "direction": None,
-        }
-    delta = Decimal(str(cur)) - Decimal(str(prev))
-    direction = "down" if delta < 0 else "up" if delta > 0 else "flat"
-    return {
+    gated = min(current_orders, previous_orders) < POP_MIN_BASE_ORDERS
+    block = {
         "current": current,
         "previous": previous,
-        "delta_pp": str(delta.quantize(Decimal("0.1"))),
-        "direction": direction,
+        "delta_pp": None,
+        "direction": None,
+        "gated": gated,
+        "min_orders": POP_MIN_BASE_ORDERS,
+        "current_orders": current_orders,
+        "previous_orders": previous_orders,
     }
+    if cur is None or prev is None or gated:
+        return block
+    delta = Decimal(str(cur)) - Decimal(str(prev))
+    block["delta_pp"] = str(delta.quantize(Decimal("0.1")))
+    block["direction"] = "down" if delta < 0 else "up" if delta > 0 else "flat"
+    return block
 
 
 def _inventory_value_block(valuation: dict, *, as_of: datetime) -> dict:
@@ -88,7 +100,7 @@ def _inventory_value_block(valuation: dict, *, as_of: datetime) -> dict:
 def _actions(
     *,
     stockout_env: dict,
-    health: dict,
+    low_stock_shelves: int,
     dead_env: dict,
     margin: dict,
 ) -> list[dict]:
@@ -103,16 +115,22 @@ def _actions(
                 "code": "stockout_open",
                 "severity": "high",
                 "count": open_episodes,
+                "grain": "branch_shelf",
                 "href": "/cashier/inventory",
             }
         )
-    low = int(health.get("low_stock_count") or 0)
-    if low > 0:
+    # One grain for "close to running out": branch shelves, the grain
+    # of the low-stock rows below (a variant low at two branches is two
+    # shelves to act on; a variant with one piece here and a hundred
+    # there still has a shelf about to empty). The health bands keep
+    # their variant grain and are labelled as such where they appear.
+    if low_stock_shelves > 0:
         actions.append(
             {
                 "code": "low_stock",
                 "severity": "medium",
-                "count": low,
+                "count": low_stock_shelves,
+                "grain": "branch_shelf",
                 "href": "/cashier/inventory",
             }
         )
@@ -144,6 +162,7 @@ def _actions(
                 "code": "zero_without_episode",
                 "severity": "info",
                 "count": zero_without,
+                "grain": "branch_shelf",
                 "href": "/cashier/inventory",
             }
         )
@@ -165,7 +184,11 @@ async def decision_report(
     as_of: datetime | None = None,
 ) -> dict[str, Any]:
     """Assemble the report for one window and its comparison window."""
-    as_of = as_of or datetime.now(UTC)
+    # Durations are measured against the instant the report started
+    # reading; the report's own as_of is stamped when assembly
+    # finishes, so nothing in it is dated after its own stamp (an
+    # episode opened mid-request used to read a negative duration).
+    read_as_of = as_of or datetime.now(UTC)
 
     summary = await metric_service.sales_summary(session, tenant_id, since=since, until=until)
     comparison = await metric_service.period_over_period(
@@ -180,10 +203,15 @@ async def decision_report(
     margin_previous = await metric_service.gross_margin(
         session, tenant_id, since=prev_since, until=prev_until
     )
-    margin = _margin_block(margin_current, margin_previous)
-    dead = await metric_service.dead_stock(session, tenant_id, now=as_of)
+    margin = _margin_block(
+        margin_current,
+        margin_previous,
+        current_orders=int(comparison.get("current_orders") or 0),
+        previous_orders=int(comparison.get("previous_orders") or 0),
+    )
+    dead = await metric_service.dead_stock(session, tenant_id, now=read_as_of)
     stockout_env = await metric_service.stockouts(
-        session, tenant_id, since=since, until=until, now=as_of
+        session, tenant_id, since=since, until=until, now=read_as_of
     )
     # stock_health stamps its own as_of; the report's as_of is the window
     # close. Both are stated, neither is overwritten with the other.
@@ -199,9 +227,10 @@ async def decision_report(
     low_rows = [row for row in alerts if int(row.get("available") or 0) > 0]
     low_rows.sort(key=lambda row: -int(row.get("deficit") or 0))
     valuation = await ValuationService.calculate_valuation(session, tenant_id)
+    final_as_of = as_of or datetime.now(UTC)
 
     return {
-        "as_of": as_of.isoformat(),
+        "as_of": final_as_of.isoformat(),
         "timezone": timezone_name,
         "currency": currency,
         "registry_version": registry.REGISTRY_VERSION,
@@ -215,7 +244,12 @@ async def decision_report(
             "until": prev_until.isoformat(),
             "code": comparison_code,
         },
-        "actions": _actions(stockout_env=stockout_env, health=health, dead_env=dead, margin=margin),
+        "actions": _actions(
+            stockout_env=stockout_env,
+            low_stock_shelves=len(low_rows),
+            dead_env=dead,
+            margin=margin,
+        ),
         "headline": {
             "net_sales": summary["net_sales"],
             "orders_count": summary["orders_count"],
@@ -224,11 +258,16 @@ async def decision_report(
         },
         "margin": margin,
         "stock": {
-            "health": health,
+            # Health bands count VARIANTS across branches; the
+            # low-stock rows and the action count branch SHELVES.
+            # Both grains are labelled so the two numbers never read
+            # as contradicting each other.
+            "health": {**health, "grain": "variant"},
             "stockout": stockout_env,
             "low_stock_rows": low_rows[:_LOW_STOCK_ROW_LIMIT],
             "low_stock_rows_total": len(low_rows),
-            "inventory_value": _inventory_value_block(valuation, as_of=as_of),
+            "low_stock_grain": "branch_shelf",
+            "inventory_value": _inventory_value_block(valuation, as_of=final_as_of),
         },
         "dead_stock": dead,
         "demand_during_stockout": {

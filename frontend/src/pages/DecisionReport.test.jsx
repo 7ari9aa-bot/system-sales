@@ -32,7 +32,8 @@ const payload = {
   period: { since: "2026-11-20T00:00:00+00:00", until: "2026-12-20T03:00:00+00:00", code: "30d" },
   comparison: { since: "2026-10-21T00:00:00+00:00", until: "2026-11-20T00:00:00+00:00", code: "previous_period" },
   actions: [
-    { code: "stockout_open", severity: "high", count: 1, href: "/cashier/inventory" },
+    { code: "stockout_open", severity: "high", count: 1, grain: "branch_shelf", href: "/cashier/inventory" },
+    { code: "low_stock", severity: "medium", count: 25, grain: "branch_shelf", href: "/cashier/inventory" },
   ],
   headline: {
     net_sales: envelope("1200.00"),
@@ -70,7 +71,7 @@ const payload = {
           sku: "SKU-1",
           warehouse_name: "الفرع الرئيسي",
           opened_at: "2026-12-19T03:00:00+00:00",
-          cause: "sale",
+          cause: "opening_stock",
           duration_hours: "24.0",
         },
       ],
@@ -86,7 +87,8 @@ const payload = {
         deficit: 4,
       },
     ],
-    low_stock_rows_total: 1,
+    low_stock_rows_total: 25,
+    low_stock_grain: "branch_shelf",
     inventory_value: {
       status: "ok",
       value: "5000.00",
@@ -124,9 +126,12 @@ test("actions first, stockout row with duration, demand stated unavailable", asy
   expect(screen.getByText(/صنف نافد في فرع ما/)).toBeTruthy();
   expect(screen.getByText("قميص")).toBeTruthy();
   expect(screen.getByText(/24\.0 ساعة/)).toBeTruthy();
-  expect(screen.getByText("بيع آخر قطعة")).toBeTruthy();
+  expect(screen.getByText("رصيد افتتاحي")).toBeTruthy();
   expect(screen.getByText(/طلبات العملاء أثناء النفاد غير مسجلة/)).toBeTruthy();
   expect(screen.getByText("بنطلون — L")).toBeTruthy();
+  // Branch-shelf grain labelled, and the truncated table states its total.
+  expect(screen.getByText(/25 رف فرع قارب على النفاد/)).toBeTruthy();
+  expect(screen.getByText(/يُعرض 1 من 25/)).toBeTruthy();
   // The comparison percentage is withheld by the owner gate: the
   // difference shows with the reason, never a browser-computed %.
   expect(screen.getByText(/النسبة غير معروضة لقلة عدد الطلبات/)).toBeTruthy();

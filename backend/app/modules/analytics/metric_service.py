@@ -266,6 +266,84 @@ async def net_sales_trend(
     )
 
 
+def _gated_delta(
+    current: Any,
+    previous: Any,
+    *,
+    current_orders: int,
+    previous_orders: int,
+    unit: str,
+) -> dict:
+    """One comparison delta under the period_over_period gate.
+
+    The detail pages used to divide current by previous in the browser
+    behind a 10-order gate while the overview quoted this owner's
+    20-order gate, so the same window showed a percentage on one page
+    and withheld it on the other. Every surface now renders this
+    verdict as-is: ``delta_pct`` is null under the gate (or on a
+    non-positive base, where a percentage inverts meaning), the
+    absolute difference still shows, and ``gated`` says why.
+    """
+    cur = None if current is None else Decimal(str(current))
+    prev = None if previous is None else Decimal(str(previous))
+    gated = min(current_orders, previous_orders) < POP_MIN_BASE_ORDERS
+    if cur is None or prev is None:
+        return {
+            "delta_pct": None,
+            "delta_abs": None,
+            "gated": gated,
+            "min_orders": POP_MIN_BASE_ORDERS,
+            "current_orders": current_orders,
+            "previous_orders": previous_orders,
+        }
+    diff = cur - prev
+    pct = None
+    if not gated and unit != "pct" and prev > 0:
+        pct = _pct(diff, prev)
+    return {
+        "delta_pct": pct,
+        "delta_abs": _money(diff) if unit == "money" else str(diff.quantize(_TENTH)),
+        "gated": gated,
+        "min_orders": POP_MIN_BASE_ORDERS,
+        "current_orders": current_orders,
+        "previous_orders": previous_orders,
+    }
+
+
+def comparison_deltas(cards: dict, previous: dict) -> dict:
+    """Server-owned deltas for every KPI the detail pages compare.
+
+    Assembled from the same envelopes the cards payload already carries
+    (current + comparison window), gated by the one rule in
+    :func:`_gated_delta`. The browser renders these numbers; it never
+    re-derives a percentage from ``previous`` itself.
+    """
+    current_orders = int((cards.get("orders_count") or {}).get("value") or 0)
+    previous_orders = int((previous.get("orders_count") or {}).get("value") or 0)
+    gate = {"current_orders": current_orders, "previous_orders": previous_orders}
+    return {
+        "net_sales": _gated_delta(
+            (cards.get("net_sales") or {}).get("value"),
+            (previous.get("net_sales") or {}).get("value"),
+            unit="money",
+            **gate,
+        ),
+        "gross_profit": _gated_delta(
+            (cards.get("gross_margin") or {}).get("gross_profit"),
+            (previous.get("gross_margin") or {}).get("gross_profit"),
+            unit="money",
+            **gate,
+        ),
+        "orders_count": _gated_delta(current_orders, previous_orders, unit="count", **gate),
+        "return_rate": _gated_delta(
+            (cards.get("return_rate") or {}).get("value"),
+            (previous.get("return_rate") or {}).get("value"),
+            unit="pct",
+            **gate,
+        ),
+    }
+
+
 async def period_over_period(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -291,19 +369,12 @@ async def period_over_period(
     # longer floored, a negative base would invert the sign of the change
     # (going from -100 to +50 is not "-150%"), and a tiny current period
     # against a big base is noise dressed as a trend.
-    pct = (
-        _pct(cur - prev, prev)
-        if base_orders >= POP_MIN_BASE_ORDERS and current_orders >= POP_MIN_BASE_ORDERS and prev > 0
-        else None
-    )
+    gate = {"current_orders": current_orders, "previous_orders": base_orders}
+    pct = _gated_delta(cur, prev, unit="money", **gate)["delta_pct"]
     # The orders delta rides the same gate: the dashboard used to compute
     # both percentages in the browser with no minimum-n at all, so a
     # two-order week read as a trend there while this envelope refused.
-    orders_pct = (
-        _pct(current_orders - base_orders, base_orders)
-        if base_orders >= POP_MIN_BASE_ORDERS and current_orders >= POP_MIN_BASE_ORDERS
-        else None
-    )
+    orders_pct = _gated_delta(current_orders, base_orders, unit="count", **gate)["delta_pct"]
     warnings = []
     if pct is None:
         warnings.append(
@@ -753,6 +824,28 @@ async def variant_performance(
                FROM perf GROUP BY colour""",
         params,
     )
+    # Product and size x colour aggregates over EVERY variant, like the
+    # curves: the pages used to re-aggregate the LIMIT-200 display rows
+    # in the browser, so past 200 variants the per-product rate and the
+    # matrix were silently partial (and a negative net sold rendered a
+    # negative rate this owner refuses as null).
+    product_rows = await _rows(
+        session,
+        cte
+        + """SELECT product_id, product_title,
+                    SUM(units_sold) AS units_sold, SUM(on_hand) AS on_hand
+               FROM perf GROUP BY product_id, product_title""",
+        params,
+    )
+    matrix_rows = await _rows(
+        session,
+        cte
+        + """SELECT COALESCE(size, 'غير مسجل') AS size,
+                    COALESCE(colour, 'غير مسجل') AS colour,
+                    SUM(units_sold) AS units_sold, SUM(on_hand) AS on_hand
+               FROM perf GROUP BY size, colour""",
+        params,
+    )
 
     def pct(sold: int, on_hand: int) -> str | None:
         # Returns of earlier sales can push a window's net sold below
@@ -796,6 +889,33 @@ async def variant_performance(
             )
         return sorted(out, key=lambda b: -b["units_sold"])
 
+    def aggregate(r: dict) -> dict:
+        sold, on_hand = int(r["units_sold"] or 0), int(r["on_hand"] or 0)
+        return {
+            "units_sold": sold,
+            "on_hand": on_hand,
+            "sell_through_pct": pct(sold, on_hand),
+        }
+
+    by_product = sorted(
+        (
+            {
+                "product_id": str(r["product_id"]),
+                "label": r["product_title"],
+                **aggregate(r),
+            }
+            for r in product_rows
+        ),
+        key=lambda b: (
+            b["sell_through_pct"] is None,
+            -Decimal(b["sell_through_pct"] or 0),
+            -b["units_sold"],
+        ),
+    )
+    by_size_colour = [
+        {"size": r["size"], "colour": r["colour"], **aggregate(r)} for r in matrix_rows
+    ]
+
     total_sold = int(agg[0]["total_sold"] or 0)
     total_hand = int(agg[0]["total_hand"] or 0)
     total_variants = int(agg[0]["total_variants"] or 0)
@@ -818,6 +938,11 @@ async def variant_performance(
                 "rows_returned": len(shaped),
                 "truncated": total_variants > len(shaped),
                 "units_on_hand": total_hand,
+                # Ranked by the owner's rate over every variant; the
+                # page displays the head and states the total.
+                "by_product": by_product[:50],
+                "total_products": len(by_product),
+                "by_product_truncated": len(by_product) > 50,
             },
         ),
         "size_curve": envelope(
@@ -829,7 +954,11 @@ async def variant_performance(
             status="ok" if total_variants else "insufficient_data",
             rows=[],
             warnings=warnings,
-            extra={"by_size": curve("size"), "by_colour": curve("colour")},
+            extra={
+                "by_size": curve("size"),
+                "by_colour": curve("colour"),
+                "by_size_colour": by_size_colour,
+            },
         ),
     }
 
@@ -1574,7 +1703,8 @@ async def stockouts(
         SELECT e.id, e.variant_id, e.warehouse_id, e.opened_at, e.cause,
                p.title AS product_title, v.title AS variant_title,
                v.sku, w.name AS warehouse_name,
-               EXTRACT(EPOCH FROM (:now - e.opened_at)) / 3600.0 AS duration_hours
+               GREATEST(EXTRACT(EPOCH FROM (:now - e.opened_at)), 0) / 3600.0
+                   AS duration_hours
           FROM stockout_episodes e
           JOIN product_variants v
             ON v.id = e.variant_id AND v.tenant_id = e.tenant_id
@@ -1583,6 +1713,9 @@ async def stockouts(
           JOIN warehouses w
             ON w.id = e.warehouse_id AND w.tenant_id = e.tenant_id
          WHERE e.tenant_id = :tenant_id AND e.closed_at IS NULL
+           AND v.is_active IS TRUE
+           AND COALESCE(p.status, 'draft') != 'archived'
+           AND w.is_active IS TRUE
          ORDER BY e.opened_at ASC
          LIMIT :limit
         """,
@@ -1593,8 +1726,17 @@ async def stockouts(
             session,
             """
             SELECT
-              (SELECT COUNT(*) FROM stockout_episodes
-                WHERE tenant_id = :tenant_id AND closed_at IS NULL) AS open_count,
+              (SELECT COUNT(*) FROM stockout_episodes e
+                JOIN product_variants v
+                  ON v.id = e.variant_id AND v.tenant_id = e.tenant_id
+                JOIN products p
+                  ON p.id = v.product_id AND p.tenant_id = e.tenant_id
+                JOIN warehouses w
+                  ON w.id = e.warehouse_id AND w.tenant_id = e.tenant_id
+                WHERE e.tenant_id = :tenant_id AND e.closed_at IS NULL
+                  AND v.is_active IS TRUE
+                  AND COALESCE(p.status, 'draft') != 'archived'
+                  AND w.is_active IS TRUE) AS open_count,
               (SELECT COUNT(*) FROM stockout_episodes
                 WHERE tenant_id = :tenant_id AND closed_at IS NOT NULL
                   AND closed_at >= :since AND closed_at < :until) AS closed_count,
@@ -1603,8 +1745,25 @@ async def stockouts(
                 WHERE tenant_id = :tenant_id AND closed_at IS NOT NULL
                   AND closed_at >= :since AND closed_at < :until) AS closed_avg_hours,
               (SELECT COUNT(*) FROM inventory_balances b
+                JOIN product_variants v
+                  ON v.id = b.variant_id AND v.tenant_id = b.tenant_id
+                JOIN products p
+                  ON p.id = v.product_id AND p.tenant_id = b.tenant_id
+                JOIN warehouses w
+                  ON w.id = b.warehouse_id AND w.tenant_id = b.tenant_id
                 WHERE b.tenant_id = :tenant_id
                   AND GREATEST(b.on_hand - b.quarantined, 0) <= 0
+                  AND v.is_active IS TRUE
+                  AND COALESCE(p.status, 'draft') != 'archived'
+                  AND w.is_active IS TRUE
+                  -- A shelf that was never stocked here is not a
+                  -- stockout of any kind; only shelves with a recorded
+                  -- movement count as "out with no episode".
+                  AND EXISTS (
+                      SELECT 1 FROM inventory_movements m
+                       WHERE m.tenant_id = b.tenant_id
+                         AND m.warehouse_id = b.warehouse_id
+                         AND m.variant_id = b.variant_id)
                   AND NOT EXISTS (
                       SELECT 1 FROM stockout_episodes e
                        WHERE e.tenant_id = b.tenant_id
@@ -1651,6 +1810,14 @@ async def stockouts(
                 else str(Decimal(str(closed_avg)).quantize(_TENTH, ROUND_HALF_UP))
             ),
             "zero_without_episode": int(totals["zero_without_episode"] or 0),
+            "rows_returned": len(rows),
+            "truncated": open_count > len(rows),
+            "grain": "branch_shelf",
+            "sellable_definition_ar": (
+                "الكمية القابلة للبيع هي الموجود في الفرع ناقص المعزول للفحص، "
+                "وتشمل القطع المحجوزة لطلبات الاستلام؛ كتالوج الموقع يطرح "
+                "المحجوز لطلبات الاستلام، فيختلف الرقمان بذلك القدر."
+            ),
             "demand_during_stockout": None,
             "demand_unavailable_reason_ar": (
                 "طلبات العملاء أثناء النفاد غير مسجلة في النظام، فلا يظهر عددها ولا يُقدَّر."

@@ -28,6 +28,65 @@ function trend(days, base, ordersBase) {
 const DAYS = ["2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06",
   "2026-12-07", "2026-12-08", "2026-12-09"];
 
+// Server-owned aggregates/deltas, mirrored so fixtures carry the exact
+// shape the backend sends (by_product / by_size_colour aggregated over
+// every variant; deltas gated at 20 orders in both periods).
+function withServerAggregates(cards) {
+  const rows = cards.sell_through?.rows || [];
+  const pct = (sold, onHand) => (sold < 0 || sold + onHand <= 0
+    ? null : ((sold / (sold + onHand)) * 100).toFixed(1));
+  const byProduct = new Map();
+  const cells = new Map();
+  for (const r of rows) {
+    const prod = byProduct.get(r.product_title)
+      || { product_id: r.product_title, label: r.product_title, units_sold: 0, on_hand: 0 };
+    prod.units_sold += r.units_sold; prod.on_hand += r.on_hand;
+    byProduct.set(r.product_title, prod);
+    const key = `${r.size}|${r.colour}`;
+    const cell = cells.get(key)
+      || { size: r.size, colour: r.colour, units_sold: 0, on_hand: 0 };
+    cell.units_sold += r.units_sold; cell.on_hand += r.on_hand;
+    cells.set(key, cell);
+  }
+  if (cards.sell_through) {
+    cards.sell_through.by_product = [...byProduct.values()]
+      .map((b) => ({ ...b, sell_through_pct: pct(b.units_sold, b.on_hand) }))
+      .sort((a, b) => (b.sell_through_pct ?? -1) - (a.sell_through_pct ?? -1));
+    cards.sell_through.total_products = byProduct.size;
+  }
+  if (cards.size_curve) {
+    cards.size_curve.by_size_colour = [...cells.values()]
+      .map((c) => ({ ...c, sell_through_pct: pct(c.units_sold, c.on_hand) }));
+  }
+  return cards;
+}
+
+function serverDeltas(cards, previous) {
+  const curOrders = Number(cards.orders_count?.value || 0);
+  const prevOrders = Number(previous.orders_count?.value || 0);
+  const gated = Math.min(curOrders, prevOrders) < 20;
+  const delta = (cur, prev, unit) => {
+    if (cur == null || prev == null) {
+      return { delta_pct: null, delta_abs: null, gated, min_orders: 20,
+        current_orders: curOrders, previous_orders: prevOrders };
+    }
+    const diff = Number(cur) - Number(prev);
+    return {
+      delta_pct: !gated && unit !== "pct" && Number(prev) > 0
+        ? ((diff / Number(prev)) * 100).toFixed(1) : null,
+      delta_abs: unit === "money" ? diff.toFixed(2) : diff.toFixed(1),
+      gated, min_orders: 20, current_orders: curOrders, previous_orders: prevOrders,
+    };
+  };
+  return {
+    net_sales: delta(cards.net_sales?.value, previous.net_sales?.value, "money"),
+    gross_profit: delta(cards.gross_margin?.gross_profit,
+      previous.gross_margin?.gross_profit, "money"),
+    orders_count: delta(curOrders, prevOrders, "count"),
+    return_rate: delta(cards.return_rate?.value, previous.return_rate?.value, "pct"),
+  };
+}
+
 export function richPayload() {
   const cards = {
     net_sales: envelope("net_sales", "money", "184250.00", 712,
@@ -153,7 +212,8 @@ export function richPayload() {
       { number: "1002", placed_at: "2026-12-08T18:20:00+00:00", channel: "pos", units: 2, total: "410.00" },
       { number: "1001", placed_at: "2026-12-08T17:05:00+00:00", channel: "pos", units: 1, total: "150.00" },
     ],
-    cards, previous, annotations: [],
+    cards: withServerAggregates(cards), previous,
+    deltas: serverDeltas(cards, previous), annotations: [],
     insights: [
       { code: "net_change", metric_id: "net-sales", score: 28, n: 712,
         params: { pct: "18.0", direction: "up", delta: "28100.00" } },
@@ -252,7 +312,8 @@ export function sparsePayload() {
       rows: DAYS.map((date) => ({ date, net: "0.00", gross: "0.00", refunded: "0.00", orders: 0 })) }),
   };
   return {
-    ...rich, cards, previous,
+    ...rich, cards: withServerAggregates(cards), previous,
+    deltas: serverDeltas(cards, previous),
     insights: [{ code: "dead_stock_locked", metric_id: "dead-stock", score: 45, n: 120,
       params: { value: "34140.00", units: 120 } }],
   };

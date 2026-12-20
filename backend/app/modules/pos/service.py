@@ -4964,6 +4964,13 @@ class PosService(PosReceiptReads):
                 "damaged" if condition == "writeoff" else "returned",
             )
             return False
+        # Pin the shelf's pre-transaction sellable count before the
+        # return lands: a damaged return on an empty shelf must not
+        # invent a stockout start when the quarantine leg follows.
+        _balance = await BalanceServiceMixin._locked_balance(
+            session, tenant_id, entry["variant_id"], warehouse_id
+        )
+        previous_sellable = InventoryService.note_stockout_baseline(session, tenant_id, _balance)
         await InventoryService.move(
             session,
             tenant_id,
@@ -4980,11 +4987,12 @@ class PosService(PosReceiptReads):
             balance = await BalanceServiceMixin._locked_balance(
                 session, tenant_id, entry["variant_id"], warehouse_id
             )
-            previous_sellable = InventoryService.sellable_of(balance)
             balance.quarantined = int(balance.quarantined or 0) + int(entry["quantity"])
             # The return landed unsellable: sellable never rose at any
             # commit boundary, so an open stockout episode continues
-            # instead of closing on the `in` and re-opening here.
+            # instead of closing on the `in` and re-opening here — and
+            # an empty shelf with no episode gains no invented start.
+            # previous_sellable is the pinned pre-transaction baseline.
             await InventoryService.sync_stockout(
                 session,
                 tenant_id,
