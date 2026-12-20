@@ -195,6 +195,17 @@ OPTIONAL_MANIFEST_TABLES: frozenset[str] = frozenset(
 )
 
 DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
+    # customer_value ledgers, child-first: no-receipt returns point at
+    # store-credit entries, entries point at their accounts/cards.
+    ("public.no_receipt_returns", "delete"),
+    ("public.store_credit_entries", "delete"),
+    ("public.store_credit_accounts", "delete"),
+    ("public.gift_card_entries", "delete"),
+    ("public.gift_cards", "delete"),
+    ("public.loyalty_entries", "delete"),
+    ("public.loyalty_accounts", "delete"),
+    ("public.loyalty_programs", "delete"),
+    ("public.customer_preferences", "delete"),
     ("public.refresh_tokens", "revoke_then_delete"),
     ("public.outbox_events", "indirect"),
     ("public.addresses", "delete"),

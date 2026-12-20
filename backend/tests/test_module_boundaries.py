@@ -418,7 +418,14 @@ MODULES_DIR = pathlib.Path(__file__).resolve().parent.parent / "app" / "modules"
 # the copy is how they drifted from reserve() (inactive warehouses counted,
 # expired batches ignored). Net zero against main's 392; no new pair, no
 # new cycle.
-BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 392
+# 392 -> 398 on 2026-12-20 (HAMED-approved customer-value axis): the new
+# `customer_value` module (store credit, gift cards, loyalty, RFM, consent
+# centre) joins the graph with six edges, each a service read, no tables:
+# router -> identity.deps + applications.dependencies (the apparel gate),
+# router -> privacy.service (consent centre), service -> customers.service
+# (lock_live_customer), privacy.service (personalization consent),
+# inventory.service (no-receipt restock). No new cycle (SCCs unchanged).
+BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 398
 # 209 -> 235 on 2026-10-21 (owner-approved raise): the cashier POS build-out (pos, expenses,
 # purchasing, inventory stocktake, activity log, sales report) added ~24 function-scope reads of
 # the owning modules' services and models: pos -> orders/catalog/inventory/customers/identity,

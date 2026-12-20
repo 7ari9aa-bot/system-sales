@@ -1,0 +1,61 @@
+# customer_value
+
+CUSTOMER_VALUE domain — store credit, gift cards, loyalty points, RFM,
+the consent centre, the consented apparel profile (size / colours /
+occasions) and no-receipt returns settled as store credit. Apparel-only
+rollout: non-apparel workspaces get 404 from the router gate.
+
+Boundary with `customer_accounts`: that module is credit sales and
+deposits (what the customer owes, or paid in advance). Store credit here
+is an issued instrument (manager issue, no-receipt return, loyalty
+conversion) with its own liability ledger; the two are never netted
+automatically.
+
+## Where things are
+
+- `models.py` — account + append-only entry ledgers; gift cards store
+  only the SHA-256 hash of the code
+- `service.py` — the rules: customer lock first, account/card row locked
+  on every money movement, idempotency keys, outbox events
+- `rfm.py` — pure quintile scoring and segment naming (no I/O)
+- `router.py` — HTTP, apparel gate, permission split (manager actions
+  require `pos:override`)
+
+## HTTP
+
+Route prefixes: `/customer-value`. Registered in `app/main.py`.
+
+## Tables
+
+- `store_credit_accounts`
+- `store_credit_entries`
+- `gift_cards`
+- `gift_card_entries`
+- `loyalty_programs`
+- `loyalty_accounts`
+- `loyalty_entries`
+- `customer_preferences`
+- `no_receipt_returns`
+
+## Depends on
+
+Other modules imported from here: `identity`, `applications`,
+`customers`, `privacy`, `inventory` (all function-scope service reads
+except the router's identity/applications deps).
+Import boundaries between modules are ratcheted by
+`tests/test_module_boundaries.py`; do not add new cross-module imports
+without a reason, and never raise that baseline yourself.
+
+## Rules for working here
+
+- Business rules live in the service layer. Routers parse and authorise, then call a service.
+- Services `flush()` and never `commit()`; the caller owns the transaction.
+- Every tenant table has row-level security. Bind the tenant before touching data.
+- Emit events through the outbox in the same transaction as the change.
+- A preference row exists only under a granted `personalization`
+  consent; revoking that consent deletes the row.
+- No cash path: a no-receipt return issues store credit only.
+- Tests for this module are in `backend/tests/` (search for
+  `customer_value` in the file names and imports).
+
+_The sections above are derived from the code; if you change the structure, update them._

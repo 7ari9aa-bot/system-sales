@@ -38,7 +38,9 @@ WriteCtx = Annotated[TenantContext, Depends(require_permission("customers:write"
 class ConsentGrant(BaseModel):
     customer_id: uuid.UUID
     channel: str = Field(min_length=1, max_length=31)
-    purpose: str = Field(pattern="^(service_messages|marketing|ai_processing|analytics)$")
+    purpose: str = Field(
+        pattern="^(service_messages|marketing|ai_processing|analytics|personalization)$"
+    )
     source: str | None = Field(default=None, max_length=63)
     proof: dict = Field(default_factory=dict)
 

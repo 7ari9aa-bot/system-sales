@@ -28,7 +28,103 @@ def _customer_service():
     return CustomerService
 
 
+#: Every consent purpose the ledger recognises. ``personalization`` is the
+#: apparel profile (size / colours / occasions): holding it without a
+#: granted row of this purpose is refused by the customer_value service.
+LEDGER_PURPOSES = (
+    "service_messages",
+    "marketing",
+    "ai_processing",
+    "analytics",
+    "personalization",
+)
+
+
 class ConsentService:
+    @staticmethod
+    async def latest_for_customer(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        customer_id: uuid.UUID,
+    ) -> list[Consent]:
+        """The newest ledger row per (purpose, channel) — the centre's truth.
+
+        The ledger is append-only history; what a consent centre shows (and
+        what any gate must read) is the latest row for each scope, never
+        "a grant exists somewhere in the past".
+        """
+        from sqlalchemy import select
+
+        rows = (
+            (
+                await session.execute(
+                    select(Consent)
+                    .where(
+                        Consent.tenant_id == tenant_id,
+                        Consent.customer_id == customer_id,
+                    )
+                    .order_by(Consent.captured_at.desc(), Consent.created_at.desc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        latest: dict[tuple[str, str], Consent] = {}
+        for row in rows:
+            latest.setdefault((row.purpose, row.channel), row)
+        return list(latest.values())
+
+    @staticmethod
+    async def latest_granted(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        customer_id: uuid.UUID,
+        *,
+        purpose: str,
+    ) -> Consent | None:
+        """The live grant for one purpose on any channel, or ``None``.
+
+        A purpose counts as granted only when its newest row (per channel)
+        is granted on at least one channel; a later revocation on that
+        channel closes it again.
+        """
+        for row in await ConsentService.latest_for_customer(session, tenant_id, customer_id):
+            if row.purpose == purpose and row.status == "granted":
+                return row
+        return None
+
+    @staticmethod
+    async def revoke_purpose(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        customer_id: uuid.UUID,
+        purpose: str,
+        channel: str | None = None,
+    ) -> int:
+        """Revoke every live grant of one purpose; returns rows revoked.
+
+        Recorded on the ledger rows themselves (status + revoked_at), the
+        same shape the single-row revoke route has always written.
+        """
+        from sqlalchemy import select
+
+        stmt = select(Consent).where(
+            Consent.tenant_id == tenant_id,
+            Consent.customer_id == customer_id,
+            Consent.purpose == purpose,
+            Consent.status == "granted",
+        )
+        if channel is not None:
+            stmt = stmt.where(Consent.channel == channel)
+        rows = (await session.execute(stmt)).scalars().all()
+        now = datetime.now(UTC)
+        for row in rows:
+            row.status = "revoked"
+            row.revoked_at = now
+        await session.flush()
+        return len(rows)
+
     @staticmethod
     async def grant(
         session: AsyncSession,
