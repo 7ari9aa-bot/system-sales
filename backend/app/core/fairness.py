@@ -201,6 +201,29 @@ DOMAIN_PRIORITIES: dict[str, EventPriority] = {
     "settings.changed": EventPriority.NORMAL_AUTOMATION,
     # §5.1: a void reverses a confirmed sale — the same money tier as a return.
     "pos.sale.voided": EventPriority.CRITICAL_SYSTEM,
+    # Customer value (2026-12-20): store credit, gift cards, loyalty and
+    # no-receipt returns move money the shop owes — the money tier.
+    "store_credit.issue": EventPriority.CRITICAL_SYSTEM,
+    "store_credit.redeem": EventPriority.CRITICAL_SYSTEM,
+    "store_credit.adjust": EventPriority.CRITICAL_SYSTEM,
+    "store_credit.refund": EventPriority.CRITICAL_SYSTEM,
+    "store_credit.no_receipt_return": EventPriority.CRITICAL_SYSTEM,
+    "store_credit.loyalty_redemption": EventPriority.CRITICAL_SYSTEM,
+    "gift_card.issued": EventPriority.CRITICAL_SYSTEM,
+    "gift_card.redeemed": EventPriority.CRITICAL_SYSTEM,
+    "gift_card.refunded": EventPriority.CRITICAL_SYSTEM,
+    "gift_card.voided": EventPriority.CRITICAL_SYSTEM,
+    "gift_card.expired": EventPriority.CRITICAL_SYSTEM,
+    "loyalty.earn": EventPriority.CRITICAL_SYSTEM,
+    "loyalty.redeem": EventPriority.CRITICAL_SYSTEM,
+    "loyalty.adjust": EventPriority.CRITICAL_SYSTEM,
+    "loyalty.earn_reversal": EventPriority.CRITICAL_SYSTEM,
+    "no_receipt_return.created": EventPriority.CRITICAL_SYSTEM,
+    "customer_account.order_reversed": EventPriority.CRITICAL_SYSTEM,
+    # Programme rules are configuration, like settings.changed.
+    "loyalty.program_changed": EventPriority.NORMAL_AUTOMATION,
+    "customer_preference.updated": EventPriority.NORMAL_AUTOMATION,
+    "customer_preference.erased": EventPriority.NORMAL_AUTOMATION,
 }
 
 

@@ -12,7 +12,7 @@
  */
 import { fromMinor, toMinor } from "./money";
 import { buildTender } from "./tenderPlan";
-import { estimateRefundMinor, wireLine } from "./returnPlan";
+import { estimateRefundMinor, METHOD_LABEL, METHOD_LABEL_EN, wireLine } from "./returnPlan";
 import { fmtMoney, uiDir } from "@/cashier/lib/format";
 
 /** difference = replacement total - estimated return value (cents). Replacement total is the backend quote. */
@@ -85,10 +85,10 @@ export function settlementSummary(result, lang) {
     .join(" · ");
   // A card reversal is promised at the counter and proven at the machine, and a cash-only shop
   // reverses it by hand. Neither is money returned yet, so neither may be announced as refunded.
-  const pending = (result?.awaiting_confirmation ?? []).reduce(
-    (sum, row) => sum + Number(row.amount ?? 0),
-    0,
-  );
+  // Manual terminal rows are the same money as terminal_only; count once.
+  const pending = (result?.awaiting_confirmation ?? [])
+    .filter((row) => !row.manual)
+    .reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
   const manual = (result?.terminal_only ?? []).reduce(
     (sum, row) => sum + Number(row.amount ?? 0),
     0,
@@ -148,20 +148,6 @@ export function settlementSummary(result, lang) {
   }
   return parts.join(" — ");
 }
-
-const METHOD_LABEL = {
-  cash: "نقدي",
-  card: "بطاقة",
-  bank_transfer: "تحويل بنكي",
-  wallet: "محفظة",
-};
-
-const METHOD_LABEL_EN = {
-  cash: "Cash",
-  card: "Card",
-  bank_transfer: "Bank transfer",
-  wallet: "Wallet",
-};
 
 /** Backend refusals in plain Arabic; anything unknown is passed through, never hidden. */
 export function exchangeErrorMessage(err) {

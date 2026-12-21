@@ -211,6 +211,33 @@ DOMAIN_EVENT_TYPES: tuple[str, ...] = (
     # §69: master-key rotation emits this through the outbox (durable audit of
     # a security-relevant event — see app.core.secrets.rotate_master_key).
     "platform.secret_rotated",
+    # Customer value (2026-12-20): money the shop owes customers moves on
+    # ledgers; each movement announces itself so analytics/reconciliation
+    # never read balances mid-transaction.
+    "store_credit.issue",
+    "store_credit.redeem",
+    "store_credit.adjust",
+    "store_credit.refund",
+    "store_credit.no_receipt_return",
+    "store_credit.loyalty_redemption",
+    "gift_card.issued",
+    "gift_card.redeemed",
+    "gift_card.refunded",
+    "gift_card.voided",
+    "gift_card.expired",
+    "loyalty.earn",
+    "loyalty.redeem",
+    "loyalty.adjust",
+    "loyalty.earn_reversal",
+    "no_receipt_return.created",
+    # Movements that used to post silently: an order's account leg
+    # reversed by a credit/gift redemption or a cancellation, loyalty
+    # programme rule changes, and consented-profile writes/erasures
+    # (ids only — profile fields never ride the stream).
+    "customer_account.order_reversed",
+    "loyalty.program_changed",
+    "customer_preference.updated",
+    "customer_preference.erased",
     "privacy.customer_deleted",
     "privacy.customer_purge_required",
     # §126: saga orchestration milestones (core/saga.py).

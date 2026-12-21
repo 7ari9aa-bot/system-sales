@@ -59,6 +59,9 @@ def test_the_known_purposes_match_the_ledger() -> None:
         "marketing",
         "ai_processing",
         "analytics",
+        # Stored in the same ledger (the consented customer profile);
+        # not send-required — see test_only_marketing_requires_consent.
+        "personalization",
     }
 
 

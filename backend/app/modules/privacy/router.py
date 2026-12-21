@@ -12,7 +12,6 @@ closest existing codes — no new permission codes are invented).
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -20,6 +19,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.core.errors import NotFoundError, ValidationError
+from app.core.verticals import resolve_tenant_vertical
 from app.modules.identity.deps import DbSession, TenantContext, require_permission
 from app.modules.privacy.models import Consent, DataSubjectRequest
 from app.modules.privacy.service import ConsentService, DataRequestService, DeletionService
@@ -37,8 +37,12 @@ WriteCtx = Annotated[TenantContext, Depends(require_permission("customers:write"
 
 class ConsentGrant(BaseModel):
     customer_id: uuid.UUID
-    channel: str = Field(min_length=1, max_length=31)
-    purpose: str = Field(pattern="^(service_messages|marketing|ai_processing|analytics)$")
+    channel: str = Field(
+        pattern="^(whatsapp|instagram|messenger|facebook|telegram|webchat|in_store|email|sms)$"
+    )
+    purpose: str = Field(
+        pattern="^(service_messages|marketing|ai_processing|analytics|personalization)$"
+    )
     source: str | None = Field(default=None, max_length=63)
     proof: dict = Field(default_factory=dict)
 
@@ -106,7 +110,20 @@ async def list_consents(
 
 @router.post("/consents", status_code=201)
 async def grant_consent(ctx: WriteCtx, body: ConsentGrant):
-    """Record a grant of consent for one purpose + channel, with source/proof."""
+    """Record a grant of consent for one purpose + channel, with source/proof.
+
+    ``personalization`` is the apparel profile's consent: granting it is
+    part of the apparel-only customer-value surface, so a non-apparel
+    workspace gets the same 404 as there instead of a side door.
+    Revoking it stays open everywhere — withdrawing consent must never
+    depend on the shop's vertical.
+    """
+    if body.purpose == "personalization":
+        vertical = await resolve_tenant_vertical(
+            ctx.session, ctx.tenant_id, getattr(ctx, "workspace_id", None)
+        )
+        if vertical != "apparel":
+            raise HTTPException(status_code=404, detail="Not found")
     consent = await ConsentService.grant(
         ctx.session,
         ctx.tenant_id,
@@ -121,20 +138,12 @@ async def grant_consent(ctx: WriteCtx, body: ConsentGrant):
 
 @router.post("/consents/{consent_id}/revoke")
 async def revoke_consent(ctx: WriteCtx, consent_id: uuid.UUID):
-    """Revoke a consent (recorded, not deleted — the ledger stays append-only)."""
-    consent = (
-        await ctx.session.execute(
-            select(Consent).where(
-                Consent.tenant_id == ctx.tenant_id,
-                Consent.id == consent_id,
-            )
-        )
-    ).scalar_one_or_none()
-    if consent is None:
-        raise NotFoundError("consent not found")
-    consent.status = "revoked"
-    consent.revoked_at = datetime.now(UTC)
-    await ctx.session.flush()
+    """Revoke a consent (recorded, not deleted — the ledger stays append-only).
+
+    Through the service, never a bare status flip here: revoking the
+    last personalization grant erases the derived profile with it.
+    """
+    consent = await ConsentService.revoke_one(ctx.session, ctx.tenant_id, consent_id)
     return _consent_dict(consent)
 
 
@@ -188,7 +197,7 @@ async def get_data_request(ctx: ReadCtx, request_id: uuid.UUID):
         )
     ).scalar_one_or_none()
     if request is None:
-        raise NotFoundError("data subject request not found")
+        raise NotFoundError("طلب بيانات العميل غير موجود")
     return _dsr_dict(request)
 
 
@@ -209,9 +218,9 @@ async def execute_data_request(ctx: WriteCtx, request_id: uuid.UUID):
         )
     ).scalar_one_or_none()
     if request is None:
-        raise NotFoundError("data subject request not found")
+        raise NotFoundError("طلب بيانات العميل غير موجود")
     if request.request_type != "delete":
-        raise ValidationError("only delete requests can be executed")
+        raise ValidationError("لا يمكن تنفيذ إلا طلبات الحذف")
     report = await DeletionService.propagate_customer_deletion(
         ctx.session,
         ctx.tenant_id,

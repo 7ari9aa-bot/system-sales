@@ -160,8 +160,8 @@ export function returnRequest(saleDetail, lines, { restock, reason } = {}) {
   };
 }
 
-const METHOD_LABEL = { cash: "نقدي", card: "بطاقة", transfer: "تحويل", bank_transfer: "تحويل بنكي", wallet: "محفظة" };
-const METHOD_LABEL_EN = { cash: "Cash", card: "Card", transfer: "Transfer", bank_transfer: "Bank transfer", wallet: "Wallet" };
+export const METHOD_LABEL = { cash: "نقدي", card: "بطاقة", transfer: "تحويل", bank_transfer: "تحويل بنكي", wallet: "محفظة", credit_gift: "رصيد المتجر/بطاقة هدية", manual: "آجل" };
+export const METHOD_LABEL_EN = { cash: "Cash", card: "Card", transfer: "Transfer", bank_transfer: "Bank transfer", wallet: "Wallet", credit_gift: "Store credit/gift card", manual: "Customer account" };
 const SUMMARY = {
   ar: {
     refunded: (a) => `تم رد ${a}`,
@@ -195,10 +195,12 @@ export function returnSettlementSummary(result, lang = "ar") {
   // A card reversal is promised at the counter and proven at the machine. Saying "تم رد" about it
   // before the cashier confirms the reference tells the customer they were paid back when they
   // were not, so the pending part is named separately.
-  const pending = (result?.awaiting_confirmation ?? []).reduce(
-    (sum, row) => sum + Number(row.amount ?? 0),
-    0,
-  );
+  // A cash-only shop's manual rows appear in BOTH awaiting_confirmation
+  // (manual: true) and terminal_only — the same money, named once below
+  // as the manual reversal, never counted again as pending.
+  const pending = (result?.awaiting_confirmation ?? [])
+    .filter((row) => !row.manual)
+    .reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
   const manual = (result?.terminal_only ?? []).reduce(
     (sum, row) => sum + Number(row.amount ?? 0),
     0,
@@ -211,7 +213,10 @@ export function returnSettlementSummary(result, lang = "ar") {
   if (result?.refund_mode === "record_only") {
     parts.push(S.recordOnly);
   } else if (result?.refund_mode === "nothing_collected") {
-    parts.push(S.nothingCollected);
+    // No tender was collected, but restored store credit/gift value
+    // DID go back — saying "nothing to refund" beside it contradicted
+    // the by-method figure under it.
+    parts.push(refunded > 0 ? S.refunded(fmtMoney(refunded)) : S.nothingCollected);
   } else {
     // ``refunded`` from the server is already the money that actually went back; the pending card
     // slice is reported separately below, so subtracting it here counted it twice and showed zero.

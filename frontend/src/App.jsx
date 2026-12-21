@@ -59,6 +59,7 @@ const OwnerConsole = lazy(() => import('@/pages/OwnerConsole'));
 // «My Website» — a pointer to the standalone Fihrist Sites platform (Fihrist no longer builds sites).
 const Websites = lazy(() => import('@/pages/Websites'));
 const DraftCarts = lazy(() => import('@/pages/DraftCarts'));
+const CustomerValuePages = lazy(() => import('@/pages/value'));
 const DraftCheckout = lazy(() => import('@/pages/DraftCheckout'));
 // Lazy like every other route: the settings shell (sidebar, search,
 // access context, settings CSS) was the only eager layout besides the
@@ -222,6 +223,7 @@ const DashboardRoutes = () => (
         <Route path="/usage" element={<Navigate to="/settings/usage" replace />} />
         <Route path="/website" element={<Websites />} />
         <Route path="/website/draft-carts" element={<DraftCarts />} />
+        <Route path="/value/*" element={<CustomerValuePages />} />
       </Route>
       <Route element={<ProtectedRoute />}>
         {/* Sign-in/apps layer, outside the dashboard shell: the one-click

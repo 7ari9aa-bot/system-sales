@@ -68,6 +68,12 @@ class _Result:
     def scalar(self) -> Any:
         return self._rows[0][0] if self._rows else None
 
+    def mappings(self) -> _Result:
+        return self
+
+    def scalar_one_or_none(self) -> Any:
+        return self._rows[0][0] if self._rows else None
+
 
 class _FakeCustomer:
     """Enough of ``Customer`` for the chain, which only reads/writes erasure fields."""
@@ -113,6 +119,24 @@ class _ErasureSession:
             return _Result(rowcount=len(parsed.get("ids", [])))
         if "DELETE FROM memories" in sql:
             return _Result(rowcount=1)
+        if "DELETE FROM customer_preferences" in sql:
+            # The consented profile is erased with the subject (PR #434).
+            return _Result(rowcount=1)
+        if sql.strip().upper().startswith("UPDATE") and "identity_merge_events" in sql:
+            # Profile snapshots in the merge log are scrubbed with the subject.
+            return _Result(rowcount=1)
+        if sql.strip().upper().startswith("UPDATE") and "gift_cards" in sql:
+            # The recipient name on gift cards is cleared, not the card.
+            return _Result(rowcount=1)
+        if sql.strip().upper().startswith("UPDATE") and "no_receipt_returns" in sql:
+            # Staff free-text notes about the subject are cleared; the
+            # return's money record stays (PR #434 item 7).
+            return _Result(rowcount=1)
+        if "FROM store_credit_accounts" in sql:
+            # Live balances are named in the report, not hidden.
+            return _Result(({"currency": "EGP", "balance": "50.00"},))
+        if "FROM loyalty_accounts" in sql:
+            return _Result(((120,),))
         if sql.strip().upper().startswith("UPDATE") and "messages" in sql:
             return _Result(rowcount=2)
         if sql.strip().upper().startswith("UPDATE") and "data_subject_requests" in sql:
@@ -280,3 +304,19 @@ async def test_the_release_failure_never_aborts_the_erasure(monkeypatch) -> None
     assert step.get("error"), "the report says why nothing could be released"
     tombstone = next(s for s in report["steps"] if s["step"] == "domain_tombstone")
     assert tombstone["done"] is True
+
+
+async def test_no_receipt_notes_cleared_and_live_balances_named(monkeypatch) -> None:
+    """PR #434 item 7: staff notes on no-receipt returns are scrubbed with
+    the subject, and live store-credit/points balances are named in the
+    report instead of being silently stranded."""
+    session = _wire(monkeypatch, media_rows=())
+    report = await _erase(session)
+
+    assert session.indexes("UPDATE no_receipt_returns")
+    assert session.params_for("no_receipt_returns") == {"t": TENANT, "c": CUSTOMER}
+    steps = {step["step"]: step for step in report["steps"]}
+    assert steps["no_receipt_return_notes_cleared"]["rows"] == 1
+    balances = steps["customer_value_balances_remaining"]
+    assert balances["store_credit"] == {"EGP": "50.00"}
+    assert balances["loyalty_points"] == 120

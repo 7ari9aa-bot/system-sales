@@ -532,6 +532,11 @@ PRIVILEGE_REFREEZE: tuple[str, ...] = (
     # database converges to the hardened state.
     "REVOKE TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON ALL TABLES IN SCHEMA public FROM sales_app",
     "REVOKE UPDATE, DELETE ON public.inventory_movements FROM sales_app",
+    # Customer-value ledgers (fe2026122002) are append-only: SELECT +
+    # INSERT only for the runtime role, re-frozen after the blanket grant.
+    "REVOKE UPDATE, DELETE ON public.store_credit_entries FROM sales_app",
+    "REVOKE UPDATE, DELETE ON public.gift_card_entries FROM sales_app",
+    "REVOKE UPDATE, DELETE ON public.loyalty_entries FROM sales_app",
     "REVOKE UPDATE, DELETE ON public.financial_entries FROM sales_app",
     # effect_ledger stays frozen INSERT+SELECT (fe2026121214): lifecycle
     # transitions are NOT a table UPDATE grant — they go through the
@@ -600,7 +605,8 @@ PRIVILEGE_REFREEZE: tuple[str, ...] = (
     "DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY "
     "ARRAY['inventory_movements','financial_entries','effect_ledger',"
     "'order_status_history','supplier_payments','supplier_return_lines',"
-    "'variant_cost_history'] LOOP "
+    "'variant_cost_history','store_credit_entries','gift_card_entries',"
+    "'loyalty_entries'] LOOP "
     "IF to_regclass('apparel.' || t) IS NOT NULL THEN "
     "EXECUTE format('REVOKE UPDATE, DELETE ON apparel.%I FROM sales_app', t); "
     "END IF; END LOOP; "

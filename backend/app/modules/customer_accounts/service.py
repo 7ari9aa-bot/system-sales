@@ -418,10 +418,17 @@ class CustomerAccountService:
         reason: str | None = None,
         actor_user_id: uuid.UUID | None = None,
     ) -> CustomerLedgerEntry | None:
-        """Returned goods cancel the unpaid part of the sale, up to what is actually owed.
+        """Returned goods cancel the unpaid part of the sale, up to what THIS invoice owes.
 
-        Capped at the current balance on purpose: a shop never hands a customer credit for goods
-        they already settled, and a stale figure must not push the account below zero.
+        Capped at the invoice's own ledger sum, deliberately NOT at the
+        whole balance: the sum includes a deposit the sale consumed, so
+        returning the goods restores that deposit (the balance goes
+        negative — the shop holds the customer's money again) instead
+        of the deposit vanishing once the deferred part is cancelled.
+        The same holds when the deferred part was already paid down:
+        the customer paid for goods that came back, so the account
+        owes them. Another invoice's debt is never eaten — the cap is
+        this order's entries alone.
         """
         # Same lock order as every posting (customer share, then account):
         # a POS return racing a merge either posts before the merge's
@@ -431,15 +438,13 @@ class CustomerAccountService:
         customer_id = await CustomerAccountService._lock_customer(session, tenant_id, customer_id)
         await CustomerAccountService._locked(session, tenant_id, customer_id)
         current = await CustomerAccountService.balance(session, tenant_id, customer_id)
-        if current <= 0:
-            return None
         owed = await CustomerAccountService.unpaid_on_order(
             session, tenant_id, customer_id, order_id
         )
         if owed <= 0:
             # The invoice itself is settled: a return must not eat another invoice's debt.
             return None
-        value = min(CustomerAccountService._positive(amount), current, owed)
+        value = min(CustomerAccountService._positive(amount), owed)
         return await CustomerAccountService._post(
             session,
             tenant_id,
@@ -451,6 +456,63 @@ class CustomerAccountService:
             actor_user_id=actor_user_id,
             current=current,
         )
+
+    @staticmethod
+    async def transfer_unpaid_to_order(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        customer_id: uuid.UUID,
+        *,
+        from_order_id: uuid.UUID,
+        to_order_id: uuid.UUID,
+        amount: object,
+        actor_user_id: uuid.UUID | None = None,
+    ) -> Decimal:
+        """Move an invoice's on-account/deposit leg onto another invoice.
+
+        An exchange's replacement is paid by the original sale's
+        uncollected value: the deferred part and the consumed deposit
+        now stand against the REPLACEMENT goods. Moving the ledger leg
+        (one adjustment off the original, its mirror on the
+        replacement, balance unchanged) is what lets a later return or
+        cancellation of the replacement cancel exactly that debt and
+        restore exactly that deposit — left on the original invoice,
+        the replacement's return found no debt to cancel and the
+        customer kept owing for goods already handed back. Capped at
+        what the original invoice still owes; returns what moved.
+        """
+        customer_id = await CustomerAccountService._lock_customer(session, tenant_id, customer_id)
+        await CustomerAccountService._locked(session, tenant_id, customer_id)
+        owed = await CustomerAccountService.unpaid_on_order(
+            session, tenant_id, customer_id, from_order_id
+        )
+        value = min(CustomerAccountService._positive(amount), owed)
+        if value <= 0:
+            return _ZERO
+        current = await CustomerAccountService.balance(session, tenant_id, customer_id)
+        await CustomerAccountService._post(
+            session,
+            tenant_id,
+            customer_id,
+            "adjustment",
+            -value,
+            order_id=from_order_id,
+            reason="نُقل ما على الفاتورة في حساب العميل إلى فاتورة الاستبدال",
+            actor_user_id=actor_user_id,
+            current=current,
+        )
+        await CustomerAccountService._post(
+            session,
+            tenant_id,
+            customer_id,
+            "adjustment",
+            value,
+            order_id=to_order_id,
+            reason="نُقل ما على الفاتورة الأصلية في حساب العميل إلى فاتورة الاستبدال",
+            actor_user_id=actor_user_id,
+            current=current - value,
+        )
+        return value
 
     @staticmethod
     async def unpaid_on_order(
