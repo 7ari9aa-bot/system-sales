@@ -566,9 +566,15 @@ async def test_relay_that_dies_mid_batch_does_not_strand_its_other_rows(
     )
 
     statuses = await _statuses(factory, [first, second])
-    assert statuses[first] == "published", "the completed publish was rolled back"
+    assert statuses[first] == "published", (
+        "the completed publish was rolled back",
+        await _details(factory, [first, second]),
+        {"calls": bus.calls, "published_ids": bus.ids()},
+    )
     assert statuses[second] == "pending", (
-        f"a crashed relay's claim was committed: {statuses[second]!r}"
+        f"a crashed relay's claim was committed: {statuses[second]!r}",
+        await _details(factory, [first, second]),
+        {"calls": bus.calls, "published_ids": bus.ids()},
     )
 
     # A fresh relay publishes it at once — nothing was lost, and it is the
@@ -579,8 +585,14 @@ async def test_relay_that_dies_mid_batch_does_not_strand_its_other_rows(
     await OutboxRelay(bus2)._drain_once(batch=BATCH, max_attempts=MAX_ATTEMPTS)
 
     mine = {first, second}
-    assert [i for i in bus2.ids() if i in mine] == [second]
-    assert [i for i in bus.ids() if i in mine] == [first]
+    assert [i for i in bus2.ids() if i in mine] == [second], (
+        await _details(factory, [first, second]),
+        {"bus_ids": bus.ids(), "bus2_ids": bus2.ids()},
+    )
+    assert [i for i in bus.ids() if i in mine] == [first], (
+        await _details(factory, [first, second]),
+        {"bus_ids": bus.ids(), "bus2_ids": bus2.ids()},
+    )
     assert sorted(i for i in bus.ids() + bus2.ids() if i in mine) == sorted([first, second]), (
         "an event was published twice across the crash"
     )
