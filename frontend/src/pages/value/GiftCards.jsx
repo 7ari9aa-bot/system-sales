@@ -94,7 +94,23 @@ export default function GiftCards() {
     }
   };
 
+  const [voidingId, setVoidingId] = useState(null);
+
   const voidCard = async (card) => {
+    // Voiding destroys the remaining balance — never one click.
+    const confirmed = window.confirm(
+      card.status === "expired"
+        ? L(
+            `البطاقة المنتهية •••• ${card.code_last4} ما زالت تحمل ${moneyText(card.balance, card.currency)} التزامًا على المحل. إلغاؤها يُصفّر هذا الالتزام نهائيًا. هل تريد المتابعة؟`,
+            `Expired card •••• ${card.code_last4} still carries ${moneyText(card.balance, card.currency)} of shop liability. Voiding zeroes that liability for good. Continue?`
+          )
+        : L(
+            `إلغاء البطاقة •••• ${card.code_last4} يُتلف رصيدها المتبقي ${moneyText(card.balance, card.currency)} نهائيًا ولا يمكن التراجع عنه. هل تريد المتابعة؟`,
+            `Voiding card •••• ${card.code_last4} destroys its remaining balance of ${moneyText(card.balance, card.currency)} for good and cannot be undone. Continue?`
+          )
+    );
+    if (!confirmed) return;
+    setVoidingId(card.id);
     try {
       await api(`/customer-value/gift-cards/${card.id}/void`, {
         method: "POST",
@@ -103,6 +119,8 @@ export default function GiftCards() {
       await load();
     } catch (e) {
       setError(e?.message || L("تعذّر إلغاء البطاقة.", "Could not void the card."));
+    } finally {
+      setVoidingId(null);
     }
   };
 
@@ -221,10 +239,11 @@ export default function GiftCards() {
                 {(card.status === "active" || card.status === "expired") && (
                   <button
                     type="button"
+                    disabled={voidingId !== null}
                     onClick={() => voidCard(card)}
-                    className="rounded-lg border border-border px-2.5 py-1.5 text-[12.5px] font-medium hover:border-destructive hover:text-destructive"
+                    className="rounded-lg border border-border px-2.5 py-1.5 text-[12.5px] font-medium hover:border-destructive hover:text-destructive disabled:opacity-50"
                   >
-                    {L("إلغاء", "Void")}
+                    {voidingId === card.id ? L("جارٍ الإلغاء…", "Voiding…") : L("إلغاء", "Void")}
                   </button>
                 )}
               </li>

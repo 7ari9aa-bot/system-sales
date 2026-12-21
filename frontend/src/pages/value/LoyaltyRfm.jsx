@@ -42,20 +42,22 @@ export default function LoyaltyRfm() {
   const [rfm, setRfm] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // The form starts on defaults that are only honest for a shop that
+  // never saved a programme. Until the saved rules have actually
+  // loaded, the form stays disabled: saving the defaults over real
+  // rules would disable the programme and zero its rates.
+  const [programState, setProgramState] = useState("loading");
   const [redeemKey, rotateRedeemKey] = useAttemptKey(
     JSON.stringify([customer?.id, redeemPoints])
   );
 
-  const load = useCallback(async () => {
+  const loadProgram = useCallback(async () => {
+    setProgramState("loading");
     try {
-      const currencyQuery = merchantCurrency() ? `&currency=${merchantCurrency()}` : "";
-      const [programData, rfmData] = await Promise.all([
-        api(
-          "/customer-value/loyalty/program" +
-            (merchantCurrency() ? `?currency=${merchantCurrency()}` : "")
-        ),
-        api(`/customer-value/rfm?days=365${currencyQuery}`),
-      ]);
+      const programData = await api(
+        "/customer-value/loyalty/program" +
+          (merchantCurrency() ? `?currency=${merchantCurrency()}` : "")
+      );
       setProgram(programData.program);
       if (programData.program) {
         setForm({
@@ -65,12 +67,24 @@ export default function LoyaltyRfm() {
           min_redeem_points: String(programData.program.min_redeem_points),
         });
       }
-      setRfm(rfmData);
-      setError("");
+      setProgramState("ready");
     } catch (e) {
-      setError(e?.message || L("تعذّر تحميل بيانات الولاء.", "Could not load loyalty data."));
+      setProgramState("error");
+      setError(e?.message || L("تعذّر تحميل قواعد برنامج الولاء.", "Could not load the loyalty programme rules."));
     }
   }, []);
+
+  const load = useCallback(async () => {
+    // Programme and RFM load independently: an RFM failure must not
+    // leave the rules form sitting on unsaved defaults.
+    loadProgram();
+    try {
+      const currencyQuery = merchantCurrency() ? `&currency=${merchantCurrency()}` : "";
+      setRfm(await api(`/customer-value/rfm?days=365${currencyQuery}`));
+    } catch (e) {
+      setError(e?.message || L("تعذّر تحميل تصنيف RFM.", "Could not load the RFM classification."));
+    }
+  }, [loadProgram]);
 
   useEffect(() => {
     load();
@@ -87,6 +101,7 @@ export default function LoyaltyRfm() {
   }, [customer]);
 
   const saveProgram = async () => {
+    if (programState !== "ready") return;
     setBusy(true);
     try {
       const data = await api("/customer-value/loyalty/program", {
@@ -149,6 +164,7 @@ export default function LoyaltyRfm() {
           <label className="flex items-center gap-2 text-[13px] font-medium">
             <input
               type="checkbox"
+              disabled={programState !== "ready"}
               checked={form.enabled}
               onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
             />
@@ -164,6 +180,7 @@ export default function LoyaltyRfm() {
               {L("النقاط عن كل وحدة عملة في الطلب", "Points per currency unit of an order")}
               <input
                 type="number" min="0" step="0.0001"
+                disabled={programState !== "ready"}
                 value={form.points_per_currency_unit}
                 onChange={(e) => setForm({ ...form, points_per_currency_unit: e.target.value })}
                 className={`${inputClass} mt-1.5`}
@@ -173,6 +190,7 @@ export default function LoyaltyRfm() {
               {L("النقاط مقابل وحدة رصيد واحدة", "Points per one unit of credit")}
               <input
                 type="number" min="1" step="1"
+                disabled={programState !== "ready"}
                 value={form.points_per_credit_unit}
                 onChange={(e) => setForm({ ...form, points_per_credit_unit: e.target.value })}
                 className={`${inputClass} mt-1.5`}
@@ -182,15 +200,38 @@ export default function LoyaltyRfm() {
               {L("الحد الأدنى لنقاط التحويل", "Minimum points to convert")}
               <input
                 type="number" min="1" step="1"
+                disabled={programState !== "ready"}
                 value={form.min_redeem_points}
                 onChange={(e) => setForm({ ...form, min_redeem_points: e.target.value })}
                 className={`${inputClass} mt-1.5`}
               />
             </label>
           </div>
+          {programState === "loading" && (
+            <p className="text-[12.5px] text-muted-foreground">
+              {L("جارٍ تحميل القواعد المحفوظة…", "Loading the saved rules…")}
+            </p>
+          )}
+          {programState === "error" && (
+            <div className="flex items-center gap-3">
+              <p className="text-[12.5px] text-destructive">
+                {L(
+                  "لم تُحمّل القواعد المحفوظة، فالحفظ معطّل حتى لا تُكتب القيم الافتراضية فوقها.",
+                  "The saved rules did not load, so saving is disabled rather than writing defaults over them."
+                )}
+              </p>
+              <button
+                type="button"
+                onClick={loadProgram}
+                className="rounded-lg border border-border px-2.5 py-1.5 text-[12.5px] font-medium hover:border-primary"
+              >
+                {L("إعادة المحاولة", "Retry")}
+              </button>
+            </div>
+          )}
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || programState !== "ready"}
             onClick={saveProgram}
             className="self-start rounded-xl bg-primary px-4 py-2 text-[13px] font-semibold text-primary-foreground disabled:opacity-50"
           >

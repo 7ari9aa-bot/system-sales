@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { Search } from "lucide-react";
 import { api } from "@/lib/api";
@@ -161,11 +161,28 @@ function freshAttemptKey() {
  * retried (a lost response replays instead of moving money twice), new
  * when the values change, and rotated after a success so the next
  * identical operation is a new movement, not a replay.
+ *
+ * Keys are remembered per signature for the life of the form: editing
+ * the amount away and back after a lost response returns to the SAME
+ * key, so the retry replays the original movement instead of minting a
+ * second gift card whose predecessor's code is already lost. Only a
+ * confirmed success (the rotate call) forgets a signature's key.
  */
 export function useAttemptKey(signature) {
+  const keysBySignature = useRef(new Map());
   const [nonce, setNonce] = useState(0);
-  const key = useMemo(() => freshAttemptKey(), [signature, nonce]);
-  return [key, () => setNonce((n) => n + 1)];
+  const key = useMemo(() => {
+    if (!keysBySignature.current.has(signature)) {
+      keysBySignature.current.set(signature, freshAttemptKey());
+    }
+    return keysBySignature.current.get(signature);
+    // nonce forces a fresh key after rotate() forgets the signature
+  }, [signature, nonce]);
+  const rotate = () => {
+    keysBySignature.current.delete(signature);
+    setNonce((n) => n + 1);
+  };
+  return [key, rotate];
 }
 
 /** Pick a real product variant by name/SKU search, for a restock return. */

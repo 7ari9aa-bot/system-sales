@@ -126,3 +126,73 @@ test("gift issue retry reuses one idempotency key and sends the shop currency", 
   expect(posts[0].currency).toBe("SAR");
   setShopCurrency("");
 });
+
+test("loyalty rules cannot be saved over defaults when the load fails", async () => {
+  apiMock.mockImplementation((path) => {
+    const p = String(path);
+    if (p === "/customer-value/loyalty/program") {
+      return Promise.reject(new Error("انقطع الاتصال"));
+    }
+    if (p.startsWith("/customer-value/rfm")) {
+      return Promise.resolve({ days: 365, currency: "EGP", customers: [], segments: {} });
+    }
+    return Promise.resolve({});
+  });
+  renderPage(LoyaltyRfm, "/value/loyalty");
+  await screen.findByText(/لم تُحمّل القواعد المحفوظة/);
+  expect(screen.getByText("حفظ القواعد").disabled).toBe(true);
+  expect(screen.getByText("إعادة المحاولة")).toBeTruthy();
+});
+
+test("gift issue key survives editing the amount away and back", async () => {
+  const posts = [];
+  apiMock.mockImplementation((path, opts) => {
+    const p = String(path);
+    if (p === "/customer-value/gift-cards" && !opts?.method) {
+      return Promise.resolve({ cards: [] });
+    }
+    if (p === "/customer-value/gift-cards" && opts?.method === "POST") {
+      posts.push(JSON.parse(opts.body));
+      if (posts.length === 1) return Promise.reject(new Error("انقطع الاتصال"));
+      return Promise.resolve({ id: "g-3", code: null, code_last4: "PQRS", replayed: true });
+    }
+    return Promise.resolve({});
+  });
+  renderPage(GiftCards, "/value/gift");
+  await screen.findByText("لا توجد بطاقات هدايا بعد.");
+  const amount = screen.getByLabelText("القيمة");
+  fireEvent.change(amount, { target: { value: "300" } });
+  fireEvent.click(screen.getByText("إصدار البطاقة"));
+  await screen.findByText("انقطع الاتصال");
+  // Edit away and back to the same value: still the same attempt.
+  fireEvent.change(amount, { target: { value: "250" } });
+  fireEvent.change(amount, { target: { value: "300" } });
+  fireEvent.click(screen.getByText("إصدار البطاقة"));
+  await screen.findByText("أُصدرت هذه البطاقة من قبل");
+  expect(posts).toHaveLength(2);
+  expect(posts[1].idempotency_key).toBe(posts[0].idempotency_key);
+});
+
+test("voiding a gift card asks first and does nothing when refused", async () => {
+  const calls = [];
+  apiMock.mockImplementation((path, opts) => {
+    const p = String(path);
+    calls.push([p, opts?.method]);
+    if (p === "/customer-value/gift-cards" && !opts?.method) {
+      return Promise.resolve({
+        cards: [
+          { id: "g-9", code_last4: "PQRS", balance: "120.00", currency: "EGP", status: "active", recipient_name: "" },
+        ],
+      });
+    }
+    return Promise.resolve({});
+  });
+  const confirmSpy = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirmSpy);
+  renderPage(GiftCards, "/value/gift");
+  await screen.findByText(/PQRS/);
+  fireEvent.click(screen.getByText("إلغاء"));
+  expect(confirmSpy).toHaveBeenCalledTimes(1);
+  expect(calls.some(([p]) => p.includes("/void"))).toBe(false);
+  vi.unstubAllGlobals();
+});
