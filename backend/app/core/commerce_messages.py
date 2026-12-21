@@ -276,6 +276,7 @@ MESSAGES: dict[str, str] = {
     "this supplier is inactive": "هذا المورد موقوف",
     "a transfer that has shipped cannot be cancelled": "لا يمكن إلغاء تحويل بدأ شحنه",
     "this purchase order is already cancelled": "أمر الشراء هذا ملغي بالفعل",
+    "this sale was already returned: it cannot be exchanged": "هذه الفاتورة مُرتجعة بالفعل؛ لا يمكن الاستبدال ضدها",
     "a received purchase order cannot be cancelled: register a supplier return instead": "لا يمكن إلغاء أمر شراء تم استلامه؛ سجّل مرتجعًا إلى المورد بدلًا من ذلك",
     "a posted goods receipt cannot be cancelled": "لا يمكن إلغاء إذن استلام مرحّل",
     "a transfer suggestion approves into a transfer, not an order": "اقتراح التحويل يُعتمد تحويلًا لا أمر شراء",

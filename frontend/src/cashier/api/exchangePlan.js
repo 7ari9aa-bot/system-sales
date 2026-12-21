@@ -12,7 +12,7 @@
  */
 import { fromMinor, toMinor } from "./money";
 import { buildTender } from "./tenderPlan";
-import { estimateRefundMinor, wireLine } from "./returnPlan";
+import { estimateRefundMinor, METHOD_LABEL, METHOD_LABEL_EN, wireLine } from "./returnPlan";
 import { fmtMoney, uiDir } from "@/cashier/lib/format";
 
 /** difference = replacement total - estimated return value (cents). Replacement total is the backend quote. */
@@ -148,26 +148,6 @@ export function settlementSummary(result, lang) {
   }
   return parts.join(" — ");
 }
-
-const METHOD_LABEL = {
-  cash: "نقدي",
-  card: "بطاقة",
-  transfer: "تحويل",
-  bank_transfer: "تحويل بنكي",
-  wallet: "محفظة",
-  credit_gift: "رصيد المتجر/بطاقة هدية",
-  manual: "حساب العميل",
-};
-
-const METHOD_LABEL_EN = {
-  cash: "Cash",
-  card: "Card",
-  transfer: "Transfer",
-  bank_transfer: "Bank transfer",
-  wallet: "Wallet",
-  credit_gift: "Store credit/gift card",
-  manual: "Customer account",
-};
 
 /** Backend refusals in plain Arabic; anything unknown is passed through, never hidden. */
 export function exchangeErrorMessage(err) {

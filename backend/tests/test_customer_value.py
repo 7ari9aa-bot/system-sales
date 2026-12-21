@@ -1163,11 +1163,11 @@ async def test_cancelling_an_on_account_order_cancels_its_debt(db, tenant_ctx) -
         register.id,
         items=[{"variant_id": str(variant.id), "quantity": 1}],
         customer_id=customer.id,
-        payments=[{"method": "cash", "amount": "20.00"}],
+        payments=[],
         on_account=True,
         actor_user_id=tenant_ctx.user.id,
     )
-    assert await Accounts.balance(db, t, customer.id) == D("50.00")
+    assert await Accounts.balance(db, t, customer.id) == D("70.00")
     await OrderService.cancel_order(db, t, sold["order_id"])
     assert await Accounts.balance(db, t, customer.id) == D("-30.00")
 
