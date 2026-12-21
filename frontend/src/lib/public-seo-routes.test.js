@@ -165,12 +165,6 @@ describe('vercel rewrites (no soft 404)', () => {
     for (const path of ['/brand-marketing', '/brand-marketing/chat', '/brand-marketing/library', '/plans']) {
       expect(matchesSpa(path), path).toBe(true);
     }
-    // Customer value (live 2026-12-21): /value/* routed in DashboardRoutes
-    // but missing from APP_PATH_PREFIXES, so a cold load answered the
-    // host 404. Hardcoded for the same reason as above.
-    for (const path of ['/value/credit', '/value/gift', '/value/loyalty']) {
-      expect(matchesSpa(path), path).toBe(true);
-    }
     expect(matchesSpa('/apps')).toBe(false); // marketing hub, prerendered/redirected
     expect(matchesSpa('/apps/apparel')).toBe(false);
   });

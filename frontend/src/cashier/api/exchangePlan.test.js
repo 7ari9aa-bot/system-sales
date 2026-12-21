@@ -253,18 +253,16 @@ describe("the exchange methods the server actually knows", () => {
   });
 });
 
-describe("credit/gift exchange figures (PR #434 round three)", () => {
-  it("labels credit_gift and manual in Arabic, never raw keys", () => {
+describe("exchange account-leg figures", () => {
+  it("labels manual in Arabic, never the raw key", () => {
     const text = settlementSummary({
       settlement: "refunded",
-      settled_amount: "100.00",
-      refunded: "100.00",
-      settled_by_method: { credit_gift: "40.00", manual: "60.00" },
+      settled_amount: "60.00",
+      refunded: "60.00",
+      settled_by_method: { manual: "60.00" },
       uncollected: "0.00",
     });
-    expect(text).toContain("رصيد المتجر/بطاقة هدية 40.00");
     expect(text).toContain("آجل 60.00");
-    expect(text).not.toContain("credit_gift");
     expect(text).not.toContain("manual");
   });
 });

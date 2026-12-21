@@ -105,7 +105,7 @@ async def list_orders(
 
     def _row(o):
         position = positions[o.id]
-        collected = net_collected(position["settled"], position["refunded"]) + position["redeemed"]
+        collected = net_collected(position["settled"], position["refunded"])
         return {
             "id": str(o.id),
             "number": o.number,
@@ -121,8 +121,7 @@ async def list_orders(
                 max(
                     order_balance(
                         Decimal(str(o.grand_total)), position["settled"], position["refunded"]
-                    )
-                    - position["redeemed"],
+                    ),
                     Decimal("0.00"),
                 )
             ),

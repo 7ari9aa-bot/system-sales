@@ -58,7 +58,6 @@ const OwnerConsole = lazy(() => import('@/pages/OwnerConsole'));
 // «My Website» — a pointer to the standalone Fihrist Sites platform (Fihrist no longer builds sites).
 const Websites = lazy(() => import('@/pages/Websites'));
 const DraftCarts = lazy(() => import('@/pages/DraftCarts'));
-const CustomerValuePages = lazy(() => import('@/pages/value'));
 const DraftCheckout = lazy(() => import('@/pages/DraftCheckout'));
 // Lazy like every other route: the settings shell (sidebar, search,
 // access context, settings CSS) was the only eager layout besides the
@@ -221,7 +220,6 @@ const DashboardRoutes = () => (
         <Route path="/usage" element={<Navigate to="/settings/usage" replace />} />
         <Route path="/website" element={<Websites />} />
         <Route path="/website/draft-carts" element={<DraftCarts />} />
-        <Route path="/value/*" element={<CustomerValuePages />} />
       </Route>
       <Route element={<ProtectedRoute />}>
         {/* Sign-in/apps layer, outside the dashboard shell: the one-click
@@ -478,7 +476,7 @@ function AppShell() {
  * flash on the homepage were both this one-size fallback. */
 function BootFallback() {
   const { pathname } = useLocation();
-  if (/^\/(dashboard|inbox|instagram|facebook|customers|notifications|products|inventory|pos|cashier|sales-assistant|marketing|brand-marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders|value)(\/|$)/.test(pathname)) {
+  if (/^\/(dashboard|inbox|instagram|facebook|customers|notifications|products|inventory|pos|cashier|sales-assistant|marketing|brand-marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders)(\/|$)/.test(pathname)) {
     return <AppShellSkeleton />;
   }
   if (/^\/(login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/.test(pathname)) {

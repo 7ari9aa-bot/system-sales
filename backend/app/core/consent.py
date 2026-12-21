@@ -40,9 +40,7 @@ from app.core.errors import ValidationError
 MARKETING_PURPOSE = "marketing"
 
 # The purposes the Consent ledger records (see privacy/router.py ConsentGrant).
-CONSENT_PURPOSES = frozenset(
-    {"service_messages", MARKETING_PURPOSE, "ai_processing", "analytics", "personalization"}
-)
+CONSENT_PURPOSES = frozenset({"service_messages", MARKETING_PURPOSE, "ai_processing", "analytics"})
 
 # Purposes that may NOT reach a customer without a currently-granted consent.
 #

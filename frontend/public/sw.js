@@ -27,7 +27,7 @@ const ASSET_CACHE = "fihrist-assets-v1";
 const ASSET_LIMIT = 400;
 const SHELL_URL = "/index.html";
 const APP_ROUTE =
-  /^\/(dashboard|inbox|instagram|facebook|customers|products|inventory|pos|cashier|sales-assistant|marketing|brand-marketing|plans|analytics|owner|usage|website|settings|choose-app|apps|setup|orders|value|login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/;
+  /^\/(dashboard|inbox|instagram|facebook|customers|products|inventory|pos|cashier|sales-assistant|marketing|brand-marketing|plans|analytics|owner|usage|website|settings|choose-app|apps|setup|orders|login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

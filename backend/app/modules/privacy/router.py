@@ -19,7 +19,6 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.core.errors import NotFoundError, ValidationError
-from app.core.verticals import resolve_tenant_vertical
 from app.modules.identity.deps import DbSession, TenantContext, require_permission
 from app.modules.privacy.models import Consent, DataSubjectRequest
 from app.modules.privacy.service import ConsentService, DataRequestService, DeletionService
@@ -40,9 +39,7 @@ class ConsentGrant(BaseModel):
     channel: str = Field(
         pattern="^(whatsapp|instagram|messenger|facebook|telegram|webchat|in_store|email|sms)$"
     )
-    purpose: str = Field(
-        pattern="^(service_messages|marketing|ai_processing|analytics|personalization)$"
-    )
+    purpose: str = Field(pattern="^(service_messages|marketing|ai_processing|analytics)$")
     source: str | None = Field(default=None, max_length=63)
     proof: dict = Field(default_factory=dict)
 
@@ -110,20 +107,7 @@ async def list_consents(
 
 @router.post("/consents", status_code=201)
 async def grant_consent(ctx: WriteCtx, body: ConsentGrant):
-    """Record a grant of consent for one purpose + channel, with source/proof.
-
-    ``personalization`` is the apparel profile's consent: granting it is
-    part of the apparel-only customer-value surface, so a non-apparel
-    workspace gets the same 404 as there instead of a side door.
-    Revoking it stays open everywhere — withdrawing consent must never
-    depend on the shop's vertical.
-    """
-    if body.purpose == "personalization":
-        vertical = await resolve_tenant_vertical(
-            ctx.session, ctx.tenant_id, getattr(ctx, "workspace_id", None)
-        )
-        if vertical != "apparel":
-            raise HTTPException(status_code=404, detail="Not found")
+    """Record a grant of consent for one purpose + channel, with source/proof."""
     consent = await ConsentService.grant(
         ctx.session,
         ctx.tenant_id,
@@ -140,8 +124,7 @@ async def grant_consent(ctx: WriteCtx, body: ConsentGrant):
 async def revoke_consent(ctx: WriteCtx, consent_id: uuid.UUID):
     """Revoke a consent (recorded, not deleted — the ledger stays append-only).
 
-    Through the service, never a bare status flip here: revoking the
-    last personalization grant erases the derived profile with it.
+    Through the service, never a bare status flip here.
     """
     consent = await ConsentService.revoke_one(ctx.session, ctx.tenant_id, consent_id)
     return _consent_dict(consent)

@@ -16,13 +16,6 @@ export function setShopCurrency(code) {
   CURRENCY_CODE = currencyLabel(code) ? String(code).trim().toUpperCase() : "";
 }
 
-/** The shop's ISO currency code as last set from the signed-in tenant, or
- *  "" when unknown yet. Money writes send this so a SAR shop never posts
- *  an EGP movement by default; the server still judges it (§47). */
-export function shopCurrencyCode() {
-  return CURRENCY_CODE;
-}
-
 /** The sign amounts are written with right now, in the UI language (round 3:
  *  English mode read the Arabic sign because the sign was frozen at sign-in). Cached per
  *  code+language so table rows do not rebuild an Intl formatter each. */

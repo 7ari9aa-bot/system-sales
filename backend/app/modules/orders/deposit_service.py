@@ -230,18 +230,13 @@ class DepositService:
             .scalar_subquery()
         )
         gross, returned = (await session.execute(select(collected, refunded))).one()
-        from app.core.customer_value import order_redemption_net
-
-        redeemed = await order_redemption_net(session, tenant_id, order.id)
         return {
             "order_id": order.id,
             "currency": order.currency,
             "grand_total": currency_amount(order.grand_total, "grand_total", order.currency),
             "deposit": deposit,
             "remaining_balance": remaining_balance(
-                order.grand_total,
-                net_collected(gross, returned) + redeemed,
-                currency=order.currency,
+                order.grand_total, net_collected(gross, returned), currency=order.currency
             ),
             "policy_version": policy.version if policy else None,
             "deposit_type": policy.deposit_type if policy else None,
