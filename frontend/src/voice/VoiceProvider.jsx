@@ -90,6 +90,7 @@ export const DASHBOARD_VOICE_PATHS = [
   "/website",
   "/settings",
   "/orders",
+  "/value",
 ];
 
 export function shouldShowIdleVoiceCircle(pathname = "", user = null) {
