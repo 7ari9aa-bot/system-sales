@@ -46,7 +46,6 @@ export function palettePages({ t, apparel, marketingGate, isPlatformAdmin }) {
   }
   pages.push(
     { to: "/analytics", label: t("nav.analytics") },
-    { to: "/analytics/decision", label: t("nav.decisionReport") },
     { to: "/website", label: t("nav.website") },
     { to: "/settings", label: t("nav.settings") },
     { to: "/settings/plan", label: t("nav.usage") },

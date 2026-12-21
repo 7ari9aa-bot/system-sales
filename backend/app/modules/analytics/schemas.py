@@ -463,29 +463,3 @@ class AnalyticsCardsOut(BaseModel):
     period: dict[str, Any]
     cards: dict[str, MetricEnvelopeOut]
     items: list[dict[str, Any]] = []
-
-
-class DecisionReportOut(BaseModel):
-    """``GET /analytics/decision-report`` — owner numbers as decisions.
-
-    Every figure inside is its owner's envelope or block (metric
-    envelopes carry definition/basis/freshness; stock bands and the
-    inventory value carry their own ``as_of``), assembled under one
-    report ``as_of``. Nested blocks stay dicts, like the cards payload:
-    the envelope contract is ``MetricEnvelopeOut``, stated once there.
-    """
-
-    model_config = ConfigDict(extra="allow")
-
-    as_of: IsoInstant
-    timezone: str
-    currency: str
-    registry_version: str
-    period: dict[str, Any]
-    comparison: dict[str, Any]
-    actions: list[dict[str, Any]]
-    headline: dict[str, Any]
-    margin: dict[str, Any]
-    stock: dict[str, Any]
-    dead_stock: MetricEnvelopeOut
-    demand_during_stockout: dict[str, Any]
