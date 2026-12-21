@@ -1239,6 +1239,7 @@ class LoyaltyService:
         points_per_currency_unit: Decimal,
         points_per_credit_unit: int,
         min_redeem_points: int,
+        actor_user_id: uuid.UUID | None = None,
     ) -> LoyaltyProgram:
         currency = await tenant_currency(session, tenant_id, currency)
         rate = Decimal(str(points_per_currency_unit))
@@ -1283,6 +1284,23 @@ class LoyaltyService:
         )
         program_id = (await session.execute(stmt)).scalar_one()
         await session.flush()
+        # Rule changes reprice every future earn/conversion: announce
+        # who changed them and to what, in the same transaction.
+        await add_outbox_event(
+            session,
+            aggregate_type="loyalty_program",
+            aggregate_id=program_id,
+            event_type="loyalty.program_changed",
+            tenant_id=tenant_id,
+            payload={
+                "currency": currency,
+                "enabled": enabled,
+                "points_per_currency_unit": str(rate),
+                "points_per_credit_unit": points_per_credit_unit,
+                "min_redeem_points": min_redeem_points,
+                "actor_user_id": str(actor_user_id) if actor_user_id else None,
+            },
+        )
         return (
             await session.execute(
                 select(LoyaltyProgram)
@@ -1909,8 +1927,17 @@ class PreferenceService:
             # basis: purge it on sight instead of serving it.
             row = await PreferenceService._row(session, tenant_id, customer_id, for_update=True)
             if row is not None:
+                row_id = row.id
                 await session.delete(row)
                 await session.flush()
+                await add_outbox_event(
+                    session,
+                    aggregate_type="customer_preference",
+                    aggregate_id=row_id,
+                    event_type="customer_preference.erased",
+                    tenant_id=tenant_id,
+                    payload={"customer_id": str(customer_id)},
+                )
             from app.core.customer_value import scrub_merge_profile_snapshots
 
             await scrub_merge_profile_snapshots(session, tenant_id, customer_id)
@@ -1946,6 +1973,17 @@ class PreferenceService:
         preference.consent_id = consent.id
         preference.updated_by_user_id = actor_user_id
         await session.flush()
+        await add_outbox_event(
+            session,
+            aggregate_type="customer_preference",
+            aggregate_id=preference.id,
+            event_type="customer_preference.updated",
+            tenant_id=tenant_id,
+            payload={
+                "customer_id": str(customer_id),
+                "actor_user_id": str(actor_user_id) if actor_user_id else None,
+            },
+        )
         return preference
 
     @staticmethod
@@ -1960,8 +1998,17 @@ class PreferenceService:
         for target in {customer_id, canonical}:
             preference = await PreferenceService._row(session, tenant_id, target, for_update=True)
             if preference is not None:
+                preference_id = preference.id
                 await session.delete(preference)
                 erased = True
+                await add_outbox_event(
+                    session,
+                    aggregate_type="customer_preference",
+                    aggregate_id=preference_id,
+                    event_type="customer_preference.erased",
+                    tenant_id=tenant_id,
+                    payload={"customer_id": str(target)},
+                )
         if erased:
             await session.flush()
         # The merge log's snapshot is the same derived data; erasing

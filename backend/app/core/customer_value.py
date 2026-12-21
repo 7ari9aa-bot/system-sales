@@ -1103,13 +1103,15 @@ async def reverse_order_account_balance(
     # The account row lock serialises against every other posting for
     # this customer (the customer_accounts house order), so the sums
     # below cannot race a charge/payment landing beside them.
-    await session.execute(
-        text(
-            "SELECT id FROM customer_accounts WHERE tenant_id = :t "
-            "AND customer_id = :cid FOR UPDATE"
-        ),
-        {"t": tenant_id, "cid": customer_id},
-    )
+    account_id = (
+        await session.execute(
+            text(
+                "SELECT id FROM customer_accounts WHERE tenant_id = :t "
+                "AND customer_id = :cid FOR UPDATE"
+            ),
+            {"t": tenant_id, "cid": customer_id},
+        )
+    ).scalar_one_or_none()
     owed = Decimal(
         str(
             (
@@ -1142,6 +1144,7 @@ async def reverse_order_account_balance(
             or 0
         )
     ).quantize(_CENT)
+    entry_id = uuid.uuid4()
     await session.execute(
         text(
             "INSERT INTO customer_ledger "
@@ -1151,7 +1154,7 @@ async def reverse_order_account_balance(
             " :actor, :balance_after)"
         ),
         {
-            "id": uuid.uuid4(),
+            "id": entry_id,
             "t": tenant_id,
             "cid": customer_id,
             "amount": -owed,
@@ -1166,6 +1169,24 @@ async def reverse_order_account_balance(
         },
     )
     await session.flush()
+    # The reversal moves what the customer owes: announce it in the
+    # same transaction, or downstream consumers reconcile a balance
+    # that changed with no event explaining why.
+    await add_outbox_event(
+        session,
+        aggregate_type="customer_account",
+        aggregate_id=account_id or customer_id,
+        event_type="customer_account.order_reversed",
+        tenant_id=tenant_id,
+        payload={
+            "customer_id": str(customer_id),
+            "order_id": str(order_id),
+            "amount": str(-owed),
+            "balance_after": str(balance - owed),
+            "entry_id": str(entry_id),
+            "actor_user_id": str(actor_user_id) if actor_user_id else None,
+        },
+    )
     return owed
 
 
@@ -1249,6 +1270,7 @@ async def _credit_entry(
     idempotency_key,
     actor_user_id,
 ) -> None:
+    entry_id = uuid.uuid4()
     await session.execute(
         text(
             "INSERT INTO store_credit_entries "
@@ -1259,7 +1281,7 @@ async def _credit_entry(
             " :currency, :reason, 'identity_merge', :event, :key, :actor)"
         ),
         {
-            "id": uuid.uuid4(),
+            "id": entry_id,
             "t": tenant_id,
             "account": account_id,
             "cid": customer_id,
@@ -1270,6 +1292,24 @@ async def _credit_entry(
             "event": event_id,
             "key": idempotency_key,
             "actor": actor_user_id,
+        },
+    )
+    # A merge/undo transfer is a money movement like any other: it
+    # announces itself in the same transaction or downstream
+    # reconciliation never sees the balance change hands.
+    await add_outbox_event(
+        session,
+        aggregate_type="store_credit_account",
+        aggregate_id=account_id,
+        event_type="store_credit.adjust",
+        tenant_id=tenant_id,
+        payload={
+            "customer_id": str(customer_id),
+            "amount": str(amount),
+            "balance_after": str(balance_after),
+            "currency": currency,
+            "entry_id": str(entry_id),
+            "identity_merge_event_id": str(event_id),
         },
     )
 
@@ -1287,6 +1327,7 @@ async def _points_entry(
     idempotency_key,
     actor_user_id,
 ) -> None:
+    entry_id = uuid.uuid4()
     await session.execute(
         text(
             "INSERT INTO loyalty_entries "
@@ -1296,7 +1337,7 @@ async def _points_entry(
             " 'identity_merge', :event, :reason, :key, :actor)"
         ),
         {
-            "id": uuid.uuid4(),
+            "id": entry_id,
             "t": tenant_id,
             "account": account_id,
             "cid": customer_id,
@@ -1306,6 +1347,20 @@ async def _points_entry(
             "reason": reason,
             "key": idempotency_key,
             "actor": actor_user_id,
+        },
+    )
+    await add_outbox_event(
+        session,
+        aggregate_type="loyalty_account",
+        aggregate_id=account_id,
+        event_type="loyalty.adjust",
+        tenant_id=tenant_id,
+        payload={
+            "customer_id": str(customer_id),
+            "points": points,
+            "balance_after": balance_after,
+            "entry_id": str(entry_id),
+            "identity_merge_event_id": str(event_id),
         },
     )
 

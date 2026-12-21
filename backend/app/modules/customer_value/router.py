@@ -453,6 +453,7 @@ async def put_loyalty_program(ctx: ManagerCtx, body: LoyaltyProgramIn):
         points_per_currency_unit=body.points_per_currency_unit,
         points_per_credit_unit=body.points_per_credit_unit,
         min_redeem_points=body.min_redeem_points,
+        actor_user_id=ctx.user.id,
     )
     return {"program": _program_dict(program)}
 

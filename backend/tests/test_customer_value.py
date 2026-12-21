@@ -405,6 +405,26 @@ def test_rfm_ties_share_a_score() -> None:
     ]
     scored = score_customers(aggregates)
     assert len({(s.recency_score, s.frequency_score, s.monetary_score) for s in scored}) == 1
+    # A fully tied shop is nobody's champions: middle scores throughout.
+    assert scored[0].segment != "champions"
+    assert scored[0].frequency_score == 3
+
+
+def test_rfm_tied_majority_is_not_loyal() -> None:
+    """90 of 100 bought once: frequency 1 is the norm, not the top band."""
+    aggregates = [
+        CustomerAggregate(uuid.uuid4(), recency_days=5, frequency=1, monetary=D("100"))
+        for _ in range(90)
+    ] + [
+        CustomerAggregate(uuid.uuid4(), recency_days=5, frequency=10, monetary=D("1000"))
+        for _ in range(10)
+    ]
+    scored = score_customers(aggregates)
+    once = [s for s in scored if s.frequency == 1]
+    often = [s for s in scored if s.frequency == 10]
+    assert all(s.frequency_score <= 3 for s in once)
+    assert all(s.segment not in ("loyal", "champions") for s in once)
+    assert all(s.frequency_score == 5 for s in often)
 
 
 async def test_money_rejects_sub_cent_and_over_cap(db, tenant_ctx) -> None:
@@ -1899,3 +1919,97 @@ async def test_second_generation_exchange_moves_account_leg_again(db, tenant_ctx
     )
     assert D(returned["refunded"]) == D("100.00")
     assert await Accounts.balance(db, t, customer.id) == D("-30.00")
+
+
+# ------------------------------------------ outbox coverage (review 4) ----
+
+
+async def _outbox_payloads(db, tenant_id, event_type):
+    from sqlalchemy import text
+
+    return (
+        (
+            await db.execute(
+                text(
+                    "SELECT payload FROM outbox_events "
+                    "WHERE meta->>'tenant_id' = :t "
+                    "AND payload->>'event_type' = :type"
+                ),
+                {"t": str(tenant_id), "type": event_type},
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def test_programme_change_and_account_reversal_emit_events(db, tenant_ctx) -> None:
+    from app.core.customer_value import reverse_order_account_balance
+    from app.modules.customer_accounts.service import CustomerAccountService as Accounts
+
+    t = tenant_ctx.tenant_id
+    await LoyaltyService.upsert_program(
+        db,
+        t,
+        enabled=True,
+        points_per_currency_unit=D("2"),
+        points_per_credit_unit=50,
+        min_redeem_points=20,
+        actor_user_id=tenant_ctx.user.id,
+    )
+    events = await _outbox_payloads(db, t, "loyalty.program_changed")
+    assert len(events) == 1
+    assert events[0]["enabled"] is True
+    assert events[0]["actor_user_id"] == str(tenant_ctx.user.id)
+
+    customer = await _customer(db, tenant_ctx)
+    await Accounts.open_account(db, t, customer.id, credit_limit="500")
+    order = await _order(db, t, customer.id, total="100.00", status="completed")
+    await Accounts.charge(db, t, customer.id, sale_total="100", order_id=order.id)
+    reversed_amount = await reverse_order_account_balance(db, t, order_id=order.id)
+    assert reversed_amount == D("100.00")
+    events = await _outbox_payloads(db, t, "customer_account.order_reversed")
+    assert len(events) == 1
+    assert events[0]["amount"] == "-100.00"
+    assert events[0]["order_id"] == str(order.id)
+
+
+async def test_merge_transfer_and_preference_write_emit_events(db, tenant_ctx) -> None:
+    from app.modules.customers.services.merge import IdentityMergeService
+
+    t = tenant_ctx.tenant_id
+    survivor = await _customer(db, tenant_ctx)
+    away = await _customer(db, tenant_ctx)
+    await StoreCreditService.move(
+        db, t, customer_id=away.id, kind="issue", amount=D("90"), reason="x"
+    )
+    await LoyaltyService.adjust(db, t, customer_id=away.id, points=70, reason="x")
+    await ConsentService.grant(
+        db, t, customer_id=away.id, channel="in_store", purpose="personalization"
+    )
+    await PreferenceService.upsert(
+        db, t, customer_id=away.id, preferred_size="L", preferred_colors=["أسود"], occasions=[]
+    )
+    pref_events = await _outbox_payloads(db, t, "customer_preference.updated")
+    assert len(pref_events) == 1
+    assert "أسود" not in str(pref_events[0])  # ids only, never profile fields
+
+    await IdentityMergeService.merge(
+        db,
+        t,
+        canonical_customer_id=survivor.id,
+        merged_away_customer_id=away.id,
+        permission_codes={"pos:override"},
+    )
+    credit_events = [
+        e
+        for e in await _outbox_payloads(db, t, "store_credit.adjust")
+        if e.get("identity_merge_event_id")
+    ]
+    assert sorted(e["amount"] for e in credit_events) == ["-90.00", "90.00"]
+    points_events = [
+        e
+        for e in await _outbox_payloads(db, t, "loyalty.adjust")
+        if e.get("identity_merge_event_id")
+    ]
+    assert sorted(e["points"] for e in points_events) == [-70, 70]

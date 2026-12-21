@@ -219,6 +219,11 @@ DOMAIN_PRIORITIES: dict[str, EventPriority] = {
     "loyalty.adjust": EventPriority.CRITICAL_SYSTEM,
     "loyalty.earn_reversal": EventPriority.CRITICAL_SYSTEM,
     "no_receipt_return.created": EventPriority.CRITICAL_SYSTEM,
+    "customer_account.order_reversed": EventPriority.CRITICAL_SYSTEM,
+    # Programme rules are configuration, like settings.changed.
+    "loyalty.program_changed": EventPriority.NORMAL_AUTOMATION,
+    "customer_preference.updated": EventPriority.NORMAL_AUTOMATION,
+    "customer_preference.erased": EventPriority.NORMAL_AUTOMATION,
 }
 
 

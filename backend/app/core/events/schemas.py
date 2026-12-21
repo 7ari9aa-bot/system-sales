@@ -230,6 +230,14 @@ DOMAIN_EVENT_TYPES: tuple[str, ...] = (
     "loyalty.adjust",
     "loyalty.earn_reversal",
     "no_receipt_return.created",
+    # Movements that used to post silently: an order's account leg
+    # reversed by a credit/gift redemption or a cancellation, loyalty
+    # programme rule changes, and consented-profile writes/erasures
+    # (ids only — profile fields never ride the stream).
+    "customer_account.order_reversed",
+    "loyalty.program_changed",
+    "customer_preference.updated",
+    "customer_preference.erased",
     "privacy.customer_deleted",
     "privacy.customer_purge_required",
     # §126: saga orchestration milestones (core/saga.py).

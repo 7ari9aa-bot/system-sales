@@ -20,6 +20,7 @@ import uuid
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from decimal import Decimal
+from math import ceil
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,29 +46,28 @@ class RfmScore:
 def _quintile_scores(values: list[tuple[uuid.UUID, Decimal]], *, higher_is_better: bool) -> dict:
     """Map each customer to a 1-5 score by quintile of ``values``.
 
-    With fewer than five customers quintiles collapse: the best still gets
-    5 and the worst 1, spread by rank position rather than by pretending
-    five distinct bands exist.
+    The score is the quintile band of the tied group's MIDPOINT
+    percentile: (customers strictly worse + half the tied group) / n.
+    Counting only strictly-better customers (competition rank) scored
+    a tied majority as the best — 90 of 100 customers who bought once
+    all got frequency 5 and read as "loyal", and a fully tied shop was
+    all "champions". The midpoint puts a tied majority in the middle
+    bands where it belongs, while distinct values still spread 1-5.
+    One sort + bisect per customer — O(n log n).
     """
     if not values:
         return {}
     n = len(values)
-    if n == 1:
-        return {values[0][0]: 5}
-    # Competition rank: how many customers are strictly better. Tied
-    # values share that rank and therefore the score; the worst distinct
-    # value still lands on 1 only when somebody is strictly better than
-    # almost everybody, which is the honest quintile reading of a tied
-    # distribution. One sort + bisect per customer — O(n log n), never
-    # the O(n^2) pairwise count this used to be.
     ordered = sorted(value for _customer_id, value in values)
     scores: dict[uuid.UUID, int] = {}
     for customer_id, value in values:
+        tied = bisect_right(ordered, value) - bisect_left(ordered, value)
         if higher_is_better:
-            better = n - bisect_right(ordered, value)
+            worse = bisect_left(ordered, value)
         else:
-            better = bisect_left(ordered, value)
-        scores[customer_id] = 5 - round(better * 4 / (n - 1))
+            worse = n - bisect_right(ordered, value)
+        percentile = (worse + tied / 2) / n
+        scores[customer_id] = min(5, max(1, ceil(percentile * 5)))
     return scores
 
 
