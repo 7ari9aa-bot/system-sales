@@ -59,7 +59,6 @@ export function redesignSectionForPath(pathname) {
     path === "/settings/shop/approvals" ||
     path === "/settings/shop/history" ||
     path === "/settings/shop/advanced" ||
-    path === "/settings/shop/backup" ||
     path === "/settings/approvals" ||
     path === "/settings/activity" ||
     path === "/settings/registry"
@@ -178,7 +177,6 @@ const ROUTE_TO_MODULE_KEY = {
   "/settings/shop/purchasing": "shop",
   "/settings/shop/catalog": "shop",
   "/settings/shop/policies": "shop",
-  "/settings/shop/backup": "shop",
   "/settings/shop/approvals": "shop",
   "/settings/shop/history": "shop",
   "/settings/shop/advanced": "shop",
@@ -258,7 +256,6 @@ export const REDESIGN_ROUTES = [
   "/settings/shop/purchasing",
   "/settings/shop/catalog",
   "/settings/shop/policies",
-  "/settings/shop/backup",
   "/settings/staff",
   "/settings/staff/pin",
   "/settings/staff/permissions",
@@ -373,7 +370,6 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/pos/shop", to: "/settings/shop" },
   { from: "/settings/pos/policy", to: "/settings/returns" },
   { from: "/settings/pos/einvoice", to: "/settings/einvoice" },
-  { from: "/settings/pos/tools/backup", to: "/settings/shop/backup" },
   { from: "/settings/pos/:page", to: "/settings/staff" },
   // Duplicate old surfaces retired: one home per setting (audit F P2-34).
   { from: "/settings/channels/data-sync", to: "/settings/channels" },
@@ -411,7 +407,6 @@ export function redesignRouteObjects(pages) {
     { path: "/settings/shop/purchasing", element: page(pages.shop, { page: "purchasing" }) },
     { path: "/settings/shop/catalog", element: page(pages.shop, { page: "catalog" }) },
     { path: "/settings/shop/policies", element: page(pages.shop, { page: "policies" }) },
-    { path: "/settings/shop/backup", element: page(pages.shop, { page: "backup" }) },
     { path: "/settings/staff", element: page(pages.staff) },
     { path: "/settings/staff/pin", element: page(pages.staff, { page: "pin" }) },
     { path: "/settings/staff/permissions", element: page(pages.staff, { page: "permissions" }) },

@@ -254,7 +254,6 @@ const DashboardRoutes = () => (
           <Route path="/settings/shop/purchasing" element={<redesignLazyPages.shop page="purchasing" />} />
           <Route path="/settings/shop/catalog" element={<redesignLazyPages.shop page="catalog" />} />
           <Route path="/settings/shop/policies" element={<redesignLazyPages.shop page="policies" />} />
-          <Route path="/settings/shop/backup" element={<redesignLazyPages.shop page="backup" />} />
           <Route path="/settings/staff" element={<redesignLazyPages.staff />} />
           <Route path="/settings/staff/pin" element={<redesignLazyPages.staff page="pin" />} />
           <Route path="/settings/staff/permissions" element={<redesignLazyPages.staff page="permissions" />} />
@@ -360,7 +359,6 @@ const DashboardRoutes = () => (
           <Route path="/settings/pos/shop" element={<Navigate to="/settings/shop" replace />} />
           <Route path="/settings/pos/policy" element={<Navigate to="/settings/returns" replace />} />
           <Route path="/settings/pos/einvoice" element={<Navigate to="/settings/einvoice" replace />} />
-          <Route path="/settings/pos/tools/backup" element={<Navigate to="/settings/shop/backup" replace />} />
           <Route path="/settings/pos/:page" element={<Navigate to="/settings/staff" replace />} />
           {/* Section 12's cross-channel pages must be registered BEFORE :channel, or the
               parameter route swallows them and reports "no channel with this name". */}

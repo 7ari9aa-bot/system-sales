@@ -34,10 +34,9 @@ describe("shop function pages", () => {
       "/settings/approvals",
       "/settings/activity",
       "/settings/registry",
-      "/settings/shop/backup",
     ]);
     const ownerOnly = SHOP_FUNCTION_PAGES.filter((p) => p.ownerOnly).map((p) => p.id);
-    expect(ownerOnly).toEqual(["approvals", "history", "advanced", "backup"]);
+    expect(ownerOnly).toEqual(["approvals", "history", "advanced"]);
   });
 
   test("no folded sections crowd the shop page any more", () => {

@@ -7,7 +7,6 @@ import {
   Boxes,
   Building2,
   ClipboardList,
-  HardDriveDownload,
   List,
   Printer,
   Receipt,
@@ -80,8 +79,6 @@ export const navGroups = [
     items: [
       { to: "/reports", label: "التقارير", labelKey: "nav.reports", icon: BarChart3 },
       { to: "/activity-log", label: "سجل العمليات", labelKey: "nav.activityLog", icon: ClipboardList },
-      // تصدير بيانات المحل (النسخ الاحتياطي للقراءة): كان له مسار بلا أي مدخل في الواجهة.
-      { to: "/tools/backup", label: "تصدير بيانات المحل", labelKey: "nav.dataExport", icon: HardDriveDownload },
     ],
   },
 ];

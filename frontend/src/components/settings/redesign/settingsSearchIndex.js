@@ -192,7 +192,6 @@ const FRAGMENT_BREADCRUMBS = {
   "/settings/shop/purchasing": "الإعدادات / المحل والفروع / المشتريات",
   "/settings/shop/catalog": "الإعدادات / المحل والفروع / المنتجات",
   "/settings/shop/policies": "الإعدادات / المحل والفروع / سياسات المحل",
-  "/settings/shop/backup": "الإعدادات / المحل والفروع / تصدير بيانات المحل",
   "/settings/approvals": "الإعدادات / المحل والفروع / طلبات الاعتماد",
   "/settings/activity": "الإعدادات / المحل والفروع / سجل النشاط",
   "/settings/registry": "الإعدادات / المحل والفروع / جميع مفاتيح الإعدادات",

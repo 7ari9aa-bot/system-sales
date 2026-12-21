@@ -111,7 +111,7 @@ export const posApi = {
   report: (id) => api(`/pos/sessions/${seg(id)}/report`),
   /* ---- catalog (read-only): products with variants, and stock per variant/warehouse ---- */
   // Every product, page by page: one capped request hid every product past 500 from the
-  // SKU-uniqueness read and the data export, with no message (deep-audit D-02).
+  // SKU-uniqueness read, with no message (deep-audit D-02).
   products: () => paged("/products", ""),
   // One window of the product list; the sales screen walks them all (fetchAllProducts).
   productsPage: (offset, limit) => api(`/products?limit=${limit}&offset=${offset}`),
