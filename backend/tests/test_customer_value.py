@@ -2013,3 +2013,172 @@ async def test_merge_transfer_and_preference_write_emit_events(db, tenant_ctx) -
         if e.get("identity_merge_event_id")
     ]
     assert sorted(e["points"] for e in points_events) == [-70, 70]
+
+
+async def test_list_pagination_reaches_past_the_first_page(db, tenant_ctx) -> None:
+    """Accounts/cards past the cap are reachable, not silently dropped."""
+    t = tenant_ctx.tenant_id
+    for amount in ("30", "20", "10"):
+        customer = await _customer(db, tenant_ctx)
+        await StoreCreditService.move(
+            db, t, customer_id=customer.id, kind="issue", amount=D(amount), reason="x"
+        )
+        await GiftCardService.issue(db, t, amount=D(amount))
+    page1 = await StoreCreditService.accounts(db, t, limit=2, offset=0)
+    page2 = await StoreCreditService.accounts(db, t, limit=2, offset=2)
+    assert [str(a.balance) for a in page1] == ["30.00", "20.00"]
+    assert [str(a.balance) for a in page2] == ["10.00"]
+    assert await StoreCreditService.account_count(db, t) == 3
+    cards1 = await GiftCardService.list_cards(db, t, limit=2, offset=0)
+    cards2 = await GiftCardService.list_cards(db, t, limit=2, offset=2)
+    assert len(cards1) == 2 and len(cards2) == 1
+    assert {c.id for c in cards1}.isdisjoint({c.id for c in cards2})
+
+
+async def test_erasure_clears_return_notes_and_reports_live_balances(db, tenant_ctx) -> None:
+    """Free-text notes go; stranded balances are named, not hidden."""
+    from sqlalchemy import text
+
+    from app.modules.privacy.service import DeletionService
+
+    t = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_ctx)
+    await StoreCreditService.move(
+        db, t, customer_id=customer.id, kind="issue", amount=D("45"), reason="x"
+    )
+    await LoyaltyService.adjust(db, t, customer_id=customer.id, points=30, reason="x")
+    record = await NoReceiptReturnService.create(
+        db,
+        t,
+        customer_id=customer.id,
+        item_description="قميص",
+        quantity=1,
+        condition="sellable",
+        credit_amount=D("10"),
+        note="العميلة تسكن بجوار المحل وتأتي كل جمعة",
+        idempotency_key="erasure-note-1",
+    )
+    report = await DeletionService.propagate_customer_deletion(db, t, customer.id)
+    steps = {step["step"]: step for step in report["steps"]}
+    assert steps["no_receipt_return_notes_cleared"]["rows"] == 1
+    remaining = steps["customer_value_balances_remaining"]
+    assert remaining["loyalty_points"] == 30
+    assert list(remaining["store_credit"].values()) == ["55.00"]
+    note = (
+        await db.execute(
+            text("SELECT note FROM no_receipt_returns WHERE tenant_id = :t AND id = :id"),
+            {"t": t, "id": record.id},
+        )
+    ).scalar_one()
+    assert note is None
+
+
+# ------------------------------------- HTTP layer + cross-tenant (12, 13) ----
+
+
+def _http_app(db, tenant_id, user_id, permission_codes):
+    from app.main import create_app
+    from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
+
+    ctx = TenantContext(
+        session=db,
+        user=AuthedUser(
+            id=user_id, tenant_id=tenant_id, role_code="owner", is_platform_admin=False
+        ),
+        tenant_id=tenant_id,
+        role_code="owner",
+        permission_codes=set(permission_codes),
+    )
+    app = create_app()
+
+    async def _ctx():
+        return ctx
+
+    app.dependency_overrides[get_tenant_ctx] = _ctx
+    return app
+
+
+async def test_http_apparel_gate_and_manager_permission(db, tenant_ctx) -> None:
+    """Non-apparel sees 404; gift issue needs pos:override, not just write."""
+    from httpx import ASGITransport, AsyncClient
+
+    from app.modules.settings.service import SettingsService
+
+    from tests._entitle import entitle_core_shop
+
+    t = tenant_ctx.tenant_id
+    body = {"amount": "50.00", "idempotency_key": "http-gift-1"}
+    # A non-apparel vertical: the surface does not exist (404, and the
+    # entitlement answer never leaks past the vertical).
+    await SettingsService(db, t).set("business.vertical", "general")
+    app = _http_app(db, t, tenant_ctx.user.id, {"customers:read", "pos:override"})
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/v1/customer-value/gift-cards", json=body)
+    assert response.status_code == 404, response.text
+
+    await SettingsService(db, t).set("business.vertical", "apparel")
+    await entitle_core_shop(db, t)
+    # Apparel, but no manager permission: refused.
+    app = _http_app(db, t, tenant_ctx.user.id, {"customers:read", "customers:write"})
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/v1/customer-value/gift-cards", json=body)
+    assert response.status_code == 403, response.text
+
+    # Manager: issued, code shown once.
+    app = _http_app(db, t, tenant_ctx.user.id, {"customers:read", "pos:override"})
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/v1/customer-value/gift-cards", json=body)
+        assert response.status_code == 201, response.text
+        assert response.json()["code"]
+        # Reserved internal key shape and sub-cent amounts die at the edge.
+        response = await client.post(
+            "/api/v1/customer-value/gift-cards",
+            json={"amount": "50.00", "idempotency_key": "sys:loyalty-earn:x"},
+        )
+        assert response.status_code == 422, response.text
+        response = await client.post(
+            "/api/v1/customer-value/gift-cards",
+            json={"amount": "50.005", "idempotency_key": "http-gift-2"},
+        )
+        assert response.status_code == 422, response.text
+        # Pagination parameters are validated too.
+        response = await client.get("/api/v1/customer-value/gift-cards?limit=0")
+        assert response.status_code == 422, response.text
+        response = await client.get("/api/v1/customer-value/gift-cards?limit=1&offset=0")
+        assert response.status_code == 200, response.text
+        assert response.json()["total_cards"] == 1
+
+
+async def test_cross_tenant_customer_value_is_invisible(db, tenant_ctx, make_tenant) -> None:
+    """Another tenant's card code, customer and balances do not exist here."""
+    t = tenant_ctx.tenant_id
+    other = await make_tenant()
+    customer = await _customer(db, tenant_ctx)
+    _card, code = await GiftCardService.issue(db, t, amount=D("80"))
+    order = await _order(db, t, customer.id, total="80.00", status="completed")
+
+    with pytest.raises(NotFoundError):
+        await GiftCardService.check(db, other.id, code)
+    with pytest.raises(NotFoundError):
+        await GiftCardService.redeem(db, other.id, code=code, order_id=order.id, amount=D("10"))
+    with pytest.raises(NotFoundError):
+        await LoyaltyService.adjust(db, other.id, customer_id=customer.id, points=10, reason="x")
+    with pytest.raises(NotFoundError):
+        await ConsentService.grant(
+            db, other.id, customer_id=customer.id, channel="in_store", purpose="marketing"
+        )
+    with pytest.raises(NotFoundError):
+        await NoReceiptReturnService.create(
+            db,
+            other.id,
+            customer_id=customer.id,
+            item_description="قميص",
+            quantity=1,
+            condition="sellable",
+            credit_amount=D("10"),
+            idempotency_key="cross-tenant-1",
+        )
+    with pytest.raises(NotFoundError):
+        await StoreCreditService.move(
+            db, other.id, customer_id=customer.id, kind="issue", amount=D("10"), reason="x"
+        )

@@ -26,6 +26,8 @@ const STATUS = {
 export default function GiftCards() {
   const L = useL();
   const [cards, setCards] = useState([]);
+  const [totalCards, setTotalCards] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [amount, setAmount] = useState("");
   const [recipientName, setRecipientName] = useState("");
   const [issuedCode, setIssuedCode] = useState("");
@@ -39,8 +41,9 @@ export default function GiftCards() {
 
   const load = useCallback(async () => {
     try {
-      const data = await api("/customer-value/gift-cards");
+      const data = await api("/customer-value/gift-cards?limit=200&offset=0");
       setCards(data.cards || []);
+      setTotalCards(data.total_cards ?? (data.cards || []).length);
       setError("");
     } catch (e) {
       setError(e?.message || L("تعذّر تحميل بطاقات الهدايا.", "Could not load gift cards."));
@@ -50,6 +53,21 @@ export default function GiftCards() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      const data = await api(
+        `/customer-value/gift-cards?limit=200&offset=${cards.length}`
+      );
+      setCards((prev) => [...prev, ...(data.cards || [])]);
+      setTotalCards(data.total_cards ?? totalCards);
+    } catch (e) {
+      setError(e?.message || L("تعذّر تحميل المزيد من البطاقات.", "Could not load more cards."));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const issue = async () => {
     if (!(Number(amount) > 0)) return;
@@ -249,6 +267,24 @@ export default function GiftCards() {
               </li>
             ))}
           </ul>
+        )}
+        {cards.length < totalCards && (
+          <div className="mt-3 flex items-center gap-3">
+            <p className="text-[12.5px] text-muted-foreground">
+              {L(
+                `يُعرض ${cards.length} من ${totalCards} بطاقة`,
+                `Showing ${cards.length} of ${totalCards} cards`
+              )}
+            </p>
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={loadMore}
+              className="rounded-lg border border-border px-2.5 py-1.5 text-[12.5px] font-medium hover:border-primary disabled:opacity-50"
+            >
+              {loadingMore ? L("جارٍ التحميل…", "Loading…") : L("تحميل المزيد", "Load more")}
+            </button>
+          </div>
         )}
       </SectionCard>
     </div>

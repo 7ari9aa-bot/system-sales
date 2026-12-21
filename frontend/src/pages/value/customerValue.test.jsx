@@ -27,13 +27,13 @@ beforeEach(() => {
   apiMock.mockReset();
   apiMock.mockImplementation((path, opts) => {
     const p = String(path);
-    if (p === "/customer-value/store-credit/accounts") {
+    if (p.startsWith("/customer-value/store-credit/accounts")) {
       return Promise.resolve({
         accounts: [],
         liability: [{ currency: "EGP", total_balance: "124.50", accounts: 1 }],
       });
     }
-    if (p === "/customer-value/gift-cards" && !opts?.method) {
+    if (p.startsWith("/customer-value/gift-cards") && !opts?.method) {
       return Promise.resolve({ cards: [] });
     }
     if (p === "/customer-value/gift-cards" && opts?.method === "POST") {
@@ -103,7 +103,7 @@ test("gift issue retry reuses one idempotency key and sends the shop currency", 
   const posts = [];
   apiMock.mockImplementation((path, opts) => {
     const p = String(path);
-    if (p === "/customer-value/gift-cards" && !opts?.method) {
+    if (p.startsWith("/customer-value/gift-cards") && !opts?.method) {
       return Promise.resolve({ cards: [] });
     }
     if (p === "/customer-value/gift-cards" && opts?.method === "POST") {
@@ -148,7 +148,7 @@ test("gift issue key survives editing the amount away and back", async () => {
   const posts = [];
   apiMock.mockImplementation((path, opts) => {
     const p = String(path);
-    if (p === "/customer-value/gift-cards" && !opts?.method) {
+    if (p.startsWith("/customer-value/gift-cards") && !opts?.method) {
       return Promise.resolve({ cards: [] });
     }
     if (p === "/customer-value/gift-cards" && opts?.method === "POST") {
@@ -178,7 +178,7 @@ test("voiding a gift card asks first and does nothing when refused", async () =>
   apiMock.mockImplementation((path, opts) => {
     const p = String(path);
     calls.push([p, opts?.method]);
-    if (p === "/customer-value/gift-cards" && !opts?.method) {
+    if (p.startsWith("/customer-value/gift-cards") && !opts?.method) {
       return Promise.resolve({
         cards: [
           { id: "g-9", code_last4: "PQRS", balance: "120.00", currency: "EGP", status: "active", recipient_name: "" },
@@ -195,4 +195,25 @@ test("voiding a gift card asks first and does nothing when refused", async () =>
   expect(confirmSpy).toHaveBeenCalledTimes(1);
   expect(calls.some(([p]) => p.includes("/void"))).toBe(false);
   vi.unstubAllGlobals();
+});
+
+test("gift card list says how many of how many and loads the rest", async () => {
+  const card = (id, last4) => ({
+    id, code_last4: last4, balance: "10.00", currency: "EGP", status: "active", recipient_name: "",
+  });
+  apiMock.mockImplementation((path, opts) => {
+    const p = String(path);
+    if (p.startsWith("/customer-value/gift-cards") && !opts?.method) {
+      if (p.includes("offset=1")) {
+        return Promise.resolve({ cards: [card("g-2", "WXYZ")], total_cards: 2 });
+      }
+      return Promise.resolve({ cards: [card("g-1", "PQRS")], total_cards: 2 });
+    }
+    return Promise.resolve({});
+  });
+  renderPage(GiftCards, "/value/gift");
+  await screen.findByText(/يُعرض 1 من 2 بطاقة/);
+  fireEvent.click(screen.getByText("تحميل المزيد"));
+  await screen.findByText(/WXYZ/);
+  expect(screen.queryByText("تحميل المزيد")).toBeNull();
 });

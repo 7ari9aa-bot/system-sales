@@ -392,6 +392,51 @@ class DeletionService:
         report["steps"].append(
             {"step": "gift_card_recipient_name_cleared", "rows": result.rowcount or 0}
         )
+        # A no-receipt return's note is staff free text about this
+        # customer; the return's money record stays, the note goes.
+        result = await session.execute(
+            text(
+                "UPDATE no_receipt_returns SET note = NULL "
+                "WHERE tenant_id = :t AND customer_id = :c AND note IS NOT NULL"
+            ),
+            {"t": tenant_id, "c": customer_id},
+        )
+        report["steps"].append(
+            {"step": "no_receipt_return_notes_cleared", "rows": result.rowcount or 0}
+        )
+        # Live store-credit / points balances are shop liabilities tied
+        # to this identity. Settling vs anonymising them is a product
+        # decision erasure must not invent — but it must not hide them
+        # either: the report names exactly what remains stranded.
+        credit_rows = (
+            (
+                await session.execute(
+                    text(
+                        "SELECT currency, balance FROM store_credit_accounts "
+                        "WHERE tenant_id = :t AND customer_id = :c AND balance <> 0"
+                    ),
+                    {"t": tenant_id, "c": customer_id},
+                )
+            )
+            .mappings()
+            .all()
+        )
+        points = (
+            await session.execute(
+                text(
+                    "SELECT points_balance FROM loyalty_accounts "
+                    "WHERE tenant_id = :t AND customer_id = :c"
+                ),
+                {"t": tenant_id, "c": customer_id},
+            )
+        ).scalar_one_or_none()
+        report["steps"].append(
+            {
+                "step": "customer_value_balances_remaining",
+                "store_credit": {row["currency"]: str(row["balance"]) for row in credit_rows},
+                "loyalty_points": points or 0,
+            }
+        )
 
         # §131: delete knowledge chunks that carry this customer's conversation
         # content from the vector store. These are the embeddings used for

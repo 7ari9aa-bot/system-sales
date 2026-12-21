@@ -635,8 +635,23 @@ class StoreCreditService:
         )
 
     @staticmethod
+    async def entry_count(
+        session: AsyncSession, tenant_id: uuid.UUID, customer_id: uuid.UUID
+    ) -> int:
+        return int(
+            (
+                await session.execute(
+                    select(func.count(StoreCreditEntry.id)).where(
+                        StoreCreditEntry.tenant_id == tenant_id,
+                        StoreCreditEntry.customer_id == customer_id,
+                    )
+                )
+            ).scalar_one()
+        )
+
+    @staticmethod
     async def accounts(
-        session: AsyncSession, tenant_id: uuid.UUID, *, limit: int = 200
+        session: AsyncSession, tenant_id: uuid.UUID, *, limit: int = 200, offset: int = 0
     ) -> list[StoreCreditAccount]:
         """Accounts holding money first — the shop's outstanding liability list."""
         return list(
@@ -645,9 +660,12 @@ class StoreCreditService:
                     select(StoreCreditAccount)
                     .where(StoreCreditAccount.tenant_id == tenant_id)
                     .order_by(
-                        StoreCreditAccount.balance.desc(), StoreCreditAccount.updated_at.desc()
+                        StoreCreditAccount.balance.desc(),
+                        StoreCreditAccount.updated_at.desc(),
+                        StoreCreditAccount.id,
                     )
                     .limit(limit)
+                    .offset(offset)
                 )
             )
             .scalars()
@@ -1180,6 +1198,7 @@ class GiftCardService:
         *,
         status: str | None = None,
         limit: int = 200,
+        offset: int = 0,
     ) -> list[GiftCard]:
         stmt = select(GiftCard).where(GiftCard.tenant_id == tenant_id)
         now = datetime.now(UTC)
@@ -1198,7 +1217,13 @@ class GiftCardService:
         elif status:
             stmt = stmt.where(GiftCard.status == status)
         return list(
-            (await session.execute(stmt.order_by(GiftCard.created_at.desc()).limit(limit)))
+            (
+                await session.execute(
+                    stmt.order_by(GiftCard.created_at.desc(), GiftCard.id)
+                    .limit(limit)
+                    .offset(offset)
+                )
+            )
             .scalars()
             .all()
         )
@@ -1879,6 +1904,21 @@ class LoyaltyService:
             .all()
         )
 
+    @staticmethod
+    async def entry_count(
+        session: AsyncSession, tenant_id: uuid.UUID, customer_id: uuid.UUID
+    ) -> int:
+        return int(
+            (
+                await session.execute(
+                    select(func.count(LoyaltyEntry.id)).where(
+                        LoyaltyEntry.tenant_id == tenant_id,
+                        LoyaltyEntry.customer_id == customer_id,
+                    )
+                )
+            ).scalar_one()
+        )
+
 
 class PreferenceService:
     """The consented apparel profile. No consent, no profile — both ways.
@@ -2246,15 +2286,16 @@ class NoReceiptReturnService:
 
     @staticmethod
     async def list_returns(
-        session: AsyncSession, tenant_id: uuid.UUID, *, limit: int = 100
+        session: AsyncSession, tenant_id: uuid.UUID, *, limit: int = 100, offset: int = 0
     ) -> list[NoReceiptReturn]:
         return list(
             (
                 await session.execute(
                     select(NoReceiptReturn)
                     .where(NoReceiptReturn.tenant_id == tenant_id)
-                    .order_by(NoReceiptReturn.created_at.desc())
+                    .order_by(NoReceiptReturn.created_at.desc(), NoReceiptReturn.id)
                     .limit(limit)
+                    .offset(offset)
                 )
             )
             .scalars()

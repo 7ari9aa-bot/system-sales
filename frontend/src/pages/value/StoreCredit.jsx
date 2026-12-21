@@ -30,6 +30,8 @@ const KIND = {
 export default function StoreCredit() {
   const L = useL();
   const [accounts, setAccounts] = useState([]);
+  const [totalAccounts, setTotalAccounts] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [liability, setLiability] = useState([]);
   const [customer, setCustomer] = useState(null);
   const [detail, setDetail] = useState(null);
@@ -61,14 +63,31 @@ export default function StoreCredit() {
 
   const load = useCallback(async () => {
     try {
-      const data = await api("/customer-value/store-credit/accounts");
+      const data = await api("/customer-value/store-credit/accounts?limit=200&offset=0");
       setAccounts(data.accounts || []);
+      setTotalAccounts(data.total_accounts ?? (data.accounts || []).length);
       setLiability(data.liability || []);
       setError("");
     } catch (e) {
       setError(e?.message || L("تعذّر تحميل أرصدة المتجر.", "Could not load store credit."));
     }
   }, []);
+
+  const loadMoreAccounts = async () => {
+    setLoadingMore(true);
+    try {
+      const data = await api(
+        `/customer-value/store-credit/accounts?limit=200&offset=${accounts.length}`
+      );
+      setAccounts((prev) => [...prev, ...(data.accounts || [])]);
+      setTotalAccounts(data.total_accounts ?? totalAccounts);
+      setLiability(data.liability || liability);
+    } catch (e) {
+      setError(e?.message || L("تعذّر تحميل المزيد من الحسابات.", "Could not load more accounts."));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   useEffect(() => {
     load();
@@ -333,6 +352,14 @@ export default function StoreCredit() {
               </li>
             ))}
           </ul>
+          {detail.total_entries > detail.entries.length && (
+            <p className="mt-2 text-[12.5px] text-muted-foreground">
+              {L(
+                `تُعرض أحدث ${detail.entries.length} حركة من ${detail.total_entries}`,
+                `Showing the latest ${detail.entries.length} of ${detail.total_entries} movements`
+              )}
+            </p>
+          )}
         </SectionCard>
       )}
 
@@ -352,6 +379,24 @@ export default function StoreCredit() {
               </li>
             ))}
           </ul>
+        )}
+        {accounts.length < totalAccounts && (
+          <div className="mt-3 flex items-center gap-3">
+            <p className="text-[12.5px] text-muted-foreground">
+              {L(
+                `يُعرض ${accounts.length} من ${totalAccounts} حساب`,
+                `Showing ${accounts.length} of ${totalAccounts} accounts`
+              )}
+            </p>
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={loadMoreAccounts}
+              className="rounded-lg border border-border px-2.5 py-1.5 text-[12.5px] font-medium hover:border-primary disabled:opacity-50"
+            >
+              {loadingMore ? L("جارٍ التحميل…", "Loading…") : L("تحميل المزيد", "Load more")}
+            </button>
+          </div>
         )}
       </SectionCard>
     </div>

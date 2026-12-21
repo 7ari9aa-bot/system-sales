@@ -274,8 +274,14 @@ def _currency(ctx: TenantContext, stated: str | None) -> str:
 
 
 @router.get("/store-credit/accounts")
-async def list_credit_accounts(ctx: ReadCtx):
-    accounts = await StoreCreditService.accounts(ctx.session, ctx.tenant_id)
+async def list_credit_accounts(
+    ctx: ReadCtx,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    accounts = await StoreCreditService.accounts(
+        ctx.session, ctx.tenant_id, limit=limit, offset=offset
+    )
     names = await StoreCreditService.account_names(
         ctx.session, ctx.tenant_id, [a.customer_id for a in accounts]
     )
@@ -310,6 +316,9 @@ async def customer_credit(
         "currency": stated.upper(),
         "balance": str(balance),
         "entries": [_credit_entry_dict(e) for e in entries],
+        "total_entries": await StoreCreditService.entry_count(
+            ctx.session, ctx.tenant_id, customer_id
+        ),
     }
 
 
@@ -367,8 +376,12 @@ async def adjust_credit(ctx: ManagerCtx, body: CreditAdjust):
 async def list_gift_cards(
     ctx: ReadCtx,
     status: Annotated[str | None, Query(pattern="^(active|redeemed|void|expired)$")] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    cards = await GiftCardService.list_cards(ctx.session, ctx.tenant_id, status=status)
+    cards = await GiftCardService.list_cards(
+        ctx.session, ctx.tenant_id, status=status, limit=limit, offset=offset
+    )
     return {
         "cards": [_gift_card_dict(c) for c in cards],
         "total_cards": await GiftCardService.card_count(ctx.session, ctx.tenant_id),
@@ -468,6 +481,7 @@ async def customer_loyalty(ctx: ReadCtx, customer_id: uuid.UUID):
         "lifetime_earned": account.lifetime_earned if account else 0,
         "lifetime_redeemed": account.lifetime_redeemed if account else 0,
         "entries": [_loyalty_entry_dict(e) for e in entries],
+        "total_entries": await LoyaltyService.entry_count(ctx.session, ctx.tenant_id, customer_id),
     }
 
 
@@ -662,8 +676,14 @@ async def put_preference(ctx: WriteCtx, customer_id: uuid.UUID, body: Preference
 
 
 @router.get("/no-receipt-returns")
-async def list_no_receipt_returns(ctx: ReadCtx):
-    rows = await NoReceiptReturnService.list_returns(ctx.session, ctx.tenant_id)
+async def list_no_receipt_returns(
+    ctx: ReadCtx,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    rows = await NoReceiptReturnService.list_returns(
+        ctx.session, ctx.tenant_id, limit=limit, offset=offset
+    )
     return {
         "returns": [
             {
