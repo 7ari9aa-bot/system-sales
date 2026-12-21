@@ -564,7 +564,7 @@ class StoreCreditService:
             raise ConflictError(
                 f"المبلغ المتبقي على الطلب {remaining} {currency} لا يكفي لاستبدال {amount}"
             )
-        return await StoreCreditService.move(
+        entry = await StoreCreditService.move(
             session,
             tenant_id,
             customer_id=customer_id,
@@ -576,6 +576,15 @@ class StoreCreditService:
             idempotency_key=idempotency_key,
             actor_user_id=actor_user_id,
         )
+        # Credit paying an on-account order pays down its account leg
+        # too: leaving the charge whole would claim the same value
+        # twice (bound credit + debt) and strand debt on the return.
+        from app.core.customer_value import reverse_order_account_balance
+
+        await reverse_order_account_balance(
+            session, tenant_id, order_id=order_id, amount=amount, actor_user_id=actor_user_id
+        )
+        return entry
 
     @staticmethod
     async def balance(
@@ -791,6 +800,23 @@ class GiftCardService:
             purchaser_customer_id = resolved_sides[purchaser_customer_id]
         if recipient_customer_id is not None:
             recipient_customer_id = resolved_sides[recipient_customer_id]
+        # Re-check under the side locks: a concurrent identical issue
+        # naming the same customer serialised here and committed while
+        # this one waited — replay its card instead of minting (or
+        # colliding with) a second one.
+        existing = await GiftCardService._existing_issue(session, tenant_id, idempotency_key)
+        if existing is not None:
+            return await GiftCardService._replay_issue_or_refuse(
+                session,
+                tenant_id,
+                existing[0],
+                amount=amount,
+                currency=currency,
+                purchaser_customer_id=purchaser_customer_id,
+                recipient_customer_id=recipient_customer_id,
+                recipient_name=recipient_name,
+                expires_at=expires_at,
+            )
         code = generate_gift_code()
         card = GiftCard(
             tenant_id=tenant_id,
@@ -941,7 +967,10 @@ class GiftCardService:
         redemption itself is why.
         """
         amount = positive_money(amount)
-        if idempotency_key:
+
+        async def _replay() -> GiftCardEntry | None:
+            if not idempotency_key:
+                return None
             existing = (
                 await session.execute(
                     select(GiftCardEntry).where(
@@ -950,17 +979,22 @@ class GiftCardService:
                     )
                 )
             ).scalar_one_or_none()
-            if existing is not None:
-                card = await GiftCardService.check(session, tenant_id, code)
-                if (
-                    existing.gift_card_id != card.id
-                    or existing.kind != "redeem"
-                    or Decimal(existing.amount) != -amount
-                    or existing.reference_type != "order"
-                    or existing.reference_id != order_id
-                ):
-                    raise ConflictError(_IDEMPOTENCY_MISMATCH)
-                return existing
+            if existing is None:
+                return None
+            card = await GiftCardService.check(session, tenant_id, code)
+            if (
+                existing.gift_card_id != card.id
+                or existing.kind != "redeem"
+                or Decimal(existing.amount) != -amount
+                or existing.reference_type != "order"
+                or existing.reference_id != order_id
+            ):
+                raise ConflictError(_IDEMPOTENCY_MISMATCH)
+            return existing
+
+        replay = await _replay()
+        if replay is not None:
+            return replay
         # Customer, then order, then card — the house lock order. The
         # card used to lock first, which deadlocked against a merge
         # (customers, then cards) and against the payment doors
@@ -982,6 +1016,15 @@ class GiftCardService:
         await _customers().lock_live_customer(
             session, tenant_id, order_customer_id, for_update=True, allow_archived=True
         )
+        # Re-check under the customer lock: a concurrent identical
+        # redeem serialised here and committed while this one waited,
+        # so its entry now exists. Without the re-check the replay
+        # fell through to the balance/remaining checks the first
+        # redeem itself exhausted and answered 409 instead of the
+        # original result.
+        replay = await _replay()
+        if replay is not None:
+            return replay
         remaining = await _order_remaining_for_redemption(
             session, tenant_id, order_id, currency=peeked.currency, customer_id=None
         )
@@ -1054,6 +1097,13 @@ class GiftCardService:
             ):
                 raise ConflictError(_IDEMPOTENCY_MISMATCH) from None
             return winner
+        # As with store credit: a gift card paying an on-account order
+        # pays down its account leg, never claims the value twice.
+        from app.core.customer_value import reverse_order_account_balance
+
+        await reverse_order_account_balance(
+            session, tenant_id, order_id=order_id, amount=amount, actor_user_id=actor_user_id
+        )
         return entry
 
     @staticmethod
@@ -1332,6 +1382,16 @@ class LoyaltyService:
             refunded_total_for_order,
         )
 
+        row = await LoyaltyService._order_row(session, tenant_id, order_id)
+        if row is None:
+            raise NotFoundError("الطلب غير موجود")
+        # Lock the customer BEFORE reading the refunded/net figures:
+        # a concurrent clawback/earn for this order must land first
+        # and be seen here, or both compute from the same net under
+        # the same sequence key and one movement is lost to replay.
+        await _customers().lock_live_customer(
+            session, tenant_id, row["customer_id"], for_update=True
+        )
         row = await LoyaltyService._order_row(session, tenant_id, order_id)
         if row is None:
             raise NotFoundError("الطلب غير موجود")
@@ -1822,6 +1882,9 @@ class PreferenceService:
             if row is not None:
                 await session.delete(row)
                 await session.flush()
+            from app.core.customer_value import scrub_merge_profile_snapshots
+
+            await scrub_merge_profile_snapshots(session, tenant_id, customer_id)
             return None
         return await PreferenceService._row(session, tenant_id, customer_id)
 
@@ -1872,6 +1935,13 @@ class PreferenceService:
                 erased = True
         if erased:
             await session.flush()
+        # The merge log's snapshot is the same derived data; erasing
+        # the row alone would leave it revivable by a merge undo.
+        from app.core.customer_value import scrub_merge_profile_snapshots
+
+        for target in {customer_id, canonical}:
+            if await scrub_merge_profile_snapshots(session, tenant_id, target):
+                erased = True
         return erased
 
 

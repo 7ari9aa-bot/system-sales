@@ -105,7 +105,12 @@ async def _lock_customer_for_consent(session, tenant_id, customer_id):
 
 
 async def _erase_preference_if_unconsented(session, tenant_id, customer_id) -> bool:
-    """Delete the apparel profile when no personalization grant remains."""
+    """Delete the apparel profile when no personalization grant remains.
+
+    The merge log's profile snapshot is the same derived data: it is
+    scrubbed in the same transaction, or the fields survive there and
+    a merge undo can revive them after the withdrawal.
+    """
     remaining = (
         await session.execute(
             text(
@@ -121,7 +126,10 @@ async def _erase_preference_if_unconsented(session, tenant_id, customer_id) -> b
         text("DELETE FROM customer_preferences WHERE tenant_id = :t AND customer_id = :c"),
         {"t": tenant_id, "c": customer_id},
     )
-    return bool(result.rowcount)
+    from app.core.customer_value import scrub_merge_profile_snapshots
+
+    scrubbed = await scrub_merge_profile_snapshots(session, tenant_id, customer_id)
+    return bool(result.rowcount) or scrubbed > 0
 
 
 class ConsentService:
@@ -365,6 +373,12 @@ class DeletionService:
         report["steps"].append(
             {"step": "customer_preference_deleted", "rows": result.rowcount or 0}
         )
+        # The merge log holds a profile snapshot for undo; erasure
+        # scrubs it too, whichever side of a merge this record was.
+        from app.core.customer_value import scrub_merge_profile_snapshots
+
+        scrubbed = await scrub_merge_profile_snapshots(session, tenant_id, customer_id)
+        report["steps"].append({"step": "merge_profile_snapshots_scrubbed", "rows": scrubbed})
         # A gift card addressed to this customer carries their name as
         # free text; the card's money history stays, the name goes.
         result = await session.execute(

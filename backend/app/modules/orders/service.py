@@ -1649,6 +1649,13 @@ class OrderService:
             await _customer_value().restore_order_redemptions(
                 session, tenant_id, order_id=order.id, actor_user_id=by_user_id
             )
+            # The on-account/deposit leg cancels with the order too:
+            # deferred money stops being owed and a consumed deposit
+            # becomes the shop's liability again, instead of the debt
+            # surviving goods that came back (or never left).
+            await _customer_value().reverse_order_account_balance(
+                session, tenant_id, order_id=order.id, actor_user_id=by_user_id
+            )
 
         # Gap 9: the bell hears the milestones — confirmed / being prepared
         # ("ready") / shipped / delivered. Anything else (cancelled, refunded,
@@ -2489,8 +2496,17 @@ class OrderService:
         )
 
         # A fully refunded order must not stay "completed" — dashboards and
-        # analytics counted refunded money as revenue.
-        if payment.status == "refunded" and order.status == "completed":
+        # analytics counted refunded money as revenue. "Fully" is about
+        # the ORDER, not the one payment this refund touched: refunding
+        # the cash slice of a cash+card sale (or the cash difference of
+        # an exchange whose exchange-credit leg still pays the
+        # replacement) must neither flip the order to ``refunded`` nor
+        # release the bound store credit/gift redemption the transition
+        # restores. Only when every settled payment — exchange-credit
+        # legs included — has come back does the order close and the
+        # bound credit free.
+        settled, refunded = await OrderService._settled_and_refunded(session, tenant_id, order)
+        if order.status == "completed" and refunded > 0 and net_collected(settled, refunded) <= 0:
             await OrderService._transition(
                 session, tenant_id, order, "refunded", note="fully refunded"
             )
@@ -2936,7 +2952,13 @@ class OrderService:
                 )
             )
         still_held = to_money(collected_total - confirmed_back, "still held")
-        fully_refunded = still_held <= 0
+        # Confirmed money must actually have gone back: an order that
+        # collected nothing (or whose reversal is still pending) holds
+        # zero too, and flipping it would release bound credit for a
+        # refund nobody made. Exchange-credit payments are collected
+        # payments here, so a replacement still paid by exchange credit
+        # is never flipped by refunding only its cash difference.
+        fully_refunded = confirmed_back > 0 and still_held <= 0
 
         # The till's refund claws loyalty points back by the same
         # cumulative share as the shared refund path.

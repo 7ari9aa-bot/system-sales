@@ -321,6 +321,16 @@ async def earn_loyalty_for_order_if_enabled(
     row = await _order_row(session, tenant_id, order_id)
     if row is None or not _order_qualifies(row["status"], row["channel"]):
         return None
+    # Lock the customer BEFORE reading the refunded/net figures the earn
+    # is computed from: two concurrent earn/clawback doors for one order
+    # otherwise both read the same net, compute the same delta under the
+    # same sequence key, and the second (larger) movement replays the
+    # first instead of posting its remainder.
+    if await _lock_customer(session, tenant_id, row["customer_id"]) is None:
+        return None
+    row = await _order_row(session, tenant_id, order_id)
+    if row is None or not _order_qualifies(row["status"], row["channel"]):
+        return None
     program = (
         (
             await session.execute(
@@ -419,6 +429,13 @@ async def reverse_loyalty_earn_for_order(
     earn = await _earn_entry(session, tenant_id, order_id)
     if earn is None:
         return None
+    # Customer lock before the net read (see earn): a concurrent
+    # clawback must land first and be seen in this reversal's net.
+    if await _lock_customer(session, tenant_id, earn["customer_id"]) is None:
+        return None
+    earn = await _earn_entry(session, tenant_id, order_id)
+    if earn is None:
+        return None
     net = await _net_earned(session, tenant_id, order_id)
     if net <= 0:
         return None
@@ -446,10 +463,22 @@ async def clawback_loyalty_for_refund(
 ) -> uuid.UUID | None:
     """Claw back the refunded share of an order's points, cumulatively.
 
-    ``refunded_total`` is the order's confirmed refunded sum after this
-    refund, so the target is a pure function of it and a replay of the
-    same refund state claws nothing twice.
+    ``refunded_total`` is the cumulative value given back on the order
+    after this movement — confirmed payment refunds, restored
+    store-credit/gift redemption, cancelled account debt and exchange
+    credit alike — so the target is a pure function of it and a replay
+    of the same state claws nothing twice. A return covered by credit
+    claws its share exactly as a cash refund does; otherwise the
+    replacement order would earn the same value a second time.
     """
+    earn = await _earn_entry(session, tenant_id, order_id)
+    if earn is None:
+        return None
+    # Customer lock before the net/sequence reads (see earn): a
+    # concurrent clawback for a larger refunded total must not replay
+    # this one's key and lose its remainder.
+    if await _lock_customer(session, tenant_id, earn["customer_id"]) is None:
+        return None
     earn = await _earn_entry(session, tenant_id, order_id)
     if earn is None:
         return None
@@ -916,6 +945,145 @@ async def restore_order_redemptions(
     return restored_total
 
 
+async def reverse_order_account_balance(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    order_id: uuid.UUID,
+    amount: Decimal | None = None,
+    actor_user_id: uuid.UUID | None = None,
+) -> Decimal:
+    """Cancel what one order still owes on the customer's account.
+
+    The on-account/deposit leg of a sale lives in ``customer_ledger``
+    (a ``charge`` for the deferred part, a ``deposit_applied`` for the
+    advance it consumed). When the order itself is cancelled, returned
+    or fully refunded, that leg must not survive it: the deferred part
+    stops being owed and the consumed deposit becomes the shop's
+    liability again (a negative balance), in one adjustment capped at
+    what THIS order's entries still sum to — another invoice's debt is
+    never eaten. A replay finds the order summing to zero and posts
+    nothing. Returns the amount reversed.
+    """
+    order = (
+        (
+            await session.execute(
+                text(
+                    "SELECT customer_id FROM orders "
+                    "WHERE tenant_id = :t AND id = :oid AND deleted_at IS NULL"
+                ),
+                {"t": tenant_id, "oid": order_id},
+            )
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if order is None:
+        return ZERO
+    customer_id = await _lock_customer_row(session, tenant_id, order["customer_id"])
+    if customer_id is None:
+        return ZERO
+    # The account row lock serialises against every other posting for
+    # this customer (the customer_accounts house order), so the sums
+    # below cannot race a charge/payment landing beside them.
+    await session.execute(
+        text(
+            "SELECT id FROM customer_accounts WHERE tenant_id = :t "
+            "AND customer_id = :cid FOR UPDATE"
+        ),
+        {"t": tenant_id, "cid": customer_id},
+    )
+    owed = Decimal(
+        str(
+            (
+                await session.execute(
+                    text(
+                        "SELECT coalesce(sum(amount), 0) FROM customer_ledger "
+                        "WHERE tenant_id = :t AND customer_id = :cid AND order_id = :oid"
+                    ),
+                    {"t": tenant_id, "cid": customer_id, "oid": order_id},
+                )
+            ).scalar_one()
+            or 0
+        )
+    ).quantize(_CENT)
+    if amount is not None:
+        owed = min(owed, Decimal(str(amount)).quantize(_CENT))
+    if owed <= ZERO:
+        return ZERO
+    balance = Decimal(
+        str(
+            (
+                await session.execute(
+                    text(
+                        "SELECT coalesce(sum(amount), 0) FROM customer_ledger "
+                        "WHERE tenant_id = :t AND customer_id = :cid"
+                    ),
+                    {"t": tenant_id, "cid": customer_id},
+                )
+            ).scalar_one()
+            or 0
+        )
+    ).quantize(_CENT)
+    await session.execute(
+        text(
+            "INSERT INTO customer_ledger "
+            "(id, tenant_id, customer_id, entry_type, amount, order_id, "
+            " reason, actor_user_id, balance_after) "
+            "VALUES (:id, :t, :cid, 'adjustment', :amount, :oid, :reason, "
+            " :actor, :balance_after)"
+        ),
+        {
+            "id": uuid.uuid4(),
+            "t": tenant_id,
+            "cid": customer_id,
+            "amount": -owed,
+            "oid": order_id,
+            "reason": (
+                "أُلغي ما على الطلب في حساب العميل عند إلغائه أو إرجاعه أو استرداده"
+                if amount is None
+                else "خُفّض ما على الطلب في حساب العميل مقابل رصيد أو بطاقة هدية"
+            ),
+            "actor": actor_user_id,
+            "balance_after": balance - owed,
+        },
+    )
+    await session.flush()
+    return owed
+
+
+async def scrub_merge_profile_snapshots(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    customer_id: uuid.UUID,
+) -> int:
+    """Erase consented-profile snapshots from merge records.
+
+    A merge stores the away/canonical profile fields in
+    ``identity_merge_events.details`` so undo can restore them. That
+    snapshot is the same derived personal data as the profile row: a
+    consent withdrawal or a deletion that erases the row must erase
+    the snapshot too, or the fields survive in the merge log and undo
+    can revive them. The record keeps an ``erased`` marker so undo
+    knows the profile half is gone and touches nothing. Returns how
+    many merge records were scrubbed.
+    """
+    result = await session.execute(
+        text(
+            "UPDATE identity_merge_events "
+            "SET details = jsonb_set(details, '{customer_value,preference}', "
+            "    CAST(:erased AS jsonb)) "
+            "WHERE tenant_id = :t "
+            "AND (canonical_customer_id = :cid OR merged_away_customer_id = :cid) "
+            "AND details #> '{customer_value,preference}' IS NOT NULL "
+            "AND details #>> '{customer_value,preference,erased}' IS DISTINCT FROM 'true'"
+        ),
+        {"t": tenant_id, "cid": customer_id, "erased": '{"erased": true}'},
+    )
+    await session.flush()
+    return int(result.rowcount or 0)
+
+
 # ------------------------------------------------------------- merge move ----
 
 
@@ -1312,8 +1480,13 @@ async def transfer_customer_value_on_merge(
     )
     preference_by_customer = {p["customer_id"]: dict(p) for p in preference_rows}
     away_preference = preference_by_customer.get(merged_away_customer_id)
+    # Consent is checked per record, never pooled: the away profile
+    # moves only under the AWAY record's own grant (the survivor's
+    # grant is not a basis for the away record's fields), and a
+    # survivor profile without the survivor's grant is erased before
+    # anything merges into it.
     if away_preference is not None and not await _personalization_consented(
-        session, tenant_id, [canonical_customer_id, merged_away_customer_id]
+        session, tenant_id, [merged_away_customer_id]
     ):
         # A profile whose consent is gone is derived data without a
         # basis; the merge erases it instead of carrying it onto the
@@ -1323,6 +1496,15 @@ async def transfer_customer_value_on_merge(
             {"t": tenant_id, "id": away_preference["id"]},
         )
         away_preference = None
+    survivor_preference_row = preference_by_customer.get(canonical_customer_id)
+    if survivor_preference_row is not None and not await _personalization_consented(
+        session, tenant_id, [canonical_customer_id]
+    ):
+        await session.execute(
+            text("DELETE FROM customer_preferences WHERE tenant_id = :t AND id = :id"),
+            {"t": tenant_id, "id": survivor_preference_row["id"]},
+        )
+        preference_by_customer.pop(canonical_customer_id, None)
     if away_preference is not None:
         survivor_preference = preference_by_customer.get(canonical_customer_id)
         away_snapshot = {
@@ -1616,13 +1798,17 @@ async def reverse_customer_value_on_undo(
             )
 
     preference_record = record.get("preference")
-    if preference_record:
+    if preference_record and not preference_record.get("erased"):
         # Undo never revives a profile whose consent has since been
         # revoked: the away snapshot stays deleted, a moved profile is
         # erased rather than handed back, and the survivor's own
         # pre-merge fields are restored only under its live consent.
+        # Each record's consent is its own: the survivor's grant does
+        # not revive the away record's snapshot, nor the reverse. An
+        # ``erased`` marker (consent withdrawn / deletion scrubbed the
+        # snapshot from the merge log) leaves the profile half alone.
         away_consented = await _personalization_consented(
-            session, tenant_id, [merged_away_customer_id, canonical_customer_id]
+            session, tenant_id, [merged_away_customer_id]
         )
         canonical_consented = await _personalization_consented(
             session, tenant_id, [canonical_customer_id]

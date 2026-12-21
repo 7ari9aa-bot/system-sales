@@ -375,3 +375,34 @@ describe("returnSettlementSummary — the confirmed money", () => {
     expect(text).toContain("تم رد \u20660.00\u00A0\u202Dج.م\u202C\u2069");
   });
 });
+
+describe("credit/gift settlement figures (PR #434 round three)", () => {
+  it("labels credit_gift in Arabic, never the raw method key", () => {
+    const text = returnSettlementSummary({
+      refund_mode: "nothing_collected",
+      refunded: "40.00",
+      refund_by_method: { credit_gift: "40.00" },
+      refund_uncollected: "60.00",
+    });
+    expect(text).toContain("رصيد المتجر/بطاقة هدية 40.00");
+    expect(text).not.toContain("credit_gift");
+    // Restored credit DID go back: no "nothing to refund" beside it.
+    expect(text).not.toContain("لا يوجد مبلغ يُرد");
+  });
+
+  it("counts a cash-only manual reversal once, not pending + manual", () => {
+    const text = returnSettlementSummary({
+      refund_mode: "cash_only",
+      refunded: "40.00",
+      refund_by_method: { credit_gift: "40.00" },
+      refund_uncollected: "0.00",
+      terminal_only: [{ method: "card", amount: "60.00" }],
+      awaiting_confirmation: [
+        { refund_id: "r1", method: "card", amount: "60.00", manual: true },
+      ],
+    });
+    expect(text).toContain("يدويًا");
+    expect(text).not.toContain("تنتظر تأكيد الماكينة");
+    expect(text).toContain("رصيد المتجر/بطاقة هدية 40.00");
+  });
+});

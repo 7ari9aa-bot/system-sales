@@ -85,10 +85,10 @@ export function settlementSummary(result, lang) {
     .join(" · ");
   // A card reversal is promised at the counter and proven at the machine, and a cash-only shop
   // reverses it by hand. Neither is money returned yet, so neither may be announced as refunded.
-  const pending = (result?.awaiting_confirmation ?? []).reduce(
-    (sum, row) => sum + Number(row.amount ?? 0),
-    0,
-  );
+  // Manual terminal rows are the same money as terminal_only; count once.
+  const pending = (result?.awaiting_confirmation ?? [])
+    .filter((row) => !row.manual)
+    .reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
   const manual = (result?.terminal_only ?? []).reduce(
     (sum, row) => sum + Number(row.amount ?? 0),
     0,
@@ -152,15 +152,21 @@ export function settlementSummary(result, lang) {
 const METHOD_LABEL = {
   cash: "نقدي",
   card: "بطاقة",
+  transfer: "تحويل",
   bank_transfer: "تحويل بنكي",
   wallet: "محفظة",
+  credit_gift: "رصيد المتجر/بطاقة هدية",
+  manual: "حساب العميل",
 };
 
 const METHOD_LABEL_EN = {
   cash: "Cash",
   card: "Card",
+  transfer: "Transfer",
   bank_transfer: "Bank transfer",
   wallet: "Wallet",
+  credit_gift: "Store credit/gift card",
+  manual: "Customer account",
 };
 
 /** Backend refusals in plain Arabic; anything unknown is passed through, never hidden. */

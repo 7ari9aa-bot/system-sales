@@ -116,6 +116,9 @@ class _ErasureSession:
         if "DELETE FROM customer_preferences" in sql:
             # The consented profile is erased with the subject (PR #434).
             return _Result(rowcount=1)
+        if sql.strip().upper().startswith("UPDATE") and "identity_merge_events" in sql:
+            # Profile snapshots in the merge log are scrubbed with the subject.
+            return _Result(rowcount=1)
         if sql.strip().upper().startswith("UPDATE") and "gift_cards" in sql:
             # The recipient name on gift cards is cleared, not the card.
             return _Result(rowcount=1)

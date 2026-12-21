@@ -1220,6 +1220,22 @@ class IdentityMergeService:
             performed_by_user_id=performed_by_user_id,
         )
 
+        # Store credit, loyalty points, gift-card pointers, the consented
+        # profile and no-receipt returns move to the survivor too —
+        # balances by ledger entries, never left split on the tombstone.
+        # BEFORE the generic remap below: the remap moves the away
+        # record's consent rows onto the survivor, after which the two
+        # records' grants are indistinguishable and the profile's
+        # per-record consent check could only pool them.
+        customer_value_record = await _customer_value().transfer_customer_value_on_merge(
+            session,
+            tenant_id,
+            canonical_customer_id=canonical_customer_id,
+            merged_away_customer_id=merged_away_customer_id,
+            event_id=event_id,
+            actor_user_id=performed_by_user_id,
+        )
+
         # Remap every child table to the canonical customer — the snapshot
         # ids ONLY. A blind WHERE fk = :mid sweep would also move rows
         # created after the snapshot, which undo (correctly) refuses to
@@ -1274,18 +1290,6 @@ class IdentityMergeService:
             accounts=accounts,
             event_id=event_id,
             performed_by_user_id=performed_by_user_id,
-        )
-
-        # Store credit, loyalty points, gift-card pointers, the consented
-        # profile and no-receipt returns move to the survivor too —
-        # balances by ledger entries, never left split on the tombstone.
-        customer_value_record = await _customer_value().transfer_customer_value_on_merge(
-            session,
-            tenant_id,
-            canonical_customer_id=canonical_customer_id,
-            merged_away_customer_id=merged_away_customer_id,
-            event_id=event_id,
-            actor_user_id=performed_by_user_id,
         )
 
         # Tombstone the merged-away customer with a redirect.
