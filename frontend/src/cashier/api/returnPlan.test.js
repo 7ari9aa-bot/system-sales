@@ -376,25 +376,12 @@ describe("returnSettlementSummary — the confirmed money", () => {
   });
 });
 
-describe("credit/gift settlement figures (PR #434 round three)", () => {
-  it("labels credit_gift in Arabic, never the raw method key", () => {
-    const text = returnSettlementSummary({
-      refund_mode: "nothing_collected",
-      refunded: "40.00",
-      refund_by_method: { credit_gift: "40.00" },
-      refund_uncollected: "60.00",
-    });
-    expect(text).toContain("رصيد المتجر/بطاقة هدية 40.00");
-    expect(text).not.toContain("credit_gift");
-    // Restored credit DID go back: no "nothing to refund" beside it.
-    expect(text).not.toContain("لا يوجد مبلغ يُرد");
-  });
-
+describe("cash-only manual settlement figures", () => {
   it("counts a cash-only manual reversal once, not pending + manual", () => {
     const text = returnSettlementSummary({
       refund_mode: "cash_only",
-      refunded: "40.00",
-      refund_by_method: { credit_gift: "40.00" },
+      refunded: "0.00",
+      refund_by_method: {},
       refund_uncollected: "0.00",
       terminal_only: [{ method: "card", amount: "60.00" }],
       awaiting_confirmation: [
@@ -403,6 +390,16 @@ describe("credit/gift settlement figures (PR #434 round three)", () => {
     });
     expect(text).toContain("يدويًا");
     expect(text).not.toContain("تنتظر تأكيد الماكينة");
-    expect(text).toContain("رصيد المتجر/بطاقة هدية 40.00");
+  });
+
+  it("labels manual in Arabic, never the raw method key", () => {
+    const text = returnSettlementSummary({
+      refund_mode: "nothing_collected",
+      refunded: "0.00",
+      refund_by_method: { manual: "60.00" },
+      refund_uncollected: "60.00",
+    });
+    expect(text).toContain("آجل 60.00");
+    expect(text).not.toContain("manual");
   });
 });

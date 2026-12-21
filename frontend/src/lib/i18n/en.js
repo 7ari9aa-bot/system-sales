@@ -206,7 +206,6 @@ export default {
   "nav.suppliersAndPurchases": "Suppliers & Purchasing",
   "nav.reportsAndLogs": "Reports & Operations",
   "nav.analytics": "Analytics",
-  "nav.customerValue": "Credit & loyalty",
   "nav.usage": "Plan & usage",
   "nav.settings": "Settings",
   "settings.nav.usage": "Plan & Usage",

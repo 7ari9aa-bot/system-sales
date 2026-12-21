@@ -206,7 +206,6 @@ export default {
   "nav.suppliersAndPurchases": "الموردون والمشتريات",
   "nav.reportsAndLogs": "التقارير وسجل العمليات",
   "nav.analytics": "التحليلات",
-  "nav.customerValue": "رصيد وولاء",
   "nav.usage": "الباقة والاستخدام",
   "nav.settings": "الإعدادات",
   "settings.nav.usage": "الباقة والاستخدام",

@@ -160,8 +160,8 @@ export function returnRequest(saleDetail, lines, { restock, reason } = {}) {
   };
 }
 
-export const METHOD_LABEL = { cash: "نقدي", card: "بطاقة", transfer: "تحويل", bank_transfer: "تحويل بنكي", wallet: "محفظة", credit_gift: "رصيد المتجر/بطاقة هدية", manual: "آجل" };
-export const METHOD_LABEL_EN = { cash: "Cash", card: "Card", transfer: "Transfer", bank_transfer: "Bank transfer", wallet: "Wallet", credit_gift: "Store credit/gift card", manual: "Customer account" };
+export const METHOD_LABEL = { cash: "نقدي", card: "بطاقة", transfer: "تحويل", bank_transfer: "تحويل بنكي", wallet: "محفظة", manual: "آجل" };
+export const METHOD_LABEL_EN = { cash: "Cash", card: "Card", transfer: "Transfer", bank_transfer: "Bank transfer", wallet: "Wallet", manual: "Customer account" };
 const SUMMARY = {
   ar: {
     refunded: (a) => `تم رد ${a}`,
@@ -213,10 +213,7 @@ export function returnSettlementSummary(result, lang = "ar") {
   if (result?.refund_mode === "record_only") {
     parts.push(S.recordOnly);
   } else if (result?.refund_mode === "nothing_collected") {
-    // No tender was collected, but restored store credit/gift value
-    // DID go back — saying "nothing to refund" beside it contradicted
-    // the by-method figure under it.
-    parts.push(refunded > 0 ? S.refunded(fmtMoney(refunded)) : S.nothingCollected);
+    parts.push(S.nothingCollected);
   } else {
     // ``refunded`` from the server is already the money that actually went back; the pending card
     // slice is reported separately below, so subtracting it here counted it twice and showed zero.

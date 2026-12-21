@@ -176,11 +176,6 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
       items: [
         { to: "/inbox", also: ["/instagram", "/facebook"], label: t("nav.inbox"), icon: Inbox, badge: unread },
         { to: "/customers", label: t("nav.customers"), icon: Users },
-        // Customer value (store credit / gift cards / loyalty / consents)
-        // is apparel-only in this rollout; the API 404s for other verticals.
-        ...(apparel
-          ? [{ to: "/value/credit", also: ["/value"], label: t("nav.customerValue", "رصيد وولاء"), icon: Users, testId: "sidebar-customer-value" }]
-          : []),
         // Apparel order queue («يحتاج إجراء») — apparel-only in this
         // rollout, like Brand Marketing below; other verticals keep the
         // cashier sales log and never see a queue they do not use.

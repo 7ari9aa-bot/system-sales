@@ -7,16 +7,15 @@ describe('isMarketingPath', () => {
     '%s is marketing (no dashboard dictionary/providers needed)',
     (p) => expect(isMarketingPath(p)).toBe(true),
   );
-  it.each(['/dashboard', '/settings/shop', '/cashier/pos', '/apps/new', '/orders', '/login', '/register', '/confirm-email-change', '/brand-marketing', '/brand-marketing/library', '/marketing', '/marketing/accounts', '/checkout/abc123', '/value/credit', '/value/gift', '/value/loyalty'])(
+  it.each(['/dashboard', '/settings/shop', '/cashier/pos', '/apps/new', '/orders', '/login', '/register', '/confirm-email-change', '/brand-marketing', '/brand-marketing/library', '/marketing', '/marketing/accounts', '/checkout/abc123'])(
     '%s is app/auth',
     (p) => expect(isMarketingPath(p)).toBe(false),
   );
   it('covers every top-level route DashboardRoutes declares in App.jsx', () => {
-    // Live 2026-12-21: PR #434 added /value/* to DashboardRoutes and a
-    // sidebar link to /value/credit, but '/value' never joined
-    // DASHBOARD_ROUTE_PREFIXES, so PathRouter sent it to MarketingRoutes
-    // and production rendered the marketing 404 signed in. Deriving the
-    // samples from App.jsx catches the next forgotten prefix the same way.
+    // Live 2026-12-21: a route added to DashboardRoutes without joining
+    // DASHBOARD_ROUTE_PREFIXES was sent to MarketingRoutes and rendered
+    // the marketing 404 signed in. Deriving the samples from App.jsx
+    // catches the next forgotten prefix the same way.
     const app = readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
     const block = app.slice(
       app.indexOf('const DashboardRoutes'),
