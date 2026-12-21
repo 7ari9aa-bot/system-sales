@@ -161,7 +161,15 @@ def pytest_runtest_makereport(item, call):
         # what makes a shard flake diagnosable after the fact.
         detail = str(report.longrepr)[:3000]
         detail = detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-        print(f"::error title={item.nodeid}::{detail}")
+        capman = item.config.pluginmanager.get_plugin("capturemanager")
+        if capman is not None:
+            capman.suspend()
+            try:
+                print(f"::error title={item.nodeid}::{detail}", flush=True)
+            finally:
+                capman.resume()
+        else:
+            print(f"::error title={item.nodeid}::{detail}", flush=True)
     # An xfail is a declared known defect, not a silent skip: its report
     # is "skipped" with wasxfail set, and REQUIRE_DB must not rewrite it
     # into a failure (that would punish declaring the defect).
