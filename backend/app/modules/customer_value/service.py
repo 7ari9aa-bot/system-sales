@@ -777,6 +777,7 @@ class GiftCardService:
                 session,
                 tenant_id,
                 existing[0],
+                existing[1],
                 amount=amount,
                 currency=currency,
                 purchaser_customer_id=purchaser_customer_id,
@@ -810,6 +811,7 @@ class GiftCardService:
                 session,
                 tenant_id,
                 existing[0],
+                existing[1],
                 amount=amount,
                 currency=currency,
                 purchaser_customer_id=purchaser_customer_id,
@@ -871,6 +873,7 @@ class GiftCardService:
                 session,
                 tenant_id,
                 winner[0],
+                winner[1],
                 amount=amount,
                 currency=currency,
                 purchaser_customer_id=purchaser_customer_id,
@@ -885,6 +888,7 @@ class GiftCardService:
         session: AsyncSession,
         tenant_id: uuid.UUID,
         card: GiftCard,
+        entry: GiftCardEntry,
         *,
         amount: Decimal,
         currency: str,
@@ -900,8 +904,14 @@ class GiftCardService:
                 return stored is None and requested is None
             return await _same_customer(session, tenant_id, stored, requested)
 
+        # The entry that spent the key must be the ISSUE entry: reusing
+        # an old redemption key with a matching amount otherwise
+        # returned the redeemed card as a "replay" and minted nothing.
         if (
-            Decimal(card.initial_amount) != amount
+            entry.kind != "issue"
+            or entry.gift_card_id != card.id
+            or Decimal(entry.amount) != amount
+            or Decimal(card.initial_amount) != amount
             or card.currency != currency
             or not await _same_customer_or_none(card.purchaser_customer_id, purchaser_customer_id)
             or not await _same_customer_or_none(card.recipient_customer_id, recipient_customer_id)
@@ -1397,9 +1407,18 @@ class LoyaltyService:
             raise NotFoundError("الطلب غير موجود")
         grand_total = Decimal(str(row["grand_total"]))
         refunded = await refunded_total_for_order(session, tenant_id, order_id)
+        # Both key shapes (``sys:`` now, bare legacy before), and only
+        # a real earn for THIS order counts as the ceiling — a client
+        # adjustment that spent the legacy key first is not the earn.
         existing = await LoyaltyService._existing_entry(
-            session, tenant_id, f"loyalty-earn:{order_id}"
-        )
+            session, tenant_id, f"sys:loyalty-earn:{order_id}"
+        ) or await LoyaltyService._existing_entry(session, tenant_id, f"loyalty-earn:{order_id}")
+        if existing is not None and (
+            existing.kind != "earn"
+            or existing.reference_type != "order"
+            or existing.reference_id != order_id
+        ):
+            existing = None
         if existing is not None:
             # The original earn is the ceiling and its refunded share
             # stays clawed back: refunded money never earns twice, even
@@ -1430,7 +1449,7 @@ class LoyaltyService:
                 points=target - net,
                 reference_type="order",
                 reference_id=order_id,
-                idempotency_key=f"loyalty-earn:{order_id}:seq{seq}",
+                idempotency_key=f"sys:loyalty-earn:{order_id}:seq{seq}",
                 actor_user_id=actor_user_id,
                 enforce_cap=False,
             )
@@ -1460,7 +1479,7 @@ class LoyaltyService:
             points=points,
             reference_type="order",
             reference_id=order_id,
-            idempotency_key=f"loyalty-earn:{order_id}",
+            idempotency_key=f"sys:loyalty-earn:{order_id}",
             actor_user_id=actor_user_id,
             enforce_cap=False,
         )
@@ -1764,11 +1783,21 @@ class LoyaltyService:
                 reference_id=None,
             )
             credit_entry = await StoreCreditService._existing_entry(
+                session, tenant_id, f"sys:loyalty-credit:{loyalty_entry.id}"
+            ) or await StoreCreditService._existing_entry(
                 session, tenant_id, f"loyalty-credit:{loyalty_entry.id}"
             )
             if credit_entry is None:  # pragma: no cover - one transaction writes both
                 raise ConflictError("حركة تحويل النقاط الأصلية غير مكتملة؛ راجع الدفتر")
-            if credit_entry.currency != currency:
+            if (
+                credit_entry.currency != currency
+                or credit_entry.kind != "loyalty_redemption"
+                or credit_entry.reference_type != "loyalty_entry"
+                or credit_entry.reference_id != loyalty_entry.id
+                or not await _same_customer(
+                    session, tenant_id, credit_entry.customer_id, loyalty_entry.customer_id
+                )
+            ):
                 raise ConflictError(_IDEMPOTENCY_MISMATCH)
             return loyalty_entry, credit_entry
         program = await LoyaltyService.program(session, tenant_id, currency)
@@ -1803,7 +1832,7 @@ class LoyaltyService:
             reason=f"{points} نقطة ولاء",
             reference_type="loyalty_entry",
             reference_id=loyalty_entry.id,
-            idempotency_key=f"loyalty-credit:{loyalty_entry.id}",
+            idempotency_key=f"sys:loyalty-credit:{loyalty_entry.id}",
             actor_user_id=actor_user_id,
         )
         return loyalty_entry, credit_entry
@@ -2128,7 +2157,7 @@ class NoReceiptReturnService:
                     reason=item_description,
                     reference_type="no_receipt_return",
                     reference_id=record.id,
-                    idempotency_key=f"no-receipt-return:{record.id}",
+                    idempotency_key=f"sys:no-receipt-return:{record.id}",
                     actor_user_id=actor_user_id,
                 )
                 record.store_credit_entry_id = entry.id

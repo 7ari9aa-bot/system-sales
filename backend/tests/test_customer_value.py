@@ -1039,9 +1039,16 @@ async def test_single_payment_refund_neither_flips_order_nor_releases_credit(
     refreshed = await db.get(Order, order_id)
     assert refreshed.status == "completed"
     assert await StoreCreditService.balance(db, t, customer_id) == D("160.00")
-    # Only when every payment is back does the order close and the
-    # bound credit free.
+    # Every payment back still does not close the order while bound
+    # credit is held: a cash/card refund alone cannot prove the goods
+    # came back (the mixed-sale blocker). The explicit refunded
+    # transition is the full-return door and frees the credit.
     await OrderService.register_refund(db, t, order_id, card_id, amount=D("30"))
+    db.expire_all()
+    refreshed = await db.get(Order, order_id)
+    assert refreshed.status == "completed"
+    assert await StoreCreditService.balance(db, t, customer_id) == D("160.00")
+    await OrderService.change_status(db, t, order_id, "refunded")
     db.expire_all()
     refreshed = await db.get(Order, order_id)
     assert refreshed.status == "refunded"
@@ -1757,3 +1764,138 @@ async def test_revoke_one_latest_grant_erases_profile_and_snapshot(db, tenant_ct
     ).scalar_one()
     assert details["customer_value"]["preference"] == {"erased": True}
     assert "أسود" not in str(details["customer_value"])
+
+
+# ------------------------------------- idempotency namespace (review 2, 3) ----
+
+
+def test_client_idempotency_keys_cannot_use_internal_namespace() -> None:
+    """Reserved internal key shapes are refused at the schema edge."""
+    from pydantic import ValidationError as PydanticValidationError
+
+    from app.modules.customer_value.router import CreditIssue
+
+    base = {"customer_id": str(uuid.uuid4()), "amount": "10.00", "reason": "x"}
+    for reserved in (
+        "sys:loyalty-earn:abc",
+        "loyalty-earn:abc",
+        "loyalty-earn-reversal:abc:seq0",
+        "order-gift-restore:abc:0:10.00",
+        "identity-merge:abc:credit-in:EGP",
+        "no-receipt-return:abc",
+    ):
+        with pytest.raises(PydanticValidationError):
+            CreditIssue(**base, idempotency_key=reserved)
+    ok = CreditIssue(**base, idempotency_key="till-attempt-123")
+    assert ok.idempotency_key == "till-attempt-123"
+
+
+async def test_gift_issue_reusing_a_redemption_key_is_refused(db, tenant_ctx) -> None:
+    """A redeem key replayed as an issue must not return the spent card."""
+    t = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_ctx)
+    card, code = await GiftCardService.issue(db, t, amount=D("80"))
+    order = await _order(db, t, customer.id, total="80.00", status="completed")
+    await GiftCardService.redeem(
+        db, t, code=code, order_id=order.id, amount=D("80"), idempotency_key="spent-key-1"
+    )
+    with pytest.raises(ConflictError):
+        await GiftCardService.issue(db, t, amount=D("80"), idempotency_key="spent-key-1")
+
+
+async def test_poisoned_legacy_earn_key_does_not_block_or_fake_the_earn(db, tenant_ctx) -> None:
+    """An adjustment spending the old predictable earn key changes nothing."""
+    t = tenant_ctx.tenant_id
+    await LoyaltyService.upsert_program(
+        db,
+        t,
+        enabled=True,
+        points_per_currency_unit=D("1"),
+        points_per_credit_unit=10,
+        min_redeem_points=10,
+    )
+    customer = await _customer(db, tenant_ctx)
+    order = await _order(db, t, customer.id, total="100.00", status="completed")
+    # The poison: a staff adjustment under the legacy internal shape.
+    await LoyaltyService.adjust(
+        db,
+        t,
+        customer_id=customer.id,
+        points=7,
+        reason="poison",
+        idempotency_key=f"loyalty-earn:{order.id}",
+    )
+    entry = await LoyaltyService.earn_for_order(db, t, order_id=order.id)
+    assert entry.kind == "earn" and entry.points == 100
+    account = await LoyaltyService.account(db, t, customer.id)
+    assert account.points_balance == 107
+    # And the clawback still posts in full.
+    await LoyaltyService.reverse_earn_for_order(db, t, order_id=order.id)
+    account = await LoyaltyService.account(db, t, customer.id)
+    assert account.points_balance == 7
+
+
+async def test_second_generation_exchange_moves_account_leg_again(db, tenant_ctx) -> None:
+    """Exchange of a replacement: debt/deposit follow the goods twice."""
+    from app.modules.customer_accounts.service import CustomerAccountService as Accounts
+    from app.modules.pos.service import PosService
+    from app.modules.settings.service import SettingsService
+    from tests.test_pos_returns import _sellable_variant
+    from tests.test_pos_take_payments import _shop, _today
+
+    t = tenant_ctx.tenant_id
+    register, variant, customer = await _shop(db, tenant_ctx)  # 100.00 variant
+    await SettingsService(db, t).set("pos.allow_sale_on_account", True)
+    await Accounts.open_account(db, t, customer.id, credit_limit="500")
+    await Accounts.take_deposit(db, t, customer.id, amount="30")
+    sold = await PosService.record_sale(
+        db,
+        t,
+        register.id,
+        items=[{"variant_id": str(variant.id), "quantity": 1}],
+        customer_id=customer.id,
+        payments=[{"method": "cash", "amount": "20.00"}],
+        on_account=True,
+        actor_user_id=tenant_ctx.user.id,
+    )
+    pos_session = await _today(db, tenant_ctx, register)
+    first = await _sellable_variant(db, tenant_ctx, price="100.00")
+    exchange1 = await PosService.exchange(
+        db,
+        t,
+        pos_session.id,
+        order_id=sold["order_id"],
+        return_lines=[{"variant_id": str(variant.id), "quantity": 1}],
+        new_lines=[{"variant_id": str(first.id), "quantity": 1}],
+    )
+    assert await Accounts.unpaid_on_order(db, t, customer.id, exchange1["new_order_id"]) == D(
+        "80.00"
+    )
+    second = await _sellable_variant(db, tenant_ctx, price="100.00")
+    exchange2 = await PosService.exchange(
+        db,
+        t,
+        pos_session.id,
+        order_id=exchange1["new_order_id"],
+        return_lines=[{"variant_id": str(first.id), "quantity": 1}],
+        new_lines=[{"variant_id": str(second.id), "quantity": 1}],
+    )
+    # The leg stands against the second replacement now, total unchanged.
+    assert await Accounts.balance(db, t, customer.id) == D("50.00")
+    assert await Accounts.unpaid_on_order(db, t, customer.id, exchange2["new_order_id"]) == D(
+        "80.00"
+    )
+    assert await Accounts.unpaid_on_order(db, t, customer.id, exchange1["new_order_id"]) == D(
+        "0.00"
+    )
+    # Returning the second replacement cancels the debt and restores
+    # the deposit exactly once.
+    returned = await PosService.return_sale(
+        db,
+        t,
+        pos_session.id,
+        order_id=exchange2["new_order_id"],
+        lines=[{"variant_id": str(second.id), "quantity": 1}],
+    )
+    assert D(returned["refunded"]) == D("100.00")
+    assert await Accounts.balance(db, t, customer.id) == D("-30.00")

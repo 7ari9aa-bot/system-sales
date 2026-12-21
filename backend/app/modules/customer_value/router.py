@@ -23,8 +23,9 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import AwareDatetime, BaseModel, Field, field_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, field_validator
 
+from app.core.customer_value import is_reserved_client_idempotency_key
 from app.core.verticals import resolve_tenant_vertical
 from app.modules.applications.dependencies import workspace_gate
 from app.modules.customer_value.service import (
@@ -64,7 +65,21 @@ ManagerCtx = Annotated[TenantContext, Depends(require_permission("pos:override")
 # --------------------------------------------------------------- schemas ----
 
 Currency = Annotated[str | None, Field(default=None, pattern=r"^[A-Za-z]{3}$")]
-IdempotencyKey = Annotated[str, Field(min_length=8, max_length=127)]
+
+
+def _client_key_not_reserved(key: str) -> str:
+    # Internal movements write predictable keys (sys:loyalty-earn:{order}
+    # and the bare legacy shapes) into the same unique column. A client
+    # key in that namespace could poison an earn/clawback replay or
+    # collide with a restore insert, so it is refused at the edge.
+    if is_reserved_client_idempotency_key(key):
+        raise ValueError("مفتاح منع التكرار هذا محجوز لحركات النظام الداخلية")
+    return key
+
+
+IdempotencyKey = Annotated[
+    str, Field(min_length=8, max_length=127), AfterValidator(_client_key_not_reserved)
+]
 MovementAmount = Annotated[Decimal, Field(gt=0, le=MAX_MOVEMENT_AMOUNT, decimal_places=2)]
 _CHANNEL_PATTERN = r"^(whatsapp|instagram|messenger|facebook|telegram|webchat|in_store|email|sms)$"
 _PURPOSE_PATTERN = r"^(service_messages|marketing|ai_processing|analytics|personalization)$"

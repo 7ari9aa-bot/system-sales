@@ -5945,16 +5945,29 @@ class PosService(PosReceiptReads):
                 uncollected_left + exchange_manual,
                 actor_user_id,
             )
-        elif uncollected_left > ZERO:
+        else:
             # The account leg moves to the replacement invoice (see
             # the docstring): debt/deposit now stand against the
-            # replacement goods.
+            # replacement goods. A SECOND-generation exchange carries
+            # that leg as an exchange-manual slice instead of an
+            # uncollected share — the slice's paired payment moves to
+            # the new replacement below, so the ledger leg must move
+            # with it or returning the new replacement finds no debt
+            # to cancel and the customer keeps owing for returned
+            # goods (the first-generation bug, one exchange later).
+            exchange_manual = to_money(
+                sum(
+                    (slice_.amount for slice_ in plan.slices if _is_exchange_manual(slice_)),
+                    ZERO,
+                ),
+                "exchange manual",
+            )
             await PosService._transfer_uncollected(
                 session,
                 tenant_id,
                 order,
                 exchange_credit_order,
-                uncollected_left,
+                uncollected_left + exchange_manual,
                 actor_user_id,
             )
 

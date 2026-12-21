@@ -33,6 +33,32 @@ _CENT = Decimal("0.01")
 #: Mirrors ``MAX_POINTS_MOVEMENT`` in the customer_value service.
 MAX_EARN_POINTS = 10_000_000
 
+#: Internal idempotency keys live in the ``sys:`` namespace. Client keys
+#: share the same unique column, and the internal shapes are predictable
+#: (they name the order/card/event they belong to): a staff client that
+#: spent ``loyalty-earn:{order}`` first could poison the earn/clawback
+#: replay or collide with a restore insert and poison the transaction.
+#: Client doors therefore refuse the ``sys:`` namespace AND every legacy
+#: internal prefix below (rows written before the namespace existed are
+#: still recognised on read, so a pre-existing earn still replays).
+RESERVED_CLIENT_KEY_PREFIXES = (
+    "sys:",
+    "loyalty-earn:",
+    "loyalty-earn-reversal:",
+    "loyalty-refund-clawback:",
+    "loyalty-credit:",
+    "order-gift-restore:",
+    "order-credit-restore:",
+    "identity-merge:",
+    "identity-merge-undo:",
+    "no-receipt-return:",
+)
+
+
+def is_reserved_client_idempotency_key(key: str) -> bool:
+    """True when a client-supplied key trespasses on internal shapes."""
+    return key.startswith(RESERVED_CLIENT_KEY_PREFIXES)
+
 
 async def _lock_customer(session: AsyncSession, tenant_id: uuid.UUID, customer_id: uuid.UUID):
     """Lock the customer row, resolving a merge redirect to the survivor."""
@@ -115,26 +141,70 @@ async def _loyalty_move(
     idempotency_key,
     actor_user_id,
 ) -> uuid.UUID | None:
-    """One points movement; returns the entry id, or None on a replay race."""
-    existing = (
-        await session.execute(
-            text("SELECT id FROM loyalty_entries WHERE tenant_id = :t AND idempotency_key = :key"),
-            {"t": tenant_id, "key": idempotency_key},
+    """One points movement; returns the entry id, or None on a replay race.
+
+    A replay is only a replay when the stored entry is the SAME
+    movement — kind, customer, points and order all match. Anything
+    else under this key is a poisoned/mismatched key, and returning it
+    silently would lose the clawback this call exists to post.
+    """
+
+    async def _existing():
+        return (
+            (
+                await session.execute(
+                    text(
+                        "SELECT id, customer_id, kind, points, reference_type, reference_id "
+                        "FROM loyalty_entries WHERE tenant_id = :t AND idempotency_key = :key"
+                    ),
+                    {"t": tenant_id, "key": idempotency_key},
+                )
+            )
+            .mappings()
+            .one_or_none()
         )
-    ).scalar_one_or_none()
+
+    async def _canonical(cid):
+        # Follow merge redirects without locking: identity comparison
+        # only — the stored entry may name any record in the chain.
+        seen = set()
+        current = cid
+        while current not in seen:
+            seen.add(current)
+            nxt = (
+                await session.execute(
+                    text(
+                        "SELECT merged_into_customer_id FROM customers "
+                        "WHERE tenant_id = :t AND id = :cid"
+                    ),
+                    {"t": tenant_id, "cid": current},
+                )
+            ).scalar_one_or_none()
+            if nxt is None:
+                return current
+            current = nxt
+        return current
+
+    async def _replay_or_refuse(row) -> uuid.UUID:
+        if (
+            await _canonical(row["customer_id"]) != await _canonical(customer_id)
+            or row["kind"] != kind
+            or row["points"] != points
+            or row["reference_type"] != "order"
+            or row["reference_id"] != order_id
+        ):
+            raise ConflictError("استُخدم مفتاح منع التكرار هذا من قبل في حركة مختلفة")
+        return row["id"]
+
+    existing = await _existing()
     if existing is not None:
-        return existing
+        return await _replay_or_refuse(existing)
     resolved = await _lock_customer(session, tenant_id, customer_id)
     if resolved is None:
         return None
-    existing = (
-        await session.execute(
-            text("SELECT id FROM loyalty_entries WHERE tenant_id = :t AND idempotency_key = :key"),
-            {"t": tenant_id, "key": idempotency_key},
-        )
-    ).scalar_one_or_none()
+    existing = await _existing()
     if existing is not None:
-        return existing
+        return await _replay_or_refuse(existing)
     account = await _loyalty_account_for_update(session, tenant_id, resolved)
     new_balance = account["points_balance"] + points
     entry_id = uuid.uuid4()
@@ -192,17 +262,10 @@ async def _loyalty_move(
     except IntegrityError as exc:
         if not _is_unique_violation(exc):
             raise
-        winner = (
-            await session.execute(
-                text(
-                    "SELECT id FROM loyalty_entries WHERE tenant_id = :t AND idempotency_key = :key"
-                ),
-                {"t": tenant_id, "key": idempotency_key},
-            )
-        ).scalar_one_or_none()
+        winner = await _existing()
         if winner is None:
             raise
-        return winner
+        return await _replay_or_refuse(winner)
     return entry_id
 
 
@@ -293,14 +356,26 @@ async def loyalty_event_seq(session, tenant_id, order_id) -> int:
 
 
 async def _earn_entry(session, tenant_id, order_id):
+    # Both key shapes: ``sys:`` for rows written now, the bare legacy
+    # shape for rows written before the namespace existed. Kind and
+    # reference are part of the match — a client adjustment that spent
+    # the legacy key first is not this order's earn and must not become
+    # its ceiling.
     return (
         (
             await session.execute(
                 text(
                     "SELECT id, customer_id, points FROM loyalty_entries "
-                    "WHERE tenant_id = :t AND idempotency_key = :key"
+                    "WHERE tenant_id = :t AND kind = 'earn' "
+                    "AND reference_type = 'order' AND reference_id = :oid "
+                    "AND idempotency_key IN (:key, :legacy_key)"
                 ),
-                {"t": tenant_id, "key": f"loyalty-earn:{order_id}"},
+                {
+                    "t": tenant_id,
+                    "oid": order_id,
+                    "key": f"sys:loyalty-earn:{order_id}",
+                    "legacy_key": f"loyalty-earn:{order_id}",
+                },
             )
         )
         .mappings()
@@ -386,7 +461,7 @@ async def earn_loyalty_for_order_if_enabled(
             points=target - net,
             order_id=order_id,
             reason=None,
-            idempotency_key=f"loyalty-earn:{order_id}:seq{seq}",
+            idempotency_key=f"sys:loyalty-earn:{order_id}:seq{seq}",
             actor_user_id=actor_user_id,
         )
     # The first earn writes the GROSS points (the ceiling every later
@@ -411,7 +486,7 @@ async def earn_loyalty_for_order_if_enabled(
         points=points,
         order_id=order_id,
         reason=None,
-        idempotency_key=f"loyalty-earn:{order_id}",
+        idempotency_key=f"sys:loyalty-earn:{order_id}",
         actor_user_id=actor_user_id,
     )
     if entry_id is not None and refunded > 0:
@@ -460,7 +535,7 @@ async def reverse_loyalty_earn_for_order(
         points=-net,
         order_id=order_id,
         reason="استرجاع نقاط طلب أُلغي أو أُرجع أو استُرد",
-        idempotency_key=f"loyalty-earn-reversal:{order_id}:seq{seq}",
+        idempotency_key=f"sys:loyalty-earn-reversal:{order_id}:seq{seq}",
         actor_user_id=actor_user_id,
     )
 
@@ -517,7 +592,7 @@ async def clawback_loyalty_for_refund(
         points=-delta,
         order_id=order_id,
         reason="استرجاع نقاط عن مبلغ مسترد من الطلب",
-        idempotency_key=f"loyalty-refund-clawback:{order_id}:seq{seq}",
+        idempotency_key=f"sys:loyalty-refund-clawback:{order_id}:seq{seq}",
         actor_user_id=actor_user_id,
     )
 
@@ -702,12 +777,14 @@ async def _gift_groups(session, tenant_id, order_id):
                     "SELECT coalesce(sum(amount), 0), count(*) FROM store_credit_entries "
                     "WHERE tenant_id = :t AND reference_type = 'order_gift_restore' "
                     "AND reference_id = :oid AND kind = 'refund' "
-                    "AND idempotency_key LIKE :prefix"
+                    "AND (idempotency_key LIKE :prefix "
+                    "OR idempotency_key LIKE :legacy_prefix)"
                 ),
                 {
                     "t": tenant_id,
                     "oid": order_id,
-                    "prefix": f"order-gift-restore:{group['gift_card_id']}:%",
+                    "prefix": f"sys:order-gift-restore:{group['gift_card_id']}:%",
+                    "legacy_prefix": f"order-gift-restore:{group['gift_card_id']}:%",
                 },
             )
         ).one()
@@ -844,7 +921,7 @@ async def restore_order_redemptions(
                     "reason": "أُعيد مبلغ بطاقة هدية ملغاة أو منتهية رصيدًا للمتجر عند إرجاع الطلب",
                     "oid": order_id,
                     "key": (
-                        f"order-gift-restore:{group['gift_card_id']}:{group['restores']}:{give}"
+                        f"sys:order-gift-restore:{group['gift_card_id']}:{group['restores']}:{give}"
                     ),
                     "actor": actor_user_id,
                 },
@@ -892,7 +969,7 @@ async def restore_order_redemptions(
                     "currency": group["currency"],
                     "oid": order_id,
                     "key": (
-                        f"order-gift-restore:{group['gift_card_id']}:{group['restores']}:{give}"
+                        f"sys:order-gift-restore:{group['gift_card_id']}:{group['restores']}:{give}"
                     ),
                     "actor": actor_user_id,
                 },
@@ -956,7 +1033,7 @@ async def restore_order_redemptions(
                 "reason": "أُعيد رصيد المتجر المستبدل عند إلغاء الطلب أو إرجاعه أو استرداده",
                 "oid": order_id,
                 "key": (
-                    f"order-credit-restore:{order_id}:{group['currency']}:"
+                    f"sys:order-credit-restore:{order_id}:{group['currency']}:"
                     f"{group['restores']}:{give}"
                 ),
                 "actor": actor_user_id,
@@ -1344,7 +1421,7 @@ async def transfer_customer_value_on_merge(
             currency=currency,
             reason="نُقل الرصيد إلى سجل العميل الباقي عند دمج السجلين",
             event_id=event_id,
-            idempotency_key=f"identity-merge:{event_id}:credit-out:{currency}",
+            idempotency_key=f"sys:identity-merge:{event_id}:credit-out:{currency}",
             actor_user_id=actor_user_id,
         )
         survivor_balance = Decimal(str(survivor["balance"])) + balance
@@ -1365,7 +1442,7 @@ async def transfer_customer_value_on_merge(
             currency=currency,
             reason="نُقل الرصيد من سجل العميل المدمج عند دمج السجلين",
             event_id=event_id,
-            idempotency_key=f"identity-merge:{event_id}:credit-in:{currency}",
+            idempotency_key=f"sys:identity-merge:{event_id}:credit-in:{currency}",
             actor_user_id=actor_user_id,
         )
         survivor["balance"] = survivor_balance
@@ -1418,7 +1495,7 @@ async def transfer_customer_value_on_merge(
                 balance_after=0,
                 reason="نُقلت النقاط إلى سجل العميل الباقي عند دمج السجلين",
                 event_id=event_id,
-                idempotency_key=f"identity-merge:{event_id}:points-out",
+                idempotency_key=f"sys:identity-merge:{event_id}:points-out",
                 actor_user_id=actor_user_id,
             )
             survivor_balance = survivor_loyalty["points_balance"] + points
@@ -1431,7 +1508,7 @@ async def transfer_customer_value_on_merge(
                 balance_after=survivor_balance,
                 reason="نُقلت النقاط من سجل العميل المدمج عند دمج السجلين",
                 event_id=event_id,
-                idempotency_key=f"identity-merge:{event_id}:points-in",
+                idempotency_key=f"sys:identity-merge:{event_id}:points-in",
                 actor_user_id=actor_user_id,
             )
         else:
@@ -1726,7 +1803,7 @@ async def reverse_customer_value_on_undo(
             currency=currency,
             reason="أُعيد الرصيد إلى سجل العميل المستعاد عند التراجع عن الدمج",
             event_id=event_id,
-            idempotency_key=f"identity-merge-undo:{event_id}:credit-out:{currency}",
+            idempotency_key=f"sys:identity-merge-undo:{event_id}:credit-out:{currency}",
             actor_user_id=actor_user_id,
         )
         away_balance = Decimal(str(away["balance"])) + amount
@@ -1747,7 +1824,7 @@ async def reverse_customer_value_on_undo(
             currency=currency,
             reason="أُعيد الرصيد عند التراجع عن دمج السجلين",
             event_id=event_id,
-            idempotency_key=f"identity-merge-undo:{event_id}:credit-in:{currency}",
+            idempotency_key=f"sys:identity-merge-undo:{event_id}:credit-in:{currency}",
             actor_user_id=actor_user_id,
         )
 
@@ -1772,7 +1849,7 @@ async def reverse_customer_value_on_undo(
                 balance_after=survivor_balance,
                 reason="أُعيدت النقاط إلى سجل العميل المستعاد عند التراجع عن الدمج",
                 event_id=event_id,
-                idempotency_key=f"identity-merge-undo:{event_id}:points-out",
+                idempotency_key=f"sys:identity-merge-undo:{event_id}:points-out",
                 actor_user_id=actor_user_id,
             )
             await _points_entry(
@@ -1784,7 +1861,7 @@ async def reverse_customer_value_on_undo(
                 balance_after=away_balance,
                 reason="أُعيدت النقاط عند التراجع عن دمج السجلين",
                 event_id=event_id,
-                idempotency_key=f"identity-merge-undo:{event_id}:points-in",
+                idempotency_key=f"sys:identity-merge-undo:{event_id}:points-in",
                 actor_user_id=actor_user_id,
             )
         await session.execute(
