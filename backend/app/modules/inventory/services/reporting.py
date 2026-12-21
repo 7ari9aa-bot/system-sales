@@ -494,7 +494,7 @@ class InventoryReportingService:
         default_level = await shop_default_level(session, tenant_id)
         # Archived products, inactive variants and inactive branches
         # raise no alert — the same shelf set the stockout counters
-        # describe, so the decision report's rows and counts agree.
+        # describe, so the alert rows and the counters agree.
         q_bal = (
             select(InventoryBalance)
             .join(

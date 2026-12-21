@@ -215,7 +215,6 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
         // non-apparel shops never see the entry; the API 404s for them too.
         ...(apparel ? [marketingItem] : []),
         { to: "/analytics", label: t("nav.analytics"), icon: BarChart3 },
-        { to: "/analytics/decision", label: t("nav.decisionReport"), icon: ClipboardList },
         { to: "/website", label: t("nav.website"), icon: Globe },
         ...(user?.is_platform_admin
           ? [{ to: "/owner", label: t("nav.ownerConsole"), icon: ShieldCheck }]

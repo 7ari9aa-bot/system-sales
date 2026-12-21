@@ -1,17 +1,4 @@
 // تصدير أي جدول إلى ملف CSV يفتح مباشرة في Excel (بترميز يدعم العربية).
-// تنزيل أي بيانات كملف JSON (يُستخدم في النسخ الاحتياطي).
-export function exportJson(filename, data) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
-
 /**
  * A cell a spreadsheet must read as TEXT, never as a formula: a customer
  * named "=2+5" (or +/@/- led) would otherwise execute on open. Numbers stay

@@ -516,7 +516,6 @@ tenant (النطاق الجذري — لا scope_id)
 | `ReportsAccessSettings.jsx` | صلاحيات التقارير |
 | `ShopPolicySettings.jsx` | سياسات المتجر |
 | `ReceiptTracking.jsx` | تتبع الإيصالات |
-| `BackupTab.jsx` | النسخ الاحتياطي |
 
 > **الفجوة الرئيسية:** الواجهات الأمامية لا تستهلك الـSettings Registry API
 > (`/settings/effective`, `/settings/{key}`) بشكل موحّد بعد. معظمها يستخدم

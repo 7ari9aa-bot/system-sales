@@ -7,7 +7,7 @@ const SCREENS = [
   "/cashier/exchanges", "/cashier/exchanges/log", "/cashier/products", "/cashier/products/new",
   "/cashier/products/p-1/edit", "/cashier/inventory", "/cashier/inventory/movements", "/cashier/inventory/stocktake",
   "/cashier/labels", "/cashier/suppliers", "/cashier/purchases", "/cashier/supplier-returns", "/cashier/shifts",
-  "/cashier/expenses", "/cashier/reports", "/cashier/activity-log", "/cashier/tools/backup",
+  "/cashier/expenses", "/cashier/reports", "/cashier/activity-log",
 ];
 
 async function signIn(page) {
@@ -107,8 +107,6 @@ test("cashier lives inside the main dashboard: one sidebar, cashier screens reac
   const aside = page.locator("aside").first();
   await expect(aside).toContainText("Inbox");            // بند من النظام الأساسي
   await expect(aside).toContainText(/سجل المبيعات|Sales log/); // شاشة كاشير في نفس القائمة
-  // تصدير بيانات المحل (backup) له مدخل تنقّل حقيقي، مش مسار يتيم
-  await expect(aside.getByRole("link", { name: /تصدير بيانات المحل|Export shop data/ })).toBeVisible();
   await aside.getByRole("link", { name: /سجل المبيعات|Sales log/ }).click();
   await expect(page).toHaveURL(/\/cashier\/sales$/);
   await expect(page.locator("aside")).toHaveCount(1);

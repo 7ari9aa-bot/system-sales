@@ -1,5 +1,5 @@
 {
- "version": "1.348370c125d5",
+ "version": "1.cdba3a18a861",
  "generated_by": "backend/scripts/generate_assistant_knowledge.py",
  "sources": [
   "backend/app/modules/settings/registry.py",
@@ -9,8 +9,8 @@
   "backend/scripts/assistant_knowledge_content.py (curated)"
  ],
  "counts": {
-  "chunks": 297,
-  "routes": 229,
+  "chunks": 295,
+  "routes": 225,
   "settings": 140
  },
  "chunks": [
@@ -390,24 +390,6 @@
     "/cashier/reports",
     "/cashier/activity-log",
     "/analytics/:metricId?"
-   ]
-  },
-  {
-   "id": "page-decision-report",
-   "kind": "page",
-   "title": "تقرير القرار",
-   "body": "صفحة تجمع الأرقام المالكة في مكان واحد بصيغة قرار: ما الذي يحتاج إجراء الآن من نفاد مخزون قائم أو قارب، ومخزون راكد، وهامش متراجع، مع صافي المبيعات والطلبات وقيمة المخزون، وكل رقم يحمل وقت حسابه. الأرقام من مصادرها المالكة نفسها في التحليلات والمخزون، لا حسابات منفصلة. مدة نفاد المخزون مسجلة منذ بدء التسجيل، والطلب أثناء النفاد غير متاح لأنه لا مصدر حقيقيًا له بعد.",
-   "path": "القائمة الجانبية ← تقرير القرار",
-   "keywords": [
-    "تقرير قرار",
-    "قرار",
-    "نفاد مخزون",
-    "مدة النفاد",
-    "decision report",
-    "stockout"
-   ],
-   "routes": [
-    "/analytics/decision"
    ]
   },
   {
@@ -1506,26 +1488,6 @@
    ],
    "routes": [
     "/settings/channels"
-   ]
-  },
-  {
-   "id": "settings-backup",
-   "kind": "page",
-   "title": "تصدير بيانات المحل",
-   "body": "ملف واحد ببيانات المحل الحالية: المنتجات والمخزون والموردون والتوريد والمصروفات والورديات، للاحتفاظ بنسخة من سجلاتك من صفحة تصدير بيانات المحل. هذا تصدير للقراءة أو الحفظ خارج النظام، وليس نسخة تُستعاد بضغطة زر؛ النسخ الاحتياطي والاستعادة تُدار على مستوى المنصة.",
-   "path": "القائمة الجانبية ← تصدير بيانات المحل",
-   "keywords": [
-    "تصدير",
-    "نسخة احتياطية",
-    "backup",
-    "export",
-    "تنزيل بيانات"
-   ],
-   "routes": [
-    "/cashier/tools/backup",
-    "/settings/shop/backup",
-    "/settings/pos/tools/backup",
-    "/cashier/reports"
    ]
   },
   {

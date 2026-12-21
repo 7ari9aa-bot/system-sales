@@ -72,7 +72,6 @@
   "src/cashier/components/sales/SalesLogFilters.jsx": 13,
   "src/cashier/components/sales/SalesLogTable.jsx": 5,
   "src/cashier/components/sales/VoidInvoiceDialog.jsx": 6,
-  "src/cashier/components/settings/BackupTab.jsx": 6,
   "src/cashier/components/settings/CategoriesSettings.jsx": 3,
   "src/cashier/components/settings/ReceiptTracking.jsx": 15,
   "src/cashier/components/settings/ShopPolicySettings.jsx": 5,
