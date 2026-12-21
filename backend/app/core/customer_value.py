@@ -242,14 +242,26 @@ async def _net_earned(session, tenant_id, order_id) -> int:
 
 
 async def refunded_total_for_order(session, tenant_id, order_id) -> Decimal:
-    """Confirmed money given back on an order (the refunds ledger)."""
+    """Value given back on an order: the basis an earn target claws against.
+
+    Confirmed payment refunds are only one composition of a return. A
+    return settled as restored store credit, cancelled account debt or
+    exchange credit writes no (or only a partial) refund row, yet its
+    points were clawed by the returned value — so the cumulative
+    returned value (the POS return lines) is the other leg, and the
+    basis is the larger of the two, never their sum: a cash return is
+    the same value in both ledgers and must not claw twice.
+    """
     total = (
         await session.execute(
             text(
-                "SELECT coalesce(sum(r.amount), 0) FROM refunds r "
-                "JOIN order_payments p ON p.id = r.payment_id "
-                "WHERE r.tenant_id = :t AND p.tenant_id = :t AND p.order_id = :oid "
-                "AND r.status IN ('approved', 'processed')"
+                "SELECT greatest("
+                " coalesce((SELECT sum(r.amount) FROM refunds r "
+                "  JOIN order_payments p ON p.id = r.payment_id "
+                "  WHERE r.tenant_id = :t AND p.tenant_id = :t AND p.order_id = :oid "
+                "  AND r.status IN ('approved', 'processed')), 0),"
+                " coalesce((SELECT sum(refund_total) FROM pos_return_lines "
+                "  WHERE tenant_id = :t AND order_id = :oid), 0))"
             ),
             {"t": tenant_id, "oid": order_id},
         )

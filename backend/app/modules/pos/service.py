@@ -4114,27 +4114,20 @@ class PosService(PosReceiptReads):
 
     @staticmethod
     def _ensure_sale_not_cancelled(order: object, what: str) -> None:
-        """A cancelled sale is terminal: its money and stock were already unwound.
+        """A cancelled or returned sale is terminal: money and stock unwound.
 
         A void restocks and refunds, then cancels the order — but it writes no
         return line and its restock reason is ``void``, so a later return of
         the same sale passed every cap and restocked/refunded a second time.
+        A ``returned`` order's goods already came back through the
+        order-return saga, which likewise writes no POS return line — so
+        the quantity cap alone saw nothing returned and a void (or return,
+        or exchange) against it restocked the same goods a second time.
         """
         if getattr(order, "status", None) == "cancelled":
             raise ConflictError(f"this sale was cancelled (voided): it cannot be {what} again")
-
-    @staticmethod
-    def _ensure_sale_exchangeable(order: object) -> None:
-        """An exchange needs a live sale: cancelled AND returned are terminal.
-
-        A ``returned`` order's goods already came back through the
-        order-return saga, which writes no POS return line — so the
-        quantity cap alone saw nothing returned and an exchange against
-        it restocked and credited the same goods a second time.
-        """
-        PosService._ensure_sale_not_cancelled(order, "exchanged")
         if getattr(order, "status", None) == "returned":
-            raise ConflictError("this sale was already returned: it cannot be exchanged")
+            raise ConflictError(f"this sale was already returned: it cannot be {what}")
 
     @staticmethod
     def _return_line_totals(
@@ -5655,10 +5648,6 @@ class PosService(PosReceiptReads):
                 and getattr(slice_, "method", None) == "manual"
             )
 
-        def _is_exchange_credit(slice_: object) -> bool:
-            payment = payment_by_id.get(getattr(slice_, "payment_id", None))
-            return payment is not None and getattr(payment, "provider", None) == "exchange_credit"
-
         if not tenders:
             # No payment tender covers any of this refund, so bound
             # redemption is restored up to the whole value.
@@ -5885,11 +5874,16 @@ class PosService(PosReceiptReads):
         written: list[Refund] = []
         for slice_ in plan.slices:
             # Cash is done the moment it is handed over. Anything else waits for the terminal's
-            # own confirmation, which is the reference below. An exchange-credit
-            # slice is internal — done now, whatever the tender was.
+            # own confirmation, which is the reference below. The exchange's own
+            # internal leg is done now (the money changes invoice, it never
+            # leaves), and so is an exchange-manual slice (account value being
+            # cancelled). But RETURNING a replacement paid by exchange credit
+            # on a card is the customer's card money leaving the shop: that
+            # reversal happens on the terminal and waits for its reference,
+            # exactly like returning the original card sale.
             confirmed = (
                 exchange_credit_order is not None
-                or _is_exchange_credit(slice_)
+                or _is_exchange_manual(slice_)
                 or slice_.method == CASH
                 or slice_.method in references
             )
@@ -6644,7 +6638,7 @@ class PosService(PosReceiptReads):
         ).scalar_one_or_none()
         if order is None:
             raise NotFoundError(f"order {order_id} not found")
-        PosService._ensure_sale_exchangeable(order)
+        PosService._ensure_sale_not_cancelled(order, "exchanged")
 
         sold: dict[UUID, dict] = {}
         sold_net = Decimal("0")
@@ -6991,6 +6985,17 @@ class PosService(PosReceiptReads):
             # disagreed. ``record_only`` with the amount uncollected is what actually happened.
             settlement["mode"] = "record_only"
             settlement["uncollected"] = str(max(net, to_money(0, "uncollected")))
+            if net < 0:
+                # A cheaper replacement on a no-payments till: no tender
+                # gives the difference back, so it settles against the
+                # account leg (deferred debt + consumed deposit) that
+                # the return credit just moved onto the replacement —
+                # cancelling that much of it, capped at the leg itself.
+                # Without this the whole leg stood against the cheaper
+                # goods and the customer kept owing the difference.
+                await PosService._reverse_uncollected(
+                    session, tenant_id, new_order, -net, actor_user_id
+                )
 
         return_receipt = await PosService._issue_receipt(
             session,

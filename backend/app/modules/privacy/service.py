@@ -107,19 +107,19 @@ async def _lock_customer_for_consent(session, tenant_id, customer_id):
 async def _erase_preference_if_unconsented(session, tenant_id, customer_id) -> bool:
     """Delete the apparel profile when no personalization grant remains.
 
+    "Remains" is the ledger's own rule — per channel the newest row
+    decides — not "a granted row exists somewhere in history": revoking
+    the newest grant of the last granting channel leaves older granted
+    rows behind, and reading those as a live basis kept the profile
+    (and its snapshot) standing after the withdrawal.
+
     The merge log's profile snapshot is the same derived data: it is
     scrubbed in the same transaction, or the fields survive there and
     a merge undo can revive them after the withdrawal.
     """
-    remaining = (
-        await session.execute(
-            text(
-                "SELECT 1 FROM consents WHERE tenant_id = :t AND customer_id = :c "
-                "AND purpose = 'personalization' AND status = 'granted' LIMIT 1"
-            ),
-            {"t": tenant_id, "c": customer_id},
-        )
-    ).scalar_one_or_none()
+    remaining = await ConsentService.latest_granted(
+        session, tenant_id, customer_id, purpose="personalization"
+    )
     if remaining is not None:
         return False
     result = await session.execute(

@@ -1380,3 +1380,342 @@ def test_customer_lock_precedes_net_and_refunded_reads() -> None:
     assert redeem.count("await _replay()") >= 2
     assert redeem.index("lock_live_customer") < redeem.rindex("await _replay()")
     assert redeem.rindex("await _replay()") < redeem.index("_order_remaining_for_redemption")
+
+
+# ------------------------------------------- round-four defects (PR #434) ----
+
+
+async def test_earn_never_reearns_points_a_credit_return_clawed(db, tenant_ctx) -> None:
+    """A return settled as restored credit claws points; earn must not undo it.
+
+    The refunds ledger holds nothing for that return (no tender moved),
+    so an earn target read off refunds alone re-earned the clawed share.
+    The target includes the returned value.
+    """
+    from app.modules.pos.service import PosService
+    from tests._pos_sell import sell as pos_sell
+    from tests.test_pos_returns import _register, _sellable_variant
+
+    t = tenant_ctx.tenant_id
+    await LoyaltyService.upsert_program(
+        db,
+        t,
+        enabled=True,
+        points_per_currency_unit=D("1"),
+        points_per_credit_unit=10,
+        min_redeem_points=10,
+    )
+    register = await _register(db, tenant_ctx)
+    pos_session = await PosService.open_session(db, t, register.id)
+    variant = await _sellable_variant(db, tenant_ctx)  # 25.00
+    customer = await _customer(db, tenant_ctx)
+    sold = await pos_sell(
+        db,
+        t,
+        pos_session.id,
+        customer_id=customer.id,
+        items=[{"variant_id": str(variant.id), "quantity": 2}],
+    )
+    await StoreCreditService.move(
+        db, t, customer_id=customer.id, kind="issue", amount=D("50"), reason="x"
+    )
+    await StoreCreditService.redeem(
+        db, t, customer_id=customer.id, amount=D("50"), order_id=sold["order_id"]
+    )
+    account = await LoyaltyService.account(db, t, customer.id)
+    assert account.points_balance == 50
+    # Half the goods back, settled entirely as restored store credit:
+    # half the points are clawed and no refund row exists.
+    await PosService.return_sale(
+        db,
+        t,
+        pos_session.id,
+        order_id=sold["order_id"],
+        lines=[{"variant_id": str(variant.id), "quantity": 1}],
+    )
+    account = await LoyaltyService.account(db, t, customer.id)
+    assert account.points_balance == 25
+    # Both earn doors again: the returned share stays clawed.
+    await LoyaltyService.earn_for_order_if_enabled(db, t, order_id=sold["order_id"])
+    account = await LoyaltyService.account(db, t, customer.id)
+    assert account.points_balance == 25
+    await LoyaltyService.earn_for_order(db, t, order_id=sold["order_id"])
+    account = await LoyaltyService.account(db, t, customer.id)
+    assert account.points_balance == 25
+
+
+async def test_returning_an_exchange_credit_card_replacement_waits_for_terminal(
+    db, tenant_ctx
+) -> None:
+    """The replacement's exchange-credit card leg is the customer's card money.
+
+    Returning it must wait for the terminal confirmation like any card
+    reversal, not land ``processed`` because the leg was internal when
+    the exchange created it.
+    """
+    from app.modules.pos.service import PosService
+    from tests.test_pos_returns import _sellable_variant
+    from tests.test_pos_take_payments import _shop, _today
+
+    t = tenant_ctx.tenant_id
+    register, variant, customer = await _shop(db, tenant_ctx)  # 100.00 variant
+    sold = await PosService.record_sale(
+        db,
+        t,
+        register.id,
+        items=[{"variant_id": str(variant.id), "quantity": 1}],
+        customer_id=customer.id,
+        payments=[{"method": "card", "amount": "100.00"}],
+        actor_user_id=tenant_ctx.user.id,
+    )
+    pos_session = await _today(db, tenant_ctx, register)
+    replacement = await _sellable_variant(db, tenant_ctx, price="100.00")
+    exchanged = await PosService.exchange(
+        db,
+        t,
+        pos_session.id,
+        order_id=sold["order_id"],
+        return_lines=[{"variant_id": str(variant.id), "quantity": 1}],
+        new_lines=[{"variant_id": str(replacement.id), "quantity": 1}],
+    )
+    returned = await PosService.return_sale(
+        db,
+        t,
+        pos_session.id,
+        order_id=exchanged["new_order_id"],
+        lines=[{"variant_id": str(replacement.id), "quantity": 1}],
+    )
+    # Promised, not processed: nothing refunded until the terminal confirms.
+    assert D(returned["refunded"]) == D("0.00")
+    awaiting = returned["awaiting_confirmation"]
+    assert [(row["method"], D(row["amount"])) for row in awaiting] == [("card", D("100.00"))]
+    confirmed = await PosService.confirm_refund(
+        db, t, uuid.UUID(awaiting[0]["refund_id"]), "RRN-434"
+    )
+    assert confirmed["status"] == "processed"
+
+
+async def test_redeem_against_a_returned_order_is_refused(db, tenant_ctx) -> None:
+    """Store credit and gift cards alike: a returned order takes no redemption."""
+    t = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_ctx)
+    await StoreCreditService.move(
+        db, t, customer_id=customer.id, kind="issue", amount=D("200"), reason="x"
+    )
+    _card, code = await GiftCardService.issue(db, t, amount=D("100"))
+    order = await _order(db, t, customer.id, total="120.00", status="returned")
+    with pytest.raises(ConflictError):
+        await StoreCreditService.redeem(
+            db, t, customer_id=customer.id, amount=D("10"), order_id=order.id
+        )
+    with pytest.raises(ConflictError):
+        await GiftCardService.redeem(db, t, code=code, amount=D("10"), order_id=order.id)
+    assert await StoreCreditService.balance(db, t, customer.id) == D("200.00")
+    card = await GiftCardService.check(db, t, code)
+    assert D(str(card.balance)) == D("100.00")
+
+
+async def test_cheaper_exchange_on_a_no_payments_till_settles_debt_and_deposit(
+    db, tenant_ctx
+) -> None:
+    """Record-only till, cheaper replacement: the difference cancels account value.
+
+    The whole account leg (debt + consumed deposit) moved onto the
+    replacement and the difference settled nothing, so the customer
+    kept owing for value the cheaper goods no longer stood against.
+    """
+    from app.modules.customer_accounts.service import CustomerAccountService as Accounts
+    from app.modules.pos.service import PosService
+    from app.modules.settings.service import SettingsService
+    from tests.test_pos_returns import _sellable_variant
+    from tests.test_pos_take_payments import _shop, _today
+
+    t = tenant_ctx.tenant_id
+    register, variant, customer = await _shop(db, tenant_ctx)  # 100.00 variant
+    await SettingsService(db, t).set("pos.allow_sale_on_account", True)
+    await Accounts.open_account(db, t, customer.id, credit_limit="500")
+    await Accounts.take_deposit(db, t, customer.id, amount="30")
+    sold = await PosService.record_sale(
+        db,
+        t,
+        register.id,
+        items=[{"variant_id": str(variant.id), "quantity": 1}],
+        customer_id=customer.id,
+        payments=[],
+        on_account=True,
+        actor_user_id=tenant_ctx.user.id,
+    )
+    assert sold["deposit_used"] == "30.00" and sold["on_account"] == "70.00"
+    assert await Accounts.balance(db, t, customer.id) == D("70.00")
+    # The till stops recording payments before the exchange.
+    await SettingsService(db, t).set("pos.take_payments", False)
+    pos_session = await _today(db, tenant_ctx, register)
+    cheaper = await _sellable_variant(db, tenant_ctx, price="70.00")
+    result = await PosService.exchange(
+        db,
+        t,
+        pos_session.id,
+        order_id=sold["order_id"],
+        return_lines=[{"variant_id": str(variant.id), "quantity": 1}],
+        new_lines=[{"variant_id": str(cheaper.id), "quantity": 1}],
+    )
+    # Goods 70, deposit 30 consumed against them: 40 still owed, and the
+    # leg standing on the replacement is the deposit plus that debt.
+    assert await Accounts.balance(db, t, customer.id) == D("40.00")
+    assert await Accounts.unpaid_on_order(db, t, customer.id, result["new_order_id"]) == D("70.00")
+    assert await Accounts.unpaid_on_order(db, t, customer.id, sold["order_id"]) == D("0.00")
+
+
+async def test_voiding_a_returned_sale_does_not_restock_twice(db, tenant_ctx) -> None:
+    """A ``returned`` sale's goods are already back; a void must refuse."""
+    from sqlalchemy import text
+
+    from app.modules.inventory.service import InventoryService
+    from app.modules.pos.service import PosService
+    from tests._pos_sell import sell as pos_sell
+    from tests.test_pos_returns import _register, _sellable_variant
+
+    t = tenant_ctx.tenant_id
+    register = await _register(db, tenant_ctx)
+    pos_session = await PosService.open_session(db, t, register.id)
+    variant = await _sellable_variant(db, tenant_ctx, stock=5)
+    customer = await _customer(db, tenant_ctx)
+    sold = await pos_sell(
+        db,
+        t,
+        pos_session.id,
+        customer_id=customer.id,
+        items=[{"variant_id": str(variant.id), "quantity": 1}],
+    )
+    assert await InventoryService.total_on_hand(db, t, variant.id) == 4
+    # The order-return saga closed it as returned (goods restocked there,
+    # no POS return line for the void's cap to see).
+    await db.execute(
+        text("UPDATE orders SET status = 'returned' WHERE tenant_id = :t AND id = :oid"),
+        {"t": t, "oid": sold["order_id"]},
+    )
+    await db.flush()
+    with pytest.raises(ConflictError, match="already returned"):
+        await PosService.void_sale(
+            db,
+            t,
+            pos_session.id,
+            order_id=sold["order_id"],
+            reason="المقاس غلط",
+            actor_user_id=tenant_ctx.user.id,
+            shift_override=True,
+        )
+    assert await InventoryService.total_on_hand(db, t, variant.id) == 4
+
+
+async def test_revoke_one_latest_grant_erases_profile_and_snapshot(db, tenant_ctx) -> None:
+    """Revoking the newest grant erases when no channel's latest row grants.
+
+    An older grant row still reading ``granted`` is history, not a live
+    basis: per channel the newest row decides.
+    """
+    from sqlalchemy import text
+
+    from app.modules.customers.services.merge import IdentityMergeService
+
+    t = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_ctx)
+    await ConsentService.grant(
+        db,
+        t,
+        customer_id=customer.id,
+        channel="in_store",
+        purpose="personalization",
+        source="consent_centre",
+    )
+    await PreferenceService.upsert(
+        db, t, customer_id=customer.id, preferred_size="M", preferred_colors=[], occasions=[]
+    )
+    latest_in_store = await ConsentService.grant(
+        db,
+        t,
+        customer_id=customer.id,
+        channel="in_store",
+        purpose="personalization",
+        source="consent_centre",
+    )
+    latest_whatsapp = await ConsentService.grant(
+        db,
+        t,
+        customer_id=customer.id,
+        channel="whatsapp",
+        purpose="personalization",
+        source="consent_centre",
+    )
+    # In-store's latest row is revoked, but WhatsApp still grants: kept.
+    await ConsentService.revoke_one(db, t, latest_in_store.id)
+    assert await PreferenceService.get(db, t, customer.id) is not None
+    # Now no channel's latest row grants — the old in-store grant row
+    # still says ``granted`` and must not keep the profile alive. Read
+    # the row raw: PreferenceService.get erases on sight and would mask
+    # a revoke that left the profile standing.
+    await ConsentService.revoke_one(db, t, latest_whatsapp.id)
+    raw = (
+        await db.execute(
+            text(
+                "SELECT count(*) FROM customer_preferences "
+                "WHERE tenant_id = :t AND customer_id = :c"
+            ),
+            {"t": t, "c": customer.id},
+        )
+    ).scalar_one()
+    assert raw == 0
+
+    # The merge-log snapshot is the same derived data: revoking the
+    # survivor's newest grant scrubs it too.
+    survivor = await _customer(db, tenant_ctx)
+    away = await _customer(db, tenant_ctx)
+    await ConsentService.grant(
+        db,
+        t,
+        customer_id=away.id,
+        channel="in_store",
+        purpose="personalization",
+        source="consent_centre",
+    )
+    await PreferenceService.upsert(
+        db, t, customer_id=away.id, preferred_size="L", preferred_colors=["أسود"], occasions=[]
+    )
+    await IdentityMergeService.merge(
+        db,
+        t,
+        canonical_customer_id=survivor.id,
+        merged_away_customer_id=away.id,
+        permission_codes={"pos:override"},
+    )
+    assert await PreferenceService.get(db, t, survivor.id) is not None
+    newest = await ConsentService.grant(
+        db,
+        t,
+        customer_id=survivor.id,
+        channel="in_store",
+        purpose="personalization",
+        source="consent_centre",
+    )
+    await ConsentService.revoke_one(db, t, newest.id)
+    raw = (
+        await db.execute(
+            text(
+                "SELECT count(*) FROM customer_preferences "
+                "WHERE tenant_id = :t AND customer_id = :c"
+            ),
+            {"t": t, "c": survivor.id},
+        )
+    ).scalar_one()
+    assert raw == 0
+    details = (
+        await db.execute(
+            text(
+                "SELECT details FROM identity_merge_events WHERE tenant_id = :t "
+                "AND canonical_customer_id = :c"
+            ),
+            {"t": t, "c": survivor.id},
+        )
+    ).scalar_one()
+    assert details["customer_value"]["preference"] == {"erased": True}
+    assert "أسود" not in str(details["customer_value"])

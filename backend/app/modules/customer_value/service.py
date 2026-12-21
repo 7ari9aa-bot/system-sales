@@ -249,8 +249,8 @@ async def _order_remaining_for_redemption(
     )
     if row is None:
         raise NotFoundError("الطلب غير موجود")
-    if row["status"] in ("cancelled", "refunded", "draft"):
-        raise ConflictError("لا يمكن الاستبدال مقابل طلب ملغى أو مسترد")
+    if row["status"] in ("cancelled", "refunded", "returned", "draft"):
+        raise ConflictError("لا يمكن الاستبدال مقابل طلب ملغى أو مسترد أو مرتجع")
     if row["currency"] != currency:
         raise ValidationError(
             f"هذا الطلب مستحق بعملة {row['currency']}، ولا يمكن الاستبدال بعملة {currency}"
