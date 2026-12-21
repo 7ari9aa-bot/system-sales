@@ -159,7 +159,7 @@ def pytest_runtest_makereport(item, call):
         # Surface the failure as a check annotation: the annotation is
         # readable through the API even when the job log is not, which is
         # what makes a shard flake diagnosable after the fact.
-        detail = str(report.longrepr)[:3000]
+        detail = str(report.longrepr)[-3000:]
         detail = detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
         capman = item.config.pluginmanager.get_plugin("capturemanager")
         if capman is not None:

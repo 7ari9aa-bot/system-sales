@@ -494,6 +494,52 @@ async def _details(factory: async_sessionmaker, ids: list[str]) -> dict[str, dic
         }
 
 
+async def _ci_notice(factory: async_sessionmaker, label: str, ids: list[str], capsys) -> None:
+    """Print row + backend state as a CI notice annotation (flake hunt).
+
+    The shard log is not readable through the API, but annotations are.
+    Compact on purpose: statuses/attempts for the staged rows, every
+    other row in the shared table, and non-idle backends that could be
+    holding locks from an earlier test.
+    """
+    import json
+    import os
+
+    if not os.environ.get("GITHUB_ACTIONS"):
+        return
+    async with factory() as s:
+        rows = (
+            await s.execute(
+                text(
+                    "SELECT id::text AS id, status, attempts, "
+                    "extract(epoch FROM now() - created_at)::int AS age_s "
+                    "FROM outbox_events ORDER BY created_at LIMIT 20"
+                )
+            )
+        ).mappings()
+        backends = (
+            await s.execute(
+                text(
+                    "SELECT pid, state, wait_event_type, wait_event, "
+                    "extract(epoch FROM now() - xact_start)::int AS xact_age_s, "
+                    "left(query, 100) AS query FROM pg_stat_activity "
+                    "WHERE datname = current_database() AND pid <> pg_backend_pid() "
+                    "AND state <> 'idle'"
+                )
+            )
+        ).mappings()
+        payload = {
+            "label": label,
+            "mine": ids,
+            "rows": [dict(r) for r in rows],
+            "backends": [dict(r) for r in backends],
+        }
+    detail = json.dumps(payload, default=str)[:3500]
+    detail = detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    with capsys.disabled():
+        print(f"::notice title=outbox-claim-{label}::{detail}", flush=True)
+
+
 def _sessions_per_task():
     """Route ``outbox.SessionLocal`` to a per-task sessionmaker.
 
@@ -522,7 +568,7 @@ def relay_on_own_connection(monkeypatch):
 
 
 async def test_relay_that_dies_mid_batch_does_not_strand_its_other_rows(
-    engine, relay_env, relay_on_own_connection
+    engine, relay_env, relay_on_own_connection, capsys
 ):
     """G-08 (i/iii): a claim must die with the relay that took it.
 
@@ -565,6 +611,7 @@ async def test_relay_that_dies_mid_batch_does_not_strand_its_other_rows(
         {"calls": bus.calls, "published_ids": bus.ids()},
     )
 
+    await _ci_notice(factory, "dies-after-drain1", [first, second], capsys)
     statuses = await _statuses(factory, [first, second])
     assert statuses[first] == "published", (
         "the completed publish was rolled back",
@@ -599,7 +646,7 @@ async def test_relay_that_dies_mid_batch_does_not_strand_its_other_rows(
 
 
 async def test_two_concurrent_relays_never_work_the_same_row(
-    engine, relay_env, relay_on_own_connection
+    engine, relay_env, relay_on_own_connection, capsys
 ):
     """G-08 (i): a LIVE relay's in-flight row must not be taken by another.
 
@@ -631,11 +678,14 @@ async def test_two_concurrent_relays_never_work_the_same_row(
     try:
         task_a = asyncio.create_task(drain_a())
         await asyncio.wait_for(bus_a.entered.wait(), timeout=10)
+        await _ci_notice(relay_env["factory"], "concurrent-a-in-flight", ids, capsys)
 
         published_b = await asyncio.wait_for(drain_b(), timeout=5)
+        await _ci_notice(relay_env["factory"], "concurrent-after-b", ids, capsys)
 
         bus_a.gate.set()
         published_a = await asyncio.wait_for(task_a, timeout=10)
+        await _ci_notice(relay_env["factory"], "concurrent-after-a", ids, capsys)
 
         factory = relay_env["factory"]
         statuses = await _statuses(factory, ids)
