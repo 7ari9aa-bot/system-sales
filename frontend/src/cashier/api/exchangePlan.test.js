@@ -263,7 +263,7 @@ describe("credit/gift exchange figures (PR #434 round three)", () => {
       uncollected: "0.00",
     });
     expect(text).toContain("رصيد المتجر/بطاقة هدية 40.00");
-    expect(text).toContain("حساب العميل 60.00");
+    expect(text).toContain("آجل 60.00");
     expect(text).not.toContain("credit_gift");
     expect(text).not.toContain("manual");
   });

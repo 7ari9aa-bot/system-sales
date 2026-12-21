@@ -160,7 +160,7 @@ export function returnRequest(saleDetail, lines, { restock, reason } = {}) {
   };
 }
 
-export const METHOD_LABEL = { cash: "نقدي", card: "بطاقة", transfer: "تحويل", bank_transfer: "تحويل بنكي", wallet: "محفظة", credit_gift: "رصيد المتجر/بطاقة هدية", manual: "حساب العميل" };
+export const METHOD_LABEL = { cash: "نقدي", card: "بطاقة", transfer: "تحويل", bank_transfer: "تحويل بنكي", wallet: "محفظة", credit_gift: "رصيد المتجر/بطاقة هدية", manual: "آجل" };
 export const METHOD_LABEL_EN = { cash: "Cash", card: "Card", transfer: "Transfer", bank_transfer: "Bank transfer", wallet: "Wallet", credit_gift: "Store credit/gift card", manual: "Customer account" };
 const SUMMARY = {
   ar: {
