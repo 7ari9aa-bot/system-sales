@@ -184,8 +184,8 @@ class ConsentService:
 async def _scrub_merge_profile_snapshots(session, tenant_id, customer_id) -> int:
     """Erase dormant profile snapshots from merge records (raw SQL).
 
-    The customer-value feature is gone, but its tables are dormant, not
-    dropped: a merge record may still hold a consented-profile snapshot
+    The customer-value feature and its tables are gone, but a merge
+    record may still hold a consented-profile snapshot
     in ``identity_merge_events.details``. Erasure scrubs it too, or the
     fields survive in the merge log. The record keeps an ``erased``
     marker. Returns how many merge records were scrubbed.
@@ -243,45 +243,10 @@ class DeletionService:
         )
         report["steps"].append({"step": "memories_deleted", "rows": result.rowcount or 0})
 
-        # Dormant customer-value tables may still hold a consented
-        # profile: derived personal data with no retention basis once
-        # the subject is erased.
-        result = await session.execute(
-            text("DELETE FROM customer_preferences WHERE tenant_id = :t AND customer_id = :c"),
-            {"t": tenant_id, "c": customer_id},
-        )
-        report["steps"].append(
-            {"step": "customer_preference_deleted", "rows": result.rowcount or 0}
-        )
         # The merge log holds a profile snapshot for undo; erasure
         # scrubs it too, whichever side of a merge this record was.
         scrubbed = await _scrub_merge_profile_snapshots(session, tenant_id, customer_id)
         report["steps"].append({"step": "merge_profile_snapshots_scrubbed", "rows": scrubbed})
-        # A gift card addressed to this customer carries their name as
-        # free text; the card's money history stays, the name goes.
-        result = await session.execute(
-            text(
-                "UPDATE gift_cards SET recipient_name = NULL "
-                "WHERE tenant_id = :t AND recipient_customer_id = :c "
-                "AND recipient_name IS NOT NULL"
-            ),
-            {"t": tenant_id, "c": customer_id},
-        )
-        report["steps"].append(
-            {"step": "gift_card_recipient_name_cleared", "rows": result.rowcount or 0}
-        )
-        # A no-receipt return's note is staff free text about this
-        # customer; the return's money record stays, the note goes.
-        result = await session.execute(
-            text(
-                "UPDATE no_receipt_returns SET note = NULL "
-                "WHERE tenant_id = :t AND customer_id = :c AND note IS NOT NULL"
-            ),
-            {"t": tenant_id, "c": customer_id},
-        )
-        report["steps"].append(
-            {"step": "no_receipt_return_notes_cleared", "rows": result.rowcount or 0}
-        )
         # §131: delete knowledge chunks that carry this customer's conversation
         # content from the vector store. These are the embeddings used for
         # retrieval — they must be purged, not just the memories table.

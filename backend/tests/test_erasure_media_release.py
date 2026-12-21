@@ -119,18 +119,8 @@ class _ErasureSession:
             return _Result(rowcount=len(parsed.get("ids", [])))
         if "DELETE FROM memories" in sql:
             return _Result(rowcount=1)
-        if "DELETE FROM customer_preferences" in sql:
-            # Dormant profile rows are erased with the subject.
-            return _Result(rowcount=1)
         if sql.strip().upper().startswith("UPDATE") and "identity_merge_events" in sql:
             # Profile snapshots in the merge log are scrubbed with the subject.
-            return _Result(rowcount=1)
-        if sql.strip().upper().startswith("UPDATE") and "gift_cards" in sql:
-            # The recipient name on gift cards is cleared, not the card.
-            return _Result(rowcount=1)
-        if sql.strip().upper().startswith("UPDATE") and "no_receipt_returns" in sql:
-            # Staff free-text notes about the subject are cleared; the
-            # return's money record stays.
             return _Result(rowcount=1)
         if sql.strip().upper().startswith("UPDATE") and "messages" in sql:
             return _Result(rowcount=2)
@@ -301,20 +291,14 @@ async def test_the_release_failure_never_aborts_the_erasure(monkeypatch) -> None
     assert tombstone["done"] is True
 
 
-async def test_dormant_customer_value_pii_is_scrubbed(monkeypatch) -> None:
-    """The customer-value tables are dormant, not dropped: erasure still
-    scrubs the profile, merge snapshots, gift recipient names and
-    no-receipt notes they may hold."""
+async def test_merge_profile_snapshots_are_scrubbed(monkeypatch) -> None:
+    """The customer-value tables are dropped, but a merge record may
+    still hold a consented-profile snapshot: erasure scrubs it, and
+    touches none of the dropped tables (the fake session raises on
+    any statement it does not know)."""
     session = _wire(monkeypatch, media_rows=())
     report = await _erase(session)
 
-    assert session.indexes("DELETE FROM customer_preferences")
     assert session.indexes("UPDATE identity_merge_events")
-    assert session.indexes("UPDATE gift_cards")
-    assert session.indexes("UPDATE no_receipt_returns")
-    assert session.params_for("no_receipt_returns") == {"t": TENANT, "c": CUSTOMER}
     steps = {step["step"]: step for step in report["steps"]}
-    assert steps["customer_preference_deleted"]["rows"] == 1
     assert steps["merge_profile_snapshots_scrubbed"]["rows"] == 1
-    assert steps["gift_card_recipient_name_cleared"]["rows"] == 1
-    assert steps["no_receipt_return_notes_cleared"]["rows"] == 1
