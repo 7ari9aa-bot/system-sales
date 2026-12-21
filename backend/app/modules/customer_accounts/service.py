@@ -15,10 +15,11 @@ from __future__ import annotations
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.events.writer import add_outbox_event
 from app.modules.customer_accounts.models import CustomerAccount, CustomerLedgerEntry
 from app.modules.customer_accounts.rules import (
     AccountRuleError,
@@ -513,6 +514,130 @@ class CustomerAccountService:
             current=current - value,
         )
         return value
+
+    @staticmethod
+    async def reverse_order_account_balance(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        order_id: uuid.UUID,
+        actor_user_id: uuid.UUID | None = None,
+    ) -> Decimal:
+        """Cancel what one order still owes on the customer's account.
+
+        The on-account/deposit leg of a sale lives in ``customer_ledger``
+        (a ``charge`` for the deferred part, a ``deposit_applied`` for the
+        advance it consumed). When the order itself is cancelled, returned
+        or fully refunded, that leg must not survive it: the deferred part
+        stops being owed and the consumed deposit becomes the shop's
+        liability again (a negative balance), in one adjustment capped at
+        what THIS order's entries still sum to — another invoice's debt is
+        never eaten. A replay finds the order summing to zero and posts
+        nothing. Returns the amount reversed.
+
+        Raw SQL on purpose: the order row is read without importing the
+        orders module (which calls this door), and the customer row locks
+        ``FOR UPDATE`` resolving merges with archived records still
+        locking — restoring money owed must work for an archived customer
+        too, the balance is the shop's liability either way.
+        """
+        order = (
+            (
+                await session.execute(
+                    text(
+                        "SELECT customer_id FROM orders "
+                        "WHERE tenant_id = :t AND id = :oid AND deleted_at IS NULL"
+                    ),
+                    {"t": tenant_id, "oid": order_id},
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if order is None or order["customer_id"] is None:
+            return _ZERO
+        # Lock the customer row resolving merges; archived rows still lock.
+        seen: set[uuid.UUID] = set()
+        customer_id = order["customer_id"]
+        while customer_id not in seen:
+            seen.add(customer_id)
+            row = (
+                (
+                    await session.execute(
+                        text(
+                            "SELECT merged_into_customer_id FROM customers "
+                            "WHERE tenant_id = :t AND id = :cid FOR UPDATE"
+                        ),
+                        {"t": tenant_id, "cid": customer_id},
+                    )
+                )
+                .mappings()
+                .one_or_none()
+            )
+            if row is None:
+                return _ZERO
+            if row["merged_into_customer_id"] is None:
+                break
+            customer_id = row["merged_into_customer_id"]
+        else:
+            return _ZERO
+        # The account row lock serialises against every other posting for
+        # this customer (the house order), so the sums below cannot race
+        # a charge/payment landing beside them.
+        account_id = (
+            await session.execute(
+                text(
+                    "SELECT id FROM customer_accounts WHERE tenant_id = :t "
+                    "AND customer_id = :cid FOR UPDATE"
+                ),
+                {"t": tenant_id, "cid": customer_id},
+            )
+        ).scalar_one_or_none()
+        owed = money(
+            (
+                await session.execute(
+                    text(
+                        "SELECT coalesce(sum(amount), 0) FROM customer_ledger "
+                        "WHERE tenant_id = :t AND customer_id = :cid AND order_id = :oid"
+                    ),
+                    {"t": tenant_id, "cid": customer_id, "oid": order_id},
+                )
+            ).scalar_one()
+            or 0
+        )
+        if owed <= _ZERO:
+            return _ZERO
+        balance = await CustomerAccountService.balance(session, tenant_id, customer_id)
+        entry = await CustomerAccountService._post(
+            session,
+            tenant_id,
+            customer_id,
+            "adjustment",
+            -owed,
+            order_id=order_id,
+            reason="أُلغي ما على الطلب في حساب العميل عند إلغائه أو إرجاعه أو استرداده",
+            actor_user_id=actor_user_id,
+            current=balance,
+        )
+        # The reversal moves what the customer owes: announce it in the
+        # same transaction, or downstream consumers reconcile a balance
+        # that changed with no event explaining why.
+        await add_outbox_event(
+            session,
+            aggregate_type="customer_account",
+            aggregate_id=account_id or customer_id,
+            event_type="customer_account.order_reversed",
+            tenant_id=tenant_id,
+            payload={
+                "customer_id": str(customer_id),
+                "order_id": str(order_id),
+                "amount": str(-owed),
+                "balance_after": str(balance - owed),
+                "entry_id": str(entry.id),
+                "actor_user_id": str(actor_user_id) if actor_user_id else None,
+            },
+        )
+        return owed
 
     @staticmethod
     async def unpaid_on_order(

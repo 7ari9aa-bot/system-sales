@@ -33,7 +33,7 @@ ORDERS domain — orders, order_items, status_history, shipments, payments, refu
 
 ## Depends on
 
-Other modules imported from here: `catalog`, `customers`, `identity`, `inventory`.
+Other modules imported from here: `catalog`, `customer_accounts`, `customers`, `identity`, `inventory`.
 Import boundaries between modules are ratcheted by `tests/test_module_boundaries.py`; do not add
 new cross-module imports without a reason, and never raise that baseline yourself.
 

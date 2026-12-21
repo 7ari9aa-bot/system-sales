@@ -425,7 +425,11 @@ MODULES_DIR = pathlib.Path(__file__).resolve().parent.parent / "app" / "modules"
 # router -> privacy.service (consent centre), service -> customers.service
 # (lock_live_customer), privacy.service (personalization consent),
 # inventory.service (no-receipt restock). No new cycle (SCCs unchanged).
-BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 398
+# 398 -> 391 on 2026-12-21 (customer-value removal): the module and its
+# edges are deleted; the one surviving door, orders -> customer_accounts
+# (cancelling an order cancels its account leg), is a function-scope
+# service read. Re-measured, not assumed. No new cycle.
+BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 391
 # 209 -> 235 on 2026-10-21 (owner-approved raise): the cashier POS build-out (pos, expenses,
 # purchasing, inventory stocktake, activity log, sales report) added ~24 function-scope reads of
 # the owning modules' services and models: pos -> orders/catalog/inventory/customers/identity,

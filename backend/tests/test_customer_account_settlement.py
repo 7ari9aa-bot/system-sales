@@ -385,7 +385,6 @@ async def test_returning_an_exchange_credit_card_replacement_waits_for_terminal(
 
 
 async def test_account_reversal_emits_event(db, tenant_ctx) -> None:
-    from app.core.customer_value import reverse_order_account_balance
     from app.modules.customer_accounts.service import CustomerAccountService as Accounts
 
     t = tenant_ctx.tenant_id
@@ -393,7 +392,7 @@ async def test_account_reversal_emits_event(db, tenant_ctx) -> None:
     await Accounts.open_account(db, t, customer.id, credit_limit="500")
     order = await _order(db, t, customer.id, total="100.00", status="completed")
     await Accounts.charge(db, t, customer.id, sale_total="100", order_id=order.id)
-    reversed_amount = await reverse_order_account_balance(db, t, order_id=order.id)
+    reversed_amount = await Accounts.reverse_order_account_balance(db, t, order_id=order.id)
     assert reversed_amount == D("100.00")
     events = await _outbox_payloads(db, t, "customer_account.order_reversed")
     assert len(events) == 1
