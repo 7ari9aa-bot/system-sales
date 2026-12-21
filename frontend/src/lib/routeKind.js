@@ -8,7 +8,7 @@ export const DASHBOARD_ROUTE_PREFIXES = [
   '/dashboard', '/inbox', '/instagram', '/facebook', '/customers', '/notifications', '/products',
   '/inventory', '/pos', '/cashier', '/sales-assistant', '/marketing', '/brand-marketing',
   '/analytics', '/owner', '/usage', '/website', '/settings', '/choose-app',
-  '/apps/new', '/setup', '/orders', '/plans', '/design-system',
+  '/apps/new', '/setup', '/orders', '/plans', '/design-system', '/value',
 ];
 // The customer's draft-cart checkout link: public (no account), but it is
 // an app surface — it needs the dashboard dictionary/providers, not the

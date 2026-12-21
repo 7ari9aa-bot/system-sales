@@ -482,7 +482,7 @@ function AppShell() {
  * flash on the homepage were both this one-size fallback. */
 function BootFallback() {
   const { pathname } = useLocation();
-  if (/^\/(dashboard|inbox|instagram|facebook|customers|notifications|products|inventory|pos|cashier|sales-assistant|marketing|brand-marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders)(\/|$)/.test(pathname)) {
+  if (/^\/(dashboard|inbox|instagram|facebook|customers|notifications|products|inventory|pos|cashier|sales-assistant|marketing|brand-marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders|value)(\/|$)/.test(pathname)) {
     return <AppShellSkeleton />;
   }
   if (/^\/(login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/.test(pathname)) {

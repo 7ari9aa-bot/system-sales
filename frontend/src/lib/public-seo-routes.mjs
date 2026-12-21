@@ -299,4 +299,8 @@ export const APP_PATH_PREFIXES = [
   // host 404 while in-app navigation worked. 'apps/new' only — /apps and
   // /apps/<vertical> are prerendered marketing pages, not the SPA.
   'choose-app', 'apps/new', 'setup', 'confirm-email-change',
+  // Customer value (store credit / gift cards / loyalty, PR #434): routed
+  // in DashboardRoutes but missing here and from DASHBOARD_ROUTE_PREFIXES,
+  // so /value/* rendered the marketing 404 signed in (live 2026-12-21).
+  'value',
 ];
