@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 900,
-    "sha256": "390d8c6117e1ba541a2819b2b15a69794f34ae799d547658ddb3448592269303",
+    "sha256": "37c1b75b264a0d37d62f194ae950c076c7fc557f445b2f0f917fc3e862b42c46",
     "typed_operations": 509
   },
   "spec": {
@@ -59478,6 +59478,29 @@
               }
             },
             {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 200,
+                "maximum": 500,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              }
+            },
+            {
               "in": "header",
               "name": "x-tenant-id",
               "required": false,
@@ -60637,6 +60660,29 @@
           "operationId": "list_no_receipt_returns_api_v1_customer_value_no_receipt_returns_get",
           "parameters": [
             {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 100,
+                "maximum": 500,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              }
+            },
+            {
               "in": "header",
               "name": "x-tenant-id",
               "required": false,
@@ -61085,6 +61131,29 @@
         "get": {
           "operationId": "list_credit_accounts_api_v1_customer_value_store_credit_accounts_get",
           "parameters": [
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 200,
+                "maximum": 500,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              }
+            },
             {
               "in": "header",
               "name": "x-tenant-id",

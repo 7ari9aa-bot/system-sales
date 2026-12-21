@@ -2103,7 +2103,6 @@ async def test_http_apparel_gate_and_manager_permission(db, tenant_ctx) -> None:
     from httpx import ASGITransport, AsyncClient
 
     from app.modules.settings.service import SettingsService
-
     from tests._entitle import entitle_core_shop
 
     t = tenant_ctx.tenant_id
