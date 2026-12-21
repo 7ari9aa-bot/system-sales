@@ -556,6 +556,34 @@ async def order_redemption_net(session, tenant_id, order_id) -> Decimal:
     return Decimal(str(total or 0)).quantize(_CENT)
 
 
+async def order_redemption_restored(session, tenant_id, order_id) -> Decimal:
+    """Credit+gift redemption already given back for one order, cumulative.
+
+    The mirror of ``order_redemption_net``: net is what is still bound,
+    this is what has already been restored to the account/card (or paid
+    out as store credit when the card was void/expired). Cumulative
+    value-given-back arithmetic — the loyalty clawback share — needs
+    both sides, or a return covered by restored credit claws nothing.
+    """
+    total = (
+        await session.execute(
+            text(
+                "SELECT coalesce((SELECT sum(amount) FROM store_credit_entries "
+                "  WHERE tenant_id = :t AND reference_type = 'order' "
+                "  AND reference_id = :oid AND kind = 'refund'), 0) "
+                "+ coalesce((SELECT sum(amount) FROM gift_card_entries "
+                "  WHERE tenant_id = :t AND reference_type = 'order' "
+                "  AND reference_id = :oid AND kind = 'refund'), 0) "
+                "+ coalesce((SELECT sum(amount) FROM store_credit_entries "
+                "  WHERE tenant_id = :t AND reference_type = 'order_gift_restore' "
+                "  AND reference_id = :oid AND kind = 'refund'), 0)"
+            ),
+            {"t": tenant_id, "oid": order_id},
+        )
+    ).scalar_one()
+    return Decimal(str(total or 0)).quantize(_CENT)
+
+
 async def order_redemption_nets(session, tenant_id, order_ids) -> dict:
     """``order_redemption_net`` for a page of orders, grouped."""
     nets = {order_id: ZERO for order_id in order_ids}

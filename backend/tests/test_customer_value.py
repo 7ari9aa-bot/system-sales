@@ -725,7 +725,9 @@ async def test_redemption_restores_on_full_refund_and_cod_door_counts_it(db, ten
     with pytest.raises(ConflictError):
         await OrderService.record_cod_collection(db, t, shipped.id, amount=D("60.01"))
     await OrderService.record_cod_collection(db, t, shipped.id, amount=D("60"))
-    # Full refund of the cash tender closes the order and frees the credit.
+    # Refunding the whole cash tender alone does NOT close the order:
+    # the bound credit still pays for goods the customer kept, so it
+    # stays spent until the order itself is closed as refunded.
     order = await _order(db, t, customer.id, total="100.00", status="completed")
     await StoreCreditService.redeem(
         db, t, customer_id=customer.id, amount=D("40"), order_id=order.id
@@ -733,7 +735,43 @@ async def test_redemption_restores_on_full_refund_and_cod_door_counts_it(db, ten
     payment = await OrderService.add_payment(db, t, order.id, method="cash", amount=D("60"))
     assert await StoreCreditService.balance(db, t, customer.id) == D("120.00")
     await OrderService.register_refund(db, t, order.id, payment.id, amount=D("60"))
+    assert await StoreCreditService.balance(db, t, customer.id) == D("120.00")
+    await db.refresh(order)
+    assert order.status == "completed"
+    # Closing the order as refunded is the full-return door: only then
+    # does the bound credit come back.
+    await OrderService.change_status(db, t, order.id, "refunded")
     assert await StoreCreditService.balance(db, t, customer.id) == D("160.00")
+
+
+async def test_partial_cash_refund_on_mixed_sale_never_restores_bound_credit(
+    db, tenant_ctx
+) -> None:
+    """PR #434 blocker: 100 = 50 cash + 50 bound credit, return half.
+
+    The cashier refunds the 50 cash for the returned half. The other
+    half is still the customer's, paid by the bound credit, so the
+    credit must stay spent and the order must stay completed. Before
+    the fix the order flipped to refunded and the 50 credit came back
+    too: the customer kept half the goods and got all the money.
+    """
+    from app.modules.orders.service import OrderService
+
+    t = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_ctx)
+    await StoreCreditService.move(
+        db, t, customer_id=customer.id, kind="issue", amount=D("50"), reason="x"
+    )
+    order = await _order(db, t, customer.id, total="100.00", status="completed")
+    await StoreCreditService.redeem(
+        db, t, customer_id=customer.id, amount=D("50"), order_id=order.id
+    )
+    payment = await OrderService.add_payment(db, t, order.id, method="cash", amount=D("50"))
+    assert await StoreCreditService.balance(db, t, customer.id) == D("0.00")
+    await OrderService.register_refund(db, t, order.id, payment.id, amount=D("50"))
+    assert await StoreCreditService.balance(db, t, customer.id) == D("0.00")
+    await db.refresh(order)
+    assert order.status == "completed"
 
 
 async def test_loyalty_never_reearns_refunded_money_across_cycles(db, tenant_ctx) -> None:

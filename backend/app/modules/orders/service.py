@@ -2487,11 +2487,17 @@ class OrderService:
                 ).scalar_one()
             )
         )
+        # The clawback share counts every form of value given back,
+        # including bound credit/gift redemption an earlier return
+        # already restored — cash alone would leave that share earned.
+        restored_redemption = await _customer_value().order_redemption_restored(
+            session, tenant_id, order.id
+        )
         await _customer_value().clawback_loyalty_for_refund(
             session,
             tenant_id,
             order_id=order.id,
-            refunded_total=order_refunded_total,
+            refunded_total=order_refunded_total + restored_redemption,
             actor_user_id=by_user_id,
         )
 
@@ -2502,11 +2508,22 @@ class OrderService:
         # an exchange whose exchange-credit leg still pays the
         # replacement) must neither flip the order to ``refunded`` nor
         # release the bound store credit/gift redemption the transition
-        # restores. Only when every settled payment — exchange-credit
-        # legs included — has come back does the order close and the
-        # bound credit free.
+        # restores. Bound redemption is collected money the payment rows
+        # do not show: a 100 sale paid 50 cash + 50 bound credit whose
+        # returned half is refunded in cash still holds the 50 credit
+        # against the half the customer kept, so closing here would
+        # hand that credit back too and pay the customer twice. Only
+        # when every settled payment AND the bound redemption have
+        # come back does the order close.
         settled, refunded = await OrderService._settled_and_refunded(session, tenant_id, order)
-        if order.status == "completed" and refunded > 0 and net_collected(settled, refunded) <= 0:
+        bound_redemption = await _customer_value().order_redemption_net(
+            session, tenant_id, order.id
+        )
+        if (
+            order.status == "completed"
+            and refunded > 0
+            and net_collected(settled, refunded) + bound_redemption <= 0
+        ):
             await OrderService._transition(
                 session, tenant_id, order, "refunded", note="fully refunded"
             )
@@ -2951,7 +2968,19 @@ class OrderService:
                     ).scalar_one()
                 )
             )
-        still_held = to_money(collected_total - confirmed_back, "still held")
+        # Bound store-credit / gift-card redemption is collected money
+        # the payment rows do not show, so it is still held until it is
+        # restored. A 100 sale paid 50 cash + 50 bound credit whose
+        # returned half is refunded in cash still holds the 50 credit
+        # against the half the customer kept; closing the order here
+        # would restore that credit too and pay the customer twice.
+        # The till restores the redemption share of a return BEFORE
+        # calling this, so a full return arrives with nothing bound
+        # and still closes.
+        bound_redemption = await _customer_value().order_redemption_net(
+            session, tenant_id, order.id
+        )
+        still_held = to_money(collected_total - confirmed_back + bound_redemption, "still held")
         # Confirmed money must actually have gone back: an order that
         # collected nothing (or whose reversal is still pending) holds
         # zero too, and flipping it would release bound credit for a
@@ -2961,13 +2990,17 @@ class OrderService:
         fully_refunded = confirmed_back > 0 and still_held <= 0
 
         # The till's refund claws loyalty points back by the same
-        # cumulative share as the shared refund path.
-        if confirmed_back > 0:
+        # cumulative share as the shared refund path, counting bound
+        # redemption already restored as value given back too.
+        restored_redemption = await _customer_value().order_redemption_restored(
+            session, tenant_id, order.id
+        )
+        if confirmed_back + restored_redemption > 0:
             await _customer_value().clawback_loyalty_for_refund(
                 session,
                 tenant_id,
                 order_id=order.id,
-                refunded_total=confirmed_back,
+                refunded_total=confirmed_back + restored_redemption,
             )
 
         # A fully refunded sale must not stay "completed": dashboards and analytics would keep
