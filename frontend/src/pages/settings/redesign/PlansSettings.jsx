@@ -8,11 +8,14 @@
  * Nothing price-like is hardcoded; a failed catalogue load says so with a
  * retry instead of inventing numbers.
  *
- * Honest upgrade path: there is no checkout/payment provider, so a plan
- * change is a sales-lead request (PlanChangeRequest, POST
- * /public/contact-leads) and the page says so — never a fake "upgrade now"
- * that silently does nothing. Each plan has its own colour (HAMED), the
- * current plan is marked, and locked channels carry a lock.
+ * Honest upgrade path: a plan the backend reports sellable online
+ * (subscription.payment.sellable_plan_codes — Polar configured AND the
+ * plan mapped to a Polar product) gets a real checkout button that
+ * redirects to Polar's hosted checkout; every other plan keeps the
+ * sales-lead request (PlanChangeRequest, POST /public/contact-leads) and
+ * the page says so — never a fake "upgrade now" that silently does
+ * nothing. Each plan has its own colour (HAMED), the current plan is
+ * marked, and locked channels carry a lock.
  */
 import React from "react";
 import { Check, Loader2, Lock } from "lucide-react";
@@ -50,6 +53,14 @@ export function channelIncluded(plan, channel) {
   return Array.isArray(channels) && channels.includes(channel);
 }
 
+/** A plan is buyable online only when the backend says so (provider
+ * configured AND plan mapped to a provider product). Anything else keeps
+ * the contact-sales request — never a checkout button that cannot finish. */
+export function planSellableOnline(subscription, planCode) {
+  const codes = subscription?.payment?.sellable_plan_codes;
+  return Array.isArray(codes) && codes.includes(planCode);
+}
+
 /** First (cheapest) plan in catalogue order that unlocks a channel. */
 export function firstPlanForChannel(plans, channel) {
   return (plans || []).find((plan) => channelIncluded(plan, channel)) || null;
@@ -77,6 +88,8 @@ export function PlansSettings({ page = "plans", embedded = false } = {}) {
   const [plans, setPlans] = React.useState(null);
   const [error, setError] = React.useState("");
   const [reloadKey, setReloadKey] = React.useState(0);
+  const [checkoutBusy, setCheckoutBusy] = React.useState("");
+  const [checkoutError, setCheckoutError] = React.useState("");
 
   const country = activeTenant(user)?.currency === "SAR" ? "SA" : "EG";
   const isOwner = access?.roleCode === "owner";
@@ -104,6 +117,45 @@ export function PlansSettings({ page = "plans", embedded = false } = {}) {
 
   function requestPlan(plan) {
     navigate(`/settings/plan?tab=compare&plan=${encodeURIComponent(plan.code)}`);
+  }
+
+  // Plans buyable online right now, per the backend. Empty = no checkout
+  // path configured; the request flow below stays the honest route.
+  const hasOnlineSubscription = Boolean(subscription?.provider);
+
+  async function startCheckout(plan) {
+    setCheckoutBusy(plan.code);
+    setCheckoutError("");
+    try {
+      const session = await api("/billing/checkout", {
+        method: "POST",
+        body: { plan_code: plan.code },
+      });
+      if (session?.url) {
+        window.location.assign(session.url);
+        return;
+      }
+      throw new Error("no checkout url");
+    } catch {
+      setCheckoutBusy("");
+      setCheckoutError(t("plans.checkoutError"));
+    }
+  }
+
+  async function openPortal() {
+    setCheckoutBusy("portal");
+    setCheckoutError("");
+    try {
+      const session = await api("/billing/portal", { method: "POST", body: {} });
+      if (session?.url) {
+        window.location.assign(session.url);
+        return;
+      }
+      throw new Error("no portal url");
+    } catch {
+      setCheckoutBusy("");
+      setCheckoutError(t("plans.checkoutError"));
+    }
   }
   // ?plan=<code> arrives from plan cards (request page prefill) and from
   // plan-gate links (plans page: the required plan's card is marked, so
@@ -151,8 +203,24 @@ export function PlansSettings({ page = "plans", embedded = false } = {}) {
                     <bdi>{formatDay(subscription.current_period_end, lang)}</bdi>
                   </>
                 ) : null}
+                {subscription.cancel_at_period_end ? (
+                  <>{" · "}{t("plans.cancelAtPeriodEnd")}</>
+                ) : null}
               </span>
+              {isOwner && hasOnlineSubscription && (
+                <button
+                  type="button"
+                  onClick={openPortal}
+                  disabled={checkoutBusy === "portal"}
+                  className="ms-auto border border-border px-3 py-1 text-[12.5px] font-medium"
+                >
+                  {t("plans.manageBilling")}
+                </button>
+              )}
             </div>
+          )}
+          {checkoutError && (
+            <SettingsNotice tone="error">{checkoutError}</SettingsNotice>
           )}
 
           {current.page === "plans" && (
@@ -211,6 +279,20 @@ export function PlansSettings({ page = "plans", embedded = false } = {}) {
                     {isCurrent ? (
                       <button type="button" disabled className="w-full cursor-default border border-border px-3 py-2 text-[13px] font-medium text-muted-foreground">
                         {t("plans.thisIsYours")}
+                      </button>
+                    ) : isOwner && planSellableOnline(subscription, plan.code) ? (
+                      <button
+                        type="button"
+                        onClick={() => startCheckout(plan)}
+                        disabled={checkoutBusy === plan.code}
+                        className="w-full px-3 py-2 text-[13px] font-semibold text-white disabled:opacity-60"
+                        style={{ background: color }}
+                      >
+                        {checkoutBusy === plan.code ? (
+                          <Loader2 className="mx-auto h-4 w-4 animate-spin" />
+                        ) : (
+                          t("plans.subscribeNow")
+                        )}
                       </button>
                     ) : (
                       <button

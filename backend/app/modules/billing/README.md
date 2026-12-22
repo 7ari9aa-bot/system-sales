@@ -7,11 +7,21 @@ BILLING domain — plans, subscriptions, entitlements, usage, invoices.
 - `models.py`
 - `router.py`
 - `service.py`
-- `services/`
+- `services/` (subscriptions, entitlements, snapshots, tax, trial expiry,
+  and `payments.py` — checkout/portal sessions + provider webhook application)
+- `payments.py` — the payment-provider boundary: provider-neutral terms,
+  the Polar adapter, and Standard-Webhooks signature verification. Polar
+  is merchant of record; FIHRIST never touches a card. Access is granted
+  from webhooks only, never from the checkout success redirect. Config:
+  `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, `POLAR_ENVIRONMENT`
+  (sandbox default; production explicit), `POLAR_PRODUCT_IDS`
+  (`basic=<uuid>,pro=<uuid>`; overrides `plans.polar_product_id`). Empty
+  token = no checkout path and the plans page stays contact-sales.
 
 ## HTTP
 
-9 endpoints. Route prefixes: `/billing`, `/webhook-endpoints`. Registered in `app/main.py`.
+12 endpoints (incl. `POST /billing/checkout`, `POST /billing/portal`,
+`POST /billing/webhooks/polar` — signature-authenticated, no tenant auth). Route prefixes: `/billing`, `/webhook-endpoints`. Registered in `app/main.py`.
 
 ## Tables
 
@@ -20,6 +30,7 @@ BILLING domain — plans, subscriptions, entitlements, usage, invoices.
 - `plans`
 - `subscriptions`
 - `usage_records`
+- `plan_prices`, `tax_rates`
 
 ## Depends on
 

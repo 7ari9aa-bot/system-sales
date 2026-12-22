@@ -1399,7 +1399,9 @@ async def test_0527_upgrade_drops_column_blocked_by_platform_view(scratch_db) ->
 
     # The deploy step that crash-looped: upgrade head must succeed now.
     _alembic_ok(scratch_db, "upgrade", "head")
-    assert not await _column_exists(scratch_db, "public", "subscriptions", "cancel_at_period_end")
+    # fe2026122202 (Polar) re-added the flag as a real provider column,
+    # so at head it exists again; the 0527 view must still not select it.
+    assert await _column_exists(scratch_db, "public", "subscriptions", "cancel_at_period_end")
     assert await _view_columns(scratch_db, "platform", "v_subscriptions") == set(VIEW_COLUMNS_0527)
     assert "cancel_at_period_end" not in await _view_definition(
         scratch_db, "platform", "v_subscriptions"
@@ -1420,7 +1422,9 @@ async def test_0527_upgrade_drops_column_blocked_by_platform_view(scratch_db) ->
     )
     assert await _tables_exist_any_schema(scratch_db, ("manager_pins", "size_charts")) == set()
     _alembic_ok(scratch_db, "upgrade", "head")
-    assert not await _column_exists(scratch_db, "public", "subscriptions", "cancel_at_period_end")
+    # fe2026122202 (Polar) re-added the flag as a real provider column,
+    # so at head it exists again; the 0527 view must still not select it.
+    assert await _column_exists(scratch_db, "public", "subscriptions", "cancel_at_period_end")
     assert await _view_columns(scratch_db, "platform", "v_subscriptions") == set(VIEW_COLUMNS_0527)
     assert await _tables_exist_any_schema(scratch_db, ("manager_pins", "size_charts")) == {
         "manager_pins",
@@ -1436,7 +1440,9 @@ async def test_0527_roundtrip_on_fresh_db(scratch_db) -> None:
     it all back — the view guard must not change the normal path."""
     _alembic_ok(scratch_db, "upgrade", "fe2026120529")
     _alembic_ok(scratch_db, "upgrade", "head")
-    assert not await _column_exists(scratch_db, "public", "subscriptions", "cancel_at_period_end")
+    # fe2026122202 (Polar) re-added the flag as a real provider column,
+    # so at head it exists again; the 0527 view must still not select it.
+    assert await _column_exists(scratch_db, "public", "subscriptions", "cancel_at_period_end")
     assert await _tables_exist_any_schema(scratch_db, ("manager_pins", "size_charts")) == {
         "manager_pins",
         "size_charts",
@@ -1451,7 +1457,9 @@ async def test_0527_roundtrip_on_fresh_db(scratch_db) -> None:
     assert await _view_columns(scratch_db, "platform", "v_subscriptions") == set()
 
     _alembic_ok(scratch_db, "upgrade", "head")
-    assert not await _column_exists(scratch_db, "public", "subscriptions", "cancel_at_period_end")
+    # fe2026122202 (Polar) re-added the flag as a real provider column,
+    # so at head it exists again; the 0527 view must still not select it.
+    assert await _column_exists(scratch_db, "public", "subscriptions", "cancel_at_period_end")
     assert await _tables_exist_any_schema(scratch_db, ("manager_pins", "size_charts")) == {
         "manager_pins",
         "size_charts",

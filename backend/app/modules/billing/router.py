@@ -11,17 +11,22 @@ future outbound-delivery surface.
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.core.application_entitlements import entitled_applications
+from app.core.config import get_settings
+from app.modules.billing.payments import payment_provider, verify_standard_webhook
 from app.modules.billing.service import BillingService, BillingSnapshotService, EntitlementService
+from app.modules.billing.services.payments import PaymentService
 from app.modules.errors import ValidationError
-from app.modules.identity.deps import TenantContext, TenantCtxDep, require_permission
+from app.modules.identity.deps import DbSession, TenantContext, TenantCtxDep, require_permission
 from app.modules.platform.service import WebhookService
 
 webhooks_router = APIRouter(prefix="/webhook-endpoints", tags=["webhooks"])
@@ -224,11 +229,20 @@ async def get_subscription(ctx: TenantCtxDep):
     )
     application_plans = await EntitlementService.application_plans(ctx.session)
     subscription = await BillingService.get_subscription(ctx.session, ctx.tenant_id)
+    # Which plans can be bought online right now (provider configured AND
+    # plan mapped to a provider product). The plans page renders a real
+    # checkout button only for these; the rest keep the contact-sales
+    # request. Empty list = no checkout path, said honestly.
+    payment = {
+        "provider": "polar",
+        "sellable_plan_codes": await PaymentService.sellable_plan_codes(ctx.session),
+    }
     if subscription is None:
         return {
             "status": "none",
             "entitled_applications": entitled_keys,
             "application_plans": application_plans,
+            "payment": payment,
         }
     plan = await BillingService.plan_for(ctx.session, subscription)
     return {
@@ -255,6 +269,9 @@ async def get_subscription(ctx: TenantCtxDep):
         # a lock + required plan instead of sending the merchant to a 403.
         "entitled_applications": entitled_keys,
         "application_plans": application_plans,
+        "payment": payment,
+        "cancel_at_period_end": bool(subscription.cancel_at_period_end),
+        "provider": subscription.provider,
         "plan": (
             {
                 "code": plan.code,
@@ -382,3 +399,68 @@ async def get_billing_snapshot(
         period_end=period_end,
     )
     return BillingSnapshotService.snapshot_view(invoice)
+
+
+class CheckoutRequest(BaseModel):
+    plan_code: str = Field(min_length=1, max_length=31)
+
+
+@billing_router.post("/checkout", status_code=201)
+async def create_checkout(
+    body: CheckoutRequest,
+    ctx: TenantContext = Depends(require_permission("billing:write")),
+):
+    """Start a hosted checkout for a plan upgrade.
+
+    Returns the provider URL; the browser redirects there and FIHRIST
+    never sees a card. Access changes only when the provider webhook
+    lands — the success redirect is not proof of payment.
+    """
+    return await PaymentService.create_checkout(
+        ctx.session, ctx.tenant_id, plan_code=body.plan_code, customer_email=None
+    )
+
+
+@billing_router.post("/portal", status_code=201)
+async def create_portal_session(
+    ctx: TenantContext = Depends(require_permission("billing:write")),
+):
+    """A one-hour pre-authenticated link to the provider customer portal,
+    where the shop cancels, uncancels, or fixes a failed payment method."""
+    return await PaymentService.create_portal_session(ctx.session, ctx.tenant_id)
+
+
+@billing_router.post("/webhooks/polar")
+async def polar_webhook(request: Request, session: DbSession):
+    """Polar ingress. Signature-verified, idempotent, acknowledged fast.
+
+    No tenant auth: the signature IS the authentication, and the tenant is
+    resolved from the provider's external customer id (our tenant id)
+    inside the payload. A bad signature is 403; everything verified is
+    200, including event types we ignore — a non-2xx would make Polar
+    retry work that can never succeed.
+    """
+    raw = await request.body()
+    settings = get_settings()
+    provider = payment_provider(settings)
+    if not provider.webhook_configured:
+        return JSONResponse({"ok": False, "error": "webhook not configured"}, status_code=503)
+    verified = verify_standard_webhook(
+        raw,
+        webhook_id=request.headers.get("webhook-id", ""),
+        webhook_timestamp=request.headers.get("webhook-timestamp", ""),
+        webhook_signature=request.headers.get("webhook-signature", ""),
+        secret=settings.polar_webhook_secret,
+    )
+    if not verified:
+        return JSONResponse({"ok": False, "error": "invalid signature"}, status_code=403)
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "invalid json"}, status_code=400)
+    if not isinstance(payload, dict):
+        return JSONResponse({"ok": False, "error": "invalid payload"}, status_code=400)
+    result = await PaymentService.handle_polar_webhook(
+        session, webhook_id=request.headers.get("webhook-id", ""), payload=payload
+    )
+    return result

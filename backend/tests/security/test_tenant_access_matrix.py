@@ -114,6 +114,13 @@ _ALLOWED_PUBLIC_ROUTES: frozenset[str] = frozenset(
         # user session, the signed_request IS the credential (HMAC-SHA256 under the app secret,
         # fails closed without one), and the status page answers only for codes the callback
         # itself issued. Covered by tests/test_meta_data_deletion_callback.py.
+        # Polar subscription webhook (billing/router.py): Polar posts with no
+        # user session; the Standard Webhooks signature is the credential
+        # (fails closed without POLAR_WEBHOOK_SECRET) and the tenant is
+        # resolved from the signed payload's external_customer_id, never
+        # from caller-supplied headers. Covered by
+        # tests/test_billing_polar_payments.py.
+        "POST /api/v1/billing/webhooks/polar",
         "POST /api/v1/webhooks/meta/data-deletion",
         "GET /api/v1/webhooks/meta/data-deletion/status/{confirmation_code}",
         # account-global recovery (docs/ACCOUNT_RECOVERY.md): password reset

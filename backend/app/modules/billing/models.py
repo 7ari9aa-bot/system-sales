@@ -133,8 +133,33 @@ class Subscription(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
     current_period_end: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # The payment provider selling this subscription (polar | manual |
+    # NULL for a trial that never paid). The provider ids are how a webhook
+    # finds its row again; the tenant is also the provider's external
+    # customer id, so the two must agree before anything is applied.
+    provider: Mapped[str | None] = mapped_column(String(15), nullable=True)
+    provider_subscription_id: Mapped[str | None] = mapped_column(String(63), nullable=True)
+    provider_customer_id: Mapped[str | None] = mapped_column(String(63), nullable=True)
+    # Cancellation scheduled at period end: access continues until
+    # current_period_end, then the provider revokes and status flips.
+    cancel_at_period_end: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # Provider timestamp of the last webhook state applied to this row.
+    # Deliveries are usually ordered, not guaranteed; an event older than
+    # this must not resurrect access a newer revocation ended.
+    provider_event_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
-    __table_args__ = (Index("ix_subscriptions_tenant_status", "tenant_id", "status"),)
+    __table_args__ = (
+        Index("ix_subscriptions_tenant_status", "tenant_id", "status"),
+        # One local row per provider subscription. NULLs are distinct in
+        # Postgres, so trial/manual rows never collide.
+        UniqueConstraint(
+            "provider",
+            "provider_subscription_id",
+            name="uq_subscriptions_provider_subscription",
+        ),
+    )
 
 
 class Entitlement(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):

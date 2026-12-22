@@ -203,6 +203,14 @@ DOMAIN_PRIORITIES: dict[str, EventPriority] = {
     "pos.sale.voided": EventPriority.CRITICAL_SYSTEM,
     # Cancelling an order's account leg moves money the shop owes.
     "customer_account.order_reversed": EventPriority.CRITICAL_SYSTEM,
+    # Platform subscription lifecycle (Polar webhooks): activation,
+    # cancellation, past-due and revocation move entitlements and money —
+    # the critical tier, never queued behind bulk work.
+    "billing.subscription.activated": EventPriority.CRITICAL_SYSTEM,
+    "billing.subscription.canceled": EventPriority.CRITICAL_SYSTEM,
+    "billing.subscription.past_due": EventPriority.CRITICAL_SYSTEM,
+    "billing.subscription.revoked": EventPriority.CRITICAL_SYSTEM,
+    "billing.subscription.updated": EventPriority.CRITICAL_SYSTEM,
 }
 
 
