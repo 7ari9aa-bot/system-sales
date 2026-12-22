@@ -155,6 +155,21 @@ def pytest_collection_modifyitems(items):
 def pytest_runtest_makereport(item, call):
     outcome = yield
     report = outcome.get_result()
+    if report.failed and os.environ.get("GITHUB_ACTIONS"):
+        # Surface the failure as a check annotation: the annotation is
+        # readable through the API even when the job log is not, which is
+        # what makes a shard flake diagnosable after the fact.
+        detail = str(report.longrepr)[-3000:]
+        detail = detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        capman = item.config.pluginmanager.get_plugin("capturemanager")
+        if capman is not None:
+            capman.suspend()
+            try:
+                print(f"::error title={item.nodeid}::{detail}", flush=True)
+            finally:
+                capman.resume()
+        else:
+            print(f"::error title={item.nodeid}::{detail}", flush=True)
     # An xfail is a declared known defect, not a silent skip: its report
     # is "skipped" with wasxfail set, and REQUIRE_DB must not rewrite it
     # into a failure (that would punish declaring the defect).
