@@ -521,6 +521,14 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
           >
             {isAr ? "أرقام العميل" : "Customer numbers"}
           </button>
+          {/* حساب العميل (دين/عربون) is its own screen: a ledger and money
+              postings do not belong inside the 360 drawer. */}
+          <a
+            href={`/customers/account?customer=${customer.id}`}
+            className="whitespace-nowrap py-3 px-3 border-b-2 border-transparent text-muted-foreground hover:text-foreground"
+          >
+            {isAr ? "حساب العميل (دين/عربون)" : "Account (debt/deposit)"}
+          </a>
         </div>
 
         {/* Tab Body */}

@@ -188,6 +188,12 @@ export default function Customers() {
         actions={
           <div className="flex items-center gap-2">
             <a
+              href="/customers/account"
+              className="inline-flex items-center h-9 px-3.5 rounded-xl border border-border bg-card text-[13px] font-semibold text-foreground hover:bg-surface transition-colors"
+            >
+              {isAr ? "حساب العميل (دين/عربون)" : "Customer account (debt/deposit)"}
+            </a>
+            <a
               href="/customers/merge-review"
               className="inline-flex items-center h-9 px-3.5 rounded-xl border border-border bg-card text-[13px] font-semibold text-foreground hover:bg-surface transition-colors"
             >

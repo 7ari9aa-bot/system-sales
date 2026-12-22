@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 840,
-    "sha256": "dfc2e794d3726b367e75b2426979f29521cf54a2bbf26232a6236aca8cb777c8",
+    "sha256": "3f54b1df1459b01e78a56ca4fb149c405f39e7df092a2e4bf628b9121ac092de",
     "typed_operations": 472
   },
   "spec": {
@@ -53819,6 +53819,23 @@
                 "format": "uuid",
                 "title": "Customer Id",
                 "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "Idempotency-Key",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 127,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Idempotency-Key"
               }
             },
             {

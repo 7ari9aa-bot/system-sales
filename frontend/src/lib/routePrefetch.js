@@ -43,6 +43,7 @@ const ROUTE_LOADERS = [
   ["/inbox", () => import("@/pages/Inbox")],
   ["/instagram", () => import("@/pages/instagram/InstagramLayout")],
   ["/facebook", () => import("@/pages/facebook/FacebookLayout")],
+  ["/customers/account", () => import("@/pages/CustomerAccount")],
   ["/customers", () => import("@/pages/Customers")],
   ["/orders", () => import("@/pages/Orders")],
   ["/notifications", () => import("@/pages/Notifications")],
