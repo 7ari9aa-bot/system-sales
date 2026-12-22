@@ -1,4 +1,9 @@
-"""An in-process stand-in for the ETA eReceipt service, for tests and offline development.
+"""An in-process stand-in for the ETA eReceipt service, for tests.
+
+This is a test double and lives with the tests: it was recorded dead in
+``app/modules/einvoice/providers/eta/`` (only tests imported it) and moved
+here in the 2026-12-22 cleanup, so the live ETA client keeps its coverage
+without shipping a mock authority in the product.
 
 It speaks the *documented* wire behaviour: ``/connect/token`` (header + body validation, JWT-ish
 token, ``expires_in``), ``/api/v1/receiptsubmissions`` (202 + accepted/rejected, 422 duplicate

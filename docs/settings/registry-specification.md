@@ -1,6 +1,6 @@
 # Settings Registry Specification
 
-> Source of truth: `backend/app/modules/settings/registry.py` — 140 settings.
+> Source of truth: `backend/app/modules/settings/registry.py` — 139 settings.
 > This document is **generated** from the code by `backend/scripts/dev/gen_registry_spec.py`.
 > If the code and this table disagree, the code wins; run the script to regenerate.
 
@@ -196,11 +196,10 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `analytics_agent.include_branches` | list | `[]` | TENANT | normal | validated | — | — | ✅ | — | all |
 | `analytics_agent.min_confidence` | number | 0.7 | TENANT | normal | validated | 0.0 | 1.0 | ✅ | — | all |
 
-## Voice (2 settings)
+## Voice (1 settings)
 
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `voice.recording_mode` | enum | `off` | TENANT | normal | validated | — | — | ✅ | off, with_notice, with_consent | all |
 | `voice.transcript_retention_days` | number | 30 | TENANT | normal | validated | 0 | 365 | ✅ | — | all |
 
 ## Organization (5 settings)

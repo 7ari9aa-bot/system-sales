@@ -9,7 +9,6 @@ Metrics and findings: the semantic metric layer, retention, evidence-backed answ
 - `confidence.py`
 - `contracts.py`
 - Comparison deltas for the detail pages are server-owned (`metric_service.comparison_deltas`, one 20-order gate) and sell-through product/size×colour aggregates are computed over every variant, never re-aggregated from display rows in the browser
-- `coverage.py`
 - `drivers.py`
 - `engines.py`
 - `evaluation/`

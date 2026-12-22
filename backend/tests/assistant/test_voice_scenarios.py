@@ -42,8 +42,8 @@ PROMISES: dict[str, tuple[str, str | None]] = {
         "test_a_protocol_error_closes_the_call_with_its_own_reason",
     ),
     "voice-05": (
-        "backend/tests/voice/test_voice_hardening.py",
-        "test_an_exhausted_budget_refuses_before_any_audio",
+        "backend/tests/assistant/test_both_scenarios.py",
+        "test_both_07_the_call_stops_at_what_the_typed_turns_left",
     ),
     "voice-06": (
         "backend/tests/voice/test_voice_reconnect_db.py",

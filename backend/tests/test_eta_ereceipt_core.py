@@ -35,7 +35,6 @@ from app.modules.einvoice.providers.eta.codes import (
     ReceiptType,
     payment_method_for_tender,
 )
-from app.modules.einvoice.providers.eta.mock_authority import MockAuthority
 from app.modules.einvoice.providers.eta.models import (
     BranchAddress,
     BuyerProfile,
@@ -54,6 +53,7 @@ from app.modules.einvoice.providers.eta.validator import (
     check_document_consistency,
     validate_receipt,
 )
+from tests.eta_mock_authority import MockAuthority
 
 NOW = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
 ISSUED = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)

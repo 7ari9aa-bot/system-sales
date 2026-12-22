@@ -1,7 +1,6 @@
-"""External commerce connectors (§161) — Shopify, WooCommerce, CSV import.
+"""External commerce intake (§161) — CSV import.
 
-The canonical workflow is source-of-truth-policy-driven: every entity
-(products, inventory, orders, customers, payments) has an explicit
-SourceOfTruthPolicy that defines whether the internal DB or the external
-store is authoritative, and how conflicts are resolved.
+Products and customers enter through the domain services
+(``CatalogService.upsert_from_external`` and friends), never by writing
+tables directly, so an import obeys the same rules as the counter.
 """

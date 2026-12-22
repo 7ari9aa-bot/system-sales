@@ -28,7 +28,6 @@ PRODUCTS domain — products, variants, categories, brands, images, prices.
 - `product_variant_option_values`
 - `product_variants`
 - `products`
-- `source_of_truth_policies`
 
 ## Depends on
 

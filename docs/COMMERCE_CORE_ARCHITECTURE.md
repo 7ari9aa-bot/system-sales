@@ -80,7 +80,7 @@ Forbidden, without exception:
 | ProductPrice (append-only ladder) | ✅ | `catalog/models.py:131` (`product_prices`), tier ladder via `CatalogService.price_for` (`catalog/service.py:496`) |
 | PriceSnapshot at purchase | ✅ (as frozen line) | `OrderItem.title/sku/unit_price` (`orders/models.py:70`) — the order line is the snapshot; no separate snapshot table will be added |
 | Media with variant binding | ✅ | `product_images.variant_id` (migration `fd2026100404`), same-product validation in `add_image` |
-| External feed provenance | ✅ | `SourceOfTruthPolicy` (`catalog/external/source_of_truth.py:56`), `upsert_from_external` (`catalog/service.py:190`) — per §161 / ADR-038 |
+| External feed provenance | ✅ | `upsert_from_external` (`catalog/services/products.py`) stamps `_source`/`_external_id` on the product — per §161 / ADR-038; the Shopify adapter and source-of-truth policy layer were recorded dead and removed 2026-12-22, CSV import is the live intake |
 
 **Rule (§179):** the Variant is the only sellable unit. Inventory, order
 lines, prices, identifiers and reservations all reference a variant id —

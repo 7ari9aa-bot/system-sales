@@ -103,7 +103,6 @@
 | `analytics_agent.default_period` | 3 | 3 | 2 | `app/modules/ai/agents/sales_intelligence/agent.py:522` | منطق + واجهة |
 | `analytics_agent.include_branches` | 2 | 5 | 2 | `app/modules/ai/agents/sales_intelligence/agent.py:535` | منطق + واجهة |
 | `analytics_agent.min_confidence` | 2 | 3 | 2 | `app/modules/ai/agents/sales_intelligence/agent.py:657` | منطق + واجهة |
-| `voice.recording_mode` | 1 | 4 | 1 | `app/modules/voice/application/inbound_calls.py:104` | منطق + واجهة |
 | `voice.transcript_retention_days` | 1 | 4 | 1 | `app/workers/scheduler_worker.py:1394` | منطق + واجهة |
 | `organization.fiscal_year_start_month` | 3 | 11 | 3 | `app/core/organization_settings.py:25` | منطق + واجهة |
 | `organization.multi_branch` | 2 | 7 | 1 | `app/modules/identity/services/hierarchy.py:244` | منطق + واجهة |

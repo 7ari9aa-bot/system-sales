@@ -70,7 +70,7 @@ MERCHANT_READ_SCOPES: Final[frozenset[str]] = frozenset(
 
 # What a buyer may reach without proving anything beyond the shop they dialled. Own-orders and
 # own-returns are listed because the scope exists; the capability only carries them once the
-# identity verification level allows it (see ``identity_verification.py``).
+# session's authentication level allows it (``security/capabilities.py``).
 CUSTOMER_READ_SCOPES: Final[frozenset[str]] = frozenset(
     {
         "catalog.published:read",

@@ -31,14 +31,14 @@ def test_the_marketing_router_declares_its_gate() -> None:
 
 
 def test_marketing_is_sold_as_its_own_application() -> None:
-    from app.modules.applications.manifests import get_manifest
-    from app.modules.applications.routing import application_for_group
+    from app.modules.applications.manifests import REGISTRY, get_manifest
 
     manifest = get_manifest("growth.marketing")
     assert "retail.core" in manifest.dependencies, "marketing cannot stand without the shop"
     assert set(manifest.api_groups) == {"marketing", "campaigns", "journeys", "segments"}
     for group in manifest.api_groups:
-        assert application_for_group(group) == "growth.marketing"
+        sellers = [key for key, m in REGISTRY.items() if group in m.api_groups]
+        assert sellers == ["growth.marketing"], group
 
 
 async def test_a_workspace_without_marketing_cannot_start_a_campaign(monkeypatch) -> None:

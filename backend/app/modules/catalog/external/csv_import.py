@@ -6,8 +6,8 @@ Never injects directly into the DB. The pipeline is:
 
 This ensures the same business rules, audit, and events apply whether a
 record comes from a CSV, an API call, or an external sync. Products go
-through the same ``CatalogService.upsert_from_external`` the Shopify adapter
-uses — a re-uploaded CSV updates the row it already owns, never a clone.
+through ``CatalogService.upsert_from_external`` — a re-uploaded CSV updates
+the row it already owns, never a clone.
 """
 
 from __future__ import annotations
