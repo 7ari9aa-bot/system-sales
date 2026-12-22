@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   cappedAmount,
   centsMoney,
+  isCounterSale,
   mayWriteOrders,
   moneyCents,
   needsCodAction,
@@ -71,6 +72,28 @@ describe("the action queue", () => {
     expect(ORDER_TABS[0].id).toBe("action");
     expect(ORDER_TABS[0].statuses).toContain("processing");
     expect(ORDER_TABS[0].statuses).not.toContain("cancelled");
+  });
+
+  it("keeps completed counter sales out of every work tab", () => {
+    // A cashier sale ends "confirmed" at the till; by status alone it
+    // would ask for preparation forever. Work tabs exclude the pos
+    // channel server-side; "all" still shows it, labelled.
+    for (const tab of ORDER_TABS.filter((entry) => entry.id !== "all")) {
+      expect(tab.excludeChannels).toEqual(["pos"]);
+    }
+    expect(ORDER_TABS.find((entry) => entry.id === "all").excludeChannels).toBeUndefined();
+    expect(isCounterSale({ channel: "pos", status: "confirmed" })).toBe(true);
+    expect(isCounterSale({ channel: "website", status: "confirmed" })).toBe(false);
+    expect(isCounterSale({ status: "confirmed" })).toBe(false);
+    expect(nextAction({ channel: "pos", status: "confirmed", remaining: "110.00" })).toBe(
+      "none",
+    );
+    expect(
+      needsCodAction({ channel: "pos", status: "completed", remaining: "110.00" }),
+    ).toBe(false);
+    // The same confirmed shape from online still needs preparation.
+    expect(nextAction({ channel: "website", status: "confirmed" })).toBe("prepare");
+    expect(nextAction({ channel: "draft_cart", status: "pending" })).toBe("confirm");
   });
 });
 

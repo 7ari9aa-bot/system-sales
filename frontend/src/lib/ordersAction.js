@@ -9,6 +9,15 @@
  * still owed.
  */
 
+// A counter sale is an order too (channel "pos"), already handed over
+// and paid for at the till; it ends "confirmed", which by status alone
+// reads as "prepare this" forever. Every work tab therefore asks the
+// server to leave the pos channel out of the page itself — filtering a
+// fetched page here would let a page of counter sales hide the online
+// order behind them. The sales log in the cashier is where counter
+// sales live; the "all" tab below still shows them, labelled.
+const WORK_TAB_EXCLUDE_CHANNELS = ["pos"];
+
 export const ORDER_TABS = [
   {
     id: "action",
@@ -16,18 +25,21 @@ export const ORDER_TABS = [
     labelEn: "Needs action",
     statuses: ["pending", "confirmed", "processing", "shipped", "delivered", "completed"],
     actionOnly: true,
+    excludeChannels: WORK_TAB_EXCLUDE_CHANNELS,
   },
   {
     id: "prepare",
     labelAr: "التأكيد والتجهيز",
     labelEn: "Confirm & prepare",
     statuses: ["pending", "confirmed", "processing"],
+    excludeChannels: WORK_TAB_EXCLUDE_CHANNELS,
   },
   {
     id: "ship",
     labelAr: "الشحن والتسليم",
     labelEn: "Shipping & delivery",
     statuses: ["shipped"],
+    excludeChannels: WORK_TAB_EXCLUDE_CHANNELS,
   },
   {
     id: "cod",
@@ -35,6 +47,7 @@ export const ORDER_TABS = [
     labelEn: "Cash on delivery",
     statuses: ["shipped", "delivered", "completed"],
     codOnly: true,
+    excludeChannels: WORK_TAB_EXCLUDE_CHANNELS,
   },
   {
     id: "all",
@@ -64,6 +77,12 @@ export const STATUS_LABELS = {
   cancelled: ["ملغي", "Cancelled"],
   returned: ["مرتجع", "Returned"],
   refunded: ["مسترد", "Refunded"],
+};
+
+/** Only the counter sale needs naming on this page: every other row is
+ * here precisely because it still needs work. */
+export const CHANNEL_LABELS = {
+  pos: ["بيع كاشير", "Cashier sale"],
 };
 
 export const SHIPMENT_STATUS_LABELS = {
@@ -112,9 +131,17 @@ export function cappedAmount(input, capCents) {
   return centsMoney(cents);
 }
 
+/** A completed counter sale: goods handed over at the till, money (or
+ * the customer-account debt) settled there. It never needs queue work,
+ * whatever its status says. */
+export function isCounterSale(order) {
+  return order?.channel === "pos";
+}
+
 /** Does this row belong on the COD tab? Cash still to collect from the
  * customer, or collected cash still sitting with the courier. */
 export function needsCodAction(order) {
+  if (isCounterSale(order)) return false;
   if (!["shipped", "delivered", "completed"].includes(order?.status)) return false;
   return moneyCents(order.remaining) > 0 || moneyCents(order.cod_awaiting_settlement) > 0;
 }
@@ -125,6 +152,7 @@ export function needsCodAction(order) {
  * with courier-held cash needs settlement before it needs completing.
  */
 export function nextAction(order) {
+  if (isCounterSale(order)) return "none";
   const remaining = moneyCents(order?.remaining);
   const awaiting = moneyCents(order?.cod_awaiting_settlement);
   switch (order?.status) {

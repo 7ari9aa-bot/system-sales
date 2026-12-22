@@ -18,7 +18,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select, text, tuple_
+from sqlalchemy import func, or_, select, text, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -399,6 +399,7 @@ class OrderService:
         *,
         status: str | None = None,
         statuses: list[str] | None = None,
+        exclude_channels: list[str] | None = None,
         sort: str = "newest",
         customer_id: UUID | None = None,
         number: str | None = None,
@@ -416,6 +417,15 @@ class OrderService:
         ``sort="oldest"`` is the queue order — the order waiting longest is
         the one that needs action first. The cursor comparison follows the
         sort, or page two of an oldest-first queue would re-read page one.
+
+        ``exclude_channels`` is how the work queue keeps counter sales out:
+        a cashier sale is an order (``channel="pos"``) that ends
+        ``confirmed`` in the same transaction that hands the goods over,
+        so by status alone it reads as "prepare this" forever. The queue
+        excludes the channel here, in the query — filtering a fetched
+        page in the browser would let a page of counter sales hide the
+        online order behind them and lie about the count. Rows with no
+        channel recorded stay: unknown origin is not a counter sale.
         """
         if sort not in ("newest", "oldest"):
             raise ValidationError(f"sort must be 'newest' or 'oldest', got {sort!r}")
@@ -426,6 +436,8 @@ class OrderService:
         stmt = select(Order).where(Order.tenant_id == tenant_id)
         if wanted:
             stmt = stmt.where(Order.status.in_(wanted))
+        if exclude_channels:
+            stmt = stmt.where(or_(Order.channel.is_(None), Order.channel.notin_(exclude_channels)))
         if customer_id is not None:
             # Customer 360: without this filter the record page would have to
             # pull a tenant-wide page and filter client-side, which silently

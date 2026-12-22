@@ -466,6 +466,7 @@ def _detail_order(**over):
         "id": uuid.uuid4(),
         "number": "ORD-20260924-1",
         "status": "pending",
+        "channel": "dashboard",
         "version": 1,
         "grand_total": Decimal("40.00"),
         "currency": "EGP",

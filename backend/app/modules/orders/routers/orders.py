@@ -65,6 +65,9 @@ class CreateOrderRequest(BaseModel):
 async def list_orders(
     ctx: OrdersReadCtx,
     status: Annotated[str | None, Query(max_length=255)] = None,
+    # Comma-joined channels to leave out — the work queue passes `pos` so
+    # completed counter sales never read as orders awaiting preparation.
+    exclude_channel: Annotated[str | None, Query(max_length=255)] = None,
     sort: str = "newest",
     customer_id: uuid.UUID | None = None,
     # M8: the three things staff actually search orders by. Each narrows the
@@ -81,10 +84,16 @@ async def list_orders(
     # not one request per step merged client-side. Unknown words are
     # refused by the service, never read as an empty queue.
     statuses = [part.strip() for part in status.split(",") if part.strip()] if status else None
+    exclude_channels = (
+        [part.strip() for part in exclude_channel.split(",") if part.strip()]
+        if exclude_channel
+        else None
+    )
     rows = await OrderService.list_orders(
         ctx.session,
         ctx.tenant_id,
         statuses=statuses,
+        exclude_channels=exclude_channels,
         sort=sort,
         customer_id=customer_id,
         number=number,
@@ -111,6 +120,7 @@ async def list_orders(
             "number": o.number,
             "customer_id": str(o.customer_id),
             "status": o.status,
+            "channel": getattr(o, "channel", None),
             "version": o.version,
             "grand_total": str(o.grand_total),
             "currency": o.currency,
