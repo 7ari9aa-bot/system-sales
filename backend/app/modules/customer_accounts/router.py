@@ -169,13 +169,16 @@ async def take_deposit(
 
 
 @router.post("/{customer_id}/adjustments", response_model=EntryOut, status_code=201)
-async def adjust(customer_id: uuid.UUID, body: AdjustRequest, ctx: ManageCtx):
+async def adjust(
+    customer_id: uuid.UUID, body: AdjustRequest, ctx: ManageCtx, idempotency_key: IdemKey = None
+):
     row = await Svc.adjust(
         ctx.session,
         ctx.tenant_id,
         customer_id,
         amount=body.amount,
         reason=body.reason,
+        idempotency_key=idempotency_key,
         actor_user_id=ctx.user.id,
     )
     return _entry(row)

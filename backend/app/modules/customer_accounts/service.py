@@ -322,12 +322,29 @@ class CustomerAccountService:
         *,
         amount: object,
         reason: str,
+        idempotency_key: str | None = None,
         actor_user_id: uuid.UUID | None = None,
     ) -> CustomerLedgerEntry:
-        """A manager's correction. Always carries a reason; + raises debt, - lowers it."""
+        """A manager's correction. Always carries a reason; + raises debt, - lowers it.
+
+        Idempotent like a payment or a deposit: the dashboard posts manual
+        debt through here, and a retry after a lost reply must replay the
+        first entry, never double the debt.
+        """
         if not reason or not reason.strip():
             raise ValidationError("التسوية تحتاج سببًا مكتوبًا")
-        customer_id = await CustomerAccountService._lock_customer(session, tenant_id, customer_id)
+        resolved_id = await CustomerAccountService._lock_customer(session, tenant_id, customer_id)
+        replay = await CustomerAccountService._replay(
+            session,
+            tenant_id,
+            idempotency_key,
+            resolved_id,
+            "adjustment",
+            also_customer_ids={customer_id},
+        )
+        if replay is not None:
+            return replay
+        customer_id = resolved_id
         await CustomerAccountService._require_open(session, tenant_id, customer_id)
         try:
             signed = signed_amount("adjustment", amount)
@@ -341,6 +358,7 @@ class CustomerAccountService:
             "adjustment",
             signed,
             reason=reason.strip(),
+            idempotency_key=idempotency_key,
             actor_user_id=actor_user_id,
             current=current,
             already_signed=True,

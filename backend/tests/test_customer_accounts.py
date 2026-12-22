@@ -135,6 +135,28 @@ async def test_adjustment_needs_a_reason_and_a_reversal_cancels_exactly(db, tena
         await S.reverse(db, t, wrong.id, reason="مرة تانية")
 
 
+async def test_a_replayed_adjustment_posts_once(db, tenant_ctx) -> None:
+    """Manual debt from the dashboard retries with the same key: one entry.
+
+    Without this, a lost reply after posting an adjustment doubled the
+    customer's debt when the manager pressed confirm again.
+    """
+    t = tenant_ctx.tenant_id
+    c = await _acct(db, tenant_ctx)
+    first = await S.adjust(
+        db, t, c.id, amount="250", reason="دين قديم من الدفتر", idempotency_key="dash-adj-1"
+    )
+    again = await S.adjust(
+        db, t, c.id, amount="250", reason="دين قديم من الدفتر", idempotency_key="dash-adj-1"
+    )
+    assert again.id == first.id
+    assert await S.balance(db, t, c.id) == D("250.00")
+    # The same key for another customer is a client bug, never a replay.
+    c2 = await _acct(db, tenant_ctx)
+    with pytest.raises(ConflictError):
+        await S.adjust(db, t, c2.id, amount="250", reason="x", idempotency_key="dash-adj-1")
+
+
 async def test_a_reversal_cannot_be_reversed(db, tenant_ctx) -> None:
     t = tenant_ctx.tenant_id
     c = await _acct(db, tenant_ctx)

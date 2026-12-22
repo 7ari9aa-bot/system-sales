@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Inbox,
   Users,
+  Wallet,
   ClipboardList,
   Sparkles,
   BarChart3,
@@ -176,6 +177,9 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
       items: [
         { to: "/inbox", also: ["/instagram", "/facebook"], label: t("nav.inbox"), icon: Inbox, badge: unread },
         { to: "/customers", label: t("nav.customers"), icon: Users },
+        // حساب العميل (دين/عربون): base-shop money like the till itself,
+        // so it is not apparel-gated the way the orders queue is.
+        { to: "/customers/account", label: t("nav.customerAccount"), icon: Wallet, testId: "sidebar-customer-account" },
         // Apparel order queue («يحتاج إجراء») — apparel-only in this
         // rollout, like Brand Marketing below; other verticals keep the
         // cashier sales log and never see a queue they do not use.
