@@ -1,0 +1,50 @@
+name: publish-downloads
+
+# Publishes the committed desktop/mobile installers to a GitHub Release so
+# they can leave the repository (83MB of binaries in frontend/public).
+# Manual only: run once per installer version, verify the release assets,
+# then point the download page at the release URLs and delete the files.
+# The hashes below are the ones the download page already publishes; the
+# job refuses to upload anything that does not match them.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to create or update
+        required: true
+        default: downloads-v1.0.0
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: Publish installers to GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify installer hashes
+        working-directory: frontend/public/downloads
+        run: |
+          sha256sum --check <<'EOF'
+          3ef9761e538a256323188e4f1e1dee5c1a07faad64a2af33f8cdda882aa66cad  fihrist-setup.exe
+          f0dec41b55c32c9c11b28c482b1e20f38bf1ddc280e10527839ebc0e1e3099f7  fihrist.msi
+          06c106338856f44835acb782d4bd2a3dbda634e352bbfeb4874bd5867b84cc51  fihrist-macos.dmg
+          a1371b83a94b3c10fa74f036fbdfbb6a6e0431fdc70bc8b1cce99e8fb889dae5  fihrist-mobile.apk
+          EOF
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" frontend/public/downloads/* --clobber
+          else
+            gh release create "$TAG" frontend/public/downloads/* \
+              --title "FIHRIST downloads $TAG" \
+              --notes "Desktop and mobile installers, moved out of the repository. SHA-256 hashes are published on the download page."
+          fi
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size)"'
