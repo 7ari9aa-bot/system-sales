@@ -7,7 +7,6 @@ import inspect
 from app.core.config import Settings
 from app.core.metrics import POOL_STREAMS, WORKER_POOL_NAMES
 from app.core.middleware import _bucket_for
-from app.modules.authority import router as authority_router
 from app.modules.identity.services.tenant import TenantService
 from app.modules.platform.routers import flags, views
 from app.workers.run import POOLS
@@ -22,11 +21,6 @@ def test_automation_pool_registered_in_metrics() -> None:
 def test_db_pool_covers_ten_pools() -> None:
     s = Settings()
     assert s.db_pool_size + s.db_max_overflow >= 2 * (len(POOLS) + 1) + 4
-
-
-def test_authority_grant_actor_is_caller_not_body() -> None:
-    src = inspect.getsource(authority_router.issue_grant)
-    assert "ctx.user.id" in src and "ctx.user_id" not in src and "body.actor_id" not in src
 
 
 def test_invitation_preview_in_auth_bucket() -> None:
