@@ -135,6 +135,22 @@ APPAREL_TABLES_0529: tuple[str, ...] = (
     "refunds",
 )
 
+#: Seven of the 30 FK tables are V12 governance tables that
+#: fe2026122201 drops at head, so a database upgraded all the way to
+#: head carries 30 - 7 = 23 of the declared tenant FKs. The 0316/0529
+#: assertions below that upgrade to a named revision (not head) still
+#: pin the full 30; only the head assertions use this count.
+V12_DROPPED_FK_TABLES = (
+    "authority_leases",
+    "autonomy_budgets",
+    "budget_reservations",
+    "capability_grants",
+    "chart_of_accounts",
+    "financial_entries",
+    "financial_transactions",
+)
+HEAD_FK_COUNT = len(FK_TABLES) - len(V12_DROPPED_FK_TABLES)
+
 #: The platform (owner-console) view as it stands on production
 #: (read-only census of Supabase ``sales``, 2026-12-07): it selects
 #: ``subscriptions.cancel_at_period_end``, so the DROP COLUMN in
@@ -721,17 +737,19 @@ async def test_0316_upgrade_skips_tables_missing_on_production(scratch_db) -> No
     assert await _tables_exist(scratch_db, MISSING_ON_PRODUCTION) == set()
 
     # The deploy step that crash-looped: upgrade head must succeed now.
+    # At head the seven V12 FK tables are dropped (fe2026122201), so
+    # 30 - 3 missing - 7 dropped = 20 of the declared FKs remain.
     _alembic_ok(scratch_db, "upgrade", "head")
-    assert await _fk_count(scratch_db) == len(FK_TABLES) - len(MISSING_ON_PRODUCTION) == 27
+    assert await _fk_count(scratch_db) == HEAD_FK_COUNT - len(MISSING_ON_PRODUCTION) == 20
     assert await _export_columns_present(scratch_db) == set(EXPORT_COLUMNS)
 
     # Downgrade tolerates the missing tables, and re-upgrade restores
-    # the 27 FKs.
+    # the 20 FKs that exist at head.
     _alembic_ok(scratch_db, "downgrade", "fe2026120315")
     assert await _fk_count(scratch_db) == 0
     assert await _export_columns_present(scratch_db) == set()
     _alembic_ok(scratch_db, "upgrade", "head")
-    assert await _fk_count(scratch_db) == 27
+    assert await _fk_count(scratch_db) == 20
     assert await _export_columns_present(scratch_db) == set(EXPORT_COLUMNS)
 
 
@@ -886,7 +904,9 @@ async def test_0529_reconciles_two_schema_production(scratch_db) -> None:
     # The deploy step: upgrade head must land everything 0316 / 0515
     # skipped, and fix the guarded function.
     _alembic_ok(scratch_db, "upgrade", "head")
-    assert await _fk_count(scratch_db) == len(FK_TABLES) == 30
+    # At head the seven V12 FK tables are dropped (fe2026122201):
+    # 23 of the 30 declared FKs remain, all of them landed.
+    assert await _fk_count(scratch_db) == HEAD_FK_COUNT == 23
     assert await _indexes_exist_any_schema(scratch_db, [n for n, _ in PERF_INDEXES_0515]) == {
         n for n, _ in PERF_INDEXES_0515
     }
@@ -954,9 +974,9 @@ async def test_0529_reconciles_two_schema_production(scratch_db) -> None:
     assert "apparel.customer_ledger" not in body
     assert "apparel.inventory_movements" not in body
 
-    # Re-upgrade brings it all back.
+    # Re-upgrade brings it all back (23 at head, as above).
     _alembic_ok(scratch_db, "upgrade", "head")
-    assert await _fk_count(scratch_db) == len(FK_TABLES) == 30
+    assert await _fk_count(scratch_db) == HEAD_FK_COUNT == 23
     assert await _indexes_exist_any_schema(scratch_db, [n for n, _ in PERF_INDEXES_0515]) == {
         n for n, _ in PERF_INDEXES_0515
     }
