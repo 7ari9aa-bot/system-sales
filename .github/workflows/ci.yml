@@ -60,22 +60,26 @@ jobs:
             echo "frontend=${{ steps.filter.outputs.frontend }}" >> "$GITHUB_OUTPUT"
           fi
 
-  # The suite is 11k+ tests and took 1h53m in one serial job (run 45635012681:
-  # "138 failed, 11175 passed … in 6811.16s"). xdist was tried and abandoned: its workers
-  # crashed on the runner's Python 3.13 and coverage fell to 38% (see the note this replaces).
-  # Sharding does not share a process, so it sidesteps that failure mode entirely: several jobs,
-  # each running its own share of the test files against its own disposable Postgres + Redis,
-  # and one small job that combines their coverage and keeps the 80% gate.
+  # The suite is 16k+ tests. Measured 2026-12-22 (runs 51041847790, 50939529648,
+  # 51064578797): setup per shard is ~1.2 min (pip cache hit, containers, migrations,
+  # provision) and pytest is everything else — 190-240 runner-minutes in total. Two
+  # things wasted that: the split balanced test COUNT, so shards holding 2,709-2,710
+  # tests each still finished pytest in 17.5 to 53.6 minutes, and each shard ran one
+  # pytest process on a 4-vCPU runner, leaving most of the machine idle.
   #
-  # Six, not four: run 45733494289 finished shard 4 in 23 minutes while shards 1-3 were still
-  # running at 48 — an even split by test COUNT is not an even split by time, because a
-  # DB-touching test costs far more than a pure one. Six cuts every shard's share by a third
-  # while the fixed cost per shard (install, migrations, provision) stays ~2 minutes.
+  # So: six shards (runner concurrency is the scarce resource when several PRs run at
+  # once; more shards would queue, not speed up), each running THREE pytest processes
+  # in parallel groups. xdist was tried and abandoned (workers crashed on the runner's
+  # Python 3.13, coverage fell to 38%); plain processes sidestep it, and each group
+  # gets its own database cloned from the provisioned template, its own Redis DB
+  # index, coverage file and basetemp, so groups cannot see each other's rows, keys
+  # or files. scripts/ci_shard.py assigns files to the 18 groups by measured
+  # per-file duration (tests/ci_durations.json), not count.
   backend:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -120,10 +124,13 @@ jobs:
       # so setting it here pins every session to the CI database.
       DATABASE_URL: postgresql+asyncpg://sales_app:ci-app-password@localhost:5432/sales
       # Throwaway two-schema database for the vision indexer search_path
-      # regression (created below); REQUIRE_DB turns its skip into a failure.
+      # regression (created below, one per parallel group); REQUIRE_DB turns
+      # its skip into a failure. The group loop overrides this per group.
       VISION_INDEXER_SEARCH_PATH_PG_DSN: postgresql+asyncpg://postgres:postgres@localhost:5432/vision_throwaway
-      # Each shard writes its own coverage file so the combine job can add them up.
-      COVERAGE_FILE: .coverage.${{ matrix.shard }}
+      # coverage.py's sys.monitoring core (Python 3.12+): measured locally on
+      # a 271-test subset, default tracing added ~51% to pytest time, sysmon
+      # ~1%, same coverage total. The 80% gate is unchanged.
+      COVERAGE_CORE: sysmon
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -165,12 +172,18 @@ jobs:
       - run: pip install -e ".[dev]" -c constraints.txt
       # The marketing studio renderer refuses to draw Arabic without a real
       # Arabic font (no fallback shaping), and the runner image ships none at
-      # the Noto paths it looks in. Every shard installs it: shard assignment
-      # is by test count, so the render tests are not pinned to one shard.
+      # the Noto paths it looks in. Every shard installs it: the render
+      # tests are not pinned to one shard.
       - name: Arabic font for the studio renderer
+        # Bounded retries/timeouts: this step is ~0.2 min normally but has
+        # stalled 3.8-5.4 min on a slow mirror (runs 51041847790 shard 3,
+        # 51064578797 shard 5); fail fast and retry instead of eating the
+        # shard's wall clock.
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq fonts-noto-core
+          sudo apt-get -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 \
+            -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 \
+            -o Acquire::Retries=3 install -y -qq fonts-noto-core
       # Lint is identical in every shard: four copies of the same 5-second check bought
       # nothing but noise in the logs, so shard 1 owns it.
       - if: matrix.shard == 1
@@ -184,76 +197,116 @@ jobs:
       # it runs after alembic (it seeds tables that do not exist yet), so this
       # small step creates the role first; provision.py re-runs the same
       # function afterwards and is idempotent.
-      - name: Create the vision throwaway database
-        run: |
-          python - <<'PY'
-          import asyncio, asyncpg
-          async def main():
-              conn = await asyncpg.connect("postgresql://postgres:postgres@localhost:5432/sales")
-              await conn.execute("CREATE DATABASE vision_throwaway")
-              await conn.close()
-          asyncio.run(main())
-          PY
       - run: python scripts/ensure_app_role.py
       - run: alembic upgrade head
       # Seeds roles/permissions/plans + applies RLS — tests rely on the seeded
       # roles and are skipped silently without a configured database otherwise.
       - run: python scripts/provision.py
-      # Split the test FILES across shards by collected test count, not by file
-      # name: a handful of files hold hundreds of tests each, so a name-based
-      # split leaves one shard doing most of the work. Collection is one import
-      # pass over the suite (~40s) and yields a balanced, deterministic split.
+      # One database per parallel group, cloned from the migrated+provisioned
+      # `sales` template (seconds; re-running migrations+provision per group
+      # would cost ~3x and race on provision.py's .env write). Connect via
+      # the `postgres` database: a session connected to `sales` itself blocks
+      # CREATE DATABASE ... TEMPLATE sales. The vision throwaway databases
+      # are plain empty databases, one per group.
+      - name: Clone a database per parallel group
+        run: |
+          python - <<'PY'
+          import asyncio, asyncpg
+          async def main():
+              conn = await asyncpg.connect("postgresql://postgres:postgres@localhost:5432/postgres")
+              for group in (1, 2, 3):
+                  await conn.execute(f"CREATE DATABASE sales_g{group} TEMPLATE sales")
+                  await conn.execute(f"CREATE DATABASE vision_throwaway_g{group}")
+              await conn.execute("CREATE DATABASE vision_throwaway")
+              await conn.close()
+          asyncio.run(main())
+          PY
+      # Split test FILES across the 18 shard-groups by measured duration
+      # (tests/ci_durations.json via scripts/ci_shard.py). Balancing by test
+      # count left shards at 17.5 vs 53.6 minutes for the same 2,710 tests
+      # (run 51041847790), and the collection pass it needed cost every shard
+      # 1.4-2.6 min. Without a durations file the script falls back to a
+      # collect-only count split — correct, just slower — so bootstrap it
+      # here only in that case.
       - name: Choose this shard's test files
         run: |
-          python - "${{ matrix.shard }}" 6 > /tmp/shard_files.txt <<'PY'
-          import pathlib, re, subprocess, sys
-
-          shard, total = int(sys.argv[1]), int(sys.argv[2])
-          files = sorted(p.as_posix() for p in pathlib.Path("tests").rglob("test_*.py"))
-          out = subprocess.run(
-              [sys.executable, "-m", "pytest", "--collect-only", "-q", *files],
-              capture_output=True, text=True,
-          ).stdout
-          counts = dict.fromkeys(files, 0)
-          for line in out.splitlines():
-              if "::" in line:
-                  head = line.split("::", 1)[0].strip()
-                  if head in counts:
-                      counts[head] += 1
-          if not any(counts.values()):
-              # Collection produced nothing (a broken conftest must not silently run the
-              # whole suite in every shard): fall back to an even split by file name.
-              counts = {name: 1 for name in files}
-          # greedy: biggest file first into the currently lightest shard
-          buckets = [[] for _ in range(total)]
-          load = [0] * total
-          for name, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
-              target = load.index(min(load))
-              buckets[target].append(name)
-              load[target] += n or 1
-          for name in buckets[shard - 1]:
-              print(name)
-          print(f"shard {shard}/{total}: {len(buckets[shard-1])} files, ~{load[shard-1]} tests", file=sys.stderr)
-          PY
-          test -s /tmp/shard_files.txt || { echo "shard is empty — the split failed" >&2; exit 1; }
-          wc -l /tmp/shard_files.txt
-      # -rs prints the reason for every skip. Without it a skip is invisible, and
-      # a silently-skipped RLS test is indistinguishable from a passing one —
-      # which is exactly how a FORCE-RLS production bug went unnoticed.
-      # pytest-timeout: 300s per test — a hang fails instead of stalling the suite
-      # (set in pyproject.toml addopts so it applies everywhere).
-      # Coverage is measured here but gated in the `coverage` job: a shard only
-      # sees a quarter of the suite, so its own percentage means nothing.
-      - name: pytest (shard ${{ matrix.shard }}/6)
-        run: xargs -a /tmp/shard_files.txt pytest -q -rs --durations=30 --cov=app --cov-report=
+          if [ ! -f tests/ci_durations.json ]; then
+            python -m pytest --collect-only -q -p no:cacheprovider > /tmp/collect.txt
+          fi
+          python scripts/ci_shard.py split --shard "${{ matrix.shard }}" \
+            --shards 6 --groups 3 --collect-file /tmp/collect.txt \
+            --out-dir /tmp/ci-shard
+          # An empty group file would make xargs run pytest with no file
+          # arguments — the whole suite — instead of failing. Refuse.
+          for g in 1 2 3; do test -s "/tmp/ci-shard/group$g.txt"; done
+          wc -l /tmp/ci-shard/group*.txt
+      # Three pytest processes in parallel, one per group database. -rs
+      # prints the reason for every skip: without it a silently-skipped RLS
+      # test is indistinguishable from a passing one — which is exactly how
+      # a FORCE-RLS production bug went unnoticed. pytest-timeout: 300s per
+      # test (pyproject addopts). Coverage is measured here but gated in the
+      # `coverage` job: one group only sees a slice of the suite, so its own
+      # percentage means nothing. Group output goes to files and is printed
+      # after `wait` so logs stay readable and conftest's ::error::
+      # annotations still reach the runner; the step fails if any group did.
+      - name: pytest (shard ${{ matrix.shard }}/6, 3 parallel groups)
+        run: |
+          run_group() {
+            local g="$1"
+            DATABASE_URL_ADMIN="postgresql+asyncpg://postgres:postgres@localhost:5432/sales_g$g" \
+            DATABASE_URL_APP="postgresql+asyncpg://sales_app:ci-app-password@localhost:5432/sales_g$g" \
+            DATABASE_URL_APP_ADMIN="postgresql+asyncpg://sales_app:ci-app-password@localhost:5432/sales_g$g" \
+            DATABASE_URL="postgresql+asyncpg://sales_app:ci-app-password@localhost:5432/sales_g$g" \
+            VISION_INDEXER_SEARCH_PATH_PG_DSN="postgresql+asyncpg://postgres:postgres@localhost:5432/vision_throwaway_g$g" \
+            REDIS_URL="redis://localhost:6379/$g" \
+            COVERAGE_FILE=".coverage.${{ matrix.shard }}.$g" \
+            xargs -a "/tmp/ci-shard/group$g.txt" pytest -q -rs --durations=30 \
+              -p no:cacheprovider --basetemp="/tmp/pytest-g$g" \
+              --junitxml="junit-g$g.xml" --cov=app --cov-report= \
+              > "/tmp/pytest-g$g.log" 2>&1
+          }
+          pids=()
+          for g in 1 2 3; do
+            run_group "$g" &
+            pids+=($!)
+          done
+          status=0
+          for i in 0 1 2; do
+            if ! wait "${pids[$i]}"; then
+              echo "group $((i + 1)) FAILED" >&2
+              status=1
+            fi
+          done
+          for g in 1 2 3; do
+            echo "===== shard ${{ matrix.shard }} group $g ====="
+            cat "/tmp/pytest-g$g.log"
+          done
+          exit "$status"
+      # Per-file durations for the next split, as a notice annotation: job
+      # logs and artifacts are not readable through the API this repo's
+      # automation uses, annotations are (conftest already relies on that
+      # for failures). The junit artifact below carries the same numbers
+      # for a human. Regeneration: scripts/ci_shard.py docstring.
+      - name: Report per-file durations
+        if: ${{ !cancelled() }}
+        run: |
+          python scripts/ci_shard.py durations junit-g1.xml junit-g2.xml junit-g3.xml \
+            --annotate "ci-durations-shard-${{ matrix.shard }}"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: coverage-${{ matrix.shard }}
-          path: backend/.coverage.${{ matrix.shard }}
-          # .coverage.N is a dotfile, and upload-artifact skips hidden files by default —
+          path: backend/.coverage.${{ matrix.shard }}.*
+          # .coverage.N.M is a dotfile, and upload-artifact skips hidden files by default —
           # without this the combine job finds nothing and the gate fails blind.
           include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 3
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: junit-${{ matrix.shard }}
+          path: backend/junit-g*.xml
           if-no-files-found: warn
           retention-days: 3
       # Contract drift gate: ensures openapi.lock.json, mobile Dart models, and desktop TS types match
