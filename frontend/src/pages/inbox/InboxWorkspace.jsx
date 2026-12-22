@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { MessagesSquare, Search, X } from "lucide-react";
 import ChannelSwitcher from "@/components/inbox/ChannelSwitcher";
 import ChannelChat from "@/components/inbox/ChannelChat";
+import CreateOrderFromConversation from "@/components/inbox/CreateOrderFromConversation";
 import ConversationAvatar from "@/components/inbox/ConversationAvatar";
 import MessengerRowText from "@/components/inbox/MessengerRowText";
 import ChatList from "@/components/inbox/whatsapp/ChatList";
@@ -371,10 +372,18 @@ export default function InboxWorkspace({ embedded = false }) {
           </div>
         )}
 
-        <ChannelChat
+        <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !mobileChatOpen && "hidden lg:flex")}>
+          <ChannelChat
+          headerAction={current ? (
+            <CreateOrderFromConversation
+              key={current.id}
+              conversation={current}
+              channel={activeChannel}
+            />
+          ) : null}
           channel={channel}
           lang={lang}
-          className={!mobileChatOpen ? "hidden lg:flex" : ""}
+          className="min-h-0"
           onBack={() => setMobileChatOpen(false)}
           messengerThemeId={current ? messengerThemes[current.id] : undefined}
           onMessengerThemeChange={(themeId) => {
@@ -409,7 +418,8 @@ export default function InboxWorkspace({ embedded = false }) {
           pinnedCount={isWhatsApp ? conversations.filter((row) => row.pinnedAt && !row.archivedAt).length : 0}
           onApprove={() => decideApproval(pendingApproval, "APPROVED")}
           onDecline={() => decideApproval(pendingApproval, "REJECTED")}
-        />
+          />
+        </div>
       </div>
       </div>
       {!embedded && <aside className="z-10 flex min-h-0 min-w-0 flex-col items-center border-l border-border/80 bg-card" aria-label={t("inbox.title")}>

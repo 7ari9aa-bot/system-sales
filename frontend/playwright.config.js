@@ -18,7 +18,10 @@ export default defineConfig({
   // Assertions wait as long as a slow runner needs; 5s (the default) is what made the
   // live-api and Facebook suites flap. This belongs at the top level, not inside `use`.
   expect: { timeout: 10_000 },
-  reporter: "list",
+  // The github reporter turns failures into check annotations naming the
+  // spec; without it a red e2e job says only "exit code 1" to anyone
+  // reading the API, and the log is the only place the name exists.
+  reporter: process.env.CI ? [["list"], ["github"]] : "list",
   use: {
     baseURL,
     trace: "retain-on-failure",

@@ -111,6 +111,7 @@ export default function ChannelChat({
   onApprove,
   onDecline,
   onViewProfile,
+  headerAction = null,
 }) {
   const [text, setText] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -566,6 +567,13 @@ export default function ChannelChat({
           >
             {lang === "ar" ? "ملاحظات داخلية" : "Internal notes"}
           </button>
+          <span className="ms-auto">{headerAction}</span>
+        </div>
+      )}
+
+      {!isWhatsApp && headerAction && (
+        <div className="flex shrink-0 items-center justify-end border-b border-border/60 bg-card px-3 py-1.5">
+          {headerAction}
         </div>
       )}
 
