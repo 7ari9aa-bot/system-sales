@@ -373,16 +373,14 @@ export default function InboxWorkspace({ embedded = false }) {
         )}
 
         <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !mobileChatOpen && "hidden lg:flex")}>
-          {current && (
-            <div className="flex shrink-0 items-center justify-end border-b border-border/60 bg-card px-3 py-1.5">
-              <CreateOrderFromConversation
-                key={current.id}
-                conversation={current}
-                channel={activeChannel}
-              />
-            </div>
-          )}
           <ChannelChat
+          headerAction={current ? (
+            <CreateOrderFromConversation
+              key={current.id}
+              conversation={current}
+              channel={activeChannel}
+            />
+          ) : null}
           channel={channel}
           lang={lang}
           className="min-h-0"
