@@ -110,10 +110,10 @@ const mobileSpecs = [
 export default function MobileApp({ locale }) {
   const [activePlatform, setActivePlatform] = useState('all')
 
-  const windowsExeUrl = '/downloads/fihrist-setup.exe'
-  const windowsMsiUrl = '/downloads/fihrist.msi'
-  const macOsDmgUrl = '/downloads/fihrist-macos.dmg'
-  const apkDownloadUrl = '/downloads/fihrist-mobile.apk'
+  const windowsExeUrl = 'https://github.com/7ari9aa-bot/system-sales/releases/download/downloads-v1.0.0/fihrist-setup.exe'
+  const windowsMsiUrl = 'https://github.com/7ari9aa-bot/system-sales/releases/download/downloads-v1.0.0/fihrist.msi'
+  const macOsDmgUrl = 'https://github.com/7ari9aa-bot/system-sales/releases/download/downloads-v1.0.0/fihrist-macos.dmg'
+  const apkDownloadUrl = 'https://github.com/7ari9aa-bot/system-sales/releases/download/downloads-v1.0.0/fihrist-mobile.apk'
 
   return (
     <>
