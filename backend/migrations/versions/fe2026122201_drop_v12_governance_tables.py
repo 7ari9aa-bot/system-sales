@@ -210,6 +210,26 @@ def upgrade() -> None:
                 "decision before these tables can go."
             )
     _apply_guarded_without_financial()
+    # Production's platform schema carries two views over
+    # capability_grants (v_capability_grants, v_data_access_grants;
+    # census 2026-12-22) that no repo migration owns — the first
+    # deploy of this migration crash-looped on them
+    # (DependentObjectsStillExistError). They read a table this
+    # migration drops, so they go first; fresh databases have no
+    # platform schema and skip this. Downgrade recreates them.
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF to_regclass('platform.v_capability_grants') IS NOT NULL THEN
+                DROP VIEW platform.v_capability_grants;
+            END IF;
+            IF to_regclass('platform.v_data_access_grants') IS NOT NULL THEN
+                DROP VIEW platform.v_data_access_grants;
+            END IF;
+        END $$;
+        """
+    )
     for table in _TABLES:
         op.drop_table(table, schema="public")
 
@@ -236,6 +256,26 @@ def downgrade() -> None:
                         'GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO sales_app', t);
                 END LOOP;
                 REVOKE UPDATE, DELETE ON public.financial_entries FROM sales_app;
+            END IF;
+        END $$;
+        """
+    )
+    # Restore the platform views the upgrade dropped, where the
+    # platform schema exists (production); fresh databases never had
+    # them. Definitions are the production census verbatim.
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'platform') THEN
+                EXECUTE 'CREATE OR REPLACE VIEW platform.v_capability_grants AS '
+                    'SELECT grant_id, tenant_id, actor_type, tool_name, '
+                    'max_budget, currency, status, expires_at, revoked_at, '
+                    'created_at FROM public.capability_grants';
+                EXECUTE 'CREATE OR REPLACE VIEW platform.v_data_access_grants AS '
+                    'SELECT grant_id AS id, tenant_id, actor_type, tool_name, '
+                    'status, created_at, expires_at, revoked_at '
+                    'FROM public.capability_grants';
             END IF;
         END $$;
         """

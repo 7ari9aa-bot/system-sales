@@ -1457,3 +1457,49 @@ async def test_0527_roundtrip_on_fresh_db(scratch_db) -> None:
         "size_charts",
     }
     assert await _view_columns(scratch_db, "platform", "v_subscriptions") == set()
+
+
+@pytest.mark.timeout(900)
+async def test_2201_drops_platform_views_over_capability_grants(scratch_db) -> None:
+    """Deploy-blocker (2026-12-22): production's platform schema carries
+    v_capability_grants + v_data_access_grants over capability_grants,
+    views no repo migration owns, so fe2026122201 crash-looped the API
+    deploy with DependentObjectsStillExistError. The upgrade must drop
+    those views before the tables, and the downgrade must restore
+    them where the platform schema exists."""
+    _alembic_ok(scratch_db, "upgrade", "fe2026122101")
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text("CREATE SCHEMA platform"))
+            await conn.execute(
+                text(
+                    "CREATE VIEW platform.v_capability_grants AS "
+                    "SELECT grant_id, tenant_id, actor_type, tool_name, "
+                    "max_budget, currency, status, expires_at, revoked_at, "
+                    "created_at FROM public.capability_grants"
+                )
+            )
+            await conn.execute(
+                text(
+                    "CREATE VIEW platform.v_data_access_grants AS "
+                    "SELECT grant_id AS id, tenant_id, actor_type, tool_name, "
+                    "status, created_at, expires_at, revoked_at "
+                    "FROM public.capability_grants"
+                )
+            )
+    finally:
+        await engine.dispose()
+
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _tables_exist(scratch_db, ("capability_grants",)) == set()
+    assert await _view_columns(scratch_db, "platform", "v_capability_grants") == set()
+    assert await _view_columns(scratch_db, "platform", "v_data_access_grants") == set()
+
+    _alembic_ok(scratch_db, "downgrade", "fe2026122101")
+    assert await _tables_exist(scratch_db, ("capability_grants",)) == {"capability_grants"}
+    assert "grant_id" in await _view_columns(scratch_db, "platform", "v_capability_grants")
+    assert "id" in await _view_columns(scratch_db, "platform", "v_data_access_grants")
+
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _tables_exist(scratch_db, ("capability_grants",)) == set()
