@@ -532,7 +532,6 @@ PRIVILEGE_REFREEZE: tuple[str, ...] = (
     # database converges to the hardened state.
     "REVOKE TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON ALL TABLES IN SCHEMA public FROM sales_app",
     "REVOKE UPDATE, DELETE ON public.inventory_movements FROM sales_app",
-    "REVOKE UPDATE, DELETE ON public.financial_entries FROM sales_app",
     # effect_ledger stays frozen INSERT+SELECT (fe2026121214): lifecycle
     # transitions are NOT a table UPDATE grant — they go through the
     # SECURITY DEFINER public.effect_ledger_transition, which enforces
@@ -587,7 +586,7 @@ PRIVILEGE_REFREEZE: tuple[str, ...] = (
     # The apparel mirror (production's commerce schema): the blanket grant
     # in setup_app_role covers apparel too, so the same freezes must land
     # there — the public-qualified statements above cannot see apparel
-    # tables (inventory_movements/financial_entries/effect_ledger live in
+    # tables (inventory_movements/effect_ledger live in
     # apparel on production, public on a fresh database). Guarded on the
     # schema existing; the per-table revokes resolve whichever schema the
     # table actually lives in via to_regclass.
@@ -598,7 +597,7 @@ PRIVILEGE_REFREEZE: tuple[str, ...] = (
     "REVOKE TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLES FROM sales_app; "
     "END IF; END $$;",
     "DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY "
-    "ARRAY['inventory_movements','financial_entries','effect_ledger',"
+    "ARRAY['inventory_movements','effect_ledger',"
     "'order_status_history','supplier_payments','supplier_return_lines',"
     "'variant_cost_history'] LOOP "
     "IF to_regclass('apparel.' || t) IS NOT NULL THEN "

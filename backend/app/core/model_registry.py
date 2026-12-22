@@ -15,8 +15,6 @@ from app.modules.catalog import models as catalog  # noqa: F401
 from app.modules.conversations import models as conversations  # noqa: F401
 from app.modules.customer_accounts import models as customer_accounts  # noqa: F401
 from app.modules.customers import models as customers  # noqa: F401
-from app.modules.decisions import models as decisions  # noqa: F401
-from app.modules.evidence import models as evidence  # noqa: F401
 from app.modules.expenses import models as expenses  # noqa: F401
 from app.modules.identity import models as identity  # noqa: F401
 from app.modules.imports import models as imports  # noqa: F401

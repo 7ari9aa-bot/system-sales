@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import uuid
 
-import sqlalchemy as sa
 from fastapi import APIRouter, Request, Response
 
 from app.core.errors import NotFoundError
@@ -91,17 +90,19 @@ async def switch_app(
     ever lists the person's own apps, so anything else is not an app of
     theirs at all).
     """
-    workspace_tenant = (
-        await session.execute(
-            sa.text("SELECT tenant_id FROM workspaces WHERE id = :wid"),
-            {"wid": app_id},
-        )
-    ).scalar_one_or_none()
-    if workspace_tenant is None:
-        raise NotFoundError("app not found")
+    # Resolve the app through apps_for_user, never a bare workspaces
+    # read: that row is RLS-guarded by app.tenant_id, and the session
+    # may be bound to the person's OTHER app (creating a second app,
+    # then /auth/me, leaves the binding wherever its loop ended), so
+    # the bare read silently found nothing and switching answered
+    # 404 "app not found" for an app /auth/me had just listed.
+    # apps_for_user binds each tenant in turn and returns the app's
+    # born-in tenant — exactly what the switch needs.
     apps = await service.AuthService.apps_for_user(session, user_id=user.id)
-    if not any(app["id"] == app_id for app in apps):
+    target = next((app for app in apps if app["id"] == app_id), None)
+    if target is None:
         raise NotFoundError("app not found")
+    workspace_tenant = target["tenant_id"]
     refresh_token = body.refresh_token or request.cookies.get(cookies.REFRESH_COOKIE)
     full = await service.UserService.get(session, user.id)
     pair = await service.AuthService.switch_tenant(
