@@ -19,7 +19,6 @@ MARKETING domain — campaigns, ad_sets, ads, touchpoints, leads, conversions, a
 - `screens_service.py` / `screens_models.py` / `routers/screens.py` — Library (search/filter/pagination), Brand Brain (constitution versions, golden set, feedback ledger), Insights (date/channel/campaign filters, experiments, trust ledger, cost per accepted post, unmeasured platform metrics stay null), Accounts (channels with publish capability factored through mode+gate, revocable assistant grants, A0-A3 step-up autonomy), full approval preview; migration fe2026121213, flags OFF
 - `page_read_models.py` — independent Brand Marketing page reads: scheduling calendar/list (range/channel/status, awaiting-schedule, conflicts, store timezone, shadow planned-not-scheduled), campaigns as read-only week-plan grouping + ungrouped content, channels/tools (facebook/instagram formats + honest tool states), settings read (inert autonomy, grants). Reads only; apparel/plan/flag gated at the router
 - `capabilities.py` — the one assistant/chat capability source (allowed/forbidden/grantable sets) imported by `workspace_service.py`, `chat_control.py`, and the grants screen
-- `activation/` — gradual per-store rollout (shadow first) + bakeoff prep, flags OFF (see `activation/README.md`, `docs/MARKETING_ACTIVATION_BAKEOFF.md`)
 - `router.py`
 - `routers/`
 - `schemas.py`

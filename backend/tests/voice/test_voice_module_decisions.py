@@ -11,8 +11,8 @@ file is the other half: it makes the *decision* explicit for each voice module, 
   test until someone says what it is.
 
 The parallel brain the audit found (merchant_intelligence, TurnOrchestrator, recovery, LiveKit SIP,
-the voice metric registry) is kept, not deleted - it is written and tested ahead of its caller - but
-it is now impossible to mistake it for the running assistant.
+the voice metric registry and the rest of the customer-caller layer) was removed on 2026-12-22 by
+the owner's decision, so every voice module that remains is on the live path and named below.
 """
 
 from __future__ import annotations
@@ -87,45 +87,6 @@ LIVE: dict[str, str] = {
     "app.modules.voice.domain.personas": "persona defaults for a shop",
 }
 
-#: The parallel brain the audit named, and what each was built for. All are in KNOWN_DEAD_MODULES:
-#: recorded with a reason, never deleted, dropped from that registry when a caller lands.
-DEFERRED: dict[str, str] = {
-    "app.modules.voice.application.merchant_intelligence": (
-        "MerchantIntelligenceGateway: reader protocols over analytics/ops/knowledge/activity. Its "
-        "metric names now map onto the live analytics registry (analytics_metric / "
-        "NO_LIVE_EQUIVALENT in domain.metrics), so wiring it cannot reintroduce a second "
-        "vocabulary."
-    ),
-    "app.modules.voice.application.turn_orchestrator": (
-        "TurnOrchestrator: a second turn engine beside live_loop.run_voice_turn. Deferred until "
-        "one of them wins; the live one is live_loop."
-    ),
-    "app.modules.voice.runtime.recovery": (
-        "SessionRecovery: reconnect strategy. Deferred; the live path keeps the session via "
-        "control_registry re-registration instead."
-    ),
-    "app.modules.voice.runtime.livekit_sip": (
-        "SIP inbound planning: no SIP trunk is configured for this product yet."
-    ),
-    "app.modules.voice.domain.metrics": (
-        "The voice metric registry, written ahead of its caller; its vocabulary is now pinned to "
-        "the live analytics registry by tests/voice/test_voice_metric_vocabulary.py."
-    ),
-    "app.modules.voice.application.customer_context": "caller context assembly, unwired",
-    "app.modules.voice.application.hardening": "abuse/limit hardening, unwired",
-    "app.modules.voice.application.inbound_calls": "inbound call intake, no inbound number yet",
-    "app.modules.voice.application.omnichannel": "channel fan-out, unwired",
-    "app.modules.voice.runtime.providers": "provider registry, unwired",
-    "app.modules.voice.domain.calls": "call aggregate, unused by the live session model",
-    "app.modules.voice.domain.channels": "channel types, superseded by security.capabilities",
-    "app.modules.voice.domain.contracts": "transport contracts, unwired",
-    "app.modules.voice.domain.recording": "recording rules, no recorder yet",
-    "app.modules.voice.domain.resilience": "resilience policy, unwired",
-    "app.modules.voice.domain.routing": "call routing, unwired",
-    "app.modules.voice.security.channel_identity": "channel identity resolution, unwired",
-    "app.modules.voice.security.identity_verification": "caller verification, unwired",
-}
-
 
 def _module_files() -> list[str]:
     return sorted(
@@ -137,21 +98,14 @@ def _module_files() -> list[str]:
 
 def test_every_voice_module_has_a_recorded_decision() -> None:
     undecided = [
-        module for module in _module_files() if module not in LIVE and module not in DEFERRED
+        module
+        for module in _module_files()
+        if module not in LIVE and module not in KNOWN_DEAD_MODULES
     ]
 
     assert not undecided, (
         "voice modules with no recorded decision - say what runs it (LIVE) or record it as dead "
-        "in KNOWN_DEAD_MODULES and explain it here (DEFERRED): " + ", ".join(undecided)
-    )
-
-
-def test_a_deferred_module_is_recorded_as_dead() -> None:
-    """The decision and the reachability guard must agree, or one of them is lying."""
-    unrecorded = [module for module in DEFERRED if module not in KNOWN_DEAD_MODULES]
-
-    assert not unrecorded, "declared deferred but not in KNOWN_DEAD_MODULES: " + ", ".join(
-        unrecorded
+        "in KNOWN_DEAD_MODULES with the owner's reason: " + ", ".join(undecided)
     )
 
 
@@ -164,22 +118,8 @@ def test_a_live_module_is_not_recorded_as_dead() -> None:
     )
 
 
-def test_the_audits_parallel_brain_is_still_accounted_for() -> None:
-    """The five the audit named by hand, pinned so a rename cannot quietly lose one."""
-    named = {
-        "app.modules.voice.application.merchant_intelligence",
-        "app.modules.voice.application.turn_orchestrator",
-        "app.modules.voice.runtime.recovery",
-        "app.modules.voice.runtime.livekit_sip",
-        "app.modules.voice.domain.metrics",
-    }
-
-    missing = named - set(DEFERRED)
-    assert not missing, f"the audit's parallel brain is unaccounted for: {missing}"
-
-
 def test_the_voice_tool_table_is_on_the_live_path() -> None:
-    """VOICE_TOOLS is not dead: the capability check reads it, so it is not in the deferred set."""
+    """VOICE_TOOLS is not dead: the capability check reads it, so it is named LIVE above."""
     from app.modules.voice.security.capabilities import VOICE_TOOLS
 
     assert VOICE_TOOLS, "the voice tool table is empty"

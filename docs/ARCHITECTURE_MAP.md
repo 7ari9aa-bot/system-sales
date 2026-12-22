@@ -93,7 +93,6 @@
 | risk.py | LLM-free risk classifier sizing approvals |
 | saga.py | saga / process manager for long-running processes |
 | search.py | SearchPort with PostgreSQL FTS implementation |
-| search_indexer.py | EventLog consumer for external search engines |
 | secrets.py | SecretStorePort, envelope encryption, rotation |
 | security.py | JWT and password primitives |
 | sql.py | shared SQL fragments |

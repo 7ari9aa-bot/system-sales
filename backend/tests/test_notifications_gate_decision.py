@@ -16,13 +16,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.modules.applications.routing import (
-    GROUP_APPLICATIONS,
-    PLATFORM_GROUPS,
-    is_platform_group,
-)
+from app.modules.applications.manifests import REGISTRY
 from app.modules.notifications.router import me_router
 from app.modules.notifications.router import router as notifications_router
+
+#: Route groups that are platform infrastructure and are sold with nothing.
+#: The deliberate exception, earned by what its routes do (see docstring);
+#: ``test_the_exemption_names_a_real_surface`` pins it to exactly this set.
+PLATFORM_GROUPS: frozenset[str] = frozenset({"notifications"})
 
 #: method -> paths, as they stand today. A new route is a decision, not a detail.
 EXPECTED_SURFACE: frozenset[tuple[str, str]] = frozenset(
@@ -78,11 +79,11 @@ def test_the_inbox_is_not_gated_on_an_application() -> None:
 
 
 def test_a_group_cannot_be_both_sold_and_exempt() -> None:
-    assert not (PLATFORM_GROUPS & set(GROUP_APPLICATIONS))
+    sold = {group for manifest in REGISTRY.values() for group in manifest.api_groups}
+    assert not (PLATFORM_GROUPS & sold)
 
 
 def test_the_exemption_names_a_real_surface() -> None:
-    assert is_platform_group("notifications")
-    assert not is_platform_group("imports")
-    for group in PLATFORM_GROUPS:
-        assert group == "notifications", f"undecided platform group: {group}"
+    assert PLATFORM_GROUPS == {"notifications"}
+    sold = {group for manifest in REGISTRY.values() for group in manifest.api_groups}
+    assert "imports" in sold, "a commercial group must stay sold, not drift into the exemption"

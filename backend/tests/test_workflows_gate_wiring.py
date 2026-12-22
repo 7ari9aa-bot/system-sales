@@ -60,7 +60,8 @@ async def test_a_shop_with_the_base_product_keeps_its_workflows(monkeypatch) -> 
 
 def test_the_workflows_group_is_sold_by_the_base_shop() -> None:
     from app.core.route_map.registry import GROUPS
-    from app.modules.applications.routing import application_for_group
+    from app.modules.applications.manifests import REGISTRY
 
     assert GROUPS["workflows"].owns("automation")
-    assert application_for_group("workflows") == "retail.core"
+    sellers = [key for key, m in REGISTRY.items() if "workflows" in m.api_groups]
+    assert sellers == ["retail.core"]

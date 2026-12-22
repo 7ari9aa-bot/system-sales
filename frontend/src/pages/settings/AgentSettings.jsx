@@ -156,7 +156,7 @@ export const AGENT_PAGES = [
   { page: "reply", to: "/settings/agents/reply", labelKey: "settings.agents.replyAgent", fallback: "وكيل الرد" },
   { page: "language", to: "/settings/agents/language", labelKey: "rd.agents.nav.language", fallback: "لغة الوكيل ولهجته" },
   { page: "knowledge", to: "/settings/agents/knowledge", labelKey: "rd.agents.nav.knowledge", fallback: "معرفة الوكيل" },
-  { page: "recording", to: "/settings/agents/recording", labelKey: "rd.agents.nav.recording", fallback: "تسجيل المكالمات" },
+  { page: "recording", to: "/settings/agents/recording", labelKey: "rd.agents.nav.recording", fallback: "الاحتفاظ بنصوص المكالمات" },
   { page: "console", to: "/settings/agents/console", labelKey: "rd.agents.nav.console", fallback: "التشغيل والموافقات" },
   { page: "advanced", to: "/settings/agents/advanced", labelKey: "rd.agents.nav.advanced", fallback: "إعدادات متقدمة" },
   { page: "shared", to: "/settings/agents/shared", labelKey: "settings.agents.shared", fallback: "المعرفة والإعدادات المشتركة" },
@@ -168,10 +168,10 @@ const AGENT_PAGE_DESCS = {
   reply: ["rd.agents.replyDesc", "الوكيل الذي يرد على العملاء: الهوية والشخصية والصوت والذاكرة والسلوك والقنوات وحدود التكلفة."],
   language: ["rd.agents.languageDesc", "لغة الرد ولهجته للوكيلين معًا."],
   knowledge: ["rd.agents.knowledgeDesc", "النصوص التي يعتمد عليها الوكيل في ردوده."],
-  recording: ["rd.agents.recordingDesc", "تسجيل المكالمات ومدة الاحتفاظ بها."],
+  recording: ["rd.agents.recordingDesc", "مدة الاحتفاظ بنصوص المكالمات الصوتية."],
   console: ["rd.agents.consoleDesc", "تشغيل الوكيلين وإيقافهما، والموافقات المنتظرة، واستهلاك الذكاء الاصطناعي."],
   advanced: ["rd.agents.advancedDesc", "إعدادات إضافية للوكيلين."],
-  shared: ["settings.agents.sharedDesc", "اللهجة وقاعدة المعرفة وتسجيل المكالمات ووحدة التحكم والإعدادات المتقدمة للوكيلين معًا."],
+  shared: ["settings.agents.sharedDesc", "اللهجة وقاعدة المعرفة والاحتفاظ بنصوص المكالمات ووحدة التحكم والإعدادات المتقدمة للوكيلين معًا."],
 };
 
 /** Old stacked-page anchors land on their function's own page. */

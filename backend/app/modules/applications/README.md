@@ -9,7 +9,7 @@ Application catalog, entitlements, plans, and workspace installation states.
 - `manifests.py`
 - `models.py`
 - `repository.py`
-- `routing.py`
+- `install.py`
 
 ## Tables
 

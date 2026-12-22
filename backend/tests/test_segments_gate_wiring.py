@@ -58,7 +58,8 @@ async def test_a_workspace_with_marketing_keeps_its_segments(monkeypatch) -> Non
 
 def test_the_segments_group_is_sold_by_marketing() -> None:
     from app.core.route_map.registry import GROUPS
-    from app.modules.applications.routing import application_for_group
+    from app.modules.applications.manifests import REGISTRY
 
     assert GROUPS["segments"].owns("segments")
-    assert application_for_group("segments") == "growth.marketing"
+    sellers = [key for key, m in REGISTRY.items() if "segments" in m.api_groups]
+    assert sellers == ["growth.marketing"]

@@ -1,4 +1,4 @@
-"""Maturity, numbers, confidence, validators, coverage — the guarantee layer.
+"""Maturity, numbers, confidence, validators — the guarantee layer.
 
 Each test pins one rule a merchant will rely on: an unmeasured period never
 reads as final, digits belong to the system and not the model, hypotheses
@@ -20,7 +20,6 @@ from app.modules.analytics.contracts import (
     MaturityStatus,
     Relationship,
 )
-from app.modules.analytics.coverage import missing_coverage
 from app.modules.analytics.maturity import maturity_status
 from app.modules.analytics.numbers import NumberPolicy, free_numerals, render_answer
 from app.modules.analytics.validators import validate_finding, validate_response
@@ -208,26 +207,3 @@ def test_response_validator_blocks_high_confidence_hypothesis():
     )
     problems = validate_response(draft, "نص بدون أرقام")
     assert any("HYPOTHESIS" in p for p in problems)
-
-
-# ------------------------------------------------------------- coverage ---
-
-
-def test_coverage_floor_per_family():
-    verdict = missing_coverage(
-        "change_explanation",
-        {"period_maturity", "orders_aov_decomposition"},
-    )
-    assert not verdict.satisfied
-    assert set(verdict.missing) == {"seasonality_check", "sample_size_check"}
-
-    full = missing_coverage(
-        "change_explanation",
-        {"period_maturity", "orders_aov_decomposition", "seasonality_check", "sample_size_check"},
-    )
-    assert full.satisfied and full.missing == ()
-
-
-def test_unknown_family_fails_closed():
-    verdict = missing_coverage("telepathy", set())
-    assert not verdict.satisfied and "no coverage profile" in verdict.missing[0]

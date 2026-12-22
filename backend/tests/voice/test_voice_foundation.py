@@ -10,21 +10,10 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
-from decimal import Decimal
 
 import pytest
 
 from app.core.errors import PermissionDeniedError
-from app.modules.voice.domain.contracts import (
-    AudioPath,
-    Completeness,
-    ContractViolation,
-    Evidence,
-    Fact,
-    Period,
-    ProviderCapabilities,
-    add_amounts,
-)
 from app.modules.voice.domain.personas import (
     Effect,
     PersonaResolutionError,
@@ -255,80 +244,6 @@ class TestSessionStates:
     def test_turn_cannot_jump_from_listening_to_speaking(self) -> None:
         with pytest.raises(IllegalTransition):
             next_turn_state(TurnState.LISTENING, TurnState.SPEAKING)
-
-
-class TestFactContract:
-    def _fact(self, **overrides: object) -> Fact:
-        base = dict(
-            metric="net_sales",
-            value=Decimal("125000"),
-            currency="EGP",
-            period=Period(dt.date(2026, 11, 1), dt.date(2026, 11, 27)),
-            timezone="Africa/Cairo",
-            as_of=NOW,
-            scope="all_locations",
-            evidence=(Evidence("analytics", "1.0"),),
-        )
-        base.update(overrides)
-        return Fact(**base)  # type: ignore[arg-type]
-
-    def test_wire_shape_carries_context_and_evidence(self) -> None:
-        payload = self._fact().as_dict()
-        assert payload["status"] == "success"
-        assert payload["data"]["value"] == "125000"
-        assert payload["data"]["currency"] == "EGP"
-        assert payload["context"]["timezone"] == "Africa/Cairo"
-        assert payload["evidence"][0]["source"] == "analytics"
-
-    def test_a_value_without_currency_is_refused(self) -> None:
-        with pytest.raises(ContractViolation):
-            self._fact(currency=None)
-
-    def test_a_missing_value_is_unavailable_not_zero(self) -> None:
-        fact = self._fact(
-            value=None,
-            currency=None,
-            completeness=Completeness.PARTIAL,
-            limitations=("the sales view was not reachable",),
-        )
-        payload = fact.as_dict()
-        assert payload["status"] == "unavailable"
-        assert payload["data"]["value"] is None
-
-    def test_a_missing_value_must_say_why(self) -> None:
-        with pytest.raises(ContractViolation):
-            self._fact(value=None, currency=None, completeness=Completeness.PARTIAL)
-
-    def test_adding_two_currencies_is_refused(self) -> None:
-        egp = self._fact()
-        usd = self._fact(currency="USD")
-        with pytest.raises(ContractViolation):
-            add_amounts([egp, usd])
-
-    def test_adding_partial_data_is_refused(self) -> None:
-        complete = self._fact()
-        partial = self._fact(completeness=Completeness.PARTIAL)
-        with pytest.raises(ContractViolation):
-            add_amounts([complete, partial])
-
-    def test_adding_comparable_facts_sums_and_keeps_evidence(self) -> None:
-        total = add_amounts([self._fact(), self._fact(value=Decimal("5000"))])
-        assert total.value == Decimal("130000")
-        assert total.currency == "EGP"
-        assert len(total.evidence) == 2
-
-
-class TestProviderCapabilities:
-    def test_a_provider_without_barge_in_cannot_serve_a_hybrid_route(self) -> None:
-        caps = ProviderCapabilities(
-            name="example",
-            paths=frozenset({AudioPath.CASCADED}),
-            languages=frozenset({"ar-EG", "en"}),
-        )
-        assert caps.can_serve(AudioPath.CASCADED, "ar-EG")
-        assert not caps.can_serve(AudioPath.SPEECH_TO_SPEECH, "ar-EG")
-        assert caps.can_serve(AudioPath.CASCADED, "ar-SA")
-        assert not caps.can_serve(AudioPath.CASCADED, "fr-FR")
 
 
 class TestDataEgress:
