@@ -367,8 +367,7 @@ async def _seed_commerce(db: AsyncSession, tenant_id: uuid.UUID) -> dict[str, uu
 
     Parents first (the FKs are RESTRICT/CASCADE, so every row needs its
     parent to exist): a warehouse + register + POS session + customer +
-    order, a product + variant, a supplier, a chart account + financial
-    transaction — then one row in each guarded table and one
+    order, a product + variant, a supplier — then one row in each guarded table and one
     self-referencing pair in each of the three self-loop tables.
     """
     tag = uuid.uuid4().hex[:8]
@@ -380,8 +379,6 @@ async def _seed_commerce(db: AsyncSession, tenant_id: uuid.UUID) -> dict[str, uu
     product_id = uuid.uuid4()
     variant_id = uuid.uuid4()
     supplier_id = uuid.uuid4()
-    account_id = uuid.uuid4()
-    transaction_id = uuid.uuid4()
     charge_id = uuid.uuid4()
     reversal_id = uuid.uuid4()
     return_receipt_id = uuid.uuid4()
@@ -438,20 +435,6 @@ async def _seed_commerce(db: AsyncSession, tenant_id: uuid.UUID) -> dict[str, uu
         text("INSERT INTO suppliers (id, tenant_id, name) VALUES (:id, :tid, 'Test Supplier')"),
         {"id": supplier_id, "tid": tid},
     )
-    await db.execute(
-        text(
-            "INSERT INTO chart_of_accounts (account_id, tenant_id, code, name, account_type)"
-            " VALUES (:id, :tid, :code, 'Cash', 'ASSET')"
-        ),
-        {"id": account_id, "tid": tid, "code": f"1000-{tag}"},
-    )
-    await db.execute(
-        text(
-            "INSERT INTO financial_transactions (transaction_id, tenant_id, reference_type)"
-            " VALUES (:id, :tid, 'test')"
-        ),
-        {"id": transaction_id, "tid": tid},
-    )
 
     # Guarded tables (only the SECURITY DEFINER function can remove these).
     await db.execute(
@@ -479,14 +462,6 @@ async def _seed_commerce(db: AsyncSession, tenant_id: uuid.UUID) -> dict[str, uu
             " VALUES (:id, :tid, :vid, :wid, 'in', 5, 'purchase', 5)"
         ),
         {"id": uuid.uuid4(), "tid": tid, "vid": variant_id, "wid": warehouse_id},
-    )
-    await db.execute(
-        text(
-            "INSERT INTO financial_entries"
-            " (entry_id, tenant_id, transaction_id, account_id, entry_type, amount)"
-            " VALUES (:id, :tid, :tx, :acc, 'DEBIT', 100)"
-        ),
-        {"id": uuid.uuid4(), "tid": tid, "tx": transaction_id, "acc": account_id},
     )
     await db.execute(
         text(
@@ -917,7 +892,7 @@ async def test_offboarding_delete_handles_self_referencing_rows(db: AsyncSession
 
 async def test_offboarding_delete_removes_guarded_commerce_rows(db: AsyncSession) -> None:
     """A tenant with real commerce data leaves nothing behind: rows in every
-    guarded table (customer_ledger, inventory_movements, financial_entries,
+    guarded table (customer_ledger, inventory_movements,
     effect_ledger, security_events, setting_migration_log — plus the
     agent_versions case above) are removed, the commerce parents go with
     them, and a second tenant's rows in the same tables survive."""
@@ -939,7 +914,6 @@ async def test_offboarding_delete_removes_guarded_commerce_rows(db: AsyncSession
     for table in (
         "customer_ledger",
         "inventory_movements",
-        "financial_entries",
         "effect_ledger",
         "security_events",
         "setting_migration_log",
@@ -958,7 +932,7 @@ async def test_offboarding_delete_removes_guarded_commerce_rows(db: AsyncSession
         assert count == 0, f"{table} still holds {count} rows for the deleted tenant"
     # The surviving tenant keeps its own rows in the same tables.
     await bind_tenant(db, tenant_b.id)
-    for table in ("customer_ledger", "inventory_movements", "financial_entries", "orders"):
+    for table in ("customer_ledger", "inventory_movements", "orders"):
         count = (
             await db.execute(
                 text(f"SELECT count(*) FROM {table} WHERE tenant_id = :tid"),
@@ -1016,12 +990,10 @@ async def test_two_schema_census_resolves_manifest_and_orders_fk_graph(
     assert ("apparel", "orders") in census
     assert ("apparel", "customer_ledger") in census
     assert ("apparel", "inventory_movements") in census
-    assert ("public", "chart_of_accounts") in census
     assert ("public", "orders") not in census
     resolved = {table: schema for schema, table, _ in await offboarding.resolved_manifest(db)}
     assert resolved["orders"] == "apparel"
     assert resolved["customer_ledger"] == "apparel"
-    assert resolved["chart_of_accounts"] == "public"
     # No tenant_id column: the manifest's stated schema is the fallback.
     assert resolved["outbox_events"] == "public"
     assert resolved["tenants"] == "public"
@@ -1064,8 +1036,6 @@ async def test_offboarding_delete_removes_rows_in_both_schemas(
     assert summary["deleted"]["apparel.products"] == 1
     assert summary["deleted"]["apparel.product_variants"] == 1
     assert summary["deleted"]["apparel.pos_receipts"] == 2
-    assert summary["deleted"]["public.chart_of_accounts"] == 1
-    assert summary["deleted"]["public.financial_transactions"] == 1
     # Guarded tables are not counted in the summary (the function returns
     # no counts) — verify them by direct row counts below instead.
 
@@ -1094,7 +1064,6 @@ async def test_offboarding_delete_removes_rows_in_both_schemas(
         ("apparel", "customer_ledger"),
         ("apparel", "inventory_movements"),
         ("apparel", "supplier_payments"),
-        ("public", "financial_entries"),
     ):
         count = (
             await db.execute(

@@ -3,9 +3,9 @@
 fe2026120316 put ON DELETE RESTRICT on every tenant_id FK, but the
 SQLAlchemy models carried the mixin's bare tenant_id (no FK declaration
 at all), so the metadata said nothing while the database said RESTRICT.
-The 8 TenantMixin models now declare an explicit tenant_id with
+The 5 TenantMixin models now declare an explicit tenant_id with
 ondelete="RESTRICT", and SecurityEvent declares its FK too. This test
-pins the two sides together: for each of the 9 tables, the model's
+pins the two sides together: for each of the 6 tables, the model's
 tenant_id ForeignKey ondelete must equal the live pg_constraint
 confdeltype ('r' = RESTRICT). security_notices has no ORM model — its
 table is written only through the SECURITY DEFINER function — so only
@@ -23,18 +23,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.ai.models import AgentVersion
 from app.modules.customer_accounts.models import CustomerAccount, CustomerLedgerEntry
 from app.modules.effects.models import EffectLedger
-from app.modules.financial.models import ChartOfAccount, FinancialEntry, FinancialTransaction
 from app.modules.platform.models import SecurityEvent
 
 # (table, model or None when the table has no ORM model)
 TABLES = [
     ("agent_versions", AgentVersion),
-    ("chart_of_accounts", ChartOfAccount),
     ("customer_accounts", CustomerAccount),
     ("customer_ledger", CustomerLedgerEntry),
     ("effect_ledger", EffectLedger),
-    ("financial_entries", FinancialEntry),
-    ("financial_transactions", FinancialTransaction),
     ("security_events", SecurityEvent),
     ("security_notices", None),
 ]

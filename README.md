@@ -27,10 +27,10 @@ system-sales/
 └── .github/          CI
 ```
 
-Backend modules (`backend/app/modules/`): `identity`, `authority`, `privacy`, `voice`,
+Backend modules (`backend/app/modules/`): `identity`, `privacy`, `voice`,
 `customers`, `conversations`, `realtime`, `notifications`, `catalog`, `inventory`,
-`purchasing`, `orders`, `pos` (cashier), `expenses`, `imports` (merchant data import), `financial`, `billing`, `marketing`,
-`segments`, `analytics`, `automation`, `decisions`, `effects`, `evidence`, `activity`,
+`purchasing`, `orders`, `pos` (cashier), `expenses`, `imports` (merchant data import), `billing`, `marketing`,
+`segments`, `analytics`, `automation`, `effects`, `activity`,
 `pricing` (price lists, tiers, offers and the quote), `operations`, `settings`, `website`, `platform`, `einvoice`, `customer_accounts` (credit sales and deposits ledger), `taxation` (business tax identity and tax classes), `applications`, and `ai` (agents, tools, model configs).
 Imports between modules are ratcheted by `tests/test_module_boundaries.py`.
 

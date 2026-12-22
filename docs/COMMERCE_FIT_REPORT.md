@@ -19,7 +19,7 @@ creation, confirmation, stock reservation, cancellation, refund, or collection.
 | Status history and transitions | `orders/models.py` + `backend/app/core/transitions.py` | Reuse the guards; no second state machine. |
 | Payments and refunds | `OrderPayment`, `Refund`, `orders/money.py` | Reuse the ledger. `authorized` blocks overcollection but is not money received. |
 | Stock holds and expiry | inventory reservations + `expire_reservations` worker | Existing mechanisms still need commerce-specific concurrency tests before execution. |
-| Authorization | identity RBAC, `authority`, `decisions`, `ai/approvals`, `core/risk.py` | No parallel policy/authorization service. |
+| Authorization | identity RBAC, `ai/approvals`, `core/risk.py` | No parallel policy/authorization service. |
 | Money | `orders/money.py`, `core/currency.py`, `core/model_kit.py` | Storage stays `NUMERIC(14,2)`; minor units belong at the provider edge. |
 | Events | `core/events/writer.py` + transactional outbox | No direct transport publish from a service. |
 | Tenant isolation | application predicates + FORCE RLS + `bind_tenant` | Tests must run as a role that is neither superuser nor BYPASSRLS. |

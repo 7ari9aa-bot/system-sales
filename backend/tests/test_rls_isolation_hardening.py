@@ -93,7 +93,7 @@ class TestPrivilegeHygiene:
     # to build deterministic timelines. The audit tables are also granted
     # UPDATE/DELETE at the privilege level but hold no policy for them, so
     # RLS itself denies every mutation — covered by the audit tests above.
-    @pytest.mark.parametrize("table", ["inventory_movements", "financial_entries"])
+    @pytest.mark.parametrize("table", ["inventory_movements"])
     async def test_ledger_tables_refuse_delete(self, db, table):
         await bind_tenant(db, uuid.uuid4())
         with pytest.raises(Exception, match="permission denied|Privilege"):

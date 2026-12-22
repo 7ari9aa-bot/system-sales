@@ -12,8 +12,6 @@ Each test pins a defect that was live on main 6a41760f:
   restocking and refunding a second time;
 * voiding a sale with the same variant on two lines booked its cost layer
   twice;
-* the general ledger accepted another tenant's account id, and the trial
-  balance summed every currency under one label;
 * an amount with a huge exponent (``1e100``) escaped as a driver-level
   ``InvalidOperation`` (500) instead of a validation refusal.
 """
@@ -28,9 +26,7 @@ from sqlalchemy import select
 
 from app.modules.catalog.service import CatalogService
 from app.modules.customers.service import CustomerService
-from app.modules.errors import ConflictError, ValidationError
-from app.modules.financial.schemas import EntryCreate
-from app.modules.financial.service import FinancialService
+from app.modules.errors import ConflictError
 from app.modules.inventory.models import InventoryBalance, InventoryMovement, Warehouse
 from app.modules.inventory.service import InventoryService
 from app.modules.orders.models import OrderItem
@@ -333,68 +329,6 @@ async def test_void_books_the_cost_layer_once_for_duplicate_lines(db, tenant_ctx
         (D(str(layer.unit_cost)) * layer.remaining_quantity for layer in void_layers), D("0")
     )
     assert restored_value == D("200.0000")
-
-
-# ---------------------------------------------------------------- financial ----
-
-
-async def test_ledger_refuses_an_account_outside_the_tenant(db, tenant_ctx):
-    mine = await FinancialService.create_account(
-        db, tenant_ctx.tenant_id, code="1010", name="Cash", account_type="ASSET", currency="EGP"
-    )
-    # An id that is not one of THIS tenant's accounts — another shop's account
-    # reads exactly like this through the tenant scope.
-    foreign_id = uuid.uuid4()
-    with pytest.raises((ValidationError, ConflictError)):
-        await FinancialService.post_transaction(
-            db,
-            tenant_ctx.tenant_id,
-            reference_type="manual",
-            currency="EGP",
-            entries=[
-                EntryCreate(account_id=foreign_id, entry_type="DEBIT", amount=D("10")),
-                EntryCreate(account_id=mine.account_id, entry_type="CREDIT", amount=D("10")),
-            ],
-        )
-
-
-async def test_trial_balance_only_sums_the_named_currency(db, tenant_ctx):
-    tenant_id = tenant_ctx.tenant_id
-    egp_cash = await FinancialService.create_account(
-        db, tenant_id, code="1010", name="Cash EGP", account_type="ASSET", currency="EGP"
-    )
-    egp_rev = await FinancialService.create_account(
-        db, tenant_id, code="4010", name="Sales EGP", account_type="REVENUE", currency="EGP"
-    )
-    usd_cash = await FinancialService.create_account(
-        db, tenant_id, code="1020", name="Cash USD", account_type="ASSET", currency="USD"
-    )
-    usd_rev = await FinancialService.create_account(
-        db, tenant_id, code="4020", name="Sales USD", account_type="REVENUE", currency="USD"
-    )
-    await FinancialService.post_transaction(
-        db,
-        tenant_id,
-        reference_type="manual",
-        currency="EGP",
-        entries=[
-            EntryCreate(account_id=egp_cash.account_id, entry_type="DEBIT", amount=D("100")),
-            EntryCreate(account_id=egp_rev.account_id, entry_type="CREDIT", amount=D("100")),
-        ],
-    )
-    await FinancialService.post_transaction(
-        db,
-        tenant_id,
-        reference_type="manual",
-        currency="USD",
-        entries=[
-            EntryCreate(account_id=usd_cash.account_id, entry_type="DEBIT", amount=D("7")),
-            EntryCreate(account_id=usd_rev.account_id, entry_type="CREDIT", amount=D("7")),
-        ],
-    )
-    balance = await FinancialService.get_trial_balance(db, tenant_id, currency="EGP")
-    assert balance.total_debits == D("100.0000")
-    assert {item.code for item in balance.items} == {"1010", "4010"}
 
 
 # ------------------------------------------------------------------- money ----

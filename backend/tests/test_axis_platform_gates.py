@@ -3,8 +3,8 @@
 - GET /platform/diagnostics + POST /platform/diagnostics/remediate ran on
   tenancy alone; the report carries global outbox/DLQ counts and the
   migration head, and remediation writes the GLOBAL outbox table.
-- Authority grant/lease/budget reads and the DR restore-job read ran on
-  tenancy alone while their writes needed settings:write.
+- The DR restore-job read ran on tenancy alone while its writes needed
+  settings:write.
 - Diagnostics referenced OutboxEvent.updated_at, a column the table does
   not have: the stuck check always degraded and remediation always 500'd.
 - Seat usage counted members only, so pending invitations never reserved
@@ -22,7 +22,6 @@ import inspect
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from app.modules.authority.router import router as authority_router
 from app.modules.billing.services.subscriptions import BillingService
 from app.modules.platform import diagnostics as diag
 from app.modules.platform import impersonation
@@ -57,17 +56,6 @@ def test_restore_job_read_needs_settings_read() -> None:
     assert _permission_codes(
         platform_router.routes, "/platform/tenant-restores/{job_id}", "GET"
     ) == {"settings:read"}
-
-
-def test_authority_reads_need_settings_read() -> None:
-    for path in (
-        "/authority/grants",
-        "/authority/grants/{grant_id}",
-        "/authority/leases",
-        "/authority/budgets",
-        "/authority/budgets/{budget_id}",
-    ):
-        assert _permission_codes(authority_router.routes, path, "GET") == {"settings:read"}, path
 
 
 def test_diagnostics_never_references_a_column_outbox_does_not_have() -> None:

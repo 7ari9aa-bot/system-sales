@@ -8,12 +8,12 @@ tables child-first, in a topological order derived LIVE from the FK graph
 (the same algorithm the one-off wipe used), retries tables that were blocked
 by a cycle, and only then deletes the tenant row.
 
-Seven tables refuse DELETE outright and are handled by the SECURITY DEFINER
+Six tables refuse DELETE outright and are handled by the SECURITY DEFINER
 function ``public.offboarding_delete_guarded_rows`` (migration
 fe2026120314): ``customer_ledger`` (append-only trigger) and
-``agent_versions`` (published-version immutability) — plus the five
+``agent_versions`` (published-version immutability) — plus the four
 tables ``provision.py`` revokes DELETE on from the app role
-(``inventory_movements``, ``financial_entries``, ``effect_ledger``,
+(``inventory_movements``, ``effect_ledger``,
 ``security_events``, ``setting_migration_log``). A direct DELETE on any of
 them raises even when it would match zero rows (the privilege check comes
 first), so the generic passes skip them entirely. The function is the ONLY
@@ -88,7 +88,6 @@ _GUARDED_TABLES: frozenset[str] = frozenset(
         "customer_ledger",
         "agent_versions",
         "inventory_movements",
-        "financial_entries",
         "effect_ledger",
         "security_events",
         "setting_migration_log",
@@ -232,9 +231,7 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.attachments", "delete"),
     ("public.attributions", "delete"),
     ("public.audit_logs", "anonymise"),
-    ("public.authority_leases", "delete"),
     ("public.automations", "delete"),
-    ("public.budget_reservations", "delete"),
     ("public.business_calendars", "delete"),
     ("public.business_profiles", "delete"),
     ("public.call_legs", "delete"),
@@ -249,7 +246,6 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.customer_identities", "delete"),
     ("public.customer_ledger", "guarded"),
     ("public.data_subject_requests", "delete"),
-    ("public.decision_dependencies", "delete"),
     ("public.delivery_attempts", "delete"),
     ("public.deposit_policies", "delete"),
     ("public.discount_redemptions", "delete"),
@@ -261,11 +257,8 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.einvoice_notifications", "delete"),
     ("public.entitlements", "delete"),
     ("public.event_log", "delete"),
-    ("public.evidence_facts", "delete"),
-    ("public.evidence_sets", "delete"),
     ("public.expenses", "delete"),
     ("public.feature_flags", "delete"),
-    ("public.financial_entries", "guarded"),
     ("public.goods_receipt_lines", "delete"),
     ("public.identity_merge_candidates", "delete"),
     ("public.identity_merge_events", "delete"),
@@ -380,16 +373,11 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.workspace_memberships", "delete"),
     ("public.analysis_evidence", "delete"),
     ("public.conversions", "delete"),
-    ("public.capability_grants", "delete"),
-    ("public.autonomy_budgets", "delete"),
     ("public.call_sessions", "delete"),
-    ("public.decisions", "delete"),
     ("public.webhook_deliveries", "delete"),
     ("public.messages", "delete"),
     ("public.einvoice_devices", "delete"),
     ("public.expense_categories", "delete"),
-    ("public.financial_transactions", "delete"),
-    ("public.chart_of_accounts", "delete"),
     ("public.purchase_order_lines", "guarded"),
     ("public.goods_receipts", "delete"),
     ("public.import_sessions", "delete"),
@@ -498,8 +486,7 @@ async def tenant_scoped_tables(session: AsyncSession) -> list[tuple[str, str]]:
     it holds owner-console/admin objects, not tenant data.
 
     This is the orphan census too: a table with a ``tenant_id`` column but no
-    FK to ``tenants`` (``agent_versions``, ``chart_of_accounts``,
-    ``financial_entries``, ``webhook_events``, ...) is found here, not by
+    FK to ``tenants`` (``agent_versions``, ``webhook_events``, ...) is found here, not by
     remembering its name — so a table added later is cleaned up, not missed.
     """
     rows = (

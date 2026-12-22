@@ -63,7 +63,6 @@ from app.modules.ai.marketing_control_tool import set_marketing_control_executor
 from app.modules.ai.router import router as ai_router
 from app.modules.analytics.router import router as analytics_module_router
 from app.modules.applications.router import router as applications_router
-from app.modules.authority.router import router as authority_router
 from app.modules.automation.router import router as automation_router
 from app.modules.billing.markets import router as public_markets_router
 from app.modules.billing.router import (
@@ -87,14 +86,11 @@ from app.modules.conversations.router import (
 from app.modules.customer_accounts.router import router as customer_accounts_router
 from app.modules.customers.router import platform_router as platform_router
 from app.modules.customers.router import router as customers_router
-from app.modules.decisions.router import router as decisions_router
 from app.modules.effects.router import router as effects_router
 from app.modules.einvoice.router import router as einvoice_router
 from app.modules.einvoice.router import router_devices as einvoice_devices_router
 from app.modules.einvoice.router import router_merchant as einvoice_merchant_router
-from app.modules.evidence.router import router as evidence_router
 from app.modules.expenses.router import router as expenses_router
-from app.modules.financial.router import router as financial_router
 from app.modules.identity.router import hierarchy_router as identity_hierarchy_router
 from app.modules.identity.router import roles_router as identity_roles_router
 from app.modules.identity.router import router as identity_router
@@ -704,11 +700,7 @@ def create_app() -> FastAPI:
         segments_router,
         automation_router,
         analytics_module_router,
-        evidence_router,
-        decisions_router,
-        authority_router,
         effects_router,
-        financial_router,
         pos_router,
         activity_router,
         expenses_router,
