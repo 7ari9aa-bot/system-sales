@@ -231,7 +231,7 @@ export default function CreateOrderFromConversation({ conversation, channel }) {
             ) : (
               <>
                 {existing.length > 0 && (
-                  <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-[12.5px] leading-5 text-amber-900">
+                  <p className="mt-3 rounded-xl border border-warning/40 bg-warning/15 p-3 text-[12.5px] leading-5 text-warning">
                     {t("inbox.createOrder.duplicateWarning", {
                       numbers: existing.map((order) => order.number).join("، "),
                     })}
