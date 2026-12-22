@@ -427,12 +427,12 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
   },
   {
     id: "agent-recording",
-    label: "تسجيل المكالمات",
-    helper: "تسجيل المكالمات ومدة الاحتفاظ بنصوصها",
+    label: "الاحتفاظ بنصوص المكالمات",
+    helper: "مدة الاحتفاظ بنصوص المكالمات الصوتية",
     synonyms: ["تسجيل المكالمات", "تسجيل", "recording", "call recording", "الاحتفاظ بالتسجيلات"],
     route: "/settings/agents/recording",
     controlId: "agent-recording",
-    breadcrumb: "الإعدادات / الوكيل / تسجيل المكالمات",
+    breadcrumb: "الإعدادات / الوكيل / الاحتفاظ بنصوص المكالمات",
   },
   {
     id: "agent-advanced",
@@ -553,7 +553,7 @@ const BREADCRUMB_KEYS = {
   "الإعدادات / الخطط / مقارنة الخطط": "rd.search.crumb.plansCompare",
   "الإعدادات / الوكيل / مساعد المتجر": "rd.search.crumb.agentAssistant",
   "الإعدادات / الوكيل / وكيل الرد": "rd.search.crumb.agentReply",
-  "الإعدادات / الوكيل / تسجيل المكالمات": "rd.search.crumb.agentRecording",
+  "الإعدادات / الوكيل / الاحتفاظ بنصوص المكالمات": "rd.search.crumb.agentRecording",
   "الإعدادات / الوكيل / إعدادات متقدمة": "rd.search.crumb.agentAdvanced",
   "الإعدادات / الخطة والفوترة / سياسات التجديد": "rd.search.crumb.billingRenewal",
   "الإعدادات": "rd.search.crumb.settings"

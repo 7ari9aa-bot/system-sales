@@ -57,6 +57,7 @@ async def test_a_shop_keeps_its_customer_accounts(monkeypatch) -> None:
 
 
 def test_the_accounts_group_is_sold_by_the_base_shop() -> None:
-    from app.modules.applications.routing import application_for_group
+    from app.modules.applications.manifests import REGISTRY
 
-    assert application_for_group("customer-accounts") == "retail.core"
+    sellers = [key for key, m in REGISTRY.items() if "customer-accounts" in m.api_groups]
+    assert sellers == ["retail.core"]

@@ -80,29 +80,43 @@ def test_industry_filter_keeps_every_app_sold_to_every_industry() -> None:
     assert {m.key for m in apparel} == {m.key for m in all_manifests()}
 
 
+def _group_sellers() -> dict[str, list[str]]:
+    """Route group -> applications whose manifest declares it in ``api_groups``.
+
+    The manifests are the one place that says what an application gates; there
+    is no second routing map to keep in step (the old ``applications/routing.py``
+    duplicated this and was removed as recorded-dead).
+    """
+    sellers: dict[str, list[str]] = {}
+    for key, manifest in REGISTRY.items():
+        for group in manifest.api_groups:
+            sellers.setdefault(group, []).append(key)
+    return sellers
+
+
 def test_every_route_group_belongs_to_an_application() -> None:
     """A new commercial group must not appear without deciding what sells it."""
     from app.core.route_map.registry import GROUPS
-    from app.modules.applications.routing import GROUP_APPLICATIONS
 
-    missing = sorted(set(GROUPS) - set(GROUP_APPLICATIONS))
+    missing = sorted(set(GROUPS) - set(_group_sellers()))
     assert not missing, f"route groups with no application: {missing}"
-    stale = sorted(set(GROUP_APPLICATIONS) - set(GROUPS))
-    assert not stale, f"application map names groups that no longer exist: {stale}"
 
 
-def test_every_mapped_application_exists_in_the_registry() -> None:
-    from app.modules.applications.routing import GROUP_APPLICATIONS
+def test_no_group_is_sold_by_two_applications() -> None:
+    """One group, one seller — except analytics, decided and pinned.
 
-    unknown = sorted({app for app in GROUP_APPLICATIONS.values() if app not in REGISTRY})
-    assert not unknown, f"groups mapped to applications that do not exist: {unknown}"
+    ``analytics`` is declared by ``retail.core`` (its router gates on the base
+    shop) and by ``ai.business_intelligence`` (which sells the intelligence
+    surface over the same reads). Any other double declaration is an undecided
+    product boundary and fails here.
+    """
+    doubled = {group: sorted(keys) for group, keys in _group_sellers().items() if len(keys) > 1}
+    assert doubled == {"analytics": ["ai.business_intelligence", "retail.core"]}
 
 
-def test_an_undecided_group_raises_instead_of_defaulting_to_open() -> None:
-    from app.modules.applications.routing import application_for_group
-
-    with pytest.raises(KeyError, match="belongs to no application"):
-        application_for_group("not-a-real-group")
+def test_an_undecided_group_belongs_to_no_application() -> None:
+    """An unknown group is sold by nobody, never defaulted into the base shop."""
+    assert "not-a-real-group" not in _group_sellers()
 
 
 # --- application access: every gate, in order, with a reason ---------------
@@ -269,23 +283,3 @@ def test_the_dependency_fails_loudly_until_a_facts_provider_is_wired() -> None:
     dependency = require_application("retail.core")
     with pytest.raises(RuntimeError, match="no facts provider"):
         dependency()
-
-
-def test_an_application_declares_every_group_that_is_mapped_to_it() -> None:
-    """The manifest is the one place that says what an application gates.
-
-    ``routing.py`` maps each API group to an application and the gate reads that map,
-    so enforcement worked while the manifests under-declared: ``retail.core`` claimed
-    six groups and was mapped to twenty-two, and ``retail.purchasing`` never mentioned
-    ``supplier-payments`` or ``variant-costs``. Anything that reads the manifests to
-    describe or sell an application (the settings screen, an onboarding summary) was
-    therefore telling a smaller truth than the product enforces.
-    """
-    from app.modules.applications.manifests import REGISTRY
-    from app.modules.applications.routing import GROUP_APPLICATIONS
-
-    undeclared: dict[str, list[str]] = {}
-    for group, key in GROUP_APPLICATIONS.items():
-        if group not in REGISTRY[key].api_groups:
-            undeclared.setdefault(key, []).append(group)
-    assert not undeclared, f"groups mapped to an application it does not declare: {undeclared}"

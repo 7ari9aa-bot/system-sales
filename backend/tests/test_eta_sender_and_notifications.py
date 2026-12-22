@@ -20,7 +20,6 @@ from app.modules.einvoice.providers.eta.client import (
     EtaEndpoints,
 )
 from app.modules.einvoice.providers.eta.codes import PaymentMethod
-from app.modules.einvoice.providers.eta.mock_authority import MockAuthority
 from app.modules.einvoice.providers.eta.models import (
     BranchAddress,
     BuyerProfile,
@@ -46,6 +45,7 @@ from app.modules.einvoice.providers.eta.sender import (
     backoff_for,
     plan_device,
 )
+from tests.eta_mock_authority import MockAuthority
 
 T0 = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
 

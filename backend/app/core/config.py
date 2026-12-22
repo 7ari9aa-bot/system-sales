@@ -644,15 +644,13 @@ class Settings(BaseSettings):
     # = readiness reads + measurement reports, persists nothing; "on" =
     # measurements persist. An unrecognised value raises at resolution.
     marketing_media_readiness: str = "off"
-    # Brand Marketing gradual activation (modules/marketing/activation):
-    # "off" (default) = zero behaviour change for every store; "shadow"
-    # lets per-store stages (MARKETING_ACTIVATION_STORES) take effect in
-    # order read -> content request -> pause/cancel/postpone -> takedown
-    # request. There is deliberately no "on" (no live publish stage);
-    # publishing stays behind marketing_publish_gate + merchant approval.
-    # MARKETING_ACTIVATION_KILL_SWITCH and the v2 kill switch force off.
+    # Brand Marketing activation status, surfaced in the page read models'
+    # flag summary. The activation pipeline itself (bake-off, stages,
+    # takedown) was recorded dead and removed 2026-12-22; the setting stays
+    # so the read model keeps reporting the honest "off" instead of the
+    # field silently vanishing. Publishing stays behind
+    # marketing_publish_gate + merchant approval.
     marketing_activation: str = "off"
-    marketing_activation_kill_switch: bool = False
     # PP-OCRv5 Arabic Mobile inside system-workers (2026-12-12): a logical
     # OCR unit in the workers process, ONNX-only inference in one niceness-
     # lowered subprocess, concurrency 1, bounded queue/cache/deadline, and

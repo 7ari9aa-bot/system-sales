@@ -154,10 +154,8 @@ _API_MODULES = (
     "products",
     "marketing",
 )
-# Bakeoff cases are merchant-style Egyptian captions kept as scoring
-# reference material (activation/bakeoff.py docstring), never copy the
-# owner reads; everything else in marketing is owner-facing and scanned.
-_API_EXCLUDED = ("backend/app/modules/marketing/activation/bakeoff.py",)
+# No exclusions: everything in marketing is owner-facing and scanned.
+_API_EXCLUDED: tuple[str, ...] = ()
 _WORD = r"[\u0621-\u064A\u064B-\u0652]"
 _MARKERS = [re.compile(rf"(?<!{_WORD}){w}(?!{_WORD})") for w in _COLLOQUIAL]
 

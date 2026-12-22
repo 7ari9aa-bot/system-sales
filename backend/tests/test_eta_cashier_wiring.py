@@ -428,8 +428,8 @@ class TestReturnOnASaleFromBeforeTheShopJoined:
         import httpx
 
         from app.modules.einvoice.providers.eta.delivery import deliver_device
-        from app.modules.einvoice.providers.eta.mock_authority import MockAuthority
         from app.modules.einvoice.providers.eta.provider import EtaEInvoiceProvider
+        from tests.eta_mock_authority import MockAuthority
 
         tid = tenant_ctx.tenant_id
         register, shift, variant, ctx = await _shop(db, tid, enabled=False)
@@ -498,7 +498,7 @@ class TestReferenceLessReturnAgainstTheOfficialPage:
 
     def _errors(self, doc):
         """Only the rules this class is about (CF332-CF335); the rest of the document is not."""
-        from app.modules.einvoice.providers.eta.mock_authority import MockAuthority
+        from tests.eta_mock_authority import MockAuthority
 
         found = MockAuthority()._validate(doc, {})
         return {e["code"] for e in found if e["code"] in {"CF332", "CF333", "CF334", "CF335"}}

@@ -30,7 +30,6 @@ from app.modules.voice.application.transcript_sync import (
     record_voice_turn,
     spoken_message_modalities,
 )
-from app.modules.voice.domain.metrics import METRIC_REGISTRY, NO_LIVE_EQUIVALENT
 from app.modules.voice.domain.personas import PrincipalType
 from app.modules.voice.infrastructure.sql_store import SqlSessionStore
 from app.modules.voice.security.capabilities import ChannelType
@@ -200,31 +199,6 @@ async def test_both_07_the_call_stops_at_what_the_typed_turns_left(
 
 
 # --------------------------------------------------------------- both-03
-def test_both_03_every_spoken_metric_is_a_metric_the_chat_tool_can_read():
-    """both-03: the voice vocabulary has no arithmetic of its own, only names of chat metrics."""
-    live = set(_analytics_metric_names())
-    spoken = {code: d.analytics_metric for code, d in METRIC_REGISTRY.items()}
-
-    # A spoken metric either names the analytics metric that answers it, or is declared as having
-    # no counterpart with a written reason. Silence is the one thing not allowed: an undeclared
-    # None is a question the assistant would answer with nothing.
-    undeclared = [
-        code for code, target in spoken.items() if target is None and code not in NO_LIVE_EQUIVALENT
-    ]
-    assert undeclared == [], f"spoken metrics with no live counterpart and no reason: {undeclared}"
-    assert all(NO_LIVE_EQUIVALENT[code].strip() for code in NO_LIVE_EQUIVALENT)
-
-    invented = {
-        code: target for code, target in spoken.items() if target is not None and target not in live
-    }
-    assert invented == {}, f"spoken metrics pointing at metrics that do not exist: {invented}"
-
-
-def _analytics_metric_names() -> list[str]:
-    """The names the analytics registry accepts — the vocabulary the chat tool reads."""
-    from app.modules.analytics.semantic import all_metrics
-
-    return list(all_metrics())
 
 
 @pytest.mark.asyncio
@@ -238,9 +212,9 @@ async def test_both_03_the_same_metric_read_twice_returns_one_number(db, tenant_
 
     si_tools.register_si_tools()
 
-    # A spoken name that does have a live counterpart: the one the phone would say.
-    # order_count is spoken as «عدد الطلبات» and answered by one direct read.
-    target = METRIC_REGISTRY["order_count"].analytics_metric
+    # The order count («عدد الطلبات») is answered by one direct read of the
+    # analytics registry's orders_placed metric.
+    target = "orders_placed"
     with asking_with({"orders:read", "finance:read", "analytics:read"}):
         first = await TOOLS["si_sales_metrics"].handler(
             db, tenant_ctx.tenant_id, mode="value", metric_name=target

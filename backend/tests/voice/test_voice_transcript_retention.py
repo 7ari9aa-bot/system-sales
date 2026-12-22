@@ -290,16 +290,9 @@ async def test_transcript_purge_job_is_declared_recurring():
     assert "voice.transcript_purge" in sw._HANDLERS
 
 
-def test_voice_retention_keys_are_registered_and_enforced():
-    """The two keys the UI edits: types, defaults, home, and the enforced flag."""
+def test_voice_retention_key_is_registered_and_enforced():
+    """The key the UI edits: type, default, home, and the enforced flag."""
     from app.modules.settings.registry import SettingType, get_definition
-
-    mode = get_definition("voice.recording_mode")
-    assert mode.type == SettingType.ENUM
-    assert mode.default == "off"
-    assert mode.allowed_values == ("off", "with_notice", "with_consent")
-    assert mode.home == ("ai", "agent-management")
-    assert mode.enforced
 
     retention = get_definition("voice.transcript_retention_days")
     assert retention.type == SettingType.NUMBER

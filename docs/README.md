@@ -17,7 +17,6 @@ still binds (`decision`), or a snapshot of a moment that has passed (`history`).
 | [ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md) | Module-by-module map (Arabic/English). | live |
 | [AGENT_BRIEF.md](AGENT_BRIEF.md) | Rules for anyone (human or AI) changing the code. | live |
 | [RUNBOOK.md](RUNBOOK.md) | Operating the system in production. | live |
-| [MARKETING_ACTIVATION_BAKEOFF.md](MARKETING_ACTIVATION_BAKEOFF.md) | Brand Marketing gradual activation + model bakeoff plan (flags OFF, HAMED decisions). | decision |
 
 ## 2. Decisions (ADRs): two numbering systems
 

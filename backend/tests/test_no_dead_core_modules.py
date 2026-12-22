@@ -19,10 +19,11 @@ Two lists, two directions:
 - ``WIRED_CORE_MODULES`` — modules the product depends on. Each must have at
   least one non-test importer. This is the regression guard: if a refactor
   orphans one of these, this test goes red instead of shipping dead code.
-- ``KNOWN_DEAD_CORE_MODULES`` — modules already known to have zero non-test
-  importers, recorded with the reason. Asserting they are *still* dead is what
-  proves the detector can actually report "dead": a detector that returns an
-  importer for everything would pass the wired half vacuously.
+- ``KNOWN_DEAD_CORE_MODULES`` — modules known to have zero non-test importers
+  but deliberately kept, recorded with the reason. It is EMPTY today: its last
+  entry, ``app.core.search_indexer``, was removed in the 2026-12-22 cleanup
+  the owner approved. The detector's negative half is proven against a module
+  that does not exist, not by keeping dead code around to point at.
 
 If you wire one of the dead modules, move its entry up to ``WIRED_CORE_MODULES``
 — that is the intended signal, not a false failure.
@@ -90,20 +91,12 @@ WIRED_CORE_MODULES: tuple[str, ...] = (
     "app.core.tenancy",
 )
 
-# Modules with ZERO non-test importers today, with the reason. Recorded rather
-# than deleted: a deletion is the owner's call, and a wrong deletion is
-# unrecoverable. See the triage report for what would wire each one.
-KNOWN_DEAD_CORE_MODULES: dict[str, str] = {
-    # `app.core.money` is NOT here: it was deleted, not rewired (ADR-053). A
-    # minor-unit value object nothing imported, whose shape contradicted the
-    # NUMERIC(14,2) every money column actually uses.
-    # `app.core.partitioning` is NOT here either: §56 wired it in f7a2c9d4e8b1
-    # (see WIRED_CORE_MODULES).
-    "app.core.search_indexer": (
-        "Zero non-test importers. §45 external-search indexer; search runs "
-        "on pgvector via app.core.search directly."
-    ),
-}
+# Modules with ZERO non-test importers that are deliberately kept, with the
+# reason. Empty since ``app.core.search_indexer`` (the §45 external-search
+# indexer; search runs on pgvector via app.core.search directly) was removed
+# on 2026-12-22. A new entry is an owner decision, not a way to silence this
+# guard. (``app.core.money`` was likewise deleted, not rewired — ADR-053.)
+KNOWN_DEAD_CORE_MODULES: dict[str, str] = {}
 
 
 def _module_name_for(path: pathlib.Path) -> str:
@@ -224,7 +217,4 @@ def test_detector_distinguishes_wired_from_dead() -> None:
     wired/dead split above is known to be a real measurement.
     """
     assert importers_of("app.core.circuit_breaker"), "detector found no importer for a wired module"
-    assert importers_of("app.core.search_indexer") == set(), (
-        "detector found importers for a dead module"
-    )
     assert importers_of("app.core.not_a_real_module") == set(), "detector matches anything"

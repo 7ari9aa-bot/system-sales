@@ -31,20 +31,25 @@ grep guess. No database, no Redis, no app import: it runs locally.
 
 Two directions, as in the core guard
 ------------------------------------
-``KNOWN_DEAD_MODULES`` records, with a reason, the module files that are dead
-TODAY. Asserting they are still unreachable is what proves the detector can
-report "dead"; a detector that returned a caller for everything would pass the
-positive half vacuously. Every OTHER module file must be reachable — that is
-the regression guard: if a refactor orphans one, this test goes red instead of
-shipping silent dead code.
+``KNOWN_DEAD_MODULES`` records, with a reason, any module files that are dead
+but deliberately kept. It is EMPTY today: the 29 entries it carried (18 voice
+customer-caller files, 6 marketing activation, the Shopify adapter pair,
+analytics coverage, applications routing, the ETA mock authority) were removed
+in the 2026-12-22 cleanup the owner approved, so every module file must now be
+reachable — that is the regression guard: if a refactor orphans one, this test
+goes red instead of shipping silent dead code. The detector's negative half is
+proven on a synthetic graph (``test_detector_distinguishes_wired_from_dead``),
+not by keeping dead code around to point at.
 
 Wiring a dead module is the intended signal: implement its caller, delete its
-entry here, and the positive assertion keeps it wired from then on.
+entry here, and the positive assertion keeps it wired from then on. Recording a
+new entry needs the same owner decision the empty list records.
 """
 
 from __future__ import annotations
 
 import ast
+import functools
 import pathlib
 from collections.abc import Iterator
 
@@ -70,115 +75,13 @@ ROOT_MODULES: frozenset[str] = frozenset(
     }
 )
 
-# Module files with ZERO reachable importers today, and why. Kept rather than
-# deleted: a deletion is the owner's call, and a wrong deletion is unrecoverable.
-# Nothing here sits in a path owned by a concurrent agent: each is a feature
-# genuinely awaiting its caller, honestly recorded rather than deleted.
-_ETA_CORE_WHY = (
-    "ETA eReceipt core: built and tested against the mock authority; the caller "
-    "(sender worker + POS hook) lands with the ETA rollout."
-)
-
-# The old single reason said "the merchant assistant is not yet wired to a route", which stopped
-# being true the day the chat and voice routes landed — and a stale reason on a dead-module list is
-# how a list rots: nobody re-checks it because it already explains itself. Each entry now says which
-# of the three real situations it is in, so the next reader can act on it instead of trusting it.
-_VOICE_MERCHANT_ONLY_WHY = (
-    "Voice layer for a caller the merchant assistant does not have: the chat and voice routes are "
-    "live, but they serve the shop owner asking about his own shop, and this module's job only "
-    "exists once someone else is on the line (a customer ringing the shop). Recorded, not deleted; "
-    "it drops the day the inbound-caller product lands or the owner decides against it."
-)
-
-_VOICE_SUPERSEDED_WHY = (
-    "Superseded by the wired path, kept rather than deleted: the live runtime already does this "
-    "job against the database, so wiring this copy would create a second source of truth. Listed "
-    "here so nobody re-wires it by mistake."
-)
-
-KNOWN_DEAD_MODULES: dict[str, str] = {
-    # --- voice: unwired until the assistant turn service owns the call ---
-    "app.modules.voice.application.customer_context": _VOICE_MERCHANT_ONLY_WHY,
-    "app.modules.voice.application.hardening": _VOICE_SUPERSEDED_WHY,
-    "app.modules.voice.application.inbound_calls": _VOICE_MERCHANT_ONLY_WHY,
-    "app.modules.voice.application.merchant_intelligence": _VOICE_MERCHANT_ONLY_WHY,
-    "app.modules.voice.application.omnichannel": _VOICE_MERCHANT_ONLY_WHY,
-    "app.modules.voice.application.turn_orchestrator": _VOICE_MERCHANT_ONLY_WHY,
-    "app.modules.voice.domain.calls": _VOICE_MERCHANT_ONLY_WHY,
-    "app.modules.voice.domain.channels": _VOICE_MERCHANT_ONLY_WHY,
-    "app.modules.voice.domain.contracts": _VOICE_MERCHANT_ONLY_WHY,
-    "app.modules.voice.domain.metrics": _VOICE_MERCHANT_ONLY_WHY,
-    "app.modules.voice.domain.recording": _VOICE_MERCHANT_ONLY_WHY,
-    "app.modules.voice.domain.resilience": _VOICE_MERCHANT_ONLY_WHY,
-    "app.modules.voice.domain.routing": _VOICE_MERCHANT_ONLY_WHY,
-    "app.modules.voice.runtime.livekit_sip": _VOICE_MERCHANT_ONLY_WHY,
-    "app.modules.voice.runtime.providers": _VOICE_MERCHANT_ONLY_WHY,
-    "app.modules.voice.runtime.recovery": _VOICE_MERCHANT_ONLY_WHY,
-    "app.modules.voice.security.channel_identity": _VOICE_MERCHANT_ONLY_WHY,
-    "app.modules.voice.security.identity_verification": _VOICE_MERCHANT_ONLY_WHY,
-    # Deliberately not wired yet: the mapping from route group to product, kept and coverage-tested
-    # so that enforcement has no undecided route when the installation tables land. Its own
-    # docstring says so ("Nothing gates on this yet"). Drops the day a gate reads it.
-    "app.modules.applications.routing": (
-        "route group -> product map, tested for coverage, waiting on the installation tables; "
-        "nothing gates on it yet by design"
-    ),
-    # E-invoicing (ZATCA SA, ETA EG, Peppol AE; commit 33b5364f). The provider engines, the
-    # registry and the orchestrating service are built and unit-tested, but no route or worker
-    # submits a document yet: a fiscal submission is a per-country rollout decision (certificates,
-    # onboarding, sandbox to production), not a one-line call. Drop an entry when its caller lands.
-    "app.modules.einvoice.providers.eta.mock_authority": _ETA_CORE_WHY,
-    # Sales Intelligence analytics layer (spec §5-11) — pure, LLM-free
-    # contracts and math: the metric contracts, the exact midpoint drivers,
-    # the maturity classifier, the number policy, the confidence engine, and
-    # the two validators. Unit-tested; their CALLERS are the query compiler
-    # and the sales-intelligence agent loop (next phase), per the spec's
-    # dependency order (Phase 1 contracts before Phase 4+ engines).
-    "app.modules.analytics.coverage": "SI Phase 7 controller — agent loop lands later.",
-    # evaluation.synthetic and evaluation.golden are no longer recorded:
-    # golden.py imports the generator, and the operator harness
-    # (scripts/run_golden_eval.py — scripts count as import roots) runs the
-    # golden scenarios. The dead-module allow-list no longer shields them.
-    # The SI agent module itself — its composition root is the Phase 10
-    # API route (POST /ai/sales/analyses) that lands next wave; the tools
-    # register into the platform registry at import time.
-    # The §8 M2 turn coordinator (turn.py) and its intake/referents pair were
-    # recorded here until P1-7: hooks.py now runs every customer turn through
-    # run_customer_turn, so they are reachable and belong off this list.
-    # §166's digest module is REACHABLE as of the notification-preferences work:
-    # the router's GET /notifications/digest builds its answer with
-    # NotificationAggregator, and the dispatch gate asks it
-    # (_in_quiet_hours) whether a person is inside their quiet window. Only the
-    # HOLD side (add_to_digest) still has no flush worker, and nothing calls it,
-    # so the module is live without the drop risk this entry used to describe.
-    # §161 / ADR-038 external-commerce feature (Shopify/WooCommerce/CSV). The
-    # SourceOfTruthPolicy model backs a migration-created table and every half
-    # is unit-tested, but no route or worker yet constructs an adapter — that
-    # needs a per-tenant connector-config surface that stores the shop's
-    # credentials (Integration) and drives sync. Recorded, not deleted, until
-    # that intake exists. (The CSV half of §161 is now live: it is reached from
-    # the catalog router's ``/imports/*`` intake, so it is no longer listed here.)
-    "app.modules.catalog.external.shopify_adapter": (
-        "§161 Shopify sync. No connector-config route/worker constructs a "
-        "ShopifyAdapter yet; sync_products already delegates to the live "
-        "CatalogService.upsert_from_external, so only the intake is missing."
-    ),
-    "app.modules.catalog.external.source_of_truth": (
-        "§161 source-of-truth policy model + service. Reached only by "
-        "shopify_adapter (itself dead) and its tests; kept with it so the "
-        "feature is not half-deleted. Table source_of_truth_policies exists."
-    ),
-    # Brand Marketing activation: the workspace ships in shadow with
-    # publish/autonomy off, so the activation pipeline (bake-off, cost,
-    # stages, takedown) has no live caller yet. Recorded, not deleted,
-    # until activation is wired behind its gate.
-    "app.modules.marketing.activation.bakeoff": "Marketing shadow: activation not wired.",
-    "app.modules.marketing.activation.cost": "Marketing shadow: activation not wired.",
-    "app.modules.marketing.activation.fake_provider": "Marketing shadow: activation not wired.",
-    "app.modules.marketing.activation.shadow": "Marketing shadow: activation not wired.",
-    "app.modules.marketing.activation.stages": "Marketing shadow: activation not wired.",
-    "app.modules.marketing.activation.takedown": "Marketing shadow: activation not wired.",
-}
+# Module files with ZERO reachable importers that are deliberately kept, and
+# why. Empty since the 2026-12-22 removal of the 29 recorded-dead files: the
+# voice customer-caller layer, marketing activation, the Shopify adapter pair,
+# analytics coverage, applications routing and the ETA mock authority (the
+# mock lives in tests/eta_mock_authority.py now, where a test double belongs).
+# A new entry is an owner decision, not a way to silence this guard.
+KNOWN_DEAD_MODULES: dict[str, str] = {}
 
 
 def _module_name_for(path: pathlib.Path) -> str:
@@ -255,14 +158,10 @@ def _module_dependencies() -> dict[str, set[str]]:
     return deps
 
 
-def reachable_modules() -> set[str]:
-    """Transitive closure of the import graph from the composition roots."""
-    deps = _module_dependencies()
+def _closure(deps: dict[str, set[str]], roots: set[str]) -> set[str]:
+    """Transitive closure of ``deps`` from ``roots`` (pure; synthetic-tested)."""
     reachable: set[str] = set()
-    stack = [name for name in ROOT_MODULES if name in deps]
-    # scripts/** and migrations/** files are themselves entry points run by an
-    # operator or alembic — treat every module there as a root.
-    stack += [name for name in deps if name.startswith("scripts") or name.startswith("migrations")]
+    stack = [name for name in roots if name in deps]
     while stack:
         name = stack.pop()
         if name in reachable:
@@ -270,6 +169,17 @@ def reachable_modules() -> set[str]:
         reachable.add(name)
         stack.extend(deps.get(name, ()))
     return reachable
+
+
+@functools.cache
+def reachable_modules() -> frozenset[str]:
+    """Transitive closure of the import graph from the composition roots."""
+    deps = _module_dependencies()
+    roots = set(ROOT_MODULES)
+    # scripts/** and migrations/** files are themselves entry points run by an
+    # operator or alembic — treat every module there as a root.
+    roots |= {name for name in deps if name.startswith("scripts") or name.startswith("migrations")}
+    return frozenset(_closure(deps, roots))
 
 
 def _candidate_module_files() -> list[pathlib.Path]:
@@ -337,11 +247,11 @@ def test_known_dead_module_files_have_no_reachable_importer(module: str) -> None
 def test_detector_distinguishes_wired_from_dead() -> None:
     """Proof the detector discriminates, so neither half can pass vacuously.
 
-    A router is the clearest wired case (``main`` imports every one); a member
-    of a wholly-unimported feature is the clearest dead case. Both directions
-    are pinned here plus an impossible name, so the wired/dead split above is
-    known to be a real measurement rather than an always-true or always-false
-    predicate.
+    A router is the clearest wired case (``main`` imports every one). The dead
+    half is proven on a synthetic graph — the allow-list is empty, and keeping
+    real dead code around just to point at would defeat the guard: an orphan
+    and a file imported only by another orphan must both stay unreachable,
+    while a transitive import from a root is reached.
     """
     reachable = reachable_modules()
     assert "app.modules.identity.router" in reachable, (
@@ -350,49 +260,20 @@ def test_detector_distinguishes_wired_from_dead() -> None:
     assert "app.modules.identity.deps" in reachable, (
         "detector found no path to a service-layer dependency of a live router"
     )
-    # A file that only its own tests import cannot be reached from a root. The
-    # example is taken FROM the allow-list rather than hard-coded: this assertion
-    # used to name ``notifications.digest``, and when the digest route was wired
-    # the detector was right and the example was stale — the guard failed on a
-    # module that had stopped being dead. Reading the list keeps the negative case
-    # honest without pinning a module that may legitimately get its caller.
-    dead_example = next(iter(sorted(KNOWN_DEAD_MODULES)), None)
-    assert dead_example is not None, "the allow-list is empty: nothing pins the dead half"
-    assert dead_example not in reachable, (
-        f"detector reached {dead_example}, recorded as dead — the transitive "
-        "closure is over-permissive"
-    )
     assert "app.modules.not_a_real_module" not in reachable, (
         "detector matches a module that does not exist"
     )
 
-
-def test_every_dead_voice_module_says_which_of_the_three_situations_it_is_in():
-    """The list used to carry ONE reason for nineteen modules, and it was false: it said the
-    merchant assistant was not yet wired to a route. It was wired. A list that explains itself
-    wrongly is worse than a bare list, because the next reader stops checking. So each entry names
-    a situation from a closed set, and a new entry cannot invent a fourth story."""
-    from tests.test_no_dead_modules import (  # noqa: PLC0415 - the module under test
-        _VOICE_MERCHANT_ONLY_WHY,
-        _VOICE_SUPERSEDED_WHY,
-        KNOWN_DEAD_MODULES,
-    )
-
-    known = {_VOICE_MERCHANT_ONLY_WHY, _VOICE_SUPERSEDED_WHY}
-    voice_entries = {
-        name: reason
-        for name, reason in KNOWN_DEAD_MODULES.items()
-        if name.startswith("app.modules.voice.")
+    synthetic = {
+        "app.main": {"app.modules.live.router"},
+        "app.modules.live.router": {"app.modules.live.service"},
+        "app.modules.live.service": set(),
+        "app.modules.orphan": {"app.modules.orphan_helper"},
+        "app.modules.orphan_helper": set(),
     }
-    assert voice_entries, "the voice entries are the reason this guard exists"
-    for name, reason in voice_entries.items():
-        assert reason in known, f"{name} carries a reason outside the closed set: {reason!r}"
-
-    # The superseded one is a money decision, not a taste one: the live runtime caps a call at
-    # MAX_CALL_DURATION and reserves against the database budget, so wiring this in-memory copy
-    # would give the shop two budgets that disagree.
-    from app.modules.voice.application import limits  # noqa: PLC0415 - evidence for the decision
-
-    assert limits.MAX_CALL_DURATION.total_seconds() > 0
-    assert "app.modules.voice.application.hardening" in voice_entries
-    assert voice_entries["app.modules.voice.application.hardening"] == _VOICE_SUPERSEDED_WHY
+    reached = _closure(synthetic, {"app.main"})
+    assert reached == {"app.main", "app.modules.live.router", "app.modules.live.service"}
+    assert "app.modules.orphan" not in reached, "closure reached an orphan"
+    assert "app.modules.orphan_helper" not in reached, (
+        "a file imported only by a dead file must stay dead"
+    )

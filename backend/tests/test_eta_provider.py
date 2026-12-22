@@ -18,7 +18,6 @@ import pytest
 
 from app.modules.einvoice.models import EInvoiceDevice
 from app.modules.einvoice.ports import EInvoiceContext, InvoiceLineItem, PartyInfo
-from app.modules.einvoice.providers.eta.mock_authority import MockAuthority
 from app.modules.einvoice.providers.eta.notifications import stored_status
 from app.modules.einvoice.providers.eta.provider import (
     STATUS_FAILED,
@@ -29,6 +28,7 @@ from app.modules.einvoice.providers.eta.provider import (
     EtaValidationError,
 )
 from app.modules.einvoice.providers.eta.uuid_ import is_valid_uuid_shape
+from tests.eta_mock_authority import MockAuthority
 
 ISSUED = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
 NOW = datetime(

@@ -20,13 +20,13 @@ from app.modules.einvoice.providers.eta.delivery import (
     apply_receipt_events,
     deliver_device,
 )
-from app.modules.einvoice.providers.eta.mock_authority import MockAuthority
 from app.modules.einvoice.providers.eta.notifications import (
     parse_general_notification,
     parse_receipt_notification,
 )
 from app.modules.einvoice.providers.eta.provider import EtaEInvoiceProvider
 from app.modules.einvoice.service import EInvoiceService
+from tests.eta_mock_authority import MockAuthority
 from tests.test_eta_db_layer import _ctx, _device
 
 pytestmark = pytest.mark.usefixtures("db")
