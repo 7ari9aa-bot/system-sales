@@ -120,7 +120,7 @@ async def list_orders(
             "number": o.number,
             "customer_id": str(o.customer_id),
             "status": o.status,
-            "channel": o.channel,
+            "channel": getattr(o, "channel", None),
             "version": o.version,
             "grand_total": str(o.grand_total),
             "currency": o.currency,

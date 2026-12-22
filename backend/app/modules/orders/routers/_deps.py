@@ -77,7 +77,7 @@ def _order_detail_out(order, position: dict, *, permission_codes: set[str]) -> d
         "id": str(order.id),
         "number": order.number,
         "status": order.status,
-        "channel": order.channel,
+        "channel": getattr(order, "channel", None),
         "version": order.version,
         "grand_total": str(order.grand_total),
         "currency": order.currency,
