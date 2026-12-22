@@ -19,6 +19,7 @@ import { formatListTime } from "@/lib/dates";
 import { useI18n } from "@/lib/i18n";
 import {
   ACTION_LABELS,
+  CHANNEL_LABELS,
   NEXT_SHIPMENT_STATUS,
   ORDER_TABS,
   PAYMENT_METHOD_LABELS,
@@ -27,6 +28,7 @@ import {
   STATUS_LABELS,
   cappedAmount,
   centsMoney,
+  isCounterSale,
   mayWriteOrders,
   moneyCents,
   needsCodAction,
@@ -124,6 +126,10 @@ export default function Orders() {
         sort: tab.id === "all" ? "newest" : "oldest",
         limit: String(PAGE_LIMIT),
       });
+      // Work tabs leave counter sales out server-side; "all" keeps them.
+      if (tab.excludeChannels?.length) {
+        params.set("exclude_channel", tab.excludeChannels.join(","));
+      }
       if (debouncedQuery) params.set("number", debouncedQuery);
       if (cursor) params.set("cursor", cursor);
       return `/orders?${params.toString()}`;
@@ -467,6 +473,9 @@ export default function Orders() {
                       <Badge tone={statusTone(order.status)}>
                         {label(STATUS_LABELS[order.status], isAr)}
                       </Badge>
+                      {isCounterSale(order) && (
+                        <Badge tone="muted">{label(CHANNEL_LABELS.pos, isAr)}</Badge>
+                      )}
                       <span className="min-w-[110px]">
                         <span className="block text-[14px] font-bold tabular-nums">
                           {formatCurrency(Number(order.grand_total), false, order.currency)}
@@ -662,7 +671,7 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
           {actionError || formError}
         </p>
       )}
-      {!canWrite && (
+      {!canWrite && !isCounterSale(order) && (
         <p className="mt-4 rounded-xl border border-border bg-surface px-4 py-3 text-[13px] text-muted-foreground">
           {isAr
             ? "حسابك يستطيع قراءة الطلبات دون تنفيذ إجراءات عليها. اطلب صلاحية كتابة الطلبات من مالك المتجر."
@@ -703,8 +712,27 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
         )}
       </p>
 
+      {/* A counter sale opened from search or the "all" tab: it is done,
+          and its money lives in the cashier. Offering prepare/ship/COD
+          actions here is how it polluted the queue in the first place. */}
+      {isCounterSale(order) && (
+        <div className="mt-6 rounded-2xl border border-border bg-surface/50 p-4">
+          <p className="text-[13px] leading-6 text-muted-foreground">
+            {isAr
+              ? "هذه بيعة كاشير اكتملت عند الكاونتر وسُلّمت بضاعتها للعميل، فلا تحتاج تجهيزًا ولا شحنًا ولا تحصيلًا من هنا. إدارتها وإرجاعها من سجل مبيعات الكاشير."
+              : "This is a cashier sale completed at the counter and handed to the customer, so it needs no preparation, shipping or collection here. Manage or return it from the cashier sales log."}
+          </p>
+          <Link
+            to="/cashier/sales"
+            className="mt-3 inline-flex h-10 items-center rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90"
+          >
+            {isAr ? "فتح سجل المبيعات" : "Open the sales log"}
+          </Link>
+        </div>
+      )}
+
       {/* Lifecycle actions */}
-      {canWrite && (
+      {canWrite && !isCounterSale(order) && (
         <div className="mt-6 space-y-4">
           {order.status === "pending" && (
             <button

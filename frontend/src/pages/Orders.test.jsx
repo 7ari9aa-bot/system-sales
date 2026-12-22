@@ -158,7 +158,47 @@ test("queue asks the server for the action statuses, oldest first", async () => 
     "status=pending%2Cconfirmed%2Cprocessing%2Cshipped%2Cdelivered%2Ccompleted",
   );
   expect(String(listCall[0])).toContain("sort=oldest");
+  // Counter sales are excluded by the server query, not hidden here:
+  // a fetched page of them must never crowd out an online order.
+  expect(String(listCall[0])).toContain("exclude_channel=pos");
   expect(screen.getByText("تسجيل شحنة يدوية")).toBeTruthy();
+});
+
+test("the all tab keeps counter sales, labelled, with no queue action", async () => {
+  const base = apiMock.getMockImplementation();
+  apiMock.mockImplementation((path, opts) => {
+    if (String(path).startsWith("/orders?")) {
+      return Promise.resolve({
+        items: [
+          {
+            id: ORDER_ID,
+            number: "ORD-100",
+            customer_id: "22222222-2222-2222-2222-222222222222",
+            status: "confirmed",
+            channel: "pos",
+            version: 3,
+            grand_total: "110.00",
+            currency: "EGP",
+            net_collected: "110.00",
+            remaining: "0.00",
+            cod_awaiting_settlement: "0.00",
+            cod_settled: "0.00",
+            placed_at: "2026-12-08T10:00:00Z",
+            created_at: "2026-12-08T10:00:00Z",
+          },
+        ],
+        next_cursor: null,
+      });
+    }
+    return base(path, opts);
+  });
+  renderPage("/orders?tab=all");
+  await screen.findByTestId("order-row-ORD-100");
+  const listCall = apiMock.mock.calls.find(([p]) => String(p).startsWith("/orders?"));
+  expect(String(listCall[0])).not.toContain("exclude_channel");
+  expect(screen.getByText("بيع كاشير")).toBeTruthy();
+  expect(screen.getByText("لا إجراء مطلوب")).toBeTruthy();
+  expect(screen.queryByText("بدء التجهيز")).toBeNull();
 });
 
 test("manual shipment, COD collection and settlement hit the real endpoints", async () => {
