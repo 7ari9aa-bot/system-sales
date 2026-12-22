@@ -29,6 +29,7 @@ import httpx
 
 from app.core.config import Settings, get_settings
 from app.core.errors import ExternalProviderError, ValidationError
+from app.modules.billing.models import LIVE_SUBSCRIPTION_STATUSES
 
 POLAR_API_VERSION = "2026-10"
 POLAR_BASE_URLS = {
@@ -41,9 +42,10 @@ POLAR_BASE_URLS = {
 #: trial lock). ``incomplete`` grants nothing and maps to no local row yet;
 #: it is handled by the caller, not here.
 POLAR_STATUS_MAP: dict[str, str] = {
-    "trialing": "trialing",
-    "active": "active",
-    "past_due": "past_due",
+    # Polar spells the live states exactly as the local vocabulary does;
+    # derive those identity entries from the one owner of that tuple
+    # (billing.models) instead of copying it here.
+    **{status: status for status in LIVE_SUBSCRIPTION_STATUSES},
     "paused": "past_due",
     "canceled": "canceled",
     "trial_ended": "expired",
