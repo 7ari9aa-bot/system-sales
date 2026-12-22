@@ -6,10 +6,9 @@ const runAgainstLocalBuild = !process.env.BASE_URL;
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
-  // CI runners have 4 vCPUs; Playwright's default (half the cores) ran the
-  // suite in ~13.4 min (run 51064578797). Use all four; retries below absorb
-  // the load spikes. Local runs keep the default.
-  workers: process.env.CI ? 4 : undefined,
+  // Workers stay at Playwright's default (half the cores): forcing 4 on
+  // the 4-vCPU CI runner made the suite slower, not faster — 19.1 min
+  // and 11 timeout failures vs ~13.4 min green (PR #445 first run).
   forbidOnly: Boolean(process.env.CI),
   // Two retries on CI: the live-api suite runs fully parallel against one
   // uvicorn on a small runner, and the API log dump proved the failures are

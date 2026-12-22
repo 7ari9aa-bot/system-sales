@@ -175,12 +175,14 @@ def junit_durations(
     return {name: round(seconds, 2) for name, seconds in sorted(totals.items())}
 
 
-def annotation_lines(title: str, payload: str, limit: int = 12000) -> list[str]:
+def annotation_lines(title: str, payload: str, limit: int = 3000) -> list[str]:
     """Workflow-command notice lines carrying ``payload``, chunked.
 
     The payload is JSON; ``%``, CR and LF must be escaped or the runner
     truncates the command at the first newline. Chunk titles carry the
-    part number so a reader can reassemble them in order.
+    part number so a reader can reassemble them in order. The chunk
+    limit stays well under GitHub's annotation message cap: at 12000
+    the first real harvest (PR #445) came back truncated mid-JSON.
     """
     chunks = [payload[i : i + limit] for i in range(0, len(payload), limit)] or [""]
     lines = []
