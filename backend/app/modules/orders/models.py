@@ -60,7 +60,9 @@ class Order(TenantMixin, TimestampMixin, WorkspaceScopeMixin, VersionMixin, Base
     # VAT-registered, and for every order that predates this column.
     tax_included: Mapped[float] = mapped_column(MONEY, server_default="0")
     grand_total: Mapped[float] = mapped_column(MONEY, server_default="0")
-    # allowed: whatsapp | instagram | messenger | telegram | webchat | dashboard
+    # allowed: whatsapp | instagram | messenger | telegram | webchat |
+    # dashboard | pos (a counter sale, handed over at the till) | website |
+    # draft_cart (merchant checkout link). NULL = origin not recorded.
     channel: Mapped[str | None] = mapped_column(String(31))
     shipping_address: Mapped[dict | None] = mapped_column(JSONB)
     # How the customer receives the goods. allowed: pickup | delivery.

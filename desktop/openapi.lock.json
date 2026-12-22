@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 876,
-    "sha256": "608b9402d598f9c1ef92922d8cc040b5540bb5b7be0f8ace35e9753cd9e78d53",
+    "sha256": "835723ad48c06e735a22a0297eea97d5964f68a6cb9b1e10de75d6017acdbf51",
     "typed_operations": 508
   },
   "spec": {
@@ -92233,6 +92233,23 @@
                   }
                 ],
                 "title": "Status"
+              }
+            },
+            {
+              "in": "query",
+              "name": "exclude_channel",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 255,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Exclude Channel"
               }
             },
             {
