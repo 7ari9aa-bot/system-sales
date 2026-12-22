@@ -94,6 +94,20 @@ class Settings(BaseSettings):
     fcm_project_id: str = ""
     fcm_service_account_json: str = ""
     frontend_public_url: str = ""
+    # Platform subscription payments (Polar, the merchant of record — shops
+    # paying FIHRIST for their plan, never shop customers). Empty token =
+    # no checkout path; the plans page keeps its honest contact-sales
+    # request. The environment defaults to sandbox so a token pasted into
+    # the wrong service can never charge a real shop; production is an
+    # explicit operator choice. Secrets live in the deployment secret
+    # store only, never in the repo.
+    polar_access_token: str = ""
+    polar_webhook_secret: str = ""
+    polar_environment: str = "sandbox"
+    # Plan code -> Polar product id, comma-separated "basic=<uuid>,pro=<uuid>".
+    # Overrides plans.polar_product_id so going live is an env change, not a
+    # database edit; the column stays the durable record once provisioned.
+    polar_product_ids: str = ""
     email_delivery_enabled: bool = False
     # Soft-launch escape hatch: a secure-environment deployment may boot with
     # email delivery OFF (password-reset-by-email then degrades — the reset

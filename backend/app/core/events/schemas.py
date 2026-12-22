@@ -211,6 +211,16 @@ DOMAIN_EVENT_TYPES: tuple[str, ...] = (
     # §69: master-key rotation emits this through the outbox (durable audit of
     # a security-relevant event — see app.core.secrets.rotate_master_key).
     "platform.secret_rotated",
+    # Platform subscription payments (Polar webhooks applied in
+    # billing/services/payments.py): the shop paid FIHRIST, failed to pay,
+    # scheduled a cancellation, or lost access at period end. Payload
+    # carries plan code + provider ids only, never card or amount detail
+    # beyond what the invoice row already records.
+    "billing.subscription.activated",
+    "billing.subscription.canceled",
+    "billing.subscription.past_due",
+    "billing.subscription.revoked",
+    "billing.subscription.updated",
     # An order's on-account/deposit leg reversed by its cancellation,
     # return or full refund (customer_accounts service).
     "customer_account.order_reversed",

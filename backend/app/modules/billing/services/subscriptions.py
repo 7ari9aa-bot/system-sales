@@ -74,19 +74,27 @@ class BillingService:
                 )
             )
         await session.flush()
-        # The plan's applications, before anything is installed: an inclusion is
-        # the right behind a product, and the installer below reads them to decide
-        # what to install. Written here rather than in the migration so a plan sold
-        # today entitles its applications today.
+        await BillingService.apply_plan_inclusions(session, tenant_id, plan.code)
+        return subscription
+
+    @staticmethod
+    async def apply_plan_inclusions(
+        session: AsyncSession, tenant_id: uuid.UUID, plan_code: str
+    ) -> None:
+        """Seed a plan's application inclusions and install what's entitled.
+
+        Shared by trial start and paid-plan changes (payments webhook) so
+        both grant exactly the same rights. The plan's applications come
+        before anything is installed: an inclusion is the right behind a
+        product, and the installer reads them to decide what to install.
+        A subscription licenses products; a workspace only shows one once
+        an installation row exists. Imported here rather than at module
+        scope so the billing service does not depend on the commercial
+        layer at import time.
+        """
         from app.modules.applications.inclusions import seed_plan_inclusions
 
-        await seed_plan_inclusions(session, tenant_id=tenant_id, plan_code=plan.code)
-        # A subscription licenses products; a workspace only shows one once an
-        # installation row exists. Without this, every business that subscribed
-        # before installations existed reads as "not provisioned" and the
-        # installation gates cannot speak for it. Imported here rather than at
-        # module scope so the billing service does not depend on the commercial
-        # layer at import time.
+        await seed_plan_inclusions(session, tenant_id=tenant_id, plan_code=plan_code)
         from app.modules.applications.install import install_entitled_many
         from app.modules.identity.models import Workspace
 
@@ -98,7 +106,6 @@ class BillingService:
         ]
         if workspace_ids:
             await install_entitled_many(session, tenant_id=tenant_id, workspace_ids=workspace_ids)
-        return subscription
 
     @staticmethod
     async def get_subscription(session: AsyncSession, tenant_id: uuid.UUID) -> Subscription | None:

@@ -104,10 +104,13 @@ async def test_the_subscription_carries_its_plan(db: AsyncSession, tenant_ctx) -
     assert body["plan"]["name"] == "Starter"
     # Money leaves the API as a string: a float would round a Numeric column on the way out.
     assert isinstance(body["plan"]["price"], str)
-    # D17 (round 2): the dead cancel_at_period_end flag is gone from the
-    # model and the response — no route ever wrote it, there is no cancel
-    # flow; the renewal the panel renders is billing.auto_renew below.
-    assert "cancel_at_period_end" not in body
+    # cancel_at_period_end returned with the Polar payment path
+    # (2026-12-22): the provider webhook writes it when a shop schedules
+    # cancellation, and the plans page renders it. A trial never has one.
+    assert body["cancel_at_period_end"] is False
+    # No provider configured in tests: nothing is sellable online and the
+    # plans page must keep its contact-sales request.
+    assert body["payment"]["sellable_plan_codes"] == []
     # The renewal the plan panel renders: the tenant's billing.auto_renew
     # preference, and only an EXPLICIT choice counts. A tenant that never
     # touched the toggle has no stored row, and a trial with no stored

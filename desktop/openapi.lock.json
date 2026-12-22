@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 840,
-    "sha256": "3f54b1df1459b01e78a56ca4fb149c405f39e7df092a2e4bf628b9121ac092de",
+    "operations": 843,
+    "sha256": "4471a79ad9c936771f1728435b6720884eebd9476b77820f2219420d93cc71e4",
     "typed_operations": 472
   },
   "spec": {
@@ -6031,6 +6031,21 @@
             }
           },
           "title": "ChatThreadUpdateIn",
+          "type": "object"
+        },
+        "CheckoutRequest": {
+          "properties": {
+            "plan_code": {
+              "maxLength": 31,
+              "minLength": 1,
+              "title": "Plan Code",
+              "type": "string"
+            }
+          },
+          "required": [
+            "plan_code"
+          ],
+          "title": "CheckoutRequest",
           "type": "object"
         },
         "ChosenRetentionPolicyOut": {
@@ -49748,6 +49763,112 @@
           ]
         }
       },
+      "/api/v1/billing/checkout": {
+        "post": {
+          "description": "Start a hosted checkout for a plan upgrade.\n\nReturns the provider URL; the browser redirects there and FIHRIST\nnever sees a card. Access changes only when the provider webhook\nlands — the success redirect is not proof of payment.",
+          "operationId": "create_checkout_api_v1_billing_checkout_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Create Checkout",
+          "tags": [
+            "billing"
+          ]
+        }
+      },
       "/api/v1/billing/invoices": {
         "get": {
           "description": "This tenant's invoices, newest first, bounded.\n\nA closed period's frozen snapshot and an ordinary invoice are both documents the shop\nowes or has paid, so both are listed. The totals are strings for the same reason the\nprice is: never a float on the way out.",
@@ -50081,6 +50202,102 @@
             }
           },
           "summary": "Get Billing Snapshot",
+          "tags": [
+            "billing"
+          ]
+        }
+      },
+      "/api/v1/billing/portal": {
+        "post": {
+          "description": "A one-hour pre-authenticated link to the provider customer portal,\nwhere the shop cancels, uncancels, or fixes a failed payment method.",
+          "operationId": "create_portal_session_api_v1_billing_portal_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Create Portal Session",
           "tags": [
             "billing"
           ]
@@ -50474,6 +50691,26 @@
             }
           },
           "summary": "Get Usage Summary",
+          "tags": [
+            "billing"
+          ]
+        }
+      },
+      "/api/v1/billing/webhooks/polar": {
+        "post": {
+          "description": "Polar ingress. Signature-verified, idempotent, acknowledged fast.\n\nNo tenant auth: the signature IS the authentication, and the tenant is\nresolved from the provider's external customer id (our tenant id)\ninside the payload. A bad signature is 403; everything verified is\n200, including event types we ignore — a non-2xx would make Polar\nretry work that can never succeed.",
+          "operationId": "polar_webhook_api_v1_billing_webhooks_polar_post",
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            }
+          },
+          "summary": "Polar Webhook",
           "tags": [
             "billing"
           ]

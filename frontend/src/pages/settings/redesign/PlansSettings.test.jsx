@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { channelIncluded, firstPlanForChannel, PLAN_COLORS, PLAN_PAGES } from "./PlansSettings.jsx";
+import { channelIncluded, firstPlanForChannel, planSellableOnline, PLAN_COLORS, PLAN_PAGES } from "./PlansSettings.jsx";
 
 const plans = [
   { code: "starter", features: { channels: ["whatsapp", "webchat"] } },
@@ -34,5 +34,16 @@ describe("plans function pages", () => {
       "/settings/plan?tab=compare",
       "/settings/plan?tab=compare",
     ]);
+  });
+});
+
+describe("online checkout gating", () => {
+  it("only backend-reported sellable plans get a checkout button", () => {
+    const sub = { payment: { provider: "polar", sellable_plan_codes: ["basic", "pro"] } };
+    expect(planSellableOnline(sub, "basic")).toBe(true);
+    expect(planSellableOnline(sub, "enterprise")).toBe(false);
+    expect(planSellableOnline({ payment: { sellable_plan_codes: [] } }, "basic")).toBe(false);
+    expect(planSellableOnline({}, "basic")).toBe(false);
+    expect(planSellableOnline(null, "basic")).toBe(false);
   });
 });
