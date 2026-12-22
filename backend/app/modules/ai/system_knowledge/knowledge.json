@@ -1,5 +1,5 @@
 {
- "version": "1.cdba3a18a861",
+ "version": "1.99c4091554bc",
  "generated_by": "backend/scripts/generate_assistant_knowledge.py",
  "sources": [
   "backend/app/modules/settings/registry.py",
@@ -9,9 +9,9 @@
   "backend/scripts/assistant_knowledge_content.py (curated)"
  ],
  "counts": {
-  "chunks": 295,
+  "chunks": 294,
   "routes": 225,
-  "settings": 140
+  "settings": 139
  },
  "chunks": [
   {
@@ -3076,20 +3076,6 @@
    "keywords": [
     "Minimum Confidence",
     "analytics_agent"
-   ],
-   "routes": [
-    "/settings/agents"
-   ]
-  },
-  {
-   "id": "setting-voice.recording_mode",
-   "kind": "setting",
-   "title": "تسجيل المكالمات الهاتفية",
-   "body": "متى تُسجَّل المكالمات الهاتفية: مغلق، أو مع إشعار للمتصل، أو بعد موافقة مسجَّلة منه. الصوت عبر الويب لا يُسجَّل صوتياً أبداً — كلماته نصوص في المحادثة. القيمة الافتراضية: off. الاختيارات: off، with_notice، with_consent. تغييره بصلاحية كتابة الإعدادات. تقدر توصله بالبحث عنه باسمه في بحث الإعدادات.",
-   "path": "الإعدادات ← الوكيل",
-   "keywords": [
-    "Phone Call Recording",
-    "voice"
    ],
    "routes": [
     "/settings/agents"
