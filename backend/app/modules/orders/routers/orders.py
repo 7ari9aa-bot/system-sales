@@ -50,6 +50,12 @@ class CreateOrderRequest(BaseModel):
     # funnel attributes it instead of reporting it unlinked.
     conversation_id: uuid.UUID | None = None
     shipping_address: dict | None = None
+    # How the customer receives the goods. The service has always
+    # supported these; the router never exposed them, so an inbox order
+    # recorded fulfillment as NULL ("not recorded").
+    fulfillment_type: str | None = Field(default=None, pattern=r"^(pickup|delivery)$")
+    pickup_warehouse_id: uuid.UUID | None = None
+    note: str | None = Field(default=None, max_length=500)
     # §47: the money components of the order. Each is optional (absent = zero),
     # and `grand_total` is computed from them rather than copied from the
     # subtotal, so what the merchant states is what the customer is charged.
@@ -70,6 +76,7 @@ async def list_orders(
     exclude_channel: Annotated[str | None, Query(max_length=255)] = None,
     sort: str = "newest",
     customer_id: uuid.UUID | None = None,
+    conversation_id: uuid.UUID | None = None,
     # M8: the three things staff actually search orders by. Each narrows the
     # tenant-scoped page the endpoint already returns — never widens it.
     number: Annotated[str | None, Query(max_length=63)] = None,
@@ -96,6 +103,7 @@ async def list_orders(
         exclude_channels=exclude_channels,
         sort=sort,
         customer_id=customer_id,
+        conversation_id=conversation_id,
         number=number,
         created_from=created_from,
         created_to=created_to,
@@ -119,6 +127,7 @@ async def list_orders(
             "id": str(o.id),
             "number": o.number,
             "customer_id": str(o.customer_id),
+            "conversation_id": str(o.conversation_id) if o.conversation_id else None,
             "status": o.status,
             "channel": getattr(o, "channel", None),
             "version": o.version,
@@ -244,6 +253,9 @@ async def create_order(
         channel=body.channel,
         conversation_id=body.conversation_id,
         shipping_address=body.shipping_address,
+        fulfillment_type=body.fulfillment_type,
+        pickup_warehouse_id=body.pickup_warehouse_id,
+        note=body.note,
         currency=ctx.currency,
         discount_total=body.discount_total,
         coupon_code=body.coupon_code,
@@ -255,6 +267,11 @@ async def create_order(
         "id": str(order.id),
         "number": order.number,
         "status": order.status,
+        "channel": getattr(order, "channel", None),
+        "conversation_id": (
+            str(order.conversation_id) if getattr(order, "conversation_id", None) else None
+        ),
+        "fulfillment_type": getattr(order, "fulfillment_type", None),
         "subtotal": str(order.subtotal),
         "discount_total": str(order.discount_total),
         "offer_discount": str(getattr(order, "offer_discount", "0.00")),

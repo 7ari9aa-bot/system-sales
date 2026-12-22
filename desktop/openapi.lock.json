@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 843,
-    "sha256": "4471a79ad9c936771f1728435b6720884eebd9476b77820f2219420d93cc71e4",
+    "sha256": "f509631e275098b75dfa984821bc5730797b60f12f4a330733ccdbcd0f386c20",
     "typed_operations": 472
   },
   "spec": {
@@ -7691,6 +7691,18 @@
               ],
               "title": "Discount Total"
             },
+            "fulfillment_type": {
+              "anyOf": [
+                {
+                  "pattern": "^(pickup|delivery)$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fulfillment Type"
+            },
             "items": {
               "items": {
                 "$ref": "#/components/schemas/OrderItemRequest"
@@ -7698,6 +7710,30 @@
               "minItems": 1,
               "title": "Items",
               "type": "array"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "pickup_warehouse_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pickup Warehouse Id"
             },
             "shipping_address": {
               "anyOf": [
@@ -85806,6 +85842,23 @@
                   }
                 ],
                 "title": "Customer Id"
+              }
+            },
+            {
+              "in": "query",
+              "name": "conversation_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Conversation Id"
               }
             },
             {

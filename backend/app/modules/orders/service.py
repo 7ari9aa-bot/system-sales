@@ -402,6 +402,7 @@ class OrderService:
         exclude_channels: list[str] | None = None,
         sort: str = "newest",
         customer_id: UUID | None = None,
+        conversation_id: UUID | None = None,
         number: str | None = None,
         created_from: datetime | None = None,
         created_to: datetime | None = None,
@@ -443,6 +444,11 @@ class OrderService:
             # pull a tenant-wide page and filter client-side, which silently
             # reports "no orders" for anyone outside that page.
             stmt = stmt.where(Order.customer_id == customer_id)
+        if conversation_id is not None:
+            # The inbox duplicate warning: orders already booked from this
+            # chat, so a second staff member sees the first one's order
+            # before creating another.
+            stmt = stmt.where(Order.conversation_id == conversation_id)
         if number is not None:
             # Staff search by the printed number, which they type from memory:
             # a fragment, any case. `like_pattern` and `LIKE_ESCAPE` are a pair —
@@ -866,15 +872,6 @@ class OrderService:
         """
         if not items:
             raise ValidationError("order must contain at least one item")
-        if conversation_id is not None:
-            known = (
-                await session.execute(
-                    text("SELECT 1 FROM conversations WHERE id = :cid AND tenant_id = :tenant_id"),
-                    {"cid": str(conversation_id), "tenant_id": str(tenant_id)},
-                )
-            ).first()
-            if known is None:
-                raise ValidationError("conversation_id is not a conversation of this shop")
 
         # §47: the order is priced in the tenant's currency and in no other. An
         # HTTP caller already holds it on its context; the AI tool runtime and
@@ -903,6 +900,49 @@ class OrderService:
         if customer.is_blocked:
             raise ConflictError("customer is blocked and cannot place orders")
 
+        if conversation_id is not None:
+            # A named conversation must be this shop's AND this customer's:
+            # checking only the tenant let an order be attributed to another
+            # customer's chat (or booked on the wrong customer entirely).
+            # The conversation's customer may itself be a merge tombstone, so
+            # resolve the redirect chain before comparing — the order lands
+            # on the survivor either way.
+            row = (
+                await session.execute(
+                    text(
+                        "SELECT customer_id FROM conversations "
+                        "WHERE id = :cid AND tenant_id = :tenant_id"
+                    ),
+                    {"cid": str(conversation_id), "tenant_id": str(tenant_id)},
+                )
+            ).first()
+            if row is None:
+                raise ValidationError("conversation_id is not a conversation of this shop")
+            conversation_customer_id = UUID(str(row[0]))
+            seen: set[UUID] = set()
+            while conversation_customer_id not in seen:
+                seen.add(conversation_customer_id)
+                crow = (
+                    await session.execute(
+                        text(
+                            "SELECT merged_into_customer_id, deleted_at FROM customers "
+                            "WHERE id = :cid AND tenant_id = :tenant_id"
+                        ),
+                        {"cid": str(conversation_customer_id), "tenant_id": str(tenant_id)},
+                    )
+                ).first()
+                if crow is None:
+                    raise ValidationError("the conversation's customer no longer exists")
+                if crow[0] is None:
+                    if crow[1] is not None:
+                        raise ValidationError("the conversation's customer no longer exists")
+                    break
+                conversation_customer_id = UUID(str(crow[0]))
+            if conversation_customer_id != customer_id:
+                raise ValidationError(
+                    "the conversation belongs to a different customer than the order"
+                )
+
         if fulfillment_type not in (None, "pickup", "delivery"):
             raise ValidationError("fulfillment_type must be 'pickup' or 'delivery'")
         if fulfillment_type == "pickup":
@@ -918,6 +958,16 @@ class OrderService:
                 raise ValidationError("a pickup order has no shipping address")
         elif pickup_warehouse_id is not None:
             raise ValidationError("only a pickup order names a pickup point")
+        if fulfillment_type == "delivery":
+            # Same rule the draft-cart checkout applies: a delivery order
+            # with no address is a parcel nobody can send.
+            address = (
+                str(shipping_address.get("address") or "").strip()
+                if isinstance(shipping_address, dict)
+                else ""
+            )
+            if not address:
+                raise ValidationError("a delivery order needs an address")
 
         warehouse = (
             await InventoryService.get_warehouse(session, tenant_id, warehouse_id)
