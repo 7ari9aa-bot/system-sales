@@ -110,3 +110,6 @@ desktop_release_artifacts/
 *.msi
 *.dmg
 !frontend/public/downloads/*
+
+# Installers live on GitHub Releases (publish-downloads workflow), not in git.
+frontend/public/downloads/
