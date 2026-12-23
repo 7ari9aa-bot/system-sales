@@ -25,6 +25,7 @@ import { currencyLabel, useBulkSettings } from "./redesignSettings";
 import { STAFF_POLICY, clusterDefaults, clusterKeys } from "./registryClusters";
 import { RegistryRows } from "./V2Sections";
 import SettingsSubNav, { useLegacyHashRedirect } from "@/components/settings/redesign/SettingsSubNav";
+import { EmptyState, SettingsButton } from "@/components/settings/ui";
 import {
   DenseGroup,
   DenseRow,
@@ -76,6 +77,8 @@ function PinPad({ hasPin, onClose, onSaved }) {
   const [confirmPin, setConfirmPin] = React.useState("");
   const [error, setError] = React.useState("");
   const [saving, setSaving] = React.useState(false);
+  const dialogRef = React.useRef(null);
+  React.useEffect(() => { dialogRef.current?.focus(); }, []);
 
   const press = (k) => {
     if (k === "c") setPin("");
@@ -113,7 +116,7 @@ function PinPad({ hasPin, onClose, onSaved }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="pin-title" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="w-full max-w-[360px] rounded-2xl bg-background p-5 shadow-xl">
+      <div className="w-full max-w-[360px] rounded-2xl bg-background p-5 shadow-xl" tabIndex={-1} ref={dialogRef}>
         <h3 id="pin-title" className="text-[17px] font-semibold">
           {hasPin ? t("rd.staff.pinChange") : t("rd.staff.pinSet")}
         </h3>
@@ -148,14 +151,14 @@ function PinPad({ hasPin, onClose, onSaved }) {
         </p>
         <div className="mt-4 grid grid-cols-3 gap-2" dir="ltr">
           {["1", "2", "3", "4", "5", "6", "7", "8", "9", "c", "0", "b"].map((k) => (
-            <button
+            <SettingsButton type="button"
               key={k}
-              type="button"
+              variant="secondary"
               onClick={() => press(k)}
-              className="h-[52px] rounded-xl border border-border bg-background text-[19px] font-semibold hover:bg-muted/60"
+              className="h-[52px] rounded-xl text-[19px] tabular-nums"
             >
               {k === "c" ? t("rd.staff.pinClear") : k === "b" ? t("rd.staff.pinDeleteDigit") : k}
-            </button>
+            </SettingsButton>
           ))}
         </div>
         <label className="mt-3 block text-[13px] font-medium">
@@ -176,21 +179,18 @@ function PinPad({ hasPin, onClose, onSaved }) {
           </p>
         ) : null}
         <div className="mt-4 flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-10 flex-1 rounded-lg border border-border bg-background text-[14px] font-semibold"
-          >
+          <SettingsButton type="button" variant="secondary" onClick={onClose} className="h-10 flex-1 text-[14px]">
             {t("rd.staff.cancel")}
-          </button>
-          <button
-            type="button"
+          </SettingsButton>
+          <SettingsButton type="button"
+            variant="primary"
             onClick={() => void save()}
             disabled={pin.length < 4 || confirmPin.length < 4 || saving || (hasPin && currentPin.length < 4)}
-            className="h-10 flex-1 rounded-lg bg-primary text-[14px] font-semibold text-primary-foreground disabled:opacity-40"
+            aria-busy={saving || undefined}
+            className="h-10 flex-1 text-[14px]"
           >
             {hasPin ? t("rd.staff.pinSaveNew") : t("rd.staff.pinSave")}
-          </button>
+          </SettingsButton>
         </div>
       </div>
     </div>
@@ -401,9 +401,9 @@ export function StaffSettings({ page = "members" }) {
       {current.page === "members" && (
       <DenseGroup title={t("rd.staff.titleShort")} desc={t("rd.staff.membersDesc")} id="staff-list">
         {membersLoading ? (
-          <p className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.staff.membersLoading")}</p>
+          <p role="status" className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.staff.membersLoading")}</p>
         ) : cashiers.length === 0 ? (
-          <p className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.staff.membersEmpty")}</p>
+          <EmptyState desc={t("rd.staff.membersEmpty")} />
         ) : (
           cashiers.map((m) => (
             <div
@@ -411,11 +411,11 @@ export function StaffSettings({ page = "members" }) {
               className="rs-row"
             >
               <div className="min-w-0 w-[min(420px,100%)]">
-                <p className="text-[14px] font-medium leading-5">{m.full_name || m.email}</p>
-                <p className="mt-0.5 text-[12.5px] text-muted-foreground">{m.email}</p>
+                <p className="truncate text-[14px] font-medium leading-5"><bdi>{m.full_name || m.email}</bdi></p>
+                <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground"><bdi>{m.email}</bdi></p>
               </div>
               {m.role_code === "owner" ? (
-                <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[12px] font-semibold">{t("rd.staff.roleOwner")}</span>
+                <span className="shrink-0 rounded-full bg-[var(--st-accent-soft)] px-2.5 py-1 text-[12px] font-semibold text-[var(--st-accent)]">{t("rd.staff.roleOwner")}</span>
               ) : (
                 <>
                   <select
@@ -432,15 +432,17 @@ export function StaffSettings({ page = "members" }) {
                       <option key={r} value={r}>{roleLabel(t, r)}</option>
                     ))}
                   </select>
-                  <button
-                    type="button"
+                  <SettingsButton type="button"
+                    variant="secondary"
+                    size="sm"
                     aria-label={t("rd.staff.revokeOf", { who: m.full_name || m.email })}
                     onClick={() => void removeMember(m)}
                     disabled={busyMember === m.id}
-                    className="h-9 shrink-0 rounded-lg border border-border px-3 text-[13px] font-semibold text-destructive disabled:opacity-40"
+                    aria-busy={busyMember === m.id || undefined}
+                    className="h-9 shrink-0 text-destructive"
                   >
                     {t("rd.staff.revoke")}
-                  </button>
+                  </SettingsButton>
                 </>
               )}
             </div>
@@ -468,15 +470,15 @@ export function StaffSettings({ page = "members" }) {
               <option key={r} value={r}>{roleLabel(t, r)}</option>
             ))}
           </select>
-          <button
-            type="button"
+          <SettingsButton type="button"
+            variant="primary"
             id="staff-invite"
             onClick={() => void invite()}
             disabled={inviting || !inviteEmail.trim() || !tenantId}
-            className="rs-btn rs-btn-primary disabled:opacity-40"
+            aria-busy={inviting || undefined}
           >
             {t("rd.staff.inviteSend")}
-          </button>
+          </SettingsButton>
         </div>
         <p className="border-t border-border px-4 py-2 text-[12.5px] text-muted-foreground">
           {t("rd.staff.inviteNote")}
@@ -489,9 +491,9 @@ export function StaffSettings({ page = "members" }) {
         {createdInvite ? (
           <div className="flex flex-wrap items-center gap-2 px-4 py-2">
             <span className="text-[13px]">{t("rd.staff.inviteLinkReady", { email: createdInvite.email })}</span>
-            <button type="button" onClick={() => void copyInviteLink()} className="h-9 rounded-lg border border-border px-3 text-[13px] font-semibold">
+            <SettingsButton type="button" variant="secondary" size="sm" onClick={() => void copyInviteLink()} className="h-9">
               {t("rd.staff.copyInviteLink")}
-            </button>
+            </SettingsButton>
           </div>
         ) : null}
         {pendingInvitations.length ? (
@@ -500,18 +502,20 @@ export function StaffSettings({ page = "members" }) {
             {pendingInvitations.map((inv) => (
               <div key={inv.id} className="rs-row">
                 <div className="min-w-0 w-[min(420px,100%)]">
-                  <p className="truncate text-[14px] font-medium leading-5">{inv.email}</p>
+                  <p className="truncate text-[14px] font-medium leading-5"><bdi>{inv.email}</bdi></p>
                   <p className="mt-0.5 text-[12.5px] text-muted-foreground">{t("rd.staff.pendingInviteState", { role: roleLabel(t, inv.role_code) })}</p>
                 </div>
-                <button
-                  type="button"
+                <SettingsButton type="button"
+                  variant="secondary"
+                  size="sm"
                   aria-label={t("rd.staff.inviteCancelOf", { email: inv.email })}
                   onClick={() => void revokeInvitation(inv)}
                   disabled={revoking === inv.id}
-                  className="h-9 shrink-0 rounded-lg border border-border px-3 text-[13px] font-semibold text-destructive disabled:opacity-40"
+                  aria-busy={revoking === inv.id || undefined}
+                  className="h-9 shrink-0 text-destructive"
                 >
                   {t("rd.staff.inviteCancel")}
-                </button>
+                </SettingsButton>
               </div>
             ))}
           </div>
@@ -535,14 +539,15 @@ export function StaffSettings({ page = "members" }) {
               : t("rd.staff.pinUnsetState")
           }
         >
-          <button
-            type="button"
+          <SettingsButton type="button"
+            variant="secondary"
+            size="sm"
             id="staff-pin"
             onClick={() => setPinOpen(true)}
-            className="h-9 shrink-0 rounded-lg border border-border bg-background px-3 text-[13px] font-semibold"
+            className="h-9 shrink-0"
           >
             {hasPin ? t("rd.staff.pinChange") : t("rd.staff.pinSet")}
-          </button>
+          </SettingsButton>
         </DenseRow>
         {pinNotice ? (
           <p role="status" className="px-4 py-2 text-[13px] font-semibold text-success">
