@@ -1,7 +1,9 @@
 import React from "react";
 import { Banknote, ReceiptText, Users } from "lucide-react";
 import { Link } from "react-router-dom";
-import { KpiCard, KpiSkeleton, Skeleton } from "@/components/dashboard/ui";
+import { DashKpi, DashKpiSkeleton, DashSkeleton, DASH_FOCUS } from "@/components/dashboard/DashCard";
+import { Card, Notice } from "@/components/ds";
+import "@/components/ds/ds.css";
 import { formatCount, formatCurrency } from "@/lib/dashboardData";
 import { useI18n, useT } from "@/lib/i18n";
 import { freshnessLabel } from "@/components/analytics/MetricCard";
@@ -28,25 +30,22 @@ export default function ApparelPulse() {
   // or absent figure is an honest dash next to the retry banner.
   const overviewPending = Boolean(live?.overviewLoading);
   const kpiValue = (value, pending, width, format) =>
-    value != null ? format(value) : pending ? <Skeleton className={`h-6 ${width}`} /> : "—";
+    value != null ? format(value) : pending ? <DashSkeleton className={`h-6 ${width}`} /> : "—";
 
   if (!live) {
     return (
       <div className="flex flex-col gap-3" data-testid="apparel-pulse">
         {usage?.error && (
-          <div role="status" className="col-span-full flex items-center justify-between gap-3 text-[11.5px] text-muted-foreground">
-            <span>{usage.error}</span>
-            <button type="button" onClick={usage.retry} className="shrink-0 text-primary hover:underline">
-              {isRtl ? "إعادة المحاولة" : "Retry"}
-            </button>
-          </div>
+          <Notice tone="warning" action={{ label: isRtl ? "إعادة المحاولة" : "Retry", onClick: usage.retry }}>
+            {usage.error}
+          </Notice>
         )}
         <div className="grid auto-rows-fr grid-cols-2 gap-4 md:grid-cols-3">
           {[0, 1, 2].map((i) => (
-            <KpiSkeleton key={i} className={i === 2 ? "col-span-2 md:col-span-1" : undefined} />
+            <DashKpiSkeleton key={i} className={i === 2 ? "col-span-2 md:col-span-1" : undefined} />
           ))}
         </div>
-        <Skeleton className="h-10 w-full rounded-2xl" />
+        <DashSkeleton className="h-10 w-full rounded-2xl" />
       </div>
     );
   }
@@ -54,25 +53,19 @@ export default function ApparelPulse() {
   return (
     <div className="flex flex-col gap-3" data-testid="apparel-pulse">
       {live.dashboardError && (
-        <div role="alert" className="col-span-full flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          <span>{live.dashboardError}</span>
-          <button type="button" onClick={live.retryDashboard} className="shrink-0 underline">
-            {isRtl ? "إعادة المحاولة" : "Retry"}
-          </button>
-        </div>
+        <Notice tone="danger" action={{ label: isRtl ? "إعادة المحاولة" : "Retry", onClick: live.retryDashboard }}>
+          {live.dashboardError}
+        </Notice>
       )}
       {usage?.error && (
-        <div role="status" className="col-span-full flex items-center justify-between gap-3 text-[11.5px] text-muted-foreground">
-          <span>{usage.error}</span>
-          <button type="button" onClick={usage.retry} className="shrink-0 text-primary hover:underline">
-            {isRtl ? "إعادة المحاولة" : "Retry"}
-          </button>
-        </div>
+        <Notice tone="warning" action={{ label: isRtl ? "إعادة المحاولة" : "Retry", onClick: usage.retry }}>
+          {usage.error}
+        </Notice>
       )}
 
       <div className="grid auto-rows-fr grid-cols-2 gap-4 md:grid-cols-3">
       {/* Net Apparel Sales */}
-      <KpiCard
+      <DashKpi
         label={isRtl ? "صافي المبيعات (آخر 30 يومًا)" : "Net sales (last 30 days)"}
         value={kpiValue(netSales, overviewPending, "w-28", formatCurrency)}
         sub={
@@ -90,50 +83,50 @@ export default function ApparelPulse() {
         }
         delta={live.netSalesDelta}
         to="/cashier/sales"
-        accent={{ icon: <Banknote />, bg: "bg-primary/10", color: "text-primary" }}
+        icon={Banknote}
       />
 
       {/* Garments & Variant Orders */}
-      <KpiCard
+      <DashKpi
         label={isRtl ? "الطلبات (آخر 30 يومًا)" : "Orders (last 30 days)"}
         value={kpiValue(orders, overviewPending, "w-16", formatCount)}
         sub={isRtl ? "كل قنوات البيع" : "All sales channels"}
         delta={live.ordersDelta}
         to="/cashier/sales"
-        accent={{ icon: <ReceiptText />, bg: "bg-primary/10", color: "text-primary" }}
+        icon={ReceiptText}
       />
 
       {/* Fashion Store Customers */}
-      <KpiCard
+      <DashKpi
         label={isRtl ? "كل العملاء" : "All customers"}
         value={kpiValue(customers, false, "w-16", formatCount)}
         sub={isRtl ? "إجمالي العملاء المسجلين" : "Total registered customers"}
         to="/customers"
-        accent={{ icon: <Users />, bg: "bg-muted", color: "text-muted-foreground" }}
+        icon={Users}
       />
 
       </div>
 
       {/* الذكاء معلومة جانبية لا كارتان بحجم صافي المبيعات (P1 2026-12-16):
           شريط صغير واحد برقميه وروابطه. */}
-      <div
+      <Card
         data-testid="apparel-ai-strip"
-        className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-2xl border border-border bg-card px-4 py-2.5 text-[12.5px]"
+        className="flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2.5 text-[13px]"
       >
-        <Link to="/sales-assistant" className="inline-flex items-baseline gap-2 hover:underline">
-          <span className="text-muted-foreground">{isRtl ? "طلبات قناة الذكاء (آخر 30 يومًا)" : "AI-channel orders (last 30 days)"}</span>
+        <Link to="/sales-assistant" className={`inline-flex items-baseline gap-2 rounded-md hover:underline ${DASH_FOCUS}`}>
+          <span className="text-[var(--ds-ink-muted)]">{isRtl ? "طلبات قناة الذكاء (آخر 30 يومًا)" : "AI-channel orders (last 30 days)"}</span>
           <b className="tabular-nums">{kpiValue(aiOrders, false, "w-10", formatCount)}</b>
         </Link>
         {live?.asOf && (
-          <span className="tabular-nums text-muted-foreground">
+          <span className="tabular-nums text-[var(--ds-ink-muted)]">
             {freshnessLabel(live.asOf, t, lang, live.timezone)}
           </span>
         )}
-        <Link to="/usage" className="inline-flex items-baseline gap-2 hover:underline">
-          <span className="text-muted-foreground">{isRtl ? "تكلفة الذكاء (هذا الشهر)" : "AI cost (this month)"}</span>
+        <Link to="/usage" className={`inline-flex items-baseline gap-2 rounded-md hover:underline ${DASH_FOCUS}`}>
+          <span className="text-[var(--ds-ink-muted)]">{isRtl ? "تكلفة الذكاء (هذا الشهر)" : "AI cost (this month)"}</span>
           <b className="tabular-nums">{kpiValue(aiCost, usage == null, "w-16", (v) => formatCurrency(Number(v), false, "USD"))}</b>
         </Link>
-      </div>
+      </Card>
     </div>
   );
 }

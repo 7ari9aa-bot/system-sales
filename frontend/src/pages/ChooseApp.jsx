@@ -6,6 +6,9 @@ import { useAuth } from "@/lib/AuthContext";
 import { userApps } from "@/lib/apps";
 import { resolveReturnTo } from "@/lib/authReturnTo";
 import AuthLayout from "@/components/AuthLayout";
+import { DsButton, Notice } from "@/components/ds";
+import { DASH_FOCUS } from "@/components/dashboard/DashCard";
+import "@/components/ds/ds.css";
 
 const c = (ar, en) => ({ ar, en });
 const tx = (copy, locale) => copy[locale];
@@ -50,21 +53,21 @@ export default function ChooseApp() {
       title={tx(c("اختر تطبيقك", "Choose your app"), locale)}
       subtitle={tx(c("اختر التطبيق الذي تريد الدخول إليه — ضغطة واحدة.", "Pick the app to enter — one click."), locale)}
     >
-      {enterError && <div className="auth-error mb-4" role="alert" dir="auto">{enterError}</div>}
+      {enterError && <div className="mb-4"><Notice tone="danger">{enterError}</Notice></div>}
       {(authLoading || !user) && (
         <div className="space-y-4" role="status" aria-busy="true" aria-label={tx(c("جارٍ تحميل تطبيقاتك…", "Loading your apps…"), locale)}>
           {[0, 1].map((i) => (
-            <div key={i} className="flex animate-pulse items-center gap-3 rounded-xl border border-border px-4 py-3.5">
-              <span className="h-10 w-10 rounded-full bg-muted" />
-              <span className="h-3.5 w-32 rounded bg-muted" />
+            <div key={i} className="ds-card flex items-center gap-3 px-4 py-3">
+              <span className="ds-skeleton h-10 w-10 rounded-full" />
+              <span className="ds-skeleton h-3.5 w-32" />
             </div>
           ))}
         </div>
       )}
       {user && !authLoading && apps.length === 0 && (
-        <p className="rounded-xl border border-border bg-muted/50 p-3 text-[12.5px] leading-relaxed text-muted-foreground" role="status" dir="auto">
-          {tx(c("لا يوجد تطبيق على حسابك بعد — أنشئ أول تطبيق لمتجرك.", "No app on your account yet — create your shop's first app."), locale)}
-        </p>
+        <div className="mb-4">
+          <Notice tone="info">{tx(c("لا يوجد تطبيق على حسابك بعد — أنشئ أول تطبيق لمتجرك.", "No app on your account yet — create your shop's first app."), locale)}</Notice>
+        </div>
       )}
       <div className="space-y-4">
         {apps.map((app) => (
@@ -74,16 +77,16 @@ export default function ChooseApp() {
             onClick={() => void enter(app)}
             disabled={enteringId !== null}
             aria-busy={enteringId === app.id || undefined}
-            className="flex w-full items-center gap-3 rounded-xl border border-border bg-background px-4 py-3.5 text-start transition-colors hover:border-primary hover:bg-primary/5"
+            className={`ds-card flex w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-[var(--ds-surface-subtle)] disabled:cursor-not-allowed disabled:opacity-60 ${DASH_FOCUS}`}
           >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--ds-action-soft)] text-[var(--ds-action-soft-ink)]" aria-hidden="true">
               {enteringId === app.id
                 ? <Loader2 className="h-5 w-5 animate-spin" />
                 : (() => { const Icon = VERTICAL_ICONS[app.vertical] || Store; return <Icon className="h-5 w-5" />; })()}
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-bold" dir="auto" title={app.name || app.id}>{app.name || app.id}</span>
-              <span className="block text-[11.5px] text-muted-foreground" dir="auto">
+              <span className="block text-[12px] text-[var(--ds-ink-muted)]" dir="auto">
                 {app.vertical === "apparel"
                   ? tx(c("تطبيق ملابس", "Apparel app"), locale)
                   : app.vertical === "restaurant"
@@ -102,21 +105,17 @@ export default function ChooseApp() {
           </button>
         ))}
       </div>
-      <button
-        type="button"
-        onClick={() => navigate("/apps/new")}
-        className="mt-4 flex w-full items-center justify-center gap-3 rounded-xl border border-dashed border-border px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:border-primary hover:text-primary"
-      >
+      <DsButton variant="secondary" size="lg" onClick={() => navigate("/apps/new")} className="mt-4 w-full border-dashed">
         <Plus className="h-4 w-4" aria-hidden="true" />
         {tx(c("تطبيق جديد", "New app"), locale)}
-      </button>
-      <button
-        type="button"
-        className="auth-link inline-flex mt-4"
+      </DsButton>
+      <DsButton
+        variant="ghost"
+        className="mt-2"
         onClick={async () => { await logout(); navigate("/login"); }}
       >
         {tx(c("تسجيل الخروج", "Sign out"), locale)}
-      </button>
+      </DsButton>
     </AuthLayout>
   );
 }

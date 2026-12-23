@@ -670,6 +670,7 @@ export default {
   // Home
   "home.apparelDashboard.title": "لوحة تحكم متجر الملابس",
   "home.apparelDashboard.period": "آخر 30 يوماً",
+  "home.loading": "جارٍ تحميل لوحة التحكم…",
   "home.businessPulse.title": "نبض الأعمال",
   "home.netSales": "صافي المبيعات (آخر 30 يوم)",
   "home.orders": "الطلبات (آخر 30 يوم)",

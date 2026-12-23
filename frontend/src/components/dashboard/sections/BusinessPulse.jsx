@@ -1,6 +1,8 @@
 import React from "react";
 import { DollarSign, ShoppingBag, Sparkles, TrendingUp, Users } from "lucide-react";
-import { KpiCard, KpiSkeleton } from "@/components/dashboard/ui";
+import { DashKpi, DashKpiSkeleton } from "@/components/dashboard/DashCard";
+import { Notice } from "@/components/ds";
+import "@/components/ds/ds.css";
 import { formatCount, formatCurrency } from "@/lib/dashboardData";
 import { useI18n, useT } from "@/lib/i18n";
 import { freshnessLabel } from "@/components/analytics/MetricCard";
@@ -26,62 +28,65 @@ export default function BusinessPulse() {
   if (!live) {
     return (
       <div className="grid auto-rows-fr grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5" data-testid="dash-pulse">
-        {usage?.error && <div role="status" className="col-span-full flex items-center justify-between gap-3 text-[11.5px] text-muted-foreground">
-          <span>{usage.error}</span>
-          <button type="button" onClick={usage.retry} className="shrink-0 text-primary hover:underline">{t("common.retry", "Retry")}</button>
-        </div>}
-        {[0, 1, 2, 3, 4].map((i) => <KpiSkeleton key={i} className={i === 4 ? "col-span-2 xl:col-span-1" : undefined} />)}
+        {usage?.error && (
+          <div className="col-span-full">
+            <Notice tone="warning" action={{ label: t("common.retry", "Retry"), onClick: usage.retry }}>{usage.error}</Notice>
+          </div>
+        )}
+        {[0, 1, 2, 3, 4].map((i) => <DashKpiSkeleton key={i} className={i === 4 ? "col-span-2 xl:col-span-1" : undefined} />)}
       </div>
     );
   }
 
   return (
     <div className="grid auto-rows-fr grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5" data-testid="dash-pulse">
-      {live.dashboardError && <div role="alert" className="col-span-full flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-        <span>{live.dashboardError}</span>
-        <button type="button" onClick={live.retryDashboard} className="shrink-0 underline">{t("common.retry", "Retry")}</button>
-      </div>}
-      {usage?.error && <div role="status" className="col-span-full flex items-center justify-between gap-3 text-[11.5px] text-muted-foreground">
-        <span>{usage.error}</span>
-        <button type="button" onClick={usage.retry} className="shrink-0 text-primary hover:underline">{t("common.retry", "Retry")}</button>
-      </div>}
-      <KpiCard
+      {live.dashboardError && (
+        <div className="col-span-full">
+          <Notice tone="danger" action={{ label: t("common.retry", "Retry"), onClick: live.retryDashboard }}>{live.dashboardError}</Notice>
+        </div>
+      )}
+      {usage?.error && (
+        <div className="col-span-full">
+          <Notice tone="warning" action={{ label: t("common.retry", "Retry"), onClick: usage.retry }}>{usage.error}</Notice>
+        </div>
+      )}
+      <DashKpi
         label={t("home.netSales")}
         value={netSales == null ? "—" : formatCurrency(netSales)}
         sub={orders == null ? undefined : t("home.xOrders", { n: orders })}
         delta={live.netSalesDelta}
         to="/cashier/pos"
-        accent={{ icon: <DollarSign />, bg: "bg-primary/10", color: "text-primary" }}
+        icon={DollarSign}
       />
-      <KpiCard
+      <DashKpi
         label={t("home.orders")}
         value={orders == null ? "—" : formatCount(orders)}
         delta={live.ordersDelta}
         to="/cashier/pos"
-        accent={{ icon: <ShoppingBag />, bg: "bg-accent/10", color: "text-accent" }}
+        icon={ShoppingBag}
       />
-      <KpiCard
+      <DashKpi
         label={t("home.customers")}
         value={customers == null ? "—" : formatCount(customers)}
         to="/customers"
-        accent={{ icon: <Users />, bg: "bg-muted", color: "text-muted-foreground" }}
+        icon={Users}
       />
-      <KpiCard
+      <DashKpi
         label={t("home.aiOrders")}
         value={aiOrders == null ? "—" : formatCount(aiOrders)}
         sub={aiOrders == null ? undefined : t("home.aiOrdersHint")}
         to="/sales-assistant"
-        accent={{ icon: <Sparkles />, bg: "bg-chart-3/15", color: "text-chart-3" }}
+        icon={Sparkles}
       />
-      <KpiCard className="col-span-2 xl:col-span-1"
+      <DashKpi className="col-span-2 xl:col-span-1"
         label={t("home.aiSpend")}
         value={aiCost == null ? "—" : formatCurrency(Number(aiCost), false, "USD")}
         sub={t("home.thisMonth")}
         to="/usage"
-        accent={{ icon: <TrendingUp />, bg: "bg-chart-3/15", color: "text-chart-3" }}
+        icon={TrendingUp}
       />
       {live.asOf && (
-        <p className="col-span-full text-[11.5px] tabular-nums text-muted-foreground">
+        <p className="col-span-full text-[12px] tabular-nums text-[var(--ds-ink-muted)]">
           {freshnessLabel(live.asOf, t, lang, live.timezone)}
         </p>
       )}
