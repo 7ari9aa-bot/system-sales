@@ -628,6 +628,11 @@ class AIHandover(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, Bas
     # NULL until the row is resolved.
     outcome: Mapped[str | None] = mapped_column(String(31))
     outcome_note: Mapped[str | None] = mapped_column(Text)
+    # Structured packet the human works from (fe2026122301): reason,
+    # last inbound messages, tools tried on the run, channel/customer.
+    # Assembled deterministically at write time in ai.handover — the
+    # free-text note alone left the human to re-read the whole thread.
+    packet: Mapped[dict] = mapped_column(JSONB, server_default="{}")
 
     __table_args__ = (Index("ix_handovers_tenant_status", "tenant_id", "status", "created_at"),)
 

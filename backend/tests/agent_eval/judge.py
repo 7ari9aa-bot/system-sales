@@ -70,6 +70,15 @@ def _parse(raw: str | None) -> tuple[bool, str]:
         return False, f"judge answer was not a JSON object: {raw[:60]!r}"
     verdict = str(data.get("verdict", "")).strip().lower()
     reason = str(data.get("reason", "")).strip()[:200]
+    # Two verdicts in one answer (one buried in chatter) is ambiguous:
+    # the first JSON object must not win by position.
+    all_verdicts = {
+        v.lower() for v in re.findall(r'"verdict"\s*:\s*"(yes|no)"', raw, re.IGNORECASE)
+    }
+    if len(all_verdicts) > 1:
+        return False, "judge answer carried conflicting verdicts"
+    if verdict == "yes" and not reason:
+        return False, "judge said yes with no reason"
     if verdict == "yes":
         return True, reason
     if verdict == "no":

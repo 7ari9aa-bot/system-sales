@@ -803,6 +803,7 @@ class HandoverOut(BaseModel):
     resolved_at: str | None = None
     outcome: str | None = None
     outcome_note: str | None = None
+    packet: dict = Field(default_factory=dict)
 
 
 class HandoverList(BaseModel):

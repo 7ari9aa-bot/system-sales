@@ -156,6 +156,30 @@ async def _segment_all(db, tenant_id):
     return segment
 
 
+async def _start(db, tenant_id, campaign, segment=None, **kwargs):
+    """Preview -> approve -> start: the only way a blast begins now."""
+    from datetime import datetime
+
+    if segment is None:
+        segment = await _segment_all(db, tenant_id)
+        customer = await _customer(db, tenant_id, f"+1999{uuid.uuid4().int % 10**7:07d}")
+        await _grant_marketing(db, tenant_id, customer.id)
+    config = {"body": "عرض جديد", "channel": "whatsapp"}
+    preview = await CampaignExecutionService.preview_campaign(
+        db, tenant_id, campaign_id=campaign.id, segment_id=segment.id, config=config
+    )
+    return await CampaignExecutionService.start_campaign(
+        db,
+        tenant_id,
+        campaign_id=campaign.id,
+        segment_id=segment.id,
+        config=config,
+        approval_hash=preview["approval_hash"],
+        approval_expires_at=datetime.fromisoformat(preview["approval_expires_at"]),
+        **kwargs,
+    )
+
+
 def _fake_redis(monkeypatch, tenant_id):
     """Pin the tenant's MESSAGES_OUTBOUND counter so the batch cap is real."""
     from fakeredis.aioredis import FakeRedis
@@ -171,15 +195,18 @@ def _fake_redis(monkeypatch, tenant_id):
 
 
 async def test_pump_completes_a_run_without_an_audience(db, tenant_ctx):
-    """The started event drives ONE batch; with no recipients the run ends
-    and the completion event rides the same transaction."""
+    """The started event drives batches until the snapshot is exhausted;
+    the completion event rides the same transaction. (A blast with no
+    consented audience can no longer start at all — see the gate tests.)"""
     from app.workers.campaign_worker import process_campaign_run_event
 
     tenant_id = tenant_ctx.tenant_id
     campaign = await _campaign(db, tenant_id)
-    run = await CampaignExecutionService.start_campaign(db, tenant_id, campaign_id=campaign.id)
+    run = await _start(db, tenant_id, campaign)
 
     outcome = await process_campaign_run_event(db, tenant_id, run.id)
+    if outcome == "batched":
+        outcome = await process_campaign_run_event(db, tenant_id, run.id)
     assert outcome == "completed"
     assert run.status == CampaignRunStatus.COMPLETED.value
     completed = (
@@ -194,18 +221,8 @@ async def test_pump_completes_a_run_without_an_audience(db, tenant_ctx):
         .all()
     )
     assert len(completed) == 1
-    batched = (
-        (
-            await db.execute(
-                select(OutboxEvent).where(
-                    OutboxEvent.payload["event_type"].astext == "campaign.run.batch"
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    assert batched == []
+    assert completed[0].payload["total_recipients"] == 1
+    assert run.sent_count + run.failed_count == run.total_recipients
 
 
 async def test_pump_caps_a_batch_at_the_outbound_budget_and_queues_the_next(
@@ -225,9 +242,7 @@ async def test_pump_caps_a_batch_at_the_outbound_budget_and_queues_the_next(
         customer = await _customer(db, tenant_id, phone)
         await _grant_marketing(db, tenant_id, customer.id)
 
-    run = await CampaignExecutionService.start_campaign(
-        db, tenant_id, campaign_id=campaign.id, segment_id=segment.id
-    )
+    run = await _start(db, tenant_id, campaign, segment)
 
     # Counter one unit below the limit: exactly one message of remaining budget.
     limit = 10_000  # DEFAULT_DAILY_BUDGETS[MESSAGES_OUTBOUND]
@@ -274,9 +289,7 @@ async def test_pump_defers_when_the_outbound_budget_is_exhausted(monkeypatch, db
     segment = await _segment_all(db, tenant_id)
     customer = await _customer(db, tenant_id, "+10000000009")
     await _grant_marketing(db, tenant_id, customer.id)
-    run = await CampaignExecutionService.start_campaign(
-        db, tenant_id, campaign_id=campaign.id, segment_id=segment.id
-    )
+    run = await _start(db, tenant_id, campaign, segment)
 
     fake, key = _fake_redis(monkeypatch, tenant_id)
     await fake.set(key, 10_000)  # at the limit: zero remaining
@@ -299,9 +312,7 @@ async def test_pump_defers_when_the_worker_time_budget_is_exhausted(monkeypatch,
     segment = await _segment_all(db, tenant_id)
     customer = await _customer(db, tenant_id, "+10000000010")
     await _grant_marketing(db, tenant_id, customer.id)
-    run = await CampaignExecutionService.start_campaign(
-        db, tenant_id, campaign_id=campaign.id, segment_id=segment.id
-    )
+    run = await _start(db, tenant_id, campaign, segment)
 
     fake, _ = _fake_redis(monkeypatch, tenant_id)
     worker_key = fairness._budget_key(tenant_id, fairness.ResourceType.WORKER_SECONDS)
@@ -317,7 +328,7 @@ async def test_pump_of_a_paused_run_is_a_noop(db, tenant_ctx):
 
     tenant_id = tenant_ctx.tenant_id
     campaign = await _campaign(db, tenant_id)
-    run = await CampaignExecutionService.start_campaign(db, tenant_id, campaign_id=campaign.id)
+    run = await _start(db, tenant_id, campaign)
     await CampaignExecutionService.pause(db, tenant_id, run.id)
 
     assert await process_campaign_run_event(db, tenant_id, run.id) == "not_running"
@@ -347,7 +358,7 @@ async def test_start_campaign_stages_a_run_started_envelope(db, tenant_ctx):
     tenant_id = tenant_ctx.tenant_id
     campaign = await _campaign(db, tenant_id)
 
-    run = await CampaignExecutionService.start_campaign(db, tenant_id, campaign_id=campaign.id)
+    run = await _start(db, tenant_id, campaign)
 
     row = (
         await db.execute(
@@ -364,14 +375,20 @@ async def test_start_campaign_stages_a_run_started_envelope(db, tenant_ctx):
 
 
 async def test_completing_an_empty_run_stages_the_completed_envelope(db, tenant_ctx):
-    """A run with no audience completes on its first batch and the completion
+    """Exhausting the audience snapshot completes the run and the completion
     is an event like everything else (§19: mutations, then outbox)."""
     tenant_id = tenant_ctx.tenant_id
     campaign = await _campaign(db, tenant_id, name="Empty Camp")
-    run = await CampaignExecutionService.start_campaign(db, tenant_id, campaign_id=campaign.id)
+    run = await _start(db, tenant_id, campaign)
 
     finished = await CampaignExecutionService.process_batch(db, tenant_id, run.id, batch_size=10)
+    if finished.status == CampaignRunStatus.RUNNING.value:
+        finished = await CampaignExecutionService.process_batch(
+            db, tenant_id, run.id, batch_size=10
+        )
     assert finished.status == CampaignRunStatus.COMPLETED.value
+    assert finished.total_recipients == 1
+    assert finished.sent_count + finished.failed_count == 1
 
     row = (
         await db.execute(
@@ -381,5 +398,5 @@ async def test_completing_an_empty_run_stages_the_completed_envelope(db, tenant_
         )
     ).scalar_one()
     assert row.aggregate_id == run.id
-    assert row.payload["sent"] == 0
+    assert row.payload["sent"] + row.payload["failed"] == 1
     assert uuid.UUID(row.meta["tenant_id"]) == tenant_id

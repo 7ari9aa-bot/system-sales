@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from decimal import Decimal
 
 from sqlalchemy import text
@@ -32,7 +32,7 @@ from app.modules.marketing.studio.facts import FactsSnapshot, FactValue
 
 _PRODUCT_SQL = text(
     """
-    SELECT p.id, p.title, p.status,
+    SELECT p.id, p.title, p.status, p.category_id,
            cheapest.price AS price,
            cheapest.compare_at_price AS compare_at_price,
            COALESCE(SUM(CASE
@@ -56,7 +56,7 @@ _PRODUCT_SQL = text(
     LEFT JOIN inventory_balances b
       ON b.variant_id = v.id AND b.tenant_id = p.tenant_id
     WHERE p.tenant_id = :tenant_id AND p.id = :product_id
-    GROUP BY p.id, p.title, p.status, cheapest.price, cheapest.compare_at_price
+    GROUP BY p.id, p.title, p.status, p.category_id, cheapest.price, cheapest.compare_at_price
     """
 )
 
@@ -80,6 +80,75 @@ def _availability(status: str, sellable: int) -> str:
     if sellable <= 5:
         return "low_stock"
     return "in_stock"
+
+
+async def _live_offer(session, tenant_id, *, product_id, category_id, now):
+    """The best live discount rule that applies to this product, or None.
+
+    The offer read model (team2 P2-4): ``discount_rules`` is where offers
+    actually live — active, inside its date window, scoped to the whole
+    order, this product's category, or one of its variants. Segment /
+    warehouse pins are eligibility the post cannot promise to everyone,
+    so a pinned rule is not advertised. Highest priority, then value."""
+    today = (now or datetime.now(UTC)).date()
+    row = (
+        (
+            await session.execute(
+                text(
+                    """
+                    SELECT id, kind, value, code, requires_code, ends_on
+                      FROM discount_rules
+                     WHERE tenant_id = :tenant_id
+                       AND status = 'active'
+                       AND segment_id IS NULL AND warehouse_id IS NULL
+                       AND (starts_on IS NULL OR starts_on <= :today)
+                       AND (ends_on IS NULL OR ends_on >= :today)
+                       AND (
+                         scope = 'order'
+                         OR (scope = 'category' AND target_id = CAST(:category_id AS uuid))
+                         OR (scope = 'variant' AND target_id IN (
+                               SELECT id FROM product_variants
+                                WHERE tenant_id = :tenant_id
+                                  AND product_id = CAST(:product_id AS uuid)
+                                  AND is_active))
+                       )
+                     ORDER BY priority DESC, value DESC
+                     LIMIT 1
+                    """
+                ),
+                {
+                    "tenant_id": str(tenant_id),
+                    "today": today,
+                    "category_id": str(category_id) if category_id else None,
+                    "product_id": str(product_id),
+                },
+            )
+        )
+        .mappings()
+        .first()
+    )
+    return row
+
+
+def _offer_label(offer, *, price, compare) -> str | None:
+    """Catalog-owned offer text composed from the rule's own numbers —
+    never the rule's free-text name, which could claim a different
+    discount than the value that will actually be charged."""
+    if offer is not None:
+        value = Decimal(str(offer["value"]))
+        if value <= 0:
+            return None
+        if offer["kind"] == "percent":
+            label = f"خصم {value.normalize():f}٪"
+        else:
+            label = f"خصم {value.normalize():f}"
+        if offer["requires_code"] and offer["code"]:
+            label = f"{label} بكود {offer['code']}"
+        return label
+    if price is not None and compare is not None and compare > price > 0:
+        pct = int(((Decimal(1) - price / compare) * 100).quantize(Decimal("1")))
+        return f"خصم {pct}٪" if pct > 0 else None
+    return None
 
 
 async def fetch_snapshot(
@@ -123,9 +192,18 @@ async def fetch_snapshot(
     put("availability", _availability(row["status"], sellable), "inventory_balances")
     put("stock_count", sellable, "inventory_balances")
     put("store_name", store, "tenants")
-    # offer_label is catalog-owned offer text; no offer read model is wired
-    # yet, so it stays honestly absent (compiler policy decides).
-    put("offer_label", None, "offers:unwired")
+    offer = await _live_offer(
+        session,
+        tenant_id,
+        product_id=row["id"],
+        category_id=row["category_id"],
+        now=fetched_at,
+    )
+    put(
+        "offer_label",
+        _offer_label(offer, price=price, compare=compare),
+        f"discount_rules:{offer['id']}" if offer else "product_variants:compare_at",
+    )
     return FactsSnapshot(tenant_id=str(tenant_id), product_id=product_id, values=values)
 
 
@@ -179,14 +257,37 @@ class PublishFactProvider:
         refs = tuple(record.approved_facts.product_refs)
         if not refs:
             raise FactsUnavailableError("publish record carries no product refs")
+        offer_ends_at = record.approved_facts.offer_ends_at
         if record.approved_facts.offer_id is not None:
-            # No offer read model is wired yet. Copying the approved
-            # offer into "current" facts would fake the re-check, so
-            # fail closed until offers can be re-read for real.
-            raise FactsUnavailableError(
-                "approved post carries an offer but no offer read model "
-                "is wired; refusing to publish on unverifiable offer facts"
+            # Re-read the approved offer from discount_rules: it must
+            # still exist, be active and be inside its window, or the
+            # post would advertise a discount the till no longer gives.
+            today = datetime.now(UTC).date()
+            offer = (
+                (
+                    await self._session.execute(
+                        text(
+                            "SELECT status, starts_on, ends_on FROM discount_rules "
+                            "WHERE tenant_id = :t AND id = CAST(:id AS uuid)"
+                        ),
+                        {"t": str(record.tenant_id), "id": str(record.approved_facts.offer_id)},
+                    )
+                )
+                .mappings()
+                .first()
             )
+            if (
+                offer is None
+                or offer["status"] != "active"
+                or (offer["starts_on"] and offer["starts_on"] > today)
+                or (offer["ends_on"] and offer["ends_on"] < today)
+            ):
+                raise FactsUnavailableError(
+                    "approved offer is no longer live; refusing to publish "
+                    "a discount the shop no longer honours"
+                )
+            if offer["ends_on"]:
+                offer_ends_at = datetime.combine(offer["ends_on"], time.max, tzinfo=UTC)
         rows = []
         for ref in refs:
             row = await _product_row(self._session, record.tenant_id, ref)
@@ -243,8 +344,8 @@ class PublishFactProvider:
                 _availability(r["status"], int(r["sellable"] or 0)) != "out_of_stock" for r in rows
             ),
             quantity=sellable,
-            offer_id=None,
-            offer_ends_at=record.approved_facts.offer_ends_at,
+            offer_id=record.approved_facts.offer_id,
+            offer_ends_at=offer_ends_at,
         )
         account = AccountSnapshot(
             account_id=record.account_id,
