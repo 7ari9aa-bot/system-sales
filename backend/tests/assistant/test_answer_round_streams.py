@@ -33,6 +33,7 @@ async def test_the_round_after_a_tool_result_is_written_without_tools_and_stream
             args_schema=_Empty,
             handler=lambda _session, _tenant_id, **_kwargs: {"ok": True},
             risk_level="LOW",
+            effect="read",
         ),
         allow_override=True,
     )

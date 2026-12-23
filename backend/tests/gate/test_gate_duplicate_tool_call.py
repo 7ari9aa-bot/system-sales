@@ -63,6 +63,7 @@ async def test_gate_a_replayed_tool_call_executes_its_handler_exactly_once(
         args_schema=_NoArgs,
         handler=handler,
         risk_level="LOW",
+        effect="read",
     )
     monkeypatch.setitem(ai_tools.TOOLS, TOOL_NAME, spec)
 
@@ -117,6 +118,7 @@ async def test_gate_a_different_tool_call_id_is_a_distinct_action(
         args_schema=_NoArgs,
         handler=handler,
         risk_level="LOW",
+        effect="read",
     )
     monkeypatch.setitem(ai_tools.TOOLS, TOOL_NAME, spec)
 

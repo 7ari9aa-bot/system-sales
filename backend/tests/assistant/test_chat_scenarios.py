@@ -850,6 +850,7 @@ async def test_chat_14_a_tool_that_throws_is_contained_and_correlated(
             args_schema=_Empty,
             handler=_boom,
             risk_level="LOW",
+            effect="read",
         ),
         allow_override=True,
     )

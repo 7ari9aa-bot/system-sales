@@ -48,10 +48,25 @@ def gated_tools():
 
     register_tool(
         ToolSpec(
-            name=GATED, description="g", args_schema=_NoArgs, handler=gated, requires="finance:read"
+            name=GATED,
+            description="g",
+            args_schema=_NoArgs,
+            handler=gated,
+            requires="finance:read",
+            risk_level="LOW",
+            effect="read",
         )
     )
-    register_tool(ToolSpec(name=OPEN, description="o", args_schema=_NoArgs, handler=open_))
+    register_tool(
+        ToolSpec(
+            name=OPEN,
+            description="o",
+            args_schema=_NoArgs,
+            handler=open_,
+            risk_level="LOW",
+            effect="read",
+        )
+    )
     # The runner drops any tool the agent KIND does not list, before the permission filter even
     # runs, so the probe kind has to list both or every test here would pass on an empty set.
     AgentRegistry.register(
