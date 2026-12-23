@@ -1042,7 +1042,7 @@ async def test_chat_07_the_cause_named_is_measured_on_money_not_on_order_count(d
         )
     await db.flush()
 
-    with asking_with({"orders:read", "analytics:read"}):
+    with asking_with({"orders:read", "analytics:read", "finance:read"}):
         result = await si_tools._si_why(db, tid, focus="drivers", days=30)
 
     top = result["drivers"][0]

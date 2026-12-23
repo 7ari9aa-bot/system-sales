@@ -4,7 +4,8 @@
 were four more choices for the model on every question. `focus` picks which
 tested analysis runs; the analyses themselves are untouched. These tests pin that each
 focus reaches the right one with the right arguments, that none of the four old names is offered
-next to it, and that no permission was added or dropped by the split.
+next to it, and that each focus checks its own permission (drivers/seasonality decompose
+revenue, customers counts buyers, fulfillment reads shipments).
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ import pytest
 
 from app.core.errors import ValidationError
 from app.modules.ai.agents.sales_intelligence import tools as T
+from app.modules.ai.agents.sales_intelligence.permissions import asking_with
 from app.modules.ai.tools import get_tool
 from app.modules.customers.models import Customer
 from app.modules.orders.models import Order, Shipment
@@ -52,6 +54,13 @@ def _same(new, old, _path="") -> bool:
     return new == old
 
 
+@pytest.fixture(autouse=True)
+def _asker():
+    """The parity reads run as an asker holding every focus's permission."""
+    with asking_with({"finance:read", "customers:read", "orders:read"}):
+        yield
+
+
 def test_the_four_old_tools_are_replaced_by_the_analysis_tool():
     assert "si_sales_analysis" in T.SI_TOOLS
     assert "si_why" not in T.SI_TOOLS
@@ -59,11 +68,12 @@ def test_the_four_old_tools_are_replaced_by_the_analysis_tool():
         assert name not in T.SI_TOOLS, f"{name} must not be offered"
 
 
-def test_the_why_reads_need_no_permission_and_are_low_risk():
+def test_the_why_tool_is_mixed_permission_and_low_risk():
     T.register_si_tools()
     spec = get_tool("si_sales_analysis")
     assert spec is not None
-    # the four it replaces had no requirement; the merge must not add or drop one
+    # four focuses, three permissions: no single requires can hide it, so
+    # each focus checks its own inside the handler (per-read tests pin it)
     assert spec.requires is None
     assert spec.risk_level == "LOW"
 

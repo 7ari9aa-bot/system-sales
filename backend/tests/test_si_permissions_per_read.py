@@ -32,7 +32,17 @@ READS = [
     ("si_cashier", {}, "orders:read"),
     ("si_order_lookup", {"query": "1001"}, "orders:read"),
     ("si_customer_lookup", {"query": "ahmed"}, "customers:read"),
-    ("si_audience", {"view": "top_customers"}, "customers:read"),
+    # top spenders: customers names them, finance prices what they spent
+    ("si_audience", {"view": "top_customers"}, ("customers:read", "finance:read")),
+    ("si_audience", {"view": "customers"}, ("customers:read", "conversations:read")),
+    ("si_audience", {"view": "channels"}, "conversations:read"),
+    ("si_audience", {"view": "comments"}, "conversations:read"),
+    # sales analysis: drivers/seasonality decompose revenue, customers
+    # counts buyers, fulfillment reads shipments
+    ("si_sales_analysis", {"focus": "drivers"}, "finance:read"),
+    ("si_sales_analysis", {"focus": "seasonality"}, "finance:read"),
+    ("si_sales_analysis", {"focus": "customers"}, "customers:read"),
+    ("si_sales_analysis", {"focus": "fulfillment"}, "orders:read"),
     # who owes the shop money: a debt is a money amount, like refunds and the drawer
     ("si_shop_money", {"view": "refunds"}, "finance:read"),
     ("si_shop_money", {"view": "drawer"}, "finance:read"),
@@ -99,7 +109,7 @@ def test_a_gated_tool_is_hidden_from_an_asker_without_its_permission():
     specs = [TOOLS[name] for name in T.SI_TOOLS]
     for tool, _call, needs in READS:
         if TOOLS[tool].requires is None:
-            continue  # si_audience: activity is open, top_customers gates inside
+            continue  # mixed-permission tool: each read gates inside
         assert TOOLS[tool].requires == needs, tool
         shown = {s.name for s in tools_visible_to(specs, EVERY_CODE - {needs})}
         assert tool not in shown, tool
@@ -113,8 +123,9 @@ def test_a_gated_tool_is_hidden_from_an_asker_without_its_permission():
 @pytest.mark.parametrize("tool,call,needs", READS)
 async def test_a_read_refuses_everyone_who_lacks_its_permission(db, tenant_ctx, tool, call, needs):
     handler = TOOLS[tool].handler
+    needed = {needs} if isinstance(needs, str) else set(needs)
     # holding every OTHER permission is not enough
-    with asking_with(EVERY_CODE - {needs}), pytest.raises(ValidationError, match="not allowed"):
+    with asking_with(EVERY_CODE - needed), pytest.raises(ValidationError, match="not allowed"):
         await handler(db, tenant_ctx.tenant_id, **call)
     with asking_with(set()), pytest.raises(ValidationError, match="not allowed"):
         await handler(db, tenant_ctx.tenant_id, **call)
@@ -128,7 +139,8 @@ async def test_a_read_refuses_everyone_who_lacks_its_permission(db, tenant_ctx, 
 async def test_a_read_runs_for_the_asker_who_holds_its_permission(
     db, tenant_ctx, tool, call, needs
 ):
-    with asking_with({needs}):
+    needed = {needs} if isinstance(needs, str) else set(needs)
+    with asking_with(needed):
         out = await TOOLS[tool].handler(db, tenant_ctx.tenant_id, **call)
     assert isinstance(out, dict)
 

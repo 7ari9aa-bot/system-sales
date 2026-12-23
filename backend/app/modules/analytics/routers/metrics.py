@@ -22,8 +22,8 @@ from ._deps import (  # noqa: E402
     _MONEY_METRICS,
     _SINCE_DOC,
     _UNTIL_DOC,
+    AnalyticsReadCtx,
     MetricRegistry,
-    TenantCtxDep,
     _as_json,
     _bind_window,
     router,
@@ -31,7 +31,7 @@ from ._deps import (  # noqa: E402
 
 
 @router.get("/metrics/definitions", response_model=schemas.MetricDefinitionListOut)
-async def list_metric_definitions(ctx: TenantCtxDep) -> dict[str, Any]:
+async def list_metric_definitions(ctx: AnalyticsReadCtx) -> dict[str, Any]:
     """§167: list every canonical metric definition."""
     return {"items": MetricRegistry.definitions(), "next_cursor": None}
 
@@ -43,7 +43,7 @@ async def list_metric_definitions(ctx: TenantCtxDep) -> dict[str, Any]:
 )
 async def compute_metric(
     metric_name: str,
-    ctx: TenantCtxDep,
+    ctx: AnalyticsReadCtx,
     since: Annotated[datetime, Query(description=_SINCE_DOC)],
     until: Annotated[datetime | None, Query(description=_UNTIL_DOC)] = None,
 ) -> dict[str, Any]:
