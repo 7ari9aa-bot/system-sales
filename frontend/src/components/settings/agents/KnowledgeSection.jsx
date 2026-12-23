@@ -9,6 +9,7 @@ import { Link } from "react-router-dom";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { AgentRailSection, Field } from "./AgentSection";
+import { DsButton, Notice, PageState } from "@/components/ds";
 
 export default function KnowledgeSection() {
   const t = useT();
@@ -58,33 +59,33 @@ export default function KnowledgeSection() {
 
   return (
     <AgentRailSection id="agent-knowledge" testId="agent-knowledge" title={t("agentSettings.sections.knowledge")} desc={t("agentSettings.knowledge.desc")}>
-      <p className="mt-2 rounded-lg bg-surface px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
+      <p className="mt-2 rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-subtle)] px-3 py-2 text-[12.5px] leading-6 text-[var(--ds-ink-muted)]">
         {t("agentSettings.knowledge.liveNote")}
       </p>
-      <p className="mt-2 rounded-lg bg-surface px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
+      <p className="mt-2 rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-subtle)] px-3 py-2 text-[12.5px] leading-6 text-[var(--ds-ink-muted)]">
         {t("agentSettings.knowledge.hoursNote")}
       </p>
       <p className="mt-2 text-[12.5px] leading-6 text-muted-foreground">
-        <Link to="/settings/returns" className="font-medium text-primary hover:underline">
+        <Link to="/settings/returns" className="font-medium text-[var(--ds-link)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ds-focus)]">
           {t("agentSettings.knowledge.policiesLink")}
         </Link>
       </p>
 
       {items === null ? (
-        <p role="status" className="mt-3 text-[12.5px] text-muted-foreground">
-          {t("common.loading", "Loading…")}
-        </p>
+        <PageState kind="loading" title={t("common.loading", "Loading…")} />
       ) : loadError ? (
-        <p role="alert" className="mt-3 text-[12.5px] text-destructive">
-          {t("agentSettings.knowledge.loadError")}{" "}
-          <button type="button" onClick={load} className="underline">
-            {t("common.retry", "Retry")}
-          </button>
-        </p>
+        <div className="mt-3">
+          <Notice
+            tone="danger"
+            action={{ label: t("common.retry", "Retry"), onClick: load }}
+          >
+            {t("agentSettings.knowledge.loadError")}
+          </Notice>
+        </div>
       ) : items.length === 0 ? (
-        <p className="mt-3 text-[12.5px] text-muted-foreground">{t("agentSettings.knowledge.empty")}</p>
+        <PageState kind="empty-first" title={t("agentSettings.knowledge.empty")} />
       ) : (
-        <ul className="mt-3 divide-y divide-border">
+        <ul className="mt-3 divide-y divide-[var(--ds-line)]">
           {items.map((item) => (
             <li key={item.id} className="py-2 text-[13px] font-medium">
               {item.title}
@@ -93,7 +94,7 @@ export default function KnowledgeSection() {
         </ul>
       )}
 
-      <div className="mt-4 space-y-3 border-t border-border pt-4">
+      <div className="mt-4 space-y-3 border-t border-[var(--ds-line)] pt-4">
         <Field label={t("agentSettings.knowledge.title")} htmlFor="agent-knowledge-title">
           <input
             id="agent-knowledge-title"
@@ -101,7 +102,7 @@ export default function KnowledgeSection() {
             value={title}
             maxLength={255}
             onChange={(e) => setTitle(e.target.value)}
-            className="w-full max-w-md rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] outline-none focus:border-primary/40"
+            className="ds-input max-w-md"
           />
         </Field>
         <Field label={t("agentSettings.knowledge.text")} htmlFor="agent-knowledge-text">
@@ -110,25 +111,24 @@ export default function KnowledgeSection() {
             value={text}
             rows={3}
             onChange={(e) => setText(e.target.value)}
-            className="w-full max-w-xl rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] outline-none focus:border-primary/40"
+            className="ds-input max-w-xl"
           />
         </Field>
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            disabled={!title.trim() || !text.trim() || adding}
+          <DsButton
+            disabled={!title.trim() || !text.trim()}
+            loading={adding}
             onClick={add}
-            className="rounded-lg bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground disabled:opacity-50"
           >
             {adding ? t("agentSettings.knowledge.adding") : t("agentSettings.knowledge.add")}
-          </button>
+          </DsButton>
           {notice ? (
             <span role="status" className="text-[12.5px] font-medium text-success">
               {notice}
             </span>
           ) : null}
           {error ? (
-            <span role="alert" className="text-[12.5px] text-destructive">
+            <span role="alert" className="text-[12.5px] text-[var(--ds-danger)]">
               {error}
             </span>
           ) : null}

@@ -13,6 +13,7 @@ import { approvalEntityLabel, approvalPayloadLines, approvalRiskLabel } from "@/
 import { formatCurrency } from "@/lib/regional";
 import { AgentRailSection } from "./AgentSection";
 import { isDefaultAgentName } from "@/lib/agentSettings";
+import { DsButton, Notice } from "@/components/ds";
 
 const KIND_LABEL_KEY = {
   sales_intelligence: "settings.agents.storeAssistant",
@@ -100,12 +101,10 @@ export default function ConsoleSection({ agents, onAgentsChange }) {
     <AgentRailSection id="agent-console" testId="agent-console" title={t("agentSettings.sections.console")} desc={t("agentSettings.console.desc")}>
 
       {error ? (
-        <p role="alert" className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive">
-          {error}
-        </p>
+        <div className="mt-3"><Notice tone="danger">{error}</Notice></div>
       ) : null}
 
-      <ul className="mt-3 divide-y divide-border">
+      <ul className="mt-3 divide-y divide-[var(--ds-line)]">
         {(agents ?? []).map((agent) => (
           <li key={agent.id} className="flex flex-wrap items-center gap-3 py-2.5">
             <span className="min-w-0 w-[min(420px,100%)]">
@@ -114,17 +113,17 @@ export default function ConsoleSection({ agents, onAgentsChange }) {
                 {agent.is_active ? t("agentSettings.console.active") : t("agentSettings.console.inactive")}
               </span>
             </span>
-            <button
-              type="button"
-              disabled={busy === `toggle-${agent.id}`}
+            <DsButton
+              variant="secondary"
+              size="sm"
+              loading={busy === `toggle-${agent.id}`}
               onClick={() => toggle(agent)}
-              className="rounded-lg border border-border px-3 py-1.5 text-[12.5px] font-medium hover:bg-surface disabled:opacity-50"
             >
               {t(agent.is_active ? "agentSettings.console.stop" : "agentSettings.console.start").replace(
                 "{name}",
                 nameOf(agent),
               )}
-            </button>
+            </DsButton>
           </li>
         ))}
         {missing.map((kindDef) => (
@@ -132,11 +131,10 @@ export default function ConsoleSection({ agents, onAgentsChange }) {
             <span className="min-w-0 w-[min(420px,100%)] text-[13.5px] font-medium">
               {t(KIND_LABEL_KEY[kindDef.kind] ?? "settings.agents.replyAgent")}
             </span>
-            <button
-              type="button"
-              disabled={busy === `provision-${kindDef.kind}`}
+            <DsButton
+              size="sm"
+              loading={busy === `provision-${kindDef.kind}`}
               onClick={() => provision(kindDef)}
-              className="rounded-lg bg-primary px-3 py-1.5 text-[12.5px] font-medium text-primary-foreground disabled:opacity-50"
             >
               {busy === `provision-${kindDef.kind}`
                 ? t("agentSettings.console.provisioning")
@@ -144,7 +142,7 @@ export default function ConsoleSection({ agents, onAgentsChange }) {
                     "{name}",
                     t(KIND_LABEL_KEY[kindDef.kind] ?? "settings.agents.replyAgent"),
                   )}
-            </button>
+            </DsButton>
           </li>
         ))}
       </ul>
@@ -158,24 +156,24 @@ export default function ConsoleSection({ agents, onAgentsChange }) {
           {t("common.loading", "Loading…")}
         </p>
       ) : approvals.error ? (
-        <p role="alert" className="mt-1 text-[12.5px] text-destructive">
+        <p role="alert" className="mt-1 text-[12.5px] text-[var(--ds-danger)]">
           {approvals.error}{" "}
-          <button type="button" onClick={approvals.retry} className="underline">
+          <DsButton variant="ghost" size="sm" onClick={approvals.retry}>
             {t("common.retry", "Retry")}
-          </button>
+          </DsButton>
         </p>
       ) : pending.length === 0 ? (
         <p className="mt-1 text-[12.5px] text-muted-foreground">{t("agentSettings.console.noApprovals")}</p>
       ) : (
         <ul className="mt-2 space-y-2">
           {pending.slice(0, 5).map((item) => (
-            <li key={item.id} className="rounded-lg border border-border px-3 py-2.5">
+            <li key={item.id} className="rounded-[var(--ds-radius-md)] border border-[var(--ds-line)] bg-[var(--ds-surface)] px-3 py-2.5">
               <p className="text-[12.5px] font-medium">{item.action}</p>
-              <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+              <p className="mt-0.5 text-[12px] text-muted-foreground">
                 {approvalRiskLabel(t, item.risk_level)} · {approvalEntityLabel(t, item.entity_type)}
               </p>
               {item.payload && Object.keys(item.payload).length > 0 ? (
-                <dl className="mt-1 space-y-0.5 text-[11.5px] text-muted-foreground">
+                <dl className="mt-1 space-y-0.5 text-[12px] text-muted-foreground">
                   {approvalPayloadLines(item.payload, t).map(({ key, label, display }) => (
                     <div key={key} className="flex gap-1.5">
                       <dt className="shrink-0 font-medium">{label}</dt>
@@ -185,22 +183,21 @@ export default function ConsoleSection({ agents, onAgentsChange }) {
                 </dl>
               ) : null}
               <span className="mt-2 flex gap-2">
-                <button
-                  type="button"
-                  disabled={busy === `approval-${item.id}`}
+                <DsButton
+                  size="sm"
+                  loading={busy === `approval-${item.id}`}
                   onClick={() => decide(item, "APPROVED")}
-                  className="rounded-md bg-success/10 px-2.5 py-1 text-[12px] font-medium text-success disabled:opacity-50"
                 >
                   {t("agentSettings.console.approve")}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy === `approval-${item.id}`}
+                </DsButton>
+                <DsButton
+                  variant="danger"
+                  size="sm"
+                  loading={busy === `approval-${item.id}`}
                   onClick={() => decide(item, "REJECTED")}
-                  className="rounded-md bg-destructive/10 px-2.5 py-1 text-[12px] font-medium text-destructive disabled:opacity-50"
                 >
                   {t("agentSettings.console.reject")}
-                </button>
+                </DsButton>
               </span>
             </li>
           ))}
@@ -211,9 +208,9 @@ export default function ConsoleSection({ agents, onAgentsChange }) {
       {usage?.error ? (
         <p role="status" className="mt-1 text-[12.5px] text-muted-foreground">
           {usage.error}{" "}
-          <button type="button" onClick={usage.retry} className="text-primary underline">
+          <DsButton variant="ghost" size="sm" onClick={usage.retry}>
             {t("common.retry", "Retry")}
-          </button>
+          </DsButton>
         </p>
       ) : (
         <p className="mt-1 text-[12.5px] text-muted-foreground">

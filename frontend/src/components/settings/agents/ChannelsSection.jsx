@@ -66,7 +66,7 @@ export default function ChannelsSection({ agent, canSave, onSave, onDirtyChange 
       dirty={dirty}
     >
       {isAssistant ? (
-        <p className="rounded-lg bg-surface px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
+        <p className="rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-subtle)] px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
           {t("agentSettings.channels.assistantOnly")}
         </p>
       ) : (
@@ -80,10 +80,10 @@ export default function ChannelsSection({ agent, canSave, onSave, onDirtyChange 
                   type="button"
                   aria-pressed={on}
                   onClick={() => toggle(channel)}
-                  className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
+                  className={`min-h-11 rounded-[var(--ds-radius-md)] border px-3 py-1.5 text-[12.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)] active:bg-[var(--ds-selected)] ${
                     on
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-border bg-background text-muted-foreground hover:text-foreground"
+                      ? "border-[var(--ds-action)] bg-[var(--ds-action-soft)] text-[var(--ds-action-soft-ink)]"
+                      : "border-[var(--ds-line-strong)] bg-[var(--ds-surface)] text-[var(--ds-ink-muted)] hover:bg-[var(--ds-surface-subtle)] hover:text-[var(--ds-ink)]"
                   }`}
                 >
                   {t(`agentSettings.channels.${channel}`)}
@@ -105,7 +105,7 @@ export default function ChannelsSection({ agent, canSave, onSave, onDirtyChange 
             {tools.map((tool) => (
               <li
                 key={tool}
-                className="rounded-md bg-surface px-2 py-1 text-[11.5px] text-muted-foreground"
+                className="rounded-[var(--ds-radius-sm)] bg-[var(--ds-surface-subtle)] px-2 py-1 text-[12px] text-[var(--ds-ink-muted)]"
               >
                 {toolLabel(tool, t)}
               </li>

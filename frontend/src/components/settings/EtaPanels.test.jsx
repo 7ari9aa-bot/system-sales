@@ -240,7 +240,9 @@ describe("ReceiptsView", () => {
 
   it("the chosen filter is marked selected", () => {
     const html = draw([], { group: "rejected" });
-    expect(html).toMatch(/aria-selected="true"[^>]*>مرفوضة/);
+    // Filter chips are pressed buttons, not a fake tablist (ds unification).
+    expect(html).toMatch(/aria-pressed="true"[^>]*>مرفوضة/);
+    expect(html).not.toContain('role="tablist"');
   });
 
   it("says when the list is cut short", () => {

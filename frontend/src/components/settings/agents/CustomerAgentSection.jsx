@@ -151,7 +151,7 @@ export default function CustomerAgentSection({ onDirtyChange }) {
                 const next = Number.parseInt(event.target.value, 10);
                 if (!Number.isNaN(next)) s.setValue(CUSTOMER_KEYS.maxTurnsBeforeHandoff, next);
               }}
-              className="h-[38px] w-24 rounded-lg border border-border bg-background px-3 text-[13px]"
+              className="ds-input max-w-24"
             />
           </Field>
           <ToggleRow
@@ -169,7 +169,7 @@ export default function CustomerAgentSection({ onDirtyChange }) {
         </fieldset>
       )}
       {s.conflict ? (
-        <p role="alert" className="text-[12.5px] text-destructive">
+        <p role="alert" className="text-[12.5px] text-[var(--ds-danger)]">
           {s.conflict.message}
         </p>
       ) : null}

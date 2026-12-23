@@ -56,7 +56,7 @@ export default function BehaviourSection({ agent, canSave, onSave, onDirtyChange
       dirty={dirty}
     >
       {isAssistant ? (
-        <p className="rounded-lg bg-surface px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
+        <p className="rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-subtle)] px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
           {t("agentSettings.behaviour.assistantOnly")}
         </p>
       ) : (
@@ -70,7 +70,7 @@ export default function BehaviourSection({ agent, canSave, onSave, onDirtyChange
               id={`agent-autonomy-${action}`}
               value={autonomy[action]}
               onChange={(e) => setAutonomy((cur) => ({ ...cur, [action]: e.target.value }))}
-              className="rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] outline-none focus:border-primary/40"
+              className="ds-input max-w-56"
             >
               {AUTONOMY_MODES.map((mode) => (
                 <option key={mode} value={mode}>
@@ -92,9 +92,9 @@ export default function BehaviourSection({ agent, canSave, onSave, onDirtyChange
           onChange={(e) => setHandoff(e.target.value)}
           maxLength={HANDOFF_RULES_MAX_CHARS}
           rows={3}
-          className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] leading-6 outline-none focus:border-primary/40"
+          className="ds-input resize-y"
         />
-        <p className="mt-1 text-[11.5px] text-muted-foreground">
+        <p className="mt-1 text-[12px] text-muted-foreground">
           {t("agentSettings.behaviour.left").replace("{n}", String(handoffLeft))}
         </p>
       </Field>

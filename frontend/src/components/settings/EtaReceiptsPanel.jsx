@@ -15,13 +15,14 @@
  * cashier screen.
  */
 import React from "react";
-import { Loader2 } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { groupQuery } from "@/cashier/api/receiptTracking";
 import { cn } from "@/lib/utils";
 import { ListFillerRows } from "@/lib/tableDensity";
+import { DsButton, Notice, PageState } from "@/components/ds";
+import "@/components/ds/ds.css";
 
 const GROUPS = ["", "rejected", "retrying", "waiting", "accepted", "cancelled"];
 
@@ -61,17 +62,17 @@ const SUMMARY_CARDS = [
 ];
 
 const CARD_TONE = {
-  danger: "border-red-200 bg-red-50 text-red-700",
-  ok: "border-emerald-200 bg-emerald-50 text-emerald-700",
-  muted: "border-border bg-muted/40 text-muted-foreground",
+  danger: "border-[var(--ds-danger)] bg-[var(--ds-danger-soft)] text-[var(--ds-danger)]",
+  ok: "border-[var(--ds-success)] bg-[var(--ds-success-soft)] text-[var(--ds-success)]",
+  muted: "border-[var(--ds-line)] bg-[var(--ds-surface-subtle)] text-[var(--ds-ink-muted)]",
 };
 
 const ROW_TONE = {
-  expired: "border-red-300 bg-red-50",
-  urgent: "border-orange-300 bg-orange-50",
-  fix: "border-amber-200 bg-amber-50/60",
-  retrying: "border-border bg-muted/30",
-  ok: "border-border bg-card",
+  expired: "bg-[var(--ds-danger-soft)]",
+  urgent: "bg-[var(--ds-warning-soft)]",
+  fix: "bg-[var(--ds-warning-soft)]",
+  retrying: "bg-[var(--ds-surface-subtle)]",
+  ok: "bg-[var(--ds-surface)]",
 };
 
 /** "3d 14h" / "5h": the time left to replace a refused receipt, in whole units. Pure. */
@@ -100,38 +101,35 @@ export function ReceiptsView({ summary, receipts, total, group, onGroup, t }) {
                 : "muted"
               : c.tone;
           return (
-            <div key={c.key} className={cn("rounded-lg border p-2.5", CARD_TONE[tone])} data-card={c.key}>
-              <div className="text-[11px]">{t(c.labelKey)}</div>
+            <div key={c.key} className={cn("rounded-[var(--ds-radius-md)] border p-2.5", CARD_TONE[tone])} data-card={c.key}>
+              <div className="text-[12px]">{t(c.labelKey)}</div>
               <div className="mt-0.5 text-xl font-bold tabular-nums">{value}</div>
             </div>
           );
         })}
       </div>
 
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t("settings.einvoice.receipts.title")}>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("settings.einvoice.receipts.title")}>
         {GROUPS.map((g) => (
-          <button
+          <DsButton
             key={g || "all"}
-            type="button"
-            role="tab"
-            aria-selected={g === group}
+            variant={g === group ? "primary" : "secondary"}
+            size="sm"
+            aria-pressed={g === group}
             onClick={() => onGroup?.(g)}
-            className={cn(
-              "rounded-full border px-3 py-1 text-[12px]",
-              g === group ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card",
-            )}
           >
             {t(GROUP_LABEL_KEYS[g])}
-          </button>
+          </DsButton>
         ))}
       </div>
 
       {receipts.length === 0 && (
-        <p className="rounded-none border border-dashed border-border px-2.5 py-1.5 text-center text-[13px] text-muted-foreground">
-          {t("settings.einvoice.receipts.empty")}
-        </p>
+        <PageState
+          kind={group ? "empty-filtered" : "empty-first"}
+          title={t("settings.einvoice.receipts.empty")}
+        />
       )}
-      <ul className="divide-y divide-border overflow-y-auto scroll-slim border border-border">
+      <ul className="divide-y divide-[var(--ds-line)] overflow-y-auto scroll-slim rounded-[var(--ds-radius-md)] border border-[var(--ds-line)]">
           {receipts.map((r, index) => (
             <li
               key={r.id}
@@ -156,7 +154,7 @@ export function ReceiptsView({ summary, receipts, total, group, onGroup, t }) {
                 </p>
               )}
               {Array.isArray(r.errors) && r.errors.length > 0 && (
-                <ul className="mt-1 list-disc pe-4 text-[11.5px] text-muted-foreground">
+                <ul className="mt-1 list-disc pe-4 text-[12px] text-muted-foreground">
                   {r.errors.map((e, i) => (
                     <li key={i} dir="auto">
                       {e}
@@ -169,7 +167,7 @@ export function ReceiptsView({ summary, receipts, total, group, onGroup, t }) {
           <ListFillerRows rowCount={receipts.length} asListItem />
       </ul>
       {total > receipts.length && (
-        <p className="text-center text-[11px] text-muted-foreground">
+        <p className="text-center text-[12px] text-muted-foreground">
           {t("settings.einvoice.receipts.showing", { shown: receipts.length, total })}
         </p>
       )}
@@ -209,14 +207,9 @@ export default function EtaReceiptsPanel({ plain = false, heading = true } = {})
   return (
     <SettingCard plain={plain} title={heading ? t("settings.einvoice.receipts.title") : undefined} desc={heading ? t("settings.einvoice.receipts.desc") : undefined}>
       {loading ? (
-        <div className="flex items-center gap-2 py-4 text-[13px] text-muted-foreground" role="status">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{" "}
-          {t("settings.einvoice.receipts.loading")}
-        </div>
+        <PageState kind="loading" title={t("settings.einvoice.receipts.loading")} />
       ) : error ? (
-        <p role="alert" className="py-2 text-[13px] text-destructive">
-          {t("settings.einvoice.receipts.loadError")}
-        </p>
+        <Notice tone="danger">{t("settings.einvoice.receipts.loadError")}</Notice>
       ) : (
         <ReceiptsView
           summary={summary}

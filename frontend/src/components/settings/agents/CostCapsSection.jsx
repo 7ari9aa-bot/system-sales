@@ -23,6 +23,7 @@ import { TriangleAlert } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import AgentSection, { Field, Segmented, ToggleRow } from "./AgentSection";
+import { Notice, PageState, StatusBadge } from "@/components/ds";
 
 const ON_EXCEED_MODES = ["block", "warn", "fallback"];
 
@@ -199,25 +200,25 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
       dirty={Boolean(dirty)}
     >
       {forbidden ? (
-        <p data-testid="agent-cost-caps-locked" className="flex items-start gap-2 rounded-lg bg-surface px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
+        <p data-testid="agent-cost-caps-locked" className="flex items-start gap-2 rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-subtle)] px-3 py-2 text-[12.5px] leading-6 text-[var(--ds-ink-muted)]">
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
           {t("agentSettings.costs.locked")}
         </p>
       ) : loadError ? (
-        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive">
+        <Notice
+          tone="danger"
+          action={{ label: t("common.retry", "Retry"), onClick: load }}
+        >
           {t("agentSettings.costs.loadError")}
-          <button type="button" onClick={load} className="ms-3 underline">
-            {t("common.retry", "Retry")}
-          </button>
-        </p>
+        </Notice>
       ) : !policy || !models ? (
-        <p role="status" className="py-2 text-[13px] text-muted-foreground">{t("agentSettings.costs.loading")}</p>
+        <PageState kind="loading" title={t("agentSettings.costs.loading")} />
       ) : (
         <>
           {policy.hard_stopped ? (
-            <p data-testid="agent-cost-caps-stopped" role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12.5px] leading-6 text-destructive">
-              {t("agentSettings.costs.stopped")}
-            </p>
+            <div data-testid="agent-cost-caps-stopped">
+              <Notice tone="danger">{t("agentSettings.costs.stopped")}</Notice>
+            </div>
           ) : null}
           {/* Spend meter: this month against the cap, in one line. */}
           <div>
@@ -232,9 +233,9 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
                 {policy.cap_source === "default" ? ` · ${t("agentSettings.costs.defaultCap")}` : ""}
               </span>
             </div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuenow={Math.round(ratio)} aria-valuemin={0} aria-valuemax={100}>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--ds-neutral-soft)]" role="progressbar" aria-label={t("agentSettings.sections.costs")} aria-valuenow={Math.round(ratio)} aria-valuemin={0} aria-valuemax={100}>
               <div
-                className={`h-full rounded-full ${overCap ? "bg-destructive" : ratio >= 80 ? "bg-warning" : "bg-primary"}`}
+                className={`h-full rounded-full ${overCap ? "bg-[var(--ds-danger)]" : ratio >= 80 ? "bg-[var(--ds-warning)]" : "bg-[var(--ds-action)]"}`}
                 style={{ width: `${Math.min(100, ratio)}%` }}
               />
             </div>
@@ -243,7 +244,7 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
               <Money value={policy.day_spend} />
               {t("agentSettings.costs.todaySpend").split("{amount}")[1] || ""}
               {" · "}
-              <Link to="/settings/usage" className="font-medium text-primary hover:underline">
+              <Link to="/settings/usage" className="font-medium text-[var(--ds-link)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ds-focus)]">
                 {t("agentSettings.costs.usageDetails")}
               </Link>
             </p>
@@ -262,7 +263,7 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
                   inputMode="decimal"
                   value={hardCap}
                   onChange={(e) => setHardCap(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] outline-none focus:border-primary/40"
+                  className="ds-input"
                 />
               </div>
             </Field>
@@ -278,7 +279,7 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
                   value={softCap}
                   placeholder={t("agentSettings.costs.optional")}
                   onChange={(e) => setSoftCap(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] outline-none focus:border-primary/40"
+                  className="ds-input"
                 />
               </div>
             </Field>
@@ -293,7 +294,7 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
                   inputMode="numeric"
                   value={warnThreshold}
                   onChange={(e) => setWarnThreshold(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] outline-none focus:border-primary/40"
+                  className="ds-input"
                 />
                 <span aria-hidden="true" className="text-[13.5px] text-muted-foreground">%</span>
               </div>
@@ -312,7 +313,7 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
           {policy.agents?.length ? (
             <div>
               <p className="text-[13px] font-medium">{t("agentSettings.costs.byAgent")}</p>
-              <ul className="mt-2 divide-y divide-border rounded-lg border border-border">
+              <ul className="mt-2 divide-y divide-[var(--ds-line)] rounded-[var(--ds-radius-md)] border border-[var(--ds-line)]">
                 {policy.agents.map((row) => (
                   <li key={row.agent_id ?? "platform"} className="flex items-baseline justify-between gap-3 px-3 py-2 text-[13px]">
                     <span>{row.agent_id === null ? t("agentSettings.costs.platform") : (DEFAULT_COST_NAMES[row.name] ? t(DEFAULT_COST_NAMES[row.name]) : row.name)}</span>
@@ -324,7 +325,7 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
           ) : null}
 
           {/* Model gating: expensive models off until the owner opts in. */}
-          <div className="space-y-3 rounded-xl border border-border bg-surface/50 p-3">
+          <div className="space-y-3 rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] bg-[var(--ds-surface-subtle)] p-3">
             <ToggleRow
               label={t("agentSettings.costs.gating")}
               hint={t("agentSettings.costs.gatingHint")}
@@ -339,9 +340,7 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
                       <span className="block text-[13px] font-medium">
                         {t(`agentSettings.costs.model.${m.alias}`, m.alias)}
                         {m.tier === "expensive" ? (
-                          <span className="ms-2 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning">
-                            {t("agentSettings.costs.expensive")}
-                          </span>
+                          <span className="ms-2 inline-flex"><StatusBadge tone="warning">{t("agentSettings.costs.expensive")}</StatusBadge></span>
                         ) : null}
                       </span>
                       <span className="mt-0.5 block text-[12px] text-muted-foreground">

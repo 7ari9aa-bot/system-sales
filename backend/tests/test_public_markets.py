@@ -137,3 +137,79 @@ def test_fallback_catalogue_has_no_ratio_and_no_free_enterprise():
         basic_prices = {pr.interval: pr.price for pr in plans["basic"].prices}
         assert basic_prices["month"] == expected_basic, country
         assert all(pr.currency == currency for p in plans.values() for pr in p.prices)
+
+
+@pytest.mark.asyncio
+async def test_market_without_plan_price_rows_never_serves_legacy_usd_plan_price():
+    """USD defect root: production plan rows still carry the legacy
+    USD 10/25/49 in plan.price/currency and there is no PlanPrice row
+    for the country. The market must serve the per-country catalogue
+    price (EG 590/1500/3500 EGP), never the legacy USD row."""
+    import uuid
+    from decimal import Decimal
+
+    from fastapi import Response
+
+    from app.modules.billing.markets import get_public_market
+    from app.modules.billing.models import Plan
+
+    legacy = [
+        ("starter", "Starter", "0"),
+        ("basic", "Basic", "10"),
+        ("pro", "Pro", "25"),
+        ("business", "Business", "49"),
+        ("enterprise", "Enterprise", "0"),
+    ]
+    plans = []
+    for code, name, price in legacy:
+        plan = Plan(
+            code=code,
+            name=name,
+            price=Decimal(price),
+            currency="USD",
+            interval="month",
+            features={"custom": True} if code == "enterprise" else {},
+            description_ar="وصف",
+            description_en="desc",
+            is_active=True,
+        )
+        plan.id = uuid.uuid4()
+        plans.append(plan)
+
+    class _Scalars:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def all(self):
+            return self._rows
+
+    class _Result:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def scalars(self):
+            return _Scalars(self._rows)
+
+    class _Session:
+        def __init__(self):
+            self._calls = 0
+
+        async def execute(self, _stmt):
+            self._calls += 1
+            # 1st: plans, 2nd: plan_prices (none for EG), later: tax lookup.
+            if self._calls == 1:
+                return _Result(plans)
+            if self._calls == 2:
+                return _Result([])
+            raise RuntimeError("no tax table in unit test")
+
+    market = await get_public_market("eg", _Session(), Response())
+    by_code = {p.code: p for p in market.plans}
+    expected = {"starter": 0, "basic": 590, "pro": 1500, "business": 3500}
+    for code, amount in expected.items():
+        prices = by_code[code].prices
+        assert [(pr.interval, pr.price, pr.currency) for pr in prices] == [
+            ("month", amount, "EGP")
+        ], code
+    assert by_code["enterprise"].custom_price is True
+    assert all(pr.currency != "USD" for p in market.plans for pr in p.prices)
