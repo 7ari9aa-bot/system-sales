@@ -288,7 +288,10 @@ async def test_cards_payload_covers_p0(db: AsyncSession, tenant_ctx) -> None:
     tid = tenant_ctx.tenant_id
     await _seed_shop(db, tid, with_cost=True)
     payload = await cards_router.analytics_cards(
-        SimpleNamespace(tenant_id=tid, session=db, permission_codes={"finance:read"}), days=30
+        SimpleNamespace(
+            tenant_id=tid, session=db, permission_codes={"analytics:read", "finance:read"}
+        ),
+        days=30,
     )
     assert P0 <= set(payload["cards"])
     assert payload["cards"]["net_sales"]["value"] == "200.00"
@@ -306,11 +309,16 @@ async def test_cards_payload_covers_p0(db: AsyncSession, tenant_ctx) -> None:
     assert payload["items"][0]["unit"] == "currency"
     assert payload["items"][3]["value"] == "20.0"  # sell-through pct
     by_period = await cards_router.analytics_cards(
-        SimpleNamespace(tenant_id=tid, session=db, permission_codes={"finance:read"}), period="7d"
+        SimpleNamespace(
+            tenant_id=tid, session=db, permission_codes={"analytics:read", "finance:read"}
+        ),
+        period="7d",
     )
     assert by_period["period"]["days"] == 7
     catalog = await cards_router.metric_catalog(
-        SimpleNamespace(tenant_id=tid, session=db, permission_codes={"finance:read"})
+        SimpleNamespace(
+            tenant_id=tid, session=db, permission_codes={"analytics:read", "finance:read"}
+        )
     )
     assert {item["id"] for item in catalog["items"]} >= P0
 
@@ -327,7 +335,10 @@ async def test_cards_sparse_two_invoices_show_real_numbers(db: AsyncSession, ten
     await _seed_shop(db, tid, with_cost=True)
     await _seed_shop(db, tid, with_cost=True)  # second invoice, same shape
     payload = await cards_router.analytics_cards(
-        SimpleNamespace(tenant_id=tid, session=db, permission_codes={"finance:read"}), period="30d"
+        SimpleNamespace(
+            tenant_id=tid, session=db, permission_codes={"analytics:read", "finance:read"}
+        ),
+        period="30d",
     )
     items = {item["id"]: item for item in payload["items"]}
     assert items["net_sales"]["status"] == "ok"
