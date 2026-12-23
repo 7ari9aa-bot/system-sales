@@ -49,8 +49,12 @@ Railway instruction for a production deploy.
   merge (branch protection) is an owner decision, recorded as open —
   until then, merge only verified branches.
 - Verify a deploy: Northflank service state + `GET /healthz` (reports
-  `version` = `BUILD_SHA` when set at deploy time, else `unknown`) +
-  `GET /readyz` (database/redis checks, each bounded at 2s).
+  `version` = the serving commit SHA, resolved from `BUILD_SHA` — baked
+  into the image from Northflank's build-time `NF_GIT_SHA` — else the
+  runtime `NF_DEPLOYMENT_SHA` Northflank injects; `unknown` only when no
+  source names one) + `GET /readyz` (database/redis checks, each bounded
+  at 2s, same `version`). The API also logs `startup environment=…
+  version=…` at boot.
 - Historical note: before the start-command migration existed, main
   shipped code querying tables the database did not have yet. Consequence
   measured 2026-11-27: main shipped code that queried `teams`,
