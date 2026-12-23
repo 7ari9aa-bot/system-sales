@@ -197,7 +197,7 @@ def _app() -> FastAPI:
             user=AuthedUser(id=uuid.uuid4(), tenant_id=TENANT, role_code="owner"),
             tenant_id=TENANT,
             role_code="owner",
-            permission_codes=set(),
+            permission_codes={"analytics:read", "finance:read"},
         )
 
     app.dependency_overrides[get_tenant_ctx] = _ctx
@@ -726,7 +726,7 @@ async def test_a_naive_window_is_refused_end_to_end(db: AsyncSession, tenant_ctx
             user=AuthedUser(id=uuid.uuid4(), tenant_id=tenant_ctx.tenant_id, role_code="owner"),
             tenant_id=tenant_ctx.tenant_id,
             role_code="owner",
-            permission_codes=set(),
+            permission_codes={"analytics:read", "finance:read"},
         )
 
     app.dependency_overrides[get_tenant_ctx] = _ctx

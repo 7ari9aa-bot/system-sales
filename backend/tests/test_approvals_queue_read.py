@@ -11,8 +11,9 @@ are load-bearing for the screen:
   ``truncated: true`` when it cut, so a bounded read never presents itself as a
   complete one.
 * The gates the screen's comments assert are the gates the routes actually
-  declare: reading the queue is tenant-authenticated only, deciding is
-  ``ai:approve``. The screen does NOT pre-check permission client-side (it has
+  declare: reading the queue and deciding both need ``ai:approve`` (the
+  payload is the parked action's arguments verbatim, so any member reading
+  it was the audit hole). The screen does NOT pre-check permission client-side (it has
   no permission model to consult) precisely because the server owns this, so if
   either gate moved the frontend's stated reasoning would be false. That is
   what the DB-free cases below hold in place.
@@ -59,10 +60,10 @@ def _permission_codes(routes, path: str, method: str) -> set[str]:
 # ---------------------------------------------------------------------------
 
 
-def test_reading_the_queue_needs_only_a_tenant_context() -> None:
-    assert _permission_codes(ai_router.routes, "/ai/approvals", "GET") == set(), (
-        "the queue is how a reviewer finds out what is owed; gating the read "
-        "would hide pending HIGH-risk actions from the people who must decide them"
+def test_reading_the_queue_needs_ai_approve() -> None:
+    assert _permission_codes(ai_router.routes, "/ai/approvals", "GET") == {"ai:approve"}, (
+        "the queue payload is the parked action's arguments verbatim; the "
+        "people who must decide them hold ai:approve, and nobody else may read it"
     )
 
 
@@ -100,7 +101,7 @@ def _client(db: AsyncSession, tenant_ctx) -> AsyncClient:
             ),
             tenant_id=tenant_ctx.tenant_id,
             role_code="owner",
-            permission_codes=set(),  # the list route consults no code
+            permission_codes=set(),  # owner role passes ai:approve without the code
         )
 
     app.dependency_overrides[get_tenant_ctx] = _ctx

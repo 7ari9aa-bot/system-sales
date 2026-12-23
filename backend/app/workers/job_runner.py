@@ -209,9 +209,7 @@ async def _si_deep_analysis(session: AsyncSession, job: Job) -> dict:
         raise ValueError(f"deep analysis shell missing: {job.correlation_id}")
     question = shell["question"]
 
-    from app.modules.billing.services.entitlements import EntitlementService
-
-    if not await EntitlementService.can(session, job.tenant_id, "CanUseAI"):
+    async def _fail(error: str) -> dict:
         from sqlalchemy import update as _update
 
         from app.modules.analytics.models import AnalysisEvidence
@@ -221,7 +219,31 @@ async def _si_deep_analysis(session: AsyncSession, job: Job) -> dict:
             .where(AnalysisEvidence.id == uuid.UUID(job.correlation_id))
             .values(outcome="FAILED")
         )
-        return {"outcome": "FAILED", "error": "plan does not allow AI agents"}
+        return {"outcome": "FAILED", "error": error}
+
+    from app.modules.billing.services.entitlements import EntitlementService
+
+    if not await EntitlementService.can(session, job.tenant_id, "CanUseAI"):
+        return await _fail("plan does not allow AI agents")
+
+    # WHO asked, re-resolved at run time from the actor the API persisted on
+    # the job row — never the permissions they held when they queued it: a
+    # grant revoked (or a membership ended) between queue and run must bite,
+    # and a job with no actor reads as an asker who holds nothing.
+    actor_permissions: set[str] = set()
+    if job.actor_user_id is not None:
+        from app.core.errors import PermissionDeniedError
+        from app.modules.identity.deps import build_tenant_context_for_user
+
+        try:
+            actor_ctx = await build_tenant_context_for_user(
+                session, user_id=job.actor_user_id, tenant_id=job.tenant_id
+            )
+        except PermissionDeniedError as exc:
+            return await _fail(f"the asking user may no longer run analyses: {exc.message}")
+        if "analytics:read" not in actor_ctx.permission_codes:
+            return await _fail("the asking user no longer holds analytics:read")
+        actor_permissions = set(actor_ctx.permission_codes)
 
     from app.modules.ai.core.resolver import resolve_agent_by_kind
 
@@ -232,20 +254,17 @@ async def _si_deep_analysis(session: AsyncSession, job: Job) -> dict:
 
     try:
         result = await run_sales_analysis(
-            session, job.tenant_id, agent_id=agent.id, question=question
+            session,
+            job.tenant_id,
+            agent_id=agent.id,
+            question=question,
+            actor_permissions=actor_permissions,
+            user_id=job.actor_user_id,
+            human_turn=False,
         )
     except Exception as exc:  # noqa: BLE001 — the outcome is the deliverable
         logger.exception("si.deep_analysis.failed job=%s", job.id)
-        from sqlalchemy import update as _update
-
-        from app.modules.analytics.models import AnalysisEvidence
-
-        await session.execute(
-            _update(AnalysisEvidence)
-            .where(AnalysisEvidence.id == uuid.UUID(job.correlation_id))
-            .values(outcome="FAILED")
-        )
-        return {"outcome": "FAILED", "error": str(exc)}
+        return await _fail(str(exc))
 
     from sqlalchemy import update as _update
 

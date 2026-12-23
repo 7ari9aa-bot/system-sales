@@ -14,7 +14,7 @@ from app.modules.analytics.timekit import ResolvedTimezone
 from app.modules.applications.dependencies import workspace_gate
 from app.modules.identity.deps import TenantContext, get_tenant_ctx, require_permission
 from app.modules.identity.deps import (
-    TenantCtxDep as TenantCtxDep,  # noqa: F401  — re-exported for metrics.py
+    TenantCtxDep as TenantCtxDep,  # noqa: F401  — re-exported for the aggregator
 )
 from app.modules.platform.metrics import (
     MetricRegistry as MetricRegistry,  # noqa: F401  — re-exported for metrics.py

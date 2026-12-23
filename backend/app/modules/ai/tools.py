@@ -40,7 +40,18 @@ class ToolSpec:
     # §135: HIGH-risk tools mutate business state and must pass through a
     # durable ApprovalRequest (human-in-the-loop) before execution; LOW runs
     # inline. See requires_approval().
-    risk_level: str = "LOW"
+    #
+    # FAIL-CLOSED classification (review loop round 1, team2 F2): there is
+    # deliberately NO default. ``None`` means "unclassified", and
+    # register_tool() resolves it only from the reviewed table in
+    # app.core.risk — an unknown name with no explicit declaration is
+    # refused at registration instead of silently running LOW/inline.
+    risk_level: str | None = None
+    # The declared effect: "read" (no state change, no external send) or
+    # "write" (anything else). A write never registers LOW. ``None`` is
+    # resolved from the reviewed table / explicit risk at registration;
+    # an unresolvable effect is refused, never guessed as "read".
+    effect: str | None = None
     # The permission code the ASKER must hold to see this tool at all (e.g. ``finance:read``).
     # ``None`` = no extra requirement. See ``tools_visible_to``.
     requires: str | None = None
@@ -126,39 +137,146 @@ _MUTATING_VERBS = frozenset(
         "approve",
         "archive",
         "assign",
+        "block",
+        "book",
         "cancel",
         "change",
         "charge",
         "close",
+        "comp",
         "create",
         "delete",
         "edit",
+        "export",
+        "give",
         "grant",
+        "hold",
+        "import",
         "issue",
+        "mark",
+        "merge",
+        "message",
         "modify",
         "move",
+        "notify",
         "place",
+        "post",
         "publish",
         "refund",
+        "release",
         "remove",
+        "reply",
+        "reserve",
+        "schedule",
         "send",
         "set",
+        "ship",
         "transfer",
         "update",
         "void",
+        "write",
     }
 )
 
+#: Write-like name shapes whose first token is a noun, so the verb list
+#: above cannot see them (``price_match`` changes what a customer pays).
+_WRITE_LIKE_PAIRS = (frozenset({"price", "match"}), frozenset({"give", "free"}))
+
+
+def _name_tokens(name: str) -> list[str]:
+    import re
+
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name)
+    return [t for t in re.split(r"[^a-z0-9]+", spaced.lower()) if t]
+
 
 def _mutating_verb_for_tool(name: str) -> str | None:
-    tokens = name.lower().split("_")
+    tokens = _name_tokens(name)
     # A name that only DESCRIBES a thing (``refund_policy``, ``discount_info``)
     # is a read even when its first token is a verb elsewhere; an action verb
     # beside it (``create_refund_policy``) makes it a write again. Same
     # exemption _money_action_for_tool applies, for the same reason.
     if {"info", "policy"} & set(tokens) and not (_ACTION_VERBS & set(tokens)):
         return None
+    if any(pair <= set(tokens) for pair in _WRITE_LIKE_PAIRS):
+        return tokens[0] if tokens else "write"
     return tokens[0] if tokens and tokens[0] in _MUTATING_VERBS else None
+
+
+def _reviewed_classification(name: str) -> tuple[str, str] | None:
+    """(risk_level, effect) from the closed reviewed table, or None.
+
+    The table is app.core.risk's registry: every shipped tool is in it
+    (tests/test_risk_engine.py proves coverage), so a name absent from it
+    is a NEW tool whose author must declare risk+effect explicitly.
+    CRITICAL in the table maps to HIGH here (approval either way).
+    """
+    from app.core.risk import RiskLevel, classify, known_actions
+
+    if name not in known_actions():
+        return None
+    level = classify(name).level
+    risk = "HIGH" if level in (RiskLevel.HIGH, RiskLevel.CRITICAL) else level.name
+    return risk, ("read" if risk == "LOW" else "write")
+
+
+def _classify_spec(spec: ToolSpec) -> None:
+    """Resolve spec.risk_level/effect fail-closed, or raise ValueError.
+
+    Rules: a declared risk/effect must be a real value; the reviewed
+    table fills gaps and may not be contradicted downward; an unknown
+    name needs BOTH declarations (an explicit LOW alone is exactly the
+    hole this closes); a declared write, or a write-like name, never
+    resolves to LOW/read.
+    """
+    if spec.risk_level is not None and spec.risk_level not in ("LOW", "MEDIUM", "HIGH"):
+        raise ValueError(f"Tool '{spec.name}' has unknown risk_level {spec.risk_level!r}")
+    if spec.effect is not None and spec.effect not in ("read", "write"):
+        raise ValueError(f"Tool '{spec.name}' has unknown effect {spec.effect!r}")
+    reviewed = _reviewed_classification(spec.name)
+    if reviewed is not None:
+        reviewed_risk, reviewed_effect = reviewed
+        order = {"LOW": 0, "MEDIUM": 1, "HIGH": 2}
+        if spec.risk_level is not None and order[spec.risk_level] < order[reviewed_risk]:
+            raise ValueError(
+                f"Tool '{spec.name}' is reviewed {reviewed_risk} in app.core.risk; "
+                f"it cannot register as {spec.risk_level}"
+            )
+        if spec.effect is not None and spec.effect != reviewed_effect:
+            raise ValueError(
+                f"Tool '{spec.name}' is reviewed as a {reviewed_effect} in "
+                f"app.core.risk; it cannot declare effect={spec.effect!r}"
+            )
+        spec.risk_level = spec.risk_level or reviewed_risk
+        spec.effect = spec.effect or reviewed_effect
+    else:
+        if spec.effect is None and spec.risk_level in ("MEDIUM", "HIGH"):
+            # An explicit MEDIUM/HIGH is a deliberate declaration that
+            # this tool acts (MEDIUM inline-idempotent, HIGH approval);
+            # its effect is write by construction.
+            spec.effect = "write"
+        if spec.risk_level is None or spec.effect is None:
+            raise ValueError(
+                f"Tool '{spec.name}' is not in the reviewed risk table "
+                "(app.core.risk) and does not declare both risk_level and "
+                "effect — refusing to guess LOW/read for an unknown tool. "
+                "Declare them explicitly (and add the tool to the table)."
+            )
+    if spec.effect == "write" and spec.risk_level == "LOW":
+        raise ValueError(
+            f"Tool '{spec.name}' declares effect='write' at LOW — a write "
+            "runs MEDIUM (inline, idempotent) or HIGH (approval), never LOW"
+        )
+    if (
+        spec.name not in MONEY_ACTION_TOOLS
+        and _mutating_verb_for_tool(spec.name) is not None
+        and (spec.risk_level == "LOW" or spec.effect == "read")
+    ):
+        raise ValueError(
+            f"Mutating tool '{spec.name}' must be registered HIGH or MEDIUM "
+            "with effect='write' or listed in MONEY_ACTION_TOOLS — a LOW/read "
+            "mutating tool would run inline without approval"
+        )
 
 
 def register_tool(spec: ToolSpec, *, allow_override: bool = False) -> ToolSpec:
@@ -184,21 +302,6 @@ def register_tool(spec: ToolSpec, *, allow_override: bool = False) -> ToolSpec:
     # startup instead of silently at runtime.
     if (
         spec.name not in MONEY_ACTION_TOOLS
-        and spec.risk_level == "LOW"
-        and _mutating_verb_for_tool(spec.name) is not None
-    ):
-        # A LOW tool runs inline with no approval. A name that mutates
-        # (delete_*, create_*, send_*, set_*) registered LOW — the default —
-        # would execute on the model's word alone. The author must say so
-        # deliberately: HIGH (approval), MEDIUM (light-touch idempotent,
-        # like handover), or the money registry (Confirm-first).
-        raise ValueError(
-            f"Mutating tool '{spec.name}' must be registered HIGH or MEDIUM "
-            "or listed in MONEY_ACTION_TOOLS — a LOW mutating tool would run "
-            "inline without approval"
-        )
-    if (
-        spec.name not in MONEY_ACTION_TOOLS
         and spec.risk_level != "HIGH"
         and _money_action_for_tool(spec.name) is not None
     ):
@@ -207,6 +310,10 @@ def register_tool(spec: ToolSpec, *, allow_override: bool = False) -> ToolSpec:
             "MONEY_ACTION_TOOLS — a LOW/MEDIUM money tool would run inline "
             "without approval"
         )
+    # Fail-closed classification: resolve risk/effect from the reviewed
+    # table or the author's explicit declaration; an unknown,
+    # undeclared, or write-at-LOW tool is refused here, at startup.
+    _classify_spec(spec)
     TOOLS[spec.name] = spec
     return spec
 
@@ -368,8 +475,12 @@ async def requires_approval(
     """
     if spec.risk_level == "HIGH":
         return True
-    if spec.risk_level not in ("LOW", "MEDIUM"):
-        # Unknown risk level: fail closed, never inline.
+    if spec.risk_level not in (None, "LOW", "MEDIUM") or spec.effect not in (
+        None,
+        "read",
+        "write",
+    ):
+        # A typo'd risk/effect is a malformed registration: fail closed.
         return True
     action = _money_action_for_tool(spec.name)
     if action is not None:
@@ -381,6 +492,24 @@ async def requires_approval(
         from app.modules.ai.personality import money_action_requires_approval
 
         return money_action_requires_approval(autonomy, action)
+    if spec.risk_level is None or spec.effect is None:
+        # Unclassified spec that bypassed registration: fail closed,
+        # unless the reviewed table classifies this exact name as a LOW
+        # read (the shipped-tool path registration would have resolved)
+        # or the name is purely informational (``discount_info``,
+        # ``address_lookup`` — the money backstop above already had its
+        # say). An unknown, non-informational name gets approval.
+        reviewed = _reviewed_classification(spec.name)
+        tokens = _name_tokens(spec.name)
+        informational = bool({"info", "policy", "lookup"} & set(tokens)) and not (
+            _ACTION_VERBS & set(tokens)
+        )
+        if reviewed != ("LOW", "read") and not informational:
+            return True
+        if spec.risk_level not in (None, "LOW") or spec.effect not in (None, "read"):
+            return True
+    if spec.effect == "write" and spec.risk_level == "LOW":
+        return True
     if spec.risk_level == "LOW" and _mutating_verb_for_tool(spec.name) is not None:
         # Registration refuses this shape; a spec that bypassed registration
         # (built directly, restored from storage) still fails closed here.

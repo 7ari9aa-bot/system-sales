@@ -216,7 +216,9 @@ def _app(session: FakeSession, *, permissions: set[str] | None = None) -> FastAP
             user=AuthedUser(id=uuid.uuid4(), tenant_id=TENANT, role_code="owner"),
             tenant_id=TENANT,
             role_code="owner",
-            permission_codes=set(permissions or set()),
+            # Analytics figure routes declare analytics:read; the contract
+            # harness's default member holds it, explicit sets still win.
+            permission_codes=set(permissions) if permissions is not None else {"analytics:read"},
         )
 
     async def _gated(_ctx: TenantContext = Depends(get_tenant_ctx)) -> None:

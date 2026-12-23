@@ -247,10 +247,21 @@ async def test_an_agent_cap_is_judged_against_that_agents_own_spend(db: AsyncSes
             on_exceed="block",
         )
     )
+    # The tenant ceiling is generous so ONLY the agent scope is in question:
+    # both caps bite now, and the tenant's derived daily cap would otherwise
+    # judge B's burn against A.
+    db.add(
+        BudgetPolicy(
+            tenant_id=tenant_id,
+            period="monthly",
+            hard_cap=Decimal("1000"),
+            on_exceed="block",
+        )
+    )
     await db.flush()
     # B burned 9.90 this month; A spent 0.10. Tenant-wide (10.00) sits AT the
-    # cap, but A's own ledger is 0.10 of its own 10 — and the derived daily cap
-    # (monthly/30 = 0.33) must judge A's day, not B's.
+    # agent cap, but A's own ledger is 0.10 of its own 10 — and the derived
+    # daily cap (monthly/30 = 0.33) must judge A's day, not B's.
     await record_usage(db, tenant_id, agent_id=agent_b.id, cost=Decimal("9.90"))
     await record_usage(db, tenant_id, agent_id=agent_a.id, cost=Decimal("0.10"))
 

@@ -39,6 +39,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections import Counter
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select, text
@@ -127,6 +128,9 @@ async def _seed(engine: AsyncEngine, *, status: str) -> dict:
             payload=ARGUMENTS,
             payload_hash=payload_fingerprint(ARGUMENTS),
             status=status,
+            # A real grant carries its expiry (restamped at decision);
+            # find_granted fails closed without one.
+            expires_at=datetime.now(UTC) + timedelta(minutes=60),
         )
         session.add(approval)
         await session.flush()

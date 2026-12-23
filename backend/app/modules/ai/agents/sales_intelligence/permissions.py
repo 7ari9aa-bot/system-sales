@@ -14,6 +14,7 @@ allowed. A scheduled job or an older route that sets nothing therefore reads onl
 
 from __future__ import annotations
 
+import uuid
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -27,6 +28,13 @@ _ASKER: ContextVar[object | None] = ContextVar("si_asker_user_id", default=None)
 # approval, takedown, resume, or a bulk cancel. Server-set only — the
 # model never supplies it. Unknown (None) fails closed for writes.
 _CHANNEL: ContextVar[str | None] = ContextVar("si_asker_channel", default=None)
+# One id per user turn: asking_with wraps exactly one runner run (one
+# owner message, chat or voice), so every tool call the model makes
+# while answering that message shares this id and the next message gets
+# a fresh one. Confirmation flows bind to it so the model cannot
+# read back a confirmation hash and "confirm" it itself in the same
+# turn — execution requires a LATER turn. Server-set only.
+_TURN_ID: ContextVar[str | None] = ContextVar("si_turn_id", default=None)
 
 
 def _clean(codes: object) -> frozenset[str] | None:
@@ -37,16 +45,20 @@ def _clean(codes: object) -> frozenset[str] | None:
 
 
 @contextmanager
-def asking_with(codes, user_id=None, channel=None):
+def asking_with(codes, user_id=None, channel=None, human_turn=True):
     """Within this block, tools see ``codes`` as the asker's permissions and
     ``user_id`` as the asker (owner-memory notes are per-user; the model
-    never supplies whose notes to touch)."""
+    never supplies whose notes to touch). ``human_turn=False`` is a
+    background run (deep analysis): no human just spoke, so no turn id
+    is minted and turn-bound confirmations fail closed there."""
     token = _HELD.set(_clean(codes))
     asker_token = _ASKER.set(user_id)
     channel_token = _CHANNEL.set(channel if channel in ("chat", "voice") else None)
+    turn_token = _TURN_ID.set(uuid.uuid4().hex if human_turn else None)
     try:
         yield
     finally:
+        _TURN_ID.reset(turn_token)
         _CHANNEL.reset(channel_token)
         _ASKER.reset(asker_token)
         _HELD.reset(token)
@@ -71,3 +83,8 @@ def asker_user_id():
 def channel() -> str | None:
     """The turn's interface ("chat" | "voice"), or None when unknown."""
     return _CHANNEL.get()
+
+
+def turn_id() -> str | None:
+    """This user turn's id, or None outside a turn (tools fail closed)."""
+    return _TURN_ID.get()

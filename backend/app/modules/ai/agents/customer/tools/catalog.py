@@ -19,6 +19,7 @@ from pydantic import Field
 from sqlalchemy import case, func, literal_column, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.apparel_axes import axis_for_key, axis_keys, axis_value_variants
 from app.core.errors import DomainError, NotFoundError
 from app.core.sql import LIKE_ESCAPE, like_pattern
 from app.core.storage import get_storage
@@ -138,6 +139,9 @@ async def _availability_map(
     Status vocabulary: متوفر / قليل / خلص / هيتجدد. The model phrases what
     this returns; it never sees or derives the raw quantity. The restock
     label rides the earliest OPEN incoming_stock row, certainty included.
+    Available is on_hand − quarantined − reserved (inventory/models.py):
+    units held for inspection are on the shelf but NOT sellable, and
+    counting them told customers «متوفر» for stock the till cannot sell.
     """
     out: dict[uuid.UUID, dict] = {}
     if not variant_ids:
@@ -157,7 +161,11 @@ async def _availability_map(
             select(
                 InventoryBalance.variant_id,
                 func.coalesce(
-                    func.sum(InventoryBalance.on_hand - InventoryBalance.reserved),
+                    func.sum(
+                        InventoryBalance.on_hand
+                        - InventoryBalance.quarantined
+                        - InventoryBalance.reserved
+                    ),
                     0,
                 ),
                 func.max(InventoryBalance.updated_at),
@@ -220,6 +228,22 @@ async def _availability_map(
     return out
 
 
+def _axis_condition(jsonb_column, axis: str, value: object):
+    """One size/colour filter against a JSONB column, in any spelling.
+
+    The model passes what the customer said (المقاس: لارج، اللون: الأسود);
+    the variant may store {"size": "L", "color": "black"}. Exact JSONB
+    containment between those worlds matched nothing. The resolver
+    (app.core.apparel_axes) expands the requested value to every stored
+    spelling and the axis to every stored key; matching stays whole-value
+    (lower(trim(...)) IN (...)), so size L never admits XL.
+    """
+    variants = axis_value_variants(axis, value)
+    return or_(
+        *(func.lower(func.trim(jsonb_column[key].astext)).in_(variants) for key in axis_keys(axis))
+    )
+
+
 class SearchCatalogArgs(_StrictArgs):
     query: str = Field(min_length=1, max_length=255)
     attributes: dict[str, str | int | float | bool] | None = None
@@ -256,13 +280,17 @@ async def _search_catalog_unified(
     colors: tuple[str, ...] = ()
     sizes: tuple[str, ...] = ()
     for key, value in (option_values or {}).items():
-        lowered = str(key).strip().lower()
-        if lowered in {"color", "colour", "اللون", "لون"}:
-            colors = (*colors, str(value))
-        elif lowered in {"size", "المقاس", "مقاس"}:
-            sizes = (*sizes, str(value))
-        else:
+        axis = axis_for_key(key)
+        if axis is None:
             return None
+        # Expand to every stored spelling (لارج → L/large/لارج, الأسود →
+        # black/سوداء/…): neither unified engine knows Arabic size/colour
+        # synonyms, and the filter tuples are OR within an axis.
+        variants = axis_value_variants(axis, value)
+        if axis == "color":
+            colors = (*colors, *variants)
+        else:
+            sizes = (*sizes, *variants)
 
     SettingsService = _settings_service().SettingsService
 
@@ -281,8 +309,9 @@ async def _search_catalog_unified(
 
     # Over-fetch when out-of-stock rows will be dropped below: the contract
     # filters on ITS availability (every warehouse), but the drop here is
-    # on the SELLING shelves, so filtering after a `limit`-sized page
-    # returned short pages while in-stock matches sat beyond the cut.
+    # on the SELLING shelves (quarantine included), so filtering after a
+    # `limit`-sized page returned short pages while in-stock matches sat
+    # beyond the cut.
     fetch_limit = max(1, min(limit, 200)) if show_out_of_stock else max(1, min(limit * 4, 200))
     result = await search_products_unified(
         session,
@@ -361,6 +390,9 @@ async def _search_catalog_unified(
                 "product_id": str(variant.product_id),
                 "title": variant.title or product_title,
                 "sku": variant.sku,
+                # The variant's identity: without it two sizes/colours of
+                # one title are indistinguishable and prices swap freely.
+                "option_values": variant.option_values or {},
                 **({"price": _money(prices[variant.id])} if show_prices else {}),
                 **({"availability": availability.get(variant.id)} if show_stock else {}),
             }
@@ -477,10 +509,65 @@ async def _search_catalog(
         Product.status.in_(sellable_product_statuses()),
         or_(*word_exprs),
     ]
-    if attributes:
-        conditions.append(Product.attributes.contains(attributes))
-    if option_values:
-        conditions.append(ProductVariant.option_values.contains(option_values))
+    # Size/colour specs resolve through the Arabic axis resolver (المقاس:
+    # لارج finds {"size": "L"}); any other spec keeps exact containment.
+    for column, specs in (
+        (Product.attributes, attributes),
+        (ProductVariant.option_values, option_values),
+    ):
+        if not specs:
+            continue
+        exact: dict[str, object] = {}
+        for key, value in specs.items():
+            axis = axis_for_key(key)
+            if axis is None:
+                exact[key] = value
+            else:
+                conditions.append(_axis_condition(column, axis, value))
+        if exact:
+            conditions.append(column.contains(exact))
+
+    # §settings: read BEFORE counting/fetching — the out-of-stock drop
+    # belongs in the query conditions, not after LIMIT. Filtering a
+    # limit-sized page in Python returned short (or empty) pages and a
+    # total_matches counting products the customer never sees, while
+    # in-stock matches sat beyond the cut.
+    SettingsService = _settings_service().SettingsService
+
+    show_prices = await SettingsService(session, tenant_id).value("customer_agent.show_prices")
+    show_stock = await SettingsService(session, tenant_id).value("customer_agent.show_stock")
+    show_out_of_stock = await SettingsService(session, tenant_id).value("catalog.show_out_of_stock")
+    if not show_out_of_stock:
+        # Same shelf arithmetic as _availability_map, quarantine included:
+        # summed (on_hand − quarantined − reserved) over the selling
+        # warehouses must be positive. No balance row = out of stock.
+        InventoryBalance = _inventory_models().InventoryBalance
+
+        selling = await _selling_warehouse_ids(session, tenant_id)
+        balance_conditions = [
+            InventoryBalance.tenant_id == tenant_id,
+            InventoryBalance.variant_id == ProductVariant.id,
+        ]
+        if selling is not None:
+            balance_conditions.append(InventoryBalance.warehouse_id.in_(selling))
+        in_stock = (
+            select(InventoryBalance.variant_id)
+            .where(*balance_conditions)
+            .group_by(InventoryBalance.variant_id)
+            .having(
+                func.coalesce(
+                    func.sum(
+                        InventoryBalance.on_hand
+                        - InventoryBalance.quarantined
+                        - InventoryBalance.reserved
+                    ),
+                    0,
+                )
+                > 0
+            )
+            .exists()
+        )
+        conditions.append(in_stock)
 
     # §settings: customer_agent.show_prices / show_stock gate whether the
     # agent may quote prices or stock to customers, and
@@ -566,6 +653,9 @@ async def _search_catalog(
                 "product_id": str(variant.product_id),
                 "title": variant.title or product_title,
                 "sku": variant.sku,
+                # The variant's identity (size/colour): without it the
+                # model cannot tell two variants of one title apart.
+                "option_values": variant.option_values or {},
                 **({"price": _money(prices[variant.id])} if show_prices else {}),
                 **({"availability": availability.get(variant.id)} if show_stock else {}),
             }

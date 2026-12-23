@@ -130,7 +130,15 @@ async def create_sales_analysis(
 
     await ensure_si_tools(ctx.session, ctx.tenant_id, agent.id)
     result = await run_sales_analysis(
-        ctx.session, ctx.tenant_id, agent_id=agent.id, question=body.question
+        ctx.session,
+        ctx.tenant_id,
+        agent_id=agent.id,
+        question=body.question,
+        # WHO is asking, exactly as the chat door passes it: without these
+        # the run read as an unknown asker and every gated tool either
+        # refused or — before the per-read gates — answered ungated.
+        actor_permissions=set(ctx.permission_codes),
+        user_id=ctx.user.id,
     )
     return SalesAnalysisOut(
         outcome=result.outcome.value,

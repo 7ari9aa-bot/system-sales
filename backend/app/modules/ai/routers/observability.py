@@ -11,7 +11,13 @@ from sqlalchemy import func, select
 
 from app.core.errors import NotFoundError
 from app.modules.ai.models import AIUsage
-from app.modules.ai.routers._deps import ApproveCtx, SettingsCtx, SettingsReadCtx, TenantCtxDep
+from app.modules.ai.routers._deps import (
+    ApproveCtx,
+    BillingReadCtx,
+    SettingsCtx,
+    SettingsReadCtx,
+    TenantCtxDep,
+)
 from app.modules.ai.schemas import (
     EvaluationList,
     EvaluationOut,
@@ -32,7 +38,9 @@ router = APIRouter(prefix="/ai", tags=["ai"])
 
 
 @router.get("/usage/summary", response_model=UsageSummaryOut)
-async def usage_summary(ctx: TenantCtxDep, days: Annotated[int | None, Query(ge=1, le=365)] = None):
+async def usage_summary(
+    ctx: BillingReadCtx, days: Annotated[int | None, Query(ge=1, le=365)] = None
+):
     # Default window is the calendar month to date: every surface labels
     # this "this month / this cycle", but a rolling 30 days made the
     # total DECREASE as old days fell out (live 2026-12-11). An explicit

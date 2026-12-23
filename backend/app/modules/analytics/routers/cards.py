@@ -22,11 +22,12 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from app.core.db import bind_scope, bind_tenant
-from app.modules.analytics import metric_service, registry, schemas
+from app.core.errors import PermissionDeniedError
+from app.modules.analytics import metric_service, metric_tools, registry, schemas
 from app.modules.analytics.services._common import tenant_timezone
 from app.modules.analytics.timekit import resolve_timezone
 
-from ._deps import TenantCtxDep, router
+from ._deps import AnalyticsReadCtx, router
 
 Days = Annotated[int, Query(ge=1, le=366, description="Window length in days, ending now")]
 
@@ -103,14 +104,14 @@ def resolve_window(
 
 
 @router.get("/catalog", response_model=schemas.MetricCatalogOut)
-async def metric_catalog(ctx: TenantCtxDep) -> dict[str, Any]:
+async def metric_catalog(ctx: AnalyticsReadCtx) -> dict[str, Any]:
     """The governed metric registry: Arabic name/definition/formula/min-n."""
     return {"registry_version": registry.REGISTRY_VERSION, "items": registry.catalog()}
 
 
 @router.get("/cards", response_model=schemas.AnalyticsCardsOut)
 async def analytics_cards(
-    ctx: TenantCtxDep,
+    ctx: AnalyticsReadCtx,
     days: Days = 30,
     period: Annotated[
         str | None, Query(description="today|7d|30d|90d|month|custom (analytics pages)")
@@ -285,6 +286,12 @@ async def analytics_cards(
     buckets = await _run_metric_jobs(ctx, jobs)
     cards: dict[str, Any] = buckets["cards"]
     previous: dict[str, Any] = buckets["previous"]
+    if "finance:read" not in (getattr(ctx, "permission_codes", None) or set()):
+        # Margin/profit is the owner's money story, not an analytics
+        # reader's: redact BEFORE deltas/insights/items are derived below,
+        # so no derived shape re-introduces a figure the envelopes lost.
+        metric_tools.redact_margin_profit(cards)
+        metric_tools.redact_margin_profit(previous)
     return {
         "period": {
             "since": since.isoformat(),
@@ -445,7 +452,7 @@ async def _run_metric_jobs(ctx: Any, jobs: list[tuple]) -> dict[str, Any]:
 
 @router.get("/metric/{metric_id}", response_model=schemas.MetricEnvelopeOut)
 async def one_metric(
-    ctx: TenantCtxDep,
+    ctx: AnalyticsReadCtx,
     metric_id: str,
     days: Days = 30,
     group_by: Annotated[str | None, Query(description="gross_margin: category|product")] = None,
@@ -453,6 +460,16 @@ async def one_metric(
     limit: Annotated[int, Query(ge=1, le=200)] = 10,
 ) -> dict[str, Any]:
     """One governed metric by registry id (drill-downs, assistant parity)."""
+    # A margin/profit metric asked for by name is refused outright without
+    # finance:read (its METRIC_PERMISSIONS classification), rather than
+    # answered with a hollow envelope; profit FIELDS riding inside another
+    # metric (best-seller rows) are redacted below instead.
+    if (
+        metric_id in metric_tools.MARGIN_PROFIT_METRICS
+        and metric_tools.METRIC_PERMISSIONS.get(metric_id, "finance:read") == "finance:read"
+        and "finance:read" not in (getattr(ctx, "permission_codes", None) or set())
+    ):
+        raise PermissionDeniedError("missing permission: finance:read")
     since, until = _window(days)
     kwargs: dict[str, Any] = {"limit": limit}
     if group_by is not None:
@@ -460,13 +477,16 @@ async def one_metric(
     if product_id is not None:
         kwargs["product_id"] = product_id
     try:
-        return await metric_service.get_metric(
+        envelope = await metric_service.get_metric(
             ctx.session, ctx.tenant_id, metric_id, since=since, until=until, **kwargs
         )
     except KeyError:
         raise HTTPException(status_code=404, detail=f"unknown metric: {metric_id}") from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+    if "finance:read" not in (getattr(ctx, "permission_codes", None) or set()):
+        metric_tools.redact_margin_profit({metric_id: envelope})
+    return envelope
 
 
 def _fe_card(card_id: str, env: dict, **overrides: Any) -> dict:
@@ -548,9 +568,9 @@ def frontend_cards(cards: dict[str, Any]) -> list[dict]:
             secondary_value=margin.get("value"),
             secondary_unit="percent",
             rows=[
-                {"label": r["label"], "value": r["gross_profit"]}
+                {"label": r["label"], "value": r.get("gross_profit")}
                 for r in margin.get("rows") or []
-                if r["gross_profit"] is not None
+                if r.get("gross_profit") is not None
             ],
         ),
         _fe_card(

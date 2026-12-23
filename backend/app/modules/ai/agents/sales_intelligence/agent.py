@@ -49,6 +49,7 @@ from app.modules.ai.agents.sales_intelligence.response import (
     allowed_numbers_from_facts,
     derived_numbers_from_facts,
     item_only_numbers,
+    labelled_item_facts,
     note_for_the_model,
     period_dates_from_evidence,
     recorded_days_from_evidence,
@@ -484,14 +485,16 @@ async def _book_regen_usage(session, tenant_id, agent_id, result, regen_tokens) 
         if run_row is not None:
             run_row.tokens_in += regen_tokens[0]
             run_row.tokens_out += regen_tokens[1]
-            run_row.cost = (run_row.cost or 0) + estimate_cost(*regen_tokens)
+            run_row.cost = (run_row.cost or 0) + estimate_cost(
+                *regen_tokens, model=getattr(result, "model_name", None)
+            )
     await record_usage(
         session,
         tenant_id,
         agent_id=agent_id,
         tokens_in=regen_tokens[0],
         tokens_out=regen_tokens[1],
-        cost=estimate_cost(*regen_tokens),
+        cost=estimate_cost(*regen_tokens, model=getattr(result, "model_name", None)),
     )
 
 
@@ -702,6 +705,7 @@ async def run_sales_analysis(
     on_tool_result=None,
     visual_numbers: tuple[str, ...] = (),
     spoken: bool = False,
+    human_turn: bool = True,
     prefetched_context: str | None = None,
     prefetched_numbers: tuple[str, ...] = (),
 ) -> AnalysisResult:
@@ -769,14 +773,16 @@ async def run_sales_analysis(
         )
 
     # §settings: analytics_agent.include_branches — scope the analysis to the
-    # specified branch IDs. Empty = all branches. Passed as a directive so the
-    # model focuses its queries and reasoning on the allowed branches only.
+    # specified branch IDs. Empty = all branches. ENFORCED in code: the
+    # turn binds scope.branch_scope around the runner below and every
+    # branch-bearing read predicates on it; the directive only tells the
+    # model what it will (not) see, it is not the control.
     include_branches = _agent_settings["analytics_agent.include_branches"].value
     if include_branches:
         branch_ids = ", ".join(str(b) for b in include_branches)
         _branch_hint = (
             f"Scope: analyse only these branch IDs: {branch_ids}."
-            " Exclude data from any branch not in this list."
+            " Data from any other branch is excluded by the tools."
         )
         style_directive = (
             f"{style_directive}\n\n{_branch_hint}" if style_directive else _branch_hint
@@ -866,8 +872,16 @@ async def run_sales_analysis(
         # A tool that covers several reads checks the permission of the read it was asked for, and
         # the shared runner does not hand it the asker's permissions, so they travel in a context
         # variable around the run. With none known the tool can only refuse (it fails closed).
-        with _permissions.asking_with(
-            actor_permissions, user_id=user_id, channel="voice" if spoken else "chat"
+        from app.modules.ai.agents.sales_intelligence.scope import branch_scope
+
+        with (
+            _permissions.asking_with(
+                actor_permissions,
+                user_id=user_id,
+                channel="voice" if spoken else "chat",
+                human_turn=human_turn,
+            ),
+            branch_scope(include_branches),
         ):
             result = await runner.run(
                 session,
@@ -1048,6 +1062,7 @@ async def run_sales_analysis(
         item_only=item_only,
         stock_totals=stock_totals,
         window_days=window_days_from_evidence(evidence),
+        labelled_facts=labelled_item_facts(evidence),
     )
     rewritten: str | None = None
     if problems:

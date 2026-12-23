@@ -533,7 +533,12 @@ class _StubSession:
 
 def _stub_variant(price):
     return SimpleNamespace(
-        id=uuid.uuid4(), product_id=uuid.uuid4(), title="Blue Widget M", sku="BW-1", price=price
+        id=uuid.uuid4(),
+        product_id=uuid.uuid4(),
+        title="Blue Widget M",
+        sku="BW-1",
+        price=price,
+        option_values={"size": "M"},
     )
 
 

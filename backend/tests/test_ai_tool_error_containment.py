@@ -58,6 +58,7 @@ def _register_boom_tool(name: str, exc: Exception, *, handler=None) -> None:
             args_schema=_EmptyArgs,
             handler=handler or _boom,
             risk_level="LOW",
+            effect="read",
         ),
         allow_override=True,
     )

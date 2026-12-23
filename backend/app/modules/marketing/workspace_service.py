@@ -96,6 +96,14 @@ def control_mode(raw: str | None = None) -> str:
     return mode
 
 
+#: How long a read-back confirmation stays executable. The hash alone
+#: proves WHAT was read back, not that the merchant confirmed it; the
+#: server-side record (the confirmation_requested event) binds it to
+#: the actor and the turn that read it back, expires, and is consumed
+#: by the execution it authorises.
+CONFIRMATION_TTL = timedelta(minutes=15)
+
+
 def _confirmation_hash(payload: dict) -> str:
     """Hash binding a confirmation to the exact request + current state.
 
@@ -1162,6 +1170,7 @@ async def control_action(
     idempotency_key: str | None = None,
     trace_id: str | None = None,
     confirmation_hash: str | None = None,
+    turn_id: str | None = None,
     workspace_id: uuid.UUID | None = None,
     secret: str | None = None,
 ) -> dict:
@@ -1172,7 +1181,15 @@ async def control_action(
     ``confirmation_hash`` they return a read-back (R3: exactly what will
     change, on which targets) plus the hash bound to that request and
     the targets' current state, mutating nothing; with the hash they
-    execute only if the recomputed hash still matches. The marketing-chat
+    execute only if the recomputed hash still matches AND a server-side
+    confirmation record exists for it: minted by the same actor, not
+    expired (CONFIRMATION_TTL), not already consumed, and — when the
+    caller supplies ``turn_id`` (the assistant tools always do,
+    server-set, never model-supplied) — read back in an EARLIER user
+    turn, so the model getting the hash and re-calling in the same turn
+    is refused: the hash is not the merchant's confirmation.
+    ``turn_id=None`` is the authenticated merchant screen/API caller,
+    who is the confirmer; actor/expiry/single-use still apply. The marketing-chat
     actions (open screen, provenance, request post/campaign/week)
     delegate to ``chat_control.assistant_action`` — one implementation
     for the marketing chat and the main assistant. Forbidden actions
@@ -1206,6 +1223,7 @@ async def control_action(
         "via": via,
         "trace_id": trace_id,
         "idempotency_key": idempotency_key,
+        "turn_id": turn_id,
     }
 
     async def refuse(message: str, code: str) -> WorkspaceError:
@@ -1241,6 +1259,7 @@ async def control_action(
         replay = await control_lookup(session, tenant_id=tenant_id, idempotency_key=idempotency_key)
         if replay is not None:
             return {**replay, "trace_id": trace_id}
+    consumed_record_id = None
     if action in ASSISTANT_CONFIRMED:
         state = await _target_state(session, tenant_id, action, target_ref, detail)
         expected = _confirmation_hash(
@@ -1253,12 +1272,15 @@ async def control_action(
             }
         )
         if not confirmation_hash:
+            record_id = uuid.uuid4().hex
+            expires_at = now + CONFIRMATION_TTL
             result = {
                 "action": action,
                 "allowed": True,
                 "status": "confirmation_required",
                 "executed": False,
                 "confirmation_hash": expected,
+                "confirmation_expires_at": expires_at.isoformat(),
                 "read_back": {
                     "action": action,
                     "targets": state["targets"],
@@ -1274,7 +1296,13 @@ async def control_action(
                 action=f"{action}:confirmation_requested",
                 allowed=True,
                 target_ref=target_ref,
-                detail={**detail, **audit, "confirmation_hash": expected},
+                detail={
+                    **detail,
+                    **audit,
+                    "confirmation_hash": expected,
+                    "confirmation_record_id": record_id,
+                    "confirmation_expires_at": expires_at.isoformat(),
+                },
             )
             return result
         if confirmation_hash != expected:
@@ -1282,6 +1310,83 @@ async def control_action(
                 "confirmation no longer matches the current state; read back again",
                 "STALE_CONFIRMATION",
             )
+        # The hash recomputing is not a confirmation. Find the server-side
+        # record that minted it and enforce actor + turn + expiry +
+        # single-use against that record.
+        requested = (
+            (
+                await session.execute(
+                    select(MarketingControlEvent)
+                    .where(
+                        MarketingControlEvent.tenant_id == tenant_id,
+                        MarketingControlEvent.action == f"{action}:confirmation_requested",
+                        MarketingControlEvent.allowed.is_(True),
+                    )
+                    .order_by(MarketingControlEvent.created_at.desc())
+                    .limit(200)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        mint = next(
+            (
+                e
+                for e in requested
+                if (e.detail or {}).get("confirmation_hash") == confirmation_hash
+            ),
+            None,
+        )
+        if mint is None or mint.actor_id != str(on_behalf_of or actor_id):
+            raise await refuse(
+                "confirmation was never read back to this merchant; "
+                "read it back and wait for their confirmation",
+                "CONFIRMATION_NOT_REQUESTED",
+            )
+        mint_detail = mint.detail or {}
+        record_id = mint_detail.get("confirmation_record_id")
+        try:
+            expires_at = datetime.fromisoformat(str(mint_detail["confirmation_expires_at"]))
+        except (KeyError, TypeError, ValueError):
+            expires_at = None
+        if record_id is None or expires_at is None:
+            raise await refuse(
+                "confirmation record is incomplete; read it back again",
+                "CONFIRMATION_NOT_REQUESTED",
+            )
+        if now > expires_at:
+            raise await refuse(
+                "confirmation has expired; read it back again",
+                "CONFIRMATION_EXPIRED",
+            )
+        if turn_id is not None and mint_detail.get("turn_id") == turn_id:
+            raise await refuse(
+                "confirmation must come from the merchant in a later "
+                "turn; read it back and wait for their reply",
+                "CONFIRMATION_SAME_TURN",
+            )
+        consumed = (
+            (
+                await session.execute(
+                    select(MarketingControlEvent)
+                    .where(
+                        MarketingControlEvent.tenant_id == tenant_id,
+                        MarketingControlEvent.action == action,
+                        MarketingControlEvent.allowed.is_(True),
+                    )
+                    .order_by(MarketingControlEvent.created_at.desc())
+                    .limit(200)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if any((e.detail or {}).get("confirmation_record_id") == record_id for e in consumed):
+            raise await refuse(
+                "confirmation was already used; read it back again",
+                "CONFIRMATION_CONSUMED",
+            )
+        consumed_record_id = record_id
     try:
         if action in ASSISTANT_READS:
             body = await _control_read(session, tenant_id, action, target_ref, detail, now)
@@ -1309,7 +1414,21 @@ async def control_action(
         action=action,
         allowed=True,
         target_ref=target_ref,
-        detail={**detail, **audit, "result": result},
+        detail={
+            **detail,
+            **audit,
+            "result": result,
+            # Consumption marker: this execution spends exactly the
+            # confirmation record that authorised it (single-use).
+            **(
+                {
+                    "confirmation_hash": confirmation_hash,
+                    "confirmation_record_id": consumed_record_id,
+                }
+                if consumed_record_id
+                else {}
+            ),
+        },
     )
     return result
 

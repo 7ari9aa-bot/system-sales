@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.ai.agents.sales_intelligence.response import (
     item_only_numbers,
+    labelled_item_facts,
     period_dates_from_evidence,
     recorded_days_from_evidence,
     stock_scope_totals,
@@ -313,6 +314,7 @@ async def regenerate_on_rejected_answer(
             # Same gate as the draft: naming the measured window («آخر 30 يوم»)
             # is legal in the rewrite exactly as it was in the draft.
             window_days=window_days_from_evidence(evidence),
+            labelled_facts=labelled_item_facts(evidence),
         )
         if not remaining_problems:
             return candidate, (tokens_in, tokens_out)

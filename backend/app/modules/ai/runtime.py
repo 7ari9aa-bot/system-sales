@@ -667,7 +667,7 @@ class AgentRunner:
                         agent_id=agent.id,
                         tokens_in=run.tokens_in,
                         tokens_out=run.tokens_out,
-                        cost=estimate_cost(run.tokens_in, run.tokens_out),
+                        cost=estimate_cost(run.tokens_in, run.tokens_out, model=agent.model),
                     )
                 except Exception:  # noqa: BLE001 — bookkeeping must not mask the failure
                     logger.warning("ai.failed_run_usage_unrecorded run=%s", run.id, exc_info=True)
@@ -705,7 +705,9 @@ class AgentRunner:
             run.output["post_hook_error"] = post_hook_note
         run.tokens_in = result.tokens_in
         run.tokens_out = result.tokens_out
-        run.cost = estimate_cost(result.tokens_in, result.tokens_out)
+        run.cost = estimate_cost(
+            result.tokens_in, result.tokens_out, model=result.model_name or agent.model
+        )
         run.finished_at = _now()
         await session.flush()
 
@@ -720,7 +722,9 @@ class AgentRunner:
             agent_id=agent.id,
             tokens_in=result.tokens_in,
             tokens_out=result.tokens_out,
-            cost=estimate_cost(result.tokens_in, result.tokens_out),
+            cost=estimate_cost(
+                result.tokens_in, result.tokens_out, model=result.model_name or agent.model
+            ),
         )
         return result
 
@@ -2154,7 +2158,10 @@ class AgentRunner:
             from app.modules.ai.agents.customer import grounding, ledger
 
             facts = ledger.facts_from_tool_calls(tool_calls_made)
-            failure = grounding.check_grounding(content, facts) if facts else None
+            labelled = ledger.labelled_facts_from_tool_calls(tool_calls_made)
+            failure = (
+                grounding.check_grounding(content, facts, labelled=labelled) if facts else None
+            )
             if failure is not None:
                 logger.warning("ai.grounding_failed run=%s detail=%s", run.id, failure)
                 # §134's wall clock covers THIS call too. Only the first model
@@ -2211,7 +2218,10 @@ class AgentRunner:
                     # fact the run ran out of wall clock mid-correction.
                     content = None
                     decision, reason = "block", "wall_time_exhausted"
-                elif corrected and grounding.check_grounding(corrected, facts) is None:
+                elif (
+                    corrected
+                    and grounding.check_grounding(corrected, facts, labelled=labelled) is None
+                ):
                     content = corrected
                 else:
                     content = None

@@ -20,6 +20,7 @@ import pytest
 
 from app.core.db import bind_tenant
 from app.modules.ai.agents.sales_intelligence import tools as T
+from app.modules.ai.agents.sales_intelligence.permissions import asking_with
 from app.modules.ai.tools import get_tool
 from tests.test_si_finance_tools import _category, _expense, _variant
 from tests.test_si_why_tool import _two_periods
@@ -143,9 +144,13 @@ async def test_the_old_static_text_is_gone(db, tenant_ctx):
 async def test_it_still_works_through_the_registered_tool(db, tenant_ctx):
     await _two_periods(db, tenant_ctx.tenant_id)
     T.register_si_tools()
-    out = await get_tool("si_data_status").handler(db, tenant_ctx.tenant_id)
+    # No single permission: each source is filtered by its own, so an
+    # orders reader sees orders and an unknown asker sees nothing.
+    with asking_with({"orders:read"}):
+        out = await get_tool("si_data_status").handler(db, tenant_ctx.tenant_id)
     assert _by_source(out)["orders"]["recorded"] is True
-    assert get_tool("si_data_status").requires is None  # it needs no permission, as before
+    assert "expenses" not in _by_source(out)
+    assert get_tool("si_data_status").requires is None
 
 
 def test_the_description_tells_the_model_when_to_use_it_and_what_it_does_not_hold():

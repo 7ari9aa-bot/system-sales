@@ -274,6 +274,15 @@ CATALOGUE: tuple[MetricDefinition, ...] = (
         allowed_values={"collector": frozenset({"settings_effective"})},
     ),
     MetricDefinition(
+        name="ai_usage_booking_drops_total",
+        help_text=(
+            "AI usage bookings dropped after both the committed own-session "
+            "write and the caller-session fallback failed; the spend is real "
+            "but the ledger missed it, so any increase is an alert."
+        ),
+        type="counter",
+    ),
+    MetricDefinition(
         name="notification_delivery_total",
         help_text="NotificationService.dispatch outcomes (in-app + outbox staging).",
         type="counter",
@@ -431,6 +440,11 @@ async def record_version_conflict(*, redis: Any = None, count: float = 1.0) -> N
 async def record_budget_fail(*, redis: Any = None, count: float = 1.0) -> None:
     """Record Invariant 62: budget reservation or exhaustion failure."""
     await increment("budget_fail_total", value=count, redis=redis, strict=False)
+
+
+async def record_ai_usage_booking_drop(*, redis: Any = None, count: float = 1.0) -> None:
+    """Record a dropped ai_usage booking (see ai/usage.book_usage_best_effort)."""
+    await increment("ai_usage_booking_drops_total", value=count, redis=redis, strict=False)
 
 
 # -------------------------------------------------------------------- reading

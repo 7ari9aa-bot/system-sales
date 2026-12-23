@@ -1111,8 +1111,11 @@ def test_search_catalog_matches_structured_specs_by_containment() -> None:
     Color lives in `products.attributes`, size in `product_variants.option_values`
     — neither is in a name the old ILIKE could reach.
     """
+    # Non-axis specs keep exact containment; size/colour resolve through
+    # the Arabic axis resolver instead (المقاس: لارج finds {"size": "L"}),
+    # pinned behaviourally in test_agents_grounding_apparel_truth.py.
     sql = _search_sql(
-        query="قميص", attributes={"color": "أحمر"}, option_values={"size": "M"}, limit=5
+        query="قميص", attributes={"material": "قطن"}, option_values={"fit": "slim"}, limit=5
     )
     assert sql.count("@>") == 2, sql
     assert "products.attributes" in sql

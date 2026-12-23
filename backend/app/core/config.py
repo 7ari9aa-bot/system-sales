@@ -339,6 +339,26 @@ class Settings(BaseSettings):
     # without a deploy; the default preserves the previous hard-coded constant.
     ai_monthly_budget_cap_default: float = 50.0
 
+    # v1 global kill switch (AI_KILL_SWITCH): the emergency stop for the
+    # LIVE AI surfaces, distinct from AI_V2_KILL_SWITCH below which only
+    # forces the (off-by-default) v2 flags off. Engaged, every gateway
+    # model call (chat, embedding, vision embedding, rerank — customer,
+    # owner, sales-intelligence, titles, memory) is refused BEFORE any
+    # budget reservation or provider spend, with the same graceful
+    # handover/error shape as an exhausted budget. Settings are
+    # process-cached, so engaging it is an env change + restart/redeploy.
+    ai_kill_switch: bool = False
+
+    # §42 per-model pricing overrides as JSON, USD per million tokens:
+    #   AI_MODEL_PRICING_JSON={"vendor/model": {"input": 0.10, "output": 0.50}}
+    # Keys match the model id exactly, or as a substring (so a dated
+    # snapshot id still prices). A tenant model_configs row may instead
+    # carry config.pricing {"input_per_million": ..., "output_per_million": ...}
+    # which wins over this table. Models with no entry anywhere fall back
+    # to the flat conservative rate in app/modules/ai/budget.py and are
+    # logged once per process so the gap is visible, never silent.
+    ai_model_pricing_json: str = ""
+
     # ADR-062: the ClamAV clamd INSTREAM endpoint that scans inbound media.
     # TCP host/port of a running clamd daemon (e.g. a clamav/clamav container
     # beside the API). Empty (the default) means NO scanner is configured —

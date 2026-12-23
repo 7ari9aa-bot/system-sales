@@ -73,7 +73,7 @@ EXPECTED_REQUIRES = {
     "si_purchasing": "purchasing:read",
     "si_memory": None,
     "si_marketing": "marketing:read",
-    "si_marketing_control": "marketing:read",
+    "si_marketing_control": "marketing:write",
 }
 
 

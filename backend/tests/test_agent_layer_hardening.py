@@ -44,6 +44,8 @@ def _spec(*, description: str = "hardening probe") -> ToolSpec:
         args_schema=_Args,
         handler=_handler,
         tags=["hardening"],
+        risk_level="LOW",
+        effect="read",
     )
 
 

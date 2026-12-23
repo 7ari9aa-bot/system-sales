@@ -12,7 +12,7 @@ restock) return a ready phrased label with Western digits instead — see
 from __future__ import annotations
 
 import re
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 _IGNORE_KEY_SUFFIXES = ("_id", "_at", "_url", "_token", "_hash")
 _IGNORE_KEYS = frozenset(
@@ -79,6 +79,117 @@ def _walk_scalars(value, out: list[str]) -> None:
     elif isinstance(value, str):
         if not _is_id_or_date_string(value):
             out.append(value)
+
+
+_PRICE_KEYS = frozenset({"price", "total", "amount", "unit_price", "compare_at_price"})
+_STATUS_WORDS = frozenset({"متوفر", "قليل", "خلص", "هيتجدد"})
+
+
+def _decimal_or_none(value: object) -> Decimal | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float, Decimal)):
+        return Decimal(str(value))
+    if isinstance(value, str):
+        try:
+            return Decimal(value.strip())
+        except InvalidOperation:
+            return None
+    return None
+
+
+def _labelled_row(node: dict) -> dict | None:
+    """One labelled fact row, or None when the dict is not one.
+
+    A row is a dict carrying a price-like number AND an identity a reply
+    could name: variant ``option_values``, a sku, or a title. ``numbers``
+    is every numeric leaf the row owns (its price, a restock day count, a
+    numeric size); ``price_numbers`` is the subset a swap would borrow.
+    Identity strings (sku/barcode) are labels, never owned numbers.
+    """
+    labels: list[str] = []
+    option_values = node.get("option_values")
+    if isinstance(option_values, dict):
+        labels.extend(str(v) for v in option_values.values() if str(v).strip())
+    sku = node.get("sku")
+    if isinstance(sku, str) and sku.strip():
+        labels.append(sku.strip())
+    title = node.get("title") if isinstance(node.get("title"), str) else None
+    if not labels and not title:
+        return None
+
+    numbers: set[Decimal] = set()
+    price_numbers: set[Decimal] = set()
+
+    def _collect(value: object, key: str = "") -> None:
+        if isinstance(value, dict):
+            for child_key, child in value.items():
+                if not _should_ignore_key(str(child_key)):
+                    _collect(child, str(child_key).lower())
+        elif isinstance(value, list):
+            for child in value:
+                _collect(child, key)
+        elif key not in {"sku", "barcode", "code"}:
+            number = _decimal_or_none(value)
+            if number is not None:
+                numbers.add(number)
+                if key in _PRICE_KEYS:
+                    price_numbers.add(number)
+
+    _collect(node)
+    if not price_numbers:
+        return None
+    status = None
+    availability = node.get("availability")
+    if isinstance(availability, dict) and availability.get("status") in _STATUS_WORDS:
+        status = availability["status"]
+    elif node.get("status") in _STATUS_WORDS:
+        status = node["status"]
+    return {
+        "labels": labels,
+        "title": title,
+        "numbers": numbers,
+        "price_numbers": price_numbers,
+        "status": status,
+    }
+
+
+def labelled_facts_from_tool_calls(tool_calls_made: list[dict]) -> list[dict]:
+    """The labelled rows behind the flat facts, for variant binding.
+
+    ``facts_from_tool_calls`` flattens every scalar into one list, which
+    proves a number EXISTS somewhere in the results but not that it
+    belongs to the variant a reply names. These rows keep that binding:
+    identity labels + the numbers that row owns + its availability.
+    Failed/denied calls contribute nothing, exactly like the flat ledger.
+    """
+    rows: list[dict] = []
+    seen: set[tuple] = set()
+
+    def _walk(node: object) -> None:
+        if isinstance(node, dict):
+            row = _labelled_row(node)
+            if row is not None:
+                key = (
+                    tuple(sorted(row["labels"])),
+                    row["title"],
+                    tuple(sorted(row["price_numbers"])),
+                    row["status"],
+                )
+                if key not in seen:
+                    seen.add(key)
+                    rows.append(row)
+            for child in node.values():
+                _walk(child)
+        elif isinstance(node, list):
+            for child in node:
+                _walk(child)
+
+    for call in tool_calls_made:
+        if call.get("status") != "ok":
+            continue
+        _walk(call.get("result"))
+    return rows
 
 
 def facts_from_tool_calls(

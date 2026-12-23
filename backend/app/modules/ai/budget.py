@@ -37,12 +37,35 @@ MONTHLY_BUDGET_CAP = 50.0
 # no warning at all.
 BUDGET_ALERT_THRESHOLDS: tuple[int, ...] = (50, 80, 90, 100)
 
-# Flat per-token estimates, used when a tenant has no per-model pricing row.
-# Both DIRECTIONS are priced: charging only output under-counts real spend,
-# because the prompt (history + knowledge + tools) is usually the larger half
-# of the tokens on a conversational turn.
+# Flat per-token fallback, used when a model has no pricing entry anywhere
+# (see _MODEL_PRICING_PER_MILLION / AI_MODEL_PRICING_JSON / a tenant
+# model_configs row's config.pricing). Both DIRECTIONS are priced: charging
+# only output under-counts real spend, because the prompt (history +
+# knowledge + tools) is usually the larger half of the tokens on a
+# conversational turn. The flat rate alone was the whole ledger before:
+# a cheap model was over-counted several-fold and a strong model
+# under-counted by an order of magnitude, so the §42 cap was not measuring
+# money. It stays as the UNKNOWN-model rate, deliberately not cheap.
 _COST_PER_INPUT_TOKEN = Decimal("0.0000005")  # $0.50 / 1M tokens
 _COST_PER_OUTPUT_TOKEN = Decimal("0.000002")  # $2.00 / 1M tokens
+
+# Known list prices, USD per million tokens (input, output). Only prices
+# verified in this repo are pinned here (marketing model registry,
+# checked 2026-12-16); anything else is the operator's to declare via
+# AI_MODEL_PRICING_JSON or a model_configs pricing block — never invented.
+# Keys match as substrings so vendor prefixes and dated snapshots price too.
+_MODEL_PRICING_PER_MILLION: dict[str, tuple[Decimal, Decimal]] = {
+    "gpt-6-luna": (Decimal("0.10"), Decimal("0.50")),
+    "qwen3.8-flash": (Decimal("0.15"), Decimal("0.47")),
+}
+
+# Models already warned about pricing at the flat fallback (once per
+# process: the point is a visible gap, not a log flood per call).
+_UNPRICED_MODELS_WARNED: set[str] = set()
+
+# Parsed AI_MODEL_PRICING_JSON, keyed by the raw setting so a changed
+# value (tests, restart with new env) re-parses instead of serving stale.
+_PRICING_JSON_CACHE: dict[str, dict[str, tuple[Decimal, Decimal]]] = {}
 
 # Token floor charged per image in the vision paths (embed_vision/rerank_vision).
 # The providers bill per image with an opaque internal count; the budget cap
@@ -71,17 +94,125 @@ def _tenant_budget_lock_id(tenant_id: UUID) -> int:
     return int.from_bytes(tenant_id.bytes[:8], byteorder="big", signed=False) & 0x7FFFFFFFFFFFFFFF
 
 
-def estimate_cost(tokens_in: int, tokens_out: int) -> Decimal:
-    """Exact cost of a call, in Decimal.
+def _parse_pricing_entry(entry: object) -> tuple[Decimal, Decimal] | None:
+    """One pricing entry -> (input, output) USD per million tokens, or None.
+
+    Accepts {"input": x, "output": y} and the model_configs spelling
+    {"input_per_million": x, "output_per_million": y}. A half-declared or
+    negative price is not a price: return None so the caller falls back
+    instead of booking a guessed direction as free.
+    """
+    if not isinstance(entry, dict):
+        return None
+    raw_in = entry.get("input", entry.get("input_per_million"))
+    raw_out = entry.get("output", entry.get("output_per_million"))
+    if raw_in is None or raw_out is None:
+        return None
+    try:
+        rate_in, rate_out = Decimal(str(raw_in)), Decimal(str(raw_out))
+    except ArithmeticError:
+        return None
+    if rate_in < 0 or rate_out < 0:
+        return None
+    return rate_in, rate_out
+
+
+def _operator_pricing() -> dict[str, tuple[Decimal, Decimal]]:
+    """AI_MODEL_PRICING_JSON parsed; a malformed table prices nothing.
+
+    Loud, not fatal: a typo in an operator pricing table must not take
+    every AI surface down, but it must not silently price at the flat
+    rate either — the warning names the setting to fix.
+    """
+    raw = (getattr(get_settings(), "ai_model_pricing_json", "") or "").strip()
+    if not raw:
+        return {}
+    cached = _PRICING_JSON_CACHE.get(raw)
+    if cached is not None:
+        return cached
+    import json
+
+    parsed: dict[str, tuple[Decimal, Decimal]] = {}
+    try:
+        table = json.loads(raw)
+    except ValueError:
+        table = None
+    if isinstance(table, dict):
+        for model, entry in table.items():
+            rate = _parse_pricing_entry(entry)
+            if rate is not None:
+                parsed[str(model).lower()] = rate
+    if not parsed:
+        logger.warning(
+            "ai.model_pricing_json_unusable: AI_MODEL_PRICING_JSON did not "
+            "parse to any {model: {input, output}} entry; flat fallback applies"
+        )
+    _PRICING_JSON_CACHE.clear()
+    _PRICING_JSON_CACHE[raw] = parsed
+    return parsed
+
+
+def model_pricing(
+    model: str | None, *, pricing: object | None = None
+) -> tuple[Decimal, Decimal] | None:
+    """(input, output) USD per million tokens for a model, or None if unpriced.
+
+    Resolution: an explicit per-call ``pricing`` block (a tenant
+    model_configs row's config.pricing) wins, then the operator table
+    (AI_MODEL_PRICING_JSON), then the pinned known prices. Table keys
+    match exactly first, then as substrings (vendor prefix / snapshot).
+    """
+    explicit = _parse_pricing_entry(pricing)
+    if explicit is not None:
+        return explicit
+    name = (model or "").strip().lower()
+    if not name:
+        return None
+    for table in (_operator_pricing(), _MODEL_PRICING_PER_MILLION):
+        if name in table:
+            return table[name]
+        for key, rate in table.items():
+            if key in name:
+                return rate
+    return None
+
+
+def estimate_cost(
+    tokens_in: int,
+    tokens_out: int,
+    *,
+    model: str | None = None,
+    pricing: object | None = None,
+) -> Decimal:
+    """Cost of a call, in Decimal, priced for the model that actually ran.
 
     Returns Decimal rather than float on purpose: the column is Numeric(18,8)
     and float arithmetic would reintroduce exactly the rounding the column was
     widened to avoid (a float cost of 0.001 was being stored as 0.00, so the
     monthly total was always zero and the hard cap was unenforceable).
+
+    ``model``/``pricing`` select the per-model rate (see model_pricing);
+    an unpriced model books at the flat fallback and is warned about once
+    per process, so a missing price is a visible operator gap rather than
+    a silently wrong ledger.
     """
+    rate = model_pricing(model, pricing=pricing)
+    if rate is None:
+        if model and model not in _UNPRICED_MODELS_WARNED:
+            _UNPRICED_MODELS_WARNED.add(model)
+            logger.warning(
+                "ai.model_unpriced model=%s: booking at the flat fallback "
+                "rate; declare AI_MODEL_PRICING_JSON or model_configs "
+                "config.pricing for an honest ledger",
+                model,
+            )
+        per_in, per_out = _COST_PER_INPUT_TOKEN, _COST_PER_OUTPUT_TOKEN
+    else:
+        per_in = rate[0] / Decimal(1_000_000)
+        per_out = rate[1] / Decimal(1_000_000)
     total = (
-        Decimal(max(int(tokens_in or 0), 0)) * _COST_PER_INPUT_TOKEN
-        + Decimal(max(int(tokens_out or 0), 0)) * _COST_PER_OUTPUT_TOKEN
+        Decimal(max(int(tokens_in or 0), 0)) * per_in
+        + Decimal(max(int(tokens_out or 0), 0)) * per_out
     )
     return total.quantize(_CENT)
 
@@ -210,19 +341,46 @@ def _default_cap() -> Decimal:
         return Decimal(str(MONTHLY_BUDGET_CAP))
 
 
-def _resolve_cap(policies: list, agent_id: UUID | None) -> tuple[Decimal, str, bool]:
-    """Agent-scoped policy wins over tenant-scoped; falls back to the default.
+def _resolve_caps(
+    policies: list, agent_id: UUID | None
+) -> list[tuple[Decimal, str, UUID | None, object | None]]:
+    """Every cap that governs this spend: tenant AND agent, never either/or.
 
-    "No policy" must never mean "no limit": a tenant without a BudgetPolicy row
-    still gets the deployment default, so a misconfigured (or never-configured)
-    tenant cannot spend without bound.
+    Returns ``(cap, on_exceed, scope_agent_id, policy)`` per scope — the
+    tenant scope first (its policy, or the deployment default when the
+    tenant has none: "no policy" must never mean "no limit"), then the
+    agent's own policy when one exists for THIS agent. An agent cap used to
+    REPLACE the tenant cap, so a generous per-agent ceiling silently lifted
+    the tenant's — the two are independent ceilings and both bite, each
+    judged against its own scope's spend.
     """
-    for scope_policy in policies:
-        if scope_policy.agent_id is not None and scope_policy.agent_id != agent_id:
-            continue
-        agent_scoped = scope_policy.agent_id is not None
-        return Decimal(scope_policy.hard_cap), scope_policy.on_exceed, agent_scoped
-    return _default_cap(), "block", False
+    tenant_policy = next((p for p in policies if p.agent_id is None), None)
+    caps: list[tuple[Decimal, str, UUID | None, object | None]] = [
+        (
+            Decimal(tenant_policy.hard_cap) if tenant_policy is not None else _default_cap(),
+            tenant_policy.on_exceed if tenant_policy is not None else "block",
+            None,
+            tenant_policy,
+        )
+    ]
+    if agent_id is not None:
+        agent_policy = next((p for p in policies if p.agent_id == agent_id), None)
+        if agent_policy is not None:
+            caps.append(
+                (Decimal(agent_policy.hard_cap), agent_policy.on_exceed, agent_id, agent_policy)
+            )
+    return caps
+
+
+def _resolve_cap(policies: list, agent_id: UUID | None) -> tuple[Decimal, str, bool]:
+    """The most specific single cap — kept for the gateway re-export/tests.
+
+    Enforcement itself goes through :func:`_resolve_caps`, which checks the
+    tenant and agent ceilings together; this answers only "which cap is
+    this agent's own" for callers that report one figure.
+    """
+    cap, on_exceed, scope_agent_id, _policy = _resolve_caps(policies, agent_id)[-1]
+    return cap, on_exceed, scope_agent_id is not None
 
 
 def _notification_service():
@@ -409,6 +567,45 @@ class AIBudgetExhaustedError(RateLimitExceededError):
     retryable = False
 
 
+class AIKillSwitchError(AIBudgetExhaustedError):
+    """The v1 global kill switch (AI_KILL_SWITCH) is engaged.
+
+    Subclasses the budget-exhausted error on purpose: every caller already
+    has a graceful path for "AI cannot run right now" (customer turns hand
+    over to a human, owner chat says so plainly, background callers drop
+    the nicety) — an emergency stop must reuse those paths, not invent a
+    new failure shape mid-incident. ``details.reason`` distinguishes it
+    from a real cap in logs and API responses.
+    """
+
+    code = "ai_kill_switch_engaged"
+
+
+def ai_kill_switch_engaged() -> bool:
+    """Whether AI_KILL_SWITCH stops every live (v1) model call.
+
+    Distinct from AI_V2_KILL_SWITCH, which only forces the off-by-default
+    v2 flags off and never touched the live customer/owner agents — an
+    operator flipping it during a live incident stopped nothing that was
+    actually answering customers.
+    """
+    return bool(getattr(get_settings(), "ai_kill_switch", False))
+
+
+def enforce_ai_kill_switch(surface: str) -> None:
+    """Refuse a live model call while the kill switch is engaged.
+
+    Called at the gateway entry points BEFORE budget reservation or any
+    provider spend, so an engaged switch costs nothing and holds nothing.
+    """
+    if ai_kill_switch_engaged():
+        logger.warning("ai.kill_switch engaged: %s refused", surface)
+        raise AIKillSwitchError(
+            "AI service is stopped by the operator kill switch",
+            details={"reason": "kill_switch", "surface": surface},
+        )
+
+
 def _on_budget_exceeded(on_exceed: str, message: str, *, details: dict) -> None:
     """§42 mode dispatch when committed spend crosses the cap."""
     if on_exceed == "fallback":
@@ -544,8 +741,10 @@ async def _reserve_in_session(
         .scalars()
         .all()
     )
-    cap, on_exceed, agent_scoped = _resolve_cap(list(policies), agent_id)
+    caps = _resolve_caps(list(policies), agent_id)
     tenant_policy = next((p for p in policies if p.agent_id is None), None)
+    # A negative estimate would mint budget; the estimate is a cost, floor it.
+    estimate = max(Decimal(str(estimated_cost or 0)), Decimal(0))
 
     # The durable hard stop (two-tier budget, fe2026110504) short-circuits
     # EVERYTHING once set: the platform stopped this tenant and only a lift —
@@ -563,84 +762,97 @@ async def _reserve_in_session(
                 },
             )
 
-    if cap < 0:
-        # A negative cap is a data error, not a statement — refuse to guess
-        # and enforce nothing rather than inventing a number.
+    # EVERY governing cap bites — tenant and agent together, each judged
+    # against its own scope's spend, each dispatching its own on_exceed.
+    for cap, on_exceed, scope_agent_id, _policy in caps:
+        scope = f"agent:{scope_agent_id}" if scope_agent_id is not None else "tenant"
+        if cap < 0:
+            # A negative cap is corrupt data (the policy endpoint refuses
+            # one), and corrupt must fail CLOSED: it blocks, whatever the
+            # row's on_exceed says. It used to return "no reservation, no
+            # cap" — unlimited spend on a data error.
+            raise AIBudgetExhaustedError(
+                "AI budget cap is negative",
+                details={"cap": str(cap), "scope": scope, "estimate": str(estimate)},
+            )
+        if cap == 0:
+            # Zero is a statement, not a vacancy: NO spend at this scope.
+            # Dispatch the policy's own on-exceed action (block / fallback /
+            # warn) for any spend attempt; warn falls through to the other
+            # scope's check.
+            _on_budget_exceeded(
+                on_exceed,
+                "AI budget cap is zero",
+                details={"cap": "0", "scope": scope, "estimate": str(estimate)},
+            )
+            continue
+
+        spend = await _month_spend(session, tenant_id, agent_id=scope_agent_id)
+        reserved = await _reserved_spend(session, tenant_id, agent_id=scope_agent_id)
+        committed = spend + reserved
+
+        await _raise_budget_alerts(
+            session, tenant_id, cap=cap, committed=committed, agent_id=scope_agent_id
+        )
+
+        # The SOFT tier (tenant scope only — an agent-scoped cap governs one
+        # agent, not the tenant's subscription): crossing it warns and asks
+        # for renewal, usage continues.
+        soft_cap = tenant_policy.soft_cap if tenant_policy is not None else None
+        if (
+            scope_agent_id is None
+            and soft_cap is not None
+            and soft_cap > 0
+            and committed + estimate >= soft_cap
+        ):
+            await _raise_soft_cap_alert(session, tenant_id, soft_cap=soft_cap, committed=committed)
+
+        if committed + estimate >= cap:
+            if scope_agent_id is None and on_exceed == "block" and tenant_policy is not None:
+                # Stamp the durable stop ONCE per period. The flush before
+                # the raise matters: the caller catches
+                # AIBudgetExhaustedError and continues the same transaction
+                # (handover rows), so the stamp must already be dirty here
+                # to survive with it.
+                if (
+                    tenant_policy.hard_stopped_at is None
+                    and tenant_policy.hard_stop_lifted_period != _current_period()
+                ):
+                    tenant_policy.hard_stopped_at = datetime.now(UTC)
+                    await session.flush()
+            _on_budget_exceeded(
+                on_exceed,
+                "monthly AI budget exceeded",
+                details={
+                    "spend": str(spend),
+                    "reserved": str(reserved),
+                    "cap": str(cap),
+                    "scope": scope,
+                },
+            )
+
+        # The day check mirrors the month check: active reservations count
+        # here too, or N concurrent runs each under the daily cap pass
+        # together by N×estimate until their reservations settle.
+        day_spend = await _day_spend(session, tenant_id, agent_id=scope_agent_id)
+        daily_cap = _daily_cap(cap)
+        if daily_cap > 0 and day_spend + reserved + estimate >= daily_cap:
+            _on_budget_exceeded(
+                on_exceed,
+                "daily AI budget exceeded",
+                details={
+                    "day_spend": str(day_spend),
+                    "reserved": str(reserved),
+                    "daily_cap": str(daily_cap),
+                    "estimate": str(estimate),
+                    "scope": scope,
+                },
+            )
+
+    if not any(cap > 0 for cap, _on_exceed, _scope, _policy in caps):
+        # Every governing cap is zero-with-warn: allowed, but there is no
+        # positive cap to reserve against, so no reservation row.
         return None
-    if cap == 0:
-        # Zero is a statement, not a vacancy: the tenant said NO spend. It
-        # used to read as "unlimited" (no reservation, no cap) — a fail-open
-        # on an explicit merchant instruction. Dispatch the policy's own
-        # on-exceed action (block / fallback / warn) for any spend attempt.
-        _on_budget_exceeded(
-            on_exceed,
-            "AI budget cap is zero",
-            details={"cap": "0", "estimate": str(Decimal(str(estimated_cost or 0)))},
-        )
-        # on_exceed == "warn" lands here: allowed, but there is no cap to
-        # reserve against, so no reservation row.
-        return None
-
-    scope_agent_id = agent_id if agent_scoped else None
-    spend = await _month_spend(session, tenant_id, agent_id=scope_agent_id)
-    reserved = await _reserved_spend(session, tenant_id, agent_id=scope_agent_id)
-    estimate = Decimal(str(estimated_cost or 0))
-    committed = spend + reserved
-
-    await _raise_budget_alerts(
-        session, tenant_id, cap=cap, committed=committed, agent_id=scope_agent_id
-    )
-
-    # The SOFT tier (tenant scope only — an agent-scoped cap governs one agent,
-    # not the tenant's subscription): crossing it warns and asks for renewal,
-    # usage continues. Skipped when the hard stop already governs above.
-    soft_cap = tenant_policy.soft_cap if tenant_policy is not None else None
-    if (
-        not agent_scoped
-        and soft_cap is not None
-        and soft_cap > 0
-        and committed + estimate >= soft_cap
-    ):
-        await _raise_soft_cap_alert(session, tenant_id, soft_cap=soft_cap, committed=committed)
-
-    day_spend = await _day_spend(session, tenant_id, agent_id=scope_agent_id)
-    daily_cap = _daily_cap(cap)
-    if committed + estimate >= cap:
-        if not agent_scoped and on_exceed == "block" and tenant_policy is not None:
-            # Stamp the durable stop ONCE per period. The flush before the
-            # raise matters: the caller catches AIBudgetExhaustedError and
-            # continues the same transaction (handover rows), so the stamp
-            # must already be dirty here to survive with it.
-            if (
-                tenant_policy.hard_stopped_at is None
-                and tenant_policy.hard_stop_lifted_period != _current_period()
-            ):
-                tenant_policy.hard_stopped_at = datetime.now(UTC)
-                await session.flush()
-        _on_budget_exceeded(
-            on_exceed,
-            "monthly AI budget exceeded",
-            details={
-                "spend": str(spend),
-                "reserved": str(reserved),
-                "cap": str(cap),
-            },
-        )
-
-    # The day check mirrors the month check: active reservations count here
-    # too, or N concurrent runs each under the daily cap pass together by
-    # N×estimate until their reservations settle.
-    if daily_cap > 0 and day_spend + reserved + estimate >= daily_cap:
-        _on_budget_exceeded(
-            on_exceed,
-            "daily AI budget exceeded",
-            details={
-                "day_spend": str(day_spend),
-                "reserved": str(reserved),
-                "daily_cap": str(daily_cap),
-                "estimate": str(estimate),
-            },
-        )
 
     reservation = AIBudgetReservation(
         tenant_id=tenant_id,
@@ -674,18 +886,37 @@ async def enforce_budget(
         .scalars()
         .all()
     )
-    cap, on_exceed, agent_scoped = _resolve_cap(list(policies), agent_id)
-
-    spend = await _month_spend(session, tenant_id, agent_id=agent_id if agent_scoped else None)
-    ratio = float(spend / cap * 100) if cap > 0 else 0.0
-    if spend >= cap and on_exceed == "block":
-        raise AIBudgetExhaustedError(
-            "monthly AI budget exceeded",
-            details={"spend": str(spend), "cap": str(cap)},
+    # Both ceilings, as in reserve: a read-only view that reported only the
+    # agent cap would call a tenant over its own cap "under budget".
+    caps = _resolve_caps(list(policies), agent_id)
+    views = []
+    for cap, on_exceed, scope_agent_id, _policy in caps:
+        scope = f"agent:{scope_agent_id}" if scope_agent_id is not None else "tenant"
+        if cap < 0:
+            raise AIBudgetExhaustedError(
+                "AI budget cap is negative",
+                details={"cap": str(cap), "scope": scope},
+            )
+        spend = await _month_spend(session, tenant_id, agent_id=scope_agent_id)
+        if spend >= cap and on_exceed == "block":
+            raise AIBudgetExhaustedError(
+                "monthly AI budget exceeded",
+                details={"spend": str(spend), "cap": str(cap), "scope": scope},
+            )
+        views.append(
+            {
+                "scope": scope,
+                "spend": str(spend),
+                "cap": str(cap),
+                "ratio": float(spend / cap * 100) if cap > 0 else 0.0,
+                "on_exceed": on_exceed,
+            }
         )
+    tenant_view = views[0]
     return {
-        "spend": str(spend),
-        "cap": str(cap),
-        "ratio": ratio,
-        "on_exceed": on_exceed,
+        "spend": tenant_view["spend"],
+        "cap": tenant_view["cap"],
+        "ratio": tenant_view["ratio"],
+        "on_exceed": tenant_view["on_exceed"],
+        "caps": views,
     }
