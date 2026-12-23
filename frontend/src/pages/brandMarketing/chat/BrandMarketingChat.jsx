@@ -1,9 +1,11 @@
 import React from "react";
+import { bm, useBmLang } from "../i18n";
 import { History, MessageSquarePlus, X } from "lucide-react";
 import Composer from "./Composer";
 import MessageList from "./MessageList";
 import RecentsList from "./RecentsList";
 import chatApi from "./chatApi";
+import useDrawerFocus from "@/lib/useDrawerFocus";
 import {
   errorAr,
   isThreadsUnavailable,
@@ -37,6 +39,7 @@ export default function BrandMarketingChat({
   showRecents = true,
   client = chatApi,
 }) {
+  const lang = useBmLang();
   const [threads, setThreads] = React.useState([]);
   const [archivedThreads, setArchivedThreads] = React.useState([]);
   const [showArchived, setShowArchived] = React.useState(false);
@@ -63,6 +66,15 @@ export default function BrandMarketingChat({
 
   const draftsRef = React.useRef({});
   const sendingRef = React.useRef(false);
+  // Stop-generation: aborting stops the wait/stream. The server may
+  // still finish and store the turn, so the bubble says the answer may
+  // still land — never a fake server-side cancellation.
+  const turnAbortRef = React.useRef(null);
+  const stopTurn = () => turnAbortRef.current?.abort();
+  const recentsDrawerRef = useDrawerFocus({
+    open: drawerOpen,
+    onClose: () => setDrawerOpen(false),
+  });
   const requestSeqRef = React.useRef(0);
   const notifiedIdRef = React.useRef(initialThreadId);
   const activeIdRef = React.useRef(initialThreadId);
@@ -127,7 +139,7 @@ export default function BrandMarketingChat({
       } catch (e) {
         if (requestSeqRef.current !== seq) return;
         if (isThreadsUnavailable(e)) setUnavailable(true);
-        else setError(errorAr(e, "تعذّر تحميل هذه المحادثة، حاول مرة أخرى."));
+        else setError(errorAr(e, bm(lang, "تعذّر تحميل هذه المحادثة، حاول مرة أخرى.", "Could not load this conversation, try again."), lang));
         setMessages([]);
       } finally {
         if (requestSeqRef.current === seq) setLoadingThread(false);
@@ -153,7 +165,7 @@ export default function BrandMarketingChat({
       } catch (e) {
         if (cancelled) return;
         if (isThreadsUnavailable(e)) setUnavailable(true);
-        else setError(errorAr(e, "تعذّر تحميل محادثاتك، حاول مرة أخرى."));
+        else setError(errorAr(e, bm(lang, "تعذّر تحميل محادثاتك، حاول مرة أخرى.", "Could not load your conversations, try again."), lang));
       } finally {
         if (!cancelled) setLoadingList(false);
       }
@@ -185,7 +197,7 @@ export default function BrandMarketingChat({
         setError("");
       } catch (e) {
         if (isThreadsUnavailable(e)) setUnavailable(true);
-        else setError(errorAr(e, "لم يكتمل البحث، حاول مرة أخرى."));
+        else setError(errorAr(e, bm(lang, "لم يكتمل البحث، حاول مرة أخرى.", "The search did not complete, try again."), lang));
       } finally {
         setSearching(false);
       }
@@ -201,7 +213,7 @@ export default function BrandMarketingChat({
         const payload = await client.listThreads({ archived: true });
         setArchivedThreads(Array.isArray(payload) ? payload : payload?.threads || []);
       } catch (e) {
-        setError(errorAr(e, "تعذّر تحميل المحادثات المؤرشفة، حاول مرة أخرى."));
+        setError(errorAr(e, bm(lang, "تعذّر تحميل المحادثات المؤرشفة، حاول مرة أخرى.", "Could not load archived conversations, try again."), lang));
       }
     }
   };
@@ -224,7 +236,7 @@ export default function BrandMarketingChat({
       setArchivedThreads((rows) => [{ ...thread, status: "archived" }, ...rows]);
       if (thread.id === activeId) openThread(null);
     } catch (e) {
-      setError(errorAr(e, "لم تكتمل الأرشفة، حاول مرة أخرى."));
+      setError(errorAr(e, bm(lang, "لم تكتمل الأرشفة، حاول مرة أخرى.", "Archiving did not complete, try again."), lang));
     }
   };
 
@@ -234,7 +246,7 @@ export default function BrandMarketingChat({
       setArchivedThreads((rows) => rows.filter((t) => t.id !== thread.id));
       setThreads((rows) => [{ ...thread, status: "active" }, ...rows]);
     } catch (e) {
-      setError(errorAr(e, "لم يكتمل الاسترجاع، حاول مرة أخرى."));
+      setError(errorAr(e, bm(lang, "لم يكتمل الاسترجاع، حاول مرة أخرى.", "Restoring did not complete, try again."), lang));
     }
   };
 
@@ -246,7 +258,7 @@ export default function BrandMarketingChat({
       setThreads(apply);
       setArchivedThreads(apply);
     } catch (e) {
-      setError(errorAr(e, "لم يكتمل تغيير الاسم، حاول مرة أخرى."));
+      setError(errorAr(e, bm(lang, "لم يكتمل تغيير الاسم، حاول مرة أخرى.", "Renaming did not complete, try again."), lang));
     }
   };
 
@@ -265,7 +277,7 @@ export default function BrandMarketingChat({
       });
       setHasMore(more);
     } catch (e) {
-      setError(errorAr(e, "تعذّر تحميل رسائل أقدم، حاول مرة أخرى."));
+      setError(errorAr(e, bm(lang, "تعذّر تحميل رسائل أقدم، حاول مرة أخرى.", "Could not load older messages, try again."), lang));
     } finally {
       setLoadingOlder(false);
     }
@@ -284,6 +296,8 @@ export default function BrandMarketingChat({
     sendingRef.current = true;
     setSending(true);
     setError("");
+    const controller = new AbortController();
+    turnAbortRef.current = controller;
     // Captured at send time: a thread switch mid-flight must never
     // merge this turn (or its failure) into the newly opened thread.
     const capturedThreadId = activeIdRef.current;
@@ -319,6 +333,7 @@ export default function BrandMarketingChat({
         }
         const created = await client.createThread({
           clientKey: pendingCreateRef.current.clientKey,
+          signal: controller.signal,
         });
         threadId = created.id;
         pendingCreateRef.current = null;
@@ -334,6 +349,7 @@ export default function BrandMarketingChat({
         message: text,
         context,
         idempotencyKey,
+        signal: controller.signal,
       });
       if (activeIdRef.current === threadId) {
         setMessages((current) =>
@@ -349,16 +365,29 @@ export default function BrandMarketingChat({
         );
       onActivity?.();
     } catch (e) {
-      if (activeIdRef.current === capturedThreadId || capturedThreadId === null) {
+      if (e?.name === "AbortError") {
+        // Owner pressed Stop: not a failure, no error banner. The
+        // bubble keeps the question with a "stopped waiting" note; its
+        // idempotency key stays, so a retry replays the same turn
+        // instead of double-posting if the server did store it.
+        if (activeIdRef.current === capturedThreadId || capturedThreadId === null) {
+          setMessages((current) =>
+            current.map((m) =>
+              m.idempotency_key === idempotencyKey ? { ...m, status: "stopped" } : m,
+            ),
+          );
+        }
+      } else if (activeIdRef.current === capturedThreadId || capturedThreadId === null) {
         if (isThreadsUnavailable(e)) setUnavailable(true);
         setMessages((current) =>
           current.map((m) =>
             m.idempotency_key === idempotencyKey ? { ...m, status: "failed" } : m,
           ),
         );
-        setError(errorAr(e, "لم تُرسل الرسالة، حاول مرة أخرى."));
+        setError(errorAr(e, bm(lang, "لم تُرسل الرسالة، حاول مرة أخرى.", "The message was not sent, try again."), lang));
       }
     } finally {
+      if (turnAbortRef.current === controller) turnAbortRef.current = null;
       sendingRef.current = false;
       setSending(false);
     }
@@ -422,24 +451,24 @@ export default function BrandMarketingChat({
         new Set(current).add(`${card.spec_id}:${card.revision}:${card.spec_hash}`),
       );
       const titles = {
-        approved: "اعتُمد المنشور",
-        rejected: "رُفض المنشور وأُوقف",
-        changes_requested: "سُجّل طلب التعديل",
+        approved: bm(lang, "اعتُمد المنشور", "Post approved"),
+        rejected: bm(lang, "رُفض المنشور وأُوقف", "Post rejected and stopped"),
+        changes_requested: bm(lang, "سُجّل طلب التعديل", "Change request recorded"),
       };
       if (activeIdRef.current === threadId) {
         appendSystemCard({
           kind: "result",
-          title: titles[decision] || "سُجّل قرارك",
+          title: titles[decision] || bm(lang, "سُجّل قرارك", "Your decision was recorded"),
           note:
             decision === "approved" && mode === "shadow"
-              ? "سُجّل الاعتماد، والجدولة الفعلية لم تُفعَّل بعد في الوضع التجريبي."
+              ? bm(lang, "سُجّل الاعتماد، والجدولة الفعلية لم تُفعَّل بعد في الوضع التجريبي.", "Approval recorded; real scheduling is not activated yet in trial mode.")
               : null,
         });
       }
       onActivity?.();
     } catch (e) {
       if (activeIdRef.current === threadId)
-        setError(errorAr(e, "لم يُسجَّل القرار، حاول مرة أخرى."));
+        setError(errorAr(e, bm(lang, "لم يُسجَّل القرار، حاول مرة أخرى.", "The decision was not recorded, try again."), lang));
     } finally {
       setCardBusy(false);
     }
@@ -458,7 +487,7 @@ export default function BrandMarketingChat({
       onActivity?.();
     } catch (e) {
       if (activeIdRef.current === threadId)
-        setError(errorAr(e, "لم يكتمل التأكيد — ربما انتهت مدته، اطلب الإجراء من جديد."));
+        setError(errorAr(e, bm(lang, "لم يكتمل التأكيد — ربما انتهت مدته، اطلب الإجراء من جديد.", "Confirmation did not complete — it may have expired; request the action again."), lang));
     } finally {
       setCardBusy(false);
     }
@@ -497,7 +526,7 @@ export default function BrandMarketingChat({
       setUnavailable(false);
     } catch (e) {
       if (isThreadsUnavailable(e)) setUnavailable(true);
-      else setError(errorAr(e, "تعذّر تحميل محادثاتك، حاول مرة أخرى."));
+      else setError(errorAr(e, bm(lang, "تعذّر تحميل محادثاتك، حاول مرة أخرى.", "Could not load your conversations, try again."), lang));
     } finally {
       setLoadingList(false);
     }
@@ -528,9 +557,9 @@ export default function BrandMarketingChat({
 
   return (
     <section
-      dir="rtl"
+      dir={lang === "en" ? "ltr" : "rtl"}
       className="flex h-full min-h-0 w-full bg-background text-foreground"
-      aria-label="محادثة تسويق البراند"
+      aria-label={bm(lang, "محادثة تسويق البراند", "Brand marketing chat")}
       data-testid="bm-chat"
     >
       {showRecents ? (
@@ -540,20 +569,21 @@ export default function BrandMarketingChat({
       ) : null}
 
       {showRecents && drawerOpen ? (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-label="المحادثات الأخيرة">
+        <div ref={recentsDrawerRef} id="bm-recents-drawer" className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={bm(lang, "المحادثات الأخيرة", "Recent conversations")}>
           <button
             type="button"
-            aria-label="إغلاق قائمة المحادثات"
+            tabIndex={-1}
+            aria-hidden="true"
             className="absolute inset-0 bg-black/40"
             onClick={() => setDrawerOpen(false)}
           />
           <aside className="absolute inset-y-0 start-0 flex w-80 max-w-[85vw] flex-col bg-background shadow-xl">
             <div className="flex shrink-0 items-center justify-between px-3 pt-3">
-              <h2 className="text-sm font-semibold">الأخيرة</h2>
+              <h2 className="text-sm font-semibold">{bm(lang, "الأخيرة", "Recent")}</h2>
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                aria-label="إغلاق"
+                aria-label={bm(lang, "إغلاق", "Close")}
                 className="grid h-10 w-10 place-items-center rounded-xl text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -570,7 +600,10 @@ export default function BrandMarketingChat({
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              aria-label="المحادثات الأخيرة"
+              aria-label={bm(lang, "المحادثات الأخيرة", "Recent conversations")}
+              aria-haspopup="dialog"
+              aria-expanded={drawerOpen}
+              aria-controls="bm-recents-drawer"
               data-testid="bm-recents-open"
               className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 lg:hidden"
             >
@@ -578,13 +611,13 @@ export default function BrandMarketingChat({
             </button>
           ) : null}
           <h2 dir="auto" className="min-w-0 flex-1 truncate text-[15px] font-semibold">
-            {activeThread ? threadTitle(activeThread) : "محادثة جديدة"}
+            {activeThread ? threadTitle(activeThread, lang) : bm(lang, "محادثة جديدة", "New conversation")}
           </h2>
           <button
             type="button"
             onClick={startNewChat}
             disabled={!listReady || unavailable}
-            aria-label="محادثة جديدة"
+            aria-label={bm(lang, "محادثة جديدة", "New conversation")}
             data-testid="bm-new-chat-header"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 disabled:opacity-50"
           >
@@ -606,18 +639,17 @@ export default function BrandMarketingChat({
             className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
             data-testid="bm-chat-unavailable"
           >
-            <h3 className="text-base font-semibold">المحادثات المحفوظة غير متاحة بعد</h3>
+            <h3 className="text-base font-semibold">{bm(lang, "المحادثات المحفوظة غير متاحة بعد", "Saved conversations are not available yet")}</h3>
             <p className="max-w-md text-sm leading-6 text-muted-foreground">
-              محادثة التسويق قيد الإنشاء الآن — بمجرد فتحها ستجد محادثاتك محفوظة
-              هنا ويمكنك العودة إليها في أي وقت. لم يُرسل أو يُنشر شيء.
-            </p>
+{bm(lang, "محادثة التسويق قيد الإنشاء الآن — بمجرد فتحها ستجد محادثاتك محفوظة هنا ويمكنك العودة إليها في أي وقت. لم يُرسل أو يُنشر شيء.", "The marketing chat is being built now — once it opens, you will find your conversations saved here and can return to them any time. Nothing was sent or published.")}
+</p>
             <button
               type="button"
               onClick={retryLoad}
               className="min-h-11 rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium transition-colors hover:bg-surface focus-visible:outline-2"
             >
-              حاول مرة أخرى
-            </button>
+{bm(lang, "حاول مرة أخرى", "Try again")}
+</button>
           </div>
         ) : (
           <MessageList
@@ -645,13 +677,14 @@ export default function BrandMarketingChat({
           value={draft}
           onChange={changeDraft}
           onSend={send}
+          onStop={stopTurn}
           sending={sending}
           disabled={composerDisabled}
           disabledReason={
             unavailable
-              ? "المحادثة غير متاحة بعد في هذه البيئة."
+              ? bm(lang, "المحادثة غير متاحة بعد في هذه البيئة.", "The chat is not available in this environment yet.")
               : !listReady
-                ? "جارٍ تحميل محادثاتك…"
+                ? bm(lang, "جارٍ تحميل محادثاتك…", "Loading your conversations…")
                 : null
           }
           context={context}

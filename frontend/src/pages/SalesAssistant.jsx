@@ -44,6 +44,7 @@ import { api } from "@/lib/api";
 import { streamSalesChatMessage } from "@/lib/salesChatStream";
 import { useI18n, useT } from "@/lib/i18n";
 import { createTurnKeys } from "@/components/salesAssistant/turnKeys";
+import useDrawerFocus from "@/lib/useDrawerFocus";
 import { busyThread, clearOutgoingFor } from "@/components/salesAssistant/pendingTurn";
 
 /** مفاتيح الكاش دقيقة عشان الإبطال يستهدف مفتاح واحد — لا prefix invalidation
@@ -135,6 +136,10 @@ export default function SalesAssistant() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
   const scrollRef = React.useRef(null);
+  const threadsDrawerRef = useDrawerFocus({
+    open: panelOpen && !isDesktop,
+    onClose: () => setPanelOpen(false),
+  });
   // The voice call lives in the app-level provider, not on this page: the chat
   // only registers what to do when a call ends (re-read the thread, so the
   // transcript the server wrote during the call appears) and when a call opens
@@ -198,6 +203,19 @@ export default function SalesAssistant() {
   // النص اللي بيتكتب دلوقتي. مش مسودة محفوظة: إطار done بيستبدله بالنص المخزّن، والفشل
   // بيرجّعه null عشان المؤشر يرجع مكانه بدل ما سطر ناقص يفضل على الشاشة.
   const [streamingText, setStreamingText] = React.useState(null);
+  // Stop-generation: the in-flight turn's AbortController, keyed by the
+  // thread it belongs to so Stop in one conversation can never abort a
+  // turn running in another. Aborting stops the WAIT (and the stream);
+  // the server deliberately finishes a paid turn it already started
+  // (routers/sales.py), so the notice says the answer may still land —
+  // never a fake "cancelled on the server".
+  const turnAbortRef = React.useRef(null);
+  const [stoppedThreadId, setStoppedThreadId] = React.useState(null);
+  const stopTurn = () => {
+    const current = turnAbortRef.current;
+    if (current && current.threadId === activeIdRef.current) current.controller.abort();
+  };
+  const isAbort = (err) => err?.name === "AbortError";
 
   // مفاتيح الإرسال: مفتاح واحد لكل سؤال لحد ما يترد عليه.
   const turnKeysRef = React.useRef(null);
@@ -215,12 +233,15 @@ export default function SalesAssistant() {
   const sendTurn = useMutation({
     mutationFn: async ({ id, content, idempotency_key, photo_id }) => {
       setStreamingText("");
+      const controller = new AbortController();
+      turnAbortRef.current = { controller, threadId: id };
       try {
         const out = await streamSalesChatMessage({
           threadId: id,
           content,
           idempotencyKey: idempotency_key,
           photoId: photo_id,
+          signal: controller.signal,
           onDelta: (fragment) => setStreamingText((cur) => (cur ?? "") + fragment),
           onDone: (message) => setStreamingText(message?.content ?? null),
         });
@@ -242,8 +263,10 @@ export default function SalesAssistant() {
           method: "POST",
           body: { content, idempotency_key, ...(photo_id ? { photo_id } : {}) },
           timeoutMs: ANSWER_TIMEOUT_MS,
+          signal: controller.signal,
         });
       } finally {
+        if (turnAbortRef.current?.controller === controller) turnAbortRef.current = null;
         setStreamingText(null);
       }
     },
@@ -258,6 +281,16 @@ export default function SalesAssistant() {
       invalidateThread(vars.id);
     },
     onError: (err, vars) => {
+      if (isAbort(err)) {
+        // The owner pressed Stop: not a failure. The question is already
+        // stored server-side, so no draft comes back and no error banner
+        // shows; the turn key is KEPT, so re-asking the same words
+        // replays that turn instead of paying for a second one.
+        setOutgoing((cur) => clearOutgoingFor(cur, vars.id));
+        setStoppedThreadId(vars.id);
+        invalidateThread(vars.id);
+        return;
+      }
       // the server refused: give the text back and say so, never swallow the question.
       // السبب الحقيقي بيسيب معانا: 409 معناها الدور فشل عندنا، مش إن نت المستخدم واقع.
       setOutgoing((cur) => clearOutgoingFor(cur, vars.id));
@@ -275,14 +308,27 @@ export default function SalesAssistant() {
     // and with no pending state and no error banner the button looked like
     // a no-op (live 2026-12-08). Same budget as a send, visible pending,
     // and a failure lands in the same banner a failed send uses.
-    mutationFn: ({ threadId, messageId }) =>
-      api(`/ai/sales-chat/threads/${threadId}/messages/${messageId}/retry`, {
-        method: "POST",
-        timeoutMs: ANSWER_TIMEOUT_MS,
-      }),
+    mutationFn: async ({ threadId, messageId }) => {
+      const controller = new AbortController();
+      turnAbortRef.current = { controller, threadId };
+      try {
+        return await api(`/ai/sales-chat/threads/${threadId}/messages/${messageId}/retry`, {
+          method: "POST",
+          timeoutMs: ANSWER_TIMEOUT_MS,
+          signal: controller.signal,
+        });
+      } finally {
+        if (turnAbortRef.current?.controller === controller) turnAbortRef.current = null;
+      }
+    },
     onMutate: () => setSendError(null),
     onSuccess: (_data, vars) => invalidateThread(vars.threadId),
     onError: (err, vars) => {
+      if (isAbort(err)) {
+        setStoppedThreadId(vars.threadId);
+        invalidateThread(vars.threadId);
+        return;
+      }
       setSendError(err ?? {});
       invalidateThread(vars.threadId);
     },
@@ -390,6 +436,7 @@ export default function SalesAssistant() {
 
   const send = (content, photoId = null) => {
     setSendError(null);
+    setStoppedThreadId(null);
     setDrafts((d) => ({ ...d, [activeId ?? "new"]: "" }));
     setOutgoing({ threadId: activeId, content });
     // مفتاح ثابت للسؤال عبر المحاولات: إعادة الإرسال بعد timeout هي نفس السؤال مش سؤال جديد.
@@ -448,6 +495,9 @@ export default function SalesAssistant() {
           type="button"
           onClick={() => setPanelOpen((v) => !v)}
           aria-label={t("salesAssistant.threads")}
+          aria-haspopup="dialog"
+          aria-expanded={panelOpen}
+          aria-controls="assistant-threads-drawer"
           className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground hover:bg-surface lg:hidden"
         >
           {panelOpen ? <PanelLeftClose className="h-5 w-5" /> : <MessageSquareText className="h-5 w-5" />}
@@ -579,6 +629,15 @@ export default function SalesAssistant() {
         error={sendError ? t(sendErrorMessageKey(sendError)) : null}
         onSend={send}
         disabled={busyHere}
+        generating={
+          retryingHere || (sendTurn.isPending && pendingThreadId === activeId)
+        }
+        onStop={stopTurn}
+        stoppedNotice={
+          stoppedThreadId && stoppedThreadId === activeId
+            ? t("salesAssistant.stoppedWaiting")
+            : null
+        }
         // المكالمة بتحصل في نفس المحادثة المفتوحة
         threadId={activeId ?? undefined}
         focusNonce={composerFocusNonce}
@@ -691,9 +750,9 @@ export default function SalesAssistant() {
       )}
 
         {panelOpen && !isDesktop && (
-          <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true"
-            aria-label={t("salesAssistant.threads")}
-            onKeyDown={(e) => { if (e.key === "Escape") setPanelOpen(false); }}>
+          <div ref={threadsDrawerRef} id="assistant-threads-drawer"
+            className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true"
+            aria-label={t("salesAssistant.threads")}>
             <div
               className="absolute inset-0 bg-black/45 backdrop-blur-[2px]"
               onClick={() => setPanelOpen(false)}
