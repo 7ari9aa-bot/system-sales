@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.db import Base
 from app.modules.ai.tools import TOOLS, ToolSpec, register_tool, requires_approval
 from app.modules.marketing import workspace_service as svc
+from app.modules.marketing.screens_models import MarketingAssistantGrant
 from app.modules.marketing.workspace_models import (
     MarketingBrandProfile,
     MarketingControlEvent,
@@ -132,6 +133,7 @@ async def session():
         MarketingWeekPlan.__table__,
         MarketingPlanItem.__table__,
         MarketingControlEvent.__table__,
+        MarketingAssistantGrant.__table__,
     ]
     async with engine.begin() as conn:
         await conn.run_sync(lambda sync: Base.metadata.create_all(sync, tables=tables))

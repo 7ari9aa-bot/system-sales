@@ -137,6 +137,15 @@ class SpecValidationTests(unittest.TestCase):
         with self.assertRaises(SpecError):
             spec.validate()
 
+    def test_model_written_discount_percent_rejected(self):
+        # An offer value is a fact like a price: "خصم ٥٠٪" written by the
+        # model must not reach approval; {discount_percent} is computed
+        # by the compiler from catalog price vs compare-at.
+        for headline in ("خصم ٥٠٪ على كل حاجة", "50% off today", "تخفيض 30"):
+            spec = make_spec(copy={"headline": headline, "price_line": "{price}"})
+            with self.assertRaises(SpecError, msg=headline):
+                spec.validate()
+
     def test_unknown_placeholder_rejected(self):
         spec = make_spec(copy={"headline": "{secret}", "price_line": "{price}"})
         with self.assertRaises(SpecError):
