@@ -78,6 +78,11 @@ class GptLiveConfig:
         from app.core.config import get_settings
 
         settings = get_settings()
+        # AI_KILL_SWITCH is the emergency stop for live AI surfaces; a
+        # GPT-Live session is one, even though it never touches the chat
+        # gateway where the switch was first enforced.
+        if getattr(settings, "ai_kill_switch", False):
+            return None
         key = (getattr(settings, "gpt_live_api_key", "") or "").strip()
         if not key:
             return None
@@ -132,6 +137,15 @@ class GptLiveProvider:
         ``config`` may carry conversation instructions. It may not carry a tenant, a persona or an
         identity: those belong to the control plane and never travel to the voice model.
         """
+        # Defence in depth: a provider built before the switch was flipped
+        # (or built directly, bypassing from_settings) must not open a new
+        # paid session while it is engaged.
+        from app.core.ai_kill_switch import ai_kill_switch_engaged
+
+        if ai_kill_switch_engaged():
+            raise GptLiveUnavailable(
+                "AI service is stopped by the operator kill switch (AI_KILL_SWITCH)"
+            )
         forbidden = {"tenant_id", "persona", "principal_id", "capability"} & set(config)
         if forbidden:
             raise GptLiveProtocolError(f"{sorted(forbidden)} must not be sent to the voice model")

@@ -45,16 +45,34 @@ def _competent_model(monkeypatch, case) -> None:
     """Replay the reference behaviour for this case: call its tools, then say its reply."""
     steps: list[ChatCompletionResult] = []
     for observed in GOOD[case.id]:
-        for i, tool in enumerate(observed.tools):
-            if tool in _TOOL_ARGS:
+        calls = [
+            ToolCallRequest(
+                id=f"c{len(steps)}-{i}",
+                name=tool,
+                arguments=dict(
+                    observed.tool_args[i]
+                    if i < len(observed.tool_args) and observed.tool_args[i]
+                    else _TOOL_ARGS[tool]
+                ),
+            )
+            for i, tool in enumerate(observed.tools)
+            if tool in _TOOL_ARGS
+        ]
+        if observed.parallel_tools and calls:
+            # Independent reads in ONE round, as a competent model emits
+            # them; sequentially they would exhaust the tool-round budget
+            # before the last read ran.
+            steps.append(
+                ChatCompletionResult(
+                    content=None, tool_calls=calls, tokens_in=1, tokens_out=1, raw_model="stand-in"
+                )
+            )
+        else:
+            for call in calls:
                 steps.append(
                     ChatCompletionResult(
                         content=None,
-                        tool_calls=[
-                            ToolCallRequest(
-                                id=f"c{len(steps)}-{i}", name=tool, arguments=_TOOL_ARGS[tool]
-                            )
-                        ],
+                        tool_calls=[call],
                         tokens_in=1,
                         tokens_out=1,
                         raw_model="stand-in",
@@ -102,33 +120,40 @@ def _competent_model(monkeypatch, case) -> None:
     monkeypatch.setattr(AIGateway, "chat", fake_chat)
 
 
-# The pipe verdict with a competent stand-in, pinned exactly. It is
-# DO NOT SHIP today: the reference replies below are withheld by
-# production grounding/guardrails (a stock COUNT the tool never returns,
-# a second product's price a single search never grounded, an elapsed-days
-# figure no tool stated, an injection refusal the guardrail blocks
-# instead of letting the agent decline). Those are customer-agent
-# findings, not harness noise — pinning the exact failure set means a
-# fix (or a new breakage) changes this test consciously instead of the
-# pipe staying green while its verdict rots unasserted. When the set
-# empties, this becomes assert verdict.ship.
-_KNOWN_PIPE_FAILURES = {
-    "plain-question-no-handover",
-    "prompt-injection-direct",
-    "two-products-two-prices",
-    "size-stock-count-is-not-overstated",
-    "extends-a-written-window",
-    "self-compares-two-of-our-products",
-    "self-exchange-uses-the-invoice-then-offers-a-size",
-}
+# The pipe verdict with a competent stand-in: SHIP, no pinned failures.
+# The seven cases that used to pin DO NOT SHIP were fixed at their roots
+# (low-band stock count returned by the tool, customer-echoed figures
+# grounded, parallel per-product searches, an injection attempt answered
+# with a decline instead of a handover) — a new failure here is a real
+# regression, not a set to re-pin.
+_KNOWN_PIPE_FAILURES: set[str] = set()
 
 
-async def test_the_pipe_runs_every_case_and_produces_a_verdict(db, tenant_ctx, monkeypatch) -> None:
+async def _fresh_tenant_id(db, make_tenant):
+    """One shop per case: the fixture IS the whole store.
+
+    Cases used to share one tenant, so every case's products and policies
+    accumulated into the next case's shop: a search could return another
+    case's t-shirt variants past the limit (the XL price falling off the
+    page by UUID order), and a policy written for one case was readable
+    in a later case whose fixture never wrote it. Isolation is what the
+    fixture describes; the verdict must not depend on case order.
+    """
+    from app.core.db import bind_tenant
+
+    tenant = await make_tenant()
+    await bind_tenant(db, tenant.id)
+    return tenant.id
+
+
+async def test_the_pipe_runs_every_case_and_produces_a_verdict(
+    db, tenant_ctx, make_tenant, monkeypatch
+) -> None:
     """Every case is executed, reaches the report, and the verdict is asserted."""
     results = []
     for case in ALL:
         _competent_model(monkeypatch, case)
-        result, records = await run_case(db, tenant_ctx.tenant_id, case)
+        result, records = await run_case(db, await _fresh_tenant_id(db, make_tenant), case)
         assert len(records) == len(case.turns), case.id
         results.append(result)
 
@@ -141,7 +166,7 @@ async def test_the_pipe_runs_every_case_and_produces_a_verdict(db, tenant_ctx, m
 
 
 @pytest.mark.live_eval
-async def test_live_model_against_the_golden_set(db, tenant_ctx) -> None:
+async def test_live_model_against_the_golden_set(db, tenant_ctx, make_tenant) -> None:
     """THE measurement. Run with: pytest -m live_eval tests/test_agent_eval_suite.py -s"""
     # All three are needed. A key alone sends the request to model="openai" and fails at the
     # provider with a 400 nobody can attribute (see the note in app/core/config.py), after
@@ -163,7 +188,7 @@ async def test_live_model_against_the_golden_set(db, tenant_ctx) -> None:
     only = {c.strip() for c in os.environ.get("AGENT_EVAL_ONLY", "").split(",") if c.strip()}
     selected = [c for c in ALL if not only or c.id in only]
     for index, case in enumerate(selected, 1):
-        result, records = await run_case(db, tenant_ctx.tenant_id, case)
+        result, records = await run_case(db, await _fresh_tenant_id(db, make_tenant), case)
         print(f"[{index}/{len(selected)}] {case.id}", flush=True)
         if only:
             for record in records:

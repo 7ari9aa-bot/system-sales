@@ -343,7 +343,8 @@ class Settings(BaseSettings):
     # LIVE AI surfaces, distinct from AI_V2_KILL_SWITCH below which only
     # forces the (off-by-default) v2 flags off. Engaged, every gateway
     # model call (chat, embedding, vision embedding, rerank — customer,
-    # owner, sales-intelligence, titles, memory) is refused BEFORE any
+    # owner, sales-intelligence, titles, memory) and every NEW live voice
+    # session/preview (GPT-Live and Pipecat alike) is refused BEFORE any
     # budget reservation or provider spend, with the same graceful
     # handover/error shape as an exhausted budget. Settings are
     # process-cached, so engaging it is an env change + restart/redeploy.
