@@ -432,8 +432,9 @@ async def test_agent_quotes_the_same_unit_price_as_the_cashier(db, tenant_ctx) -
 
 
 async def test_search_catalog_reports_restock_when_empty(db, tenant_ctx) -> None:
-    from datetime import date
+    from datetime import UTC, datetime, timedelta
 
+    from app.modules.ai.agents.customer.tools.catalog import _ARABIC_MONTHS
     from app.modules.ai.models import IncomingStock
     from app.modules.inventory.models import InventoryBalance
 
@@ -448,11 +449,14 @@ async def test_search_catalog_reports_restock_when_empty(db, tenant_ctx) -> None
             reserved=0,
         )
     )
+    # Relative to today: a fixed date rots into an overdue expectation,
+    # whose day-count is (correctly) no longer quotable.
+    expected_on = datetime.now(UTC).date() + timedelta(days=6)
     db.add(
         IncomingStock(
             tenant_id=tenant_id,
             variant_id=variant.id,
-            expected_on=date(2026, 10, 25),
+            expected_on=expected_on,
             confidence="confirmed",
         )
     )
@@ -463,10 +467,12 @@ async def test_search_catalog_reports_restock_when_empty(db, tenant_ctx) -> None
     row = result["results"][0]
     assert row["availability"]["status"] == "هيتجدد"
     # The ready label carries certainty and WESTERN digits — grounding matches
-    # facts verbatim, and an Arabic-Indic label would never ground "25".
-    assert row["availability"]["restock_label"] == "مؤكد: 25 أكتوبر 2026"
+    # facts verbatim, and an Arabic-Indic label would never ground the day.
+    assert row["availability"]["restock_label"] == (
+        f"مؤكد: {expected_on.day} {_ARABIC_MONTHS[expected_on.month]} {expected_on.year}"
+    )
     # The raw day-count is a fact too: "بعد 6 أيام" is quotable, "حسبتها" is not.
-    assert row["availability"]["restock_in_days"] == (date(2026, 10, 25) - date.today()).days
+    assert row["availability"]["restock_in_days"] == 6
 
 
 async def test_search_catalog_hides_restock_from_an_in_stock_variant(db, tenant_ctx) -> None:
@@ -504,6 +510,7 @@ async def test_search_catalog_hides_restock_from_an_in_stock_variant(db, tenant_
     row = result["results"][0]
     assert row["availability"]["status"] == "متوفر"
     assert row["availability"]["restock_label"] is None
+    assert row["availability"]["restock_in_days"] is None
 
 
 async def test_search_catalog_reports_sold_out_without_restock(db, tenant_ctx) -> None:
@@ -921,9 +928,11 @@ class _CapturingSession:
         # statement and every shape assertion saw the plumbing instead.
         if isinstance(statement, TextClause):
             return _NoRows()
-        # Keep the FIRST statement: the handler builds its catalog SELECT before it reads the
-        # customer_agent.* settings, and only that SELECT carries the LIKE pattern under test.
-        if self.statement is None:
+        # Keep the first CATALOG statement: the handler reads the
+        # customer_agent.* / catalog.* settings before counting (the
+        # out-of-stock drop is a query condition now), and only the catalog
+        # SELECT carries the LIKE pattern under test.
+        if self.statement is None and "product_variants" in str(statement):
             self.statement = statement
         return _NoRows()
 
@@ -1594,3 +1603,224 @@ async def test_one_stores_invoice_is_invisible_to_another_store(db, tenant_ctx) 
     assert (await spec.handler(db, other, number=number, context=context))["orders"] == []
     # and even asking with the FIRST store's id, the database refuses to show it
     assert (await spec.handler(db, tenant_id, number=number, context=context))["orders"] == []
+
+
+# --------------------------------- printed receipt number + anti-enumeration --
+
+
+async def test_the_printed_receipt_number_opens_the_invoice(db, tenant_ctx) -> None:
+    """The number on the paper is the RECEIPT number, not the order number.
+
+    Matching only ``orders.number`` made every printed till receipt
+    unfindable — the customer quotes exactly what the receipt shows.
+    """
+    from sqlalchemy import text as sql_text
+
+    tenant_id = tenant_ctx.tenant_id
+    sold, _till, _variant = await _till_sale(db, tenant_id, phone="01012345678")
+    order_number = await _order_number(db, sold["order_id"])
+    receipt_number = (
+        await db.execute(
+            sql_text("SELECT number FROM pos_receipts WHERE order_id = :i AND kind = 'sale'"),
+            {"i": sold["order_id"]},
+        )
+    ).scalar_one()
+    assert receipt_number != order_number  # the two series really differ
+    customer, conversation = await _chat(db, tenant_id, channel="telegram", external_id="5550010")
+
+    result = await _open(db, tenant_id, customer, conversation, receipt_number)
+
+    assert [row["number"] for row in result["orders"]] == [order_number]
+    assert result["orders"][0]["receipt_number"] == receipt_number
+    assert result["orders"][0]["grand_total"] == "50.00"
+
+
+async def test_failed_invoice_lookups_are_rate_limited_and_audited(db, tenant_ctx) -> None:
+    """Sequential receipt numbers + number-alone opens = a walkable sequence.
+
+    Five misses in an hour is the conversation's budget; after that even
+    the CORRECT number is refused (with a hint, not silence), and every
+    outcome leaves an audit row — the durable ledger the limit counts.
+    """
+    from sqlalchemy import text as sql_text
+
+    tenant_id = tenant_ctx.tenant_id
+    sold, _till, _variant = await _till_sale(db, tenant_id, phone=None, name="")
+    number = await _order_number(db, sold["order_id"])
+    customer, conversation = await _chat(db, tenant_id, channel="telegram", external_id="5550011")
+
+    for i in range(5):
+        assert (await _open(db, tenant_id, customer, conversation, f"NOPE-{i}"))["orders"] == []
+
+    blocked = await _open(db, tenant_id, customer, conversation, number)
+    assert blocked["orders"] == []
+    assert "hint" in blocked
+
+    actions = (
+        await db.execute(
+            sql_text(
+                "SELECT action, COUNT(*) FROM audit_logs "
+                "WHERE tenant_id = :t AND resource_id = :r "
+                "AND action LIKE 'customer_agent.invoice_lookup_%' "
+                "GROUP BY action"
+            ),
+            {"t": tenant_id, "r": str(conversation.id)},
+        )
+    ).all()
+    assert dict(actions) == {
+        "customer_agent.invoice_lookup_failed": 5,
+        "customer_agent.invoice_lookup_blocked": 1,
+    }
+
+    # A different conversation has its own budget.
+    other_customer, other_conversation = await _chat(
+        db, tenant_id, channel="telegram", external_id="5550012"
+    )
+    result = await _open(db, tenant_id, other_customer, other_conversation, number)
+    assert [row["number"] for row in result["orders"]] == [number]
+
+
+async def test_distinct_invoice_opens_are_capped_per_conversation(db, tenant_ctx) -> None:
+    """A walk down the receipt sequence mostly SUCCEEDS, so successes cap too.
+
+    Ten distinct invoices opened in the hour (seeded as the audit rows the
+    tool itself writes); the eleventh distinct invoice is refused, while
+    re-opening one already opened stays free.
+    """
+    from app.core.audit import write_audit_row
+
+    tenant_id = tenant_ctx.tenant_id
+    sold, _till, _variant = await _till_sale(db, tenant_id, phone=None, name="")
+    number = await _order_number(db, sold["order_id"])
+    customer, conversation = await _chat(db, tenant_id, channel="telegram", external_id="5550013")
+    for _ in range(10):
+        await write_audit_row(
+            db,
+            tenant_id,
+            None,
+            "customer_agent.invoice_lookup_succeeded",
+            "conversation",
+            str(conversation.id),
+            after={"customer_id": str(customer.id), "order_id": str(uuid.uuid4())},
+        )
+    await db.flush()
+
+    blocked = await _open(db, tenant_id, customer, conversation, number)
+    assert blocked["orders"] == []
+    assert "hint" in blocked
+
+
+def test_handover_disabled_result_and_prompt_forbid_the_farewell() -> None:
+    """No recorded handover, no "a team member will continue with you"."""
+    from app.modules.ai.agents.customer.prompts import CUSTOMER_SYSTEM_PROMPT
+
+    assert "handover_disabled" in CUSTOMER_SYSTEM_PROMPT
+    assert "handover_recorded" in CUSTOMER_SYSTEM_PROMPT
+    description = get_tool("handover_to_human").description
+    assert "handover_disabled" in description
+    assert "never promise a team" in description
+
+
+# ------------------------------------------------ catalog shelf honesty ----
+
+
+async def test_product_details_excludes_inactive_variants(db, tenant_ctx) -> None:
+    tenant_id = tenant_ctx.tenant_id
+    variant = await _variant(db, tenant_id)
+    db.add(
+        ProductVariant(
+            tenant_id=tenant_id,
+            product_id=variant.product_id,
+            sku=f"W-{uuid.uuid4().hex[:6].upper()}",
+            title="Widget withdrawn",
+            price=Decimal("25.50"),
+            is_active=False,
+        )
+    )
+    await db.flush()
+
+    detail = await get_tool("get_product_details").handler(
+        db, tenant_id, product_id=variant.product_id
+    )
+
+    assert [row["variant_id"] for row in detail["variants"]] == [str(variant.id)]
+
+
+async def test_search_catalog_filters_out_of_stock_before_the_limit(db, tenant_ctx) -> None:
+    """Out-of-stock rows must not eat the page or inflate total_matches.
+
+    Three empty-shelf matches sort ahead of the one stocked match; with a
+    limit of 2 the old post-LIMIT filter returned an empty page and a
+    total of 4. The stocked product is the only match the customer may
+    see, so it is the page and the total.
+    """
+    from app.modules.inventory.models import InventoryBalance
+    from app.modules.settings.service import SettingsService
+
+    tenant_id = tenant_ctx.tenant_id
+    warehouse_id = await _warehouse(db, tenant_id)
+    for title in ("Aaa Widget", "Bbb Widget", "Ccc Widget"):
+        empty = await _variant(db, tenant_id, title=title)
+        db.add(
+            InventoryBalance(
+                tenant_id=tenant_id,
+                warehouse_id=warehouse_id,
+                variant_id=empty.id,
+                on_hand=0,
+                reserved=0,
+            )
+        )
+    stocked = await _variant(db, tenant_id, title="Zzz Widget")
+    db.add(
+        InventoryBalance(
+            tenant_id=tenant_id,
+            warehouse_id=warehouse_id,
+            variant_id=stocked.id,
+            on_hand=10,
+            reserved=0,
+        )
+    )
+    await SettingsService(db, tenant_id).set("catalog.show_out_of_stock", False)
+    await db.flush()
+
+    spec = get_tool("search_catalog")
+    result = await spec.handler(
+        db, tenant_id, **spec.args_schema(query="Widget", limit=2).model_dump()
+    )
+
+    assert [row["variant_id"] for row in result["results"]] == [str(stocked.id)]
+    assert result["total_matches"] == 1
+
+
+async def test_restock_in_days_is_never_negative_or_on_a_stocked_shelf(db, tenant_ctx) -> None:
+    from datetime import date, timedelta
+
+    from app.modules.ai.models import IncomingStock
+    from app.modules.inventory.models import InventoryBalance
+
+    tenant_id = tenant_ctx.tenant_id
+    variant = await _variant(db, tenant_id)
+    db.add(
+        InventoryBalance(
+            tenant_id=tenant_id,
+            warehouse_id=await _warehouse(db, tenant_id),
+            variant_id=variant.id,
+            on_hand=0,
+            reserved=0,
+        )
+    )
+    # An overdue expectation: expected yesterday, still "open".
+    db.add(
+        IncomingStock(
+            tenant_id=tenant_id,
+            variant_id=variant.id,
+            expected_on=date.today() - timedelta(days=1),
+            confidence="expected",
+        )
+    )
+    await db.flush()
+
+    spec = get_tool("search_catalog")
+    row = (await spec.handler(db, tenant_id, query="Widget"))["results"][0]
+    assert row["availability"]["status"] == "هيتجدد"
+    assert row["availability"]["restock_in_days"] is None

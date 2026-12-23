@@ -53,6 +53,33 @@ def test_no_thinking_is_none():
     assert _reasoning_text({"content": None, "reasoning": "   "}) is None
 
 
+def test_think_tags_with_whitespace_and_attributes_stay_out_of_the_answer():
+    """Endpoints template the tag differently: ``<think >``, attributes,
+    a spaced close. Matching only bare ``<think>`` leaked those blocks."""
+    for content in (
+        "<think >secret</think >الرد",
+        '<think lang="en">secret</think>الرد',
+        "<thinking type='cot'>secret</thinking >الرد",
+        "<THINK data-x='1'>secret</THINK>الرد",
+    ):
+        assert _answer_text(content) == "الرد", content
+        assert _reasoning_text({"content": content}) == "secret", content
+    # Cut off inside an attributed block: only what precedes it is answer.
+    assert _answer_text('قبل <think lang="en">لسه بفكر') == "قبل"
+    assert _answer_text('<think lang="en">تفكير بس') is None
+
+
+def test_streaming_filter_holds_back_an_attributed_think_tag_split_across_chunks():
+    from app.modules.ai.providers import _StreamingAnswerFilter
+
+    filt = _StreamingAnswerFilter()
+    emitted = filt.feed("أهلا <think lang=")
+    emitted += filt.feed('"en">secret</think >تمام')
+    assert "secret" not in emitted
+    assert "<think" not in emitted
+    assert filt.flush() == "أهلا تمام"
+
+
 def test_a_long_thinking_is_cut_and_marked_cut():
     text, cut = clip_reasoning("x" * (REASONING_MAX_CHARS + 50))
     assert len(text) == REASONING_MAX_CHARS and cut is True

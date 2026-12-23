@@ -103,8 +103,16 @@ class ChatCompletionResult:
     cached_tokens: int = 0
 
 
-_THINK_BLOCK = re.compile(r"<think(?:ing)?>.*?</think(?:ing)?>", re.DOTALL | re.IGNORECASE)
-_THINK_OPEN = re.compile(r"<think(?:ing)?>", re.IGNORECASE)
+# Think tags arrive with whitespace and attributes too — ``<think >``,
+# ``<think lang="en">``, ``</think >`` — depending on the endpoint's
+# template. Matching only the bare ``<think>`` leaked those blocks into
+# the answer verbatim. The attribute run may not contain ``>``; a quoted
+# ``>`` inside an attribute value would end the tag early, which still
+# strips the block (the remainder is inside the block body either way).
+_THINK_OPEN_TAG = r"<think(?:ing)?(?:\s[^>]*)?\s*/?>"
+_THINK_CLOSE_TAG = r"</think(?:ing)?\s*>"
+_THINK_BLOCK = re.compile(_THINK_OPEN_TAG + r".*?" + _THINK_CLOSE_TAG, re.DOTALL | re.IGNORECASE)
+_THINK_OPEN = re.compile(_THINK_OPEN_TAG, re.IGNORECASE)
 
 
 def _answer_text(content: object) -> str | None:
@@ -140,7 +148,10 @@ def _answer_text(content: object) -> str | None:
     return text or None
 
 
-_THINK_INNER = re.compile(r"<think(?:ing)?>(.*?)(?:</think(?:ing)?>|$)", re.DOTALL | re.IGNORECASE)
+_THINK_INNER = re.compile(
+    _THINK_OPEN_TAG + r"(.*?)(?:" + _THINK_CLOSE_TAG + r"|$)",
+    re.DOTALL | re.IGNORECASE,
+)
 
 
 #: How much of a provider error body survives into logs/alerts. Enough for the
@@ -218,8 +229,16 @@ class _StreamingAnswerFilter:
     block and any trailing partial tag until the next chunk decides it.
     """
 
-    # A trailing fragment that could still become a <think...> / </think...> tag.
-    _PARTIAL_TAG = re.compile(r"<(?:/?t(?:h(?:i(?:n(?:k(?:i(?:n(?:g)?)?)?)?)?)?)?)?$")
+    # A trailing fragment that could still become a <think...> / </think...> tag:
+    # a prefix of the tag name (any case), or the full name followed by
+    # whitespace/attributes whose closing ``>`` has not arrived yet
+    # (``<think lang="en"`` split across chunks). Without the second arm
+    # that fragment was emitted as answer text before the block opened.
+    _PARTIAL_TAG = re.compile(
+        r"<(?:/?t(?:h(?:i(?:n(?:k(?:i(?:n(?:g)?)?)?)?)?)?)?"
+        r"|/?think(?:ing)?(?:\s[^>]*)?)?$",
+        re.IGNORECASE,
+    )
 
     def __init__(self) -> None:
         self._buf = ""

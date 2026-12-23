@@ -56,7 +56,7 @@ CUSTOMER_TOOL_SPECS: list[ToolSpec] = [
         name="get_product_details",
         description=(
             "Full details for ONE product by id: attributes (material, "
-            "properties) and every variant with price and availability. Use "
+            "properties) and every active variant with price and availability. Use "
             "it when the customer asks what a product is made of, how it is "
             "cut, or which sizes/colors it has — usually after search_catalog "
             "found it."
@@ -135,7 +135,9 @@ CUSTOMER_TOOL_SPECS: list[ToolSpec] = [
             "whether goods were returned. Works on any channel with the number "
             "alone. `number` is required: ask the customer for it, never guess "
             "one and never list invoices. An empty result means that number "
-            "does not exist, so ask them to re-check the receipt. Read-only: "
+            "does not exist (or too many numbers were tried in this "
+            "conversation — follow the result's hint), so ask them to "
+            "re-check the receipt. Read-only: "
             "you cannot change, return or exchange anything. If the customer "
             "wants to return, exchange or cancel, answer from the invoice and "
             "the store policy yourself."
@@ -182,8 +184,11 @@ CUSTOMER_TOOL_SPECS: list[ToolSpec] = [
             "that it is not available and offer what the store does have. "
             "Pass `reason` and a "
             "`summary` saying what you tried and what stopped you. After "
-            "calling it, write one short natural reply telling the customer a "
-            "team member will continue with them."
+            "calling it, check the result status: only if it is "
+            "`handover_recorded` write one short natural reply telling the "
+            "customer a team member will continue with them. If it is "
+            "`handover_disabled`, no handover exists — never promise a team "
+            "member; keep helping the customer yourself."
         ),
         args_schema=HandoverToHumanArgs,
         handler=_handover_to_human,

@@ -171,6 +171,91 @@ async def _handover_commitment_active(
     return False, handover.created_at.isoformat()
 
 
+async def _ai_replies_in_current_episode(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+) -> int:
+    """AI replies since the current episode began, for the max-turns cap.
+
+    The cap is "exchanges without resolution", NOT a lifetime budget: the
+    old count summed every AI reply the conversation had ever received, so
+    a long-lived thread hit the default 5 once and the agent was muted (or
+    handed over) on every later message forever, even after staff had
+    served the customer and closed the matter.
+
+    The episode boundary is the latest durable marker that a human took
+    over or finished:
+
+    * the newest outbound staff (``sender_type='agent'``) message, or
+    * the newest resolved handover's ``resolved_at``.
+
+    There is no reopen timestamp to read: a closed conversation is
+    replaced by a fresh row on the next inbound (``get_or_create``), and
+    ``conversations.updated_at`` moves on any write (unread counts, pins),
+    so it cannot mark a reopen without resetting the cap constantly.
+    Messages carry only ``created_at`` as an ordering key, so the boundary
+    is a strict ``>`` on it.
+    """
+    from app.modules.ai.models import AIHandover
+
+    Message = _conversation_models().Message
+
+    last_staff_at = (
+        await session.execute(
+            select(func.max(Message.created_at)).where(
+                Message.tenant_id == tenant_id,
+                Message.conversation_id == conversation_id,
+                Message.direction == "outbound",
+                Message.sender_type == "agent",
+            )
+        )
+    ).scalar_one()
+    last_resolved_at = (
+        await session.execute(
+            select(func.max(AIHandover.resolved_at)).where(
+                AIHandover.tenant_id == tenant_id,
+                AIHandover.conversation_id == conversation_id,
+                AIHandover.status == "resolved",
+                AIHandover.resolved_at.is_not(None),
+            )
+        )
+    ).scalar_one()
+    boundary = max(
+        (stamp for stamp in (last_staff_at, last_resolved_at) if stamp is not None),
+        default=None,
+    )
+
+    conditions = [
+        Message.tenant_id == tenant_id,
+        Message.conversation_id == conversation_id,
+        Message.direction == "outbound",
+        Message.sender_type == "ai",
+    ]
+    if boundary is not None:
+        conditions.append(Message.created_at > boundary)
+    return (
+        await session.execute(select(func.count()).select_from(Message).where(*conditions))
+    ).scalar_one()
+
+
+#: The reply sent when the agent cannot answer AND handover is disabled.
+#: It promises nothing — no staff member is coming, because the shop
+#: switched handover off — and it keeps the conversation usable instead of
+#: answering a customer with silence.
+_FALLBACK_REPLIES = {
+    "ar": (
+        "معلش، مش قادر أكمّل الرد على النقطة دي دلوقتي. "
+        "جرّب تصيغ طلبك بشكل أبسط، أو اسألني عن منتج أو سياسة محددة وأنا أساعدك."
+    ),
+    "en": (
+        "Sorry, I can't continue with that point right now. "
+        "Try rephrasing it more simply, or ask me about a specific product "
+        "or policy and I'll help."
+    ),
+}
+
+
 async def maybe_auto_reply(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -571,6 +656,63 @@ async def _do_auto_reply(
     pre_turn_state = await load_state(session, tenant_id, conversation_id)
     pre_turn_sent: set[str] = set(pre_turn_state.sent_media or []) if pre_turn_state else set()
 
+    # The language of the no-handover fallback (below): the shop's response
+    # language once read, else the customer's locale, else Arabic.
+    fallback_language = "en" if (customer_locale or "").lower().startswith("en") else "ar"
+
+    async def send_fallback(reason: str) -> None:
+        """Answer instead of silence when handover is disabled.
+
+        A blocked reply or a spent turn budget with ``handoff_enabled``
+        off used to return without a word: no handover row (disabled) and
+        no message either. The fallback promises no human — none is
+        coming — and if the channel window forbids even that, the policy
+        handover is the critical path that can still reach the customer
+        with an approved template.
+        """
+        # Posted as a normal AI outbound message, threaded to the inbound
+        # it answers, so the duplicate-answer guard treats a replayed
+        # event as already answered.
+        body = _FALLBACK_REPLIES.get(fallback_language, _FALLBACK_REPLIES["ar"])
+        try:
+            message = await ConversationService.add_message(
+                session,
+                tenant_id,
+                conversation_id=conversation_id,
+                direction="outbound",
+                sender_type="ai",
+                body=body,
+                reply_to_message_id=last_inbound.id,
+            )
+        except OutboundBlockedError:
+            message = None
+        sent = message is not None
+        if sent:
+            await add_outbox_event(
+                session,
+                aggregate_type="message",
+                aggregate_id=message.id,
+                event_type="message.outbound",
+                tenant_id=tenant_id,
+                payload={
+                    "message_id": str(message.id),
+                    "conversation_id": str(conversation_id),
+                },
+                aggregate_version=1,
+            )
+        if not sent:
+            await handover(
+                "messaging_window_closed",
+                f"policy:fallback reply blocked ({reason})",
+                None,
+            )
+        logger.warning(
+            "ai.fallback_reply conversation=%s reason=%s sent=%s — handoff disabled",
+            conversation_id,
+            reason,
+            sent,
+        )
+
     try:
         # §settings: build the style directive from customer_agent settings
         # (formality, response_language) plus the shop's ONE dialect — the
@@ -608,33 +750,27 @@ async def _do_auto_reply(
             directive_parts.append(_FORMALITY_AR[formality])
         if resp_lang == "ar":
             directive_parts.append("ردّ بالعربية دائماً")
+            fallback_language = "ar"
         elif resp_lang == "en":
             directive_parts.append("Always reply in English")
+            fallback_language = "en"
         # "auto" = no directive (model matches the customer's language)
         style_directive = "، ".join(directive_parts) if directive_parts else None
 
         # §settings: customer_agent.max_turns_before_handoff — after this many
         # customer-AI exchanges without resolution, hand off to a human staff
         # member instead of continuing the loop. Count outbound AI replies as
-        # a proxy for completed exchanges.
+        # a proxy for completed exchanges — in the CURRENT episode only
+        # (since the last staff reply or resolved handover), never over the
+        # conversation's whole life: a lifetime count muted the agent
+        # permanently once a long-lived thread crossed the cap.
         max_turns = await SettingsService(session, tenant_id).value(
             "customer_agent.max_turns_before_handoff"
         )
         if max_turns and max_turns > 0:
-            Message = _conversation_models().Message
-
-            ai_reply_count = (
-                await session.execute(
-                    select(func.count())
-                    .select_from(Message)
-                    .where(
-                        Message.tenant_id == tenant_id,
-                        Message.conversation_id == conversation_id,
-                        Message.direction == "outbound",
-                        Message.sender_type == "ai",
-                    )
-                )
-            ).scalar_one()
+            ai_reply_count = await _ai_replies_in_current_episode(
+                session, tenant_id, conversation_id
+            )
             if ai_reply_count >= max_turns:
                 handoff_enabled = await SettingsService(session, tenant_id).value(
                     "customer_agent.handoff_enabled"
@@ -659,6 +795,7 @@ async def _do_auto_reply(
                     ai_reply_count,
                     max_turns,
                 )
+                await send_fallback("max_turns")
                 return
 
         outcome = await run_customer_turn(
@@ -722,6 +859,7 @@ async def _do_auto_reply(
                 conversation_id,
                 outcome.blocked_reason,
             )
+            await send_fallback(f"blocked:{outcome.blocked_reason}")
             return
         # §37: a reply withheld by the grounding re-check or the output
         # guardrail is a plain failure only when the run never looked at the

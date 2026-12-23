@@ -46,6 +46,11 @@ async def test_handoff_enabled_gate_returns_disabled():
             context={"conversation_id": str(uuid.uuid4())},
         )
         assert result["status"] == "handover_disabled"
+        # The result must not read like a recorded handover: no farewell
+        # promising a team member may follow it.
+        assert result["handover_recorded"] is False
+        assert result["customer_facing"] == "do_not_promise_handover"
+        assert "Do not tell the customer a team" in result["message"]
     finally:
         settings_mod.SettingsService = saved  # type: ignore[assignment]
 

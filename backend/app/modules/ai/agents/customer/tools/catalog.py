@@ -46,6 +46,12 @@ def _settings_service():
     return service
 
 
+def _inventory_models():
+    from app.modules.inventory import models
+
+    return models
+
+
 #: "قليل" is the top of the low-stock band. A constant, like the vision
 #: thresholds — the model never derives scarcity itself.
 LOW_STOCK_THRESHOLD = 5
@@ -137,7 +143,7 @@ async def _availability_map(
     if not variant_ids:
         return out
 
-    from app.modules.inventory.models import InventoryBalance
+    InventoryBalance = _inventory_models().InventoryBalance
 
     selling = await _selling_warehouse_ids(session, tenant_id)
     balance_conditions = [
@@ -190,7 +196,15 @@ async def _availability_map(
             status = "خلص"
         # The restock label only matters when the shelf is empty — attaching
         # it to an in-stock variant invites the model to promise an incoming
-        # shipment for something the customer can buy today.
+        # shipment for something the customer can buy today. The day count
+        # obeys the same gate, and an overdue expectation (expected_on in
+        # the past, still "open") yields no count at all: "after -3 days"
+        # is not a fact the model may quote.
+        restock_days = (
+            (restock.expected_on - datetime.now(UTC).date()).days
+            if restock is not None and status in ("خلص", "هيتجدد")
+            else None
+        )
         out[variant_id] = {
             "status": status,
             "restock_label": _restock_label(restock.expected_on, restock.confidence)
@@ -198,8 +212,8 @@ async def _availability_map(
             else None,
             # The model can only say "after 7 days" if 7 is a fact — a raw
             # integer here is what makes the arithmetic quotable.
-            "restock_in_days": (restock.expected_on - datetime.now(UTC).date()).days
-            if restock is not None
+            "restock_in_days": restock_days
+            if restock_days is not None and restock_days >= 0
             else None,
             "updated_at": updated_at.isoformat() if updated_at is not None else None,
         }
@@ -265,6 +279,11 @@ async def _search_catalog_unified(
         Surface,
     )
 
+    # Over-fetch when out-of-stock rows will be dropped below: the contract
+    # filters on ITS availability (every warehouse), but the drop here is
+    # on the SELLING shelves, so filtering after a `limit`-sized page
+    # returned short pages while in-stock matches sat beyond the cut.
+    fetch_limit = max(1, min(limit, 200)) if show_out_of_stock else max(1, min(limit * 4, 200))
     result = await search_products_unified(
         session,
         SearchContext(
@@ -278,7 +297,7 @@ async def _search_catalog_unified(
         ProductSearchRequest(
             query=query,
             filters=ProductSearchFilters(colors=colors, sizes=sizes),
-            limit=max(1, min(limit, 200)),
+            limit=fetch_limit,
         ),
     )
     if result.abstained or not result.hits:
@@ -310,19 +329,32 @@ async def _search_catalog_unified(
     availability = await _availability_map(
         session, tenant_id, [variant.id for variant, _ in ordered]
     )
+    total_is_minimum = False
     if not show_out_of_stock:
         ordered = [
             (variant, title)
             for variant, title in ordered
             if availability.get(variant.id, {}).get("status") not in ("خلص", "هيتجدد")
         ]
+        # total_matches must count what the customer may actually see:
+        # distinct in-stock PRODUCTS in the fetched window (the legacy
+        # path's semantics). candidates_considered counts pre-filter
+        # candidates, out-of-stock included, so it overstated the shelf.
+        # A full window means more may sit beyond it — say so instead of
+        # presenting a lower bound as the total.
+        total_matches = len({variant.product_id for variant, _ in ordered})
+        total_is_minimum = result.truncated or len(result.hits) >= fetch_limit
+        ordered = ordered[:limit]
+    else:
+        total_matches = max(len(ordered), result.candidates_considered)
     prices = (
         await _unit_prices(session, tenant_id, [variant for variant, _ in ordered])
         if show_prices
         else {}
     )
     out = {
-        "total_matches": max(len(ordered), result.candidates_considered),
+        "total_matches": total_matches,
+        **({"total_matches_is_minimum": True} if total_is_minimum else {}),
         "results": [
             {
                 "variant_id": str(variant.id),
@@ -450,6 +482,44 @@ async def _search_catalog(
     if option_values:
         conditions.append(ProductVariant.option_values.contains(option_values))
 
+    # §settings: customer_agent.show_prices / show_stock gate whether the
+    # agent may quote prices or stock to customers, and
+    # catalog.show_out_of_stock whether empty shelves may be shown at all.
+    # Read BEFORE counting/fetching: the out-of-stock drop belongs in the
+    # query conditions, not after LIMIT — filtering a limit-sized page in
+    # Python returned short (or empty) pages and a total_matches that
+    # counted products the customer was never going to see, while in-stock
+    # matches sat beyond the cut. Function-scope import keeps the
+    # module-boundary ratchet intact (settings is cross-cutting).
+    SettingsService = _settings_service().SettingsService
+
+    show_prices = await SettingsService(session, tenant_id).value("customer_agent.show_prices")
+    show_stock = await SettingsService(session, tenant_id).value("customer_agent.show_stock")
+    show_out_of_stock = await SettingsService(session, tenant_id).value("catalog.show_out_of_stock")
+    if not show_out_of_stock:
+        # Same shelf arithmetic as _availability_map: summed
+        # (on_hand - reserved) over the selling warehouses must be
+        # positive. A variant with no balance row is out of stock.
+        InventoryBalance = _inventory_models().InventoryBalance
+
+        selling = await _selling_warehouse_ids(session, tenant_id)
+        balance_conditions = [
+            InventoryBalance.tenant_id == tenant_id,
+            InventoryBalance.variant_id == ProductVariant.id,
+        ]
+        if selling is not None:
+            balance_conditions.append(InventoryBalance.warehouse_id.in_(selling))
+        in_stock = (
+            select(InventoryBalance.variant_id)
+            .where(*balance_conditions)
+            .group_by(InventoryBalance.variant_id)
+            .having(
+                func.coalesce(func.sum(InventoryBalance.on_hand - InventoryBalance.reserved), 0) > 0
+            )
+            .exists()
+        )
+        conditions.append(in_stock)
+
     # The threshold is transaction-local: the % operator above reads it, and
     # the default 0.3 would miss the very insertions this arm exists for.
     await session.execute(text("SET LOCAL pg_trgm.similarity_threshold = 0.2"))
@@ -476,31 +546,13 @@ async def _search_catalog(
             .limit(limit)
         )
     ).all()
-    # §settings: customer_agent.show_prices / show_stock gate whether the
-    # agent may quote prices or stock to customers. Function-scope import
-    # keeps the module-boundary ratchet intact (settings is cross-cutting).
-    SettingsService = _settings_service().SettingsService
-
-    show_prices = await SettingsService(session, tenant_id).value("customer_agent.show_prices")
-    show_stock = await SettingsService(session, tenant_id).value("customer_agent.show_stock")
-
-    # §settings: catalog.show_out_of_stock — when False, drop variants with
-    # zero stock from the results the customer sees.
-    show_out_of_stock = await SettingsService(session, tenant_id).value("catalog.show_out_of_stock")
-    # Availability is needed to honour show_out_of_stock even when the
-    # band itself is hidden; the map carries a status, never an on_hand
-    # key (reading one filtered out every row when both settings bit).
+    # Availability bands for display only — the out-of-stock drop already
+    # happened in the query above, before LIMIT and before total_matches.
     availability = (
         await _availability_map(session, tenant_id, [variant.id for variant, _ in rows])
-        if show_stock or not show_out_of_stock
+        if show_stock
         else {}
     )
-    if not show_out_of_stock and availability:
-        rows = [
-            (variant, title)
-            for variant, title in rows
-            if availability.get(variant.id, {}).get("status") not in ("خلص", "هيتجدد")
-        ]
     prices = (
         await _unit_prices(session, tenant_id, [variant for variant, _ in rows])
         if show_prices
@@ -537,7 +589,12 @@ class GetProductDetailsArgs(_StrictArgs):
 async def _get_product_details(
     session: AsyncSession, tenant_id: uuid.UUID, *, product_id: uuid.UUID
 ) -> dict:
-    """Material, attributes and EVERY variant with price and availability."""
+    """Material, attributes and every ACTIVE variant with price and availability.
+
+    Inactive variants are excluded entirely: search_catalog never surfaces
+    them, and listing one here (priced, with no availability band) invited
+    the model to offer a size/colour the shop had withdrawn.
+    """
     Product = _catalog_models().Product
     ProductVariant = _catalog_models().ProductVariant
 
@@ -559,6 +616,7 @@ async def _get_product_details(
             .where(
                 ProductVariant.tenant_id == tenant_id,
                 ProductVariant.product_id == product_id,
+                ProductVariant.is_active.is_(True),
             )
             .order_by(ProductVariant.id.asc())
         )
@@ -569,9 +627,10 @@ async def _get_product_details(
 
     show_prices = await SettingsService(session, tenant_id).value("customer_agent.show_prices")
     show_stock = await SettingsService(session, tenant_id).value("customer_agent.show_stock")
-    active = [v for v in variant_rows if v.is_active]
     availability = (
-        await _availability_map(session, tenant_id, [v.id for v in active]) if show_stock else {}
+        await _availability_map(session, tenant_id, [v.id for v in variant_rows])
+        if show_stock
+        else {}
     )
     prices = await _unit_prices(session, tenant_id, variant_rows) if show_prices else {}
     attrs = product.attributes or {}
