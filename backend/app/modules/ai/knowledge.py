@@ -20,6 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import CircuitOpenError, ExternalProviderError, NotFoundError, ValidationError
+from app.modules.ai.budget import AIBudgetExhaustedError
 from app.modules.ai.gateway import AIGateway
 from app.modules.ai.models import KnowledgeItem, Memory
 from app.modules.conversations import models as _conversations_models  # noqa: F401
@@ -84,7 +85,12 @@ async def embed_text(session: AsyncSession, tenant_id: uuid.UUID, text: str) -> 
     """
     try:
         vectors = await _embed(session, tenant_id, [text])
-    except (ValidationError, ExternalProviderError, CircuitOpenError) as exc:
+    except (
+        ValidationError,
+        ExternalProviderError,
+        CircuitOpenError,
+        AIBudgetExhaustedError,
+    ) as exc:
         _embedding_unavailable(exc, where="embed_text")
         return None
     return vectors[0]
@@ -113,7 +119,12 @@ async def ingest_knowledge(
 
     try:
         vectors = await _embed(session, tenant_id, [content])
-    except (ValidationError, ExternalProviderError, CircuitOpenError) as exc:
+    except (
+        ValidationError,
+        ExternalProviderError,
+        CircuitOpenError,
+        AIBudgetExhaustedError,
+    ) as exc:
         # No embedding model configured, or the provider failed — the row
         # is already stored; keep it pending/unindexed for a later backfill
         # instead of failing the merchant's write.

@@ -42,14 +42,13 @@ from app.modules.ai.models import AIUsage
 
 logger = logging.getLogger(__name__)
 
-#: Silent booking drops, counted in-process (M5). ``book_usage_best_effort`` used to swallow
-#: a failed booking with only a log line: the cap and the usage card quietly under-counted
-#: and nobody could tell by how much. The count is visible to the usage summary's caller
-#: through :func:`booking_drop_count`; a deployment that needs alerting reads it there.
-#: Note the residual hole this does NOT close: a booking lands in the CALLER's transaction,
-#: so a caller rollback after a successful booking still erases the ledger row. Closing
-#: that needs the booking on its own committed transaction, which would change the
-#: reservation/settlement ordering the gateway relies on — recorded as a known limitation.
+#: Booking drops, counted in-process (M5) AND alerted: a drop increments
+#: the ``ai_usage_booking_drops_total`` metric and logs at ERROR, because
+#: the cap and the usage card under-count from that moment and nobody
+#: should have to read a warning line to learn it. The booking itself now
+#: lands on its OWN committed transaction first (see
+#: :func:`book_usage_best_effort`), so a caller rollback after a
+#: successful booking no longer erases spend the provider already billed.
 _BOOKING_DROPS = 0
 
 
@@ -169,6 +168,71 @@ async def record_usage(
     await session.execute(stmt)
 
 
+class _BookingCommitAmbiguous(Exception):
+    """The own-session COMMIT itself failed: the booking may or may not
+    have landed, so retrying on the caller session could double-book."""
+
+
+async def _book_on_own_session(
+    tenant_id: uuid.UUID,
+    *,
+    agent_id: AgentBucket,
+    tokens_in: int,
+    tokens_out: int,
+    cost: Decimal,
+) -> None:
+    """Book on a dedicated session and COMMIT it immediately.
+
+    The provider has already billed this spend; the ledger row must not
+    share the caller's fate (a later rollback of the turn used to erase
+    it, and the cap never saw money that really left). A short
+    lock_timeout bounds the one hazard: the caller's transaction may hold
+    the same (tenant, day, bucket) rollup row uncommitted, and waiting on
+    it while the caller waits on us is a deadlock — timing out here falls
+    back to the caller's session instead.
+    """
+    from sqlalchemy import text
+
+    from app.core.db import bind_tenant, get_sessionmaker
+
+    async with get_sessionmaker()() as booking_session:
+        await bind_tenant(booking_session, tenant_id)
+        await booking_session.execute(text("SET LOCAL lock_timeout = '750ms'"))
+        await record_usage(
+            booking_session,
+            tenant_id,
+            agent_id=agent_id,
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+            cost=cost,
+        )
+        try:
+            await booking_session.commit()
+        except Exception as exc:
+            raise _BookingCommitAmbiguous(str(exc)) from exc
+
+
+async def _alert_booking_drop(tenant_id: uuid.UUID, cost: Decimal) -> None:
+    """Count + ERROR-log + metric a dropped booking. Never raises."""
+    global _BOOKING_DROPS
+    _BOOKING_DROPS += 1
+    logger.error(
+        "ai.usage_booking_dropped tenant=%s cost=%s drops=%s: spend was "
+        "billed by the provider but the ai_usage ledger missed it; the "
+        "budget cap under-counts until this is investigated",
+        tenant_id,
+        cost,
+        _BOOKING_DROPS,
+        exc_info=True,
+    )
+    try:
+        from app.core.metrics import record_ai_usage_booking_drop
+
+        await record_ai_usage_booking_drop()
+    except Exception:  # noqa: BLE001 — the alert must not break the caller either
+        logger.warning("ai.usage_booking_drop_metric_failed", exc_info=True)
+
+
 async def book_usage_best_effort(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -186,24 +250,56 @@ async def book_usage_best_effort(
     settled without ever landing in ``ai_usage``. The monthly cap (§42) and ``/ai/usage/summary``
     both read ``ai_usage``, so that spend was invisible to the cap and to the owner: a tenant
     could burn embedding/vision money past its limit while the usage card showed only chat.
-    Bookkeeping must never cost the caller its answer, so a failure here is logged and dropped —
-    the same containment the runner uses for failed-run usage.
+
+    The booking commits on its own session first, so it survives a caller
+    rollback. If that write cannot land (the tenant/agent rows exist only
+    in the caller's uncommitted transaction, or the rollup row is locked
+    by it), it falls back to the caller's session inside a savepoint, so
+    a failed fallback cannot poison the caller's transaction. Only when
+    both fail is the booking dropped — counted, ERROR-logged and metered
+    (``ai_usage_booking_drops_total``), never silent. Bookkeeping must
+    never cost the caller its answer.
     """
+    # A real session can transact; a test double cannot, and opening a
+    # production session behind its back would book into a real ledger.
+    if hasattr(session, "begin_nested") and hasattr(session, "execute"):
+        try:
+            await _book_on_own_session(
+                tenant_id,
+                agent_id=agent_id,
+                tokens_in=tokens_in,
+                tokens_out=tokens_out,
+                cost=cost,
+            )
+            return
+        except _BookingCommitAmbiguous:
+            await _alert_booking_drop(tenant_id, cost)
+            return
+        except Exception:  # noqa: BLE001 — fall through to the caller session
+            logger.info(
+                "ai.usage_booking_own_session_failed tenant=%s; falling back to the caller session",
+                tenant_id,
+                exc_info=True,
+            )
     try:
-        await record_usage(
-            session,
-            tenant_id,
-            agent_id=agent_id,
-            tokens_in=tokens_in,
-            tokens_out=tokens_out,
-            cost=cost,
-        )
+        if hasattr(session, "begin_nested"):
+            async with session.begin_nested():
+                await record_usage(
+                    session,
+                    tenant_id,
+                    agent_id=agent_id,
+                    tokens_in=tokens_in,
+                    tokens_out=tokens_out,
+                    cost=cost,
+                )
+        else:
+            await record_usage(
+                session,
+                tenant_id,
+                agent_id=agent_id,
+                tokens_in=tokens_in,
+                tokens_out=tokens_out,
+                cost=cost,
+            )
     except Exception:  # noqa: BLE001 — bookkeeping must not mask the caller's failure
-        global _BOOKING_DROPS
-        _BOOKING_DROPS += 1
-        logger.warning(
-            "ai.usage_unrecorded tenant=%s drops=%s",
-            tenant_id,
-            _BOOKING_DROPS,
-            exc_info=True,
-        )
+        await _alert_booking_drop(tenant_id, cost)

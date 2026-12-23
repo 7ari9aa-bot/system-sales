@@ -412,6 +412,18 @@ class VoiceService:
         if attachment.storage_key is None:
             raise ValidationError("attachment has no durable storage key — cannot transcribe")
 
+        from app.core.config import get_settings
+
+        if getattr(get_settings(), "ai_kill_switch", False):
+            # v1 kill switch: no STT spend; same degraded shape as no
+            # provider configured (failed mark, empty transcript).
+            attachment.transcription_status = "failed"
+            await session.flush()
+            logger.warning(
+                "voice.stt_kill_switch tenant=%s attachment=%s", tenant_id, attachment_id
+            )
+            return TranscriptResult(text="", language=None)
+
         # Mark as in-progress
         attachment.transcription_status = "pending"
         await session.flush()
@@ -476,6 +488,13 @@ class VoiceService:
         """
         if not text or not text.strip():
             raise ValidationError("text must not be empty")
+
+        from app.core.config import get_settings
+
+        if getattr(get_settings(), "ai_kill_switch", False):
+            # v1 kill switch: no TTS spend; text-only, like no provider.
+            logger.warning("voice.tts_kill_switch tenant=%s", tenant_id)
+            return None
 
         if tts_provider is None:
             # §36: try the configured default before giving up, exactly as

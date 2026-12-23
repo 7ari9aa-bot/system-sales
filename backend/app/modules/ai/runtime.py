@@ -667,7 +667,7 @@ class AgentRunner:
                         agent_id=agent.id,
                         tokens_in=run.tokens_in,
                         tokens_out=run.tokens_out,
-                        cost=estimate_cost(run.tokens_in, run.tokens_out),
+                        cost=estimate_cost(run.tokens_in, run.tokens_out, model=agent.model),
                     )
                 except Exception:  # noqa: BLE001 — bookkeeping must not mask the failure
                     logger.warning("ai.failed_run_usage_unrecorded run=%s", run.id, exc_info=True)
@@ -705,7 +705,9 @@ class AgentRunner:
             run.output["post_hook_error"] = post_hook_note
         run.tokens_in = result.tokens_in
         run.tokens_out = result.tokens_out
-        run.cost = estimate_cost(result.tokens_in, result.tokens_out)
+        run.cost = estimate_cost(
+            result.tokens_in, result.tokens_out, model=result.model_name or agent.model
+        )
         run.finished_at = _now()
         await session.flush()
 
@@ -720,7 +722,9 @@ class AgentRunner:
             agent_id=agent.id,
             tokens_in=result.tokens_in,
             tokens_out=result.tokens_out,
-            cost=estimate_cost(result.tokens_in, result.tokens_out),
+            cost=estimate_cost(
+                result.tokens_in, result.tokens_out, model=result.model_name or agent.model
+            ),
         )
         return result
 

@@ -130,6 +130,6 @@ async def model_title(session, tenant_id, agent, question: str) -> str | None:
         agent_id=agent.id,
         tokens_in=chat.tokens_in,
         tokens_out=chat.tokens_out,
-        cost=estimate_cost(chat.tokens_in, chat.tokens_out),
+        cost=estimate_cost(chat.tokens_in, chat.tokens_out, model=getattr(chat, "raw_model", None)),
     )
     return sanitize_title(chat.content)

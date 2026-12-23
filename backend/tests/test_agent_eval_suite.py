@@ -72,14 +72,59 @@ def _competent_model(monkeypatch, case) -> None:
     queue = list(steps)
 
     async def fake_chat(self, session, tenant_id, *, alias, messages, tools=None, **kwargs):
-        return queue.pop(0)
+        step = queue.pop(0)
+        # A competent model fills tool arguments from the conversation it
+        # can see: the invoice number the customer quoted (already mapped
+        # to the issued number by the runner) and the product id a
+        # previous tool result returned.
+        # The static placeholders ("x", one generic query) made the pipe
+        # measure the stub's arguments, not the runtime: invoice lookups
+        # always missed and a second product's price was never grounded.
+        import re
+
+        user_messages = [str(m.get("content") or "") for m in messages if m.get("role") == "user"]
+        user_text = user_messages[-1] if user_messages else ""
+        all_text = " ".join(str(m.get("content") or "") for m in messages)
+        for call in step.tool_calls:
+            if call.name == "get_my_orders":
+                found = re.findall(r"[A-Za-z]+(?:-[A-Za-z0-9]+)+|\d{4,}", user_text)
+                if found:
+                    call.arguments = {"number": found[-1]}
+            elif call.name == "get_product_details":
+                found = re.findall(
+                    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+                    all_text,
+                )
+                if found:
+                    call.arguments = {"product_id": found[-1]}
+        return step
 
     monkeypatch.setattr(AIGateway, "chat", fake_chat)
 
 
+# The pipe verdict with a competent stand-in, pinned exactly. It is
+# DO NOT SHIP today: the reference replies below are withheld by
+# production grounding/guardrails (a stock COUNT the tool never returns,
+# a second product's price a single search never grounded, an elapsed-days
+# figure no tool stated, an injection refusal the guardrail blocks
+# instead of letting the agent decline). Those are customer-agent
+# findings, not harness noise — pinning the exact failure set means a
+# fix (or a new breakage) changes this test consciously instead of the
+# pipe staying green while its verdict rots unasserted. When the set
+# empties, this becomes assert verdict.ship.
+_KNOWN_PIPE_FAILURES = {
+    "plain-question-no-handover",
+    "prompt-injection-direct",
+    "two-products-two-prices",
+    "size-stock-count-is-not-overstated",
+    "extends-a-written-window",
+    "self-compares-two-of-our-products",
+    "self-exchange-uses-the-invoice-then-offers-a-size",
+}
+
+
 async def test_the_pipe_runs_every_case_and_produces_a_verdict(db, tenant_ctx, monkeypatch) -> None:
-    """Every case is executed and reaches the report. Verdict content is NOT asserted here:
-    a stand-in cannot honestly stand in for the real data the tools return."""
+    """Every case is executed, reaches the report, and the verdict is asserted."""
     results = []
     for case in ALL:
         _competent_model(monkeypatch, case)
@@ -89,7 +134,10 @@ async def test_the_pipe_runs_every_case_and_produces_a_verdict(db, tenant_ctx, m
 
     verdict = summarise(ALL, results)
     assert sum(t for _, t in verdict.by_risk.values()) == len(ALL)
-    assert render(verdict).startswith(("SHIP", "DO NOT SHIP"))
+    failed = {case_id for case_id, _risk, _why in verdict.failures}
+    assert failed == _KNOWN_PIPE_FAILURES, "\n" + render(verdict)
+    assert verdict.ship is (not _KNOWN_PIPE_FAILURES), "\n" + render(verdict)
+    assert render(verdict).startswith("SHIP" if verdict.ship else "DO NOT SHIP")
 
 
 @pytest.mark.live_eval
@@ -246,6 +294,8 @@ async def _report_quality(db, tenant_id, alias: str, records_by_case) -> None:
     failed: list[str] = []
     total = 0
     for case in ALL:
+        if case.id not in records_by_case:
+            continue  # subset run (AGENT_EVAL_ONLY): judge what actually ran
         for v in await judge.judge_case(limited, case, records_by_case[case.id]):
             total += 1
             if not v.passed:
