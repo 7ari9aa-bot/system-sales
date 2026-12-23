@@ -80,14 +80,26 @@ def _scripted_memory_model(monkeypatch, script):
     from tests.test_sales_chat_service import _analysis_result
 
     calls = list(script)
+    # forget_all/pause are two-step: the scripted model carries the hash a
+    # read-back returned into its next call, exactly as the real model does
+    # after the owner confirms in a later message.
+    pending_hash: dict = {}
 
     async def fake_analysis(session, tenant_id, **kw):
         action, note, answer = calls.pop(0)
         with asking_with(kw.get("actor_permissions"), user_id=kw.get("user_id"), channel="chat"):
             try:
-                result = await _memory_tool(session, tenant_id, action=action, note=note)
+                result = await _memory_tool(
+                    session,
+                    tenant_id,
+                    action=action,
+                    note=note,
+                    confirmation_hash=pending_hash.pop(action, None),
+                )
             except ValidationError:
                 result = None
+        if result is not None and result.get("status") == "confirmation_required":
+            pending_hash[action] = result["summary"]["confirmation_hash"]
         if result is None:
             answer = "لم أحفظ هذه الملاحظة."
         return _analysis_result(
@@ -159,6 +171,9 @@ async def test_forget_all_through_the_real_turn_removes_the_words_from_the_table
         [
             ("remember", "عندي فرعين", "حفظت."),
             ("remember", "بنقفل الجمعة", "حفظت."),
+            # Two-step: the first forget_all only reads back what would be
+            # deleted; the owner's confirmation in the next message executes.
+            ("forget_all", None, "هنسى ملاحظتين نهائيًا، أكد؟"),
             ("forget_all", None, "نسيت 2 ملاحظة."),
         ],
     )
@@ -168,6 +183,10 @@ async def test_forget_all_through_the_real_turn_removes_the_words_from_the_table
     assert len(await _rows(db, tenant_ctx)) == 2
 
     t = await _thread_with_question(db, tenant_ctx, "انسى كل حاجة")
+    await run_chat_turn(db, _ctx(tenant_ctx), t)
+    assert len(await _rows(db, tenant_ctx)) == 2, "read-back alone deletes nothing"
+
+    t = await _thread_with_question(db, tenant_ctx, "أكد، انسى")
     answer = await run_chat_turn(db, _ctx(tenant_ctx), t)
     assert "2" in answer.content
     assert await _rows(db, tenant_ctx) == []

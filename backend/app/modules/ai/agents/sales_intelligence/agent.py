@@ -889,12 +889,10 @@ async def run_sales_analysis(
                 agent_id=agent_id,
                 user_message=message_for_the_model,
                 # No `system_prompt` here on purpose. `_resolve_system_prompt` ranks an
-                # override ABOVE the agent row, so passing SI_SYSTEM_PROMPT made this
-                # call ignore whatever the tenant's Agent actually holds: merchant edits
-                # and any prompt rollout were inert for the whole Sales Intelligence
-                # agent. The row is provisioned from the definition, and
-                # `_resolve_system_prompt` falls back to that definition when the row is
-                # empty, so the configured prompt still always reaches the model.
+                # override above everything, so passing SI_SYSTEM_PROMPT would bypass
+                # the tenant's own `[Tenant Instructions]` suffix. For this canonical
+                # kind it composes the CURRENT definition base with that suffix, so
+                # prompt fixes reach existing shops and merchant additions survive.
                 history=history,
                 actor_permissions=actor_permissions,
                 # The owner's notes are free text, so they travel as UNTRUSTED context (a separate

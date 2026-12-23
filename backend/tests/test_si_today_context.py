@@ -233,7 +233,11 @@ async def test_the_customer_agent_is_never_given_the_owner_date_block(db, tenant
     )
     composed = AgentRunner._compose_system_content(cust)
     assert "2026-11-15" not in composed
-    assert composed == "رد"
+    # Canonical kind: the base is the current customer definition, not the
+    # bare row copy — and it carries no owner date block.
+    from app.modules.ai.agents.customer.definition import _DEFINITION
+
+    assert composed == _DEFINITION.system_prompt_template.strip()
 
 
 import calendar  # noqa: E402
@@ -363,13 +367,19 @@ async def test_the_second_draft_carries_the_same_dialect_and_date_as_the_first(m
     directive = "اكتب بالعامية المصرية.\n\nالنهارده عند صاحب المحل: 2026-11-15 (الأحد)."
     system = await _regen_system_text(monkeypatch, style_directive=directive)
 
-    assert system.startswith("analyze"), "the rules must still come first"
+    from app.modules.ai.agents.sales_intelligence.definition import _DEFINITION
+
+    assert system.startswith(_DEFINITION.system_prompt_template.strip()), (
+        "the canonical rules must still come first"
+    )
     assert system.endswith(directive), "the dialect and date must ride last, as on the first draft"
 
 
 async def test_without_a_directive_the_second_draft_is_exactly_what_it_was(monkeypatch):
+    from app.modules.ai.agents.sales_intelligence.definition import _DEFINITION
+
     system = await _regen_system_text(monkeypatch)
-    assert system == "analyze"
+    assert system == _DEFINITION.system_prompt_template.strip()
 
 
 async def test_the_real_caller_hands_the_rewrite_the_directive_it_built(

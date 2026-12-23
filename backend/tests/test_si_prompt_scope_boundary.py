@@ -36,7 +36,9 @@ def test_the_prompt_states_what_the_assistant_does_not_do() -> None:
 
 
 def test_the_boundary_reaches_shops_that_already_have_the_agent() -> None:
-    """The stored prompt outranks the constant, so a migration must carry the new text."""
+    """The migration that carried this text to existing rows stays in step
+    with the constant; the runtime now also composes the canonical base
+    from the definition, so future edits reach shops without a migration."""
     spec = importlib.util.spec_from_file_location("si_scope_migration", MIGRATION)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

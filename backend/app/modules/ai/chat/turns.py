@@ -377,6 +377,17 @@ def build_structured_blocks(result) -> list[dict]:
 _HELD_HISTORY_LINE = "رسالة سابقة اتوقف عنها لأنها كانت بتحاول تغيّر تعليمات المساعد."
 
 
+def _held_note(content: str) -> str | None:
+    """The replacement for text the inbound screen refuses, or None when it allows it."""
+    from app.core.guardrails import screen_inbound
+    from app.modules.ai.agents.sales_intelligence.response import note_for_the_model
+
+    verdict = screen_inbound(content)
+    if verdict.decision == "allow":
+        return None
+    return note_for_the_model(verdict.reason) or _HELD_HISTORY_LINE
+
+
 def _as_history_line(role: str, content: str) -> dict[str, str]:
     """One stored message, screened before it is shown to the model again.
 
@@ -389,13 +400,36 @@ def _as_history_line(role: str, content: str) -> dict[str, str]:
     """
     if role != "user":
         return {"role": role, "content": content}
-    from app.core.guardrails import screen_inbound
-    from app.modules.ai.agents.sales_intelligence.response import note_for_the_model
+    held = _held_note(content)
+    return {"role": role, "content": held if held is not None else content}
 
-    verdict = screen_inbound(content)
-    if verdict.decision == "allow":
-        return {"role": role, "content": content}
-    return {"role": role, "content": note_for_the_model(verdict.reason) or _HELD_HISTORY_LINE}
+
+#: The marker `_maybe_compact` puts before the owner's own words in a summary line.
+_SUMMARY_ASKED = "owner asked: "
+
+
+def _screened_summary(summary: str) -> str:
+    """A stored compaction summary, screened line by line before re-injection.
+
+    Compaction used to copy the first 120 chars of every user message into
+    ``context_summary`` verbatim, and the summary marker then handed that text
+    back to the model unscreened — so a message the guard refused live was
+    delivered anyway once the thread grew long enough to compact, and every
+    summary written before the screen existed still carries whatever it
+    copied. Screening here (not only at compaction time) is what makes those
+    stored summaries safe. The owner's words ride after ``owner asked:`` and
+    are screened as the message they were; any other line is screened whole.
+    """
+    screened: list[str] = []
+    for line in summary.splitlines():
+        head, marker, tail = line.partition(_SUMMARY_ASKED)
+        if marker:
+            held = _held_note(tail)
+            screened.append(f"{head}{marker}{held}" if held is not None else line)
+            continue
+        held = _held_note(line)
+        screened.append(held if held is not None else line)
+    return "\n".join(screened)
 
 
 async def _bounded_history(session, ctx, thread, *, through_seq: int) -> list[dict[str, str]]:
@@ -408,7 +442,7 @@ async def _bounded_history(session, ctx, thread, *, through_seq: int) -> list[di
     if thread.summary_through_seq > 0 and thread.context_summary:
         summary_marker = {
             "role": "user",
-            "content": f"[Prior conversation summary]\n{thread.context_summary}",
+            "content": f"[Prior conversation summary]\n{_screened_summary(thread.context_summary)}",
         }
         rows = (
             (
@@ -485,14 +519,20 @@ async def _maybe_compact(session, ctx, thread, *, through_seq: int) -> None:
     )
     lines: list[str] = []
     if thread.context_summary:
-        lines.extend(thread.context_summary.splitlines())
+        # Re-screened on carry-over: a summary written before compaction
+        # screened its input must not keep its copied injection forever.
+        lines.extend(_screened_summary(thread.context_summary).splitlines())
     for row in rows:
         if row.status != "completed":
             continue
         if row.role == "user":
-            intent = " ".join((row.content or "").split())[:120]
+            # Screened BEFORE truncation, exactly as the live turn and the
+            # history replay screen it: compaction is a third delivery path
+            # for the same words, not a way around the guard.
+            held = _held_note(row.content or "")
+            intent = held or " ".join((row.content or "").split())[:120]
             if intent:
-                lines.append(f"turn {row.sequence_no}: owner asked: {intent}")
+                lines.append(f"turn {row.sequence_no}: {_SUMMARY_ASKED}{intent}")
             continue
         metrics = [
             b.get("metric", "")

@@ -124,6 +124,11 @@ class _ErasureSession:
             return _Result(rowcount=1)
         if sql.strip().upper().startswith("UPDATE") and "messages" in sql:
             return _Result(rowcount=2)
+        if sql.strip().upper().startswith("UPDATE") and (
+            "tool_calls" in sql or "approval_requests" in sql or "agent_runs" in sql
+        ):
+            # The agent trace of the subject is scrubbed with the transcript.
+            return _Result(rowcount=1)
         if sql.strip().upper().startswith("UPDATE") and "data_subject_requests" in sql:
             return _Result(rowcount=1)
         raise AssertionError(f"unexpected statement from the erasure chain: {sql[:180]}")

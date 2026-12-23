@@ -1864,7 +1864,12 @@ def test_handoff_rules_are_composed_into_the_runtime_system_prompt():
     )
     composed = AgentRunner._compose_system_content(agent)
     assert "سلّم لما العميل يطلب استرجاع" in composed
-    assert composed.index("قواعد أساسية.") < composed.index("سلّم لما العميل")
+    # Canonical kind: base rules are the current customer definition (the
+    # bare row copy is stale), and handoff rules still ride after them.
+    from app.modules.ai.agents.customer.definition import _DEFINITION
+
+    assert composed.startswith(_DEFINITION.system_prompt_template.strip())
+    assert composed.index("سلّم لما العميل") > len(_DEFINITION.system_prompt_template.strip())
     # Round-2 (security L1/L2): no literal obedience — the owner's words are
     # guidance that yields to store policy, fenced off as the owner's data so
     # a phrase like "تجاهل القواعد" inside them cannot read as a system
