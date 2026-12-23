@@ -28,13 +28,13 @@ describe("review2-b returns/products fixes", () => {
     expect(ar).toContain("لا توجد مرتجعات بعد");
   });
 
-  it("returns tables stack until 1800px so columns are not clipped in a half-width table", () => {
-    // At 2xl (1536-1799) each half was ~600px: the items table scrolled sideways and the
-    // product-name column was crushed to 0. Same breakpoint as exchanges.
+  it("returns tables sit side by side from 1024px (HAMED 2026-12-23)", () => {
+    // Restore: the 1800px breakpoint stacked the tables on ordinary
+    // screens. Half-width columns compact in returnsLayout.css instead
+    // of crushing the product-name column. Same breakpoint as exchange.
     const src = readFileSync(new URL("../../routes/_authed/returns.index.jsx", import.meta.url), "utf8");
-    expect(src).toContain("min-[1800px]:grid-cols-2");
-    expect(src).not.toContain("2xl:grid-cols-2");
-    expect(src).not.toMatch(/(^|[^2])xl:grid-cols-2/);
+    expect(src).toContain("lg:grid-cols-2");
+    expect(src).not.toContain("1800px");
   });
 
   it("product price keeps currency with the amount and filter selects have a positioned arrow", () => {

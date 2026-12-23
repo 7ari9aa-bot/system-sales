@@ -1,0 +1,55 @@
+/* Returns two-table layout — restore, 2026-12-23.
+ *
+ * HAMED: «الجدولين جمب بعض مش تحت بعض» — the original-invoice table
+ * and the return-items table sit side by side from 1024px (grid classes
+ * in returns.index.jsx), stacked below that, original first. Same
+ * treatment as exchange (phase 3); returns had been left at the old
+ * 1800px breakpoint, so on ordinary screens the tables stacked.
+ *
+ * Both tables carry fixed-pixel columns sized for a full-width till or
+ * one half of an 1800px layout. At half of a 1024–1800px viewport that
+ * would crush اسم المنتج, so in that range only the columns compact to
+ * a ~412px fixed set with the name column flexible; narrower halves
+ * scroll inside the table's own viewport instead of clipping a column.
+ * Scoped under .returns-tables, which only the returns page renders.
+ *
+ * Column order (both tables): م، الباركود/كود الصنف، اسم المنتج
+ * (flexible)، المقاس، اللون، الكمية، السعر، الإجمالي، إرجاع/حذف. The
+ * items quantity is a stepper (88px); the original action column holds
+ * a stepper when picked (88px).
+ */
+@media (min-width: 1024px) and (max-width: 1799.98px) {
+  .returns-tables table {
+    min-width: 484px;
+  }
+  .returns-tables col:nth-child(1) {
+    width: 28px;
+  }
+  .returns-tables col:nth-child(2) {
+    width: 48px;
+  }
+  .returns-tables col:nth-child(4) {
+    width: 40px;
+  }
+  .returns-tables col:nth-child(5) {
+    width: 44px;
+  }
+  .returns-tables col:nth-child(7) {
+    width: 56px;
+  }
+  .returns-tables col:nth-child(8) {
+    width: 64px;
+  }
+  .returns-table-original col:nth-child(6) {
+    width: 44px;
+  }
+  .returns-table-original col:nth-child(9) {
+    width: 88px;
+  }
+  .returns-table-items col:nth-child(6) {
+    width: 88px;
+  }
+  .returns-table-items col:nth-child(9) {
+    width: 36px;
+  }
+}

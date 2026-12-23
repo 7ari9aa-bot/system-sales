@@ -69,6 +69,10 @@ test("both return tables are the same size with 10 rows visible", async ({ page 
   const items = await card(main, "أصناف المرتجع").boundingBox();
   expect(Math.abs(original.height - items.height), "the two tables must be the same height").toBeLessThanOrEqual(1);
   expect(Math.abs(original.width - items.width), "the two tables must be the same width").toBeLessThanOrEqual(1);
+  // Side by side at 1600px (HAMED 2026-12-23: الجدولين جمب بعض مش تحت بعض):
+  // same top edge, disjoint horizontal spans — not stacked.
+  expect(Math.abs(original.y - items.y), "the two tables must sit side by side, not stacked").toBeLessThanOrEqual(1);
+  expect(original.x + original.width <= items.x + 1 || items.x + items.width <= original.x + 1, "the two tables must be in separate columns").toBe(true);
   expect(await visibleRowCount(main, "الفاتورة الأصلية"), "original table shows 10 rows").toBe(10);
   expect(await visibleRowCount(main, "أصناف المرتجع"), "items table shows 10 rows").toBe(10);
 });

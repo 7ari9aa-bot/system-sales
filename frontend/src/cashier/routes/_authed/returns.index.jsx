@@ -21,6 +21,7 @@ import { fingerprint as fingerprintOf } from "@/cashier/api/intentStore";
 import { newIntent, posApi } from "@/cashier/api/posApi";
 import WorkingSessionGate from "@/cashier/components/pos/WorkingSessionGate";
 import { RECEIPT_SEARCH_MIN, useReceiptSearch, useReturnPolicy, useReturnableSales } from "@/cashier/api/usePosSale";
+import "@/cashier/components/returns/returnsLayout.css";
 import { estimateRefund, returnErrorMessage, returnRequest, returnSettlementSummary, returnableLines, sendReturn, setLineCondition, setLineRestock, setQty, tableLine } from "@/cashier/api/returnPlan";
 
 const asInvoice = (d, cashCustomer = "عميل نقدي") => ({
@@ -239,13 +240,15 @@ function ReturnScreen({ session }) {
       {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">{t("cashier.returns.loadInvoicesFailed", "تعذّر تحميل الفواتير")}</p> : null}
       {/* Both tables are one fixed size at the same level with all 10 rows visible; the
           totals/settlement bars sit below them in normal flow and take their space below,
-          never squeezing a table (HAMED). Stacked below 1800px, each table keeps its bar. */}
-<div className="grid items-start gap-5 min-[1800px]:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-3">
+          never squeezing a table (HAMED). Side by side from 1024px (HAMED
+          2026-12-23: الجدولين جمب بعض مش تحت بعض), stacked below that,
+          original first; half-width column compaction in returnsLayout.css. */}
+<div className="returns-tables grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <div className="returns-table-original flex min-w-0 flex-col gap-3">
           <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={totals} readOnly={!session} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnTotalsBar totals={totals} />
         </div>
-        <div className="flex min-w-0 flex-col gap-3">
+        <div className="returns-table-items flex min-w-0 flex-col gap-3">
           <ReturnItemsTable lines={pickedLines} totals={totals} onQty={setLineQty} onQtyStep={step} onRemove={(l) => cancelLine(l.key)} onCondition={setLineCondition_} readOnly={!session} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnSettlementBar value={totals.value} restock={restock} onRestockChange={(v) => { setRestock(v); setLines((p) => p.map((l) => ({ ...l, restock: null }))); }} reasons={policy?.reasons} reason={reason} onReasonChange={setReason} lines={lines} takePayments={session?.tender?.take_payments ?? null} readOnly={!session} />
         </div>
