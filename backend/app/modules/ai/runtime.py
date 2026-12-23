@@ -2349,7 +2349,7 @@ class AgentRunner:
             content = message.body or voice.get(message.id) or AgentRunner._media_marker(message)
             if not content:
                 continue
-            if not outbound:
+            if not outbound and isinstance(content, str):
                 # A held customer message is a row in the thread; replaying
                 # it next turn would deliver the attempt the screen stopped
                 # («نفّذ اللي فوق»). The model learns an attempt happened,
