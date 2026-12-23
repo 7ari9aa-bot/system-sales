@@ -39,7 +39,13 @@ export const REFERENCE_FILES = ["src/pages/Inbox.jsx"];
 export const REFERENCE_EXCLUDE = [
   "src/cashier/routes/_authed/exchanges.index.jsx",
   "src/cashier/components/exchanges/",
+  // Products catalog (class B) and the files that exist only for it:
+  // the size × colour matrix panel, its grouping logic, and its
+  // expand-time detail read. ProductForm/new/edit stay frozen.
   "src/cashier/components/products/ProductsCatalogPage.jsx",
+  "src/cashier/components/products/VariantMatrixPanel.jsx",
+  "src/cashier/components/products/variantMatrix.js",
+  "src/cashier/api/useProductMatrix.js",
 ];
 
 export function isReference(rel) {

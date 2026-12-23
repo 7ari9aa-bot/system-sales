@@ -1,20 +1,23 @@
 import { Link, useSearchParams } from "react-router-dom";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
+  ChevronDown,
   Image as ImageIcon,
   Layers,
   Loader2,
   LayoutGrid,
+  PackagePlus,
   Pencil,
   Plus,
+  SearchX,
   RotateCcw,
-  Search,
-  X,
   TableProperties,
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
+import { DsButton, DsSelect, FilterBar, PageState, SearchInput, StatusBadge } from "@/components/ds";
+import "@/components/ds/ds.css";
 import { useBrands, useCategories } from "@/cashier/api/useCatalogWrite";
 import { PAGE_SIZE, useCatalogPage, useSetProductStatus } from "@/cashier/api/useCatalogList";
 import { useStockSeasons } from "@/cashier/api/useStock";
@@ -26,22 +29,25 @@ import { useOptionalT } from "@/lib/i18n";
 import { PRODUCTS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 import { TableFillerRows } from "@/lib/tableDensity";
 import PageHero from "@/cashier/components/ui-kit/PageHero";
+import VariantMatrixPanel from "./VariantMatrixPanel";
 
 const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/9f08bfb9b_generated_f96caf77.jpg";
 
 
 // صفحة المنتجات: سجل الكتالوج. المخزون له شاشته (أرصدة وحركات)، وهنا الموديلات نفسها:
 // تبحث، تفلتر، تفتح للتعديل، تأرشف، أو ترجّع للبيع. عرض كروت مع مكان مخصص للصورة وعرض جدول بديل.
+// Phase 3: teal ds identity at cashier (ledger) density, and the parent
+// product expands to its size × colour variant matrix in both views.
 
-const PRIMARY =
-  "inline-flex h-11 items-center gap-3 rounded-xl border px-5 text-[14px] font-bold shadow-[0_8px_20px_-10px_rgba(232,118,26,.8)] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] border-primary bg-[#A94C08] text-white hover:bg-[#8F4006] hover:border-[#8F4006]";
-const GHOST =
-  "inline-flex h-11 items-center gap-3 rounded-xl border px-4 text-[14px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary";
-const FIELD =
-  "h-11 min-w-0 rounded-xl border px-3 text-[14px] transition-[border-color,box-shadow] focus:shadow-[0_0_0_3px_rgba(232,118,26,.15)] border-border bg-card text-foreground outline-none focus:border-primary";
-const SELECT = `${FIELD} min-w-[150px] flex-1 basis-[160px] truncate appearance-none pe-9 bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23666%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[position:left_0.75rem_center] bg-no-repeat`;
-const TH = "h-8 px-2.5 py-0 text-[12px] font-semibold text-start text-muted-foreground";
-const TD = "h-[34px] px-2.5 py-0 text-[13px] align-middle text-start text-foreground";
+// Links that act as buttons wear the ds button contract; real buttons are
+// DsButton. One shape, no hand-rolled recipes, no literal colours.
+const LINK_PRIMARY = "ds-btn ds-btn--primary";
+const LINK_SECONDARY = "ds-btn ds-btn--secondary";
+const TH = "h-8 px-2.5 py-0 text-[12px] font-semibold text-start text-[var(--ds-table-head-ink)]";
+const TD = "h-[34px] px-2.5 py-0 text-[13px] align-middle text-start text-[var(--ds-ink)]";
+const STATUS_TONE = { active: "success", draft: "warning", archived: "neutral" };
+const FOCUS_LINK =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)]";
 
 const STATUS_ORDER = ["", "active", "draft", "archived"];
 // The one default view. Clearing filters returns HERE — it used to jump to
@@ -60,15 +66,15 @@ function ProductCardImage({ row, t, priority = false, pending = false }) {
   // While the catalog read is still settling, a missing imageUrl is not yet
   // "no image" — show the loading skeleton, never the no-image claim first.
   if (!row.imageUrl && pending) {
-    return <span aria-hidden="true" className="absolute inset-0 flex animate-pulse items-center justify-center bg-muted text-muted-foreground"><ImageIcon className="h-8 w-8 stroke-[1.5]" /></span>;
+    return <span aria-hidden="true" className="absolute inset-0 flex animate-pulse items-center justify-center bg-[var(--ds-neutral-soft)] text-[var(--ds-ink-muted)]"><ImageIcon className="h-8 w-8 stroke-[1.5]" /></span>;
   }
   if (!row.imageUrl || state === "error") {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center transition-colors group-hover:bg-[#f2efe9]">
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#e2dcd3] shadow-xs transition-colors group-hover:border-[#A94C08]/50 group-hover:text-[#A94C08] bg-card text-muted-foreground">
+      <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center transition-colors group-hover:bg-[var(--ds-surface-subtle)]">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--ds-line)] bg-[var(--ds-surface)] text-[var(--ds-ink-muted)] transition-colors group-hover:border-[var(--ds-action)] group-hover:text-[var(--ds-action-soft-ink)]">
           <ImageIcon className="h-6 w-6 stroke-[1.75]" />
         </div>
-        <span className="text-[11px] font-semibold text-muted-foreground group-hover:text-foreground">
+        <span className="text-[12px] font-semibold text-[var(--ds-ink-muted)] group-hover:text-[var(--ds-ink)]">
           {t("catalog.imagePlaceholder", "لا توجد صورة")}
         </span>
       </div>
@@ -77,7 +83,7 @@ function ProductCardImage({ row, t, priority = false, pending = false }) {
   return (
     <>
       {state === "loading" && (
-        <span aria-hidden="true" className="absolute inset-0 flex animate-pulse items-center justify-center bg-muted text-muted-foreground">
+        <span aria-hidden="true" className="absolute inset-0 flex animate-pulse items-center justify-center bg-[var(--ds-neutral-soft)] text-[var(--ds-ink-muted)]">
           <ImageIcon className="h-8 w-8 stroke-[1.5]" />
         </span>
       )}
@@ -107,6 +113,9 @@ export default function ProductsCatalogPage() {
   const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, term: searchParams.get("q") ?? "" }));
   const [page, setPage] = useState(0);
   const [confirming, setConfirming] = useState(null);
+  // One parent product expanded at a time: its matrix panel mounts (and
+  // fetches) only while open.
+  const [expandedId, setExpandedId] = useState(null);
   const [viewMode, setViewMode] = useState(() => {
     try {
       return localStorage.getItem("fihrist_catalog_view_mode") || "cards";
@@ -162,12 +171,14 @@ export default function ProductsCatalogPage() {
   const patch = (next) => {
     setFilters((f) => ({ ...f, ...next }));
     setPage(0);
+    setExpandedId(null);
   };
 
   const clearFilters = () => {
     setTyped("");
     setFilters(DEFAULT_FILTERS);
     setPage(0);
+    setExpandedId(null);
   };
   const isFiltered = Boolean(filters.term || filters.categoryId || filters.brandId || filters.season || filters.status !== DEFAULT_FILTERS.status);
 
@@ -208,144 +219,205 @@ export default function ProductsCatalogPage() {
     }
   }
 
+  const matrixId = (row) => `catalog-matrix-${row.id}`;
+  const expandButton = (row) => {
+    const expanded = expandedId === row.id;
+    return (
+      <DsButton
+        variant="ghost"
+        aria-expanded={expanded}
+        aria-controls={expanded ? matrixId(row) : undefined}
+        onClick={() => setExpandedId(expanded ? null : row.id)}
+      >
+        <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
+        {expanded ? t("catalog.matrix.collapse", "إخفاء التركيبات") : t("catalog.matrix.expand", "عرض التركيبات")}
+      </DsButton>
+    );
+  };
+  const statusBadge = (row) => (
+    <StatusBadge tone={STATUS_TONE[row.status] ?? "warning"}>
+      {t((PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).labelKey, (PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).label)}
+    </StatusBadge>
+  );
+  const matchedBadge = (row) => row.matchedOnly && (
+    <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--ds-warning-soft)] px-2 py-0.5 text-[12px] font-bold text-[var(--ds-warning)]">
+      {t("catalog.matchedOnlyBadge", { n: fmtInt(row.variantCount), total: fmtInt(row.totalVariantCount), _fallback: "المطابق فقط: {n} من {total}" })}
+    </span>
+  );
+  const statusButton = (row, { compact = false } = {}) => (
+    row.status === "archived" ? (
+      <DsButton
+        variant={confirming === row.id ? "primary" : "secondary"}
+        disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "active")}
+        aria-label={confirming === row.id ? t("catalog.confirmRestoreLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تأكيد إعادة {title} إلى البيع" }) : t("catalog.restoreLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "رجّع {title} للبيع" })}
+        className="shrink-0 whitespace-nowrap"
+      >
+        <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        {confirming === row.id
+          ? (compact ? t("catalog.confirmRestore", "تأكيد الرجوع؟") : t("catalog.confirm", "تأكيد؟"))
+          : t("catalog.restore", "إعادته إلى البيع")}
+      </DsButton>
+    ) : (
+      <DsButton
+        variant={confirming === row.id ? "primary" : "secondary"}
+        disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "archived")}
+        aria-label={confirming === row.id ? t("catalog.confirmArchiveLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تأكيد أرشفة {title}" }) : t("catalog.archiveLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "أرشفة {title}" })}
+        className="shrink-0 whitespace-nowrap"
+      >
+        <Archive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        {confirming === row.id
+          ? (compact ? t("catalog.confirmArchive", "تأكيد الأرشفة؟") : t("catalog.confirm", "تأكيد؟"))
+          : t("catalog.archive", "أرشفة")}
+      </DsButton>
+    )
+  );
+  const skuLine = (row) => (
+    <>
+      {row.skus[0] ? (
+        <>
+          <span className="shrink-0 whitespace-nowrap">{t("catalog.variantSku", "كود تركيبة:")}</span>
+          <bdi className="min-w-0 break-all font-mono">{row.skus[0]}</bdi>
+          {row.skus.length > 1 && (
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--ds-neutral-soft)] px-1.5 py-px text-[12px] font-bold">
+              {t("catalog.moreSkus", { n: fmtInt(row.skus.length - 1), _fallback: "+{n} كود تركيبة آخر" })}
+            </span>
+          )}
+        </>
+      ) : t("catalog.noSku", "لا كود تركيبة بعد")}
+    </>
+  );
+
   return (
-    <div className="-mx-2 -my-2 px-4 py-3 sm:-mx-3 bg-muted text-foreground">
-      <div className="flex w-full flex-col gap-3">
+    <div data-density="ledger" className="-mx-2 -my-2 px-4 py-3 sm:-mx-3 bg-[var(--ds-canvas)] text-[var(--ds-ink)]">
+      <div className="flex w-full min-w-0 flex-col gap-3">
         <PageHero image={HERO_IMAGE} imageAlt="رف ملابس في المحل" title={t("products.title", "المنتجات")} description={countsPending ? t("catalog.loading", "جارٍ تحميل المنتجات…") : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })} · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}>
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center rounded-xl border p-1 shadow-xs border-border bg-card">
-              <button
-                type="button"
+            <div className="flex items-center rounded-[var(--ds-radius-md)] border border-[var(--ds-line)] bg-[var(--ds-surface)] p-1">
+              <DsButton
+                variant={viewMode === "cards" ? "primary" : "ghost"}
                 onClick={() => changeViewMode("cards")}
-                className={`inline-flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
-                  viewMode === "cards"
-                    ? "bg-[#A94C08] text-white shadow-xs"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                }`}
                 title={t("catalog.viewCards", "عرض البطاقات")}
                 aria-pressed={viewMode === "cards"}
               >
-                <LayoutGrid className="h-3.5 w-3.5" />
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t("catalog.cards", "بطاقات")}</span>
-              </button>
-              <button
-                type="button"
+              </DsButton>
+              <DsButton
+                variant={viewMode === "table" ? "primary" : "ghost"}
                 onClick={() => changeViewMode("table")}
-                className={`inline-flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
-                  viewMode === "table"
-                    ? "bg-[#A94C08] text-white shadow-xs"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                }`}
                 title={t("catalog.viewTable", "عرض الجدول")}
                 aria-pressed={viewMode === "table"}
               >
-                <TableProperties className="h-3.5 w-3.5" />
+                <TableProperties className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t("catalog.table", "جدول")}</span>
-              </button>
+              </DsButton>
             </div>
             <Link
               to="/cashier/inventory/import"
-              className={`${GHOST} ${canWrite ? "" : "pointer-events-none opacity-50"}`}
+              className={`${LINK_SECONDARY} ${canWrite ? "" : "pointer-events-none opacity-50"}`}
               aria-disabled={!canWrite}
               title={writeTitle}
             >
-              <Upload className="h-4 w-4" /> {t("catalog.importExcel", "استيراد من ملف Excel")}
+              <Upload className="h-4 w-4" aria-hidden="true" /> {t("catalog.importExcel", "استيراد من ملف Excel")}
             </Link>
             <Link
               to={addHref}
               data-testid={canWrite ? "catalog-add-product" : "catalog-add-product-readonly"}
-              className={`${PRIMARY} ${canWrite ? "" : "pointer-events-none opacity-50"}`}
+              className={`${LINK_PRIMARY} ${canWrite ? "" : "pointer-events-none opacity-50"}`}
               aria-disabled={!canWrite}
               title={writeTitle}
             >
-              <Plus className="h-4 w-4" /> {t("products.add", "إضافة منتج")}
+              <Plus className="h-4 w-4" aria-hidden="true" /> {t("products.add", "إضافة منتج")}
             </Link>
           </div>
         </PageHero>
 
-        <div className="rounded-[18px] border p-4 shadow-[0_1px_2px_rgba(40,30,20,.05)] border-border bg-card">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative min-w-[220px] flex-[2_1_260px]">
-              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <input
+        {/* One toolbar: search + every filter, wrapping instead of scrolling. */}
+        <div className="rounded-[var(--ds-card-radius)] border border-[var(--ds-line)] bg-[var(--ds-surface)] p-4">
+          <FilterBar ariaLabel={t("catalog.toolbarLabel", "بحث المنتجات وتصفيتها")}>
+            <div className="min-w-[220px] flex-[2_1_260px] [&>.ds-search]:w-full">
+              <SearchInput
+                label={t("catalog.searchLabel", "بحث في المنتجات")}
+                clearLabel={t("catalog.clearSearch", "مسح البحث")}
                 value={filters.term}
                 onChange={(e) => patch({ term: e.target.value })}
+                onClear={() => patch({ term: "" })}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setTyped(filters.term); setPage(0); } }}
                 placeholder={t("catalog.searchPlaceholder", "ابحث بالاسم أو اللون أو المقاس أو الكود")}
-                className={`${FIELD} w-full ps-9`}
-                aria-label={t("catalog.searchLabel", "بحث في المنتجات")}
               />
-              {filters.term && (
-                <button type="button" aria-label={t("catalog.clearSearch", "مسح البحث")} onClick={() => patch({ term: "" })} className="absolute end-2 top-5 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:text-foreground">
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-              <span className="mt-1 block text-[11px] text-muted-foreground">{t("catalog.searchHint", "يعمل البحث أثناء الكتابة — أو اضغط Enter للبحث فورًا")}</span>
+              <span className="mt-1 block text-[12px] text-[var(--ds-ink-muted)]">{t("catalog.searchHint", "يعمل البحث أثناء الكتابة — أو اضغط Enter للبحث فورًا")}</span>
             </div>
-            <select value={filters.status} onChange={(e) => patch({ status: e.target.value })} className={SELECT} aria-label={t("catalog.status", "الحالة")}>
-              {STATUS_ORDER.map((value) => (
-                <option key={value || "all"} value={value}>
-                  {value ? t(PRODUCT_STATUS[value].labelKey, PRODUCT_STATUS[value].label) : t("catalog.allStatuses", "كل الحالات")}
-                </option>
-              ))}
-            </select>
-            <select value={filters.categoryId} disabled={!categories.data?.length} title={!categories.data?.length ? t("catalog.noCategories", "لا تصنيفات بعد") : undefined} onChange={(e) => patch({ categoryId: e.target.value })} className={`${SELECT} disabled:cursor-not-allowed disabled:opacity-50`} aria-label={t("catalog.category", "التصنيف")}>
-              <option value="">{categories.isLoading ? t("catalog.filterLoading", "جارٍ التحميل…") : categories.data?.length ? t("catalog.allCategories", "كل التصنيفات") : t("catalog.noCategories", "لا تصنيفات بعد")}</option>
-              {(categories.data ?? []).map((c) => (
-                <option key={c.id} value={String(c.id)}>{c.name}</option>
-              ))}
-            </select>
-            <select value={filters.brandId} disabled={!brands.data?.length} title={!brands.data?.length ? t("catalog.noBrands", "لا علامات تجارية بعد") : undefined} onChange={(e) => patch({ brandId: e.target.value })} className={`${SELECT} disabled:cursor-not-allowed disabled:opacity-50`} aria-label={t("catalog.brand", "العلامة التجارية")}>
-              <option value="">{brands.isLoading ? t("catalog.filterLoading", "جارٍ التحميل…") : brands.data?.length ? t("catalog.allBrands", "كل العلامات التجارية") : t("catalog.noBrands", "لا علامات تجارية بعد")}</option>
-              {(brands.data ?? []).map((b) => (
-                <option key={b.id} value={String(b.id)}>{b.name}</option>
-              ))}
-            </select>
-            <select value={filters.season} disabled={!seasons.data?.length} title={!seasons.data?.length ? t("catalog.noSeasons", "لا مواسم بعد") : undefined} onChange={(e) => patch({ season: e.target.value })} className={`${SELECT} disabled:cursor-not-allowed disabled:opacity-50`} aria-label={t("catalog.season", "الموسم")}>
-              <option value="">{seasons.isLoading ? t("catalog.filterLoading", "جارٍ التحميل…") : seasons.data?.length ? t("catalog.allSeasons", "كل المواسم") : t("catalog.noSeasons", "لا مواسم بعد")}</option>
-              {(seasons.data ?? []).map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-            <select value={filters.sort} onChange={(e) => patch({ sort: e.target.value })} className={SELECT} aria-label={t("catalog.sort", "الترتيب")}>
-              <option value="newest">{t("catalog.sortNewest", "الأحدث أولًا")}</option>
-              <option value="oldest">{t("catalog.sortOldest", "الأقدم أولًا")}</option>
-              <option value="name">{t("catalog.sortNameAsc", "الاسم (أ – ي)")}</option>
-              <option value="name_desc">{t("catalog.sortNameDesc", "الاسم (ي – أ)")}</option>
-            </select>
-          </div>
+            <div className="min-w-[150px] flex-1 basis-[160px]">
+              <DsSelect value={filters.status} onChange={(e) => patch({ status: e.target.value })} aria-label={t("catalog.status", "الحالة")}>
+                {STATUS_ORDER.map((value) => (
+                  <option key={value || "all"} value={value}>
+                    {value ? t(PRODUCT_STATUS[value].labelKey, PRODUCT_STATUS[value].label) : t("catalog.allStatuses", "كل الحالات")}
+                  </option>
+                ))}
+              </DsSelect>
+            </div>
+            <div className="min-w-[150px] flex-1 basis-[160px]">
+              <DsSelect value={filters.categoryId} disabled={!categories.data?.length} title={!categories.data?.length ? t("catalog.noCategories", "لا تصنيفات بعد") : undefined} onChange={(e) => patch({ categoryId: e.target.value })} aria-label={t("catalog.category", "التصنيف")}>
+                <option value="">{categories.isLoading ? t("catalog.filterLoading", "جارٍ التحميل…") : categories.data?.length ? t("catalog.allCategories", "كل التصنيفات") : t("catalog.noCategories", "لا تصنيفات بعد")}</option>
+                {(categories.data ?? []).map((c) => (
+                  <option key={c.id} value={String(c.id)}>{c.name}</option>
+                ))}
+              </DsSelect>
+            </div>
+            <div className="min-w-[150px] flex-1 basis-[160px]">
+              <DsSelect value={filters.brandId} disabled={!brands.data?.length} title={!brands.data?.length ? t("catalog.noBrands", "لا علامات تجارية بعد") : undefined} onChange={(e) => patch({ brandId: e.target.value })} aria-label={t("catalog.brand", "العلامة التجارية")}>
+                <option value="">{brands.isLoading ? t("catalog.filterLoading", "جارٍ التحميل…") : brands.data?.length ? t("catalog.allBrands", "كل العلامات التجارية") : t("catalog.noBrands", "لا علامات تجارية بعد")}</option>
+                {(brands.data ?? []).map((b) => (
+                  <option key={b.id} value={String(b.id)}>{b.name}</option>
+                ))}
+              </DsSelect>
+            </div>
+            <div className="min-w-[150px] flex-1 basis-[160px]">
+              <DsSelect value={filters.season} disabled={!seasons.data?.length} title={!seasons.data?.length ? t("catalog.noSeasons", "لا مواسم بعد") : undefined} onChange={(e) => patch({ season: e.target.value })} aria-label={t("catalog.season", "الموسم")}>
+                <option value="">{seasons.isLoading ? t("catalog.filterLoading", "جارٍ التحميل…") : seasons.data?.length ? t("catalog.allSeasons", "كل المواسم") : t("catalog.noSeasons", "لا مواسم بعد")}</option>
+                {(seasons.data ?? []).map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </DsSelect>
+            </div>
+            <div className="min-w-[150px] flex-1 basis-[160px]">
+              <DsSelect value={filters.sort} onChange={(e) => patch({ sort: e.target.value })} aria-label={t("catalog.sort", "الترتيب")}>
+                <option value="newest">{t("catalog.sortNewest", "الأحدث أولًا")}</option>
+                <option value="oldest">{t("catalog.sortOldest", "الأقدم أولًا")}</option>
+                <option value="name">{t("catalog.sortNameAsc", "الاسم (أ – ي)")}</option>
+                <option value="name_desc">{t("catalog.sortNameDesc", "الاسم (ي – أ)")}</option>
+              </DsSelect>
+            </div>
+          </FilterBar>
         </div>
 
-        <div aria-busy={refreshing || pagePending} className="overflow-hidden rounded-[18px] border border-border bg-card shadow-[0_1px_2px_rgba(40,30,20,.05)]">
+        <div aria-busy={refreshing || pagePending} className="overflow-hidden rounded-[var(--ds-card-radius)] border border-[var(--ds-line)] bg-[var(--ds-surface)]">
           {refreshing && (
-            <div role="status" className="flex items-center gap-2 border-b border-border bg-muted/60 px-4 py-2 text-[12px] font-semibold text-muted-foreground">
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+            <div role="status" className="flex items-center gap-2 border-b border-[var(--ds-line)] bg-[var(--ds-surface-subtle)] px-4 py-2 text-[12px] font-semibold text-[var(--ds-ink-muted)]">
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
               {t("catalog.refreshing", "جارٍ تحديث النتائج…")}
             </div>
           )}
           {products.isError && rows.length === 0 ? (
             // A failed load is not an empty catalog: saying "no products"
             // here tells the owner their products are gone.
-            <div role="alert" className="flex flex-col items-center gap-3 p-4 text-center">
-              <p className="text-[15px] font-semibold text-foreground">{t("catalog.loadError", "تعذّر تحميل المنتجات")}</p>
-              <p className="max-w-[420px] text-[13px] text-muted-foreground">
-                {t("catalog.loadErrorBody", "المنتجات موجودة، لكن التحميل توقف. تأكد من الاتصال وحاول مرة أخرى.")}
-              </p>
-              <button type="button" onClick={() => products.refetch()} className={PRIMARY}>
-                <RotateCcw className="h-4 w-4" /> {t("catalog.retry", "حاول مرة أخرى")}
-              </button>
-            </div>
+            <PageState
+              kind="error"
+              title={t("catalog.loadError", "تعذّر تحميل المنتجات")}
+              body={t("catalog.loadErrorBody", "المنتجات موجودة، لكن التحميل توقف. تأكد من الاتصال وحاول مرة أخرى.")}
+              action={{ label: t("catalog.retry", "حاول مرة أخرى"), onClick: () => products.refetch() }}
+            />
           ) : pagePending ? (
             <div className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-4 xl:grid-cols-5" role="status" aria-label={t("catalog.loading", "جارٍ تحميل المنتجات…")}>
               {Array.from({ length: 10 }).map((_, i) => (
-                <div key={i} aria-hidden="true" className="overflow-hidden rounded-2xl border border-border">
-                  <div className="aspect-[4/3] animate-pulse bg-muted" />
-                  <div className="space-y-2 p-4"><div className="h-4 w-3/4 animate-pulse rounded bg-muted" /><div className="h-3 w-1/2 animate-pulse rounded bg-muted" /></div>
+                <div key={i} aria-hidden="true" className="overflow-hidden rounded-2xl border border-[var(--ds-line)]">
+                  <div className="aspect-[4/3] animate-pulse bg-[var(--ds-neutral-soft)]" />
+                  <div className="space-y-2 p-4"><div className="h-4 w-3/4 animate-pulse rounded bg-[var(--ds-neutral-soft)]" /><div className="h-3 w-1/2 animate-pulse rounded bg-[var(--ds-neutral-soft)]" /></div>
                 </div>
               ))}
             </div>
           ) : rows.length === 0 && viewMode !== "table" ? (
-            <div className="flex flex-col items-center gap-3 p-4 text-center">
+            <div className="ds-state">
               {(() => {
                 // First use and filtered-out are different empties: the
                 // default status filter is "active", so a shop whose
@@ -354,26 +426,29 @@ export default function ProductsCatalogPage() {
                 const filtered = isFiltered;
                 return (
                   <>
-                    <p className="text-[15px] font-semibold text-foreground">
+                    <span className="ds-state-icon">
+                      {filtered ? <SearchX aria-hidden="true" /> : <PackagePlus aria-hidden="true" />}
+                    </span>
+                    <h3>
                       {filtered ? t("catalog.emptyFiltered", "لا يوجد منتج مطابق للبحث والفلاتر") : t("catalog.empty", "لا توجد منتجات معروضة للبيع بعد")}
-                    </p>
-                    <p className="max-w-[420px] text-[13px] text-muted-foreground">
+                    </h3>
+                    <p>
                       {filtered
                         ? t("catalog.emptyFilteredBody", "جرّب كلمة بحث أخرى، أو امسح البحث والمرشحات للعودة إلى العرض الافتراضي.")
                         : t("catalog.emptyBody", "ابدأ بإضافة منتج واحد، أو استورد ملف Excel يحتوي على منتجاتك كلها. إن كانت لديك منتجات مسودة أو مؤرشفة، فاعرض كل الحالات لرؤيتها.")}
                     </p>
-                    <div className="flex flex-wrap justify-center gap-3">
-                      <Link to={addHref} data-testid="catalog-add-product-empty" className={PRIMARY}><Plus className="h-4 w-4" /> {t("products.add", "إضافة منتج")}</Link>
+                    <div className="ds-state-actions">
+                      <Link to={addHref} data-testid="catalog-add-product-empty" className={LINK_PRIMARY}><Plus className="h-4 w-4" aria-hidden="true" /> {t("products.add", "إضافة منتج")}</Link>
                       {filtered ? (
-                        <button type="button" className={GHOST} onClick={clearFilters}>
+                        <DsButton variant="secondary" onClick={clearFilters}>
                           {t("catalog.clearFilters", "مسح البحث والتصفيات")}
-                        </button>
+                        </DsButton>
                       ) : (
                         <>
-                          <button type="button" className={GHOST} onClick={() => patch({ status: "" })}>
+                          <DsButton variant="secondary" onClick={() => patch({ status: "" })}>
                             {t("catalog.showAllStatuses", "اعرض كل الحالات")}
-                          </button>
-                          <Link to="/cashier/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> {t("catalog.importExcel", "استيراد من ملف Excel")}</Link>
+                          </DsButton>
+                          <Link to="/cashier/inventory/import" className={LINK_SECONDARY}><Upload className="h-4 w-4" aria-hidden="true" /> {t("catalog.importExcel", "استيراد من ملف Excel")}</Link>
                         </>
                       )}
                     </div>
@@ -385,20 +460,18 @@ export default function ProductsCatalogPage() {
             /* عرض البطاقات مع مساحة بارزة للصورة */
             <div className={`grid grid-cols-2 gap-3 p-4 transition-opacity lg:grid-cols-4 xl:grid-cols-5 ${refreshing ? "opacity-60" : ""}`}>
               {rows.map((row, index) => (
+                <Fragment key={row.id}>
                 <div
-                  key={row.id}
-                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(40,30,20,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_10px_24px_-8px_rgba(40,30,20,.12)]"> {/* مكان الصورة المخصص للمنتج */} <Link to={`/cashier/products/${row.id}/edit`} className="relative block aspect-[4/3] w-full overflow-hidden border-b border-border bg-[#f8f6f3]"
+                  className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--ds-line)] bg-[var(--ds-surface)] transition-colors duration-200 hover:border-[var(--ds-action)]">
+                  {/* مكان الصورة المخصص للمنتج */}
+                  <Link to={`/cashier/products/${row.id}/edit`} className={`relative block aspect-[4/3] w-full overflow-hidden border-b border-[var(--ds-line)] bg-[var(--ds-surface-subtle)] ${FOCUS_LINK}`}
                     title={t("catalog.editProduct", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: `تعديل ${row.title || "المنتج"}` })}
                   >
                     <ProductCardImage key={row.imageUrl || "none"} row={row} t={t} priority={index < 10} pending={products.isFetching} />
 
-                    {/* شارة الحالة أعلى اليمين */}
-                    <span
-                      className={`absolute top-2.5 start-2.5 inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
-                        (PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).tone
-                      }`}
-                    >
-                      {t((PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).labelKey, (PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).label)}
+                    {/* شارة الحالة أعلى البداية المنطقية */}
+                    <span className="absolute top-2.5 start-2.5">
+                      {statusBadge(row)}
                     </span>
 
                   </Link>
@@ -408,28 +481,18 @@ export default function ProductsCatalogPage() {
                     <div>
                       <Link
                         to={`/cashier/products/${row.id}/edit`}
-                        className="line-clamp-1 font-heading text-[15px] font-bold text-foreground transition-colors hover:text-primary"
+                        className={`line-clamp-1 font-heading text-[15px] font-bold text-[var(--ds-ink)] transition-colors hover:text-[var(--ds-action-soft-ink)] ${FOCUS_LINK}`}
                         title={row.title || t("catalog.unnamed", "بلا اسم")}
                       >
                         {row.title || t("catalog.unnamed", "بلا اسم")}
                       </Link>
 
-                      <div className="mt-1.5 flex flex-col gap-0.5 text-[12px] text-muted-foreground">
+                      <div className="mt-1.5 flex flex-col gap-0.5 text-[12px] text-[var(--ds-ink-muted)]">
                         <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-medium" title={row.skus.join("، ")}>
-                          {row.skus[0] ? (
-                            <>
-                              <span className="shrink-0 whitespace-nowrap">{t("catalog.variantSku", "كود تركيبة:")}</span>
-                              <bdi className="min-w-0 break-all font-mono">{row.skus[0]}</bdi>
-                              {row.skus.length > 1 && (
-                                <span className="shrink-0 whitespace-nowrap rounded-full bg-muted px-1.5 py-px text-[10.5px] font-bold">
-                                  {t("catalog.moreSkus", { n: fmtInt(row.skus.length - 1), _fallback: "+{n} كود تركيبة آخر" })}
-                                </span>
-                              )}
-                            </>
-                          ) : t("catalog.noSku", "لا كود تركيبة بعد")}
+                          {skuLine(row)}
                         </span>
                         {row.barcodes?.[0] && (
-                          <span className="num block break-all text-[11px]" title={row.barcodes[0]}><bdi>{row.barcodes[0]}</bdi></span>
+                          <span className="num block break-all text-[12px]" title={row.barcodes[0]}><bdi>{row.barcodes[0]}</bdi></span>
                         )}
                         {[categoryName.get(row.categoryId), brandName.get(row.brandId), [row.season, row.material].filter(Boolean).join(" / ")].filter(Boolean).length > 0 && (
                           <span className="truncate" title={[categoryName.get(row.categoryId), brandName.get(row.brandId), [row.season, row.material].filter(Boolean).join(" / ")].filter(Boolean).join(" · ")}>
@@ -439,106 +502,76 @@ export default function ProductsCatalogPage() {
                       </div>
                     </div>
 
-<div className="mt-4 flex flex-wrap items-baseline justify-between gap-3 border-t border-[#f4f1ec] pt-3">
+                    <div className="mt-4 flex flex-wrap items-baseline justify-between gap-3 border-t border-[var(--ds-line)] pt-3">
                       <div className="flex items-baseline gap-1.5">
-                        <span className="whitespace-nowrap text-[11px] font-medium text-muted-foreground">{t("catalog.priceLabel", "السعر:")}</span>
-                        <span className="font-heading whitespace-nowrap text-[15px] font-bold text-foreground">
+                        <span className="whitespace-nowrap text-[12px] font-medium text-[var(--ds-ink-muted)]">{t("catalog.priceLabel", "السعر:")}</span>
+                        <span className="font-heading whitespace-nowrap text-[15px] font-bold text-[var(--ds-ink)] tabular-nums">
                           {priceRangeLabel(row, (n) => fmtNumber(n, 2))}
                         </span>
                       </div>
-                      <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md border border-border bg-background px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
-                        <Layers className="h-3 w-3 text-muted-foreground" />
-                        {row.matchedOnly && (
-                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">
-                            {t("catalog.matchedOnlyBadge", { n: fmtInt(row.variantCount), total: fmtInt(row.totalVariantCount), _fallback: "المطابق فقط: {n} من {total}" })}
-                          </span>
-                        )}
+                      <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md border border-[var(--ds-line)] bg-[var(--ds-surface-subtle)] px-2 py-0.5 text-[12px] font-semibold text-[var(--ds-ink-muted)]">
+                        <Layers className="h-3 w-3" aria-hidden="true" />
+                        {matchedBadge(row)}
                         <span className="whitespace-nowrap">{t("catalog.variantStock", { variants: fmtInt(row.variantCount), pieces: fmtInt(row.stockPieces ?? 0), _fallback: `${arabicCount(row.variantCount, { zero: "لا تركيبات", one: "تركيبة واحدة", two: "تركيبتان", few: "تركيبات", many: "تركيبة" })} · ${arabicCount(row.stockPieces ?? 0, { zero: "لا قطع", one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" })}` })}</span>
                       </span>
                     </div>
                   </div>
 
                   {/* الإجراءات السريعة */}
-                  <div className="flex items-center gap-3 border-[#f2eee9] px-3.5 py-2.5 border-t bg-background">
+                  <div className="flex flex-wrap items-center gap-2 border-t border-[var(--ds-line)] bg-[var(--ds-surface-subtle)] px-3.5 py-2.5">
                     <Link
                       to={`/cashier/products/${row.id}/edit`}
-                      className="inline-flex min-h-9 flex-1 items-center justify-center gap-3 rounded-lg border py-1.5 text-[12px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary"
+                      className={`${LINK_SECONDARY} flex-1`}
                     >
-                      <Pencil className="h-3.5 w-3.5" />
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       {t("catalog.edit", "تعديل")}
                     </Link>
-                    {row.status === "archived" ? (
-                      <button
-                        type="button"
-                        disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "active")}
-                        aria-label={confirming === row.id ? t("catalog.confirmRestoreLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تأكيد إعادة {title} إلى البيع" }) : t("catalog.restoreLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "رجّع {title} للبيع" })}
-                        className="inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#bfe6cb] bg-[#eaf7ee] px-2.5 py-1.5 text-[12px] font-semibold text-[#1e7a3c] transition-colors hover:border-[#1e7a3c]"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-                        {confirming === row.id ? t("catalog.confirm", "تأكيد؟") : t("catalog.restore", "إعادته إلى البيع")}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "archived")}
-                        aria-label={confirming === row.id ? t("catalog.confirmArchiveLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تأكيد أرشفة {title}" }) : t("catalog.archiveLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "أرشفة {title}" })}
-                        className={`inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
-                          confirming === row.id
-                            ? "border-primary bg-[#fff1e6] text-[#B45309]"
-                            : "border-border bg-card text-muted-foreground hover:border-primary hover:text-primary"
-                        }`}
-                      >
-                        <Archive className="h-3.5 w-3.5 shrink-0" />
-                        {confirming === row.id ? t("catalog.confirm", "تأكيد؟") : t("catalog.archive", "أرشفة")}
-                      </button>
-                    )}
+                    {expandButton(row)}
+                    {statusButton(row)}
                   </div>
                 </div>
+                {expandedId === row.id && (
+                  <div className="col-span-full min-w-0 overflow-hidden rounded-[var(--ds-card-radius)] border border-[var(--ds-line)] bg-[var(--ds-surface)]">
+                    <VariantMatrixPanel row={row} t={t} id={matrixId(row)} />
+                  </div>
+                )}
+                </Fragment>
               ))}
             </div>
           ) : (
             <>
-            <div className={`overflow-auto scroll-slim transition-opacity ${refreshing ? "opacity-60" : ""}`}>
+            <div className={`max-w-full overflow-auto scroll-slim transition-opacity ${refreshing ? "opacity-60" : ""}`}>
               <table className="w-full min-w-[900px] border-collapse">
-                <thead className="sticky top-0 z-10 border-b border-border bg-background">
+                <thead className="sticky top-0 z-10 border-b border-[var(--ds-line)] bg-[var(--ds-table-head-bg)]">
                   <tr>
-                    <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center text-[12px] font-semibold text-[#8a8277]">{t("cashier.returns.colIndex", "م")}</th>
-                    <th className={TH}>{t("catalog.colProduct", "المنتج")}</th>
-                    <th className={TH}>{t("catalog.category", "التصنيف")}</th>
-                    <th className={TH}>{t("catalog.brand", "العلامة التجارية")}</th>
-                    <th className={TH}>{t("catalog.colSeasonMaterial", "الموسم / الخامة")}</th>
-                    <th className={TH}>{t("catalog.colVariants", "التركيبات")}</th>
-                    <th className={TH}>{t("catalog.colStock", "الرصيد (قطعة)")}</th>
-                    <th className={TH}>{t("catalog.colPrice", "السعر")}</th>
-                    <th className={TH}>{t("catalog.status", "الحالة")}</th>
-                    <th className={TH}>{t("catalog.colActions", "إجراءات")}</th>
+                    <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center text-[12px] font-semibold text-[var(--ds-table-head-ink)]">{t("cashier.returns.colIndex", "م")}</th>
+                    <th scope="col" className={TH}>{t("catalog.colProduct", "المنتج")}</th>
+                    <th scope="col" className={TH}>{t("catalog.category", "التصنيف")}</th>
+                    <th scope="col" className={TH}>{t("catalog.brand", "العلامة التجارية")}</th>
+                    <th scope="col" className={TH}>{t("catalog.colSeasonMaterial", "الموسم / الخامة")}</th>
+                    <th scope="col" className={TH}>{t("catalog.colVariants", "التركيبات")}</th>
+                    <th scope="col" className={TH}>{t("catalog.colStock", "الرصيد (قطعة)")}</th>
+                    <th scope="col" className={TH}>{t("catalog.colPrice", "السعر")}</th>
+                    <th scope="col" className={TH}>{t("catalog.status", "الحالة")}</th>
+                    <th scope="col" className={TH}>{t("catalog.colActions", "إجراءات")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((row, index) => (
-                    <tr key={row.id} className="border-b border-[#f2eee9] hover:bg-[#fbfaf8]">
-                      <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-[#8a8277]">{from + index}</td>
+                    <Fragment key={row.id}>
+                    <tr className="border-b border-[var(--ds-line)] hover:bg-[var(--ds-surface-subtle)]">
+                      <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-[var(--ds-ink-muted)]">{from + index}</td>
                       <td className={TD}>
                         <div className="flex items-center gap-3">
                           {row.imageUrl ? (
-                            <img src={row.imageUrl} alt="" loading="lazy" className="h-8 w-8 shrink-0 rounded-md bg-muted object-cover object-center" />
+                            <img src={row.imageUrl} alt="" loading="lazy" className="h-8 w-8 shrink-0 rounded-md bg-[var(--ds-neutral-soft)] object-cover object-center" />
                           ) : (
-                            <span title={t("catalog.noImage", "لا توجد صورة")} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"><ImageIcon className="h-4 w-4" /></span>
+                            <span title={t("catalog.noImage", "لا توجد صورة")} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--ds-neutral-soft)] text-[var(--ds-ink-muted)]"><ImageIcon className="h-4 w-4" aria-hidden="true" /></span>
                           )}
                           <div className="min-w-0">
-                            <p className="truncate font-semibold text-foreground">{row.title || t("catalog.unnamed", "بلا اسم")}</p>
-                            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-relaxed text-muted-foreground" title={row.skus.join("، ")}>
-                              {row.skus[0] ? (
-                                <>
-                                  <span className="shrink-0 whitespace-nowrap">{t("catalog.variantSku", "كود تركيبة:")}</span>
-                                  <bdi className="min-w-0 break-all font-mono">{row.skus[0]}</bdi>
-                                  {row.skus.length > 1 && (
-                                    <span className="shrink-0 whitespace-nowrap rounded-full bg-muted px-1.5 py-px font-bold">
-                                      {t("catalog.moreSkus", { n: fmtInt(row.skus.length - 1), _fallback: "+{n} كود تركيبة آخر" })}
-                                    </span>
-                                  )}
-                                </>
-                              ) : t("catalog.noSku", "لا كود تركيبة بعد")}
+                            <p className="truncate font-semibold text-[var(--ds-ink)]">{row.title || t("catalog.unnamed", "بلا اسم")}</p>
+                            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] leading-relaxed text-[var(--ds-ink-muted)]" title={row.skus.join("، ")}>
+                              {skuLine(row)}
                               {row.barcodes?.[0] && <span className="whitespace-nowrap">· <bdi>{row.barcodes[0]}</bdi></span>}
                             </p>
                           </div>
@@ -547,66 +580,59 @@ export default function ProductsCatalogPage() {
                       <td className={TD}>{categoryName.get(row.categoryId) ?? "—"}</td>
                       <td className={TD}>{brandName.get(row.brandId) ?? "—"}</td>
                       <td className={TD}>{[row.season, row.material].filter(Boolean).join(" / ") || "—"}</td>
-                      <td className={`${TD} num`}>
+                      <td className={`${TD} num tabular-nums`}>
                         {fmtInt(row.variantCount)}
-                        {row.matchedOnly && (
-                          <span className="ms-2 inline-block shrink-0 whitespace-nowrap rounded-full bg-[#fff1e6] px-2 py-0.5 align-middle text-[10.5px] font-bold text-[#B45309]">
-                            {t("catalog.matchedOnlyBadge", { n: fmtInt(row.variantCount), total: fmtInt(row.totalVariantCount), _fallback: "المطابق فقط: {n} من {total}" })}
-                          </span>
-                        )}
+                        {row.matchedOnly && <span className="ms-2 inline-block align-middle">{matchedBadge(row)}</span>}
                       </td>
-                      <td className={`${TD} num`}>{fmtInt(row.stockPieces ?? 0)}</td>
-                      <td className={`${TD} num whitespace-nowrap`}>{priceRangeLabel(row, (n) => fmtNumber(n, 2))}</td>
+                      <td className={`${TD} num tabular-nums`}>{fmtInt(row.stockPieces ?? 0)}</td>
+                      <td className={`${TD} num whitespace-nowrap tabular-nums`}>{priceRangeLabel(row, (n) => fmtNumber(n, 2))}</td>
+                      <td className={TD}>{statusBadge(row)}</td>
                       <td className={TD}>
-                        <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold ${(PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).tone}`}>
-                          {t((PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).labelKey, (PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).label)}
-                        </span>
-                      </td>
-                      <td className={TD}>
-                        <div className="flex items-center gap-3">
-                          <Link to={`/cashier/products/${row.id}/edit`} className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold border-border text-foreground hover:border-primary hover:text-primary">
-                            <Pencil className="h-3.5 w-3.5" /> {t("catalog.edit", "تعديل")}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link to={`/cashier/products/${row.id}/edit`} className={LINK_SECONDARY}>
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> {t("catalog.edit", "تعديل")}
                           </Link>
-                          {row.status === "archived" ? (
-                            <button type="button" disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "active")} className="inline-flex items-center gap-1 rounded-lg border border-[#bfe6cb] bg-[#eaf7ee] px-2.5 py-1.5 text-[12px] font-semibold text-[#1e7a3c] hover:border-[#1e7a3c]">
-                              <RotateCcw className="h-3.5 w-3.5" /> {confirming === row.id ? t("catalog.confirmRestore", "تأكيد الرجوع؟") : t("catalog.restore", "إعادته إلى البيع")}
-                            </button>
-                          ) : (
-                            <button type="button" disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "archived")} className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold ${confirming === row.id ? "border-primary bg-[#fff1e6] text-[#B45309]" : "border-border text-muted-foreground hover:border-primary hover:text-primary"}`}>
-                              <Archive className="h-3.5 w-3.5 shrink-0" /> {confirming === row.id ? t("catalog.confirmArchive", "تأكيد الأرشفة؟") : t("catalog.archive", "أرشفة")}
-                            </button>
-                          )}
+                          {expandButton(row)}
+                          {statusButton(row, { compact: true })}
                         </div>
                       </td>
                     </tr>
+                    {expandedId === row.id && (
+                      <tr className="border-b border-[var(--ds-line)] bg-[var(--ds-surface-subtle)]">
+                        <td colSpan={10} className="p-0">
+                          <VariantMatrixPanel row={row} t={t} id={matrixId(row)} />
+                        </td>
+                      </tr>
+                    )}
+                    </Fragment>
                   ))}
                   <TableFillerRows
                     rowCount={rows.length}
                     startIndex={from - 1 + rows.length}
                     columns={9}
-                    rowClassName="border-b border-[#f2eee9] text-[#a9a29a]/70"
+                    rowClassName="border-b border-[var(--ds-line)] text-[var(--ds-ink-muted)]"
                   />
                 </tbody>
               </table>
             </div>
             {rows.length === 0 && (
-              <div className="flex flex-wrap items-center justify-center gap-3 border-t border-[#eee9e2] px-2.5 py-1.5 text-center">
-                <p className="text-[13px] text-[#8a8277]">
+              <div className="flex flex-wrap items-center justify-center gap-3 border-t border-[var(--ds-line)] px-2.5 py-1.5 text-center">
+                <p className="text-[13px] text-[var(--ds-ink-muted)]">
                   {isFiltered
                     ? t("catalog.emptyFiltered", "لا يوجد منتج مطابق للبحث والفلاتر")
                     : t("catalog.empty", "لا توجد منتجات معروضة للبيع بعد")}
                 </p>
-                <Link to={addHref} data-testid="catalog-add-product-empty" className={PRIMARY}><Plus className="h-4 w-4" /> {t("products.add", "إضافة منتج")}</Link>
+                <Link to={addHref} data-testid="catalog-add-product-empty" className={LINK_PRIMARY}><Plus className="h-4 w-4" aria-hidden="true" /> {t("products.add", "إضافة منتج")}</Link>
                 {isFiltered ? (
-                  <button type="button" className={GHOST} onClick={clearFilters}>
+                  <DsButton variant="secondary" onClick={clearFilters}>
                     {t("catalog.clearFilters", "مسح البحث والتصفيات")}
-                  </button>
+                  </DsButton>
                 ) : (
                   <>
-                    <button type="button" className={GHOST} onClick={() => patch({ status: "" })}>
+                    <DsButton variant="secondary" onClick={() => patch({ status: "" })}>
                       {t("catalog.showAllStatuses", "اعرض كل الحالات")}
-                    </button>
-                    <Link to="/cashier/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> {t("catalog.importExcel", "استيراد من ملف Excel")}</Link>
+                    </DsButton>
+                    <Link to="/cashier/inventory/import" className={LINK_SECONDARY}><Upload className="h-4 w-4" aria-hidden="true" /> {t("catalog.importExcel", "استيراد من ملف Excel")}</Link>
                   </>
                 )}
               </div>
@@ -614,30 +640,28 @@ export default function ProductsCatalogPage() {
             </>
           )}
           {total > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-background">
-              <p className="text-[12px] text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ds-line)] bg-[var(--ds-surface-subtle)] px-4 py-3">
+              <p className="text-[12px] text-[var(--ds-ink-muted)] tabular-nums">
                 {t("catalog.rangeOf", { from: fmtInt(from), to: fmtInt(to), total: fmtInt(total), _fallback: `${fmtInt(from)}–${fmtInt(to)} من ${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })}` })}
               </p>
               <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                <DsButton
+                  variant="secondary"
+                  onClick={() => { setPage((p) => Math.max(0, p - 1)); setExpandedId(null); }}
                   disabled={page === 0}
-                  className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-40`}
                 >
                   {t("catalog.prev", "السابق")}
-                </button>
-                <span className="text-[12px] font-semibold text-muted-foreground">
+                </DsButton>
+                <span className="text-[12px] font-semibold text-[var(--ds-ink-muted)] tabular-nums">
                   {t("catalog.pageOf", { page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `صفحة ${fmtInt(page + 1)} من ${fmtInt(pages)}` })}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setPage((p) => p + 1)}
+                <DsButton
+                  variant="secondary"
+                  onClick={() => { setPage((p) => p + 1); setExpandedId(null); }}
                   disabled={!products.data?.hasMore}
-                  className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-40`}
                 >
                   {t("catalog.next", "التالي")}
-                </button>
+                </DsButton>
               </div>
             </div>
           )}

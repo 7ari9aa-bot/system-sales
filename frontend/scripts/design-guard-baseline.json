@@ -49,7 +49,6 @@
   "src/cashier/components/products/NamedPicker.jsx": 1,
   "src/cashier/components/products/ProductForm.jsx": 39,
   "src/cashier/components/products/ProductImageCard.jsx": 14,
-  "src/cashier/components/products/ProductsCatalogPage.jsx": 37,
   "src/cashier/components/products/ProductVariantsPicker.jsx": 31,
   "src/cashier/components/purchases/purchaseColumns.jsx": 13,
   "src/cashier/components/purchases/PurchaseDetailsDialog.jsx": 9,
