@@ -4,8 +4,10 @@ Two tools, deliberately small catalog:
 
 - ``si_marketing`` (LOW, marketing:read): status / calendar / alerts /
   one plan item / one post / performance reads.
-- ``si_marketing_control`` (MEDIUM, marketing:read to be offered,
-  marketing:write checked per action): status/performance/provenance,
+- ``si_marketing_control`` (MEDIUM, marketing:write to be offered AND
+  checked again in the handler for every action — reads that a
+  marketing:read holder may see live on ``si_marketing``):
+  status/performance/provenance,
   open the marketing screen, request content/edit/post/campaign/week,
   prepare takedown/resume for SCREEN confirmation, and the hash-bound
   confirmed controls (pause/cancel/hold/reschedule/postpone/reject).
@@ -117,7 +119,9 @@ _READ_ACTIONS = {
     "performance": "view_performance",
 }
 
-#: Control actions that mutate or prepare a mutation: marketing:write.
+#: Control actions that mutate or prepare a mutation. The handler gates
+#: EVERY control action on marketing:write; this set names the mutating
+#: subset for the permission guard test.
 _WRITE_ACTIONS = frozenset(
     {
         "request_post",
@@ -192,7 +196,16 @@ def _mode() -> str:
 
 
 async def _call_control(
-    session, tenant_id, *, action, target_ref, detail, confirmation_hash=None, idempotency_key=None
+    session,
+    tenant_id,
+    *,
+    action,
+    target_ref,
+    detail,
+    confirmation_hash=None,
+    idempotency_key=None,
+    turn_id=None,
+    require_human_turn=False,
 ):
     """One Control API call with server-injected identity + UNKNOWN rule."""
     from app.core.errors import ValidationError
@@ -338,10 +351,10 @@ async def _si_marketing_control(
 ) -> dict:
     from app.modules.ai.agents.sales_intelligence.permissions import require
 
-    if action in _WRITE_ACTIONS:
-        require("marketing:write", what="marketing control")
-    else:
-        require("marketing:read", what="marketing")
+    # The whole control surface is marketing:write, reads included: a
+    # marketing:read holder gets si_marketing, never a tool whose next
+    # call can mutate. Checked here again, not only at offer time.
+    require("marketing:write", what="marketing control")
     if _mode() == "off":
         return _unavailable()
     detail = {
@@ -364,6 +377,8 @@ async def _si_marketing_control(
     # same confirmed call replays the stored result, never re-executes.
     if idempotency_key is None and confirmation_hash:
         idempotency_key = f"mktg:{action}:{confirmation_hash[:32]}"
+    from app.modules.ai.agents.sales_intelligence import permissions
+
     return await _call_control(
         session,
         tenant_id,
@@ -372,4 +387,8 @@ async def _si_marketing_control(
         detail=detail,
         confirmation_hash=confirmation_hash,
         idempotency_key=idempotency_key,
+        # Server-bound human turn: a confirmed control executes only in a
+        # later turn than the one its read-back was issued in.
+        turn_id=permissions.turn_id(),
+        require_human_turn=True,
     )

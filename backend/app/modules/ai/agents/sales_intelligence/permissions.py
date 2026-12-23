@@ -45,14 +45,16 @@ def _clean(codes: object) -> frozenset[str] | None:
 
 
 @contextmanager
-def asking_with(codes, user_id=None, channel=None):
+def asking_with(codes, user_id=None, channel=None, human_turn=True):
     """Within this block, tools see ``codes`` as the asker's permissions and
     ``user_id`` as the asker (owner-memory notes are per-user; the model
-    never supplies whose notes to touch)."""
+    never supplies whose notes to touch). ``human_turn=False`` is a
+    background run (deep analysis): no human just spoke, so no turn id
+    is minted and turn-bound confirmations fail closed there."""
     token = _HELD.set(_clean(codes))
     asker_token = _ASKER.set(user_id)
     channel_token = _CHANNEL.set(channel if channel in ("chat", "voice") else None)
-    turn_token = _TURN_ID.set(uuid.uuid4().hex)
+    turn_token = _TURN_ID.set(uuid.uuid4().hex if human_turn else None)
     try:
         yield
     finally:

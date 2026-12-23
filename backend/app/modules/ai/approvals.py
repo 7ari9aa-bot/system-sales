@@ -259,6 +259,13 @@ class ApprovalService:
         request.status = decision
         request.approved_by_user_id = decided_by_user_id
         request.decided_at = datetime.now(UTC)
+        if decision == "APPROVED":
+            # The grant gets its own bounded life from the decision: the
+            # request TTL governed how long a human had to DECIDE, not how
+            # long an unconsumed approval may sit authorizing execution.
+            # find_granted refuses past this, so a grant approved and never
+            # resumed cannot execute days later on stale context.
+            request.expires_at = request.decided_at + timedelta(minutes=APPROVAL_TTL_MINUTES)
         request.rejection_reason = rejection_reason
         await session.flush()
         await _close_parked_run(
@@ -281,7 +288,11 @@ class ApprovalService:
         This is what makes a RESUME work: the run re-runs the gate, finds the
         approval a human already granted, executes once, and consumes it. An
         approval that was already consumed is invisible here — that is what
-        stops one approval from authorizing a loop of actions.
+        stops one approval from authorizing a loop of actions. An approval
+        past its grant expiry (``expires_at``, restamped at decision time)
+        is equally invisible: approval is a window, not a standing grant,
+        so a resume that arrives after it parks a fresh request instead of
+        executing on a decision the human made in another context.
 
         `payload` is REQUIRED to match the stored `payload_hash` (review G-02).
         Matching on the action name alone meant a human could approve
@@ -306,6 +317,8 @@ class ApprovalService:
                     ApprovalRequest.action == action,
                     ApprovalRequest.status == "APPROVED",
                     ApprovalRequest.consumed_at.is_(None),
+                    ApprovalRequest.expires_at.is_not(None),
+                    ApprovalRequest.expires_at > datetime.now(UTC),
                     ApprovalRequest.payload_hash == payload_fingerprint(payload),
                 )
                 .order_by(ApprovalRequest.decided_at.desc())

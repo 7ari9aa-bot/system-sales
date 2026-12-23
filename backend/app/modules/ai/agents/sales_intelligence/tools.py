@@ -6474,9 +6474,12 @@ class DataStatusArgs(_StrictArgs):
 async def _data_status_tool(
     session: AsyncSession, tenant_id: uuid.UUID, *, context: dict | None = None
 ) -> dict:
-    return await _with_measured_record_counts(
-        session, tenant_id, await _si_data_status(session, tenant_id)
-    )
+    # The summary itself is permission-filtered, not only the facts: a
+    # source the asker may not read is left out entirely, because even
+    # "no expenses recorded" tells staff expenses exist or not. The raw
+    # read stays unfiltered for server-side gates that filter themselves.
+    status = _filter_data_status_sources(await _si_data_status(session, tenant_id))
+    return await _with_measured_record_counts(session, tenant_id, status)
 
 
 class BestSellersArgs(_StrictArgs):
@@ -7437,7 +7440,7 @@ SI_TOOL_CATALOG: tuple[tuple[str, tuple[str, ...], str | None, str], ...] = (
     (
         "si_marketing_control",
         ("si_shop",),
-        "marketing:read",
+        "marketing:write",
         "Brand marketing control: request/prepare, hash-confirmed pause/cancel/hold/"
         "reschedule/reject; never approve or publish",
     ),
@@ -7527,7 +7530,24 @@ _RECORDED_SOURCE_PERMISSION = {
     "customers": "customers:read",
     "expenses": "finance:read",
     "purchases": "purchasing:read",
+    # conversations deliberately unmapped: never listed (see
+    # test_si_data_recorded_attached), so it is absent for every asker.
 }
+
+
+def _filter_data_status_sources(status_result: dict) -> dict:
+    """Drop summary sources the asker may not read (fail closed: unknown
+    asker, unknown source, or missing permission all leave the source out)."""
+    from app.modules.ai.agents.sales_intelligence.permissions import held
+
+    allowed = held()
+    summary = dict(status_result.get("summary") or {})
+    summary["sources"] = [
+        row
+        for row in summary.get("sources") or []
+        if isinstance(row, dict) and _RECORDED_SOURCE_PERMISSION.get(row.get("source")) in allowed
+    ]
+    return {**status_result, "summary": summary}
 
 
 async def _with_measured_record_counts(
@@ -7539,8 +7559,8 @@ async def _with_measured_record_counts(
     read, so a model that wrote "orders 3, customers 3, stock 5 items" about a true result was
     refused and rewritten (50 to 73 s, four times in twenty-four answers). The gate stays strict:
     a count the database produced is now a fact, a count from nowhere is still refused. A source
-    the asker may not read is left out entirely, never shown as zero. The read itself and its
-    summary are returned exactly as they were."""
+    the asker may not read is left out entirely, never shown as zero — the caller
+    (_data_status_tool) has already dropped those sources from the summary too."""
     rows = _recorded_summary(status_result)
     if not rows:
         return status_result

@@ -260,6 +260,7 @@ async def _si_deep_analysis(session: AsyncSession, job: Job) -> dict:
             question=question,
             actor_permissions=actor_permissions,
             user_id=job.actor_user_id,
+            human_turn=False,
         )
     except Exception as exc:  # noqa: BLE001 — the outcome is the deliverable
         logger.exception("si.deep_analysis.failed job=%s", job.id)

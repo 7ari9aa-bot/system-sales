@@ -441,3 +441,62 @@ async def test_request_is_idempotent_for_the_same_arguments(db, tenant_ctx, monk
         .all()
     )
     assert len(rows) == 1, f"expected one pending approval, got {len(rows)}"
+
+
+# ------------------------------------------------------- grant expiry -------
+
+
+async def test_an_approved_grant_expires_and_stops_authorizing(db, tenant_ctx):
+    """Approval is a window, not a standing grant: once the grant expiry
+    passes, find_granted no longer releases the action — a resume parks a
+    fresh request instead of executing on a stale decision."""
+    from datetime import UTC, datetime
+
+    conversation_id = (await _conversation(db, tenant_ctx.tenant_id)).id
+    payload = {"arguments": {"note": "now"}}
+    approval = await ApprovalService.request(
+        db,
+        tenant_ctx.tenant_id,
+        run_id=None,
+        conversation_id=conversation_id,
+        entity_type="tool",
+        entity_id=DANGEROUS_TOOL,
+        action=DANGEROUS_TOOL,
+        payload=payload,
+    )
+    await _approve(db, tenant_ctx, approval)
+    # The decision restamps expiry: the grant lives from the decision,
+    # not from whenever the request happened to be created.
+    assert approval.decided_at is not None
+    assert approval.expires_at is not None
+    assert approval.expires_at > approval.decided_at
+    granted = await ApprovalService.find_granted(
+        db,
+        tenant_ctx.tenant_id,
+        conversation_id=conversation_id,
+        action=DANGEROUS_TOOL,
+        payload=payload,
+    )
+    assert granted is not None and granted.id == approval.id
+    # Age the grant past its expiry: it authorizes nothing any more.
+    approval.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    await db.flush()
+    granted = await ApprovalService.find_granted(
+        db,
+        tenant_ctx.tenant_id,
+        conversation_id=conversation_id,
+        action=DANGEROUS_TOOL,
+        payload=payload,
+    )
+    assert granted is None
+    # A grant with no expiry at all (pre-expiry rows) also fails closed.
+    approval.expires_at = None
+    await db.flush()
+    granted = await ApprovalService.find_granted(
+        db,
+        tenant_ctx.tenant_id,
+        conversation_id=conversation_id,
+        action=DANGEROUS_TOOL,
+        payload=payload,
+    )
+    assert granted is None

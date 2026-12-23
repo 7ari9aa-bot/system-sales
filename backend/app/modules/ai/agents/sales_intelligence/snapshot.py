@@ -48,6 +48,10 @@ def _numbers_from(value: Any, out: set[str]) -> None:
             _numbers_from(item, out)
 
 
+async def _filtered_data_status(si_tools, session, tenant_id):
+    return si_tools._filter_data_status_sources(await si_tools._si_data_status(session, tenant_id))
+
+
 async def build_snapshot(
     session,
     tenant_id: uuid.UUID,
@@ -112,7 +116,14 @@ async def build_snapshot(
                 lambda s: si_tools._si_top_products(s, tenant_id, days=30, limit=5),
             )
         )
-    factories.append(("data_status", lambda s: si_tools._si_data_status(s, tenant_id)))
+    # Same per-source permission filter as the tool: the snapshot rides to
+    # the model, so an unreadable source's existence/count/dates stay out.
+    factories.append(
+        (
+            "data_status",
+            lambda s: _filtered_data_status(si_tools, s, tenant_id),
+        )
+    )
 
     async def _guarded(name: str, coro) -> None:
         try:
