@@ -22,15 +22,15 @@ describe("live15 cosmetic: snippet +N, SKU, badges, spaces, stale loading", () =
     const page = read("../cashier/components/products/ProductsCatalogPage.jsx");
     expect(page).toContain("break-all font-mono");
     expect(page).not.toContain("block truncate font-medium");
-    expect(page).toContain("shrink-0 whitespace-nowrap rounded-full bg-[var(--ds-neutral-soft)]");
+    expect(page).toContain("shrink-0 whitespace-nowrap rounded-full bg-muted");
     const card = read("../cashier/components/inventory/ProductCard.jsx");
     expect(card).toContain("break-all");
   });
 
   it("matched-only badges never wrap mid-pill", () => {
     const page = read("../cashier/components/products/ProductsCatalogPage.jsx");
-    expect(page).toContain("shrink-0 whitespace-nowrap rounded-full bg-[var(--ds-warning-soft)]");
-    expect(page).toContain("bg-[var(--ds-warning-soft)]");
+    expect(page).toContain("shrink-0 whitespace-nowrap rounded-full bg-[#fff1e6]");
+    expect(page).toContain("inline-block shrink-0 whitespace-nowrap rounded-full bg-[#fff1e6]");
     expect(read("../cashier/components/inventory/ProductCard.jsx")).toContain(
       "max-w-full whitespace-nowrap rounded-full bg-[#fff1e6]",
     );

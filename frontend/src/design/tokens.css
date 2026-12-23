@@ -106,16 +106,10 @@
   --ds-line-strong: hsl(var(--ds-p-neutral-300));
   --ds-action: hsl(var(--ds-p-teal-600));
   --ds-action-hover: hsl(var(--ds-p-teal-700));
-  --ds-action-active: hsl(var(--ds-p-teal-800));
   --ds-action-ink: hsl(var(--ds-p-neutral-0));
   --ds-action-soft: hsl(var(--ds-p-teal-50));
   --ds-action-soft-ink: hsl(var(--ds-p-teal-700));
   --ds-focus: hsl(var(--ds-p-teal-600));
-  /* Links/focus share the teal identity (approved 2026-12-23); a second
-     blue would fight the inbox shell the pages live in. */
-  --ds-link: hsl(var(--ds-p-teal-700));
-  --ds-selected: hsl(var(--ds-p-teal-50));
-  --ds-danger-hover: hsl(var(--ds-p-red-600));
   --ds-success: hsl(var(--ds-p-green-600));
   --ds-success-soft: hsl(var(--ds-p-green-50));
   --ds-warning: hsl(var(--ds-p-amber-700));
@@ -167,14 +161,10 @@
   --ds-line-strong: hsl(var(--ds-p-neutral-500));
   --ds-action: hsl(var(--ds-p-teal-300));
   --ds-action-hover: hsl(var(--ds-p-teal-100));
-  --ds-action-active: hsl(var(--ds-p-teal-50));
   --ds-action-ink: hsl(var(--ds-p-teal-dark-ink));
   --ds-action-soft: hsl(var(--ds-p-teal-dark-soft));
   --ds-action-soft-ink: hsl(var(--ds-p-teal-300));
   --ds-focus: hsl(var(--ds-p-teal-300));
-  --ds-link: hsl(var(--ds-p-teal-300));
-  --ds-selected: hsl(var(--ds-p-teal-dark-soft));
-  --ds-danger-hover: hsl(var(--ds-p-red-300));
   --ds-success: hsl(var(--ds-p-green-300));
   --ds-success-soft: hsl(var(--ds-p-green-dark-soft));
   --ds-warning: hsl(var(--ds-p-amber-300));
@@ -189,12 +179,9 @@
   --ds-shadow-float: 0 12px 32px -12px hsl(0 0% 0% / 0.6);
 }
 
-/* Three declared densities: work = POS/returns/inbox with a customer
-   waiting; record = settings/forms; ledger = cashier-density tables
-   (34px rows) inherited by reworked dashboard pages — approved
-   2026-12-23 (teal identity + cashier density/patterns). The cashier
-   itself keeps its own island; this only gives C pages its rhythm.
-   Mobile touch floor 44px wins over all three for controls. */
+/* Two declared densities (plan §3.1): work = POS/returns/inbox with a
+   customer waiting; record = ledgers/settings. Mobile touch floor 44px
+   wins over both. */
 [data-density="work"] {
   --ds-density-row: 52px;
   --ds-density-control: 44px;
@@ -207,14 +194,8 @@
   --ds-density-gap: var(--ds-space-4);
   --ds-density-pad: var(--ds-space-5);
 }
-[data-density="ledger"] {
-  --ds-density-row: 36px;
-  --ds-density-control: 36px;
-  --ds-density-gap: var(--ds-space-3);
-  --ds-density-pad: var(--ds-space-3);
-}
 @media (max-width: 640px) {
-  :root, [data-density="work"], [data-density="record"], [data-density="ledger"] {
+  :root, [data-density="work"], [data-density="record"] {
     --ds-density-control: 44px;
   }
 }

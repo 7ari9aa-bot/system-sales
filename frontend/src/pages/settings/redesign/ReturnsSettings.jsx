@@ -34,7 +34,6 @@ import { PRICING_POLICY, clusterDefaults, clusterKeys } from "./registryClusters
 import { RegistryRows } from "./V2Sections";
 import SettingsSubNav, { guardUnsavedNavigation, useLegacyHashRedirect } from "@/components/settings/redesign/SettingsSubNav";
 import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
-import { EmptyState, SettingsButton } from "@/components/settings/ui";
 import {
   DenseGroup,
   RedesignPage,
@@ -123,16 +122,14 @@ function PolicyText({ policyKey, label, helper, saveLabel }) {
         className="mt-2 w-full max-w-[700px] rounded-lg border border-border bg-background px-3 py-2 text-[14px]"
       />
       <div className="mt-2 flex items-center gap-3">
-        <SettingsButton type="button"
-          variant="primary"
-          size="sm"
+        <button
+          type="button"
           onClick={() => void save()}
           disabled={saving || !loaded || draft === original}
-          aria-busy={saving || undefined}
-          className="h-9"
+          className="h-9 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
         >
           {saveLabel}
-        </SettingsButton>
+        </button>
         {notice ? (
           <span role="status" className="text-[13px] font-semibold text-success">
             {notice}
@@ -388,16 +385,15 @@ export function ReturnsSettings({ page = "returns" }) {
                   key={r}
                   className="inline-flex items-center gap-1 rounded-md bg-muted/60 px-2 py-1 text-[12px]"
                 >
-                  <bdi>{returnReasonLabel(r, lang)}</bdi>
-                  <SettingsButton type="button"
-                    variant="quiet"
-                    size="sm"
+                  {returnReasonLabel(r, lang)}
+                  <button
+                    type="button"
                     aria-label={t("rd.returns.reasonDelete", { reason: returnReasonLabel(r, lang) })}
                     onClick={() => void removeReason(r)}
-                    className="h-6 w-6 px-0 text-destructive max-sm:h-9 max-sm:w-9"
+                    className="text-destructive"
                   >
                     ×
-                  </SettingsButton>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -406,13 +402,17 @@ export function ReturnsSettings({ page = "returns" }) {
             <input
               value={newReason}
               onChange={(e) => setNewReason(e.target.value)}
-              aria-label={t("rd.returns.reasonPlaceholder")}
               placeholder={t("rd.returns.reasonPlaceholder")}
               className="h-[38px] w-[min(340px,100%)] min-w-[140px] rounded-lg border border-border bg-background px-3 text-[14px]"
             />
-            <SettingsButton type="button" variant="primary" onClick={() => void addReason()} disabled={!newReason.trim()}>
+            <button
+              type="button"
+              onClick={() => void addReason()}
+              disabled={!newReason.trim()}
+              className="rs-btn rs-btn-primary disabled:opacity-40"
+            >
               {t("rd.returns.reasonAdd")}
-            </SettingsButton>
+            </button>
           </div>
         </div>
         <PolicyText
@@ -433,9 +433,9 @@ export function ReturnsSettings({ page = "returns" }) {
       {current.page === "discounts" && (
       <DenseGroup title={t("rd.returns.discounts")} desc={t("rd.returns.discountsDesc")} id="discount-list">
         {rulesLoading ? (
-          <p role="status" className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.returns.discountsLoading")}</p>
+          <p className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.returns.discountsLoading")}</p>
         ) : rules.length === 0 ? (
-          <EmptyState desc={t("rd.returns.discountsEmpty")} />
+          <p className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.returns.discountsEmpty")}</p>
         ) : (
           rules.map((r) => (
             <div
@@ -443,8 +443,8 @@ export function ReturnsSettings({ page = "returns" }) {
               className="rs-row"
             >
               <div className="min-w-0 w-[min(420px,100%)]">
-                <p className="truncate text-[14px] font-medium leading-5"><bdi>{r.name}</bdi></p>
-                <p className="mt-0.5 text-[12.5px] tabular-nums text-muted-foreground">
+                <p className="text-[14px] font-medium leading-5">{r.name}</p>
+                <p className="mt-0.5 text-[12.5px] text-muted-foreground">
                   {r.kind === "percent" ? t("rd.returns.discountPct", { pct: formatPercent(Number(r.value)) }) : ""}
                   {r.status === "active" ? t("rd.returns.discountActive") : t("rd.returns.discountStopped")}
                   {r.ends_on ? t("rd.returns.discountUntil", { date: formatArabicDate(r.ends_on, lang) }) : ""}
@@ -453,29 +453,25 @@ export function ReturnsSettings({ page = "returns" }) {
                 </p>
               </div>
               {r.status === "active" ? (
-                <SettingsButton type="button"
-                  variant="secondary"
-                  size="sm"
+                <button
+                  type="button"
                   aria-label={t("rd.returns.discountStopLabel", { name: r.name })}
                   disabled={Boolean(statusBusy)}
-                  aria-busy={statusBusy === r.id || undefined}
                   onClick={() => void setRuleStatus(r, "archived")}
-                  className="h-9 shrink-0 text-destructive"
+                  className="h-9 shrink-0 rounded-lg border border-border px-3 text-[13px] font-semibold text-destructive"
                 >
                   {t("rd.returns.discountStop")}
-                </SettingsButton>
+                </button>
               ) : (
-                <SettingsButton type="button"
-                  variant="secondary"
-                  size="sm"
+                <button
+                  type="button"
                   aria-label={t("rd.returns.discountStartLabel", { name: r.name })}
                   disabled={Boolean(statusBusy)}
-                  aria-busy={statusBusy === r.id || undefined}
                   onClick={() => void setRuleStatus(r, "active")}
-                  className="h-9 shrink-0"
+                  className="h-9 shrink-0 rounded-lg border border-border px-3 text-[13px] font-semibold"
                 >
                   {t("rd.returns.discountStart")}
-                </SettingsButton>
+                </button>
               )}
             </div>
           ))
@@ -484,7 +480,6 @@ export function ReturnsSettings({ page = "returns" }) {
           <input
             value={ruleName}
             onChange={(e) => setRuleName(e.target.value)}
-            aria-label={t("rd.returns.discountNamePlaceholder")}
             placeholder={t("rd.returns.discountNamePlaceholder")}
             className="h-[38px] w-[min(340px,100%)] min-w-[140px] rounded-lg border border-border bg-background px-3 text-[14px]"
           />
@@ -522,10 +517,7 @@ export function ReturnsSettings({ page = "returns" }) {
             value={ruleCode}
             onChange={(e) => setRuleCode(e.target.value.toUpperCase().slice(0, 31))}
             placeholder={t("rd.returns.discountCodePlaceholder")}
-            dir="ltr"
-            autoComplete="off"
-            spellCheck={false}
-            className="h-[38px] w-[min(200px,100%)] min-w-[120px] rounded-lg border border-border bg-background px-3 text-start text-[14px] uppercase"
+            className="h-[38px] w-[min(200px,100%)] min-w-[120px] rounded-lg border border-border bg-background px-3 text-[14px] uppercase"
           />
           <input
             aria-label={t("rd.returns.discountUsageLimitLabel")}
@@ -537,15 +529,15 @@ export function ReturnsSettings({ page = "returns" }) {
             placeholder={t("rd.returns.discountUsageLimitPlaceholder")}
             className="h-[38px] w-[min(200px,100%)] min-w-[120px] rounded-lg border border-border bg-background px-3 text-[14px]"
           />
-          <SettingsButton type="button"
-            variant="primary"
+          <button
+            type="button"
             id="discount-add"
             onClick={() => void addRule()}
             disabled={ruleBusy || !ruleName.trim() || !Number(rulePct) || Number(rulePct) > 90}
-            aria-busy={ruleBusy || undefined}
+            className="rs-btn rs-btn-primary disabled:opacity-40"
           >
             {t("rd.returns.discountAdd")}
-          </SettingsButton>
+          </button>
         </div>
         <p className="border-t border-border px-4 py-2 text-[12.5px] text-muted-foreground">
           {t("rd.returns.discountNote")}

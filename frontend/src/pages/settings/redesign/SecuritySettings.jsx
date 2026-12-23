@@ -22,8 +22,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { api } from "@/lib/api";
 import SettingsShell, { SettingRow } from "@/components/settings/SettingsShell";
 import SignedInDevicesCard from "@/components/settings/SignedInDevicesCard";
-import { DsButton, DsSelect, Notice, ProductDialog, StatusBadge } from "@/components/ds";
-import "@/components/ds/ds.css";
+import { Badge } from "@/components/dashboard/ui";
 import { SettingsButton, SettingsTextInput, SettingsNotice, Field } from "@/components/settings/ui";
 import { useRegistryAutosave } from "./useRegistryAutosave";
 import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
@@ -101,7 +100,6 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
   const [devicesBusy, setDevicesBusy] = React.useState(false);
   const [devicesError, setDevicesError] = React.useState("");
   const [devicesNotice, setDevicesNotice] = React.useState("");
-  const [confirmRevoke, setConfirmRevoke] = React.useState("");
 
   // Email change.
   const [newEmail, setNewEmail] = React.useState("");
@@ -232,7 +230,7 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
 
   async function revokeOtherDevices() {
     if (devicesBusy) return;
-    setConfirmRevoke("");
+    if (!window.confirm(t("rd.account.devices.revokeOthersConfirm", "سيتم تسجيل الخروج من جميع الأجهزة الأخرى. هل تريد المتابعة؟"))) return;
     setDevicesBusy(true);
     setDevicesError("");
     setDevicesNotice("");
@@ -249,7 +247,7 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
 
   async function revokeEveryDevice() {
     if (devicesBusy) return;
-    setConfirmRevoke("");
+    if (!window.confirm(t("rd.account.devices.revokeAllConfirm", "سيتم تسجيل الخروج من جميع الأجهزة، بما فيها هذا الجهاز. هل تريد المتابعة؟"))) return;
     setDevicesBusy(true);
     setDevicesError("");
     setDevicesNotice("");
@@ -321,10 +319,10 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
                 <SettingsTextInput type="password" autoComplete="new-password" required minLength={8} value={next} onChange={(event) => setNext(event.target.value)} data-testid="rd-password-new" aria-label={t("login.password.new")} width="full" placeholder={t("login.password.new")} />
                 <SettingsTextInput type="password" autoComplete="new-password" required value={confirm} onChange={(event) => setConfirm(event.target.value)} data-testid="rd-password-confirm" aria-label={t("login.password.confirm")} width="full" placeholder={t("login.password.confirm")} />
                 {pwMismatch && (
-                  <span className="text-xs leading-relaxed text-[var(--ds-danger)]" role="alert" data-testid="password-mismatch">{t("login.password.mismatch")}</span>
+                  <span className="text-[11.5px] text-destructive" data-testid="password-mismatch">{t("login.password.mismatch")}</span>
                 )}
                 {pwTooShort && (
-                  <span className="text-xs leading-relaxed text-[var(--ds-danger)]" role="alert">{t("login.password.rule")}</span>
+                  <span className="text-[11.5px] text-destructive">{t("login.password.rule")}</span>
                 )}
                 {pwError && <SettingsNotice tone="error">{pwError}</SettingsNotice>}
                 {pwNotice && <SettingsNotice tone="success" testId="password-changed">{pwNotice}</SettingsNotice>}
@@ -333,7 +331,7 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
                     {pwBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
                     {t("login.password.submit")}
                   </SettingsButton>
-                  <span className="text-xs leading-relaxed text-muted-foreground">{t("login.password.signsOut")}</span>
+                  <span className="text-[11.5px] text-muted-foreground">{t("login.password.signsOut")}</span>
                 </div>
               </div>
             </SettingRow>
@@ -349,7 +347,7 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
             desc={t("rd.account.mfa.desc")}
           >
             <span data-testid="rd-mfa-status">
-              <StatusBadge tone={mfaOn ? "success" : "neutral"}>{mfaOn ? t("security.on") : t("security.off")}</StatusBadge>
+              <Badge tone={mfaOn ? "success" : "muted"}>{mfaOn ? t("security.on") : t("security.off")}</Badge>
             </span>
           </SettingRow>
           {mfaError && <SettingsNotice tone="error" className="my-2">{mfaError}</SettingsNotice>}
@@ -357,13 +355,13 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
           {!mfaOn && mode === "" && (
             <form onSubmit={startEnrollment} className="space-y-3 border-b border-border py-2" data-testid="rd-mfa-enroll">
               <div className="flex items-start gap-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--ds-action-soft)] text-[var(--ds-action-soft-ink)]"><ShieldCheck className="h-5 w-5" /></span>
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--st-accent-soft)] text-[var(--st-accent)]"><ShieldCheck className="h-5 w-5" /></span>
                 <p className="text-[12px] leading-relaxed text-muted-foreground">{t("security.twoStep.how")}</p>
               </div>
               <Field label={t("security.twoStep.startPassword")} htmlFor="rd-mfa-password">
                 <SettingsTextInput id="rd-mfa-password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} width="full" />
               </Field>
-              <SettingsButton type="submit" size="sm" aria-busy={mfaBusy || undefined} disabled={mfaBusy}>{mfaBusy && <Loader2 className="h-4 w-4 animate-spin" />}{t("security.twoStep.enable")}</SettingsButton>
+              <SettingsButton type="submit" size="sm" disabled={mfaBusy}>{mfaBusy ? "…" : t("security.twoStep.enable")}</SettingsButton>
             </form>
           )}
           {mode === "confirm" && secret && (
@@ -381,7 +379,7 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
                   <SettingsTextInput id="rd-mfa-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} width="full" />
                 </Field>
                 <div className="flex gap-2">
-                  <SettingsButton type="submit" size="sm" aria-busy={mfaBusy || undefined} disabled={mfaBusy || code.length !== 6}>{mfaBusy && <Loader2 className="h-4 w-4 animate-spin" />}{t("security.twoStep.confirmEnable")}</SettingsButton>
+                  <SettingsButton type="submit" size="sm" disabled={mfaBusy || code.length !== 6}>{mfaBusy ? "…" : t("security.twoStep.confirmEnable")}</SettingsButton>
                   <SettingsButton type="button" variant="secondary" size="sm" onClick={() => { setMode(""); setSecret(null); setPassword(""); setCode(""); }}>{t("ls.cancel")}</SettingsButton>
                 </div>
               </form>
@@ -417,7 +415,7 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
           )}
           {mfaOn && mode === "" && (
             <div className="flex items-start gap-3 border-b border-border py-2">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--ds-success-soft)] text-[var(--ds-success)]"><CheckCircle2 className="h-5 w-5" /></span>
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--st-success-soft)] text-[var(--st-success)]"><CheckCircle2 className="h-5 w-5" /></span>
               <div className="min-w-0 flex-1">
                 <p className="text-[12px] leading-relaxed text-muted-foreground">{t("security.twoStep.on.desc")}</p>
                 <SettingsButton type="button" variant="secondary" size="sm" className="mt-2" onClick={() => { setMode("disable"); setUseBackupCode(false); setMfaError(""); }}>
@@ -442,7 +440,7 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
                 />
               </Field>
               <div className="flex flex-wrap gap-2">
-                <SettingsButton type="submit" variant="danger" size="sm" aria-busy={mfaBusy || undefined} disabled={mfaBusy || code.length !== (useBackupCode ? 16 : 6)}>{mfaBusy && <Loader2 className="h-4 w-4 animate-spin" />}{t("security.twoStep.confirmDisable")}</SettingsButton>
+                <SettingsButton type="submit" variant="danger" size="sm" disabled={mfaBusy || code.length !== (useBackupCode ? 16 : 6)}>{mfaBusy ? "…" : t("security.twoStep.confirmDisable")}</SettingsButton>
                 <SettingsButton type="button" variant="ghost" size="sm" onClick={() => { setUseBackupCode((v) => !v); setCode(""); }}>{useBackupCode ? t("security.twoStep.useCode") : t("security.twoStep.useRecoveryCode")}</SettingsButton>
                 <SettingsButton type="button" variant="secondary" size="sm" onClick={() => { setMode(""); setCode(""); }}>{t("ls.cancel")}</SettingsButton>
               </div>
@@ -459,16 +457,15 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
             desc={t("rd.account.screenLock.desc")}
             last
           >
-            <DsSelect
+            <select
               aria-label={t("rd.account.screenLock")}
               data-testid="rd-screen-lock"
               value={String(lockValue)}
               disabled={lock.loading || !lock.loaded || Boolean(lock.savingKey)}
-              aria-busy={Boolean(lock.savingKey) || undefined}
               onChange={(event) => void lock.saveKey("team.session_timeout_minutes", Number(event.target.value)).catch(() => {})}
               // The failure is rendered below from lock.error — the catch only
               // keeps the rejected promise from going unhandled.
-              className="w-[180px] max-w-full"
+              className="rs-inline-input"
             >
               {SCREEN_LOCK_OPTIONS.some((o) => o.minutes === lockValue) ? null : (
                 <option value={String(lockValue)}>{t("rd.account.screenLock.minutes", { n: lockValue })}</option>
@@ -478,7 +475,7 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
                   {opt.minutes === 0 ? t("rd.account.screenLock.never") : t("rd.account.screenLock.minutes", { n: opt.minutes })}
                 </option>
               ))}
-            </DsSelect>
+            </select>
           </SettingRow>
           {lock.error && (
             <SettingsNotice tone="error" testId="rd-screen-lock-error" className="my-2">
@@ -500,8 +497,8 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
             error={devicesError}
             notice={devicesNotice}
             onRevoke={revokeDevice}
-            onRevokeOthers={() => setConfirmRevoke("others")}
-            onRevokeAll={() => setConfirmRevoke("all")}
+            onRevokeOthers={revokeOtherDevices}
+            onRevokeAll={revokeEveryDevice}
           />
         </div>
         </SectionRail>
@@ -510,20 +507,20 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
         <SectionRail title={t("rd.account.emailChange.title")} desc={t("rd.account.emailChange.desc")}>
         <div className="px-4 py-3" data-testid="rd-email-change">
           {emailSentTo ? (
-            <div className="rounded-lg border border-[var(--ds-line)] bg-[var(--ds-surface-subtle)] p-4 text-[13px] leading-7">
+            <div className="rounded-lg border border-[var(--st-border)] bg-[var(--st-surface-muted)] p-4 text-[13px] leading-7">
               {t("rd.account.emailChange.sent", { email: emailSentTo })}{" "}
               <Link to={`/confirm-email-change?email=${encodeURIComponent(emailSentTo)}`} className="font-medium text-primary hover:underline">
                 {t("rd.account.emailChange.confirm")}
               </Link>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <DsButton type="button" variant="ghost" size="sm"
+              <div className="mt-2 flex flex-wrap gap-3">
+                <button type="button" className="font-medium text-primary hover:underline"
                   onClick={() => { setNewEmail(emailSentTo); setEmailSentTo(""); setEmailFormOpen(true); }}>
                   {t("rd.account.emailChange.resend", "إعادة إرسال الرمز")}
-                </DsButton>
-                <DsButton type="button" variant="secondary" size="sm"
+                </button>
+                <button type="button" className="text-muted-foreground hover:underline"
                   onClick={() => { setEmailSentTo(""); setNewEmail(""); setEmailFormOpen(false); }}>
                   {t("rd.account.emailChange.cancel", "إلغاء تغيير البريد الإلكتروني")}
-                </DsButton>
+                </button>
               </div>
             </div>
           ) : !emailFormOpen ? (
@@ -578,19 +575,6 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
           </SectionRail>
         )}
       </div>
-      <ProductDialog
-        open={Boolean(confirmRevoke)}
-        title={confirmRevoke === "all" ? t("security.devices.revokeAll") : t("security.devices.revokeOthers")}
-        body={confirmRevoke === "all"
-          ? t("rd.account.devices.revokeAllConfirm", "سيتم تسجيل الخروج من جميع الأجهزة، بما فيها هذا الجهاز. هل تريد المتابعة؟")
-          : t("rd.account.devices.revokeOthersConfirm", "سيتم تسجيل الخروج من جميع الأجهزة الأخرى. هل تريد المتابعة؟")}
-        confirmLabel={confirmRevoke === "all" ? t("security.devices.revokeAll") : t("security.devices.revokeOthers")}
-        cancelLabel={t("ls.cancel")}
-        danger
-        busy={devicesBusy}
-        onCancel={() => setConfirmRevoke("")}
-        onConfirm={() => void (confirmRevoke === "all" ? revokeEveryDevice() : revokeOtherDevices())}
-      />
     </SettingsShell>
   );
 }
@@ -623,17 +607,17 @@ export function CustomerPrivacySummary() {
   }, []);
   if (!state) return <div className="px-4 py-3"><SettingsContentSkeleton rows={2} /></div>;
   if (state.error) {
-    return <div className="px-4 py-3"><Notice tone="warning">{t("rd.account.privacy.unavailable")}</Notice></div>;
+    return <p className="px-4 py-3 text-[13px] text-muted-foreground">{t("rd.account.privacy.unavailable")}</p>;
   }
   return (
     <div data-testid="rd-customer-privacy">
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2">
-        <span className="text-sm font-medium">{t("rd.account.privacy.consents")}</span>
-        <span className="text-[13px] tabular-nums text-muted-foreground">{state.consents ?? "—"}</span>
+      <div className="rs-dense-row">
+        <span className="text-[14px] font-medium">{t("rd.account.privacy.consents")}</span>
+        <span className="text-[13px] text-muted-foreground">{state.consents ?? "—"}</span>
       </div>
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-3 px-4 py-2">
-        <span className="text-sm font-medium">{t("rd.account.privacy.pendingRequests")}</span>
-        <span className="text-[13px] tabular-nums text-muted-foreground">{state.pending ?? "—"}</span>
+      <div className="rs-dense-row border-b-0">
+        <span className="text-[14px] font-medium">{t("rd.account.privacy.pendingRequests")}</span>
+        <span className="text-[13px] text-muted-foreground">{state.pending ?? "—"}</span>
       </div>
       <p className="px-4 pb-3 text-[12.5px] leading-relaxed text-muted-foreground">
         {t("rd.account.privacy.note")}

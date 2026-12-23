@@ -60,15 +60,15 @@ export default function ExchangeNewItemsTable({
 
           <thead className="sticky top-0 z-10">
             <tr className="h-8 font-bold">
-              <th scope="col" className={cn(HCELL, "text-center")}>م</th>
-              <th scope="col" className={cn(HCELL, "text-center")}>الباركود</th>
-              <th scope="col" className={cn(HCELL, "text-start")}>اسم المنتج</th>
-              <th scope="col" className={cn(HCELL, "text-center")}>المقاس</th>
-              <th scope="col" className={cn(HCELL, "text-center")}>اللون</th>
-              <th scope="col" className={cn(HCELL, "text-center")}>الكمية</th>
-              <th scope="col" className={cn(HCELL, "text-center")}>السعر</th>
-              <th scope="col" className={cn(HCELL, "text-center")}>الإجمالي</th>
-              <th scope="col" className={cn(HCELL, "text-center")}>حذف</th>
+              <th className={cn(HCELL, "text-center")}>م</th>
+              <th className={cn(HCELL, "text-center")}>الباركود</th>
+              <th className={cn(HCELL, "text-start")}>اسم المنتج</th>
+              <th className={cn(HCELL, "text-center")}>المقاس</th>
+              <th className={cn(HCELL, "text-center")}>اللون</th>
+              <th className={cn(HCELL, "text-center")}>الكمية</th>
+              <th className={cn(HCELL, "text-center")}>السعر</th>
+              <th className={cn(HCELL, "text-center")}>الإجمالي</th>
+              <th className={cn(HCELL, "text-center")}>حذف</th>
             </tr>
           </thead>
 
@@ -93,7 +93,7 @@ export default function ExchangeNewItemsTable({
                           placeholder="الاسم أو اللون أو الباركود"
                           autoComplete="off"
                           disabled={readOnly}
-                          className="num h-6 w-full rounded-md border border-input bg-background px-2 text-start text-[12px] font-semibold outline-none focus:border-ring focus:ring-1 focus:ring-ring disabled:opacity-50"
+                          className="num h-6 w-full rounded-md border border-input bg-background px-2 text-start text-[12px] font-semibold outline-none focus:ring-1 focus:ring-ring disabled:opacity-50"
                           aria-label="بحث عن المنتج البديل"
                         />
                       ) : null}
@@ -133,7 +133,7 @@ export default function ExchangeNewItemsTable({
                       type="button"
                       variant="outline"
                       size="icon"
-                      className="h-6 w-6 border-destructive/40 text-destructive transition-colors hover:bg-destructive/10 hover:text-destructive active:bg-destructive/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:opacity-50"
+                      className="h-6 w-6 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
                       disabled={readOnly}
                       onClick={() => onRemove(line)}
                       aria-label={`حذف ${line.name}`}
@@ -164,20 +164,20 @@ export default function ExchangeNewItemsTable({
       {(showMatches || error) && (
         <div className="absolute inset-x-0 top-full z-20 mt-1 rounded-2xl border border-border bg-card px-2 py-1.5 shadow-card">
           {error && (
-            <p className="mb-1 flex items-center gap-3 text-[11px] font-semibold text-destructive">
+            <p className="mb-1 flex items-center gap-3 text-[11px] font-semibold text-rose-600">
               <TriangleAlert className="h-3.5 w-3.5" />
               {error}
             </p>
           )}
           {showMatches && (
-            <ul className="grid max-h-24 gap-1 overflow-y-auto scroll-slim min-[1400px]:grid-cols-2">
+            <ul className="grid max-h-24 gap-1 overflow-y-auto scroll-slim sm:grid-cols-2">
               {matches.slice(0, 6).map((v) => (
                 <li key={v.id}>
                   <button
                     type="button"
                     disabled={readOnly}
                     onClick={() => onPick(v)}
-                    className="flex w-full items-center justify-between gap-2 rounded-md border border-border px-2 py-1 text-start transition-colors hover:border-primary hover:bg-accent active:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+                    className="flex w-full items-center justify-between gap-3 rounded-md border border-border px-2 py-1 text-start transition-colors hover:border-primary hover:bg-accent"
                   >
                     <span className="min-w-0">
                       <span className="block truncate text-[12px] font-medium">{v.productName}</span>

@@ -18,7 +18,7 @@ describe("live6-a products/exchange defects", () => {
     expect(src).toContain("min-w-[150px] flex-1 basis-[160px]");
     expect(src).toContain("flex-[2_1_260px]");
     // archive icon+label never squeezed
-    expect(src).toContain("shrink-0 whitespace-nowrap"); // archive/restore DsButton, phase 3
+    expect(src).toContain("shrink-0 items-center gap-1 whitespace-nowrap");
   });
 
   it("exchange tables: headers/totals/search not clipped, view-only disables controls", () => {

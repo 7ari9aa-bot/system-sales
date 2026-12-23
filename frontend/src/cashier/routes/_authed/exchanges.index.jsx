@@ -25,7 +25,6 @@ import { estimateRefund, returnableLines, sendReturn, setLineCondition, setLineR
 import { addReplacement, previewTotal, removeReplacement, setReplacementQty, useExchangeQuote } from "@/cashier/api/exchangeCart";
 import { differenceMinor, exchangeErrorMessage, exchangeRequest, settlementSummary } from "@/cashier/api/exchangePlan";
 import { buildTender, defaultTender } from "@/cashier/api/tenderPlan";
-import "@/cashier/components/exchanges/pairTableLayout.css";
 
 
 const asInvoice = (d) => ({
@@ -303,7 +302,7 @@ function ExchangeScreen({ session }) {
   });
 
   return (
-    <div className="animate-fade-up flex flex-col gap-3 pb-[4.5rem] lg:h-full lg:min-h-0 lg:overflow-hidden lg:pb-0">
+    <div className="animate-fade-up flex flex-col gap-3">
       <ReturnHeaderBar title="تسجيل استبدال" numberLabel="رقم الاستبدال" logTo="/cashier/exchanges/log" logLabel="سجل الاستبدال" employee={user?.full_name || user?.email || ""} />
       <PendingRefundsPanel
         sessionId={session?.id ?? null}
@@ -328,21 +327,15 @@ function ExchangeScreen({ session }) {
         onPick={selectInvoice}
         onClear={resetDraft}
       />
-      {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-destructive">تعذّر تحميل الفواتير</p> : null}
+      {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">تعذّر تحميل الفواتير</p> : null}
       {/* Both tables are one fixed size at the same level with all 10 rows visible, exactly
-          like returns; bars below take their space below, never squeezing a table.
-          Side by side from 1024px (phase 3; returns joined it at HAMED's word 2026-12-23),
-          stacked below that in reading order: original first, replacement second, and the
-          difference summary stays reachable in the sticky actions bar either way.
-          Half-width column compaction lives in pairTableLayout.css (shared with returns),
-          scoped to the paired-table pages. Bottom padding clears the sticky actions bar
-          (54px + gap) so the totals/settlement cards scroll fully clear of it. */}
-      <div className="pair-tables grid grid-cols-1 items-start gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:items-stretch">
-        <div className="pair-original flex min-w-0 flex-col gap-3 lg:h-full lg:min-h-0 lg:overflow-hidden">
+          like returns; bars below take their space below, never squeezing a table. */}
+      <div className="grid items-start gap-5 min-[1800px]:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-3">
           <ReturnOriginalTable readOnly={!session} invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={backTotals} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnTotalsBar totals={backTotals} />
         </div>
-        <div className="pair-replacement flex min-w-0 flex-col gap-3 lg:h-full lg:min-h-0 lg:overflow-hidden">
+        <div className="flex min-w-0 flex-col gap-3">
           <ExchangeNewItemsTable
             readOnly={!session}
             lines={newLines}
@@ -386,19 +379,19 @@ function ExchangeScreen({ session }) {
           engages and the complete button sits below the fold). */}
       <div className="contents">
         {!session ? (
-          <p role="status" className="mb-2 text-center text-xs font-semibold text-[color:var(--ds-warning)]">
+          <p role="status" className="mb-2 text-center text-xs font-semibold text-amber-700">
             {hasDraft
               ? "وضع العرض فقط: لاعتماد هذا الاستبدال افتح اليوم أولاً — الفرق بيتحصّل أو بيترد من درج الوردية المفتوحة."
               : "وضع العرض فقط: لإنشاء استبدال جديد افتح اليوم أولاً — تقدر تبحث في الفواتير القديمة من غير وردية."}
           </p>
         ) : null}
         {payError ? (
-          <p role="alert" className="px-3 pb-1 text-center text-[11px] font-semibold text-destructive">
+          <p role="alert" className="px-3 pb-1 text-center text-[11px] font-semibold text-rose-600">
             {payError}
           </p>
         ) : null}
         {!tenderPlan.ok && invoice && newLines.length > 0 ? (
-          <p role="alert" className="px-3 pb-1 text-center text-[11px] font-semibold text-destructive">
+          <p role="alert" className="px-3 pb-1 text-center text-[11px] font-semibold text-rose-600">
             {tenderPlan.message}
           </p>
         ) : null}

@@ -51,7 +51,7 @@ export default function SettingsSubNav({ items, current, onNavigate }) {
             aria-current={active ? "page" : undefined}
             onClick={active ? undefined : onNavigate}
             className={cn(
-              "inline-flex min-h-9 min-w-0 items-center break-words rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--st-focus)] active:bg-[var(--st-accent-soft)]",
+              "rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors",
               active
                 ? "border-[var(--st-accent)] bg-[var(--st-accent-soft)] font-semibold text-[var(--st-accent-dark)]"
                 : "border-border bg-[var(--st-surface)] text-foreground hover:bg-muted/60",

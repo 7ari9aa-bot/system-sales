@@ -23,66 +23,44 @@
  */
 import React from "react";
 import { Link } from "react-router-dom";
+import { Loader2 } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api, publicApi } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
-import { DsButton, Notice, PageState, StatusBadge } from "@/components/ds";
-import "@/components/ds/ds.css";
+import { Badge } from "@/components/dashboard/ui";
 import { formatDay, formatMoney, humanizeValue } from "@/components/settings/ui/humanize";
 import { planDisplayName, planNameFor } from "@/lib/planCatalogue";
-import { Field, SettingsTextInput, SettingsTextarea } from "@/components/settings/ui";
+import { Field, SettingsButton, SettingsNotice, SettingsTextInput, SettingsTextarea } from "@/components/settings/ui";
 
 function useJson(path) {
   const [state, setState] = React.useState({ loading: true, data: null, error: "" });
-  const [reloadKey, setReloadKey] = React.useState(0);
   React.useEffect(() => {
     let alive = true;
-    setState((cur) => ({ ...cur, loading: true, error: "" }));
     api(path)
       .then((data) => alive && setState({ loading: false, data, error: "" }))
-      .catch((e) => alive && setState({ loading: false, data: null, error: e?.message || "load failed" }));
+      .catch((e) => alive && setState({ loading: false, data: null, error: e?.message || "" }));
     return () => {
       alive = false;
     };
-  }, [path, reloadKey]);
-  return { ...state, retry: () => setReloadKey((n) => n + 1) };
-}
-
-/**
- * The current plan's price, display-guarded. GET /billing/subscription
- * still carries the legacy plan row, whose price/currency in production
- * is the old USD 10/25/49 — the same defect the markets catalogue fix
- * removes server-side. A USD row is never a price this shop pays (plans
- * are priced per country in EGP/SAR/…), so it renders as "—" rather
- * than a wrong number; the compare tab's catalogue is the price source.
- * No price is ever invented here. Pure, tested.
- */
-export function currentPlanPriceLabel(plan, t, lang) {
-  if (!plan) return "—";
-  const price = Number(plan.price);
-  if (!Number.isFinite(price)) return "—";
-  if (price === 0) return t("rd.billing.free");
-  const currency = String(plan.currency || "").trim().toUpperCase();
-  if (!currency || currency === "USD") return "—";
-  return `${formatMoney(plan.price, currency, lang)} / ${plan.interval === "year" ? t("settings.billing.plan.year") : t("settings.billing.plan.month")}`;
+  }, [path]);
+  return state;
 }
 
 function Frame({ title, desc, state, children, testId, plain }) {
   const t = useT();
   return (
     <SettingCard title={plain ? undefined : title} desc={plain ? undefined : desc} plain={plain}>
-      {state.loading && !state.data ? (
-        <PageState kind="loading" title={t("settings.data.loading")} />
-      ) : state.error && !state.data ? (
-        <Notice
-          tone="danger"
-          action={{ label: t("common.retry"), onClick: state.retry }}
-        >
+      {state.loading ? (
+        <div className="flex items-center gap-2 py-4 text-[13px] text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" /> {t("settings.data.loading")}
+        </div>
+      ) : state.error ? (
+        <p role="alert" className="text-[13px] text-destructive">
           {t("settings.data.loadError")}
-        </Notice>
+        </p>
       ) : (
         <div data-testid={testId}>{children}</div>
       )}
@@ -108,9 +86,9 @@ function Row({ label, value, last = false }) {
 const STATUS_TONE = {
   active: "success",
   trialing: "warning",
-  past_due: "danger",
-  canceled: "neutral",
-  expired: "neutral",
+  past_due: "error",
+  canceled: "muted",
+  expired: "muted",
 };
 
 /**
@@ -226,14 +204,18 @@ export function SubscriptionPanel() {
           />
           <Row
             label={t("settings.billing.plan.price")}
-            value={<bdi className="tabular-nums">{currentPlanPriceLabel(plan, t, lang)}</bdi>}
+            value={
+              plan
+                ? `${formatMoney(plan.price, plan.currency, lang)} / ${plan.interval === "year" ? t("settings.billing.plan.year") : t("settings.billing.plan.month")}`
+                : "—"
+            }
           />
           <Row
             label={t("settings.billing.plan.status")}
             value={
-              <StatusBadge tone={STATUS_TONE[body.status] || "neutral"}>
+              <Badge tone={STATUS_TONE[body.status] || "muted"}>
                 {t(`settings.billing.plan.statuses.${body.status}`, body.status)}
-              </StatusBadge>
+              </Badge>
             }
           />
           <Row
@@ -264,7 +246,7 @@ export function SubscriptionPanel() {
         </>
       )}
       <PlanChangeRequest planName={plan?.name || null} user={user} />
-      <p className="mt-3 border-t border-border pt-3 text-[12px] leading-relaxed text-muted-foreground">
+      <p className="mt-3 border-t border-border pt-3 text-[11.5px] leading-relaxed text-muted-foreground">
         {t("settings.billing.plan.whereToEdit")}{" "}
         {/* The note says the plan limits are counted elsewhere, so it carries the way there:
             billing stays money only, and the numbers have one home. */}
@@ -311,7 +293,7 @@ export function PlanChangeRequest({ planName, user, initialRequestedPlan = "" })
   if (!access) return null;
   if (access.roleCode !== "owner") {
     return (
-      <p className="mt-3 border-t border-border pt-3 text-[12px] leading-relaxed text-muted-foreground">
+      <p className="mt-3 border-t border-border pt-3 text-[11.5px] leading-relaxed text-muted-foreground">
         {t("settings.billing.planChange.ownerOnly")}
       </p>
     );
@@ -355,7 +337,8 @@ export function PlanChangeRequest({ planName, user, initialRequestedPlan = "" })
     }
   }
 
-  const inputClass = "ds-input mt-1";
+  const inputClass =
+    "mt-1 h-9 w-full rounded-lg border border-[var(--st-border-strong)] bg-[var(--st-surface)] px-3 text-[13px] text-[var(--st-text)]";
 
   return (
     <div className="mt-3 border-t border-border pt-3">
@@ -366,7 +349,7 @@ export function PlanChangeRequest({ planName, user, initialRequestedPlan = "" })
         {t("settings.billing.planChange.desc")}
       </p>
       {sent ? (
-        <Notice tone="success">{t("settings.billing.planChange.sent")}</Notice>
+        <SettingsNotice tone="success" className="mt-3">{t("settings.billing.planChange.sent")}</SettingsNotice>
       ) : (
         <form onSubmit={handleSubmit} className="mt-3 space-y-3">
           <Field label={t("settings.billing.planChange.type")}>
@@ -419,10 +402,10 @@ export function PlanChangeRequest({ planName, user, initialRequestedPlan = "" })
             />
           </Field>
           <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="plan-change-request" />
-          {error && <Notice tone="danger">{error}</Notice>}
-          <DsButton type="submit" loading={sending}>
+          {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
+          <SettingsButton type="submit" variant="primary" disabled={sending}>
             {sending ? t("settings.billing.planChange.sending") : t("settings.billing.planChange.send")}
-          </DsButton>
+          </SettingsButton>
         </form>
       )}
     </div>
@@ -457,7 +440,7 @@ export function PlanUsagePanel() {
       testId="plan-usage"
     >
       {rows.length === 0 ? (
-        <PageState kind="empty-first" title={t("settings.billing.usage.empty")} />
+        <p className="text-[13px] text-muted-foreground">{t("settings.billing.usage.empty")}</p>
       ) : (
         <ul className="divide-y divide-border">
           {rows.map((row) => {
@@ -475,8 +458,8 @@ export function PlanUsagePanel() {
                       <span
                         className={
                           tone === "at"
-                            ? "rounded-full bg-[var(--ds-danger-soft)] px-2 py-0.5 text-[12px] font-medium text-[var(--ds-danger)]"
-                            : "rounded-full bg-[var(--ds-warning-soft)] px-2 py-0.5 text-[12px] font-medium text-[var(--ds-warning)]"
+                            ? "rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive"
+                            : "rounded-full bg-[var(--st-warning)]/10 px-2 py-0.5 text-[11px] font-medium text-[var(--st-warning)]"
                         }
                       >
                         {tone === "at"
@@ -493,16 +476,9 @@ export function PlanUsagePanel() {
                   </span>
                 </div>
                 {!unlimited && (
-                  <div
-                    className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--ds-neutral-soft)]"
-                    role="progressbar"
-                    aria-label={usageFeatureLabel(row.feature, t)}
-                    aria-valuemin={0}
-                    aria-valuemax={limit}
-                    aria-valuenow={Math.min(used, limit)}
-                  >
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface">
                     <div
-                      className={pct >= 100 ? "h-full rounded-full bg-[var(--ds-danger)]" : "h-full rounded-full bg-[var(--ds-action)]"}
+                      className={pct >= 100 ? "h-full rounded-full bg-destructive" : "h-full rounded-full bg-primary"}
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -512,7 +488,7 @@ export function PlanUsagePanel() {
           })}
         </ul>
       )}
-      <p className="mt-3 border-t border-border pt-3 text-[12px] leading-relaxed text-muted-foreground">
+      <p className="mt-3 border-t border-border pt-3 text-[11.5px] leading-relaxed text-muted-foreground">
         {t("settings.billing.usage.whereToEdit")}{" "}
         {/* The AI-consumption page lives at /settings/usage and is linked here directly (Phase
             1, D8): the billing section already pointed at it through the /usage redirect, and
@@ -558,7 +534,7 @@ export function InvoicesPanel({ plain = false } = {}) {
       plain={plain}
     >
       {rows.length === 0 ? (
-        <PageState kind="empty-first" title={t("settings.billing.invoices.empty")} />
+        <p className="text-[13px] text-muted-foreground">{t("settings.billing.invoices.empty")}</p>
       ) : (
         <ul className="divide-y divide-border">
           {rows.map((row) => (
@@ -573,7 +549,7 @@ export function InvoicesPanel({ plain = false } = {}) {
           ))}
         </ul>
       )}
-      <p className="mt-3 border-t border-border pt-3 text-[12px] leading-relaxed text-muted-foreground">
+      <p className="mt-3 border-t border-border pt-3 text-[11.5px] leading-relaxed text-muted-foreground">
         {t("settings.billing.invoices.whereToEdit")}
       </p>
     </Frame>

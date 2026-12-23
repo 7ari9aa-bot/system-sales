@@ -1,7 +1,7 @@
 /**
  * Settings v2 local primitives for slice B (shop/staff/receipt/returns).
  *
- * Fidelity fix (HAMED live verdict on the earlier PR): there is ONE rail system.
+ * Fidelity fix (HAMED live verdict on PR #184): there is ONE rail system.
  * The old V2Layout added a second 150px page-nav rail in front of every
  * DenseGroup's own section rail, and the local FoldedSection was a
  * full-width title-inside card — together they broke the approved
@@ -17,7 +17,6 @@ import { ChevronDown } from "lucide-react";
 import { api } from "@/lib/api";
 import { useOptionalT } from "@/lib/i18n";
 import { DenseRow, RowSelect, RowText, RowToggle } from "./RedesignRows";
-import { SettingsButton } from "@/components/settings/ui";
 import "./shopV2.css";
 
 export function V2Layout({ children }) {
@@ -50,7 +49,6 @@ export function FoldedSection({ id, title, sub, children, defaultOpen = false, l
         <button
           type="button"
           aria-expanded={open}
-          aria-controls={`${id}-body`}
           onClick={() => { setOpen((v) => !v); setEverOpened(true); }}
           className="rs-fold-header"
         >
@@ -60,9 +58,9 @@ export function FoldedSection({ id, title, sub, children, defaultOpen = false, l
         </button>
         {/* Always mounted (hidden when folded) so search landing can find + open the target control. */}
         {open ? (
-          <div id={`${id}-body`} className="rs-folded-body rs-card-inner">{!lazy || everOpened ? children : null}</div>
+          <div className="rs-folded-body rs-card-inner">{!lazy || everOpened ? children : null}</div>
         ) : (
-          <div id={`${id}-body`} hidden>{!lazy || everOpened ? children : null}</div>
+          <div hidden>{!lazy || everOpened ? children : null}</div>
         )}
       </div>
     </section>
@@ -102,15 +100,13 @@ export function RowNumber({ label, helper, value, unit, min, max, controlId, onS
             onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? `${controlId}-error` : undefined}
-            className="rs-inline-input text-center tabular-nums"
+            className="rs-inline-input text-center"
           />
           {unit ? <small className="text-[12px] text-muted-foreground">{unit}</small> : null}
         </span>
       </DenseRow>
       {error ? (
-        <p id={`${controlId}-error`} role="alert" className="px-4 py-1.5 text-[12.5px] text-destructive">{error}</p>
+        <p role="alert" className="px-4 py-1.5 text-[12.5px] text-destructive">{error}</p>
       ) : null}
     </>
   );
@@ -253,22 +249,20 @@ export function PolicyTextRow({ policyKey, label, helper, saveLabel }) {
         className="mt-2 w-full max-w-[700px] rounded-lg border border-border bg-background px-3 py-2 text-[14px]"
       />
       <div className="mt-2 flex items-center gap-3">
-        <SettingsButton type="button"
-          variant="primary"
-          size="sm"
+        <button
+          type="button"
           onClick={() => void save()}
           disabled={saving || !loaded || draft === original}
-          aria-busy={saving || undefined}
-          className="h-9"
+          className="h-9 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
         >
           {saveLabel}
-        </SettingsButton>
+        </button>
         {notice ? <span role="status" className="text-[13px] font-semibold text-success">{notice}</span> : null}
         {error ? <span role="alert" className="text-[13px] text-destructive">{error}</span> : null}
         {!loaded && error ? (
-          <SettingsButton type="button" variant="quiet" size="sm" onClick={() => setAttempt((a) => a + 1)}>
+          <button type="button" onClick={() => setAttempt((a) => a + 1)} className="text-[13px] font-semibold text-primary underline">
             {t("common.retry", "حاول مرة أخرى")}
-          </SettingsButton>
+          </button>
         ) : null}
       </div>
     </div>

@@ -158,10 +158,10 @@ export function ActivitySettings({ embedded = false } = {}) {
             {(rows ?? []).map((row, index) => (
               <li key={row.id || `${row.key}-${row.created_at}`} className="rs-row">
                 <span className="num w-8 shrink-0 text-center text-xs text-muted-foreground">{index + 1}</span>
-                <p className="min-w-0 flex-1 break-words text-[13.5px] leading-6">
+                <p className="min-w-0 flex-1 text-[13.5px] leading-6">
                   {activitySentence(row, labels[row.key], lang)}
                 </p>
-                <p className="min-w-0 shrink-0 break-words text-[12px] text-muted-foreground">
+                <p className="shrink-0 text-[12px] text-muted-foreground">
                   {dayName(row.created_at, lang)}
                 </p>
               </li>
@@ -170,7 +170,7 @@ export function ActivitySettings({ embedded = false } = {}) {
           </ul>
           {rows && rows.length >= limit ? (
             <div className="px-4 py-2">
-              <button type="button" onClick={() => setLimit((l) => l + 50)} className="rs-btn rs-btn-quiet underline">
+              <button type="button" onClick={() => setLimit((l) => l + 50)} className="text-[13px] font-semibold text-primary underline">
                 {t("rd.activity.loadMore", "اعرض أقدم")}
               </button>
             </div>

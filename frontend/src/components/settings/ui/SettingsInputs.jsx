@@ -25,7 +25,7 @@ const WIDTHS = {
 };
 
 export function SettingsTextInput({ width = "md", className, ...props }) {
-  return <Input className={cn(WIDTHS[width] || WIDTHS.md, "max-w-full min-w-0", className)} {...props} />;
+  return <Input className={cn(WIDTHS[width] || WIDTHS.md, "max-w-full", className)} {...props} />;
 }
 
 export function SettingsTextarea({ className, ...props }) {
@@ -55,7 +55,7 @@ export function SettingsSelect({
     <Select value={value == null ? "" : String(value)} onValueChange={onValueChange}>
       <SelectTrigger
         id={id}
-        className={cn(WIDTHS[width] || WIDTHS.md, "max-w-full min-w-0", className)}
+        className={cn(WIDTHS[width] || WIDTHS.md, "max-w-full", className)}
         aria-label={ariaLabel}
         data-testid={testId}
         disabled={disabled}

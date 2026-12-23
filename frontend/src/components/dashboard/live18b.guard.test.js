@@ -17,7 +17,7 @@ describe("live18-b dashboard guards", () => {
 
   it("failed/absent KPI figures are an honest dash, not an eternal skeleton", () => {
     expect(pulse).toContain("overviewPending");
-    expect(pulse).toContain('pending ? <DashSkeleton');
+    expect(pulse).toContain('pending ? <Skeleton');
     expect(pulse).toContain(': "—"');
   });
 

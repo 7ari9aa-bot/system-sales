@@ -4,8 +4,7 @@ import { MessageCircle } from "lucide-react";
 import { ANALYTICS_PERIODS, fetchAnalytics } from "@/lib/analyticsApi";
 import { isWorkspaceUnavailableError } from "@/lib/api";
 import { useI18n, useT } from "@/lib/i18n";
-import { DsButton, DsInput, FilterBar } from "@/components/ds";
-import "@/components/ds/ds.css";
+import { cn } from "@/lib/utils";
 import { fmtCount, fmtMoney, fmtPct, num } from "@/components/analytics/dense";
 import { freshnessLabel } from "@/components/analytics/MetricCard";
 
@@ -105,52 +104,62 @@ export function PeriodBar({ period, custom, setPeriod, data, askHref, bare = fal
   const comparisonCode = data?.comparison?.code || (period === "today" ? "same_weekday" : "previous_period");
   const fresh = freshnessLabel(data?.freshness, t, lang, data?.timezone);
   return (
-    <div className={bare ? "" : "sticky top-0 z-20 -mx-1 bg-[hsl(var(--background))] px-1 py-2"}>
-      <FilterBar
-        ariaLabel={t("analytics.period.label", "الفترة")}
-        actions={askHref ? (
-          <Link to={askHref} className="ds-btn ds-btn--secondary ds-btn--sm">
-            <MessageCircle className="h-4 w-4" aria-hidden="true" />
-            {t("analytics.detail.ask", "اسأل المساعد عن هذا الرقم")}
-          </Link>
-        ) : undefined}
-      >
-        <div className="flex flex-wrap gap-1" role="group" aria-label={t("analytics.period.label", "الفترة")}>
+    <div className={bare ? "ms-auto" : "sticky top-0 z-20 -mx-1 bg-background px-1 py-2"}>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className={bare
+            ? "flex flex-wrap gap-1 rounded-full border border-border rounded-2xl border border-border bg-card shadow-card p-0.5"
+            : "flex flex-wrap gap-1"}
+          role="group" aria-label={t("analytics.period.label", "الفترة")}>
           {ANALYTICS_PERIODS.map((p) => (
-            <DsButton key={p} size="sm" variant={period === p ? "primary" : "secondary"}
-              aria-pressed={period === p} onClick={() => setPeriod(p, draft)}>
+            <button key={p} type="button" aria-pressed={period === p}
+              onClick={() => setPeriod(p, draft)}
+              className={bare
+                ? cn("min-h-[38px] rounded-full px-3 py-1 text-[13px] transition-colors",
+                    period === p ? "bg-primary font-semibold text-primary-foreground" : "text-foreground hover:text-primary")
+                : cn("min-h-[38px] rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors",
+                    period === p
+                      ? "bg-primary text-primary-foreground"
+                      : "border border-border bg-card text-muted-foreground hover:text-foreground")}>
               {t(`analytics.period.${p}`, p)}
-            </DsButton>
+            </button>
           ))}
         </div>
         {period === "custom" ? (
           <span className="flex flex-wrap items-center gap-3 text-[12.5px]">
-            <label className="flex items-center gap-1.5">{t("analytics.period.customFrom", "من")}
-              <DsInput type="date" value={draft.since} max={draft.until || todayStr()} aria-invalid={Boolean(draftError)}
+            <label>{t("analytics.period.customFrom", "من")}
+              <input type="date" value={draft.since} max={draft.until || todayStr()} aria-invalid={Boolean(draftError)}
                 onChange={(e) => setDraft({ ...draft, since: e.target.value })}
-                style={{ width: "auto" }} className="tabular-nums" />
+                className="ms-1 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-2 py-1.5 tabular-nums" />
             </label>
-            <label className="flex items-center gap-1.5">{t("analytics.period.customTo", "لحد")}
-              <DsInput type="date" value={draft.until} min={draft.since || undefined} max={todayStr()} aria-invalid={Boolean(draftError)}
+            <label>{t("analytics.period.customTo", "لحد")}
+              <input type="date" value={draft.until} min={draft.since || undefined} max={todayStr()} aria-invalid={Boolean(draftError)}
                 onChange={(e) => setDraft({ ...draft, until: e.target.value })}
-                style={{ width: "auto" }} className="tabular-nums" />
+                className="ms-1 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-2 py-1.5 tabular-nums" />
             </label>
-            <DsButton size="sm" disabled={Boolean(draftError)}
-              onClick={() => setPeriod("custom", draft)}>
+            <button type="button" disabled={Boolean(draftError)}
+              onClick={() => setPeriod("custom", draft)}
+              className="min-h-[38px] rounded-lg bg-primary px-3 font-semibold text-primary-foreground disabled:opacity-50">
               {t("analytics.period.customApply", "اعرض")}
-            </DsButton>
+            </button>
             {draftError && draftError !== "incomplete" ? (
-              <span role="alert" className="text-[var(--ds-danger)]">
+              <span role="alert" className="text-red-600 dark:text-red-400">
                 {t(`analytics.period.customError.${draftError}`)}
               </span>
             ) : null}
           </span>
         ) : null}
-        <span className="text-[12px] tabular-nums text-[var(--ds-ink-muted)]">
+        <span className="text-[12px] text-muted-foreground">
           {t(`analytics.comparison.${comparisonCode}`, "")}
           {fresh ? <> · {fresh}</> : null}
         </span>
-      </FilterBar>
+        {askHref ? (
+          <Link to={askHref}
+            className="ms-auto inline-flex items-center gap-3 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-2 text-[12.5px] font-semibold text-primary hover:underline">
+            <MessageCircle className="h-4 w-4" aria-hidden="true" />
+            {t("analytics.detail.ask", "اسأل المساعد عن هذا الرقم")}
+          </Link>
+        ) : null}
+      </div>
     </div>
   );
 }

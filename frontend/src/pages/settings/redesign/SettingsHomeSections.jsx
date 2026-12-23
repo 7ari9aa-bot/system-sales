@@ -85,9 +85,9 @@ export function ShopApprovalsPage() {
       <div className="px-4 py-3">
         {error ? <p role="alert" className="mb-2 text-[13px] text-destructive">{error}</p> : null}
         {requests === null ? (
-          <p role="status" className="text-[13px] text-muted-foreground">{t("settings.data.loading", "جارٍ التحميل…")}</p>
+          <p className="text-[13px] text-muted-foreground">{t("settings.data.loading", "جارٍ التحميل…")}</p>
         ) : pending.length === 0 ? (
-          <p className="min-w-0 break-words text-[13px] leading-relaxed text-muted-foreground" data-testid="shop-approvals-empty">
+          <p className="text-[13px] leading-relaxed text-muted-foreground" data-testid="shop-approvals-empty">
             {t("rd.shop.approvalsEmpty", "لا توجد طلبات بانتظار الاعتماد الآن. عندما يطلب أحد أعضاء الفريق تغييرًا حساسًا، سيظهر هنا لتعتمده أو ترفضه.")}
           </p>
         ) : (
@@ -112,7 +112,7 @@ export function SetupChecklistLink() {
   return (
     <p className="px-1 text-[13px] leading-relaxed text-muted-foreground">
       {t("rd.shop.setupChecklistDesc")}{" "}
-      <Link to="/setup" className="rounded font-semibold text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--st-focus)]">
+      <Link to="/setup" className="font-semibold text-primary underline">
         {t("rd.shop.setupChecklist")}
       </Link>
     </p>
@@ -130,7 +130,7 @@ export function ShopHistoryPage() {
       title={t("rd.shop.history", "سجل النشاط")}
       desc={t("rd.shop.historySub", "من غيّر ماذا في الإعدادات، ومتى.")}
     >
-      <React.Suspense fallback={<p role="status" className="px-4 py-3 text-[13px] text-muted-foreground">{t("settings.data.loading", "جارٍ التحميل…")}</p>}>
+      <React.Suspense fallback={<p className="px-4 py-3 text-[13px] text-muted-foreground">{t("settings.data.loading", "جارٍ التحميل…")}</p>}>
         <ActivityEmbedded />
       </React.Suspense>
     </DenseGroup>
@@ -148,7 +148,7 @@ export function ShopAdvancedPage() {
       title={t("rd.shop.advanced", "جميع مفاتيح الإعدادات")}
       desc={t("rd.shop.advancedSub", "كل مفاتيح الإعدادات بنطاقها: للمحل أو لفرع أو لمخزن.")}
     >
-      <React.Suspense fallback={<p role="status" className="px-4 py-3 text-[13px] text-muted-foreground">{t("settings.data.loading", "جارٍ التحميل…")}</p>}>
+      <React.Suspense fallback={<p className="px-4 py-3 text-[13px] text-muted-foreground">{t("settings.data.loading", "جارٍ التحميل…")}</p>}>
         <RegistryEmbedded />
       </React.Suspense>
     </DenseGroup>

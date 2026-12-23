@@ -32,7 +32,6 @@
 
 import React from "react";
 import { useI18n, useT } from "@/lib/i18n";
-import { DsButton, StatusBadge } from "@/components/ds";
 
 function formatPublishedAt(iso, lang) {
   if (!iso) return "";
@@ -67,7 +66,11 @@ export default function PublishBar({
   const isNever = versionsLoaded && published == null;
   const publishedAt = published ? formatPublishedAt(published.published_at, lang) : "";
 
-  const statusTone = isLive ? "success" : isDraft || isNever ? "warning" : "neutral";
+  const statusTone = isLive
+    ? "bg-success/15 text-success"
+    : isDraft || isNever
+      ? "bg-warning/15 text-warning"
+      : "bg-surface text-muted-foreground";
   const statusLabel = isLive
     ? t("agentSettings.publish.live", "حية")
     : isDraft
@@ -98,25 +101,26 @@ export default function PublishBar({
       className="rs-publish-bar rs-section-card space-y-2 px-4 py-3"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <StatusBadge tone={statusTone}>
+        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium ${statusTone}`}>
+          <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-current" />
           {statusLabel}
           {published != null ? (
             <span data-testid="agent-publish-live-version" className="tabular-nums">
               {L(`النسخة ${published.version}`, `v${published.version}`)}
             </span>
           ) : null}
-        </StatusBadge>
+        </span>
         {/* Full row on a phone: squeezed between badge and button it wrapped word-by-word. */}
         <p className="min-w-0 w-full text-[12.5px] leading-6 text-muted-foreground sm:w-auto sm:flex-1">{statusText}</p>
-        <DsButton
+        <button
+          type="button"
           data-testid="agent-publish"
           onClick={onPublish}
-          disabled={dirty}
-          loading={publishing}
-          className="shrink-0"
+          disabled={dirty || publishing}
+          className="rs-btn rs-btn-primary shrink-0 disabled:opacity-50"
         >
           {buttonLabel}
-        </DsButton>
+        </button>
       </div>
       {isDraft ? (
         <p className="flex flex-wrap items-center gap-1.5 text-[12px] leading-6 text-muted-foreground">
@@ -125,7 +129,7 @@ export default function PublishBar({
             <span
               key={section}
               data-testid={`agent-publish-change-${section}`}
-              className="rounded-[var(--ds-radius-sm)] border border-[var(--ds-line)] bg-[var(--ds-surface-subtle)] px-2 py-0.5 text-[12px] font-medium text-[var(--ds-ink)]"
+              className="rounded-md border border-border bg-surface px-2 py-0.5 text-[12px] font-medium text-foreground"
             >
               {t(`agentSettings.sections.${section}`, section)}
             </span>
@@ -141,12 +145,12 @@ export default function PublishBar({
         </p>
       ) : null}
       {versionsError ? (
-        <p role="alert" className="text-[12px] leading-6 text-[var(--ds-warning)]">
+        <p role="alert" className="text-[12px] leading-6 text-warning">
           {versionsError}
         </p>
       ) : null}
       {publishError ? (
-        <p role="alert" className="text-[12px] leading-6 text-[var(--ds-danger)]">
+        <p role="alert" className="text-[12px] leading-6 text-destructive">
           {publishError}
         </p>
       ) : null}

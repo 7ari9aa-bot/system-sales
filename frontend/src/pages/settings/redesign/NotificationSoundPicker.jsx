@@ -16,10 +16,7 @@
  * radio.
  */
 import React from "react";
-import { Play } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
-import { DsSelect, IconButton } from "@/components/ds";
-import "@/components/ds/ds.css";
 import { previewSynthTone } from "@/lib/notificationToneSynth";
 import {
   BUILTIN_TONES,
@@ -86,19 +83,18 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
 
   function playButton(tone) {
     return (
-      <IconButton
-        label={t("rd.notif.playTone", { name: toneName(tone) })}
-        variant={playing === tone.id ? "primary" : "secondary"}
-        aria-pressed={playing === tone.id}
+      <button
+        type="button"
+        aria-label={t("rd.notif.playTone", { name: toneName(tone) })}
         data-testid={`sound-play-${tone.id}`}
         onClick={(event) => {
           event.preventDefault();
           play(tone);
         }}
+        className={`rs-play-btn ${playing === tone.id ? "playing" : ""}`}
       >
-        {/* Media play glyphs do not mirror in RTL. */}
-        <Play size={16} aria-hidden="true" />
-      </IconButton>
+        ▶
+      </button>
     );
   }
 
@@ -113,7 +109,7 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
             <div className="rs-row-label">
               <span className="rs-row-label-text">{t(`notif.sound.channel.${channel}`)}</span>
             </div>
-            <DsSelect
+            <select
               aria-label={t(`notif.sound.channel.${channel}`)}
               data-testid={`sound-choice-${channel}`}
               value={current}
@@ -121,14 +117,15 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
                 const tone = tones.find((item) => item.id === event.target.value);
                 if (tone) choose(channel, tone);
               }}
-              className="w-[180px] max-w-full"
+              className="rs-inline-input"
+              style={{ width: 180 }}
             >
               {tones.map((tone) => (
                 <option key={tone.id} value={tone.id} data-testid={`sound-choice-${channel}-${tone.id}`}>
                   {toneName(tone)}{tone.default ? ` ★` : ""}
                 </option>
               ))}
-            </DsSelect>
+            </select>
             {currentTone ? playButton(currentTone) : null}
           </div>
         );
@@ -139,7 +136,7 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
             <span className="rs-row-label-text">{t("notif.sound.channel.shared")}</span>
             <span className="rs-row-helper">{t("notif.sound.shared.desc")}</span>
           </div>
-          <span className="text-sm text-muted-foreground">{toneName(tone)}</span>
+          <span className="text-[13.5px] text-muted-foreground">{toneName(tone)}</span>
           {playButton(tone)}
         </div>
       ))}

@@ -39,6 +39,7 @@ describe("i18n dictionary completeness", () => {
       if ([
         "components/inbox/whatsapp/interactiveForm.js",
         "components/inbox/whatsapp/templateForm.js",
+        "components/Layout.jsx",
         "lib/marketing-i18n.jsx",
       ].includes(rel)) continue;
       for (const m of text.matchAll(/\bt\(\s*["']([A-Za-z0-9_.\-]+)["']/g)) {

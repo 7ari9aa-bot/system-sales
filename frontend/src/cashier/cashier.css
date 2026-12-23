@@ -67,12 +67,6 @@
 /* Work surfaces fill the fixed-height <main> exactly and never grow past it. */
 .cashier-root.cashier-fixed { height: 100%; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 .cashier-root.cashier-fixed > * { min-height: 0; }
-/* المرتجع والاستبدال: سطح عمل ثابت عند lg فقط (جدولان جنب بعض يتمدّدان،
-   الصفحة لا تتمرّر، كل جدول سكروله لوحده)؛ تحت lg صفحة عادية تتمرّر. */
-@media (min-width: 1024px) {
-  .cashier-root.cashier-fixed-lg { height: 100%; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
-  .cashier-root.cashier-fixed-lg > * { min-height: 0; }
-}
 /* الوضع الداكن في الكاشير بـclass صريح (cashier-dark) بيحطه CashierApp لما الثيم
    المحسوم (resolvedTheme) داكن — مش موروث من .dark مباشرة، عشان أصناف Tailwind
    `dark:` تفضل مقفولة جوه الكاشير والتوكنز هي اللي تقلب. الأسطح والنصوص المحايدة

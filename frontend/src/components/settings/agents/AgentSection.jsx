@@ -15,7 +15,6 @@ import React from "react";
 import { Check, TriangleAlert } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { useSaveFeedback } from "@/components/settings/redesign/SettingsSaveFeedback";
-import { DsButton } from "@/components/ds";
 
 /** The field names the save-verification reports, in the owner's words.
  *  A field the server never returns (a future one, or a rename) falls back to
@@ -123,13 +122,13 @@ export default function AgentSection({
             {t("agentSettings.saving")}
           </span>
         ) : status.kind === "saved" && savedDraftKey === draftKey ? (
-          <span data-testid={`${testId}-saved`} role="status" className="flex items-center gap-1 text-[12px] font-medium text-[var(--ds-success)]">
+          <span data-testid={`${testId}-saved`} role="status" className="flex items-center gap-1 text-[12px] font-medium text-success">
             <Check className="h-3.5 w-3.5" />
             {t("agentSettings.saved")}
           </span>
         ) : dirty ? (
-          <span data-testid={`${testId}-dirty`} className="inline-flex items-center gap-1 text-[12px] text-[var(--ds-warning)]">
-            <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-[var(--ds-warning)]" />
+          <span data-testid={`${testId}-dirty`} className="inline-flex items-center gap-1 text-[12px] text-warning">
+            <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-warning" />
             {t("agentSettings.unsaved")}
           </span>
         ) : null}
@@ -138,17 +137,17 @@ export default function AgentSection({
       <div className="rs-section-card">
       <div className="rs-agent-fields">{children}</div>
       {status.kind === "partial" ? (
-        <p data-testid={`${testId}-not-stored`} role="alert" className="mt-3 flex items-center gap-1.5 text-[12.5px] text-[var(--ds-warning)]">
+        <p data-testid={`${testId}-not-stored`} role="alert" className="mt-3 flex items-center gap-1.5 text-[12.5px] text-warning">
           <TriangleAlert className="h-4 w-4 shrink-0" />
           {notStoredText(status.unstored, t)}
         </p>
       ) : null}
       {status.kind === "error" ? (
-        <p data-testid={`${testId}-error`} role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px] text-[var(--ds-danger)]">
+        <p data-testid={`${testId}-error`} role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px] text-destructive">
           {saveErrorText(status.error, t)}
-          <DsButton variant="ghost" size="sm" onClick={() => saveRef.current?.()}>
+          <button type="button" onClick={() => saveRef.current?.()} className="font-medium underline">
             {t("agentSettings.retry")}
-          </DsButton>
+          </button>
         </p>
       ) : null}
       </div>
@@ -195,7 +194,7 @@ export function Segmented({ value, options, onChange, ariaLabel }) {
           role="radio"
           aria-checked={value === opt.value}
           onClick={() => onChange(opt.value)}
-          className={`rs-pick-chip min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)] ${value === opt.value ? "sel" : ""}`}
+          className={`rs-pick-chip ${value === opt.value ? "sel" : ""}`}
         >
           {opt.label}
         </button>

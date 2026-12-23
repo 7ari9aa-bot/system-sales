@@ -13,10 +13,9 @@ import React from "react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell from "@/components/settings/SettingsShell";
-import { Notice, PageState, StatusBadge } from "@/components/ds";
-import "@/components/ds/ds.css";
-import { InvoicesPanel, currentPlanPriceLabel, renewalValue } from "@/components/settings/BillingPanels";
-import { formatDay } from "@/components/settings/ui/humanize";
+import { SettingsNotice } from "@/components/settings/ui";
+import { InvoicesPanel, renewalValue } from "@/components/settings/BillingPanels";
+import { formatMoney, formatDay } from "@/components/settings/ui/humanize";
 import { planNameFor } from "@/lib/planCatalogue";
 import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
 import SettingsSubNav, { useLegacyHashRedirect } from "@/components/settings/redesign/SettingsSubNav";
@@ -37,8 +36,11 @@ export function planContextRows(subscription, t, lang) {
     { label: t("settings.billing.plan.name"), value: plan ? planNameFor(plan, lang) : t("settings.billing.plan.unknown") },
     {
       label: t("settings.billing.plan.price"),
-      // Guarded: the legacy USD plan row never renders as a price.
-      value: currentPlanPriceLabel(plan, t, lang),
+      value: plan
+        ? Number(plan.price) === 0
+          ? t("rd.billing.free")
+          : `${formatMoney(plan.price, plan.currency, lang)} / ${plan.interval === "year" ? t("settings.billing.plan.year") : t("settings.billing.plan.month")}`
+        : "—",
     },
     {
       label: t("settings.billing.plan.status"),
@@ -81,7 +83,6 @@ export function AdvancedBillingSettings({ page = "billing", embedded = false } =
   const { lang } = useI18n();
   const [subscription, setSubscription] = React.useState(null);
   const [error, setError] = React.useState("");
-  const [reloadKey, setReloadKey] = React.useState(0);
 
   // Invoices and renewal are independent pages: they neither fetch the
   // subscription nor inherit its error banner.
@@ -98,27 +99,20 @@ export function AdvancedBillingSettings({ page = "billing", embedded = false } =
     return () => {
       alive = false;
     };
-  }, [page, reloadKey]);
+  }, [page]);
 
   const rows = subscription ? planContextRows(subscription, t, lang) : null;
 
   const current = BILLING_PAGES.find((item) => item.page === page) || BILLING_PAGES[0];
   const body = (
     <>
-      {current.page === "billing" && error && (
-        <Notice
-          tone="danger"
-          action={{ label: t("common.retry"), onClick: () => setReloadKey((n) => n + 1) }}
-        >
-          {t("rd.billing.loadError", "تعذّر تحميل بيانات الخطة.")}
-        </Notice>
-      )}
+      {current.page === "billing" && error && <SettingsNotice tone="error">{error}</SettingsNotice>}
 
       {current.page === "billing" && (
       <SectionRail title={t("rd.billing.plan.title")} desc={t("rd.adv.billingPlanDesc")}>
         <div data-testid="rd-billing-plan">
           {rows === null ? (
-            error ? null : <PageState kind="loading" title={t("settings.data.loading")} />
+            <p className="py-2 text-[13px] text-muted-foreground">{error ? t("rd.billing.loadError", "تعذّر تحميل بيانات الخطة.") : t("settings.data.loading")}</p>
           ) : (
             <>
               <div className="rs-row">
@@ -126,8 +120,8 @@ export function AdvancedBillingSettings({ page = "billing", embedded = false } =
                   <span className="rs-row-label-text" data-testid="rd-billing-plan-name">{rows[0].value}</span>
                   <span className="rs-row-helper">{rows[2].label}</span>
                 </span>
-                <StatusBadge tone={subscription?.status === "active" ? "success" : subscription?.status === "trialing" ? "warning" : subscription?.status === "past_due" ? "danger" : "neutral"}>{rows[2].value}</StatusBadge>
-                <span className="text-[16px] font-bold tabular-nums"><bdi>{rows[1].value}</bdi></span>
+                <span className="rs-pill rs-pill-grey">{rows[2].value}</span>
+                <span className="text-[16px] font-bold">{rows[1].value}</span>
               </div>
               {rows.slice(3).map((row, index) => (
                 <div
@@ -149,8 +143,8 @@ export function AdvancedBillingSettings({ page = "billing", embedded = false } =
           </p>
         </div>
         <div className="rs-card-foot">
-          <Link to="/settings/plan?tab=compare" className="ds-btn ds-btn--primary">{t("billing.upgrade", "ترقية الخطة")}</Link>
-          <Link to="/settings/plan?tab=compare" className="ds-btn ds-btn--secondary">{t("rd.billing.planChange.title")}</Link>
+          <Link to="/settings/plan?tab=compare" className="rs-btn rs-btn-primary">{t("billing.upgrade", "ترقية الخطة")}</Link>
+          <Link to="/settings/plan?tab=compare" className="rs-btn">{t("rd.billing.planChange.title")}</Link>
         </div>
       </SectionRail>
       )}

@@ -295,14 +295,14 @@ for (const [name, width, height] of [["wide", 1920, 1080], ["scaled", 1536, 864]
       await openSettings(page, route);
       const g = await geometry(page);
       expect(g.overflow, `${route} horizontal overflow`).toBeLessThanOrEqual(0);
-      // ds tokens (2026-12-23): white sidebar surface, warm ds line.
+      // Exact prototype tokens: white sidebar, never warm beige.
       expect(g.sidebarBg, `${route} sidebar background`).toBe("rgb(255, 255, 255)");
       expect(g.searchInSidebar, `${route} search inside sidebar`).toBe(true);
       expect(g.contentWidth, `${route} content width`).toBeLessThanOrEqual(1280);
       expect(g.h1Font, `${route} h1 size`).toBe("22px");
       expect(g.h1Weight, `${route} h1 weight`).toBe("700");
       if (g.cardRadius !== null) expect(g.cardRadius, `${route} card radius`).toBe("12px");
-      if (g.cardBorder !== null) expect(g.cardBorder, `${route} card border`).toBe("rgb(221, 218, 213)"); // --ds-line
+      if (g.cardBorder !== null) expect(g.cardBorder, `${route} card border`).toBe("rgb(226, 228, 230)");
       if (width > 920) {
         expect(g.sidebarWidth, `${route} sidebar width`).toBe(248);
         expect(g.sidebarX, `${route} sidebar on physical left`).toBe(0);

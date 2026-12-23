@@ -8,16 +8,13 @@ import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavaila
 import useSalesStats from "@/hooks/useSalesStats";
 import { useActiveSector } from "@/hooks/useActiveSector";
 import { useAuth } from "@/lib/AuthContext";
-import { DashSkeleton } from "@/components/dashboard/DashCard";
-import { useT } from "@/lib/i18n";
-import "@/components/ds/ds.css";
+import { Skeleton } from "@/components/dashboard/ui";
 
 /**
  * الداشبورد الرئيسية — تتكيف وتتحول بالكامل إلى لوحة تحكم التطبيق المفعّل للمتجر.
  * التطبيق المعتمد حالياً هو تطبيق الملابس: فتكون الداشبورد بالكامل مخصصة لقطاع الملابس ومكوناتها التخصصية.
  */
 export default function Home() {
-  const t = useT();
   const { user, isLoadingAuth } = useAuth();
   const { sector } = useActiveSector();
   const live = useSalesStats();
@@ -39,12 +36,12 @@ export default function Home() {
   // of the apparel dashboard for a non-apparel account (A38).
   if (isLoadingAuth || !user) {
     return (
-      <div className="space-y-4" role="status" aria-busy="true" aria-label={t("home.loading", "Loading the dashboard…")}>
-        <DashSkeleton className="h-7 w-56" />
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
-          {[0, 1, 2, 3, 4].map((i) => <DashSkeleton key={i} className="h-28" />)}
+      <div className="space-y-4" role="status" aria-busy="true" aria-label="جارٍ تحميل لوحة التحكم">
+        <Skeleton className="h-7 w-56" />
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-28" />)}
         </div>
-        <DashSkeleton className="h-64" />
+        <Skeleton className="h-64" />
       </div>
     );
   }
@@ -55,11 +52,11 @@ export default function Home() {
 
   // Fallback لأي قطاع مستقبلي
   return (
-    <div className="animate-fade-in grid h-full min-w-0 grid-rows-[auto_auto_minmax(0,1fr)] gap-4">
+    <div className="animate-fade-in grid h-full grid-rows-[auto_auto_minmax(0,1fr)] gap-5">
       <h1 className="sr-only">لوحة التحكم — آخر 30 يومًا</h1>
       <BusinessPulse />
       <NeedsAttention />
-      <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         <div className="xl:col-span-2 min-h-0">
           <SalesPerformance />
         </div>

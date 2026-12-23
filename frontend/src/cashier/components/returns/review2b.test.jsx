@@ -28,26 +28,19 @@ describe("review2-b returns/products fixes", () => {
     expect(ar).toContain("لا توجد مرتجعات بعد");
   });
 
-  it("returns tables sit side by side from 1024px with compact half-width columns", () => {
-    // HAMED 2026-12-23: returns side by side like exchange, not stacked until 1800px.
-    // Half width at a 1024 till is ~316px/table, so pairTableLayout.css compacts columns
-    // and steps reference columns aside by available width; the e2e table-columns spec
-    // proves row number/total unclipped, no sideways scroll, name >= 64px.
+  it("returns tables stack until 1800px so columns are not clipped in a half-width table", () => {
+    // At 2xl (1536-1799) each half was ~600px: the items table scrolled sideways and the
+    // product-name column was crushed to 0. Same breakpoint as exchanges.
     const src = readFileSync(new URL("../../routes/_authed/returns.index.jsx", import.meta.url), "utf8");
-    expect(src).toContain("pair-tables grid grid-cols-1 items-start gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:items-stretch");
-    expect(src).toContain("pairTableLayout.css");
-    expect(src).not.toContain("min-[1800px]:grid-cols-2");
+    expect(src).toContain("min-[1800px]:grid-cols-2");
     expect(src).not.toContain("2xl:grid-cols-2");
-    // Bottom scroll room at least the sticky actions bar (h-9 buttons +
-    // py-2 + border = 54px, ~102px when wrapped) plus a gap, so the
-    // totals card and second table scroll fully clear of the bar.
-    expect(src).toContain("pb-32");
+    expect(src).not.toMatch(/(^|[^2])xl:grid-cols-2/);
   });
 
   it("product price keeps currency with the amount and filter selects have a positioned arrow", () => {
     const src = readFileSync(new URL("../products/ProductsCatalogPage.jsx", import.meta.url), "utf8");
     expect(src).toContain("whitespace-nowrap text-[15px]");
-    // Phase 3: filter selects are DsSelect (native arrow kept, ds-input shell)
-    expect(src).toContain("<DsSelect");
+    expect(src).toContain("appearance-none pe-9");
+    expect(src).toContain("bg-[position:left_0.75rem_center]");
   });
 });

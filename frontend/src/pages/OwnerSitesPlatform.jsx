@@ -2,10 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import {
-  Card, DsButton, DsInput, DsTextarea, Notice, PageState, StatusBadge, Tabs,
-} from "@/components/ds";
-import "@/components/ds/ds.css";
+import { Badge, SectionCard } from "@/components/dashboard/ui";
 import { cn } from "@/lib/utils";
 import { TableFillerRows } from "@/lib/tableDensity";
 
@@ -26,25 +23,9 @@ const PANELS = [
 ];
 
 const BASE = "/owner/sites-platform";
-// ds renderings of the page's repeated shapes (dashboard/ui retired here).
-const BADGE_TONE = {
-  success: "success", warning: "warning", destructive: "danger",
-  primary: "action", muted: "neutral",
-};
-function Badge({ tone = "muted", children }) {
-  return <StatusBadge tone={BADGE_TONE[tone] || "neutral"}>{children}</StatusBadge>;
-}
-function SectionCard({ title, children }) {
-  return (
-    <Card className="min-w-0" style={{ padding: 16 }}>
-      {title && <h2 className="mb-3 text-[15px] font-semibold leading-snug text-[var(--ds-ink)]">{title}</h2>}
-      {children}
-    </Card>
-  );
-}
-function Btn(props) {
-  return <DsButton variant="secondary" size="sm" {...props} />;
-}
+const INPUT = "w-full rounded-lg border border-border bg-background px-3 py-2 text-[13px]";
+const BTN =
+  "inline-flex items-center gap-3 rounded-lg border border-border px-3 py-1.5 text-[12.5px] font-medium hover:bg-surface disabled:opacity-50";
 
 function when(value) {
   if (!value) return "—";
@@ -168,14 +149,14 @@ export default function OwnerSitesPlatform() {
     act(`sync:${link.site_id}`, () => patch(`fihrist-links/${link.site_id}`, { sync_enabled: !link.sync_enabled }), link.sync_enabled ? L("تتوقّف المزامنة.", "Sync paused.") : L("فُعّلت المزامنة.", "Sync resumed."));
   }
 
-  const th = "h-8 px-2.5 py-0 text-start font-semibold text-[var(--ds-table-head-ink)]";
-  const td = "h-[34px] px-2.5 py-0 align-middle tabular-nums";
+  const th = "h-8 px-2.5 py-0 text-start font-medium";
+  const td = "h-[34px] px-2.5 py-0 align-middle";
 
   // Normal panel tables: numbered real rows only, no filler.
   function table(head, body) {
     const numbered = React.Children.map(body, (row, index) =>
       React.cloneElement(row, {}, [
-        <td key="density-num" className="num h-[34px] w-10 px-2.5 py-0 text-center text-xs text-[var(--ds-ink-muted)]">
+        <td key="density-num" className="num h-[34px] w-10 px-2.5 py-0 text-center text-xs text-muted-foreground">
           {index + 1}
         </td>,
         ...React.Children.toArray(row.props.children),
@@ -185,8 +166,8 @@ export default function OwnerSitesPlatform() {
       <>
         <div className="overflow-auto scroll-slim">
           <table className="w-full text-[12.5px]">
-            <thead className="sticky top-0 z-10 bg-[var(--ds-table-head-bg)]">
-              <tr className="border-b border-[var(--ds-line)] text-[11px] text-[var(--ds-ink-muted)]">
+            <thead className="sticky top-0 z-10 bg-card">
+              <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
                 <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-medium">م</th>
                 {head.map((h, index) => (
                   <th key={`${h}-${index}`} className={th}>{h}</th>
@@ -204,7 +185,7 @@ export default function OwnerSitesPlatform() {
     );
   }
 
-  const empty = <p role="status" className="py-3 text-center text-[13px] text-[var(--ds-ink-muted)]">{L("لا توجد بيانات.", "Nothing here yet.")}</p>;
+  const empty = <p className="py-1.5 text-center text-[13px] text-muted-foreground">{L("لا توجد بيانات.", "Nothing here yet.")}</p>;
 
   function render() {
     // Legal pages are an editor card list, not a data table: no filler.
@@ -213,8 +194,8 @@ export default function OwnerSitesPlatform() {
       return table(
         [L("الموقع", "Site"), L("التصميم", "Design"), L("المبلغ", "Amount"), L("الحالة", "Status"), L("مرجع الدفع", "Payment ref"), L("التاريخ", "Date")],
         rows.map((o) => (
-          <tr key={o.id} className="border-b border-[var(--ds-line)]">
-            <td className={td}><div className="font-medium"><bdi>{o.site_name}</bdi></div><div className="text-[11px] text-[var(--ds-ink-muted)]" dir="ltr">{o.slug}</div></td>
+          <tr key={o.id} className="border-b border-border/60">
+            <td className={td}><div className="font-medium">{o.site_name}</div><div className="text-[11px] text-muted-foreground" dir="ltr">{o.slug}</div></td>
             <td className={td}>{o.design}</td>
             <td className={td}>{Number(o.amount_egp).toLocaleString()} {L("ج.م", "EGP")}</td>
             <td className={td}><Badge tone={ORDER_TONE[o.status] || "muted"}>{o.status}</Badge></td>
@@ -227,8 +208,8 @@ export default function OwnerSitesPlatform() {
       return table(
         [L("الموقع", "Site"), L("التصميم", "Design"), L("الحالة", "Status"), L("منتجات", "Products"), L("طلبات", "Orders"), L("مفتوحة", "Open"), L("الإيراد (ج.م)", "Revenue (EGP)"), L("زيارات 30 يوم", "Views 30d"), L("كوبونات نشطة", "Active coupons"), L("رسائل", "Messages"), ""],
         rows.map((s) => (
-          <tr key={s.id} className="border-b border-[var(--ds-line)]">
-            <td className={td}><div className="font-medium"><bdi>{s.name}</bdi></div><a className="text-[11px] font-medium text-[var(--ds-action-soft-ink)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ds-focus)]" dir="ltr" href={`https://${s.slug}.sites.fihrist.world`} target="_blank" rel="noreferrer noopener">{s.slug}</a></td>
+          <tr key={s.id} className="border-b border-border/60">
+            <td className={td}><div className="font-medium">{s.name}</div><a className="text-[11px] text-primary" dir="ltr" href={`https://${s.slug}.sites.fihrist.world`} target="_blank" rel="noreferrer noopener">{s.slug}</a></td>
             <td className={td}>{s.design}</td>
             <td className={td}><Badge tone={s.status === "active" ? "success" : "warning"}>{s.status}</Badge></td>
             <td className={td}>{s.products}</td>
@@ -239,9 +220,9 @@ export default function OwnerSitesPlatform() {
             <td className={td}>{s.coupons}</td>
             <td className={td}>{s.messages}</td>
             <td className={cn(td, "text-end")}>
-              <Btn disabled={busy === `site:${s.id}`} onClick={() => toggleSite(s)}>
+              <button type="button" className={BTN} disabled={busy === `site:${s.id}`} onClick={() => toggleSite(s)}>
                 {s.status === "suspended" ? L("تفعيل", "Reactivate") : L("إيقاف", "Suspend")}
-              </Btn>
+              </button>
             </td>
           </tr>
         ))
@@ -250,11 +231,11 @@ export default function OwnerSitesPlatform() {
       return table(
         [L("التصميم", "Design"), L("السعر (ج.م)", "Price (EGP)"), L("المعرض", "Gallery"), L("مواقع", "Sites"), ""],
         rows.map((d) => (
-          <tr key={d.key} className="border-b border-[var(--ds-line)]">
-            <td className={td}><div className="font-medium">{d.name}</div><div className="text-[11px] text-[var(--ds-ink-muted)]" dir="ltr">{d.key}</div></td>
+          <tr key={d.key} className="border-b border-border/60">
+            <td className={td}><div className="font-medium">{d.name}</div><div className="text-[11px] text-muted-foreground" dir="ltr">{d.key}</div></td>
             <td className={td}>
               {edit?.key === d.key ? (
-                <DsInput style={{ width: 112 }} className="tabular-nums" type="number" min="0" value={edit.price} aria-label={L("السعر (ج.م)", "Price (EGP)")} onChange={(e) => setEdit({ ...edit, price: e.target.value })} />
+                <input className={cn(INPUT, "w-28")} type="number" min="0" value={edit.price} onChange={(e) => setEdit({ ...edit, price: e.target.value })} />
               ) : (
                 Number(d.price_egp).toLocaleString()
               )}
@@ -264,13 +245,13 @@ export default function OwnerSitesPlatform() {
             <td className={cn(td, "text-end whitespace-nowrap")}>
               {edit?.key === d.key ? (
                 <>
-                  <Btn disabled={busy === `design:${d.key}`} onClick={() => saveDesign(d)}>{L("حفظ", "Save")}</Btn>{" "}
-                  <Btn onClick={() => setEdit(null)}>{L("إلغاء", "Cancel")}</Btn>
+                  <button type="button" className={BTN} disabled={busy === `design:${d.key}`} onClick={() => saveDesign(d)}>{L("حفظ", "Save")}</button>{" "}
+                  <button type="button" className={BTN} onClick={() => setEdit(null)}>{L("إلغاء", "Cancel")}</button>
                 </>
               ) : (
                 <>
-                  <Btn onClick={() => setEdit({ key: d.key, price: String(d.price_egp) })}>{L("تعديل السعر", "Edit price")}</Btn>{" "}
-                  <Btn disabled={busy === `list:${d.key}`} onClick={() => toggleListed(d)}>{d.is_listed ? L("إخفاء", "Hide") : L("إظهار", "Show")}</Btn>
+                  <button type="button" className={BTN} onClick={() => setEdit({ key: d.key, price: String(d.price_egp) })}>{L("تعديل السعر", "Edit price")}</button>{" "}
+                  <button type="button" className={BTN} disabled={busy === `list:${d.key}`} onClick={() => toggleListed(d)}>{d.is_listed ? L("إخفاء", "Hide") : L("إظهار", "Show")}</button>
                 </>
               )}
             </td>
@@ -281,11 +262,11 @@ export default function OwnerSitesPlatform() {
       return table(
         [L("الحد", "Limit"), L("القيمة", "Value"), ""],
         rows.map((l) => (
-          <tr key={l.key} className="border-b border-[var(--ds-line)]">
-            <td className={td}><div className="font-medium">{l.label || l.key}</div><div className="text-[11px] text-[var(--ds-ink-muted)]" dir="ltr">{l.key}</div></td>
+          <tr key={l.key} className="border-b border-border/60">
+            <td className={td}><div className="font-medium">{l.label || l.key}</div><div className="text-[11px] text-muted-foreground" dir="ltr">{l.key}</div></td>
             <td className={td}>
               {edit?.key === l.key ? (
-                <DsInput style={{ width: 128 }} className="tabular-nums" type="number" min="0" value={edit.value} aria-label={L("القيمة", "Value")} onChange={(e) => setEdit({ ...edit, value: e.target.value })} />
+                <input className={cn(INPUT, "w-32")} type="number" min="0" value={edit.value} onChange={(e) => setEdit({ ...edit, value: e.target.value })} />
               ) : (
                 Number(l.value).toLocaleString()
               )}
@@ -293,11 +274,11 @@ export default function OwnerSitesPlatform() {
             <td className={cn(td, "text-end whitespace-nowrap")}>
               {edit?.key === l.key ? (
                 <>
-                  <Btn disabled={busy === `limit:${l.key}`} onClick={() => saveLimit(l)}>{L("حفظ", "Save")}</Btn>{" "}
-                  <Btn onClick={() => setEdit(null)}>{L("إلغاء", "Cancel")}</Btn>
+                  <button type="button" className={BTN} disabled={busy === `limit:${l.key}`} onClick={() => saveLimit(l)}>{L("حفظ", "Save")}</button>{" "}
+                  <button type="button" className={BTN} onClick={() => setEdit(null)}>{L("إلغاء", "Cancel")}</button>
                 </>
               ) : (
-                <Btn onClick={() => setEdit({ key: l.key, value: String(l.value) })}>{L("تعديل", "Edit")}</Btn>
+                <button type="button" className={BTN} onClick={() => setEdit({ key: l.key, value: String(l.value) })}>{L("تعديل", "Edit")}</button>
               )}
             </td>
           </tr>
@@ -305,39 +286,39 @@ export default function OwnerSitesPlatform() {
       );
     if (panel === "legal")
       return (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {rows.map((p) => (
-            <div key={p.slug} className="rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] p-4">
+            <div key={p.slug} className="rounded-xl border border-border p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <span className="font-medium">{p.title}</span>{" "}
                   <Badge tone={p.is_draft ? "warning" : "success"}>{p.is_draft ? L("مسودة", "Draft") : L("منشورة", "Published")}</Badge>
-                  <div className="mt-0.5 text-[11px] text-[var(--ds-ink-muted)]">{(p.sections || []).length} {L("أقسام", "sections")} · {when(p.updated_at)}</div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">{(p.sections || []).length} {L("أقسام", "sections")} · {when(p.updated_at)}</div>
                 </div>
                 {edit?.slug !== p.slug && (
                   <div className="flex gap-3">
-                    <Btn onClick={() => setEdit({ slug: p.slug, title: p.title, summary: p.summary || "", sections: (p.sections || []).map((s) => ({ title: s.title || "", body: s.body || "" })) })}>{L("تعديل", "Edit")}</Btn>
-                    <Btn disabled={busy === `pub:${p.slug}`} onClick={() => publishLegal(p, p.is_draft)}>{p.is_draft ? L("نشر", "Publish") : L("إرجاع لمسودة", "Unpublish")}</Btn>
+                    <button type="button" className={BTN} onClick={() => setEdit({ slug: p.slug, title: p.title, summary: p.summary || "", sections: (p.sections || []).map((s) => ({ title: s.title || "", body: s.body || "" })) })}>{L("تعديل", "Edit")}</button>
+                    <button type="button" className={BTN} disabled={busy === `pub:${p.slug}`} onClick={() => publishLegal(p, p.is_draft)}>{p.is_draft ? L("نشر", "Publish") : L("إرجاع لمسودة", "Unpublish")}</button>
                   </div>
                 )}
               </div>
               {edit?.slug === p.slug && (
-                <div className="mt-4 space-y-3">
-                  <DsInput value={edit.title} maxLength={120} aria-label={L("العنوان", "Title")} onChange={(e) => setEdit({ ...edit, title: e.target.value })} placeholder={L("العنوان", "Title")} />
-                  <DsInput value={edit.summary} maxLength={400} aria-label={L("ملخص", "Summary")} onChange={(e) => setEdit({ ...edit, summary: e.target.value })} placeholder={L("ملخص", "Summary")} />
+                <div className="mt-4 space-y-4">
+                  <input className={INPUT} value={edit.title} maxLength={120} onChange={(e) => setEdit({ ...edit, title: e.target.value })} placeholder={L("العنوان", "Title")} />
+                  <input className={INPUT} value={edit.summary} maxLength={400} onChange={(e) => setEdit({ ...edit, summary: e.target.value })} placeholder={L("ملخص", "Summary")} />
                   {edit.sections.map((s, i) => (
-                    <div key={i} className="rounded-[var(--ds-radius-md)] border border-[var(--ds-line)] p-2">
+                    <div key={i} className="rounded-lg border border-border/70 p-2">
                       <div className="flex gap-3">
-                        <DsInput value={s.title} maxLength={160} aria-label={L("عنوان القسم", "Section title")} onChange={(e) => setEdit({ ...edit, sections: edit.sections.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} placeholder={L("عنوان القسم", "Section title")} />
-                        <Btn aria-label={L("حذف القسم", "Remove section")} disabled={edit.sections.length <= 1} onClick={() => setEdit({ ...edit, sections: edit.sections.filter((_, j) => j !== i) })}><Trash2 className="h-4 w-4" /></Btn>
+                        <input className={INPUT} value={s.title} maxLength={160} onChange={(e) => setEdit({ ...edit, sections: edit.sections.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} placeholder={L("عنوان القسم", "Section title")} />
+                        <button type="button" className={BTN} aria-label={L("حذف القسم", "Remove section")} disabled={edit.sections.length <= 1} onClick={() => setEdit({ ...edit, sections: edit.sections.filter((_, j) => j !== i) })}><Trash2 className="h-4 w-4" /></button>
                       </div>
-                      <DsTextarea className="mt-2 min-h-[90px]" value={s.body} maxLength={6000} aria-label={L("نص القسم", "Section text")} onChange={(e) => setEdit({ ...edit, sections: edit.sections.map((x, j) => (j === i ? { ...x, body: e.target.value } : x)) })} placeholder={L("نص القسم", "Section text")} />
+                      <textarea className={cn(INPUT, "mt-2 min-h-[90px]")} value={s.body} maxLength={6000} onChange={(e) => setEdit({ ...edit, sections: edit.sections.map((x, j) => (j === i ? { ...x, body: e.target.value } : x)) })} placeholder={L("نص القسم", "Section text")} />
                     </div>
                   ))}
                   <div className="flex flex-wrap gap-3">
-                    <Btn disabled={edit.sections.length >= 40} onClick={() => setEdit({ ...edit, sections: [...edit.sections, { title: "", body: "" }] })}><Plus className="h-4 w-4" />{L("قسم جديد", "Add section")}</Btn>
-                    <Btn disabled={busy === `legal:${p.slug}`} onClick={() => saveLegal(p)}>{L("حفظ كمسودة", "Save as draft")}</Btn>
-                    <Btn onClick={() => setEdit(null)}>{L("إلغاء", "Cancel")}</Btn>
+                    <button type="button" className={BTN} disabled={edit.sections.length >= 40} onClick={() => setEdit({ ...edit, sections: [...edit.sections, { title: "", body: "" }] })}><Plus className="h-4 w-4" />{L("قسم جديد", "Add section")}</button>
+                    <button type="button" className={BTN} disabled={busy === `legal:${p.slug}`} onClick={() => saveLegal(p)}>{L("حفظ كمسودة", "Save as draft")}</button>
+                    <button type="button" className={BTN} onClick={() => setEdit(null)}>{L("إلغاء", "Cancel")}</button>
                   </div>
                 </div>
               )}
@@ -349,21 +330,21 @@ export default function OwnerSitesPlatform() {
       return table(
         [L("الموقع", "Site"), L("المفتاح", "Key"), L("آخر مزامنة", "Last sync"), L("الحالة", "Result"), L("منتجات", "Products"), L("المزامنة", "Sync"), ""],
         rows.map((k) => (
-          <tr key={k.site_id} className="border-b border-[var(--ds-line)]">
+          <tr key={k.site_id} className="border-b border-border/60">
             <td className={td}>{k.site?.name || k.site_id}</td>
             <td className={td} dir="ltr">…{k.key_hint}</td>
             <td className={td}>{when(k.last_sync_at)}</td>
-            <td className={td}>{k.last_sync_status ? <Badge tone={k.last_sync_status === "ok" ? "success" : "destructive"}>{k.last_sync_status}</Badge> : "—"}{k.last_sync_error && <div className="mt-1 max-w-[260px] text-[11px] text-[var(--ds-danger)]">{k.last_sync_error}</div>}</td>
+            <td className={td}>{k.last_sync_status ? <Badge tone={k.last_sync_status === "ok" ? "success" : "destructive"}>{k.last_sync_status}</Badge> : "—"}{k.last_sync_error && <div className="mt-1 max-w-[260px] text-[11px] text-destructive">{k.last_sync_error}</div>}</td>
             <td className={td}>{k.last_sync_count ?? "—"}</td>
             <td className={td}><Badge tone={k.sync_enabled ? "success" : "warning"}>{k.sync_enabled ? L("تعمل", "On") : L("موقوفة", "Paused")}</Badge></td>
-            <td className={cn(td, "text-end")}><Btn disabled={busy === `sync:${k.site_id}`} onClick={() => toggleSync(k)}>{k.sync_enabled ? L("إيقاف", "Pause") : L("استئناف", "Resume")}</Btn></td>
+            <td className={cn(td, "text-end")}><button type="button" className={BTN} disabled={busy === `sync:${k.site_id}`} onClick={() => toggleSync(k)}>{k.sync_enabled ? L("إيقاف", "Pause") : L("استئناف", "Resume")}</button></td>
           </tr>
         ))
       );
     return table(
       [L("الإجراء", "Action"), L("الهدف", "Target"), L("بواسطة", "By"), L("التاريخ", "Date")],
       rows.map((a) => (
-        <tr key={a.id} className="border-b border-[var(--ds-line)]">
+        <tr key={a.id} className="border-b border-border/60">
           <td className={td} dir="ltr">{a.action}</td>
           <td className={td} dir="ltr">{a.target || "—"}</td>
           <td className={td}>{a.actor || L("النظام (تلقائي)", "System (automatic)")}</td>
@@ -374,38 +355,40 @@ export default function OwnerSitesPlatform() {
   }
 
   return (
-    <div aria-busy={loading || undefined}>
-      <div className="mb-3 flex flex-wrap items-end gap-3">
-        <Tabs
-          ariaLabel={L("أقسام منصة المواقع", "Sites platform sections")}
-          value={panel}
-          onChange={setPanel}
-          items={PANELS.map((item) => ({ value: item.id, label: lang === "ar" ? item.ar : item.en }))}
-        />
-        <DsButton variant="secondary" className="ms-auto" onClick={load} disabled={loading}>
-          <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} aria-hidden />
+    <div>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        {PANELS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setPanel(item.id)}
+            className={cn("rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors", panel === item.id ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-surface")}
+          >
+            {lang === "ar" ? item.ar : item.en}
+          </button>
+        ))}
+        <button type="button" className={cn(BTN, "ms-auto")} onClick={load} disabled={loading}>
+          <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
           {L("تحديث", "Refresh")}
-        </DsButton>
+        </button>
       </div>
 
-      {error && <div className="mb-3"><Notice tone="danger">{error}</Notice></div>}
-      {notice && <div className="mb-3"><Notice tone="success">{notice}</Notice></div>}
+      {error && <div role="alert" className="mb-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-[13px] text-destructive">{error}</div>}
+      {notice && <div role="status" className="mb-3 rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-[13px] text-success">{notice}</div>}
 
       {configured === false ? (
-        <Card style={{ padding: 16 }}>
-          <PageState
-            kind="insufficient"
-            title={L("نظام المواقع غير مربوط", "Sites platform not connected")}
-            body={L(
+        <SectionCard title={L("نظام المواقع غير مربوط", "Sites platform not connected")}>
+          <p className="text-[13px] leading-6 text-muted-foreground">
+            {L(
               "القسم جاهز لكنه غير موصول بقاعدة بيانات منصة المواقع. أضف SITES_PLATFORM_SUPABASE_URL وSITES_PLATFORM_SERVICE_KEY في إعدادات الخادم (Northflank) وأعد التشغيل.",
               "The section is installed but not connected to the sites platform database. Set SITES_PLATFORM_SUPABASE_URL and SITES_PLATFORM_SERVICE_KEY on the server (Northflank) and restart."
             )}
-          />
-        </Card>
+          </p>
+        </SectionCard>
       ) : (
         <SectionCard title={PANELS.find((p) => p.id === panel)[lang === "ar" ? "ar" : "en"]}>
-          {loading && rows.length === 0 ? <PageState kind="loading" title={L("جارٍ التحميل…", "Loading…")} /> : render()}
-          <p className="mt-4 border-t border-[var(--ds-line)] pt-3 text-[11.5px] leading-5 text-[var(--ds-ink-muted)]">
+          {loading && rows.length === 0 ? <p className="py-6 text-center text-[13px] text-muted-foreground">{L("جارٍ التحميل…", "Loading…")}</p> : render()}
+          <p className="mt-4 border-t border-border pt-3 text-[11.5px] leading-5 text-muted-foreground">
             {L(
               "تأكيد الدفع وحذف المواقع والتجار يتم من كونسول منصة المواقع نفسه (owner.sites.fihrist.world) لأنه يطلب مرجع الدفع وكتابة اسم الموقع قبل التنفيذ.",
               "Confirming payments and deleting sites or merchants happens in the sites platform’s own console (owner.sites.fihrist.world), which asks for a payment reference and the typed site name first."

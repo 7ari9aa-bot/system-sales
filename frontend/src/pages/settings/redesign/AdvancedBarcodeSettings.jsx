@@ -73,7 +73,6 @@ export function AdvancedBarcodeSettings({ page = "barcode" }) {
         <SettingRow label={t("rd.barcode.format")} desc={t("rd.barcode.format.desc")}>
           <select
             aria-label={t("rd.barcode.format")}
-            aria-describedby="rd-barcode-note"
             data-testid="rd-barcode-format"
             value={store.values["print.barcode_format"] || "code128"}
             disabled={store.loading || !store.loaded}
@@ -101,7 +100,7 @@ export function AdvancedBarcodeSettings({ page = "barcode" }) {
             onCheckedChange={(value) => void saveKey("catalog.barcode_auto_generate", value)}
           />
         </SettingRow>
-        <p id="rd-barcode-note" className="px-4 py-3 text-[12.5px] leading-relaxed text-muted-foreground">
+        <p className="px-4 py-3 text-[12.5px] leading-relaxed text-muted-foreground">
           {t("rd.adv.barcodeNote")}
         </p>
       </div>
@@ -116,7 +115,7 @@ export function AdvancedBarcodeSettings({ page = "barcode" }) {
       </SectionRail>
       )}
 
-      <div className="space-y-2" aria-live="polite">
+      <div className="space-y-2">
         {current.page === "barcode" && store.error && !store.loaded && <SettingsNotice tone="error">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات، والحفظ مقفل حتى تكتمل عملية التحميل.")}</SettingsNotice>}
         {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
         {notice && !error && <SettingsNotice tone="success">{notice}</SettingsNotice>}

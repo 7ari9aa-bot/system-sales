@@ -20,7 +20,7 @@ describe("loadFacebookSdk when the script cannot load", () => {
     [false, /Could not load the Facebook SDK/],
   ])("rejects with a readable message (isAr=%s), not a ReferenceError", async (isAr, pattern) => {
     stubBrowserWhereTheScriptFails();
-    const { loadFacebookSdk } = await import("./channels/channelHelpers");
+    const { loadFacebookSdk } = await import("./ChannelsSettings.jsx");
     const err = await loadFacebookSdk("app", "v27.0", isAr).catch((e) => e);
     expect(err).toBeInstanceOf(Error);
     expect(err.name).not.toBe("ReferenceError");
@@ -30,13 +30,13 @@ describe("loadFacebookSdk when the script cannot load", () => {
 
 describe("Meta SDK event origins", () => {
   it("accepts Meta-owned HTTPS hosts", async () => {
-    const { isMetaSdkOrigin } = await import("./channels/channelHelpers");
+    const { isMetaSdkOrigin } = await import("./ChannelsSettings.jsx");
     expect(isMetaSdkOrigin("https://www.facebook.com")).toBe(true);
     expect(isMetaSdkOrigin("https://business.facebook.com")).toBe(true);
   });
 
   it("rejects lookalike domains and insecure origins", async () => {
-    const { isMetaSdkOrigin } = await import("./channels/channelHelpers");
+    const { isMetaSdkOrigin } = await import("./ChannelsSettings.jsx");
     expect(isMetaSdkOrigin("https://evilfacebook.com")).toBe(false);
     expect(isMetaSdkOrigin("https://facebook.com.evil.test")).toBe(false);
     expect(isMetaSdkOrigin("http://facebook.com")).toBe(false);
@@ -44,7 +44,7 @@ describe("Meta SDK event origins", () => {
   });
 
   it("accepts a signup message only from a Meta origin AND another window (W11)", async () => {
-    const { isMetaSignupMessage } = await import("./channels/channelHelpers");
+    const { isMetaSignupMessage } = await import("./ChannelsSettings.jsx");
     const popup = { name: "signup-popup" };
     expect(isMetaSignupMessage({ origin: "https://www.facebook.com", source: popup })).toBe(true);
     expect(isMetaSignupMessage({ origin: "https://business.facebook.com", source: popup })).toBe(true);
@@ -59,7 +59,7 @@ describe("Meta SDK event origins", () => {
   });
 
   it("requires the same origin and the exact OAuth popup window", async () => {
-    const { isMetaOAuthPopupMessage } = await import("./channels/channelHelpers");
+    const { isMetaOAuthPopupMessage } = await import("./ChannelsSettings.jsx");
     const popup = {};
     const origin = "https://fihrist.world";
     expect(isMetaOAuthPopupMessage({ origin, source: popup }, popup, origin)).toBe(true);
@@ -70,7 +70,7 @@ describe("Meta SDK event origins", () => {
 
 describe("WhatsApp Embedded Signup v5", () => {
   it("maps the v5 messaging account and phone ids to the backend contract", async () => {
-    const { extractWhatsAppSignupIds } = await import("./channels/channelHelpers");
+    const { extractWhatsAppSignupIds } = await import("./ChannelsSettings.jsx");
     expect(
       extractWhatsAppSignupIds({
         messaging_account_ids: ["waba-123"],
@@ -81,7 +81,7 @@ describe("WhatsApp Embedded Signup v5", () => {
   });
 
   it("continues accepting legacy session names during Meta's flow migration", async () => {
-    const { extractWhatsAppSignupIds } = await import("./channels/channelHelpers");
+    const { extractWhatsAppSignupIds } = await import("./ChannelsSettings.jsx");
     expect(extractWhatsAppSignupIds({ waba_id: 123, phone_number_id: 456 })).toEqual({
       wabaId: "123",
       phoneNumberId: "456",

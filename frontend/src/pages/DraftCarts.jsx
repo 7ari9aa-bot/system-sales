@@ -1,10 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Copy, Link2, Plus, Trash2, X } from "lucide-react";
-import {
-  Card, DsButton, DsInput, DsSelect, IconButton, Notice, PageHeader,
-  PageState, SearchInput, StatusBadge,
-} from "@/components/ds";
-import "@/components/ds/ds.css";
+import { Copy, Link2, Plus, Search, Trash2, X } from "lucide-react";
+import { PageHeader, SectionCard, Badge } from "@/components/dashboard/ui";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { formatCurrency } from "@/lib/regional";
@@ -18,22 +14,11 @@ import { formatCurrency } from "@/lib/regional";
  */
 
 const STATUS = {
-  open: { ar: "مفتوحة", en: "Open", tone: "action" },
+  open: { ar: "مفتوحة", en: "Open", tone: "primary" },
   completed: { ar: "اكتملت", en: "Completed", tone: "success" },
-  cancelled: { ar: "ملغاة", en: "Cancelled", tone: "neutral" },
+  cancelled: { ar: "ملغاة", en: "Cancelled", tone: "muted" },
   expired: { ar: "منتهية", en: "Expired", tone: "warning" },
 };
-
-// One ds card shape for the page sections (dashboard SectionCard retired
-// here): header row + body, teal tokens, ledger density from the wrapper.
-function Section({ title, children }) {
-  return (
-    <Card style={{ padding: 16 }}>
-      <h2 className="mb-3 text-[15px] font-semibold leading-snug text-[var(--ds-ink)]">{title}</h2>
-      {children}
-    </Card>
-  );
-}
 
 function variantLabel(product, variant) {
   const options = Object.values(variant.option_values || {}).filter(Boolean).join(" / ");
@@ -196,49 +181,60 @@ export default function DraftCarts() {
     [lines]
   );
 
+  const inputClass =
+    "w-full rounded-xl border border-border bg-background px-3 py-2 text-[13.5px] outline-none focus:border-primary";
+
   return (
-    <div data-density="ledger" className="flex w-full flex-col gap-3 text-[var(--ds-ink)]">
+    <div className="flex w-full flex-col gap-3">
       <PageHeader
         title={L("سلال مسودة", "Draft carts")}
-        description={L(
+        subtitle={L(
           "ابنِ سلة للعميل وأرسل إليه رابط إتمام الشراء. تُحسب الأسعار ويُحجز المخزون من الخادم عند إتمام العميل الطلب.",
           "Build a basket for a customer and send them a checkout link. Prices are computed and stock is reserved by the server when the customer completes the order."
         )}
       />
 
-      {error && <Notice tone="danger">{error}</Notice>}
+      {error && (
+        <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-[13px] text-destructive">
+          {error}
+        </p>
+      )}
 
       {createdLink && (
-        <Section title={L("رابط إتمام الشراء", "Checkout link")}>
-          <p className="text-[12.5px] leading-5 text-[var(--ds-ink-muted)]">
+        <SectionCard title={L("رابط إتمام الشراء", "Checkout link")}>
+          <p className="text-[12.5px] leading-5 text-muted-foreground">
             {L(
               "انسخ الرابط الآن وأرسله إلى العميل. لن يظهر مرة أخرى؛ إن فقدته فألغِ السلة وأنشئ سلة جديدة.",
               "Copy the link now and send it to the customer. It will not be shown again; if you lose it, cancel the draft and create a new one."
             )}
           </p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-            <DsInput readOnly value={createdLink} dir="ltr" aria-label={L("رابط إتمام الشراء", "Checkout link")} />
-            <DsButton onClick={copyLink} className="shrink-0">
-              <Copy className="h-4 w-4" aria-hidden />
+            <input readOnly value={createdLink} dir="ltr" className={inputClass} aria-label={L("رابط إتمام الشراء", "Checkout link")} />
+            <button
+              type="button"
+              onClick={copyLink}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-[13px] font-semibold text-primary-foreground"
+            >
+              <Copy className="h-4 w-4" />
               {copied ? L("تم النسخ", "Copied") : L("نسخ الرابط", "Copy link")}
-            </DsButton>
+            </button>
           </div>
-        </Section>
+        </SectionCard>
       )}
 
-      <Section title={L("سلة جديدة", "New draft cart")}>
-        <div className="grid gap-1.5 [&>.ds-search]:w-full">
-          <span className="text-[12.5px] font-medium">{L("ابحث عن منتج", "Search for a product")}</span>
-          <SearchInput
-            label={L("ابحث عن منتج", "Search for a product")}
-            clearLabel={L("مسح البحث", "Clear search")}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onClear={() => setQuery("")}
-            placeholder={L("اسم المنتج أو رمز الصنف", "Product name or SKU")}
-            className="w-full"
-          />
-        </div>
+      <SectionCard title={L("سلة جديدة", "New draft cart")}>
+        <label className="block text-[12.5px] font-medium">
+          {L("ابحث عن منتج", "Search for a product")}
+          <span className="relative mt-1.5 block">
+            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={L("اسم المنتج أو رمز الصنف", "Product name or SKU")}
+              className={`${inputClass} ps-9`}
+            />
+          </span>
+        </label>
 
         {results.length > 0 && (
           <ul className="mt-3 flex flex-col gap-2">
@@ -248,18 +244,22 @@ export default function DraftCarts() {
                 .map((variant) => (
                   <li
                     key={variant.id}
-                    className="flex items-center gap-3 rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] px-3 py-2"
+                    className="flex items-center gap-3 rounded-xl border border-border px-3 py-2"
                   >
                     <span className="min-w-0 flex-1 truncate text-[13px]">
-                      <bdi>{variantLabel(product, variant)}</bdi>
+                      {variantLabel(product, variant)}
                     </span>
-                    <span className="shrink-0 text-[12.5px] tabular-nums text-[var(--ds-ink-muted)]">
+                    <span className="text-[12.5px] text-muted-foreground">
                       {formatCurrency(Number(variant.price || 0))}
                     </span>
-                    <DsButton variant="secondary" size="sm" onClick={() => addLine(product, variant)}>
-                      <Plus className="h-3.5 w-3.5" aria-hidden />
+                    <button
+                      type="button"
+                      onClick={() => addLine(product, variant)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[12.5px] font-medium hover:border-primary"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
                       {L("إضافة", "Add")}
-                    </DsButton>
+                    </button>
                   </li>
                 ))
             )}
@@ -269,9 +269,9 @@ export default function DraftCarts() {
         {lines.length > 0 && (
           <ul className="mt-4 flex flex-col gap-2">
             {lines.map((line) => (
-              <li key={line.variant_id} className="flex items-center gap-3 rounded-[var(--ds-radius-lg)] bg-[var(--ds-surface-subtle)] px-3 py-2">
-                <span className="min-w-0 flex-1 truncate text-[13px]"><bdi>{line.label}</bdi></span>
-                <DsInput
+              <li key={line.variant_id} className="flex items-center gap-3 rounded-xl bg-surface px-3 py-2">
+                <span className="min-w-0 flex-1 truncate text-[13px]">{line.label}</span>
+                <input
                   type="number"
                   min="1"
                   max="1000"
@@ -286,15 +286,16 @@ export default function DraftCarts() {
                       )
                     )
                   }
-                  style={{ width: 80 }} className="shrink-0 text-center tabular-nums"
+                  className="w-20 rounded-lg border border-border bg-background px-2 py-1.5 text-center text-[13px]"
                 />
-                <IconButton
-                  label={L("حذف السطر", "Remove line")}
-                  size="sm"
+                <button
+                  type="button"
+                  aria-label={L("حذف السطر", "Remove line")}
                   onClick={() => setLines((prev) => prev.filter((item) => item.variant_id !== line.variant_id))}
+                  className="rounded-lg p-1.5 text-muted-foreground hover:text-destructive"
                 >
-                  <Trash2 className="h-4 w-4" aria-hidden />
-                </IconButton>
+                  <Trash2 className="h-4 w-4" />
+                </button>
               </li>
             ))}
           </ul>
@@ -303,38 +304,38 @@ export default function DraftCarts() {
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="block text-[12.5px] font-medium">
             {L("اسم العميل (اختياري)", "Customer name (optional)")}
-            <DsInput value={customerName} maxLength={255} onChange={(e) => setCustomerName(e.target.value)} className="mt-1.5" />
+            <input value={customerName} maxLength={255} onChange={(e) => setCustomerName(e.target.value)} className={`${inputClass} mt-1.5`} />
           </label>
           <label className="block text-[12.5px] font-medium">
             {L("رقم هاتف العميل (اختياري)", "Customer phone (optional)")}
-            <DsInput value={customerPhone} maxLength={31} onChange={(e) => setCustomerPhone(e.target.value)} dir="ltr" inputMode="tel" aria-invalid={!phoneValid || undefined} className="mt-1.5" />
+            <input value={customerPhone} maxLength={31} onChange={(e) => setCustomerPhone(e.target.value)} dir="ltr" className={`${inputClass} mt-1.5`} />
             {!phoneValid && (
-              <span role="alert" className="mt-1 block text-[12px] text-[var(--ds-danger)]">
+              <span className="mt-1 block text-[12px] text-destructive">
                 {L("رقم الهاتف غير صحيح.", "The phone number is not valid.")}
               </span>
             )}
           </label>
           <label className="block text-[12.5px] font-medium">
             {L("طريقة الاستلام المقترحة", "Suggested fulfillment")}
-            <DsSelect value={fulfillment} onChange={(e) => setFulfillment(e.target.value)} className="mt-1.5">
+            <select value={fulfillment} onChange={(e) => setFulfillment(e.target.value)} className={`${inputClass} mt-1.5`}>
               <option value="pickup">{L("الاستلام من الفرع", "Pick up in store")}</option>
               <option value="delivery">{L("التوصيل إلى العنوان", "Delivery to address")}</option>
-            </DsSelect>
+            </select>
           </label>
           {fulfillment === "pickup" ? (
             <label className="block text-[12.5px] font-medium">
               {L("فرع الاستلام", "Pickup branch")}
-              <DsSelect value={pickupPointId} onChange={(e) => setPickupPointId(e.target.value)} className="mt-1.5">
+              <select value={pickupPointId} onChange={(e) => setPickupPointId(e.target.value)} className={`${inputClass} mt-1.5`}>
                 <option value="">{L("اختر الفرع", "Choose a branch")}</option>
                 {warehouses.map((warehouse) => (
                   <option key={warehouse.id} value={warehouse.id}>
                     {warehouse.name}
                   </option>
                 ))}
-              </DsSelect>
+              </select>
             </label>
           ) : (
-            <p className="self-end pb-2 text-[12px] leading-5 text-[var(--ds-ink-muted)]">
+            <p className="self-end pb-2 text-[12px] leading-5 text-muted-foreground">
               {L(
                 "يُجهَّز طلب التوصيل من المخزن الرئيسي المفعّل، ولا يُحدَّد له فرع استلام.",
                 "A delivery order is prepared from the main active warehouse; no pickup branch is named."
@@ -343,17 +344,16 @@ export default function DraftCarts() {
           )}
           <label className="block text-[12.5px] font-medium">
             {L("صلاحية الرابط بالساعات", "Link validity in hours")}
-            <DsInput
+            <input
               type="number"
               min="1"
               max="720"
               value={expiryHours}
               onChange={(e) => setExpiryHours(e.target.value)}
-              aria-invalid={!expiryValid || undefined}
-              className="mt-1.5 tabular-nums"
+              className={`${inputClass} mt-1.5`}
             />
             {!expiryValid && (
-              <span role="alert" className="mt-1 block text-[12px] text-[var(--ds-danger)]">
+              <span className="mt-1 block text-[12px] text-destructive">
                 {L("الصلاحية بين ساعة و٧٢٠ ساعة.", "Validity must be between 1 and 720 hours.")}
               </span>
             )}
@@ -361,60 +361,46 @@ export default function DraftCarts() {
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <DsButton
+          <button
+            type="button"
             disabled={!canCreate}
-            loading={creating}
-            disabledReason={
-              !creating && lines.length === 0
-                ? L("أضف منتجًا واحدًا على الأقل أولًا.", "Add at least one product first.")
-                : !creating && fulfillment === "pickup" && !pickupPointId
-                  ? L("اختر فرع الاستلام أولًا.", "Choose a pickup branch first.")
-                  : undefined
-            }
             onClick={create}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-[13.5px] font-semibold text-primary-foreground disabled:opacity-50"
           >
-            <Link2 className="h-4 w-4" aria-hidden />
+            <Link2 className="h-4 w-4" />
             {creating ? L("جارٍ الإنشاء…", "Creating…") : L("إنشاء رابط الإتمام", "Create checkout link")}
-          </DsButton>
+          </button>
           {lines.length > 0 && (
-            <span className="text-[13px] text-[var(--ds-ink-muted)]">
+            <span className="text-[13px] text-muted-foreground">
               {L("المجموع التقريبي قبل العروض:", "Approximate total before offers:")}{" "}
-              <strong className="tabular-nums text-[var(--ds-ink)]">{formatCurrency(draftTotal)}</strong>
+              <strong className="text-foreground">{formatCurrency(draftTotal)}</strong>
             </span>
           )}
         </div>
-        <p className="mt-3 text-[12px] leading-5 text-[var(--ds-ink-muted)]">
+        <p className="mt-3 text-[12px] leading-5 text-muted-foreground">
           {L(
             "لا يُحجز المخزون عند إنشاء السلة؛ يُحجز عند إتمام العميل الطلب، فإن نفد صنف قبل ذلك رُفض الإتمام كاملًا دون حجز جزئي.",
             "Stock is not held when the draft is created; it is reserved when the customer checks out, and if an item runs out first the checkout is refused whole with no partial hold."
           )}
         </p>
-      </Section>
+      </SectionCard>
 
-      <Section title={L("السلال السابقة", "Previous draft carts")}>
-        {loading && drafts.length === 0 ? (
-          <PageState kind="loading" title={L("جارٍ التحميل…", "Loading…")} />
-        ) : drafts.length === 0 && error ? (
-          <PageState
-            kind="error"
-            title={L("تعذّر تحميل السلال السابقة.", "Could not load previous draft carts.")}
-            action={{ label: L("إعادة المحاولة", "Retry"), onClick: load }}
-          />
+      <SectionCard title={L("السلال السابقة", "Previous draft carts")}>
+        {loading ? (
+          <p className="text-[13px] text-muted-foreground">{L("جارٍ التحميل…", "Loading…")}</p>
         ) : drafts.length === 0 ? (
-          <PageState
-            kind="empty-first"
-            title={L("لا توجد سلال مسودة بعد.", "No draft carts yet.")}
-            body={L("أنشئ أول سلة من الأعلى وسيظهر سجلّها هنا.", "Create your first draft cart above and it will be listed here.")}
-          />
+          <p className="text-[13px] text-muted-foreground">
+            {L("لا توجد سلال مسودة بعد.", "No draft carts yet.")}
+          </p>
         ) : (
           <ul className="flex flex-col gap-2">
             {drafts.map((draft) => {
               const status = STATUS[draft.status] || STATUS.open;
               return (
-                <li key={draft.id} className="flex flex-wrap items-center gap-3 rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] px-3 py-2.5">
-                  <StatusBadge tone={status.tone}>{lang === "ar" ? status.ar : status.en}</StatusBadge>
-                  <span className="min-w-0 flex-1 text-[13px] tabular-nums">
-                    <bdi>{draft.customer?.name || L("عميل دون اسم محدد", "Unnamed customer")}</bdi>
+                <li key={draft.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-border px-3 py-2.5">
+                  <Badge tone={status.tone}>{lang === "ar" ? status.ar : status.en}</Badge>
+                  <span className="min-w-0 flex-1 text-[13px]">
+                    {draft.customer?.name || L("عميل دون اسم محدد", "Unnamed customer")}
                     {" — "}
                     {draft.items?.length || 0} {L("سطر", "lines")}
                     {" — "}
@@ -423,21 +409,25 @@ export default function DraftCarts() {
                       ? ` — ${L("طلب", "Order")} ${draft.completed_order_number}`
                       : ""}
                   </span>
-                  <span className="text-[12px] tabular-nums text-[var(--ds-ink-muted)]">
+                  <span className="text-[12px] text-muted-foreground">
                     {L("تنتهي في", "Expires")} {new Date(draft.expires_at).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB")}
                   </span>
                   {draft.status === "open" && (
-                    <DsButton variant="secondary" size="sm" onClick={() => cancel(draft)}>
-                      <X className="h-3.5 w-3.5" aria-hidden />
+                    <button
+                      type="button"
+                      onClick={() => cancel(draft)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[12.5px] font-medium hover:border-destructive hover:text-destructive"
+                    >
+                      <X className="h-3.5 w-3.5" />
                       {L("إلغاء", "Cancel")}
-                    </DsButton>
+                    </button>
                   )}
                 </li>
               );
             })}
           </ul>
         )}
-      </Section>
+      </SectionCard>
     </div>
   );
 }

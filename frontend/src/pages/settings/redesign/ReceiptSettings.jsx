@@ -37,7 +37,6 @@ import {
   useBulkSettings,
 } from "./redesignSettings";
 import SettingsSubNav, { guardUnsavedNavigation, useLegacyHashRedirect } from "@/components/settings/redesign/SettingsSubNav";
-import { SettingsButton } from "@/components/settings/ui";
 import {
   DenseGroup,
   DrillRow,
@@ -128,40 +127,40 @@ function ReceiptPreview({ values, currency, shopName }) {
         {/* No logo placeholder: there is no logo upload backend, so the
             preview must not fake one (audit §E). The note under the
             preview says so when the toggle is on. */}
-        <p className="text-center text-[16px] font-bold"><bdi>{shopName}</bdi></p>
+        <p className="text-center text-[16px] font-bold">{shopName}</p>
         {values["business.phone"] ? (
-          <p className="text-center text-[12px] tabular-nums opacity-60" dir="ltr">
-            <bdi>{values["business.phone"]}</bdi>
+          <p className="text-center text-[12px] text-neutral-500" dir="ltr">
+            {values["business.phone"]}
           </p>
         ) : null}
-        {header ? <p className="mt-1 text-center text-[12.5px] opacity-70"><bdi>{header}</bdi></p> : null}
-        <p className="mt-1 text-center text-[11.5px] tabular-nums opacity-50">
+        {header ? <p className="mt-1 text-center text-[12.5px] text-neutral-600">{header}</p> : null}
+        <p className="mt-1 text-center text-[11.5px] text-neutral-400">
           {t("rd.receipt.previewInvoiceNo", { number: `${prefix}-0001` })}
         </p>
-        <div className="my-2 border-t border-dashed border-[color-mix(in_srgb,currentColor_25%,transparent)]" />
+        <div className="my-2 border-t border-dashed border-neutral-300" />
         <table className="w-full">
           <tbody>
             {EXAMPLE_LINES.map((l) => (
               <tr key={l.nameKey}>
                 <td>{t(l.nameKey)}</td>
-                <td className="whitespace-nowrap text-end tabular-nums">
+                <td className="whitespace-nowrap text-left tabular-nums">
                   <bdi>{formatReceiptMoney(l.price, currency, lang)}</bdi>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        <div className="my-2 border-t border-dashed border-[color-mix(in_srgb,currentColor_25%,transparent)]" />
+        <div className="my-2 border-t border-dashed border-neutral-300" />
         <table className="w-full">
           <tbody>
             <tr className="text-[14.5px] font-bold">
               <td>{t("rd.receipt.previewTotal")}</td>
-              <td className="whitespace-nowrap text-end tabular-nums">
+              <td className="whitespace-nowrap text-left tabular-nums">
                 <bdi>{formatReceiptMoney(tax.total, currency, lang)}</bdi>
               </td>
             </tr>
             {showTax ? (
-              <tr className="text-[12px] tabular-nums opacity-70">
+              <tr className="text-[12px] text-neutral-600">
                 <td colSpan={2}>
                   {rate === 0
                     ? t("rd.receipt.previewNoTax")
@@ -171,7 +170,7 @@ function ReceiptPreview({ values, currency, shopName }) {
                 </td>
               </tr>
             ) : null}
-            <tr className="text-[12px] tabular-nums opacity-70">
+            <tr className="text-[12px] text-neutral-600">
               <td colSpan={2}>
                 {values["pos.take_payments"] === false
                   ? t("rd.receipt.previewRecordOnly")
@@ -180,7 +179,7 @@ function ReceiptPreview({ values, currency, shopName }) {
             </tr>
             {Array.isArray(values["pos.reference_required_methods"]) &&
             values["pos.reference_required_methods"].length ? (
-              <tr className="text-[12px] tabular-nums opacity-70">
+              <tr className="text-[12px] text-neutral-600">
                 <td colSpan={2}>
                   {t("rd.receipt.previewReference", {
                     methods: values["pos.reference_required_methods"]
@@ -191,14 +190,14 @@ function ReceiptPreview({ values, currency, shopName }) {
               </tr>
             ) : null}
             {values["pos.allow_sale_on_account"] ? (
-              <tr className="text-[12px] tabular-nums opacity-70">
+              <tr className="text-[12px] text-neutral-600">
                 <td colSpan={2}>{t("rd.receipt.previewOnAccount")}</td>
               </tr>
             ) : null}
           </tbody>
         </table>
-        <div className="my-2 border-t border-dashed border-[color-mix(in_srgb,currentColor_25%,transparent)]" />
-        {footer ? <p className="text-center text-[12px] opacity-70"><bdi>{footer}</bdi></p> : null}
+        <div className="my-2 border-t border-dashed border-neutral-300" />
+        {footer ? <p className="text-center text-[12px] text-neutral-600">{footer}</p> : null}
       </div>
       <p className="mt-2 text-center text-[12px] text-muted-foreground">
         {t("rd.receipt.previewPaper", { paper: PAPER_LABEL_KEY[paper] ? t(PAPER_LABEL_KEY[paper]) : "A4", copies: copies === 2 ? t("rd.receipt.previewTwoCopies") : copies === 1 ? t("rd.receipt.previewOneCopy") : t("rd.receipt.previewCopies", { n: copies }) })}
@@ -470,18 +469,21 @@ export function ReceiptSettings({ page = "content" }) {
             <div className="rs-savebar">
               <span className="rs-savebar-message">{t("rd.receipt.unsaved")}</span>
               <span className="rs-savebar-spacer" />
-              <SettingsButton type="button" variant="secondary" onClick={() => s.reset()} className="shrink-0">
+              <button
+                type="button"
+                onClick={() => s.reset()}
+                className="rs-btn rs-btn-ghost shrink-0"
+              >
                 {t("rd.receipt.discard")}
-              </SettingsButton>
-              <SettingsButton type="button"
-                variant="primary"
+              </button>
+              <button
+                type="button"
                 onClick={() => void save()}
                 disabled={saving}
-                aria-busy={saving || undefined}
-                className="shrink-0"
+                className="rs-btn rs-btn-primary shrink-0 disabled:opacity-40"
               >
                 {t("rd.receipt.saveChanges")}
-              </SettingsButton>
+              </button>
             </div>
           ) : null}
         </div>

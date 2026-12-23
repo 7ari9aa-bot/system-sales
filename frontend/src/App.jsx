@@ -54,6 +54,7 @@ const ProductIntake = lazy(() => import('@/products/intake/ProductIntake'));
 const CASHIER_PREVIEW = import.meta.env.VITE_CASHIER_PREVIEW === '1';
 const SalesAssistant = lazy(() => import('@/pages/SalesAssistant'));
 const Analytics = lazy(() => import('@/pages/Analytics'));
+const PlansSettings = lazy(() => import('@/pages/settings/redesign/PlansSettings.jsx'));
 const OwnerConsole = lazy(() => import('@/pages/OwnerConsole'));
 // «My Website» — a pointer to the standalone Fihrist Sites platform (Fihrist no longer builds sites).
 const Websites = lazy(() => import('@/pages/Websites'));
@@ -479,7 +480,7 @@ function AppShell() {
  * flash on the homepage were both this one-size fallback. */
 function BootFallback() {
   const { pathname } = useLocation();
-  if (/^\/(dashboard|inbox|instagram|facebook|customers|notifications|products|inventory|pos|cashier|sales-assistant|marketing|brand-marketing|plans|analytics|owner|usage|website|settings|choose-app|apps|setup|orders|design-system)(\/|$)/.test(pathname)) {
+  if (/^\/(dashboard|inbox|instagram|facebook|customers|notifications|products|inventory|pos|cashier|sales-assistant|marketing|brand-marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders)(\/|$)/.test(pathname)) {
     return <AppShellSkeleton />;
   }
   if (/^\/(login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/.test(pathname)) {

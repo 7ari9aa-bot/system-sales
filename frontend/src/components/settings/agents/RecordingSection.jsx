@@ -20,7 +20,6 @@ import React from "react";
 import { useT } from "@/lib/i18n";
 import AgentSection, { Field } from "./AgentSection";
 import { useSettings } from "@/components/settings/useSettings";
-import { Notice, PageState } from "@/components/ds";
 
 export const TRANSCRIPT_RETENTION_KEY = "voice.transcript_retention_days";
 export const RETENTION_MIN_DAYS = 0;
@@ -61,9 +60,13 @@ export default function RecordingSection({ onDirtyChange }) {
       dirty={s.dirty}
     >
       {s.loading ? (
-        <PageState kind="loading" title={t("agentSettings.recording.loading")} />
+        <p role="status" className="py-2 text-[13px] text-muted-foreground">
+          {t("agentSettings.recording.loading")}
+        </p>
       ) : s.error ? (
-        <Notice tone="danger">{t("agentSettings.recording.loadError")}</Notice>
+        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-[12.5px] leading-6 text-destructive">
+          {t("agentSettings.recording.loadError")}
+        </p>
       ) : (
         <>
           <Field
@@ -81,17 +84,17 @@ export default function RecordingSection({ onDirtyChange }) {
                 onChange={(e) =>
                   s.setValue(TRANSCRIPT_RETENTION_KEY, coerceRetentionDays(e.target.value))
                 }
-                className="ds-input max-w-24"
+                className="w-24 rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] outline-none focus:border-primary/40"
               />
               <span className="text-[13px] text-muted-foreground">
                 {t("agentSettings.recording.days")}
               </span>
             </span>
           </Field>
-          <p className="rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-subtle)] px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
+          <p className="rounded-lg bg-surface px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
             {t("agentSettings.recording.scopeNote")}
           </p>
-          <p className="rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-subtle)] px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
+          <p className="rounded-lg bg-surface px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
             {t("agentSettings.recording.noLineNote")}
           </p>
         </>

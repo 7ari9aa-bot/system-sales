@@ -1,9 +1,8 @@
 import * as React from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
-  AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert,
-  Clock3, Inbox, Info, Loader2, PencilLine, Search, SearchX,
-  TrendingDown, TrendingUp, X,
+  AlertTriangle, CheckCircle2, CircleAlert, Clock3, Inbox, Info,
+  Loader2, PencilLine, SearchX, TrendingDown, TrendingUp, X,
 } from "lucide-react";
 
 /**
@@ -13,15 +12,11 @@ import {
  * (i18n stays with the page); status is icon + text, never colour alone.
  */
 
-/** Six designed states: default / hover / active / focus-visible /
- *  disabled (with reason) / loading (spinner, aria-busy, no repeat).
- *  Sizes: sm = dense desktop, md = density control, lg = touch. */
-export function DsButton({ variant = "primary", size = "md", loading, disabledReason, children, ...props }) {
-  const disabled = props.disabled || Boolean(disabledReason) || Boolean(loading);
+export function DsButton({ variant = "primary", disabledReason, children, ...props }) {
+  const disabled = props.disabled || Boolean(disabledReason);
   const btn = (
-    <button type="button" {...props} disabled={disabled} aria-busy={loading || undefined}
-      className={`ds-btn ds-btn--${variant} ds-btn--${size} ${props.className || ""}`}>
-      {loading && <Loader2 size={16} className="ds-spin" aria-hidden />}
+    <button type="button" {...props} disabled={disabled}
+      className={`ds-btn ds-btn--${variant} ${props.className || ""}`}>
       {children}
     </button>
   );
@@ -29,133 +24,16 @@ export function DsButton({ variant = "primary", size = "md", loading, disabledRe
   return <span>{btn}<span className="ds-btn-reason">{disabledReason}</span></span>;
 }
 
-/** Icon-only action. `label` is mandatory: it becomes the accessible
- *  name and the tooltip, so an icon button is never a mystery. */
-export function IconButton({ label, variant = "ghost", size = "md", children, ...props }) {
-  return (
-    <button type="button" {...props} aria-label={label} title={label}
-      className={`ds-btn ds-btn--${variant} ds-btn--${size} ds-icon-btn ${props.className || ""}`}>
-      {children}
-    </button>
-  );
-}
-
-/** One page scaffold header for reworked pages: title, one-line
- *  description, primary actions at the logical end. */
-export function PageHeader({ title, description, actions, children }) {
-  return (
-    <header className="ds-page-head">
-      <div className="ds-page-head-text">
-        <h1>{title}</h1>
-        {description && <p>{description}</p>}
-        {children}
-      </div>
-      {actions && <div className="ds-page-head-actions">{actions}</div>}
-    </header>
-  );
-}
-
-export function Card({ children, className = "", ...props }) {
-  return <section {...props} className={`ds-card ${className}`}>{children}</section>;
-}
-
-/** Toolbar row above a table/list: search + filters at the start,
- *  bulk/primary actions at the logical end. Wraps, never scrolls. */
-export function FilterBar({ children, actions, ariaLabel }) {
-  return (
-    <div className="ds-filterbar" role="toolbar" aria-label={ariaLabel}>
-      <div className="ds-filterbar-main">{children}</div>
-      {actions && <div className="ds-filterbar-actions">{actions}</div>}
-    </div>
-  );
-}
-
-/** View switcher tabs: real buttons with aria-current on the active
- *  view and an optional count badge. Deliberately not role=tablist —
- *  these switch whole views (orders queue style), they do not own a
- *  tabpanel, and fake tab semantics would mislead screen readers. */
-export function Tabs({ items, value, onChange, ariaLabel }) {
-  return (
-    <div className="ds-tabs" role="group" aria-label={ariaLabel}>
-      {items.map((item) => (
-        <button key={item.value} type="button"
-          aria-current={value === item.value ? "true" : undefined}
-          className={`ds-tab${value === item.value ? " ds-tab--active" : ""}`}
-          onClick={() => onChange(item.value)}>
-          {item.label}
-          {item.count != null && <span className="ds-tab-count">{item.count}</span>}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** Pagination that says where you are in words (rangeLabel from the
- *  caller, i18n-safe) and disables honestly at both ends. Direction
- *  icons mirror via CSS [dir] so RTL points the right way. */
-export function Pagination({ page, pageCount, onPage, rangeLabel, prevLabel, nextLabel }) {
-  return (
-    <nav className="ds-pagination" aria-label={rangeLabel}>
-      <span className="ds-pagination-range">{rangeLabel}</span>
-      <span className="ds-pagination-btns">
-        <IconButton label={prevLabel} variant="secondary" size="sm"
-          disabled={page <= 1} onClick={() => onPage(page - 1)}>
-          <ChevronLeft size={16} aria-hidden className="ds-dir-icon" />
-        </IconButton>
-        <IconButton label={nextLabel} variant="secondary" size="sm"
-          disabled={page >= pageCount} onClick={() => onPage(page + 1)}>
-          <ChevronRight size={16} aria-hidden className="ds-dir-icon" />
-        </IconButton>
-      </span>
-    </nav>
-  );
-}
-
-/** Label above, hint/error below, wired to the control with
- *  aria-describedby + aria-invalid so screen readers hear the reason,
- *  not just see red. The child keeps its own id if it has one. */
 export function DsField({ label, hint, error, htmlFor, children }) {
-  const uid = React.useId().replace(/[:]/g, "");
-  const hintId = hint && !error ? `ds-hint-${uid}` : undefined;
-  const errorId = error ? `ds-error-${uid}` : undefined;
-  const describedBy = [errorId, hintId].filter(Boolean).join(" ") || undefined;
-  const control = React.isValidElement(children)
-    ? React.cloneElement(children, {
-        id: children.props.id || htmlFor,
-        "aria-describedby": [children.props["aria-describedby"], describedBy].filter(Boolean).join(" ") || undefined,
-        "aria-invalid": error ? true : children.props["aria-invalid"],
-      })
-    : children;
   return (
     <div className="ds-field">
       {label && <label className="ds-field-label" htmlFor={htmlFor}>{label}</label>}
-      {control}
-      {hint && !error && <span className="ds-field-hint" id={hintId}>{hint}</span>}
-      {error && <span className="ds-field-error" id={errorId} role="alert">{error}</span>}
+      {children}
+      {hint && !error && <span className="ds-field-hint">{hint}</span>}
+      {error && <span className="ds-field-error" role="alert">{error}</span>}
     </div>
   );
 }
-
-/** Search field: icon inside, clear button when there is text.
- *  Caller owns value/onChange and the accessible label. */
-export const SearchInput = React.forwardRef(function SearchInput(
-  { label, clearLabel, value, onChange, onClear, ...props }, ref,
-) {
-  return (
-    <span className="ds-search">
-      <Search size={16} aria-hidden className="ds-search-icon" />
-      <input ref={ref} type="search" aria-label={label} value={value}
-        onChange={onChange} {...props}
-        className={`ds-input ds-search-input ${props.className || ""}`} />
-      {value && onClear && (
-        <button type="button" className="ds-search-clear" aria-label={clearLabel}
-          title={clearLabel} onClick={onClear}>
-          <X size={14} aria-hidden />
-        </button>
-      )}
-    </span>
-  );
-});
 export const DsInput = React.forwardRef(function DsInput(props, ref) {
   return <input ref={ref} {...props} className={`ds-input ${props.className || ""}`} />;
 });

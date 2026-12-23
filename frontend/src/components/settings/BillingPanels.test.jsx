@@ -3,7 +3,6 @@ import ar from "@/lib/i18n/ar";
 import en from "@/lib/i18n/en";
 import {
   buildPlanChangeLead,
-  currentPlanPriceLabel,
   featureLabel,
   invoiceRow,
   renewalValue,
@@ -235,25 +234,5 @@ describe("invoiceRow", () => {
   test("an unusable row is empty, never a throw", () => {
     expect(invoiceRow(null)).toEqual([]);
     expect(invoiceRow("nope")).toEqual([]);
-  });
-});
-
-describe("currentPlanPriceLabel (legacy USD guard)", () => {
-  const t = tFor(en);
-  test("never renders the legacy USD plan row as a price", () => {
-    for (const price of ["10", "25", "49"]) {
-      expect(
-        currentPlanPriceLabel({ price, currency: "USD", interval: "month" }, t, "en"),
-      ).toBe("—");
-    }
-    expect(currentPlanPriceLabel({ price: "10", currency: "usd" }, t, "ar")).toBe("—");
-  });
-  test("renders a real per-country price and the free plan", () => {
-    expect(
-      currentPlanPriceLabel({ price: "590", currency: "EGP", interval: "month" }, t, "en"),
-    ).toContain("590");
-    expect(currentPlanPriceLabel({ price: "0", currency: "USD" }, t, "en")).toBe(en["rd.billing.free"]);
-    expect(currentPlanPriceLabel(null, t, "en")).toBe("—");
-    expect(currentPlanPriceLabel({ price: "x", currency: "EGP" }, t, "en")).toBe("—");
   });
 });

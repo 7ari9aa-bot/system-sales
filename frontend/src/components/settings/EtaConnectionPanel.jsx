@@ -14,13 +14,12 @@
  * plainly), so "running" also needs at least one active, credentialed till.
  */
 import React from "react";
+import { Loader2 } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { readiness } from "@/cashier/api/taxSettings";
 import { cn } from "@/lib/utils";
-import { Notice, PageState } from "@/components/ds";
-import "@/components/ds/ds.css";
 
 const READINESS_KEYS = [
   "einvoice.eta_enabled",
@@ -53,9 +52,9 @@ export function connectionState(readinessResult, tills) {
 }
 
 const TONE = {
-  running: "border-[var(--ds-success)] bg-[var(--ds-success-soft)] text-[var(--ds-ink)]",
-  blocked: "border-[var(--ds-warning)] bg-[var(--ds-warning-soft)] text-[var(--ds-ink)]",
-  off: "border-[var(--ds-line)] bg-[var(--ds-surface-subtle)] text-[var(--ds-ink-muted)]",
+  running: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  blocked: "border-amber-300 bg-amber-50 text-amber-900",
+  off: "border-border bg-muted/40 text-muted-foreground",
 };
 
 export function StatusCard({ status, t }) {
@@ -66,7 +65,7 @@ export function StatusCard({ status, t }) {
         ? "settings.einvoice.connection.blocked"
         : "settings.einvoice.connection.off";
   return (
-    <div className={cn("rounded-[var(--ds-radius-lg)] border p-3", TONE[status.state])} data-state={status.state} data-testid="eta-status">
+    <div className={cn("rounded-xl border p-3", TONE[status.state])} data-state={status.state} data-testid="eta-status">
       <p className="text-[14px] font-bold">{t(titleKey)}</p>
       {status.state === "running" && (
         <p className="mt-0.5 text-[12.5px]">{t("settings.einvoice.connection.runningBody")}</p>
@@ -161,7 +160,12 @@ export default function EtaConnectionPanel({ plain = false } = {}) {
   const status = connectionState(readiness(values ?? {}, lang), tills ?? []);
 
   if (loading) {
-    return <PageState kind="loading" title={t("settings.einvoice.tills.loading")} />;
+    return (
+      <div className="flex items-center gap-2 py-6 text-[13px] text-muted-foreground" role="status">
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{" "}
+        {t("settings.einvoice.tills.loading")}
+      </div>
+    );
   }
 
   return (
@@ -169,7 +173,9 @@ export default function EtaConnectionPanel({ plain = false } = {}) {
       <StatusCard status={status} t={t} />
       <SettingCard plain={plain} title={t("settings.einvoice.tills.title")} desc={t("settings.einvoice.tills.desc")}>
         {error ? (
-          <Notice tone="danger">{t("settings.einvoice.tills.loadError")}</Notice>
+          <p role="alert" className="py-2 text-[13px] text-destructive">
+            {t("settings.einvoice.tills.loadError")}
+          </p>
         ) : (
           <TillsTable tills={tills ?? []} t={t} />
         )}

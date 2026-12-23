@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
  * "cancelled", which hid Meta's reason and the ids support needs to look the failure up.
  */
 describe("whatsappSignupInterruption", () => {
-  const load = async () => (await import("./channels/channelHelpers")).whatsappSignupInterruption;
+  const load = async () => (await import("./ChannelsSettings.jsx")).whatsappSignupInterruption;
 
   it("shows Meta's own reason and ids for an ERROR", async () => {
     const fn = await load();

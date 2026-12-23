@@ -16,6 +16,7 @@
 
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { TriangleAlert } from "lucide-react";
 import SettingsSubNav, { guardUnsavedNavigation } from "@/components/settings/redesign/SettingsSubNav";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
@@ -49,8 +50,6 @@ import AdvancedSection from "@/components/settings/agents/AdvancedSection";
 import ConsoleSection from "@/components/settings/agents/ConsoleSection";
 import KnowledgeSection from "@/components/settings/agents/KnowledgeSection";
 import DialectCard from "@/components/settings/DialectCard";
-import { Notice, PageState } from "@/components/ds";
-import "@/components/ds/ds.css";
 
 /** One agent's stacked section group, with its own publish state. */
 function AgentGroup({ groupKey, labelKey, agent, voices, voicesFromServer, canSave, dirty, onSaveSection, onDirtyChange }) {
@@ -103,13 +102,13 @@ function AgentGroup({ groupKey, labelKey, agent, voices, voicesFromServer, canSa
         {t(labelKey)}
         {dirty ? (
           <span data-testid={`group-dirty-${groupKey}`} className="inline-flex items-center">
-            <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-[var(--ds-warning)]" />
+            <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-warning" />
             <span className="sr-only">{t("agentSettings.unsaved")}</span>
           </span>
         ) : null}
       </h2>
       {!agent ? (
-        <div className="rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] bg-[var(--ds-surface)] px-4 py-6 text-center">
+        <div className="rs-section-card rs-card-pad text-center">
           <p className="text-[13.5px] font-medium">{t("settings.agents.missingAgent")}</p>
           <p className="mt-1 text-[12.5px] text-muted-foreground">{t("settings.agents.missingAgentHint")}</p>
         </div>
@@ -303,19 +302,25 @@ export default function AgentSettings({ page: pageProp = "hub" }) {
       ) : null}
 
       {needsAgents && agents === null ? (
-        <PageState kind="loading" title={t("settings.agents.loading")} />
+        <p role="status" className="break-words px-4 py-8 text-center text-[13px] leading-6 text-muted-foreground">
+          {t("settings.agents.loading")}
+        </p>
       ) : needsAgents && loadError ? (
-        <Notice
-          tone="danger"
-          action={{ label: t("common.retry", "إعادة المحاولة"), onClick: load }}
-        >
+        <div role="alert" className="rounded-[12px] border border-destructive/30 bg-destructive/10 px-4 py-3 text-[13px] text-destructive">
           {t("settings.agents.loadError")}
-        </Notice>
+          <button type="button" onClick={load} className="ms-3 underline">
+            {t("common.retry", "إعادة المحاولة")}
+          </button>
+        </div>
       ) : (
         <div className="rs-section-stack">
           {!canSave && (current.page === "assistant" || current.page === "reply") ? (
-            <div data-testid="agent-settings-not-supported">
-              <Notice tone="warning">{t("settings.agents.notSupported")}</Notice>
+            <div
+              data-testid="agent-settings-not-supported"
+              className="flex items-start gap-2 rounded-[12px] border border-warning/30 bg-warning/10 px-4 py-3 text-[13px] leading-6 text-warning"
+            >
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{t("settings.agents.notSupported")}</span>
             </div>
           ) : null}
 
@@ -330,12 +335,12 @@ export default function AgentSettings({ page: pageProp = "hub" }) {
                     key={item.page}
                     to={item.to}
                     data-testid={`agent-hub-${item.page}`}
-                    className="block rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] bg-[var(--ds-surface)] px-4 py-4 transition-colors hover:bg-[var(--ds-surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)] active:bg-[var(--ds-selected)]"
+                    className="block rounded-[12px] border border-border bg-[var(--st-surface)] px-4 py-4 transition-colors hover:bg-muted/40"
                   >
                     <span className="flex items-center gap-2 text-[15px] font-semibold">
                       {t(item.labelKey, item.fallback)}
                       {agent?.name ? (
-                        <span className="rounded-full bg-[var(--ds-neutral-soft)] px-2 py-0.5 text-[12px] font-medium text-[var(--ds-ink-muted)]">
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[12px] font-medium text-muted-foreground">
                           {agent.name}
                         </span>
                       ) : null}

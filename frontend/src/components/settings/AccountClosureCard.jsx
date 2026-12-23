@@ -2,9 +2,8 @@ import React from "react";
 import { AlertTriangle, Loader2, ShieldAlert } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { SettingCard } from "@/components/settings/SettingsShell";
+import { Badge } from "@/components/dashboard/ui";
 import { SettingsButton, SettingsNotice, SettingsTextInput, SettingsTextarea, Field } from "@/components/settings/ui";
-import { StatusBadge } from "@/components/ds";
-import "@/components/ds/ds.css";
 
 /** Closing the account, and the handover that has to happen before it.
 
@@ -48,13 +47,13 @@ export default function AccountClosureCard({ state, busy, error, notice, onOpen,
         )}
 
         {state == null ? (
-          <div className="space-y-2" data-testid="closure-loading" role="status" aria-label={t("account.closure.loading")}>
-            {[64, 48].map((w) => <div key={w} aria-hidden="true" className="ds-skeleton" style={{ width: `${w}%` }} />)}
-          </div>
+          <p className="text-[12.5px] text-muted-foreground" data-testid="closure-loading">
+            {t("account.closure.loading")}
+          </p>
         ) : open ? (
           <div className="space-y-2" data-testid="closure-pending">
             <div className="flex items-center gap-2">
-              <StatusBadge tone="warning">{t("account.closure.status.pending")}</StatusBadge>
+              <Badge tone="warning">{t("account.closure.status.pending")}</Badge>
               <span className="text-[12.5px] text-muted-foreground">
                 {request.mode === "delete"
                   ? t("account.closure.mode.delete")
@@ -117,8 +116,8 @@ export default function AccountClosureCard({ state, busy, error, notice, onOpen,
               ].map((option) => (
                 <label
                   key={option.value}
-                  className={`flex min-h-11 cursor-pointer items-start gap-2 rounded-lg border p-3 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--ds-action)] ${
-                    mode === option.value ? "border-[var(--ds-action)] bg-[var(--ds-action-soft)]" : "border-[var(--ds-line-strong)] hover:bg-[var(--ds-surface-subtle)]"
+                  className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 ${
+                    mode === option.value ? "border-[var(--st-accent)] bg-[var(--st-accent-soft)]" : "border-[var(--st-border)]"
                   }`}
                 >
                   <input
@@ -168,7 +167,6 @@ export default function AccountClosureCard({ state, busy, error, notice, onOpen,
               type="submit"
               variant="danger"
               size="sm"
-              aria-busy={busy || undefined}
               disabled={busy || !password}
               data-testid="closure-submit"
             >

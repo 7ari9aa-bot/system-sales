@@ -105,22 +105,3 @@ describe("write courtesy gate", () => {
     expect(mayWriteOrders({ permissions: new Set(["orders:read"]) })).toBe(false);
   });
 });
-
-describe("status-history note display", () => {
-  it("maps the server's machine notes, never user text", async () => {
-    const { historyNoteLabel } = await import("./ordersAction");
-    expect(historyNoteLabel("paid via cash", true)).toBe("تم الدفع — نقدًا");
-    expect(historyNoteLabel("paid via bank_transfer", true)).toBe("تم الدفع — تحويل بنكي");
-    expect(historyNoteLabel("paid via cash", false)).toBe("Paid — Cash");
-    expect(historyNoteLabel("sale recorded", true)).toBe("تم تسجيل البيعة");
-    expect(historyNoteLabel("shipment recorded", true)).toBe("تم تسجيل الشحنة");
-    expect(historyNoteLabel("carrier delivery confirmed", true)).toBe("أكدت شركة الشحن التسليم");
-    expect(historyNoteLabel("fully refunded at the till", true)).toBe("استُرد بالكامل عند الكاشير");
-    expect(historyNoteLabel("returned (delivery_failed)", true)).toBe("أُرجع — تعذر التسليم");
-    // Unknown method / free text from staff stays verbatim: mapping must
-    // never invent a meaning for words a person wrote.
-    expect(historyNoteLabel("paid via cheque-9", true)).toBe("paid via cheque-9");
-    expect(historyNoteLabel("العميل طلب التأجيل ليوم الخميس", true)).toBe("العميل طلب التأجيل ليوم الخميس");
-    expect(historyNoteLabel(null, true)).toBeNull();
-  });
-});

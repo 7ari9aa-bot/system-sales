@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { friendlyMetaError } from "./channels/channelHelpers";
+import { friendlyMetaError } from "./ChannelsSettings";
 
 describe("friendlyMetaError", () => {
   it("tells the owner a Meta outage is not a setup problem", () => {

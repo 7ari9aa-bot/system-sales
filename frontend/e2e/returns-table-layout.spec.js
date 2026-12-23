@@ -63,21 +63,21 @@ async function totalsPinned(main, heading) {  const c = card(main, heading);
   expect(firstRow.y, `${heading}: the body must actually have scrolled`).toBeLessThan(box.y + 1);
 }
 
-test("both return tables are the same size and fill the viewport height", async ({ page }) => {
+test("both return tables are the same size with 10 rows visible", async ({ page }) => {
   const main = await openReturn(page);
   const original = await card(main, "الفاتورة الأصلية").boundingBox();
   const items = await card(main, "أصناف المرتجع").boundingBox();
   expect(Math.abs(original.height - items.height), "the two tables must be the same height").toBeLessThanOrEqual(1);
   expect(Math.abs(original.width - items.width), "the two tables must be the same width").toBeLessThanOrEqual(1);
-  expect(await visibleRowCount(main, "الفاتورة الأصلية"), "original table shows at least 10 rows").toBeGreaterThanOrEqual(10);
-  expect(await visibleRowCount(main, "أصناف المرتجع"), "items table shows its 10 scaffold rows").toBe(10);
+  expect(await visibleRowCount(main, "الفاتورة الأصلية"), "original table shows 10 rows").toBe(10);
+  expect(await visibleRowCount(main, "أصناف المرتجع"), "items table shows 10 rows").toBe(10);
 });
 
 test("the totals row stays pinned while more than 10 rows scroll", async ({ page }) => {
   const main = await openReturn(page);
   await totalsPinned(main, "الفاتورة الأصلية");
-  await pickItems(main, 25);
-  await expect(main.getByRole("button", { name: "حذف صنف 25", exact: true })).toBeVisible();
+  await pickItems(main, 11);
+  await expect(main.getByRole("button", { name: "حذف صنف 11", exact: true })).toBeVisible();
   await totalsPinned(main, "أصناف المرتجع");
 });
 
@@ -124,8 +124,8 @@ test("empty tables show numbered scaffold rows before any invoice loads", async 
 
 test("the tables never overlap: no table scrolls sideways after picking", async ({ page }) => {
   const main = await openReturn(page);
-  await pickItems(main, 25);
-  await expect(main.getByRole("button", { name: "حذف صنف 25", exact: true })).toBeVisible();
+  await pickItems(main, 11);
+  await expect(main.getByRole("button", { name: "حذف صنف 11", exact: true })).toBeVisible();
   const overflow = await main.evaluate(() =>
     [...document.querySelectorAll("main .cashier-root div.overflow-auto")].map((el) => el.scrollWidth - el.clientWidth),
   );

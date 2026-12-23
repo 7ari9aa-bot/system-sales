@@ -92,17 +92,17 @@ export default function IdentitySection({ agent, canSave, onSave, onDirtyChange 
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={255}
-          className="ds-input max-w-md"
+          className="w-full max-w-md rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] outline-none focus:border-primary/40"
         />
         {empty ? (
-          <p role="alert" className="mt-1 text-[12px] text-[var(--ds-danger)]">
+          <p role="alert" className="mt-1 text-[12px] text-destructive">
             {t("agentSettings.identity.nameRequired")}
           </p>
         ) : null}
       </Field>
       <p className="text-[12.5px] leading-6 text-muted-foreground">
         {t("agentSettings.identity.dialectNote")}{" "}
-        <a href="#agent-dialect" className="font-medium text-[var(--ds-link)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ds-focus)]">
+        <a href="#agent-dialect" className="font-medium text-primary hover:underline">
           {t("agentSettings.sections.dialect")}
         </a>
       </p>
