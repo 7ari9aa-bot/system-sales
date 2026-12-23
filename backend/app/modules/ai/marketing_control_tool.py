@@ -63,8 +63,10 @@ MARKETING_CONTROL_SYSTEM_NOTE = (
     "owner's screen confirmation. pause/cancel_item/hold_item/"
     "reschedule_item/postpone_item/reject_item are TWO-STEP: the first call "
     "returns a read-back plus a confirmation_hash and changes nothing — read "
-    "it back to the owner and only after they confirm call again with that "
-    "exact hash; never invent one and never claim it happened before the "
+    "it back to the owner and only after they confirm IN A LATER MESSAGE "
+    "call again with that exact hash; the server refuses execution in the "
+    "same turn the read-back was issued, however the owner phrased it. "
+    "Never invent one and never claim it happened before the "
     "second call succeeds. You cannot publish, approve, schedule, raise "
     "autonomy, link accounts, or edit shop data through marketing — those "
     "are screen-only; offer to open the screen instead. If an outcome is "
@@ -110,8 +112,10 @@ def marketing_control_spec() -> ToolSpec:
             "reschedule_item/postpone_item/reject_item are TWO-STEP: first call "
             "WITHOUT confirmation_hash returns a read-back of exactly what will "
             "change plus a confirmation_hash and changes nothing — read it back "
-            "to the owner, and only after they confirm call again with that "
-            "exact confirmation_hash; never invent a hash. "
+            "to the owner, and only after they confirm in a later message call "
+            "again with that exact confirmation_hash; executing in the same "
+            "turn as the read-back is refused by the server. Never invent a "
+            "hash. "
             "prepare_takedown/prepare_resume only PREPARE for the owner's "
             "screen confirmation; they execute nothing, and voice alone never "
             "confirms takedown, resume, content approval, or a bulk cancel. "
@@ -127,7 +131,7 @@ def marketing_control_spec() -> ToolSpec:
         # Writes plan/control state: MEDIUM like si_memory, with its
         # own hash-bound confirmation inside; never an L1 read.
         risk_level="MEDIUM",
-        requires="marketing:read",
+        requires="marketing:write",
         owner="marketing",
         # Same readers the SI catalog stamps on every si_* tool, so the
         # spec is identical whichever registration path runs first.

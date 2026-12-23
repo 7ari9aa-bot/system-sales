@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+from app.modules.ai.agents.sales_intelligence.permissions import asking_with
 from app.modules.ai.agents.sales_intelligence.tools import _si_why
 from app.modules.customers.models import Customer
 from app.modules.orders.models import Order, Shipment
@@ -46,7 +47,9 @@ async def test_a02_the_1400_drop_is_reported(db, tenant_ctx):
     await _orders(db, tenant_ctx.tenant_id, count=2, days_ago=5, total="250.00", tag="now")
     await _orders(db, tenant_ctx.tenant_id, count=2, days_ago=40, total="950.00", tag="before")
 
-    out = await _si_why(db, tenant_ctx.tenant_id, focus="drivers", days=30)
+    # drivers decomposes revenue: the asker holds finance:read
+    with asking_with({"finance:read"}):
+        out = await _si_why(db, tenant_ctx.tenant_id, focus="drivers", days=30)
 
     print("SUMMARY:", out["summary"])
     print("DRIVERS:", out["drivers"])

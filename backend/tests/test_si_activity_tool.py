@@ -14,6 +14,7 @@ import pytest
 
 from app.core.errors import ValidationError
 from app.modules.ai.agents.sales_intelligence import tools as T
+from app.modules.ai.agents.sales_intelligence.permissions import asking_with
 from app.modules.ai.tools import get_tool
 from app.modules.customers.models import Customer
 
@@ -44,6 +45,13 @@ def _same(new, old, _path="") -> bool:
 
 
 @pytest.fixture(autouse=True)
+def _asker():
+    """The parity reads run as an asker holding every view's permission."""
+    with asking_with({"customers:read", "conversations:read", "finance:read"}):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def _window_includes_today(monkeypatch):
     """The tools read a window that ENDS at the start of today; rows written now sit just outside
     it, so resolve it as of tomorrow (the same fix the original tool tests use)."""
@@ -64,11 +72,12 @@ def test_the_three_old_tools_are_replaced_by_one():
         assert name not in T.SI_TOOLS, f"{name} must not be offered"
 
 
-def test_the_activity_reads_need_no_permission_and_are_low_risk():
+def test_the_audience_tool_is_mixed_permission_and_low_risk():
     T.register_si_tools()
     spec = get_tool("si_audience")
     assert spec is not None
-    assert spec.requires is None  # the three it replaces required nothing
+    # mixed permissions per view, checked inside the handler
+    assert spec.requires is None
     assert spec.risk_level == "LOW"
 
 

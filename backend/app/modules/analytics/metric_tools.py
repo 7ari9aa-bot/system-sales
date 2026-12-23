@@ -86,13 +86,288 @@ METRIC_PERMISSIONS: dict[str, str] = {
     "return_rate": "finance:read",
     "cod_refusal_rate": "finance:read",
     "channel_sales": "finance:read",
-    "branch_performance": "orders:read",
-    "cashier_performance": "orders:read",
+    # Branch/cashier performance IS money: the branch envelope's value is the
+    # branches' total till sales and each cashier row carries sales +
+    # avg_receipt. Classifying them orders:read let an asker without
+    # finance:read read the shop's till totals cut by branch and by cashier.
+    "branch_performance": "finance:read",
+    "cashier_performance": "finance:read",
     "busy_hours": "orders:read",
     "chat_funnel": "conversations:read",
     "inventory_snapshot": "inventory:read",
     "stockout": "inventory:read",
 }
+
+#: The two metrics whose whole subject is margin/profit. Their values (a
+#: margin %, a profit amount) and every profit field riding inside other
+#: envelopes (best-seller rows carry gross_profit) need ``finance:read`` —
+#: revenue itself is visible to analytics readers, what the shop KEEPS is not.
+MARGIN_PROFIT_METRICS = frozenset({"gross_margin", "most_profitable"})
+
+_PROFIT_FIELDS = frozenset({"gross_profit", "margin_pct"})
+
+
+def _drop_profit_fields(node: Any) -> None:
+    if isinstance(node, dict):
+        for field_name in _PROFIT_FIELDS:
+            node.pop(field_name, None)
+        for value in node.values():
+            _drop_profit_fields(value)
+    elif isinstance(node, list):
+        for item in node:
+            _drop_profit_fields(item)
+
+
+def redact_margin_profit(envelopes: dict[str, Any]) -> dict[str, Any]:
+    """Strip margin/profit from a ``{metric_id: envelope}`` mapping, in place.
+
+    For a reader without ``finance:read`` on a surface that otherwise shows
+    revenue (the cards payload): the margin/profit envelopes lose their
+    headline value, the profit ranking loses its rows (the ORDER of those
+    rows is itself the profit ranking), and every ``gross_profit`` /
+    ``margin_pct`` field anywhere else (best-seller rows) is removed.
+    Callers derive deltas/insights/frontend cards AFTER this, so no derived
+    shape can re-introduce a figure the envelopes no longer carry.
+    """
+    _drop_profit_fields(envelopes)
+    for metric_id in MARGIN_PROFIT_METRICS:
+        envelope = envelopes.get(metric_id)
+        if isinstance(envelope, dict):
+            envelope["value"] = None
+            # A chart/evidence copy carries the same figure under a generic
+            # ``value`` key the field scrub cannot see.
+            envelope.pop("chart", None)
+            evidence = envelope.get("evidence")
+            if isinstance(evidence, dict) and isinstance(evidence.get("result"), dict):
+                evidence["result"]["value"] = None
+            if metric_id == "most_profitable":
+                envelope["rows"] = []
+    return envelopes
+
+
+# --- Allowlist redaction for an asker without finance:read -----------------
+#
+# The denylist this replaces named the money keys someone had thought of,
+# and leaked the ones they had not: the envelope ``value`` itself (branch
+# performance's value is total till sales; dead stock's is value at cost)
+# and cashier rows' ``avg_receipt`` both rode through. An allowlist inverts
+# the failure: a field nobody classified is dropped, not shipped. Only
+# counts, unit ratios, labels and period metadata survive; ``value`` itself
+# survives only when the metric is neither money-unit nor finance-classified
+# (a margin % and a return-rate % are finance figures wearing a pct unit).
+
+_SAFE_ENVELOPE_KEYS = frozenset(
+    {
+        "metric_id",
+        "name_ar",
+        "definition_ar",
+        "definition_en",
+        "basis_ar",
+        "basis_en",
+        "basis_label",
+        "unit",
+        "status",
+        "n",
+        "coverage",
+        "registry_version",
+        "currency",
+        "timezone",
+        "group_by",
+        "warnings",
+        # count / ratio extras, never amounts
+        "units",
+        "units_cost_estimated",
+        "current_orders",
+        "previous_orders",
+        "orders_delta_pct",
+        "returned_units",
+        "returned_units_pos",
+        "returned_units_web",
+        "units_rate_pct",
+        "chats",
+        "linked_orders",
+        "orders",
+        "days",
+        "total_variants",
+        "rows_returned",
+        "truncated",
+        "units_on_hand",
+        "total_products",
+        "by_product_truncated",
+        "by_size_colour_total",
+        "by_size_colour_truncated",
+        "total_balances",
+        "max_weeks_of_supply",
+        "any_not_selling",
+        "open_count",
+        "closed_in_period",
+        "closed_avg_duration_hours",
+        "zero_without_episode",
+        "grain",
+        "sellable_definition_ar",
+        "demand_during_stockout",
+        "demand_unavailable_reason_ar",
+        "snapshot_day",
+        "uncosted_rows",
+    }
+)
+
+_SAFE_PERIOD_KEYS = frozenset({"since", "until", "days", "label_ar"})
+_SAFE_FRESHNESS_KEYS = frozenset({"tier", "as_of"})
+_ROW_GROUPS = ("rows", "by_reason", "by_size", "by_colour", "by_size_colour", "by_product")
+_SAFE_ROW_KEYS = frozenset(
+    {
+        # labels / identity
+        "product_id",
+        "variant_id",
+        "title",
+        "product_title",
+        "variant_title",
+        "category",
+        "label",
+        "channel",
+        "reason",
+        "branch_id",
+        "branch_name",
+        "cashier_id",
+        "cashier_name",
+        "date",
+        "weekday",
+        "hour",
+        "size",
+        "colour",
+        "sku",
+        "warehouse_id",
+        "warehouse_name",
+        "episode_id",
+        "opened_at",
+        "cause",
+        "state",
+        "band",
+        # counts and unit ratios — no amounts, no revenue shares
+        "units",
+        "units_sold",
+        "units_received",
+        "on_hand",
+        "units_without_cost",
+        "units_cost_estimated",
+        "orders",
+        "receipts",
+        "shifts",
+        "returned_units",
+        "sell_through_pct",
+        "weeks_of_supply",
+        "age_days",
+        "duration_hours",
+        "last_sold_at",
+        "first_stocked_at",
+    }
+)
+_SAFE_CHART_KEYS = frozenset(
+    {
+        "type",
+        "chart_type",
+        "title",
+        "subtitle",
+        "headline_unit",
+        "headline_label_ar",
+        "unit",
+        "unit_label_ar",
+        "n",
+        "coverage",
+        "basis_label",
+        "warnings",
+    }
+)
+
+
+def _redact_row(row: Any) -> Any:
+    if not isinstance(row, dict):
+        return row
+    return {key: value for key, value in row.items() if key in _SAFE_ROW_KEYS}
+
+
+def _redact_chart(chart: Any, *, finance_metric: bool) -> dict | None:
+    """A chart is the same figures in another shape; it survives only when
+    neither its points nor its headline are money and the metric itself is
+    not a finance figure (a margin chart's points are margin %)."""
+    if finance_metric or not isinstance(chart, dict):
+        return None
+    if str(chart.get("unit") or "") in ("money", "currency"):
+        return None
+    if str(chart.get("headline_unit") or "") in ("money", "currency"):
+        return None
+    out = {key: value for key, value in chart.items() if key in _SAFE_CHART_KEYS}
+    points = chart.get("points")
+    if isinstance(points, list):
+        # Point values are the charted figures; share is a share OF money on
+        # the revenue charts, so it never survives redaction.
+        out["points"] = [
+            {"label": point.get("label"), "value": point.get("value")}
+            for point in points
+            if isinstance(point, dict)
+        ]
+    if chart.get("headline") is not None:
+        out["headline"] = chart["headline"]
+    return out
+
+
+def redact_envelope_without_finance(envelope: dict) -> dict:
+    """One metric envelope as an asker without ``finance:read`` may read it.
+
+    Allowlist-shaped: unknown keys (including nested evidence copies of the
+    value) are dropped, row groups keep only label/count fields, and the
+    headline ``value`` is nulled unless the metric is a non-money,
+    non-finance figure. The key stays present with ``None`` — the envelope
+    schema's own spelling of "no figure", never a zero the shop did not
+    measure.
+    """
+    metric_id = str(envelope.get("metric_id") or "")
+    finance_metric = METRIC_PERMISSIONS.get(metric_id, "finance:read") == "finance:read"
+    money_unit = str(envelope.get("unit") or "") in ("money", "currency")
+    out: dict[str, Any] = {
+        key: value for key, value in envelope.items() if key in _SAFE_ENVELOPE_KEYS
+    }
+    out["value"] = None if (finance_metric or money_unit) else envelope.get("value")
+    for period_key in ("period", "comparison_period", "previous_period"):
+        period = envelope.get(period_key)
+        if isinstance(period, dict):
+            out[period_key] = {
+                key: value for key, value in period.items() if key in _SAFE_PERIOD_KEYS
+            }
+    freshness = envelope.get("freshness")
+    if isinstance(freshness, dict):
+        out["freshness"] = {
+            key: value for key, value in freshness.items() if key in _SAFE_FRESHNESS_KEYS
+        }
+    for group in _ROW_GROUPS:
+        rows = envelope.get(group)
+        if isinstance(rows, list):
+            out[group] = [_redact_row(row) for row in rows]
+    bands = envelope.get("ageing_bands")
+    if isinstance(bands, list):
+        out["ageing_bands"] = [_redact_row(band) for band in bands]
+    chart = _redact_chart(envelope.get("chart"), finance_metric=finance_metric or money_unit)
+    if chart is not None:
+        out["chart"] = chart
+    return out
+
+
+def redact_result_without_finance(result: dict) -> dict:
+    """A dispatch result (one envelope, or a dict of them) redacted as above.
+
+    Non-envelope values are dropped rather than passed through: in a result
+    being redacted for want of finance, an unrecognised shape is exactly
+    where an unclassified money field would hide.
+    """
+    if isinstance(result.get("metric_id"), str):
+        return redact_envelope_without_finance(result)
+    out: dict[str, Any] = {}
+    for key, value in result.items():
+        if isinstance(value, dict) and isinstance(value.get("metric_id"), str):
+            out[key] = redact_envelope_without_finance(value)
+    return out
+
 
 TOOL_DEFINITIONS: list[dict] = [
     {

@@ -973,6 +973,17 @@ async def _several_metrics(
 
 
 _WHY_FOCUSES = ("drivers", "seasonality", "customers", "fulfillment")
+# The permission each focus's read needs, mirroring the nearest screen:
+# drivers/seasonality decompose REVENUE (finance), customers counts buyers
+# (customers), fulfillment reads shipments (orders). The tool covers four
+# permissions, so it cannot declare one ``requires`` — each focus checks
+# its own here, fail-closed for an unknown asker.
+_WHY_PERMISSIONS = {
+    "drivers": ("finance:read", "the revenue drivers"),
+    "seasonality": ("finance:read", "the revenue seasonality"),
+    "customers": ("customers:read", "the new-versus-returning customers"),
+    "fulfillment": ("orders:read", "the fulfillment performance"),
+}
 
 
 async def _si_why(
@@ -989,6 +1000,12 @@ async def _si_why(
     The four tools it replaces were four more choices for the model on every question. Nothing is
     recomputed here, so every guarantee of the originals is the originals' own.
     """
+    from app.modules.ai.agents.sales_intelligence.permissions import require
+
+    if focus not in _WHY_PERMISSIONS:
+        raise ValidationError(f"focus must be one of: {', '.join(_WHY_FOCUSES)} (got {focus!r})")
+    code, what = _WHY_PERMISSIONS[focus]
+    require(code, what=what)
     if focus == "drivers":
         return await _si_analyze_drivers(session, tenant_id, days=days)
     if focus == "seasonality":
@@ -1003,6 +1020,17 @@ async def _si_why(
 
 
 _ACTIVITY_VIEWS = ("customers", "channels", "comments")
+# The permissions each view's read needs: who contacted the shop names
+# customers AND their conversations, channel volume and public comments are
+# the inbox's own records (conversations:read, the social routes' gate).
+_ACTIVITY_PERMISSIONS = {
+    "customers": (
+        ("customers:read", "the customers who contacted the shop"),
+        ("conversations:read", "the customers' conversations"),
+    ),
+    "channels": (("conversations:read", "the channel message volume"),),
+    "comments": (("conversations:read", "the public comments"),),
+}
 # Each read keeps the default and the ceiling it always had: comments are public text, so they stay
 # capped lower than the customer list. A shared `limit` must not widen either one.
 _ACTIVITY_LIMITS = {"customers": (10, 50), "comments": (5, 20)}
@@ -1023,8 +1051,12 @@ async def _si_activity(
     is recomputed here, so every guarantee of the originals (including the screening of injected
     comment text) is the originals' own. ``limit`` keeps each read's own default and ceiling.
     """
+    from app.modules.ai.agents.sales_intelligence.permissions import require
+
     if view not in _ACTIVITY_VIEWS:
         raise ValidationError(f"view must be one of: {', '.join(_ACTIVITY_VIEWS)} (got {view!r})")
+    for code, what in _ACTIVITY_PERMISSIONS[view]:
+        require(code, what=what)
     if view == "channels":
         return await _si_channel_activity(session, tenant_id, days=days)
     default, ceiling = _ACTIVITY_LIMITS[view]
@@ -1175,6 +1207,11 @@ async def _shop_read(
     if view == "reply_agent":
         # Oversight reads the reply agent's conversations too, so it needs both grants.
         require("conversations:read", what="the reply agent's conversations")
+    if view == "top_customers":
+        # The ranking is by money spent and each row carries the amount:
+        # customers:read names them, finance:read prices them (the same
+        # split receivables already makes).
+        require("finance:read", what="what the top customers spent")
     if view in _SHOP_NEEDS_QUERY:
         if not (query or "").strip():
             raise ValidationError(f"view={view} needs a query: the name, number or phone to find")
@@ -6437,9 +6474,12 @@ class DataStatusArgs(_StrictArgs):
 async def _data_status_tool(
     session: AsyncSession, tenant_id: uuid.UUID, *, context: dict | None = None
 ) -> dict:
-    return await _with_measured_record_counts(
-        session, tenant_id, await _si_data_status(session, tenant_id)
-    )
+    # The summary itself is permission-filtered, not only the facts: a
+    # source the asker may not read is left out entirely, because even
+    # "no expenses recorded" tells staff expenses exist or not. The raw
+    # read stays unfiltered for server-side gates that filter themselves.
+    status = _filter_data_status_sources(await _si_data_status(session, tenant_id))
+    return await _with_measured_record_counts(session, tenant_id, status)
 
 
 class BestSellersArgs(_StrictArgs):
@@ -6967,36 +7007,19 @@ def _analytics_numbers(envelope: dict) -> list[tuple[str, object, str, dict]]:
 
 
 def _strip_analytics_money(result: dict) -> None:
-    """Drop profit/revenue row fields an asker without finance may not read.
+    """Redact a dispatch result for an asker without ``finance:read``, in place.
 
-    The view itself was allowed (units, sell-through); the money columns
-    inside its rows were not. Removing the keys, not zeroing them: a zero
-    would be a figure the shop never measured.
+    The view itself was allowed (units, sell-through); the money inside it
+    was not. This is an ALLOWLIST (``metric_tools.redact_result_without_finance``),
+    not the denylist it replaces: that list leaked the envelope ``value``
+    itself (branch performance's value is total till sales, dead stock's is
+    value at cost) and cashier rows' ``avg_receipt``, because nobody had
+    named those keys. A field nobody classified is now dropped, not shipped.
     """
-    money_keys = (
-        "gross_profit",
-        "net_revenue",
-        "value_at_cost",
-        "sales",
-        "refund",
-        "net",
-        "gross",
-        "refunded",
-        "current_net",
-        "margin_pct",
-    )
-    for envelope in _analytics_envelopes(result):
-        for key in money_keys:
-            envelope.pop(key, None)
-        # A currency chart is the same money in another shape.
-        chart = envelope.get("chart")
-        if isinstance(chart, dict) and str(chart.get("unit") or "") in ("money", "currency"):
-            envelope.pop("chart", None)
-        for rows_key in ("rows", "by_reason", "by_size", "by_colour"):
-            for row in envelope.get(rows_key) or []:
-                if isinstance(row, dict):
-                    for key in money_keys:
-                        row.pop(key, None)
+    _, _, _, metric_tools = _metric_registry()
+    redacted = metric_tools.redact_result_without_finance(result)
+    result.clear()
+    result.update(redacted)
 
 
 async def _analytics(
@@ -7090,6 +7113,11 @@ async def _analytics(
                 "and was left out; do not rank products by profit"
             )
         _strip_analytics_money(result)
+        limitations.append(
+            "money figures in this result need the finance:read permission and "
+            "were left out; answer from the counts and rates that remain, and "
+            "do not estimate the amounts"
+        )
     envelopes = _analytics_envelopes(result)
     for envelope in envelopes:
         if isinstance(envelope.get("rows"), list) and len(envelope["rows"]) > 25:
@@ -7412,7 +7440,7 @@ SI_TOOL_CATALOG: tuple[tuple[str, tuple[str, ...], str | None, str], ...] = (
     (
         "si_marketing_control",
         ("si_shop",),
-        "marketing:read",
+        "marketing:write",
         "Brand marketing control: request/prepare, hash-confirmed pause/cancel/hold/"
         "reschedule/reject; never approve or publish",
     ),
@@ -7502,7 +7530,24 @@ _RECORDED_SOURCE_PERMISSION = {
     "customers": "customers:read",
     "expenses": "finance:read",
     "purchases": "purchasing:read",
+    # conversations deliberately unmapped: never listed (see
+    # test_si_data_recorded_attached), so it is absent for every asker.
 }
+
+
+def _filter_data_status_sources(status_result: dict) -> dict:
+    """Drop summary sources the asker may not read (fail closed: unknown
+    asker, unknown source, or missing permission all leave the source out)."""
+    from app.modules.ai.agents.sales_intelligence.permissions import held
+
+    allowed = held()
+    summary = dict(status_result.get("summary") or {})
+    summary["sources"] = [
+        row
+        for row in summary.get("sources") or []
+        if isinstance(row, dict) and _RECORDED_SOURCE_PERMISSION.get(row.get("source")) in allowed
+    ]
+    return {**status_result, "summary": summary}
 
 
 async def _with_measured_record_counts(
@@ -7514,8 +7559,8 @@ async def _with_measured_record_counts(
     read, so a model that wrote "orders 3, customers 3, stock 5 items" about a true result was
     refused and rewritten (50 to 73 s, four times in twenty-four answers). The gate stays strict:
     a count the database produced is now a fact, a count from nowhere is still refused. A source
-    the asker may not read is left out entirely, never shown as zero. The read itself and its
-    summary are returned exactly as they were."""
+    the asker may not read is left out entirely, never shown as zero — the caller
+    (_data_status_tool) has already dropped those sources from the summary too."""
     rows = _recorded_summary(status_result)
     if not rows:
         return status_result

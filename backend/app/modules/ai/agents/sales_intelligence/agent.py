@@ -705,6 +705,7 @@ async def run_sales_analysis(
     on_tool_result=None,
     visual_numbers: tuple[str, ...] = (),
     spoken: bool = False,
+    human_turn: bool = True,
     prefetched_context: str | None = None,
     prefetched_numbers: tuple[str, ...] = (),
 ) -> AnalysisResult:
@@ -875,7 +876,10 @@ async def run_sales_analysis(
 
         with (
             _permissions.asking_with(
-                actor_permissions, user_id=user_id, channel="voice" if spoken else "chat"
+                actor_permissions,
+                user_id=user_id,
+                channel="voice" if spoken else "chat",
+                human_turn=human_turn,
             ),
             branch_scope(include_branches),
         ):

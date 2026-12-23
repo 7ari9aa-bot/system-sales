@@ -65,8 +65,10 @@ async def test_a_source_the_asker_may_not_read_is_left_out_entirely(db, tenant_c
     await _orders(db, t, n=2, days_ago=2, total="10.00", tag="perm")
     out = await _status(db, t, {"orders:read"})
     assert set(_counts(out)) == {"orders", "shipments"}
-    assert "expenses" not in str(out["facts"])
-    assert "purchases" not in str(out["facts"])
+    # The summary the model reads is filtered too, not only the facts.
+    assert {row["source"] for row in out["summary"]["sources"]} == {"orders", "shipments"}
+    assert "expenses" not in str(out)
+    assert "purchases" not in str(out)
 
 
 async def test_an_unknown_asker_holds_nothing_so_no_count_is_measured(db, tenant_ctx):
@@ -74,15 +76,20 @@ async def test_an_unknown_asker_holds_nothing_so_no_count_is_measured(db, tenant
     await _orders(db, t, n=2, days_ago=2, total="10.00", tag="anon")
     out = await _data_status_tool(db, t)
     assert not out.get("facts")
+    assert out["summary"]["sources"] == []
 
 
-async def test_the_summary_the_model_already_reads_is_unchanged(db, tenant_ctx):
+async def test_the_summary_matches_the_raw_read_for_a_full_asker(db, tenant_ctx):
     t = tenant_ctx.tenant_id
     await _orders(db, t, n=2, days_ago=2, total="10.00", tag="same")
     with asking_with(ALL):
         out = await _data_status_tool(db, t)
     bare = await _si_data_status(db, t)
-    assert out["summary"] == bare["summary"]
+    # Every mapped source matches the raw read; conversations is unmapped
+    # and never listed, for any asker.
+    assert out["summary"]["sources"] == [
+        row for row in bare["summary"]["sources"] if row["source"] != "conversations"
+    ]
     assert out["capability"] == "get_data_status"
 
 

@@ -22,7 +22,7 @@ from ._deps import (  # noqa: E402
     _SINCE_DOC,
     _UNTIL_DOC,
     MAX_LOW_STOCK_THRESHOLD,
-    TenantCtxDep,
+    AnalyticsReadCtx,
     _bind_window,
     _money_json,
     _window,
@@ -33,7 +33,7 @@ from ._deps import (  # noqa: E402
 
 @router.get("/revenue/summary", response_model=schemas.RevenueSummaryOut)
 async def revenue_summary(
-    ctx: TenantCtxDep,
+    ctx: AnalyticsReadCtx,
     since: Annotated[datetime, Query(description=_SINCE_DOC)],
     until: Annotated[datetime | None, Query(description=_UNTIL_DOC)] = None,
     timezone: Annotated[
@@ -57,7 +57,7 @@ async def revenue_summary(
 
 @router.get("/daily-series", response_model=schemas.DailySeriesOut)
 async def daily_series(
-    ctx: TenantCtxDep,
+    ctx: AnalyticsReadCtx,
     since: Annotated[datetime, Query(description=_SINCE_DOC)],
     until: Annotated[datetime | None, Query(description=_UNTIL_DOC)] = None,
     timezone: Annotated[
@@ -102,7 +102,7 @@ async def daily_series(
 
 @router.get("/inventory/stock-health", response_model=schemas.StockHealthOut)
 async def stock_health(
-    ctx: TenantCtxDep,
+    ctx: AnalyticsReadCtx,
     low_stock_threshold: Annotated[
         int | None,
         Query(
@@ -125,7 +125,7 @@ async def stock_health(
 
 @router.get("/overview", response_model=schemas.AnalyticsOverviewOut)
 async def analytics_overview(
-    ctx: TenantCtxDep,
+    ctx: AnalyticsReadCtx,
     days: Annotated[
         int,
         Query(

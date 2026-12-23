@@ -222,7 +222,7 @@ async def test_the_spend_is_registered_as_evidence_the_gate_can_check(db, tenant
 async def test_the_shop_tool_routes_top_customers_to_the_read(db, tenant_ctx):
     t = tenant_ctx.tenant_id
     await _order(db, t, await _customer(db, t, "Routed"), total=77)
-    with asking_with({"customers:read"}):
+    with asking_with({"customers:read", "finance:read"}):
         r = await _shop_read(db, t, view="top_customers", days=30, limit=5)
     assert r["capability"] == "top_customers"
     assert _names(r) == ["Routed"]
@@ -238,7 +238,7 @@ async def test_the_shop_tool_refuses_top_customers_without_the_customers_permiss
 
 async def test_the_shop_tool_keeps_the_ceilings_of_the_new_view(db, tenant_ctx):
     t = tenant_ctx.tenant_id
-    with asking_with({"customers:read"}):
+    with asking_with({"customers:read", "finance:read"}):
         with pytest.raises(ValidationError):
             await _shop_read(db, t, view="top_customers", days=367, limit=5)
         with pytest.raises(ValidationError):

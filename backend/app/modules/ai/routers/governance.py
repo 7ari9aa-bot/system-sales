@@ -17,7 +17,6 @@ from app.modules.ai.routers._deps import (
     HandoverReadCtx,
     HandoverWriteCtx,
     SettingsCtx,
-    TenantCtxDep,
 )
 from app.modules.ai.schemas import (
     HANDOVER_OUTCOMES,
@@ -74,7 +73,10 @@ def _approval_out(a) -> dict:
 
 @router.get("/approvals", response_model=ApprovalList)
 async def list_approvals(
-    ctx: TenantCtxDep,
+    # The payload is the parked action's arguments verbatim; reading the
+    # queue needs the same ai:approve grant deciding it does — any member
+    # could read every pending payload before.
+    ctx: ApproveCtx,
     status: Annotated[str | None, Query(description="PENDING | APPROVED | ...")] = None,
 ):
     rows, truncated = await ApprovalService.list_for_tenant(
