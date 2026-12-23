@@ -1029,6 +1029,113 @@ async def _refuse(session, tenant_id, actor_kind, actor_id, action, target_ref=N
 # --- requests -----------------------------------------------------------------
 
 
+_AUTO_BRAIN = object()
+
+
+async def _draft_and_produce(
+    session,
+    *,
+    tenant_id,
+    workspace_id,
+    actor_id,
+    product: dict,
+    channel: str,
+    goal: str,
+    brain,
+    critic,
+    now,
+) -> dict:
+    """One product through brain -> critic -> review queue.
+
+    Returns an honest outcome dict; ``queued`` is True only when a
+    spec row actually landed in ``in_review``. No brain, no critic, a
+    rejected/unreviewed draft, or copy that breaks the spec contract
+    all queue nothing and say why — never a template fallback."""
+    if brain is None:
+        return {"queued": False, "reason": "brain_not_configured"}
+    if critic is None:
+        return {"queued": False, "reason": "critic_not_configured"}
+    from app.modules.marketing.models.contracts import (
+        AdapterError,
+        BrainRequest,
+        CallContext,
+        CriticRequest,
+        VerifiedFact,
+    )
+    from app.modules.marketing.producer import ProducerError, produce_draft_spec
+    from app.modules.marketing.screens_service import record_cost_event
+
+    facts = [
+        VerifiedFact(
+            fact_id="product",
+            text=(
+                f"title={product.get('title')} price={product.get('price')} "
+                f"sellable={product.get('sellable')}"
+            ),
+        )
+    ]
+    context = CallContext(
+        tenant_id=tenant_id,
+        workspace_id=workspace_id or tenant_id,
+        user_id=uuid.UUID(actor_id) if _is_uuid(actor_id) else tenant_id,
+    )
+    try:
+        draft = await brain.draft(
+            BrainRequest(context=context, goal=goal or "منشور عن المنتج", facts=tuple(facts))
+        )
+    except AdapterError as exc:
+        return {"queued": False, "reason": "brain_error", "error": type(exc).__name__}
+    await record_cost_event(
+        session,
+        tenant_id=tenant_id,
+        role="brain",
+        model_id=getattr(draft.provenance, "model_id", None),
+        cost_usd=getattr(draft.provenance, "cost_usd", None),
+        price_verification=getattr(draft.provenance, "price_verification", "unverified"),
+        request_ref=str(getattr(draft.provenance, "request_id", "")),
+    )
+    try:
+        verdict = await critic.review(
+            CriticRequest(context=context, draft=draft, facts=tuple(facts))
+        )
+    except Exception as exc:  # unreviewed drafts never queue
+        return {"queued": False, "reason": "critic_error", "error": type(exc).__name__}
+    await record_cost_event(
+        session,
+        tenant_id=tenant_id,
+        role="critic",
+        model_id=getattr(verdict.provenance, "model_id", None),
+        cost_usd=getattr(verdict.provenance, "cost_usd", None),
+        price_verification=getattr(verdict.provenance, "price_verification", "unverified"),
+        request_ref=str(getattr(verdict.provenance, "request_id", "")),
+    )
+    if verdict.verdict == "reject":
+        return {"queued": False, "reason": "critic_rejected"}
+    try:
+        row = await produce_draft_spec(
+            session,
+            tenant_id=tenant_id,
+            workspace_id=workspace_id,
+            draft=draft,
+            product_id=str(product["product_id"]),
+            channel=channel,
+            goal=goal,
+            actor_id=actor_id,
+            now=now,
+        )
+    except ProducerError as exc:
+        return {"queued": False, "reason": "draft_contract", "error": str(exc)}
+    return {"queued": True, "spec_id": row.spec_id, "status": row.status}
+
+
+def _is_uuid(value: object) -> bool:
+    try:
+        uuid.UUID(str(value))
+        return True
+    except (ValueError, TypeError):
+        return False
+
+
 async def request_content(
     session: AsyncSession,
     *,
@@ -1039,12 +1146,27 @@ async def request_content(
     kind: str,  # post | campaign | week
     params: dict | None = None,
     now: datetime | None = None,
+    brain=_AUTO_BRAIN,
+    critic=_AUTO_BRAIN,
 ) -> dict:
-    """Request preparation. Nothing is drafted by template and nothing
-    publishes: the request is recorded for the brain pipeline, or — for a
-    week — the real week plan is built from ready products."""
+    """Request preparation through the real producer pipeline.
+
+    post: brain draft -> critic -> spec in the review queue.
+    campaign: the week plan is built and each plan item's product is
+    drafted the same way, linked to its plan item. week: plan only.
+    When the brain/critic are not configured (flags off, the default)
+    nothing is invented: the request is recorded, ``queued=False``
+    with the reason, exactly as honest as before — but now the queue
+    exists and fills the moment the models are configured."""
     now = now or datetime.now(UTC)
     params = params or {}
+    if brain is _AUTO_BRAIN or critic is _AUTO_BRAIN:
+        from app.modules.marketing.models.transport import build_brain, build_critic
+
+        if brain is _AUTO_BRAIN:
+            brain = build_brain()
+        if critic is _AUTO_BRAIN:
+            critic = build_critic()
     if kind == "week":
         plan = await svc.build_week_plan(
             session,
@@ -1069,6 +1191,8 @@ async def request_content(
         raise ChatControlError("activate marketing before requesting content")
     if profile.status == "paused":
         raise ChatControlError("marketing is paused")
+    channel = str(params.get("channel") or "facebook")
+    goal = str(params.get("goal") or "")[:500]
     product_id = params.get("product_id")
     if kind == "post" and not product_id:
         ready = await svc.ready_products(session, tenant_id, limit=10)
@@ -1083,17 +1207,88 @@ async def request_content(
                 ],
             )
         product_id = str(ready[0]["product_id"])
+    detail = {
+        "kind": kind,
+        "product_id": str(product_id) if product_id else None,
+        "channel": channel,
+        "goal": goal,
+        "days": int(params.get("days") or 7) if kind == "campaign" else None,
+    }
+    outcomes: list[dict] = []
+    week_plan_id = None
     if kind == "post":
         summary = await _element_summary(session, tenant_id, "product", str(product_id))
         if summary is None:
             raise ChatControlError("product is not ready for marketing (active, in stock, imaged)")
-    detail = {
-        "kind": kind,
-        "product_id": str(product_id) if product_id else None,
-        "channel": str(params.get("channel") or "facebook"),
-        "goal": str(params.get("goal") or "")[:500],
-        "days": int(params.get("days") or 7) if kind == "campaign" else None,
-    }
+        outcomes.append(
+            await _draft_and_produce(
+                session,
+                tenant_id=tenant_id,
+                workspace_id=workspace_id,
+                actor_id=actor_id,
+                product=summary,
+                channel=channel,
+                goal=goal,
+                brain=brain,
+                critic=critic,
+                now=now,
+            )
+        )
+    else:
+        plan = await svc.build_week_plan(
+            session,
+            tenant_id=tenant_id,
+            workspace_id=workspace_id,
+            actor_id=actor_id,
+            now=now,
+            channel=channel,
+        )
+        week_plan_id = str(plan.id)
+        items = (
+            (
+                await session.execute(
+                    select(MarketingPlanItem)
+                    .where(
+                        MarketingPlanItem.tenant_id == tenant_id,
+                        MarketingPlanItem.plan_id == plan.id,
+                    )
+                    .order_by(MarketingPlanItem.scheduled_at)
+                    .limit(max(1, min(detail["days"], 7)))
+                )
+            )
+            .scalars()
+            .all()
+        )
+        ready_by_id = {
+            str(p["product_id"]): p for p in await svc.ready_products(session, tenant_id, limit=50)
+        }
+        for item in items:
+            if item.spec_id:
+                # Already queued by an earlier request: say so, do not
+                # report queued=False for a spec sitting in review.
+                outcomes.append({"queued": True, "spec_id": item.spec_id, "existing": True})
+                continue
+            product = ready_by_id.get(str(item.product_id))
+            if product is None:
+                outcomes.append({"queued": False, "reason": "product_not_ready"})
+                continue
+            outcome = await _draft_and_produce(
+                session,
+                tenant_id=tenant_id,
+                workspace_id=workspace_id,
+                actor_id=actor_id,
+                product=product,
+                channel=channel,
+                goal=goal,
+                brain=brain,
+                critic=critic,
+                now=now,
+            )
+            if outcome["queued"]:
+                item.spec_id = outcome["spec_id"]
+                await session.flush()
+            outcomes.append(outcome)
+    queued_specs = [o["spec_id"] for o in outcomes if o.get("queued")]
     await _log(
         session,
         tenant_id=tenant_id,
@@ -1102,19 +1297,28 @@ async def request_content(
         action=f"request_{kind}",
         allowed=True,
         target_ref=detail["product_id"],
-        detail=detail,
+        detail={**detail, "queued_specs": queued_specs, "outcomes": outcomes},
     )
+    if queued_specs:
+        title = "جُهّز المنشور لمراجعتك" if kind == "post" else "جُهّزت منشورات الحملة لمراجعتك"
+        note = "المنشور في صندوق المراجعة؛ لن يُنشر أو يُجدول إلا بموافقتك من بطاقة القرار."
+    else:
+        title = "سُجّل طلبك في سجل التحكم" if kind == "post" else "سُجّل طلب الحملة في سجل التحكم"
+        note = (
+            "لم يُجهَّز منشور الآن (العقل/الناقد غير مهيأ أو المسودة لم تجتز المراجعة)، "
+            "فالطلب مسجل فقط ولن يُنشر تلقائيًا."
+        )
     return _card(
         "request",
-        "سُجّل طلبك في سجل التحكم" if kind == "post" else "سُجّل طلب الحملة في سجل التحكم",
+        title,
         request_kind=kind,
-        status="recorded",
-        queued=False,
+        status="in_review" if queued_specs else "recorded",
+        queued=bool(queued_specs),
+        spec_ids=queued_specs,
+        week_plan_id=week_plan_id,
+        outcomes=outcomes,
         detail=detail,
-        note=(
-            "لا توجد بعد قائمة تحضير عاملة، فالطلب مسجل فقط ولن يُنشر "
-            "ولن يُجهَّز تلقائيًا. أي تجهيز يمر بمراجعتك قبل أي نشر."
-        ),
+        note=note,
         navigation=_nav_card("approval"),
     )
 
@@ -1565,6 +1769,48 @@ async def chat_turn(
             note=review_label,
         )
     )
+    # Producer: a critic-reviewed draft about the SELECTED product
+    # enters the review queue as a real spec (team2 P1-1) instead of
+    # evaporating as chat text. Unreviewed/rejected drafts queue
+    # nothing, and no product selected = nothing to bind facts to.
+    selected = resolved.get("selected") or {}
+    if selected.get("kind") == "product" and review["reviewed"] and review["verdict"] != "reject":
+        from app.modules.marketing.producer import ProducerError, produce_draft_spec
+
+        try:
+            row = await produce_draft_spec(
+                session,
+                tenant_id=tenant_id,
+                workspace_id=workspace_id,
+                draft=draft,
+                product_id=str(selected["id"]),
+                channel="facebook",
+                goal=message[:500],
+                actor_id=actor_id,
+                now=now,
+            )
+        except ProducerError as exc:
+            cards.append(
+                _card(
+                    "refusal",
+                    "لم تدخل المسودة صندوق المراجعة",
+                    reason=str(exc),
+                    queued=False,
+                )
+            )
+        else:
+            cards.append(
+                _card(
+                    "request",
+                    "دخل المنشور صندوق المراجعة",
+                    request_kind="post",
+                    status=row.status,
+                    queued=True,
+                    spec_ids=[row.spec_id],
+                    note="لن يُنشر أو يُجدول إلا بموافقتك من بطاقة القرار.",
+                    navigation=_nav_card("approval"),
+                )
+            )
     proposal = getattr(draft, "proposal", None)
     if proposal:
         action = str(proposal.get("action") or "")

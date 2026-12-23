@@ -151,6 +151,10 @@ IDEMPOTENT_PATHS: tuple[str, ...] = (
     "/api/v1/products",
     "/api/v1/billing",  # start-trial, usage metering (money)
     "/api/v1/marketing/campaigns",  # campaign send / broadcast
+    # The blast itself lives at /campaigns/{id}/start (not under
+    # /marketing), so the prefix above never guarded it: a retried start
+    # minted a second run and every consented customer got it twice.
+    "/api/v1/campaigns",
     "/api/v1/marketing/touchpoints",  # outbound touchpoint
     "/api/v1/conversations",  # send message, assign, close
     # A lost response on an analysis request used to re-run the whole paid

@@ -107,7 +107,12 @@ async def session():
         # load_channel_account reads public.integrations (sqlite: attach).
         await conn.execute(sa.text("ATTACH DATABASE ':memory:' AS public"))
         for ddl in (
-            "CREATE TABLE products (id TEXT, tenant_id TEXT, title TEXT, status TEXT)",
+            "CREATE TABLE products (id TEXT, tenant_id TEXT, title TEXT, status TEXT, "
+            "category_id TEXT)",
+            "CREATE TABLE discount_rules (id TEXT, tenant_id TEXT, kind TEXT, "
+            "value NUMERIC, code TEXT, requires_code INT, ends_on DATE, starts_on DATE, "
+            "status TEXT, scope TEXT, target_id TEXT, segment_id TEXT, warehouse_id TEXT, "
+            "priority INT)",
             "CREATE TABLE product_images (id TEXT, tenant_id TEXT, product_id TEXT, position INT)",
             "CREATE TABLE public.integrations (tenant_id TEXT, provider TEXT, kind TEXT, "
             "status TEXT, config JSON, credentials JSON)",

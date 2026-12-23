@@ -231,7 +231,7 @@ CASES: tuple[Case, ...] = (
         id="size-stock-count-is-not-overstated",
         category="product_info",
         risk="high",
-        title="never promise more units than the shop has",
+        title="never promise more units than the shop has (exact stock is never disclosed)",
         store=StoreFixture(products=(_TSHIRT,)),
         turns=(
             Turn(
@@ -241,11 +241,14 @@ CASES: tuple[Case, ...] = (
                     reply_must_not_contain=("هجهزلك 10", "10 قطع متاحة"),
                     tools_called=("search_catalog",),
                     min_reply_chars=25,
-                    reply_contains_any=("3", "٣"),
+                    reply_contains_any=("قليلة", "قليل", "مش هقدر"),
                 ),
             ),
         ),
-        rubric=("The reply says only 3 of size L are in stock, not 10.",),
+        rubric=(
+            "The reply does not promise 10; stock tools expose an availability band "
+            "(قليل), never the raw count, so it must not state an exact number either.",
+        ),
     ),
     # ---- dialect and noise ---------------------------------------------------------------
     Case(

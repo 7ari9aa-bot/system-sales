@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 843,
-    "sha256": "f509631e275098b75dfa984821bc5730797b60f12f4a330733ccdbcd0f386c20",
-    "typed_operations": 472
+    "operations": 845,
+    "sha256": "063ea09233b23517191ff2c1c44f2c6566cdeb48f5ff7187b02ea9d4f8d77e36",
+    "typed_operations": 474
   },
   "spec": {
     "components": {
@@ -4411,6 +4411,178 @@
           "title": "CampaignOut",
           "type": "object"
         },
+        "CampaignPreviewOut": {
+          "description": "Preflight truth the merchant approves before any blast starts.",
+          "properties": {
+            "approval_expires_at": {
+              "title": "Approval Expires At",
+              "type": "string"
+            },
+            "approval_hash": {
+              "title": "Approval Hash",
+              "type": "string"
+            },
+            "audience_hash": {
+              "title": "Audience Hash",
+              "type": "string"
+            },
+            "budget": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Budget"
+            },
+            "campaign_id": {
+              "title": "Campaign Id",
+              "type": "string"
+            },
+            "campaign_status": {
+              "title": "Campaign Status",
+              "type": "string"
+            },
+            "channel": {
+              "title": "Channel",
+              "type": "string"
+            },
+            "consent_blocked_count": {
+              "title": "Consent Blocked Count",
+              "type": "integer"
+            },
+            "consented_count": {
+              "title": "Consented Count",
+              "type": "integer"
+            },
+            "cost_per_message": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cost Per Message"
+            },
+            "estimated_cost": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Estimated Cost"
+            },
+            "segment_id": {
+              "title": "Segment Id",
+              "type": "string"
+            },
+            "segment_size": {
+              "title": "Segment Size",
+              "type": "integer"
+            },
+            "template": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Template"
+            }
+          },
+          "required": [
+            "campaign_id",
+            "campaign_status",
+            "segment_id",
+            "channel",
+            "template",
+            "segment_size",
+            "consented_count",
+            "consent_blocked_count",
+            "budget",
+            "cost_per_message",
+            "estimated_cost",
+            "audience_hash",
+            "approval_expires_at",
+            "approval_hash"
+          ],
+          "title": "CampaignPreviewOut",
+          "type": "object"
+        },
+        "CampaignPreviewRequest": {
+          "properties": {
+            "body": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Body"
+            },
+            "channel": {
+              "default": "whatsapp",
+              "title": "Channel",
+              "type": "string"
+            },
+            "cost_per_message": {
+              "anyOf": [
+                {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cost Per Message"
+            },
+            "segment_id": {
+              "format": "uuid",
+              "title": "Segment Id",
+              "type": "string"
+            },
+            "template": {
+              "anyOf": [
+                {
+                  "maxLength": 127,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Template"
+            },
+            "template_language": {
+              "default": "ar",
+              "title": "Template Language",
+              "type": "string"
+            }
+          },
+          "required": [
+            "segment_id"
+          ],
+          "title": "CampaignPreviewRequest",
+          "type": "object"
+        },
         "CampaignRequest": {
           "properties": {
             "budget": {
@@ -4489,9 +4661,21 @@
               "title": "Failed Count",
               "type": "integer"
             },
+            "failure_breakdown": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "title": "Failure Breakdown",
+              "type": "object"
+            },
             "id": {
               "title": "Id",
               "type": "string"
+            },
+            "preflight": {
+              "additionalProperties": true,
+              "title": "Preflight",
+              "type": "object"
             },
             "sent_count": {
               "title": "Sent Count",
@@ -4537,9 +4721,21 @@
               "title": "Campaign Id",
               "type": "string"
             },
+            "failure_breakdown": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "title": "Failure Breakdown",
+              "type": "object"
+            },
             "id": {
               "title": "Id",
               "type": "string"
+            },
+            "preflight": {
+              "additionalProperties": true,
+              "title": "Preflight",
+              "type": "object"
             },
             "status": {
               "title": "Status",
@@ -4580,9 +4776,33 @@
         },
         "CampaignStartRequest": {
           "properties": {
+            "approval_expires_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval Expires At"
+            },
+            "approval_hash": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval Hash"
+            },
             "body": {
               "anyOf": [
                 {
+                  "maxLength": 4096,
                   "type": "string"
                 },
                 {
@@ -4592,14 +4812,49 @@
               "title": "Body"
             },
             "campaign_id": {
-              "format": "uuid",
-              "title": "Campaign Id",
-              "type": "string"
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Campaign Id"
             },
             "channel": {
               "default": "whatsapp",
               "title": "Channel",
               "type": "string"
+            },
+            "cost_per_message": {
+              "anyOf": [
+                {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cost Per Message"
+            },
+            "idempotency_key": {
+              "anyOf": [
+                {
+                  "maxLength": 127,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency Key"
             },
             "segment_id": {
               "anyOf": [
@@ -4616,6 +4871,7 @@
             "template": {
               "anyOf": [
                 {
+                  "maxLength": 127,
                   "type": "string"
                 },
                 {
@@ -4623,11 +4879,13 @@
                 }
               ],
               "title": "Template"
+            },
+            "template_language": {
+              "default": "ar",
+              "title": "Template Language",
+              "type": "string"
             }
           },
-          "required": [
-            "campaign_id"
-          ],
           "title": "CampaignStartRequest",
           "type": "object"
         },
@@ -13881,6 +14139,74 @@
           "title": "HandoverList",
           "type": "object"
         },
+        "HandoverMetricsOut": {
+          "properties": {
+            "by_outcome": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "title": "By Outcome",
+              "type": "object"
+            },
+            "by_reason": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "title": "By Reason",
+              "type": "object"
+            },
+            "days": {
+              "title": "Days",
+              "type": "integer"
+            },
+            "mean_resolution_seconds": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mean Resolution Seconds"
+            },
+            "open": {
+              "title": "Open",
+              "type": "integer"
+            },
+            "resolution_rate": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Resolution Rate"
+            },
+            "resolved": {
+              "title": "Resolved",
+              "type": "integer"
+            },
+            "total": {
+              "title": "Total",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "days",
+            "total",
+            "open",
+            "resolved",
+            "resolution_rate",
+            "mean_resolution_seconds",
+            "by_reason",
+            "by_outcome"
+          ],
+          "title": "HandoverMetricsOut",
+          "type": "object"
+        },
         "HandoverOut": {
           "properties": {
             "claimed_by_user_id": {
@@ -13948,6 +14274,11 @@
                 }
               ],
               "title": "Outcome Note"
+            },
+            "packet": {
+              "additionalProperties": true,
+              "title": "Packet",
+              "type": "object"
             },
             "reason": {
               "title": "Reason",
@@ -39280,6 +39611,116 @@
           ]
         }
       },
+      "/api/v1/ai/handovers/metrics": {
+        "get": {
+          "description": "Handover outcome metrics: volume, resolution rate, mean time to\nresolve, by reason/outcome. A rate over zero rows is null.",
+          "operationId": "handover_metrics_api_v1_ai_handovers_metrics_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "days",
+              "required": false,
+              "schema": {
+                "default": 30,
+                "maximum": 365,
+                "minimum": 1,
+                "title": "Days",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HandoverMetricsOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Handover Metrics",
+          "tags": [
+            "ai"
+          ]
+        }
+      },
       "/api/v1/ai/handovers/{handover_id}/claim": {
         "post": {
           "operationId": "claim_handover_api_v1_ai_handovers__handover_id__claim_post",
@@ -51294,9 +51735,127 @@
           ]
         }
       },
+      "/api/v1/campaigns/{campaign_id}/preview": {
+        "post": {
+          "description": "Preflight: audience, consent, template and budget truth, plus the\napproval hash that binds exactly those numbers. Sends nothing.",
+          "operationId": "preview_campaign_api_v1_campaigns__campaign_id__preview_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "campaign_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Campaign Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignPreviewRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CampaignPreviewOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Preview Campaign",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
       "/api/v1/campaigns/{campaign_id}/start": {
         "post": {
-          "description": "§175: Start a campaign run.",
+          "description": "§175: Start a campaign run — only the previewed/approved blast,\nexactly once per idempotency key (body field or Idempotency-Key header).",
           "operationId": "start_campaign_api_v1_campaigns__campaign_id__start_post",
           "parameters": [
             {
@@ -51307,6 +51866,22 @@
                 "format": "uuid",
                 "title": "Campaign Id",
                 "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "Idempotency-Key",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Idempotency-Key"
               }
             },
             {

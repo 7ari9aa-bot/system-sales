@@ -111,7 +111,11 @@ def _fact_values(facts: list[str]) -> set[Decimal]:
 
 
 def check_grounding(
-    reply: str, facts: list[str], *, labelled: list[dict] | None = None
+    reply: str,
+    facts: list[str],
+    customer_message: str | None = None,
+    *,
+    labelled: list[dict] | None = None,
 ) -> str | None:
     """A failure reason when some numeral matches no fact, else None.
 
@@ -121,16 +125,27 @@ def check_grounding(
     values like any other: «خمسمية» is grounded by a 500 fact and by
     nothing else. With ``labelled`` rows, a clause naming one variant may
     not borrow another variant's price or availability (see
-    ``check_labelled_binding``).
+    ``check_labelled_binding``) — an echo never exempts that binding.
+
+    A numeral echoed from the customer's own message is not a claim either:
+    "اشتريت من 25 يوم" answered with "…وحضرتك اشتريت من 25 يوم" restates
+    what the customer said, exactly as check_unsourced_numerals already
+    allows when no tool ran. Without this, using any tool made the echo
+    illegal and a correct policy answer was withheld. The echo is read in
+    digits and spelled alike, matching check_unsourced_numerals.
     """
+    echoed = extract_numerals(customer_message or "")
+    echoed_values = {Decimal(e) for e in echoed} | set(spelled_values(customer_message or ""))
     for numeral in extract_numerals(reply):
+        if Decimal(numeral) in echoed_values:
+            continue
         if not any(_numeral_matches_fact(numeral, fact) for fact in facts):
             return f"ungrounded numeral: {numeral}"
     fact_values = _fact_values(facts)
     for spelled in spelled_numbers(reply):
         if spelled.value == 0:
             continue  # «صفر» is "none", linguistic — check_unsourced's 0 rule
-        if spelled.value not in fact_values:
+        if spelled.value not in fact_values and spelled.value not in echoed_values:
             return f"ungrounded spelled numeral: {spelled.text} ({spelled.value})"
     if labelled:
         return check_labelled_binding(reply, labelled)

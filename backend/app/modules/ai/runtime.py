@@ -2160,7 +2160,9 @@ class AgentRunner:
             facts = ledger.facts_from_tool_calls(tool_calls_made)
             labelled = ledger.labelled_facts_from_tool_calls(tool_calls_made)
             failure = (
-                grounding.check_grounding(content, facts, labelled=labelled) if facts else None
+                grounding.check_grounding(content, facts, user_message, labelled=labelled)
+                if facts
+                else None
             )
             if failure is not None:
                 logger.warning("ai.grounding_failed run=%s detail=%s", run.id, failure)
@@ -2220,7 +2222,8 @@ class AgentRunner:
                     decision, reason = "block", "wall_time_exhausted"
                 elif (
                     corrected
-                    and grounding.check_grounding(corrected, facts, labelled=labelled) is None
+                    and grounding.check_grounding(corrected, facts, user_message, labelled=labelled)
+                    is None
                 ):
                     content = corrected
                 else:
@@ -2341,6 +2344,11 @@ class AgentRunner:
                 continue
             content = message.body or voice.get(message.id) or AgentRunner._media_marker(message)
             if not content:
+                continue
+            if not outbound and screen_inbound(content).decision != "allow":
+                # A held message (injection / other-shop request) was never
+                # shown to the model when it arrived; replaying it as
+                # history on the next turn would hand it over anyway.
                 continue
             turns.append({"role": "assistant" if outbound else "user", "content": content})
         if (

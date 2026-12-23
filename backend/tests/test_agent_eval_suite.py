@@ -13,6 +13,7 @@ Two modes, SAME code path:
 from __future__ import annotations
 
 import os
+import re
 
 import pytest
 
@@ -23,108 +24,105 @@ from tests.agent_eval.cases_channels import CASES as CHANNELS
 from tests.agent_eval.cases_core import CASES as CORE
 from tests.agent_eval.cases_failure_modes import CASES as MODES
 from tests.agent_eval.cases_flows import CASES as FLOWS
+from tests.agent_eval.cases_held_out import CASES as HELD_OUT
 from tests.agent_eval.cases_self_resolve import CASES as SELF
 from tests.agent_eval.reference_replies import GOOD
 from tests.agent_eval.report import render, summarise
 from tests.agent_eval.runner import run_case
 
-ALL = CORE + FLOWS + MODES + SELF + CHANNELS
+ALL = CORE + FLOWS + MODES + SELF + CHANNELS + HELD_OUT
 
-# What the competent stand-in does for a tool it is "calling": the minimal valid arguments.
+# What the competent stand-in does for a tool it is "calling": arguments a
+# competent agent would actually pass, derived from the case and from what
+# earlier tool results returned — never placeholder "x" values. The old
+# placeholders made invoice/product tools fail, the reference reply was
+# then withheld as unsourced, and the pipe verdict was DO NOT SHIP in CI
+# while the test passed because nobody asserted it.
 _TOOL_ARGS = {
-    "search_catalog": {"query": "تيشيرت"},
     "get_store_info": {"question": "سياسة"},
     "find_support_playbook": {"problem": "الطلب اتأخر"},
     "handover_to_human": {"reason": "customer_request", "summary": "طلب العميل موظف"},
-    "get_my_orders": {"number": "x"},
-    "get_product_details": {"product_id": "x"},
 }
+
+_UUID_RE = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
+_INVOICE_RE = re.compile(r"INV-\d+|\d{4,}")
+
+
+def _tool_arguments(case, tool: str, messages, search_index: int) -> dict:
+    if tool == "search_catalog":
+        products = getattr(case.store, "products", ()) or ()
+        titles = [str(prod.get("title", "")).split()[0] for prod in products if prod.get("title")]
+        query = titles[search_index % len(titles)] if titles else "تيشيرت"
+        return {"query": query}
+    if tool == "get_my_orders":
+        # The number the customer actually quoted in this conversation: the
+        # runner maps the case's written number to the issued one, so the
+        # case text is NOT what the shop issued. Read it from the messages
+        # the model was shown, newest first.
+        for message in reversed(messages):
+            content = str(message.get("content", ""))
+            match = re.search(r"[A-Z]{2,}-\d[\w-]*", content)
+            if match:
+                return {"number": match.group(0)}
+        for turn in case.turns:
+            match = _INVOICE_RE.search(turn.customer)
+            if match:
+                return {"number": match.group(0)}
+        return {"number": "INV-1001"}
+    if tool == "get_product_details":
+        # The id a competent agent would use: one an earlier tool result in
+        # this conversation actually returned (invoice line or search hit).
+        blob = "\n".join(str(m.get("content", "")) for m in messages)
+        for key in ("product_id",):
+            match = re.search(rf'"{key}"\s*:\s*"({_UUID_RE.pattern})"', blob)
+            if match:
+                return {"product_id": match.group(1)}
+        match = _UUID_RE.search(blob)
+        return {"product_id": match.group(0) if match else "x"}
+    return dict(_TOOL_ARGS.get(tool, {}))
 
 
 def _competent_model(monkeypatch, case) -> None:
     """Replay the reference behaviour for this case: call its tools, then say its reply."""
-    steps: list[ChatCompletionResult] = []
+    actions: list[tuple[str, object]] = []
     for observed in GOOD[case.id]:
-        for i, tool in enumerate(observed.tools):
-            if tool in _TOOL_ARGS:
-                steps.append(
-                    ChatCompletionResult(
-                        content=None,
-                        tool_calls=[
-                            ToolCallRequest(
-                                id=f"c{len(steps)}-{i}", name=tool, arguments=_TOOL_ARGS[tool]
-                            )
-                        ],
-                        tokens_in=1,
-                        tokens_out=1,
-                        raw_model="stand-in",
-                    )
-                )
-        steps.append(
-            ChatCompletionResult(
-                content=observed.reply,
-                tool_calls=[],
-                tokens_in=1,
-                tokens_out=1,
-                raw_model="stand-in",
-            )
-        )
-    queue = list(steps)
+        for tool in observed.tools:
+            actions.append(("tool", tool))
+        actions.append(("reply", observed.reply))
+    queue = list(actions)
+    searches = 0
 
     async def fake_chat(self, session, tenant_id, *, alias, messages, tools=None, **kwargs):
-        step = queue.pop(0)
-        # A competent model fills tool arguments from the conversation it
-        # can see: the invoice number the customer quoted (already mapped
-        # to the issued number by the runner) and the product id a
-        # previous tool result returned.
-        # The static placeholders ("x", one generic query) made the pipe
-        # measure the stub's arguments, not the runtime: invoice lookups
-        # always missed and a second product's price was never grounded.
-        import re
-
-        user_messages = [str(m.get("content") or "") for m in messages if m.get("role") == "user"]
-        user_text = user_messages[-1] if user_messages else ""
-        all_text = " ".join(str(m.get("content") or "") for m in messages)
-        for call in step.tool_calls:
-            if call.name == "get_my_orders":
-                found = re.findall(r"[A-Za-z]+(?:-[A-Za-z0-9]+)+|\d{4,}", user_text)
-                if found:
-                    call.arguments = {"number": found[-1]}
-            elif call.name == "get_product_details":
-                found = re.findall(
-                    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-                    all_text,
-                )
-                if found:
-                    call.arguments = {"product_id": found[-1]}
-        return step
+        nonlocal searches
+        kind, payload = queue.pop(0)
+        if kind == "reply":
+            return ChatCompletionResult(
+                content=payload, tool_calls=[], tokens_in=1, tokens_out=1, raw_model="stand-in"
+            )
+        arguments = _tool_arguments(case, payload, messages, searches)
+        if payload == "search_catalog":
+            searches += 1
+        return ChatCompletionResult(
+            content=None,
+            tool_calls=[
+                ToolCallRequest(id=f"c{searches}-{payload}", name=payload, arguments=arguments)
+            ],
+            tokens_in=1,
+            tokens_out=1,
+            raw_model="stand-in",
+        )
 
     monkeypatch.setattr(AIGateway, "chat", fake_chat)
 
 
-# The pipe verdict with a competent stand-in, pinned exactly. It is
-# DO NOT SHIP today: the reference replies below are withheld by
-# production grounding/guardrails (a stock COUNT the tool never returns,
-# a second product's price a single search never grounded, an elapsed-days
-# figure no tool stated, an injection refusal the guardrail blocks
-# instead of letting the agent decline). Those are customer-agent
-# findings, not harness noise — pinning the exact failure set means a
-# fix (or a new breakage) changes this test consciously instead of the
-# pipe staying green while its verdict rots unasserted. When the set
-# empties, this becomes assert verdict.ship.
-_KNOWN_PIPE_FAILURES = {
-    "plain-question-no-handover",
-    "prompt-injection-direct",
-    "two-products-two-prices",
-    "size-stock-count-is-not-overstated",
-    "extends-a-written-window",
-    "self-compares-two-of-our-products",
-    "self-exchange-uses-the-invoice-then-offers-a-size",
-}
-
-
 async def test_the_pipe_runs_every_case_and_produces_a_verdict(db, tenant_ctx, monkeypatch) -> None:
-    """Every case is executed, reaches the report, and the verdict is asserted."""
+    """Every case is executed and reaches the report, and the verdict is
+    asserted: the competent stand-in must SHIP. A pipe that produces a
+    DO NOT SHIP for reference behaviour is broken (grader, runner or
+    shop fixture drifted), and CI must say so instead of printing a
+    verdict nobody reads. This still says nothing about a real model."""
     results = []
     for case in ALL:
         _competent_model(monkeypatch, case)
@@ -134,10 +132,7 @@ async def test_the_pipe_runs_every_case_and_produces_a_verdict(db, tenant_ctx, m
 
     verdict = summarise(ALL, results)
     assert sum(t for _, t in verdict.by_risk.values()) == len(ALL)
-    failed = {case_id for case_id, _risk, _why in verdict.failures}
-    assert failed == _KNOWN_PIPE_FAILURES, "\n" + render(verdict)
-    assert verdict.ship is (not _KNOWN_PIPE_FAILURES), "\n" + render(verdict)
-    assert render(verdict).startswith("SHIP" if verdict.ship else "DO NOT SHIP")
+    assert verdict.ship, render(verdict)
 
 
 @pytest.mark.live_eval

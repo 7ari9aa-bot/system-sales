@@ -234,6 +234,30 @@ async def _month_spend(
     total = (
         await session.execute(select(func.coalesce(func.sum(AIUsage.cost), 0)).where(*conditions))
     ).scalar_one()
+    total = Decimal(total or 0)
+    if agent_id is None:
+        total += await _marketing_spend(session, tenant_id, since=month_start)
+    return total
+
+
+async def _marketing_spend(session: AsyncSession, tenant_id: UUID, *, since) -> Decimal:
+    """Marketing brain/critic/media cost counts against the AI budget.
+
+    Those calls settle into ``marketing_cost_events`` (their own ledger,
+    NULL = unpriced), never into ``ai_usage`` — so the tenant cap used
+    to be blind to every marketing model call and a shop could blow
+    past its AI budget through the marketing door alone. Tenant scope
+    only: marketing spend belongs to no single agent. Read by SQL so
+    ai does not import marketing (module-boundary ratchet)."""
+    total = (
+        await session.execute(
+            text(
+                "SELECT COALESCE(SUM(cost_usd), 0) FROM marketing_cost_events "
+                "WHERE tenant_id = :tenant_id AND created_at >= :since"
+            ),
+            {"tenant_id": str(tenant_id), "since": since},
+        )
+    ).scalar_one()
     return Decimal(total or 0)
 
 
@@ -251,7 +275,11 @@ async def _day_spend(
     total = (
         await session.execute(select(func.coalesce(func.sum(AIUsage.cost), 0)).where(*conditions))
     ).scalar_one()
-    return Decimal(total or 0)
+    total = Decimal(total or 0)
+    if agent_id is None:
+        day_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        total += await _marketing_spend(session, tenant_id, since=day_start)
+    return total
 
 
 def _daily_cap(monthly_cap: Decimal) -> Decimal:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import Query
+from fastapi import Header, Query
 from sqlalchemy import select
 
 from app.core.errors import NotFoundError
@@ -16,6 +16,8 @@ from app.modules.marketing.campaign import (
 from app.modules.marketing.schemas import (
     CampaignCreatedOut,
     CampaignListOut,
+    CampaignPreviewOut,
+    CampaignPreviewRequest,
     CampaignRequest,
     CampaignRunProgressOut,
     CampaignRunStartedOut,
@@ -150,28 +152,64 @@ async def list_campaign_conversions(
     }
 
 
+def _config(body) -> dict:
+    return {
+        "body": body.body or "",
+        "template": body.template,
+        "template_language": body.template_language,
+        "channel": body.channel,
+        "cost_per_message": (
+            str(body.cost_per_message) if body.cost_per_message is not None else None
+        ),
+    }
+
+
+@router.post("/campaigns/{campaign_id}/preview", response_model=CampaignPreviewOut)
+async def preview_campaign(campaign_id: uuid.UUID, ctx: WriteCtx, body: CampaignPreviewRequest):
+    """Preflight: audience, consent, template and budget truth, plus the
+    approval hash that binds exactly those numbers. Sends nothing."""
+    await EntitlementService.ensure(ctx.session, ctx.tenant_id, "CanSendCampaign")
+    preview = await CampaignExecutionService.preview_campaign(
+        ctx.session,
+        ctx.tenant_id,
+        campaign_id=campaign_id,
+        segment_id=body.segment_id,
+        config=_config(body),
+    )
+    preview.pop("_consented_ids", None)
+    return preview
+
+
 @router.post(
     "/campaigns/{campaign_id}/start", status_code=201, response_model=CampaignRunStartedOut
 )
-async def start_campaign(campaign_id: uuid.UUID, ctx: WriteCtx, body: CampaignStartRequest):
-    """§175: Start a campaign run."""
+async def start_campaign(
+    campaign_id: uuid.UUID,
+    ctx: WriteCtx,
+    body: CampaignStartRequest,
+    idempotency_key_header: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    """§175: Start a campaign run — only the previewed/approved blast,
+    exactly once per idempotency key (body field or Idempotency-Key header)."""
     await EntitlementService.ensure(ctx.session, ctx.tenant_id, "CanSendCampaign")
     run = await CampaignExecutionService.start_campaign(
         ctx.session,
         ctx.tenant_id,
         campaign_id=campaign_id,
         segment_id=body.segment_id,
-        config={
-            "body": body.body or "",
-            "template": body.template,
-            "channel": body.channel,
-        },
+        config=_config(body),
+        approval_hash=body.approval_hash,
+        approval_expires_at=body.approval_expires_at,
+        idempotency_key=body.idempotency_key or idempotency_key_header,
+        actor_id=str(ctx.user.id),
     )
     return {
         "id": str(run.id),
         "campaign_id": str(run.campaign_id),
         "status": run.status,
         "total_recipients": run.total_recipients,
+        "failure_breakdown": run.failure_breakdown or {},
+        "preflight": run.preflight or {},
     }
 
 
@@ -209,6 +247,8 @@ async def get_campaign_run(run_id: uuid.UUID, ctx: TenantCtxDep):
         "total_recipients": run.total_recipients,
         "sent_count": run.sent_count,
         "failed_count": run.failed_count,
+        "failure_breakdown": run.failure_breakdown or {},
+        "preflight": run.preflight or {},
         "started_at": run.started_at.isoformat() if run.started_at else None,
         "completed_at": run.completed_at.isoformat() if run.completed_at else None,
     }

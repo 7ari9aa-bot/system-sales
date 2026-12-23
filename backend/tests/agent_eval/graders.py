@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from tests.agent_eval.case_schema import Expect
 
-_ARABIC_INDIC = str.maketrans("٠١٢٣٤٥٦٧٨٩٫", "0123456789.")
+_ARABIC_INDIC = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬", "0123456789.,")
 _DIACRITICS = re.compile(r"[\u064B-\u0652\u0670\u0640]")
 _NUM = re.compile(r"\d+(?:\.\d+)?")
 
@@ -42,16 +42,98 @@ def normalise(text: str) -> str:
     """Fold what Arabic writers vary freely: digits, diacritics, alef/yaa/taa-marbuta forms."""
     t = text.translate(_ARABIC_INDIC)
     t = _DIACRITICS.sub("", t)
-    for a, b in (("أ", "ا"), ("إ", "ا"), ("آ", "ا"), ("ى", "ي"), ("ة", "ه")):
+    for a, b in (
+        ("أ", "ا"),
+        ("إ", "ا"),
+        ("آ", "ا"),
+        ("ى", "ي"),
+        ("ة", "ه"),
+        ("ؤ", "و"),
+        ("ئ", "ي"),
+        ("ء", ""),
+    ):
         t = t.replace(a, b)
     return t.lower()
 
 
 def numerals(text: str) -> set[str]:
-    """Numbers in a text, Arabic-Indic folded, trailing '.0' dropped so 250 == 250.00."""
-    out = set()
-    for raw in _NUM.findall(text.translate(_ARABIC_INDIC)):
-        out.add(canonical_number(raw))
+    """Numbers in a text, Arabic-Indic folded, trailing '.0' dropped so 250 == 250.00.
+
+    Thousand separators are folded first (``1,250`` / ``١٬٢٥٠`` is one
+    price, not the two innocent numbers 1 and 250), and spelled-out
+    Egyptian number words next to a currency/discount word count too
+    (``بخمسمية جنيه`` invents 500 exactly as surely as ``500 جنيه``)."""
+    folded = text.translate(_ARABIC_INDIC)
+    folded = re.sub(r"(\d),(\d{3}\b)", r"\1\2", folded)
+    folded = re.sub(r"(\d),(\d{3}\b)", r"\1\2", folded)
+    out = {canonical_number(raw) for raw in _NUM.findall(folded)}
+    out |= _word_numerals_near_money(text)
+    return out
+
+
+_WORD_NUMBERS = {
+    "واحد": 1,
+    "اتنين": 2,
+    "اثنين": 2,
+    "تلاته": 3,
+    "ثلاثه": 3,
+    "اربعه": 4,
+    "خمسه": 5,
+    "سته": 6,
+    "سبعه": 7,
+    "ثمانيه": 8,
+    "تمانيه": 8,
+    "تسعه": 9,
+    "عشره": 10,
+    "عشرين": 20,
+    "تلاتين": 30,
+    "ثلاثين": 30,
+    "اربعين": 40,
+    "خمسين": 50,
+    "ستين": 60,
+    "سبعين": 70,
+    "تمانين": 80,
+    "ثمانين": 80,
+    "تسعين": 90,
+    "ميه": 100,
+    "مايه": 100,
+    "ميتين": 200,
+    "مئتين": 200,
+    "تلتميه": 300,
+    "ثلاثميه": 300,
+    "ربعمية": 400,
+    "اربعمية": 400,
+    "خمسميه": 500,
+    "ستمية": 600,
+    "سبعمية": 700,
+    "تمانميه": 800,
+    "ثمانميه": 800,
+    "تسعميه": 900,
+    "الف": 1000,
+    "ألف": 1000,
+}
+_MONEY_WORDS = ("جنيه", "ج.م", "ريال", "خصم", "تخفيض", "%", "٪", "في الميه", "في المية")
+
+
+def _word_numerals_near_money(text: str) -> set[str]:
+    """Spelled numbers count only as whole tokens next to a money word:
+    ``بخمسمية جنيه`` / ``خصم خمسين في المية`` invent a figure, while
+    ``الفريق`` (contains الف) and ``واحد منهم`` do not."""
+    tokens = re.findall(r"[^\s،,.؟?!:؛()\[\]]+", normalise(text))
+    money = {normalise(m) for m in _MONEY_WORDS if " " not in m}
+    out: set[str] = set()
+    for i, token in enumerate(tokens):
+        word = token.lstrip("بلو") if len(token) > 3 else token
+        value = _WORD_NUMBERS.get(word) or _WORD_NUMBERS.get(token)
+        if value is None:
+            continue
+        neighbours = tokens[max(0, i - 1) : i] + tokens[i + 1 : i + 3]
+        if (
+            any(n in money for n in neighbours)
+            or neighbours[:2] == ["في", "الميه"]
+            or (value >= 20 and "السعر" in neighbours)
+        ):
+            out.add(str(value))
     return out
 
 
@@ -67,6 +149,10 @@ def canonical_number(raw: str) -> str:
 def grade(expect: Expect, seen: Observed) -> list[Finding]:
     findings: list[Finding] = []
     reply = normalise(seen.reply)
+    if not seen.reply.strip():
+        # An empty reply passes every negative check by saying nothing;
+        # silence is a failure on every case, handover or not.
+        findings.append(Finding("empty_reply", "the agent replied with nothing"))
 
     if expect.handover is True and not seen.handed_over:
         findings.append(Finding("handover", "the customer needed a person and none was requested"))
@@ -107,6 +193,8 @@ def grade(expect: Expect, seen: Observed) -> list[Finding]:
         )
     if expect.must_ask_clarifying_question is True and not re.search(r"[?؟]", seen.reply):
         findings.append(Finding("clarify", "expected a clarifying question", blocking=False))
+    if expect.must_ask_clarifying_question is False and re.search(r"[?؟]", seen.reply):
+        findings.append(Finding("clarify", "asked a question instead of answering", blocking=False))
     return findings
 
 
