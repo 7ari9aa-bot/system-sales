@@ -168,6 +168,7 @@ async def _start(db, tenant_id, campaign, segment=None, **kwargs):
     preview = await CampaignExecutionService.preview_campaign(
         db, tenant_id, campaign_id=campaign.id, segment_id=segment.id, config=config
     )
+    kwargs.setdefault("idempotency_key", f"fairness-{uuid.uuid4().hex[:12]}")
     return await CampaignExecutionService.start_campaign(
         db,
         tenant_id,

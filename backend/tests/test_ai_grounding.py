@@ -156,3 +156,72 @@ def test_no_policy_number_is_pre_approved():
         }
     ]
     assert check_grounding("الاسترجاع خلال 14 يوم", facts_from_tool_calls(retrieved)) is None
+
+
+def test_thousands_separator_is_one_numeral_not_a_split():
+    """«1,500 جنيه» against a 1500 fact was blocked as ungrounded "1":
+    the separator split the numeral. Grouped forms (Western and
+    Arabic-Indic with ٬) are the same value the tool returned; a list
+    comma still separates."""
+    assert extract_numerals("السعر 1,500 جنيه") == ["1500"]
+    assert extract_numerals("١٬٥٠٠ جنيه") == ["1500"]
+    assert extract_numerals("500, 3 قطع") == ["500", "3"]
+    assert check_grounding("1,500 جنيه", ["1500"]) is None
+    assert check_grounding("السعر 1,500 جنيه", ["1500.00"]) is None
+    assert check_grounding("السعر ١٬٥٠٠ جنيه", ["1500.00"]) is None
+    # Grouping does not invent grounding for a different value.
+    assert check_grounding("السعر 1,500 جنيه", ["500.00"]) is not None
+
+
+def test_price_stock_swap_is_refused_by_kind():
+    """Presence is not kind: price 500.00 + stock 3 does not ground
+    «متوفر 500 قطعة والسعر 3 جنيه» — each numeral exists, each is
+    phrased as the other kind. The honest phrasing still passes."""
+    facts = ["500.00", "3"]
+    assert check_grounding("متوفر 500 قطعة والسعر 3 جنيه", facts) is not None
+    assert check_grounding("متوفر 3 قطع والسعر 500 جنيه", facts) is None
+    assert check_grounding("متوفر خمسمية قطعة", facts) is not None
+    # Typed evidence from the ledger keys says the same, explicitly.
+    from decimal import Decimal
+
+    from app.modules.ai.agents.customer.ledger import typed_facts_from_tool_calls
+
+    calls = [
+        {
+            "name": "search_catalog",
+            "status": "ok",
+            "args": {},
+            "result": {
+                "total_matches": 1,
+                "results": [{"price": "500.00", "available_quantity": 3}],
+            },
+        }
+    ]
+    typed = typed_facts_from_tool_calls(calls)
+    assert typed["price"] == {Decimal("500.00")}
+    assert typed["stock"] == {Decimal("3")}
+    assert typed["discount"] == set()
+    assert check_grounding("متوفر 500 قطعة والسعر 3 جنيه", facts, typed=typed) is not None
+    assert check_grounding("السعر 500 جنيه ومتوفر 3 قطع", facts, typed=typed) is None
+    # A size is not a stock claim, a duration is not a price claim.
+    assert check_grounding("مقاس 42 متوفر والسعر 500 جنيه", ["42", "500.00"]) is None
+    assert check_grounding("الشحن خلال 3 أيام", ["3"]) is None
+
+
+def test_discount_claim_cannot_borrow_the_stock_count():
+    """«خصم 3%» against price/stock facts: the 3 is the stock count,
+    not a discount. A real discount fact (typed, or phrased in the
+    fact text) grounds it; a lone fact may be the discount itself."""
+    from decimal import Decimal
+
+    assert check_grounding("خصم 3%", ["500", "3"]) is not None
+    assert check_grounding("خصم 3%", ["500.00", "3"]) is not None
+    typed = {"price": {Decimal("500")}, "stock": {Decimal("3")}, "discount": set()}
+    assert check_grounding("خصم 3%", ["500.00", "3"], typed=typed) is not None
+    typed["discount"] = {Decimal("20")}
+    assert check_grounding("خصم 20% والسعر 500 جنيه", ["500.00", "20"], typed=typed) is None
+    assert check_grounding("خصم 3%", ["500.00", "20"], typed=typed) is not None
+    # Discount phrased in merchant fact text is its own evidence.
+    assert check_grounding("خصم 20% النهاردة", ["عرض خصم 20% على التيشيرت"]) is None
+    # Single-fact discount stays legal (the «25% off» shape).
+    assert check_grounding("خصم 25%", ["25"]) is None

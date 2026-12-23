@@ -2159,9 +2159,10 @@ class AgentRunner:
 
             facts = ledger.facts_from_tool_calls(tool_calls_made)
             labelled = ledger.labelled_facts_from_tool_calls(tool_calls_made)
+            typed = ledger.typed_facts_from_tool_calls(tool_calls_made)
             failure = (
                 grounding.check_grounding(
-                    content, facts, labelled=labelled, customer_message=user_message
+                    content, facts, labelled=labelled, typed=typed, customer_message=user_message
                 )
                 if facts
                 else None
@@ -2225,7 +2226,11 @@ class AgentRunner:
                 elif (
                     corrected
                     and grounding.check_grounding(
-                        corrected, facts, labelled=labelled, customer_message=user_message
+                        corrected,
+                        facts,
+                        labelled=labelled,
+                        typed=typed,
+                        customer_message=user_message,
                     )
                     is None
                 ):

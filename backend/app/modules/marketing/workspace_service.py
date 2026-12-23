@@ -74,7 +74,7 @@ class WorkspaceError(RuntimeError):
             self.code = code
 
 
-def control_mode(raw: str | None = None) -> str:
+def control_mode(raw: str | None = None, *, kill_switch: bool | None = None) -> str:
     """MARKETING_BRAND_WORKSPACE mode: off (default) | shadow | on.
 
     Single source for the router surface and the assistant tools, so the
@@ -84,12 +84,18 @@ def control_mode(raw: str | None = None) -> str:
     confirmed reversible controls below; scheduling/publishing stay with
     the merchant + Publish Gate in every mode.
     """
-    if raw is None:
-        from app.core.config import get_settings
+    # The kill switch is consulted even when raw is explicit: passing
+    # a raw mode must not resurrect a killed surface (the raw= bypass).
+    # Only an explicit kill_switch= states the switch outright.
+    if kill_switch is None:
         from app.core.v2_flags import kill_switch_engaged
 
-        if kill_switch_engaged():
-            return "off"
+        kill_switch = kill_switch_engaged()
+    if kill_switch:
+        return "off"
+    if raw is None:
+        from app.core.config import get_settings
+
         raw = get_settings().marketing_brand_workspace
     mode = str(raw).strip().lower()
     if mode not in ("off", "shadow", "on"):

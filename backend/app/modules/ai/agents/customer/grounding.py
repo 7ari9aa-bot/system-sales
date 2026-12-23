@@ -7,8 +7,15 @@ by ``app.modules.ai.arabic_numbers`` and held to the same evidence — a
 figure does not become sourced by being written in words. One ungrounded
 numeral fails the whole reply.
 
-Presence is not binding: a price that belongs to the BLACK variant does
-not ground quoting it for the RED one. When the caller passes the
+Presence is not binding, in two ways. Kind: a stock count does not
+ground a discount claim and a price does not ground a stock claim —
+when the caller passes the typed facts behind the flat list
+(``ledger.typed_facts_from_tool_calls``: which values the tools
+returned AS price / stock / discount), a numeral phrased as one kind
+(«السعر 3 جنيه», «متوفر 500 قطعة», «خصم 3%») must be a fact of that
+kind, not merely a number that exists somewhere. Variant: a price
+that belongs to the BLACK variant does not ground quoting it for the
+RED one. When the caller passes the
 labelled rows behind the facts (``ledger.labelled_facts_from_tool_calls``),
 a clause that names a variant's identity (colour/size/sku/distinctive
 title word) may only state numbers that row owns, and may only claim an
@@ -50,9 +57,13 @@ _ARABIC_INDIC = str.maketrans(
         "٨": "8",
         "٩": "9",
         "٫": ".",
+        "٬": ",",  # Arabic thousands separator: ١٬٥٠٠ is 1500, not 1 and 500
     }
 )
-_NUMERAL_RE = re.compile(r"\d+(?:\.\d+)?")
+# Thousands grouping is one numeral: "1,500" / "1,500,000" (a comma with
+# exactly three digits after it), never a list comma ("500, 3 قطع").
+_NUMERAL_RE = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
+_THOUSANDS_COMMA_RE = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
 
 CORRECTION_INSTRUCTION = (
     "Your previous draft contained numbers that no tool result supports. "
@@ -63,8 +74,13 @@ CORRECTION_INSTRUCTION = (
 
 
 def extract_numerals(text: str) -> list[str]:
-    """Arabic-Indic digits folded to Western, then every numeral as text."""
-    return _NUMERAL_RE.findall(text.translate(_ARABIC_INDIC))
+    """Arabic-Indic digits folded to Western, then every numeral as text.
+
+    Thousands separators fold away: "1,500" extracts as "1500", the value
+    a tool fact carries, so a correctly grouped price is grounded instead
+    of splitting into an ungrounded "1".
+    """
+    return [n.replace(",", "") for n in _NUMERAL_RE.findall(text.translate(_ARABIC_INDIC))]
 
 
 def _numeral_matches_fact(numeral: str, fact: str) -> bool:
@@ -76,7 +92,7 @@ def _numeral_matches_fact(numeral: str, fact: str) -> bool:
     reply that quoted such content — the reply side folds, so the fact side
     must fold with the same table.
     """
-    fact_str = fact.strip().translate(_ARABIC_INDIC)
+    fact_str = _THOUSANDS_COMMA_RE.sub("", fact.strip().translate(_ARABIC_INDIC))
     # 1. Exact numeric equality (handles precision: 25.5 == 25.50, 100 == 100.00)
     try:
         if Decimal(numeral) == Decimal(fact_str):
@@ -137,6 +153,11 @@ _MONEY_CLAUSE = re.compile(
 _CLAUSE_SPLIT_EARLY = re.compile(r"[.!؟?\n،,;؛]+")
 
 
+def _fold_thousands(text: str) -> str:
+    """Drop thousands commas so clause splits / keyword scans see 1500 whole."""
+    return _THOUSANDS_COMMA_RE.sub("", text.translate(_ARABIC_INDIC))
+
+
 def _customer_values(customer_message: str | None) -> set[Decimal]:
     """Customer-stated numerals that may be echoed: non-money clauses only.
 
@@ -145,7 +166,7 @@ def _customer_values(customer_message: str | None) -> set[Decimal]:
     echoable — however the reply phrases it, currency word or not.
     """
     values: set[Decimal] = set()
-    for clause in _CLAUSE_SPLIT_EARLY.split(customer_message or ""):
+    for clause in _CLAUSE_SPLIT_EARLY.split(_fold_thousands(customer_message or "")):
         if not _MONEY_CLAUSE.search(clause):
             values.update(_clause_values(clause))
     return values
@@ -160,10 +181,212 @@ def _echoed(reply: str, value: Decimal, customer_values: set[Decimal]) -> bool:
     """
     if value not in customer_values:
         return False
-    for clause in _CLAUSE_SPLIT_EARLY.split(reply):
+    for clause in _CLAUSE_SPLIT_EARLY.split(_fold_thousands(reply)):
         if value in _clause_values(clause) and _MONEY_CLAUSE.search(clause):
             return False
     return True
+
+
+# ------------------------------------------------------- kind binding --
+#
+# A numeral phrased as one KIND of fact must trace to a fact of that
+# kind. The flat fact list cannot prove kind ("500" + "3" is a price
+# and a stock count, or a price and a discount — identical flat), so
+# kind evidence comes from, in order: the caller's typed facts (ledger
+# keys: which values tools returned AS price/stock/discount), labelled
+# rows, and inference from fact text that names its own kind («خصم
+# 20٪» in a knowledge item) or money-shaped serialization ("500.00"
+# is how this codebase writes a Decimal price; a stock count is "3").
+# Enforcement is conservative: it only fires on a provable borrow —
+# the claimed kind is known and the value is not in it, or the value
+# is known to belong to another kind, or a discount is claimed while
+# typed evidence exists but no discount fact does. A price quoted
+# from free text with no price-typed fact still passes presence.
+
+_KIND_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "discount": ("خصم", "تخفيض", "discount", "percent off", "% off", "off today", "save"),
+    "price": (
+        "جنيه",
+        "سعر",
+        "عربون",
+        "تكلفة",
+        "egp",
+        "pounds",
+        "pound",
+        "price",
+        "deposit",
+        "cost",
+        "total",
+    ),
+    "stock": (
+        "قطعة",
+        "قطع",
+        "متوفر",
+        "متاح",
+        "مخزون",
+        "باقي",
+        "available",
+        "stock",
+        "remaining",
+        "left",
+        "pieces",
+    ),
+}
+# A nearer unit word means the numeral measures THAT, not a kind above:
+# «مقاس 42 متوفر» is a size, «الشحن خلال 3 أيام» is a duration.
+# «مقاس 42» labels the numeral before it; every other unit follows it
+# («3 أيام», «42 سم») — «يوم» BEFORE a price («سعر اليوم 3 جنيه»)
+# measures nothing and must not suppress the price kind.
+_KIND_SUPPRESSORS_BEFORE = ("مقاس", "size")
+_KIND_SUPPRESSORS = (
+    "يوم",
+    "أيام",
+    "ايام",
+    "ساعة",
+    "شهر",
+    "سنة",
+    "كيلو",
+    "سم",
+    "متر",
+    "دقيقة",
+    "days",
+    "day",
+    "hours",
+    "hour",
+    "kg",
+    "cm",
+)
+_KIND_WINDOW = 30  # chars between numeral and its kind word, at most
+_CLAUSE_BOUNDARY = re.compile(r"[.!؟?\n،,;؛]")
+
+
+def _keyword_spans(
+    folded: str, keywords: tuple[str, ...], *, whole_word: bool = False
+) -> list[tuple[int, int]]:
+    spans: list[tuple[int, int]] = []
+    for keyword in keywords:
+        if keyword.isascii():
+            pattern = re.compile(rf"(?<![a-z]){re.escape(keyword)}(?![a-z])")
+        elif whole_word:
+            # Unit words only as words (optionally ال-prefixed): «سم»
+            # inside «خمسمية» and «يوم» inside «اليوم» measure nothing.
+            pattern = re.compile(rf"(?<![\w])(?:ال)?{re.escape(keyword)}(?![\w])")
+        else:
+            pattern = re.compile(re.escape(keyword))
+        spans.extend((m.start(), m.end()) for m in pattern.finditer(folded))
+    return spans
+
+
+def _claim_kind(text: str, start: int, end: int) -> str | None:
+    """The kind a numeral at [start, end) is phrased as, or None.
+
+    Nearest kind word wins («3 قطع بـ500 جنيه»: 3 is stock, 500 is
+    price, though both words share the clause); a kind word across a
+    clause boundary does not reach («السعر 500. متوفر 3»); a nearer
+    unit word suppresses the kind («مقاس 42 متوفر»).
+    """
+    folded = _fold_thousands(text).lower()
+    # _fold_thousands can shorten the text (thousands commas drop), so
+    # re-derive the numeral's span in folded coordinates.
+    folded_start = len(_fold_thousands(text[:start]))
+    end = folded_start + len(_fold_thousands(text[start:end]))
+    start = folded_start
+    best: tuple[int, str] | None = None
+    for kind, keywords in _KIND_KEYWORDS.items():
+        for k_start, k_end in _keyword_spans(folded, keywords):
+            if k_start < end and k_end > start:
+                continue  # the numeral's own letters are not its kind word
+            gap = folded[k_end:start] if k_end <= start else folded[end:k_start]
+            if _CLAUSE_BOUNDARY.search(gap):
+                continue
+            distance = len(gap)
+            if distance <= _KIND_WINDOW and (best is None or distance < best[0]):
+                best = (distance, kind)
+    if best is None:
+        return None
+    suppressors = [
+        (span, True) for span in _keyword_spans(folded, _KIND_SUPPRESSORS_BEFORE, whole_word=True)
+    ] + [(span, False) for span in _keyword_spans(folded, _KIND_SUPPRESSORS, whole_word=True)]
+    for (s_start, s_end), before in suppressors:
+        if s_start < end and s_end > start:
+            continue
+        if before and s_end > start:
+            continue
+        if not before and s_start < end:
+            continue
+        gap = folded[s_end:start] if s_end <= start else folded[end:s_start]
+        if _CLAUSE_BOUNDARY.search(gap):
+            continue
+        if len(gap) <= best[0]:
+            return None
+    return best[1]
+
+
+def _typed_kind_sets(
+    facts: list[str],
+    labelled: list[dict] | None,
+    typed: dict | None,
+) -> dict[str, set[Decimal]]:
+    sets: dict[str, set[Decimal]] = {kind: set() for kind in _KIND_KEYWORDS}
+    for kind, values in (typed or {}).items():
+        if kind not in sets:
+            continue
+        for value in values or ():
+            try:
+                sets[kind].add(Decimal(str(value)))
+            except InvalidOperation:
+                continue
+    for row in labelled or ():
+        for kind, key in (
+            ("price", "price_numbers"),
+            ("stock", "stock_numbers"),
+            ("discount", "discount_numbers"),
+        ):
+            for value in row.get(key) or ():
+                try:
+                    sets[kind].add(Decimal(str(value)))
+                except InvalidOperation:
+                    continue
+    for fact in facts:
+        folded = _fold_thousands(fact)
+        if re.fullmatch(r"-?\d+\.\d{2}", folded.strip()):
+            sets["price"].add(Decimal(folded.strip()))
+            continue
+        for match in _NUMERAL_RE.finditer(fact.translate(_ARABIC_INDIC)):
+            kind = _claim_kind(fact, match.start(), match.end())
+            if kind is not None:
+                sets[kind].add(Decimal(match.group(0).replace(",", "")))
+    return sets
+
+
+def _check_kind_binding(
+    reply: str,
+    claims: list[tuple[Decimal, int, int]],
+    facts: list[str],
+    labelled: list[dict] | None,
+    typed: dict | None,
+    fact_values: set[Decimal],
+) -> str | None:
+    sets = _typed_kind_sets(facts, labelled, typed)
+    for value, start, end in claims:
+        if value == 0:
+            continue
+        kind = _claim_kind(reply, start, end)
+        if kind is None or value in sets[kind]:
+            continue
+        if sets[kind]:
+            return f"{kind} claim {value} is not a {kind} fact"
+        borrowed = [other for other in sets if other != kind and value in sets[other]]
+        if borrowed:
+            return f"{kind} claim {value} borrows a {borrowed[0]} fact"
+        if kind == "discount" and (any(sets.values()) or len(fact_values) > 1):
+            # A discount percent is a distinct claim: with typed
+            # evidence (or several untyped facts) and no discount
+            # fact among them, the percent came from some other
+            # number. A lone fact may BE the discount («25% off»
+            # against a single 25), so that shape stays legal.
+            return f"discount claim {value} has no discount fact"
+    return None
 
 
 def check_grounding(
@@ -171,6 +394,7 @@ def check_grounding(
     facts: list[str],
     *,
     labelled: list[dict] | None = None,
+    typed: dict | None = None,
     customer_message: str | None = None,
 ) -> str | None:
     """A failure reason when some numeral matches no fact, else None.
@@ -179,9 +403,12 @@ def check_grounding(
     grounds "25.5" or "25.50", and fact "3" grounds "3 قطع", but numeral "3"
     will never match inside a UUID or inside "135". Spelled numerals are
     values like any other: «خمسمية» is grounded by a 500 fact and by
-    nothing else. With ``labelled`` rows, a clause naming one variant may
-    not borrow another variant's price or availability (see
-    ``check_labelled_binding``).
+    nothing else. With ``typed`` facts (and labelled rows), a numeral
+    phrased as price/stock/discount must be a fact of that kind — the
+    stock count cannot ground «خصم 3%» and the price cannot ground
+    «متوفر 500 قطعة». With ``labelled`` rows, a clause naming one
+    variant may not borrow another variant's price or availability
+    (see ``check_labelled_binding``).
     """
     fact_values = _fact_values(facts)
     customer_values = _customer_values(customer_message)
@@ -220,6 +447,24 @@ def check_grounding(
         if _echoed(reply, number.value, customer_values):
             continue
         return f"ungrounded spelled numeral: {number.text} ({number.value})"
+    claims: list[tuple[Decimal, int, int]] = [
+        (Decimal(m.group(0).replace(",", "")), m.start(), m.end())
+        for m in _NUMERAL_RE.finditer(digit_reply.translate(_ARABIC_INDIC))
+    ]
+    claims += [(sp.value, sp.start, sp.end) for sp in spelled_numbers(reply)]
+    for number in english:
+        # «half price» against a 50 fact claims the 50, not the 0.5.
+        value = number.value
+        if (
+            value not in fact_values
+            and number.percent_equivalent is not None
+            and number.percent_equivalent in fact_values
+        ):
+            value = number.percent_equivalent
+        claims.append((value, number.start, number.end))
+    kind_failure = _check_kind_binding(reply, claims, facts, labelled, typed, fact_values)
+    if kind_failure is not None:
+        return kind_failure
     if labelled:
         return check_labelled_binding(reply, labelled)
     return None
@@ -291,7 +536,7 @@ def _segments(reply: str, identity: list[set[str]]) -> list[str]:
     """
     all_identity = set().union(*identity) if identity else set()
     segments: list[str] = []
-    for clause in _CLAUSE_SPLIT.split(reply):
+    for clause in _CLAUSE_SPLIT.split(_fold_thousands(reply)):
         current: list[str] = []
         for raw in clause.split():
             token = normalize_arabic_token(raw)

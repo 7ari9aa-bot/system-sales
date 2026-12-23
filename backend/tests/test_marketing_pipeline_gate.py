@@ -367,7 +367,24 @@ async def test_blast_preview_counts_consent_and_start_needs_approval(db, tenant_
     # One POST from draft with no approval is refused.
     with pytest.raises(ValidationError, match="approval_hash"):
         await CampaignExecutionService.start_campaign(
-            db, tenant_id, campaign_id=campaign.id, segment_id=segment.id, config=config
+            db,
+            tenant_id,
+            campaign_id=campaign.id,
+            segment_id=segment.id,
+            config=config,
+            idempotency_key="blast-no-approval",
+        )
+    # And a start with no idempotency key at all is refused server-side:
+    # double-click protection must not depend on the client sending one.
+    with pytest.raises(ValidationError, match="idempotency_key"):
+        await CampaignExecutionService.start_campaign(
+            db,
+            tenant_id,
+            campaign_id=campaign.id,
+            segment_id=segment.id,
+            config=config,
+            approval_hash=preview["approval_hash"],
+            approval_expires_at=datetime.fromisoformat(preview["approval_expires_at"]),
         )
     run = await CampaignExecutionService.start_campaign(
         db,
@@ -403,6 +420,20 @@ async def test_blast_preview_counts_consent_and_start_needs_approval(db, tenant_
             segment_id=segment.id,
             config={"body": "different", "channel": "whatsapp"},
             idempotency_key="blast-1",
+        )
+    # The approval hash is single-use: replaying the SAME approved start
+    # under a FRESH key inside the TTL conflicts instead of double-sending.
+    assert run.approval_hash == preview["approval_hash"]
+    with pytest.raises(ConflictError, match="already consumed"):
+        await CampaignExecutionService.start_campaign(
+            db,
+            tenant_id,
+            campaign_id=campaign.id,
+            segment_id=segment.id,
+            config=config,
+            approval_hash=preview["approval_hash"],
+            approval_expires_at=datetime.fromisoformat(preview["approval_expires_at"]),
+            idempotency_key="blast-2-fresh-key",
         )
 
 
@@ -475,6 +506,7 @@ async def test_blast_failure_breakdown_counts_window_refusals(db, tenant_ctx):
         config=config,
         approval_hash=preview["approval_hash"],
         approval_expires_at=datetime.fromisoformat(preview["approval_expires_at"]),
+        idempotency_key="blast-breakdown",
     )
     # No customer ever wrote in: free-form is outside the 24h window.
     run = await CampaignExecutionService.process_batch(db, tenant_id, run.id, batch_size=10)
