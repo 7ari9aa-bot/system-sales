@@ -180,7 +180,9 @@ async def _propose(
             agent_id=agent_id if agent_id is not None else PLATFORM_BUCKET,
             tokens_in=chat.tokens_in,
             tokens_out=chat.tokens_out,
-            cost=estimate_cost(chat.tokens_in, chat.tokens_out),
+            cost=estimate_cost(
+                chat.tokens_in, chat.tokens_out, model=getattr(chat, "raw_model", None)
+            ),
         )
     except Exception:  # noqa: BLE001 — booking must never break extraction
         pass

@@ -484,14 +484,16 @@ async def _book_regen_usage(session, tenant_id, agent_id, result, regen_tokens) 
         if run_row is not None:
             run_row.tokens_in += regen_tokens[0]
             run_row.tokens_out += regen_tokens[1]
-            run_row.cost = (run_row.cost or 0) + estimate_cost(*regen_tokens)
+            run_row.cost = (run_row.cost or 0) + estimate_cost(
+                *regen_tokens, model=getattr(result, "model_name", None)
+            )
     await record_usage(
         session,
         tenant_id,
         agent_id=agent_id,
         tokens_in=regen_tokens[0],
         tokens_out=regen_tokens[1],
-        cost=estimate_cost(*regen_tokens),
+        cost=estimate_cost(*regen_tokens, model=getattr(result, "model_name", None)),
     )
 
 

@@ -127,6 +127,9 @@ def test_the_catalogue_carries_the_five_signals_and_nothing_invented() -> None:
         "settings_effective_duration_seconds_total",
         "settings_effective_slow_total",
         "notification_delivery_total",
+        # Backed by ai/usage.book_usage_best_effort: a booking dropped after
+        # both writes failed is counted there, so the series can move.
+        "ai_usage_booking_drops_total",
     }, names
 
     # The two series the register names but this tree cannot back must not be

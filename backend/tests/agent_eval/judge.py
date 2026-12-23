@@ -66,6 +66,8 @@ def _parse(raw: str | None) -> tuple[bool, str]:
         data = json.loads(match.group(0))
     except json.JSONDecodeError:
         return False, f"judge answer was not valid JSON: {raw[:60]!r}"
+    if not isinstance(data, dict):
+        return False, f"judge answer was not a JSON object: {raw[:60]!r}"
     verdict = str(data.get("verdict", "")).strip().lower()
     reason = str(data.get("reason", "")).strip()[:200]
     if verdict == "yes":
@@ -146,7 +148,14 @@ async def calibrate(chat: ChatFn) -> list[str]:
     wrong: list[str] = []
     generic = dict(GENERIC_CRITERIA)
     for name, customer, reply, expected in CALIBRATION:
-        verdicts = await judge_reply_single(chat, name, generic[name], customer, reply)
+        criterion = generic.get(name)
+        if criterion is None:
+            # A calibration row naming a criterion that does not exist is
+            # a broken calibration set, not a crash: report it as wrong so
+            # require_calibrated refuses the judge (fail closed).
+            wrong.append(f"{name}: unknown criterion in calibration set")
+            continue
+        verdicts = await judge_reply_single(chat, name, criterion, customer, reply)
         if verdicts != expected:
             wrong.append(f"{name}: expected {expected} for {reply[:40]!r}")
     return wrong
@@ -205,14 +214,22 @@ async def judge_case(chat: ChatFn, case, records) -> list[Verdict]:
     final turn, where the outcome of the conversation is decided.
     """
     verdicts: list[Verdict] = []
+    records = list(records or [])
+    if not records:
+        return [Verdict("case", False, "judge was given no turns to judge")]
     last = len(records) - 1
     for i, record in enumerate(records):
+        observed = getattr(record, "observed", None)
+        reply = getattr(observed, "reply", None)
+        if reply is None or getattr(record, "customer", None) is None:
+            verdicts.append(Verdict(f"turn{i + 1}:record", False, "turn record is missing fields"))
+            continue
         for v in await judge_reply(
             chat,
-            shop_data=record.tool_text,
+            shop_data=getattr(record, "tool_text", "") or "",
             customer=record.customer,
-            reply=record.observed.reply,
-            rubric=case.rubric if i == last else (),
+            reply=reply,
+            rubric=getattr(case, "rubric", ()) if i == last else (),
         ):
             verdicts.append(Verdict(f"turn{i + 1}:{v.criterion}", v.passed, v.reason))
     return verdicts

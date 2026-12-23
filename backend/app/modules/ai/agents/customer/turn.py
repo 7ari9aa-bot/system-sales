@@ -125,7 +125,9 @@ async def _default_classify_image_kind(
             agent_id=agent_id if agent_id is not None else PLATFORM_BUCKET,
             tokens_in=result.tokens_in,
             tokens_out=result.tokens_out,
-            cost=estimate_cost(result.tokens_in, result.tokens_out),
+            cost=estimate_cost(
+                result.tokens_in, result.tokens_out, model=getattr(result, "raw_model", None)
+            ),
         )
         raw = (result.content or "").strip().lower()
         for kind in ImageKind:

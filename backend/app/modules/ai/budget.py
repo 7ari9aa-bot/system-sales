@@ -37,12 +37,35 @@ MONTHLY_BUDGET_CAP = 50.0
 # no warning at all.
 BUDGET_ALERT_THRESHOLDS: tuple[int, ...] = (50, 80, 90, 100)
 
-# Flat per-token estimates, used when a tenant has no per-model pricing row.
-# Both DIRECTIONS are priced: charging only output under-counts real spend,
-# because the prompt (history + knowledge + tools) is usually the larger half
-# of the tokens on a conversational turn.
+# Flat per-token fallback, used when a model has no pricing entry anywhere
+# (see _MODEL_PRICING_PER_MILLION / AI_MODEL_PRICING_JSON / a tenant
+# model_configs row's config.pricing). Both DIRECTIONS are priced: charging
+# only output under-counts real spend, because the prompt (history +
+# knowledge + tools) is usually the larger half of the tokens on a
+# conversational turn. The flat rate alone was the whole ledger before:
+# a cheap model was over-counted several-fold and a strong model
+# under-counted by an order of magnitude, so the §42 cap was not measuring
+# money. It stays as the UNKNOWN-model rate, deliberately not cheap.
 _COST_PER_INPUT_TOKEN = Decimal("0.0000005")  # $0.50 / 1M tokens
 _COST_PER_OUTPUT_TOKEN = Decimal("0.000002")  # $2.00 / 1M tokens
+
+# Known list prices, USD per million tokens (input, output). Only prices
+# verified in this repo are pinned here (marketing model registry,
+# checked 2026-12-16); anything else is the operator's to declare via
+# AI_MODEL_PRICING_JSON or a model_configs pricing block — never invented.
+# Keys match as substrings so vendor prefixes and dated snapshots price too.
+_MODEL_PRICING_PER_MILLION: dict[str, tuple[Decimal, Decimal]] = {
+    "gpt-6-luna": (Decimal("0.10"), Decimal("0.50")),
+    "qwen3.8-flash": (Decimal("0.15"), Decimal("0.47")),
+}
+
+# Models already warned about pricing at the flat fallback (once per
+# process: the point is a visible gap, not a log flood per call).
+_UNPRICED_MODELS_WARNED: set[str] = set()
+
+# Parsed AI_MODEL_PRICING_JSON, keyed by the raw setting so a changed
+# value (tests, restart with new env) re-parses instead of serving stale.
+_PRICING_JSON_CACHE: dict[str, dict[str, tuple[Decimal, Decimal]]] = {}
 
 # Token floor charged per image in the vision paths (embed_vision/rerank_vision).
 # The providers bill per image with an opaque internal count; the budget cap
@@ -71,17 +94,125 @@ def _tenant_budget_lock_id(tenant_id: UUID) -> int:
     return int.from_bytes(tenant_id.bytes[:8], byteorder="big", signed=False) & 0x7FFFFFFFFFFFFFFF
 
 
-def estimate_cost(tokens_in: int, tokens_out: int) -> Decimal:
-    """Exact cost of a call, in Decimal.
+def _parse_pricing_entry(entry: object) -> tuple[Decimal, Decimal] | None:
+    """One pricing entry -> (input, output) USD per million tokens, or None.
+
+    Accepts {"input": x, "output": y} and the model_configs spelling
+    {"input_per_million": x, "output_per_million": y}. A half-declared or
+    negative price is not a price: return None so the caller falls back
+    instead of booking a guessed direction as free.
+    """
+    if not isinstance(entry, dict):
+        return None
+    raw_in = entry.get("input", entry.get("input_per_million"))
+    raw_out = entry.get("output", entry.get("output_per_million"))
+    if raw_in is None or raw_out is None:
+        return None
+    try:
+        rate_in, rate_out = Decimal(str(raw_in)), Decimal(str(raw_out))
+    except ArithmeticError:
+        return None
+    if rate_in < 0 or rate_out < 0:
+        return None
+    return rate_in, rate_out
+
+
+def _operator_pricing() -> dict[str, tuple[Decimal, Decimal]]:
+    """AI_MODEL_PRICING_JSON parsed; a malformed table prices nothing.
+
+    Loud, not fatal: a typo in an operator pricing table must not take
+    every AI surface down, but it must not silently price at the flat
+    rate either — the warning names the setting to fix.
+    """
+    raw = (getattr(get_settings(), "ai_model_pricing_json", "") or "").strip()
+    if not raw:
+        return {}
+    cached = _PRICING_JSON_CACHE.get(raw)
+    if cached is not None:
+        return cached
+    import json
+
+    parsed: dict[str, tuple[Decimal, Decimal]] = {}
+    try:
+        table = json.loads(raw)
+    except ValueError:
+        table = None
+    if isinstance(table, dict):
+        for model, entry in table.items():
+            rate = _parse_pricing_entry(entry)
+            if rate is not None:
+                parsed[str(model).lower()] = rate
+    if not parsed:
+        logger.warning(
+            "ai.model_pricing_json_unusable: AI_MODEL_PRICING_JSON did not "
+            "parse to any {model: {input, output}} entry; flat fallback applies"
+        )
+    _PRICING_JSON_CACHE.clear()
+    _PRICING_JSON_CACHE[raw] = parsed
+    return parsed
+
+
+def model_pricing(
+    model: str | None, *, pricing: object | None = None
+) -> tuple[Decimal, Decimal] | None:
+    """(input, output) USD per million tokens for a model, or None if unpriced.
+
+    Resolution: an explicit per-call ``pricing`` block (a tenant
+    model_configs row's config.pricing) wins, then the operator table
+    (AI_MODEL_PRICING_JSON), then the pinned known prices. Table keys
+    match exactly first, then as substrings (vendor prefix / snapshot).
+    """
+    explicit = _parse_pricing_entry(pricing)
+    if explicit is not None:
+        return explicit
+    name = (model or "").strip().lower()
+    if not name:
+        return None
+    for table in (_operator_pricing(), _MODEL_PRICING_PER_MILLION):
+        if name in table:
+            return table[name]
+        for key, rate in table.items():
+            if key in name:
+                return rate
+    return None
+
+
+def estimate_cost(
+    tokens_in: int,
+    tokens_out: int,
+    *,
+    model: str | None = None,
+    pricing: object | None = None,
+) -> Decimal:
+    """Cost of a call, in Decimal, priced for the model that actually ran.
 
     Returns Decimal rather than float on purpose: the column is Numeric(18,8)
     and float arithmetic would reintroduce exactly the rounding the column was
     widened to avoid (a float cost of 0.001 was being stored as 0.00, so the
     monthly total was always zero and the hard cap was unenforceable).
+
+    ``model``/``pricing`` select the per-model rate (see model_pricing);
+    an unpriced model books at the flat fallback and is warned about once
+    per process, so a missing price is a visible operator gap rather than
+    a silently wrong ledger.
     """
+    rate = model_pricing(model, pricing=pricing)
+    if rate is None:
+        if model and model not in _UNPRICED_MODELS_WARNED:
+            _UNPRICED_MODELS_WARNED.add(model)
+            logger.warning(
+                "ai.model_unpriced model=%s: booking at the flat fallback "
+                "rate; declare AI_MODEL_PRICING_JSON or model_configs "
+                "config.pricing for an honest ledger",
+                model,
+            )
+        per_in, per_out = _COST_PER_INPUT_TOKEN, _COST_PER_OUTPUT_TOKEN
+    else:
+        per_in = rate[0] / Decimal(1_000_000)
+        per_out = rate[1] / Decimal(1_000_000)
     total = (
-        Decimal(max(int(tokens_in or 0), 0)) * _COST_PER_INPUT_TOKEN
-        + Decimal(max(int(tokens_out or 0), 0)) * _COST_PER_OUTPUT_TOKEN
+        Decimal(max(int(tokens_in or 0), 0)) * per_in
+        + Decimal(max(int(tokens_out or 0), 0)) * per_out
     )
     return total.quantize(_CENT)
 
@@ -407,6 +538,45 @@ class AIBudgetExhaustedError(RateLimitExceededError):
 
     code = "ai_budget_exhausted"
     retryable = False
+
+
+class AIKillSwitchError(AIBudgetExhaustedError):
+    """The v1 global kill switch (AI_KILL_SWITCH) is engaged.
+
+    Subclasses the budget-exhausted error on purpose: every caller already
+    has a graceful path for "AI cannot run right now" (customer turns hand
+    over to a human, owner chat says so plainly, background callers drop
+    the nicety) — an emergency stop must reuse those paths, not invent a
+    new failure shape mid-incident. ``details.reason`` distinguishes it
+    from a real cap in logs and API responses.
+    """
+
+    code = "ai_kill_switch_engaged"
+
+
+def ai_kill_switch_engaged() -> bool:
+    """Whether AI_KILL_SWITCH stops every live (v1) model call.
+
+    Distinct from AI_V2_KILL_SWITCH, which only forces the off-by-default
+    v2 flags off and never touched the live customer/owner agents — an
+    operator flipping it during a live incident stopped nothing that was
+    actually answering customers.
+    """
+    return bool(getattr(get_settings(), "ai_kill_switch", False))
+
+
+def enforce_ai_kill_switch(surface: str) -> None:
+    """Refuse a live model call while the kill switch is engaged.
+
+    Called at the gateway entry points BEFORE budget reservation or any
+    provider spend, so an engaged switch costs nothing and holds nothing.
+    """
+    if ai_kill_switch_engaged():
+        logger.warning("ai.kill_switch engaged: %s refused", surface)
+        raise AIKillSwitchError(
+            "AI service is stopped by the operator kill switch",
+            details={"reason": "kill_switch", "surface": surface},
+        )
 
 
 def _on_budget_exceeded(on_exceed: str, message: str, *, details: dict) -> None:

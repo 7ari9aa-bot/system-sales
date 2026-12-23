@@ -71,6 +71,8 @@ _reserved_spend = _budget._reserved_spend
 _resolve_cap = _budget._resolve_cap
 _tenant_budget_lock_id = _budget._tenant_budget_lock_id
 AIBudgetExhaustedError = _budget.AIBudgetExhaustedError
+AIKillSwitchError = _budget.AIKillSwitchError
+ai_kill_switch_engaged = _budget.ai_kill_switch_engaged
 AIBudgetFallbackRequested = _budget.AIBudgetFallbackRequested
 RateLimitExceededError = _errors.RateLimitExceededError
 enforce_budget = _budget.enforce_budget
@@ -393,14 +395,22 @@ class AIGateway:
         on_tool_call_start: Callable[[], Awaitable[None]] | None = None,
         _client: Any | None = None,
     ) -> ChatCompletionResult:
+        # v1 kill switch first: an engaged switch refuses before the
+        # reservation, the trace, config resolution and any provider spend.
+        _budget.enforce_ai_kill_switch(f"chat:{alias}")
         # §42 reserve: hold budget BEFORE anything else, so a run that cannot
         # afford to proceed fails fast (and before config resolution, which is
         # the order callers already rely on). Reserving up front is also what
         # stops N concurrent runs from all passing the same read-only preflight
         # and overshooting the cap.
+        # Priced for the deployment primary model: config resolution (a
+        # possible tenant override) happens after the hold by design, and
+        # the actual booking below re-prices for the model that ran. The
+        # hold only has to be the right order of money, not the invoice.
         estimated = estimate_cost(
             tokens_in=_estimate_input_tokens(messages, tools),
             tokens_out=max_tokens or 1024,
+            model=getattr(get_settings(), "ai_model_primary", "") or None,
         )
         # Two independent round trips: the budget hold is a write on THIS request's
         # session, the trace start is a write on the trace's own connection, and neither
@@ -682,7 +692,17 @@ class AIGateway:
                     model=(config["model"] if config else "unknown"),
                     tokens_in=tokens_in,
                     tokens_out=tokens_out,
-                    cost=estimate_cost(tokens_in, tokens_out) if result else Decimal(0),
+                    cost=(
+                        estimate_cost(
+                            tokens_in,
+                            tokens_out,
+                            model=(result.raw_model if result else None)
+                            or (config["model"] if config else None),
+                            pricing=((config or {}).get("extra") or {}).get("pricing"),
+                        )
+                        if result
+                        else Decimal(0)
+                    ),
                     latency_ms=latency_ms,
                     status=status,
                 )
@@ -740,6 +760,7 @@ class AIGateway:
         ``agent_id`` attributes the spend to the calling agent's bucket when the caller knows
         it; genuinely agent-less spend (knowledge ingestion) stays on PLATFORM_BUCKET.
         """
+        _budget.enforce_ai_kill_switch("embed")
         # Resolve BEFORE reserving: with no embedding model configured this
         # raises ValidationError, and a reservation taken first would leak
         # (nothing settles it on that path) on every policy/knowledge write.
@@ -778,7 +799,12 @@ class AIGateway:
         # §42: embeddings spend budget like chat — reserve up front so the cap
         # holds under concurrency, then settle after the call.
         estimated_tokens = sum(len(t) for t in texts) // 4
-        estimated = estimate_cost(tokens_in=estimated_tokens, tokens_out=0)
+        estimated = estimate_cost(
+            tokens_in=estimated_tokens,
+            tokens_out=0,
+            model=config["model"],
+            pricing=(config.get("extra") or {}).get("pricing"),
+        )
         reservation_id = await reserve_budget(
             session, tenant_id, agent_id=None, estimated_cost=estimated
         )
@@ -914,6 +940,7 @@ class AIGateway:
         the exact number is opaque, and the budget cap needs a positive
         estimate to enforce anything at all.
         """
+        _budget.enforce_ai_kill_switch("embed_vision")
         settings = get_settings()
         if not contents:
             raise ValueError("contents must not be empty")
@@ -928,7 +955,7 @@ class AIGateway:
             (len(c.text) // 4 if c.text else 0) + (_IMAGE_TOKEN_FLOOR if c.image else 0)
             for c in contents
         )
-        estimated = estimate_cost(tokens_in=estimated_tokens, tokens_out=0)
+        estimated = estimate_cost(tokens_in=estimated_tokens, tokens_out=0, model=model)
         reservation_id = await reserve_budget(
             session, tenant_id, agent_id=None, estimated_cost=estimated
         )
@@ -1058,6 +1085,7 @@ class AIGateway:
         a policy that demands redaction blocks the call instead of sending
         unredacted data.
         """
+        _budget.enforce_ai_kill_switch("rerank_vision")
         settings = get_settings()
         provider = settings.ai_reranker_provider
         model = settings.ai_reranker_model
@@ -1067,7 +1095,7 @@ class AIGateway:
             raise ValidationError("reranker provider is not configured")
 
         estimated_tokens = (len(query) // 4) + _IMAGE_TOKEN_FLOOR * len(documents)
-        estimated = estimate_cost(tokens_in=estimated_tokens, tokens_out=0)
+        estimated = estimate_cost(tokens_in=estimated_tokens, tokens_out=0, model=model)
         reservation_id = await reserve_budget(
             session, tenant_id, agent_id=None, estimated_cost=estimated
         )
