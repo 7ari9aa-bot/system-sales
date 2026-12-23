@@ -7,6 +7,8 @@ import { SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
 import { useSettings } from "@/components/settings/useSettings";
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
+import { DsButton, DsSelect } from "@/components/ds";
+import "@/components/ds/ds.css";
 
 /** The one notifications page: my channels and quiet hours, and the store's side, together.
  *
@@ -145,7 +147,7 @@ export default function NotificationPreferences() {
 
   return (
     <SettingsShell title={t("settings.notifications")} subtitle={t("settings.notifications.desc")}>
-      <div className="grid grid-cols-1 items-start gap-x-10 gap-y-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         <div className="space-y-6">
           <SettingCard title={t("notif.channels.title")} desc={t("notif.channels.desc")}>
             {channels.map((channel, index) => {
@@ -300,34 +302,34 @@ export default function NotificationPreferences() {
           <SettingCard title={t("notif.store.digest.title")} desc={t("notif.store.digest.desc")}>
             <fieldset disabled={!mayWrite}>
               <SettingRow label={storeLabel(STORE_KEYS.digest)} desc={storeDesc(STORE_KEYS.digest)} last>
-                <select
+                <DsSelect
                   aria-label={storeLabel(STORE_KEYS.digest)}
                   data-testid="notif-digest"
                   value={storeValue(STORE_KEYS.digest, "realtime")}
                   disabled={store.loading}
                   onChange={(event) => store.setValue(STORE_KEYS.digest, event.target.value)}
-                  className="rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px]"
+                  className="w-[180px] max-w-full"
                 >
                   {DIGEST_OPTIONS.map((option) => (
                     <option key={option} value={option}>
                       {t(`notif.store.digest.${option}`, option)}
                     </option>
                   ))}
-                </select>
+                </DsSelect>
               </SettingRow>
             </fieldset>
           </SettingCard>
 
-          <div className="flex items-center gap-3">
-            <button
+          <div className="flex flex-wrap items-center gap-3">
+            <DsButton
               type="button"
               data-testid="notification-store-save"
+              loading={store.saving}
               disabled={!mayWrite || store.loading || store.saving}
               onClick={() => store.save()}
-              className="rounded-lg bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground transition-opacity disabled:opacity-50"
             >
               {t("notif.store.save")}
-            </button>
+            </DsButton>
             {!mayWrite ? (
               <p className="text-[12.5px] text-muted-foreground">{t("settings.access.readOnly")}</p>
             ) : null}
@@ -366,7 +368,7 @@ export default function NotificationPreferences() {
             </span>
           </SettingsNotice>
         )}
-        <p className="text-[11.5px] leading-relaxed text-muted-foreground">{t("notif.footnote")}</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">{t("notif.footnote")}</p>
       </div>
     </SettingsShell>
   );

@@ -132,8 +132,8 @@ describe("settings fidelity round 4 (prototype exact)", () => {
     expect(channels).not.toContain("max-w-[560px]");
     const picker = read("../../../pages/settings/redesign/NotificationSoundPicker.jsx");
     expect(picker).not.toContain("xl:grid-cols-3");
-    expect(picker).toContain("rs-play-btn");
-    expect(picker).toContain("<select");
+    expect(picker).toContain("IconButton"); // ds play button (batch C), was rs-play-btn
+    expect(picker).toContain("<DsSelect"); // ds select (batch C), was raw <select>
   });
 
   test("one 920 breakpoint: top-block sidebar, rail stack, preview first", () => {
