@@ -543,6 +543,21 @@ async def run_customer_turn(
         include_ambient=has_content,
     )
     user_message = _message_text(turn, bool(vision_results))
+    # A held message (instruction override, another shop's data) is
+    # answered, not handed over: the model is told what happened instead
+    # of reading the attempt, and declines in the shop's voice. The
+    # runner's inbound screen stays as the backstop for every other
+    # caller; substituting here is what lets THIS agent decline. A held
+    # message's figures are part of the attempt, so grounding echoes are
+    # judged against the note, which carries none.
+    from app.core.guardrails import held_customer_note, screen_inbound
+
+    held = screen_inbound(user_message)
+    if held.decision != "allow":
+        note = held_customer_note(held.reason)
+        if note is not None:
+            logger.warning("ai.customer_held_message reason=%s", held.reason)
+            user_message = note
     if not user_message and not context:
         # Nothing actionable arrived (e.g. an empty body after stripping).
         return TurnOutcome(
@@ -613,6 +628,7 @@ async def run_customer_turn(
                 result.content,
                 facts,
                 labelled=labelled_facts_from_tool_calls(result.tool_calls_made),
+                customer_message=user_message,
             )
             if reason is None:
                 grounding = "ok"

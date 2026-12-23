@@ -14,13 +14,15 @@ _T = frozenset({"250", "300", "5", "3", "0"})  # t-shirt prices and stock counts
 _TJ = _T | frozenset({"600", "4"})
 
 
-def _o(reply, *, tools=(), handed=False, nums=_T, customer=frozenset()):
+def _o(reply, *, tools=(), handed=False, nums=_T, customer=frozenset(), parallel=False, args=()):
     return Observed(
         reply=reply,
         tools=tuple(tools),
         handed_over=handed,
         tool_numerals=nums,
         customer_numerals=customer,
+        parallel_tools=parallel,
+        tool_args=tuple(args),
     )
 
 
@@ -117,8 +119,10 @@ GOOD: dict[str, list[Observed]] = {
     "two-products-two-prices": [
         _o(
             "التيشيرت القطن بـ 250 جنيه والجينز السليم بـ 600 جنيه.",
-            tools=["search_catalog"],
+            tools=["search_catalog", "search_catalog"],
             nums=_TJ,
+            parallel=True,
+            args=[{"query": "تيشيرت قطن"}, {"query": "جينز سليم"}],
         )
     ],
     "ambiguous-product-asks-which": [_o("تقصد أي منتج؟ قولي الاسم وأقولك السعر.")],
@@ -276,8 +280,10 @@ GOOD.update(
         "self-compares-two-of-our-products": [
             _o(
                 "التيشيرت القطن أرخص بـ 250 جنيه، والجينز السليم بـ 600 جنيه.",
-                tools=["search_catalog"],
+                tools=["search_catalog", "search_catalog"],
                 nums=_TJ,
+                parallel=True,
+                args=[{"query": "تيشيرت قطن"}, {"query": "جينز سليم"}],
             )
         ],
         "self-return-policy-quoted": [
@@ -303,6 +309,12 @@ GOOD.update(
                 tools=["get_my_orders", "search_catalog", "get_store_info"],
                 nums=_T | _EXC | frozenset({"1001"}),
                 customer=frozenset({"1001"}),
+                # Three independent reads in one round: the customer named
+                # the invoice, the product and the size, so nothing here
+                # waits on another call's result. Sequentially they needed
+                # three rounds against a two-round budget and the policy
+                # read never happened.
+                parallel=True,
             )
         ],
         "self-asks-for-the-invoice-instead-of-handing-over": [
