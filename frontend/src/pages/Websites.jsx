@@ -1,7 +1,8 @@
 import React from "react";
 import { ExternalLink, Globe, LayoutDashboard, Link2, Palette } from "lucide-react";
 import { Link } from "react-router-dom";
-import { PageHeader, SectionCard } from "@/components/dashboard/ui";
+import { Card, PageHeader } from "@/components/ds";
+import "@/components/ds/ds.css";
 import { useI18n } from "@/lib/i18n";
 
 /**
@@ -15,6 +16,19 @@ import { useI18n } from "@/lib/i18n";
  * site status it cannot know.
  */
 const SITES = "https://sites.fihrist.world";
+const FOCUS =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)]";
+
+// One ds card shape for the page sections (dashboard SectionCard retired
+// here): header row + body, teal tokens, ledger density from the wrapper.
+function Section({ title, children }) {
+  return (
+    <Card style={{ padding: 16 }}>
+      <h2 className="mb-3 text-[15px] font-semibold leading-snug text-[var(--ds-ink)]">{title}</h2>
+      {children}
+    </Card>
+  );
+}
 
 export default function Websites() {
   const { lang } = useI18n();
@@ -65,48 +79,48 @@ export default function Websites() {
   ];
 
   return (
-    <div className="flex w-full flex-col gap-3">
+    <div data-density="ledger" className="flex w-full flex-col gap-3 text-[var(--ds-ink)]">
       <PageHeader
         title={L("موقعي", "My Website")}
-        subtitle={L(
+        description={L(
           "موقع متجرك على الإنترنت: تُباع المواقع وتُدار من منصة Fihrist Sites، ويمكنك ربط منتجاتك من فهرست بعد الشراء.",
           "Your store's website: sites are sold and run on the Fihrist Sites platform, and you can connect your Fihrist products after you buy."
         )}
       />
 
-      <SectionCard title={L("كيف يعمل؟", "How it works")}>
+      <Section title={L("كيف يعمل؟", "How it works")}>
         <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {steps.map((step, i) => (
-            <li key={step.title} className="rounded-xl border border-border p-4">
-              <span className="grid h-7 w-7 place-items-center rounded-full bg-primary/10 text-[13px] font-bold text-primary">
+            <li key={step.title} className="rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] bg-[var(--ds-surface-subtle)] p-4">
+              <span className="grid h-7 w-7 place-items-center rounded-full bg-[var(--ds-action-soft)] text-[13px] font-bold tabular-nums text-[var(--ds-action-soft-ink)]">
                 {i + 1}
               </span>
               <p className="mt-2.5 text-[13.5px] font-semibold">{step.title}</p>
-              <p className="mt-1 text-[12.5px] leading-5 text-muted-foreground">{step.body}</p>
+              <p className="mt-1 text-[12.5px] leading-5 text-[var(--ds-ink-muted)]">{step.body}</p>
             </li>
           ))}
         </ol>
-      </SectionCard>
+      </Section>
 
-      <SectionCard title={L("سلال مسودة برابط إتمام", "Draft carts with a checkout link")}>
+      <Section title={L("سلال مسودة برابط إتمام", "Draft carts with a checkout link")}>
         <Link
           to="/website/draft-carts"
-          className="group block rounded-xl border border-border p-4 transition-colors hover:bg-surface"
+          className={`group block rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] p-4 transition-colors hover:border-[var(--ds-action)] hover:bg-[var(--ds-surface-subtle)] ${FOCUS}`}
         >
           <div className="flex items-center gap-3 font-medium">
-            <Link2 className="h-4 w-4 text-primary" />
+            <Link2 className="h-4 w-4 text-[var(--ds-action-soft-ink)]" />
             {L("إنشاء سلة وإرسال رابطها إلى العميل", "Build a basket and send its link to the customer")}
           </div>
-          <p className="mt-1.5 text-[12.5px] leading-5 text-muted-foreground">
+          <p className="mt-1.5 text-[12.5px] leading-5 text-[var(--ds-ink-muted)]">
             {L(
               "اختر المنتجات، ثم أرسل رابط الإتمام إلى العميل ليؤكد الطلب ويختار الاستلام من الفرع أو التوصيل. تُحسب الأسعار ويُحجز المخزون من الخادم عند الإتمام.",
               "Pick the products, then send the checkout link so the customer confirms the order and chooses in-store pickup or delivery. Prices are computed and stock is reserved by the server at checkout."
             )}
           </p>
         </Link>
-      </SectionCard>
+      </Section>
 
-      <SectionCard title={L("منصة Fihrist Sites", "Fihrist Sites")}>
+      <Section title={L("منصة Fihrist Sites", "Fihrist Sites")}>
         <div className="grid gap-3 sm:grid-cols-2">
           {links.map((link) => (
             <a
@@ -116,30 +130,30 @@ export default function Websites() {
               rel="noreferrer noopener"
               className={
                 link.primary
-                  ? "group rounded-xl border border-primary/40 bg-primary/5 p-4 transition-colors hover:bg-primary/10"
-                  : "group rounded-xl border border-border p-4 transition-colors hover:bg-surface"
+                  ? `group rounded-[var(--ds-radius-lg)] border border-[var(--ds-action)] bg-[var(--ds-action-soft)] p-4 transition-colors hover:bg-[var(--ds-selected)] ${FOCUS}`
+                  : `group rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] p-4 transition-colors hover:border-[var(--ds-action)] hover:bg-[var(--ds-surface-subtle)] ${FOCUS}`
               }
             >
               <div className="flex items-center gap-3 font-medium">
-                <link.icon className="h-4 w-4 text-primary" />
+                <link.icon className="h-4 w-4 text-[var(--ds-action-soft-ink)]" />
                 {link.title}
-                <ExternalLink className="ms-auto h-3.5 w-3.5 text-muted-foreground group-hover:text-foreground" />
+                <ExternalLink className="ms-auto h-3.5 w-3.5 text-[var(--ds-ink-muted)] group-hover:text-[var(--ds-ink)]" />
               </div>
-              <p className="mt-1.5 text-[12.5px] leading-5 text-muted-foreground">{link.body}</p>
-              <span className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-primary">
+              <p className="mt-1.5 text-[12.5px] leading-5 text-[var(--ds-ink-muted)]">{link.body}</p>
+              <span className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--ds-action-soft-ink)] group-hover:underline">
                 <Globe className="h-3.5 w-3.5" />
                 {link.action}
               </span>
             </a>
           ))}
         </div>
-        <p className="mt-3 text-[12px] leading-5 text-muted-foreground">
+        <p className="mt-3 text-[12px] leading-5 text-[var(--ds-ink-muted)]">
           {L(
             "تفتح الروابط في نافذة جديدة على منصة Fihrist Sites، وتبقى جلسة فهرست كما هي.",
             "Links open in a new window on the Fihrist Sites platform; your Fihrist session stays as it is."
           )}
         </p>
-      </SectionCard>
+      </Section>
     </div>
   );
 }

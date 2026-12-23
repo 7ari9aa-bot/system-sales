@@ -44,6 +44,8 @@ import { api } from "@/lib/api";
 import { streamSalesChatMessage } from "@/lib/salesChatStream";
 import { useI18n, useT } from "@/lib/i18n";
 import { createTurnKeys } from "@/components/salesAssistant/turnKeys";
+import { DsButton, IconButton, Notice, PageState } from "@/components/ds";
+import "@/components/ds/ds.css";
 import { busyThread, clearOutgoingFor } from "@/components/salesAssistant/pendingTurn";
 
 /** مفاتيح الكاش دقيقة عشان الإبطال يستهدف مفتاح واحد — لا prefix invalidation
@@ -441,32 +443,34 @@ export default function SalesAssistant() {
   const chatSurface = (
     <div
       data-testid="assistant-chat"
-      className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background"
+      className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden text-[var(--ds-ink)]"
     >
-      <div className="flex h-12 shrink-0 items-center gap-3 border-b border-border px-3">
-        <button
-          type="button"
-          onClick={() => setPanelOpen((v) => !v)}
-          aria-label={t("salesAssistant.threads")}
-          className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground hover:bg-surface lg:hidden"
-        >
-          {panelOpen ? <PanelLeftClose className="h-5 w-5" /> : <MessageSquareText className="h-5 w-5" />}
-        </button>
-        <button
-          type="button"
-          data-testid="assistant-sidebar-toggle"
-          onClick={() => changeSidebar({ collapsed: !sidebar.collapsed })}
-          aria-label={sidebar.collapsed ? t("salesAssistant.sidebarShow") : t("salesAssistant.sidebarHide")}
-          aria-expanded={!sidebar.collapsed}
-          title={sidebar.collapsed ? t("salesAssistant.sidebarShow") : t("salesAssistant.sidebarHide")}
-          className="hidden h-9 w-9 place-items-center rounded-lg text-muted-foreground hover:bg-surface lg:grid"
-        >
-          {sidebar.collapsed ? (
-            <PanelLeftOpen className="h-5 w-5" />
-          ) : (
-            <PanelLeftClose className="h-5 w-5" />
-          )}
-        </button>
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--ds-line)] px-3">
+        {/* Visibility wrappers: ds.css is unlayered, so layered
+            hidden/lg: utilities cannot override .ds-btn display. */}
+        <span className="lg:hidden">
+          <IconButton
+            label={t("salesAssistant.threads")}
+            aria-expanded={panelOpen}
+            onClick={() => setPanelOpen((v) => !v)}
+          >
+            {panelOpen ? <PanelLeftClose className="h-5 w-5" aria-hidden /> : <MessageSquareText className="h-5 w-5" aria-hidden />}
+          </IconButton>
+        </span>
+        <span className="hidden lg:block">
+          <IconButton
+            label={sidebar.collapsed ? t("salesAssistant.sidebarShow") : t("salesAssistant.sidebarHide")}
+            data-testid="assistant-sidebar-toggle"
+            aria-expanded={!sidebar.collapsed}
+            onClick={() => changeSidebar({ collapsed: !sidebar.collapsed })}
+          >
+            {sidebar.collapsed ? (
+              <PanelLeftOpen className="h-5 w-5" aria-hidden />
+            ) : (
+              <PanelLeftClose className="h-5 w-5" aria-hidden />
+            )}
+          </IconButton>
+        </span>
         <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold">
           {activeTitle ? activeTitle : t("nav.salesAssistant")}
         </h1>
@@ -481,61 +485,58 @@ export default function SalesAssistant() {
         <div className="flex w-full flex-1 flex-col px-3 py-2">
         {!activeId ? (
           <div data-testid="assistant-empty" className="flex flex-1 flex-col items-center justify-center gap-3 py-6 text-center animate-fade-in">
-            <span className="grid h-14 w-14 place-items-center rounded-2xl bg-primary/10 text-primary shadow-sm">
+            <span className="grid h-14 w-14 place-items-center rounded-[var(--ds-radius-xl)] bg-[var(--ds-action-soft)] text-[var(--ds-action-soft-ink)]">
               <Logo size={38} />
             </span>
             <div className="space-y-4">
               <p className="font-display text-[19px] font-semibold">
                 {t("salesAssistant.emptyTitle")}
               </p>
-              <p className="mx-auto max-w-md text-[13px] leading-6 text-muted-foreground">
+              <p className="mx-auto max-w-md text-[13px] leading-6 text-[var(--ds-ink-muted)]">
                 {t("salesAssistant.emptyHint")}
               </p>
             </div>
-            <div className="grid w-full divide-y divide-border border-y border-border sm:grid-cols-2 sm:divide-y-0">
+            <div className="grid w-full gap-2 sm:grid-cols-2">
               {examples.map((ex, i) => {
                 const Icon = EXAMPLE_ICONS[i % EXAMPLE_ICONS.length];
                 return (
-                  <button
+                  <DsButton
                     key={ex}
-                    type="button"
+                    variant="secondary"
                     onClick={() => send(ex)}
                     disabled={creatingThread}
-                    className="group flex items-center gap-3 px-3 py-2.5 text-start text-[12.5px] font-medium hover:bg-surface transition-colors disabled:opacity-50 sm:odd:border-e sm:odd:border-border sm:[&:nth-child(n+3)]:border-t sm:[&:nth-child(n+3)]:border-border"
+                    style={{ justifyContent: "flex-start", textAlign: "start", height: "auto" }}
+                    className="group px-3 py-2.5 text-[12.5px] font-medium"
                   >
-                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-surface text-primary group-hover:bg-primary/10 transition-colors">
-                      <Icon className="h-4 w-4" />
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[var(--ds-radius-lg)] bg-[var(--ds-surface-subtle)] text-[var(--ds-action-soft-ink)] transition-colors group-hover:bg-[var(--ds-action-soft)]">
+                      <Icon className="h-4 w-4" aria-hidden />
                     </span>
                     <span className="min-w-0">{ex}</span>
-                  </button>
+                  </DsButton>
                 );
               })}
             </div>
-            <p className="flex items-center gap-3 text-[11px] text-muted-foreground/80">
-              <ShieldCheck className="h-3.5 w-3.5" />
+            <p className="flex items-center gap-3 text-[11px] text-[var(--ds-ink-muted)]">
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
               {t("salesAssistant.groundingNote")}
             </p>
           </div>
         ) : messagesQuery.isLoading ? (
-          <p className="py-12 text-center text-[12.5px] text-muted-foreground">
-            {t("salesAssistant.loading")}
-          </p>
+          <PageState kind="loading" title={t("salesAssistant.loading")} />
         ) : messagesQuery.isError && !messages.length ? (
-          <div role="alert" className="py-12 text-center text-[13px]">
-            <p className="text-destructive">{t("salesAssistant.messagesFailed")}</p>
-            <button type="button" onClick={() => messagesQuery.refetch()}
-              className="mt-2 font-semibold text-primary underline">
-              {t("common.retry", "Retry")}
-            </button>
-          </div>
+          <PageState
+            kind="error"
+            title={t("salesAssistant.messagesFailed")}
+            action={{ label: t("common.retry", "Retry"), onClick: () => messagesQuery.refetch() }}
+          />
         ) : (
           <>
           {canLoadOlder ? (
             <p className="py-2 text-center">
-              <button type="button" data-testid="assistant-load-older" onClick={loadOlder} disabled={older.busy}
-                className="text-[12px] font-semibold text-primary underline disabled:opacity-50">
+              <DsButton variant="ghost" size="sm" data-testid="assistant-load-older"
+                onClick={loadOlder} disabled={older.busy} loading={older.busy}>
                 {older.busy ? t("salesAssistant.loadingOlder") : t("salesAssistant.loadOlder")}
-              </button>
+              </DsButton>
             </p>
           ) : null}
           <MessageList
@@ -589,18 +590,17 @@ export default function SalesAssistant() {
   const sidebarBody = (
     <>
       {threadsQuery.isError ? (
-        <div role="alert" className="border-b border-border px-4 py-2.5 text-[12px] text-destructive">
-          {t("salesAssistant.threadsFailed")}{" "}
-          <button type="button" onClick={() => threadsQuery.refetch()}
-            className="font-semibold text-primary underline">
-            {t("common.retry", "Retry")}
-          </button>
+        <div className="border-b border-[var(--ds-line)] p-2">
+          <Notice tone="danger"
+            action={{ label: t("common.retry", "Retry"), onClick: () => threadsQuery.refetch() }}>
+            {t("salesAssistant.threadsFailed")}
+          </Notice>
         </div>
       ) : null}
       {threadError ? (
-        <p role="alert" className="border-b border-border px-4 py-2.5 text-[12px] text-destructive">
-          {threadError}
-        </p>
+        <div className="border-b border-[var(--ds-line)] p-2">
+          <Notice tone="danger">{threadError}</Notice>
+        </div>
       ) : null}
       <ThreadListPanel
         threads={threads}
@@ -620,12 +620,12 @@ export default function SalesAssistant() {
         search={search}
         onSearchChange={setSearch}
       />
-      <label className="flex cursor-pointer items-center gap-3 border-t border-border px-4 py-2.5 text-[12px] text-muted-foreground select-none">
+      <label className="flex cursor-pointer items-center gap-3 border-t border-[var(--ds-line)] px-4 py-2.5 text-[12px] text-[var(--ds-ink-muted)] select-none">
         <input
           type="checkbox"
           checked={includeArchived}
           onChange={(e) => setIncludeArchived(e.target.checked)}
-          className="accent-[hsl(var(--primary))]"
+          className="h-4 w-4 accent-[var(--ds-action)]"
         />
         {t("salesAssistant.showArchived")}
       </label>
@@ -633,9 +633,9 @@ export default function SalesAssistant() {
       <Link
         to="/settings/agents"
         data-testid="assistant-agent-settings-link"
-        className="flex items-center gap-3 border-t border-border px-4 py-2.5 text-[12px] font-medium text-primary hover:underline"
+        className="flex items-center gap-3 border-t border-[var(--ds-line)] px-4 py-2.5 text-[12px] font-medium text-[var(--ds-action-soft-ink)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ds-focus)]"
       >
-        <Settings className="h-3.5 w-3.5" />
+        <Settings className="h-3.5 w-3.5" aria-hidden />
         {t("salesAssistant.agentSettings")}
       </Link>
     </>
@@ -644,14 +644,15 @@ export default function SalesAssistant() {
   return (
       <div
       data-testid="assistant-workspace"
-      className={`flex h-full min-h-0 w-full overflow-hidden bg-background ${dragging ? "select-none" : ""}`}
+      data-density="ledger"
+      className={`flex h-full min-h-0 w-full overflow-hidden text-[var(--ds-ink)] ${dragging ? "select-none" : ""}`}
     >
       {/* thread sidebar: fixed from lg up, a drawer over a backdrop below. It scrolls on its own. */}
       {!sidebar.collapsed && isDesktop && (
         <aside
           data-testid="assistant-sidebar"
           style={{ width: sidebar.width }}
-          className="relative hidden h-full shrink-0 flex-col overflow-hidden border-e border-border bg-surface/60 lg:flex"
+          className="relative hidden h-full shrink-0 flex-col overflow-hidden border-e border-[var(--ds-line)] bg-[var(--ds-surface-subtle)] lg:flex"
         >
           {sidebarBody}
         </aside>
@@ -683,7 +684,7 @@ export default function SalesAssistant() {
           >
             <span
               className={`pointer-events-none absolute inset-y-0 start-1/2 w-0.5 -translate-x-1/2 rounded-full transition-colors ${
-                dragging ? "bg-primary" : "bg-transparent group-hover:bg-primary/50 group-focus-visible:bg-primary"
+                dragging ? "bg-[var(--ds-action)]" : "bg-transparent group-hover:bg-[var(--ds-action-soft)] group-focus-visible:bg-[var(--ds-action)]"
               }`}
             />
           </span>
@@ -695,21 +696,16 @@ export default function SalesAssistant() {
             aria-label={t("salesAssistant.threads")}
             onKeyDown={(e) => { if (e.key === "Escape") setPanelOpen(false); }}>
             <div
-              className="absolute inset-0 bg-black/45 backdrop-blur-[2px]"
+              className="absolute inset-0 bg-[var(--ds-overlay)] backdrop-blur-[2px]"
               onClick={() => setPanelOpen(false)}
               aria-hidden
             />
-            <div className="relative ms-auto flex h-full w-[86%] max-w-[340px] flex-col bg-card shadow-2xl animate-fade-in">
-              <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
+            <div className="relative ms-auto flex h-full w-[86%] max-w-[340px] flex-col bg-[var(--ds-surface)] shadow-[var(--ds-shadow-float)] animate-fade-in">
+              <div className="flex items-center justify-between border-b border-[var(--ds-line)] px-3 py-2.5">
                 <span className="text-[13px] font-semibold">{t("salesAssistant.threads")}</span>
-                <button
-                  type="button"
-                  onClick={() => setPanelOpen(false)}
-                  aria-label={t("common.close", "Close")}
-                  className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+                <IconButton label={t("common.close", "Close")} size="sm" onClick={() => setPanelOpen(false)}>
+                  <X className="h-4 w-4" aria-hidden />
+                </IconButton>
               </div>
               {sidebarBody}
             </div>
