@@ -22,6 +22,8 @@ from __future__ import annotations
 import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
+from app.modules.ai.agents.customer.grounding import check_labelled_binding
+from app.modules.ai.arabic_numbers import spelled_numbers
 from app.modules.analytics.contracts import AnswerDraft, Finding
 from app.modules.analytics.numbers import NUMERAL_RE, free_numerals
 from app.modules.analytics.validators import validate_response
@@ -380,14 +382,19 @@ def validate_answer(
     item_only: set[str] | None = None,
     stock_totals: set[str] | None = None,
     window_days: set[str] | None = None,
+    labelled_facts: list[dict] | None = None,
     tool_payloads: list | None = None,
 ) -> list[str]:
     """§10.3 v1 — the deterministic gates on the model's answer.
 
     ``allowed_numbers`` are the digit runs the tools produced (the facts).
-    Anything else digit-shaped in the answer is a free number → rejection.
-    A hypothesis reaching HIGH is rejected by contract even here.
-    Also executes `validate_response` on the synthesized AnswerDraft.
+    Anything else digit-shaped in the answer is a free number → rejection,
+    and a spelled Arabic numeral («خمسمية جنيه») is a number like any
+    other: it must equal a measured fact, name the measured window
+    («آخر تلاتين يوم»), or name a measured day of its month. With
+    ``labelled_facts``, a clause naming one item may not borrow another
+    item's figure. A hypothesis reaching HIGH is rejected by contract
+    even here. Also executes `validate_response` on the AnswerDraft.
     """
     problems: list[str] = []
     folded = _strip_period_dates(
@@ -409,6 +416,33 @@ def validate_answer(
     for numeral in free_numerals(folded):
         if _is_free(numeral):
             problems.append(f"free number in answer: {numeral}")
+    for spelled in spelled_numbers(folded):
+        if spelled.value == 0:
+            continue  # «صفر» is "none", linguistic — the customer gate's 0 rule
+        if spelled.value in numeric_allowed:
+            continue
+        following = folded[spelled.end : spelled.end + 24]
+        if (
+            window_days
+            and format(spelled.value.normalize(), "f") in window_days
+            and re.match(r"\s*(?:يوم|أيام|ايام|يومًا)\b", following)
+        ):
+            continue  # «آخر تلاتين يوم»: naming the measured window, in words
+        month = re.match(r"\s+(?:من\s+)?(?:شهر\s+)?(\S+)", following)
+        measured_days = (
+            (period_dates or set()) | (yearless_dates or set()) | (recorded_dates or set())
+        )
+        if month and any(
+            int(spelled.value) == day and month.group(1).strip("،,.؛;:").lower() in _MONTH_NAMES[m]
+            for _y, m, day in measured_days
+            if spelled.value == int(spelled.value)
+        ):
+            continue  # «سبعتاشر سبتمبر»: a measured day, spelled
+        problems.append(f"free spelled number in answer: {spelled.text} ({spelled.value})")
+    if labelled_facts:
+        binding = check_labelled_binding(folded, labelled_facts)
+        if binding:
+            problems.append(binding)
     # NOTE: tool_payloads is accepted for call-site compatibility and NOT
     # harvested. The old second pass (check_grounding over raw payloads)
     # re-admitted every digit run inside customer text, phone numbers and
@@ -714,6 +748,48 @@ def item_only_numbers(facts_payload: list[dict] | dict) -> set[str]:
         else:
             totals |= runs
     return item - totals
+
+
+def labelled_item_facts(facts_payload: list[dict] | dict) -> list[dict]:
+    """Facts that name their item, as rows the binding gate can check.
+
+    A fact whose ``filters`` carry a title/sku/name/variant is a figure
+    ABOUT that item; quoting it for a different named item is the swap
+    the presence gate cannot see («الكاب فيه 40» when 40 is the shirt's).
+    Same row shape the customer ledger builds, so one checker serves both
+    agents. Unlabelled (shop-level) facts bind nothing and are left out.
+    """
+    payloads = facts_payload.get("facts") if isinstance(facts_payload, dict) else facts_payload
+    if not isinstance(payloads, (list, tuple)):
+        return []
+    rows: list[dict] = []
+    for payload in payloads:
+        if not isinstance(payload, dict):
+            continue
+        filters = payload.get("filters") or {}
+        if not isinstance(filters, dict):
+            continue
+        labels = [
+            str(value).strip()
+            for key, value in filters.items()
+            if str(key).lower() in _ITEM_FILTER_KEYS and str(value or "").strip()
+        ]
+        if not labels:
+            continue
+        try:
+            value = Decimal(str(payload.get("value")))
+        except InvalidOperation:
+            continue
+        rows.append(
+            {
+                "labels": labels,
+                "title": None,
+                "numbers": {value},
+                "price_numbers": {value},
+                "status": None,
+            }
+        )
+    return rows
 
 
 def item_figure_stated_as_total(text: str, item_only: set[str]) -> list[str]:

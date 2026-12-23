@@ -2,9 +2,18 @@
 
 The assistant replies in Arabic, so numerals are folded from Arabic-Indic
 digits (٠-٩) before matching, and the Arabic decimal separator (٫) folds to
-a dot. The match is substring-level by design — strictness beyond that
-belongs to the offline eval suite, not the hot path; one ungrounded numeral
-fails the whole reply.
+a dot. Spelled Arabic numerals («خمسمية جنيه») are read back into values
+by ``app.modules.ai.arabic_numbers`` and held to the same evidence — a
+figure does not become sourced by being written in words. One ungrounded
+numeral fails the whole reply.
+
+Presence is not binding: a price that belongs to the BLACK variant does
+not ground quoting it for the RED one. When the caller passes the
+labelled rows behind the facts (``ledger.labelled_facts_from_tool_calls``),
+a clause that names a variant's identity (colour/size/sku/distinctive
+title word) may only state numbers that row owns, and may only claim an
+availability that row has — at least for the labelled facts the tools
+actually returned.
 
 Skip contract: the runner calls ``check_grounding`` ONLY when the run has tool
 results. The no-tool-results case is owned by ``check_unsourced_numerals``
@@ -19,6 +28,13 @@ from __future__ import annotations
 
 import re
 from decimal import Decimal, InvalidOperation
+
+from app.core.apparel_axes import canonical_color, canonical_size
+from app.modules.ai.arabic_numbers import (
+    normalize_arabic_token,
+    spelled_numbers,
+    spelled_values,
+)
 
 _ARABIC_INDIC = str.maketrans(
     {
@@ -76,16 +92,186 @@ def _numeral_matches_fact(numeral: str, fact: str) -> bool:
     return False
 
 
-def check_grounding(reply: str, facts: list[str]) -> str | None:
+def _fact_values(facts: list[str]) -> set[Decimal]:
+    """Every numeric value the facts carry, digits and spelled alike.
+
+    A merchant's knowledge item may itself spell the figure («الاسترجاع
+    خلال أربعتاشر يوم»); the reply stating 14 — in digits or words — is
+    quoting it either way.
+    """
+    values: set[Decimal] = set()
+    for fact in facts:
+        for numeral in extract_numerals(fact):
+            try:
+                values.add(Decimal(numeral))
+            except InvalidOperation:
+                continue
+        values.update(spelled_values(fact))
+    return values
+
+
+def check_grounding(
+    reply: str, facts: list[str], *, labelled: list[dict] | None = None
+) -> str | None:
     """A failure reason when some numeral matches no fact, else None.
 
     P1-10: Strict whole-number and Decimal equivalence: the fact "25.50"
     grounds "25.5" or "25.50", and fact "3" grounds "3 قطع", but numeral "3"
-    will never match inside a UUID or inside "135".
+    will never match inside a UUID or inside "135". Spelled numerals are
+    values like any other: «خمسمية» is grounded by a 500 fact and by
+    nothing else. With ``labelled`` rows, a clause naming one variant may
+    not borrow another variant's price or availability (see
+    ``check_labelled_binding``).
     """
     for numeral in extract_numerals(reply):
         if not any(_numeral_matches_fact(numeral, fact) for fact in facts):
             return f"ungrounded numeral: {numeral}"
+    fact_values = _fact_values(facts)
+    for spelled in spelled_numbers(reply):
+        if spelled.value == 0:
+            continue  # «صفر» is "none", linguistic — check_unsourced's 0 rule
+        if spelled.value not in fact_values:
+            return f"ungrounded spelled numeral: {spelled.text} ({spelled.value})"
+    if labelled:
+        return check_labelled_binding(reply, labelled)
+    return None
+
+
+# ------------------------------------------------------- labelled binding --
+
+_STATUS_CLAIMS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    # Order matters: the negated forms contain the positive word.
+    ("خلص", ("مش متوفر", "غير متوفر", "مش متاح", "مش موجود", "خلص", "نفد", "خلصان")),
+    ("قليل", ("قليل", "اخر قطع", "آخر قطع")),
+    ("هيتجدد", ("هيتجدد", "هيتوفر قريب", "جاي قريب")),
+    ("متوفر", ("متوفر", "متاح", "موجود")),
+)
+# A قليل row IS available (low), and a هيتجدد row IS out today: claims are
+# checked against what the row's status permits saying.
+_STATUS_PERMITS = {
+    "متوفر": frozenset({"متوفر"}),
+    "قليل": frozenset({"متوفر", "قليل"}),
+    "خلص": frozenset({"خلص"}),
+    "هيتجدد": frozenset({"خلص", "هيتجدد"}),
+}
+_CLAUSE_SPLIT = re.compile(r"[.!؟?\n،,;؛]+")
+
+
+def _identity_tokens(labelled: list[dict]) -> list[set[str]]:
+    """Per-row identity tokens in comparison form.
+
+    Colour/size labels canonicalise (سوداء = أسود = black, لارج = L), a sku
+    is itself, and a title word counts only when it distinguishes: a word
+    every row shares («تيشيرت» on both) names the product, not a variant.
+    """
+    title_tokens: list[set[str]] = []
+    for row in labelled:
+        title_tokens.append(
+            {normalize_arabic_token(t) for t in str(row.get("title") or "").split()}
+        )
+    shared = set.intersection(*title_tokens) if len(title_tokens) > 1 else set()
+    out: list[set[str]] = []
+    for row, tokens in zip(labelled, title_tokens, strict=True):
+        identity = {t for t in tokens - shared if len(t) > 1}
+        for label in row.get("labels") or []:
+            for token in str(label).split():
+                identity.add(normalize_arabic_token(token))
+                identity.add(canonical_color(token))
+                identity.add(canonical_size(token))
+        out.append({t for t in identity if t})
+    return out
+
+
+def _clause_tokens(clause: str) -> set[str]:
+    tokens: set[str] = set()
+    for raw in clause.split():
+        token = normalize_arabic_token(raw)
+        if token.startswith("و") and len(token) > 2:
+            tokens.add(token[1:])
+        tokens.add(token)
+        tokens.add(canonical_color(token))
+        tokens.add(canonical_size(token))
+    return tokens
+
+
+def _segments(reply: str, identity: list[set[str]]) -> list[str]:
+    """Clauses, further split where «والأسود…» starts a new variant's claim.
+
+    «الأحمر 500 والأسود 300» is two claims in one clause; without the
+    split, the swapped «الأحمر 300 والأسود 500» would pass because both
+    numbers are owned by SOME mentioned row.
+    """
+    all_identity = set().union(*identity) if identity else set()
+    segments: list[str] = []
+    for clause in _CLAUSE_SPLIT.split(reply):
+        current: list[str] = []
+        for raw in clause.split():
+            token = normalize_arabic_token(raw)
+            starts_claim = (
+                token.startswith("و")
+                and len(token) > 2
+                and (
+                    token[1:] in all_identity
+                    or canonical_color(token[1:]) in all_identity
+                    or canonical_size(token[1:]) in all_identity
+                )
+                and current
+                and (extract_numerals(" ".join(current)) or spelled_numbers(" ".join(current)))
+            )
+            if starts_claim:
+                segments.append(" ".join(current))
+                current = [raw]
+            else:
+                current.append(raw)
+        if current:
+            segments.append(" ".join(current))
+    return segments
+
+
+def check_labelled_binding(reply: str, labelled: list[dict]) -> str | None:
+    """A failure reason when a clause borrows another row's number/status.
+
+    ``labelled`` rows are ``{labels, title, numbers, price_numbers,
+    status}`` dicts (see the ledger / SI response builders). The rule is
+    conservative — it only fires on a provable swap: the clause names a
+    row's identity, states a number that row does not own but another
+    row carries as its price, or claims the one availability the named
+    row does not have. Ambiguous pairings (two identities, two prices,
+    no clause boundary) are left to the presence gate.
+    """
+    if len(labelled) < 2:
+        return None
+    identity = _identity_tokens(labelled)
+    for segment in _segments(reply, identity):
+        tokens = _clause_tokens(segment)
+        mentioned = [i for i, ids in enumerate(identity) if ids & tokens]
+        if not mentioned:
+            continue
+        values = [Decimal(n) for n in extract_numerals(segment)]
+        values += spelled_values(segment)
+        for value in values:
+            if any(value in (labelled[i].get("numbers") or ()) for i in mentioned):
+                continue
+            owners = [
+                i for i, row in enumerate(labelled) if value in (row.get("price_numbers") or ())
+            ]
+            if owners and not any(i in mentioned for i in owners):
+                return f"number {value} belongs to another labelled fact, not the one named"
+        folded = " ".join(normalize_arabic_token(t) for t in segment.split())
+        claims: set[str] = set()
+        for status, phrases in _STATUS_CLAIMS:
+            for phrase in phrases:
+                needle = " ".join(normalize_arabic_token(p) for p in phrase.split())
+                if needle in folded:
+                    claims.add(status)
+                    # Mask it: «مش متوفر» must not also claim متوفر.
+                    folded = folded.replace(needle, " ")
+        if len(claims) == 1:
+            claim = next(iter(claims))
+            for i in mentioned:
+                status = labelled[i].get("status")
+                if status in _STATUS_PERMITS and claim not in _STATUS_PERMITS[status]:
+                    return f"availability {claim} claimed for a labelled fact that is {status}"
     return None
 
 
@@ -102,7 +288,9 @@ def check_unsourced_numerals(reply: str, customer_message: str | None) -> str | 
 
     Same normalisation as ``check_grounding`` (Arabic-Indic digits and the
     Arabic decimal separator fold first), compared numerically, so "١٤" in the
-    customer's message covers a reply that says "14".
+    customer's message covers a reply that says "14" — and spelled forms
+    count on both sides, so «عايز تلاتة» covers «تمام، 3» while an invented
+    «أربعتاشر يوم» return window is refused like its digit twin.
     """
     echoed: list[Decimal] = []
     for numeral in extract_numerals(customer_message or ""):
@@ -110,6 +298,7 @@ def check_unsourced_numerals(reply: str, customer_message: str | None) -> str | 
             echoed.append(Decimal(numeral))
         except InvalidOperation:
             continue
+    echoed.extend(spelled_values(customer_message or ""))
     for numeral in extract_numerals(reply):
         try:
             value = Decimal(numeral)
@@ -117,4 +306,7 @@ def check_unsourced_numerals(reply: str, customer_message: str | None) -> str | 
             return f"unsourced numeral: {numeral}"
         if value != 0 and value not in echoed:
             return f"unsourced numeral: {numeral}"
+    for spelled in spelled_numbers(reply):
+        if spelled.value != 0 and spelled.value not in echoed:
+            return f"unsourced spelled numeral: {spelled.text} ({spelled.value})"
     return None
