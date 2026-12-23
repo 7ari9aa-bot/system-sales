@@ -120,6 +120,7 @@ class AssistantTurnService:
             prefetched_context=turn.prefetched_context,
             prefetched_numbers=turn.prefetched_numbers,
             spoken=turn.modality == LIVE_VOICE,
+            voice_session_id=turn.voice_session_id,
         )
         logger.info(
             "assistant.turn modality=%s thread=%s message=%s voice_session=%s",

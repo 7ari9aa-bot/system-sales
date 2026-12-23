@@ -24,9 +24,22 @@ SESSION = uuid.uuid4()
 USER = uuid.uuid4()
 
 
+async def _not_refused(_session_id, _tenant_id):
+    return False
+
+
+async def _activate_noop(_session_id, _tenant_id, _provider_session_id):
+    return None
+
+
+async def _fail_noop(_session_id, _tenant_id):
+    return None
+
+
 class _Call:
     def __init__(self) -> None:
         self.closed = False
+        self.provider_session_id = "provider-test"
 
     async def pump(self) -> str:
         await asyncio.sleep(0.01)
@@ -91,7 +104,7 @@ def _wire(monkeypatch, captured: dict):
     async def _noop(_session_id):
         return None
 
-    async def _sleep_forever(_session_id):
+    async def _sleep_forever(_session_id, _tenant_id=None):
         await asyncio.sleep(3600)
 
     async def _noop_announce(_session_id, _tenant_id):
@@ -103,6 +116,9 @@ def _wire(monkeypatch, captured: dict):
     monkeypatch.setattr(voice_routes, "_call_factory", lambda: _factory)
     monkeypatch.setattr(voice_routes, "_call_config", _config)
     monkeypatch.setattr(voice_routes, "_renew_lease", _noop)
+    monkeypatch.setattr(voice_routes, "_stream_session_refused", _not_refused)
+    monkeypatch.setattr(voice_routes, "_activate_live_session", _activate_noop)
+    monkeypatch.setattr(voice_routes, "_fail_refused_session", _fail_noop)
     monkeypatch.setattr(voice_routes, "_lease_heartbeat", _sleep_forever)
     monkeypatch.setattr(voice_routes, "_announce_call_ended", _noop_announce)
     monkeypatch.setattr(voice_routes, "_announce_media_lost", _noop_announce)

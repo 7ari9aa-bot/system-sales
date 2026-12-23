@@ -24,6 +24,7 @@ from app.modules.voice.application.session_manager import (
     VoiceSessionManager,
 )
 from app.modules.voice.domain.personas import PrincipalType
+from app.modules.voice.domain.states import VoiceSessionState
 from app.modules.voice.routers import sessions as voice_routes
 
 TENANT = uuid.uuid4()
@@ -177,7 +178,9 @@ async def _noop() -> None:
 
 async def test_stream_tickets_are_minted_at_a_human_rate(monkeypatch) -> None:
     async def _authorized(_ctx, _session_id):
-        return SimpleNamespace(session_id=uuid.uuid4(), tenant_id=TENANT)
+        return SimpleNamespace(
+            session_id=uuid.uuid4(), tenant_id=TENANT, state=VoiceSessionState.CONFIGURING
+        )
 
     class _Issuer:
         ttl_seconds = 60

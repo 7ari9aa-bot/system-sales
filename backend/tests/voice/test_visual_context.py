@@ -22,7 +22,9 @@ from app.modules.voice.application.visual_context import (
 )
 from app.modules.voice.routers.sessions import control_frame
 
-PRODUCT_ID = str(uuid.uuid4())
+# Fixed, not uuid4(): this id is baked into parametrize cases below, and a
+# per-process random id makes xdist workers collect different test ids.
+PRODUCT_ID = "11111111-1111-4111-8111-111111111111"
 
 
 def test_a_focus_frame_is_a_reference_not_facts() -> None:
@@ -101,6 +103,19 @@ def test_the_full_screen_state_parses_neighbours_search_and_position() -> None:
         + '", "state": "loading"}',
         '{"type": "visual_context", "deck": "products", "item_id": null, "state": "weird"}',
         "not json",
+    ],
+    ids=[
+        "unknown-deck",
+        "item-not-a-uuid",
+        "report-item-not-a-metric",
+        "closed-with-neighbour",
+        "neighbour-without-focus",
+        "neighbour-is-focus",
+        "negative-count",
+        "position-past-count",
+        "loading-state",
+        "unknown-state",
+        "not-json",
     ],
 )
 def test_malformed_visual_frames_are_ignored(text: str) -> None:

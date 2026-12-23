@@ -161,6 +161,11 @@ class PipecatRelayCall:
         return self._closed or self._ended.is_set()
 
     @property
+    def provider_session_id(self) -> str:
+        """This relay incarnation, named for the session record."""
+        return f"pipecat:{self.generation}"
+
+    @property
     def muted(self) -> bool:
         return self._muted
 

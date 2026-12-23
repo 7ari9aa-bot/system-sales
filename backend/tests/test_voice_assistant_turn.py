@@ -43,7 +43,13 @@ def _thread():
 @pytest.fixture
 def wired(monkeypatch):
     """Every collaborator stubbed, and every call recorded."""
-    seen: dict[str, list] = {"runtime": [], "appended": [], "threads": [], "replies": []}
+    seen: dict[str, list] = {
+        "runtime": [],
+        "appended": [],
+        "threads": [],
+        "replies": [],
+        "stamps": [],
+    }
 
     async def fake_ensure_thread(session, ctx, session_id):
         seen["threads"].append(session_id)
@@ -56,8 +62,9 @@ def wired(monkeypatch):
         assert thread_id == THREAD
         return _thread()
 
-    async def fake_append(session, ctx, thread, content, idempotency_key=None):
+    async def fake_append(session, ctx, thread, content, idempotency_key=None, **stamp):
         seen["appended"].append((thread.id, content, idempotency_key))
+        seen["stamps"].append(stamp)
         return SimpleNamespace(id=uuid.uuid4(), sequence_no=1), True
 
     async def fake_run_chat_turn(session, ctx, thread, on_delta=None, **_kwargs):
@@ -92,6 +99,15 @@ async def test_a_spoken_turn_is_answered_on_the_thread_its_session_belongs_to(wi
     # and the SAME runtime answered it — no second brain, no second conversation.
     assert wired["threads"] == [VOICE_SESSION]
     assert wired["appended"] == [(THREAD, "الأوردر وصل؟", None)]
+    # The question row is stamped as a voice transcript at birth, so the
+    # retention purge (keyed on voice_session_id) can delete it later.
+    assert wired["stamps"] == [
+        {
+            "input_modality": "live_voice",
+            "voice_session_id": VOICE_SESSION,
+            "transcript_status": "final",
+        }
+    ]
     assert wired["runtime"] == [THREAD]
     assert session.commits == 1
 
@@ -109,7 +125,7 @@ async def test_an_empty_transcript_is_refused_before_anything_costs_money(wired)
 async def test_a_replayed_key_returns_the_existing_answer_instead_of_a_second_call(
     wired, monkeypatch
 ):
-    async def replayed(session, ctx, thread, content, idempotency_key=None):
+    async def replayed(session, ctx, thread, content, idempotency_key=None, **_stamp):
         return SimpleNamespace(id=uuid.uuid4(), sequence_no=1), False
 
     async def existing_reply(session, ctx, thread, user_seq):

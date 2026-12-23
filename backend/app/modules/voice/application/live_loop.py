@@ -159,6 +159,11 @@ class LiveCallLoop:
     def closed(self) -> bool:
         return self._closed
 
+    @property
+    def provider_session_id(self) -> str | None:
+        """The provider session this call opened, for the session record."""
+        return self._provider_session
+
     def set_visual_context(self, ref) -> None:
         """The owner focused (or cleared) a card on the call screen."""
         self._visual_context = ref
