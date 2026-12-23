@@ -99,7 +99,8 @@ CUSTOMER_TOOL_SPECS: list[ToolSpec] = [
         name="get_store_info",
         description=(
             "Read the store's published facts. For a policy choose `topic`: "
-            "exchange, return, shipping, hours, ordering, cancellation, or deposit. "
+            "exchange, return, shipping, hours, ordering, cancellation, warranty, "
+            "or deposit. "
             "Specific topics fetch only exact published policies, without semantic "
             "search or unrelated fallback. The default `all` reads general store "
             "info; only `all` uses optional `question` for relevance ordering. "

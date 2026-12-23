@@ -135,6 +135,25 @@ def test_get_store_info_keeps_general_lookup_optional() -> None:
     assert spec.args_schema().model_dump() == {"topic": "all", "question": None}
 
 
+def test_every_store_info_topic_is_named_to_the_model() -> None:
+    """A topic the schema accepts but neither the spec nor the prompt names
+    is a policy the model will not ask for by name (warranty was exactly
+    that). Every Literal topic must appear in both model-facing texts."""
+    from typing import get_args
+
+    from app.modules.ai.agents.customer.prompts import CUSTOMER_SYSTEM_PROMPT
+    from app.modules.ai.agents.customer.tools.store import GetStoreInfoArgs
+
+    topics = get_args(GetStoreInfoArgs.model_fields["topic"].annotation)
+    assert topics  # the Literal itself, not an empty stand-in
+    spec = get_tool("get_store_info")
+    for topic in topics:
+        if topic == "all":
+            continue  # the default, described as such in both texts
+        assert topic in spec.description, topic
+        assert topic in CUSTOMER_SYSTEM_PROMPT, topic
+
+
 def test_search_knowledge_cannot_ask_for_hidden_visibility() -> None:
     """§157: retrieval visibility is a server decision, not a model argument."""
     spec = get_tool("search_knowledge")
