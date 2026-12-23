@@ -1,7 +1,8 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { Shirt, PackageX, AlertTriangle, ArrowLeft, ArrowRight, Barcode } from "lucide-react";
-import { SectionCard } from "@/components/dashboard/ui";
+import { DashSection, DASH_FOCUS } from "@/components/dashboard/DashCard";
+import "@/components/ds/ds.css";
 import { useI18n } from "@/lib/i18n";
 import useSalesStats from "@/hooks/useSalesStats";
 
@@ -11,10 +12,10 @@ export default function ApparelInventorySnapshot() {
   const live = useSalesStats();
 
   return (
-    <SectionCard
+    <DashSection
       title={
         <span className="flex items-center gap-3">
-          <Shirt className="h-4 w-4 text-primary" />
+          <Shirt className="h-4 w-4 text-[var(--ds-action-soft-ink)]" aria-hidden="true" />
           <span>{isRtl ? "المخزون" : "Inventory"}</span>
         </span>
       }
@@ -23,18 +24,18 @@ export default function ApparelInventorySnapshot() {
       className="h-full flex flex-col justify-between"
     >
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="mt-1 flex flex-1 flex-col divide-y divide-border">
+        <div className="mt-1 flex flex-1 flex-col divide-y divide-[var(--ds-line)]">
           {/* Active SKUs / Sizes */}
           <Link
             to="/cashier/products"
-            className="group flex flex-1 items-center justify-between px-1 py-2.5 transition-colors hover:bg-accent/30"
+            className={`group flex flex-1 items-center justify-between rounded-lg px-2 py-2.5 transition-colors hover:bg-[var(--ds-surface-subtle)] ${DASH_FOCUS}`}
           >
-            <div className="flex items-center gap-3 text-[12.5px] text-muted-foreground group-hover:text-foreground">
-              <Shirt className="h-4 w-4 text-muted-foreground" />
+            <div className="flex items-center gap-3 text-[13px] text-[var(--ds-ink-muted)] group-hover:text-[var(--ds-ink)]">
+              <Shirt className="h-4 w-4" aria-hidden="true" />
               <span>{isRtl ? "منتجات نشطة" : "Active products"}</span>
             </div>
             <span
-              className="font-display text-[17px] font-semibold tabular-nums text-foreground"
+              className="text-[17px] font-semibold tabular-nums"
               data-testid="apparel-inventory-active"
             >
               {live ? (live.activeProducts ?? "—") : "…"}
@@ -44,14 +45,14 @@ export default function ApparelInventorySnapshot() {
           {/* Low Stock Sizes */}
           <Link
             to="/cashier/inventory?status=low"
-            className="group flex flex-1 items-center justify-between bg-warning/5 px-1 py-2.5 transition-colors hover:bg-warning/10"
+            className={`group flex flex-1 items-center justify-between rounded-lg bg-[var(--ds-warning-soft)] px-2 py-2.5 transition-colors hover:bg-[var(--ds-surface-subtle)] ${DASH_FOCUS}`}
           >
-            <div className="flex items-center gap-3 text-[12.5px] text-warning">
-              <AlertTriangle className="h-4 w-4 text-warning" />
+            <div className="flex items-center gap-3 text-[13px] font-medium text-[var(--ds-warning)]">
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
               <span>{isRtl ? "مقاسات أوشكت على النفاد" : "Variants running low"}</span>
             </div>
             <span
-              className="font-display text-[17px] font-semibold tabular-nums text-warning"
+              className="text-[17px] font-semibold tabular-nums text-[var(--ds-warning)]"
               data-testid="apparel-inventory-low"
             >
               {live ? (live.lowStock ?? "—") : "…"}
@@ -61,14 +62,14 @@ export default function ApparelInventorySnapshot() {
           {/* Out of Stock Sizes */}
           <Link
             to="/cashier/inventory?status=out"
-            className="group flex flex-1 items-center justify-between bg-destructive/5 px-1 py-2.5 transition-colors hover:bg-destructive/10"
+            className={`group flex flex-1 items-center justify-between rounded-lg bg-[var(--ds-danger-soft)] px-2 py-2.5 transition-colors hover:bg-[var(--ds-surface-subtle)] ${DASH_FOCUS}`}
           >
-            <div className="flex items-center gap-3 text-[12.5px] text-destructive">
-              <PackageX className="h-4 w-4 text-destructive" />
+            <div className="flex items-center gap-3 text-[13px] font-medium text-[var(--ds-danger)]">
+              <PackageX className="h-4 w-4" aria-hidden="true" />
               <span>{isRtl ? "مقاسات نفدت" : "Variants out of stock"}</span>
             </div>
             <span
-              className="font-display text-[17px] font-semibold tabular-nums text-destructive"
+              className="text-[17px] font-semibold tabular-nums text-[var(--ds-danger)]"
               data-testid="apparel-inventory-out"
             >
               {live ? (live.outOfStock ?? "—") : "…"}
@@ -77,10 +78,10 @@ export default function ApparelInventorySnapshot() {
         </div>
       </div>
 
-      <div className="mt-4 pt-3 border-t border-border/50">
+      <div className="mt-4 border-t border-[var(--ds-line)] pt-3">
         <Link
           to="/cashier/labels"
-          className="flex items-center justify-between px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/15 border border-primary/20 text-xs font-semibold text-primary transition-colors"
+          className={`ds-btn ds-btn--secondary w-full justify-between ${DASH_FOCUS}`}
         >
           <span className="flex items-center gap-3">
             <Barcode className="w-3.5 h-3.5" />
@@ -89,6 +90,6 @@ export default function ApparelInventorySnapshot() {
           {isRtl ? <ArrowLeft className="w-3.5 h-3.5" /> : <ArrowRight className="w-3.5 h-3.5" />}
         </Link>
       </div>
-    </SectionCard>
+    </DashSection>
   );
 }

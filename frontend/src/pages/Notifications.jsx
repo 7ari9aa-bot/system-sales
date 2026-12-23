@@ -13,6 +13,9 @@ import { startNotificationPush } from "@/lib/realtimeNotifications";
 import { browserWorld, startQuietRefresh } from "@/lib/quietRefresh";
 import { groupNotifications } from "@/lib/notificationGrouping";
 import { BidiText } from "@/lib/bidiText";
+import { DsButton, IconButton, Notice, PageState, StatusBadge } from "@/components/ds";
+import { DASH_FOCUS } from "@/components/dashboard/DashCard";
+import "@/components/ds/ds.css";
 
 export { notificationGroup, groupDuplicateNotifications } from "@/lib/notificationGrouping";
 
@@ -221,40 +224,40 @@ export default function Notifications() {
     }
   };
 
-  const chip = (active) => cn(
-    "shrink-0 rounded-full border px-2.5 py-1 text-[12px] font-medium",
-    active
-      ? "border-primary bg-primary text-primary-foreground"
-      : "border-border bg-surface text-muted-foreground hover:bg-surface/70",
-  );
+  // Filter chips wear the ds button contract (6 states); aria-pressed,
+  // not fake tab semantics — these switch the list filter, no tabpanel.
+  const chipProps = (active) => ({
+    variant: active ? "primary" : "secondary",
+    size: "sm",
+    "aria-pressed": active,
+    className: "shrink-0 rounded-full",
+  });
 
   return (
-    <div dir={isAr ? "rtl" : "ltr"} className="border border-border bg-card" data-testid="notifications-page">
+    <div dir={isAr ? "rtl" : "ltr"} className="ds-card min-w-0 overflow-hidden p-0" data-testid="notifications-page">
       {/* Header: title + unread count, mark-all, settings/sounds link. */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2.5 sm:px-4">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ds-line)] px-3 py-2.5 sm:px-4">
         <h1 className="flex items-center gap-2 text-[17px] font-semibold">
-          <Bell className="h-[18px] w-[18px] text-primary" aria-hidden="true" />
+          <Bell className="h-[18px] w-[18px] text-[var(--ds-action-soft-ink)]" aria-hidden="true" />
           {t("notifications.title")}
           {unreadTotal > 0 && (
-            <span className="rounded-full bg-primary px-1.5 py-px text-[11px] font-semibold text-primary-foreground tabular-nums">
-              {unreadTotal > 99 ? "99+" : unreadTotal}
-            </span>
+            <StatusBadge tone="action">
+              <span className="tabular-nums">{unreadTotal > 99 ? "99+" : unreadTotal}</span>
+            </StatusBadge>
           )}
         </h1>
         <div className="ms-auto flex items-center gap-2">
-          <button
-            type="button"
+          <DsButton
+            variant="secondary"
+            size="sm"
             onClick={markAll}
-            disabled={updating || (filtered ? visibleUnread.length === 0 : unreadTotal === 0)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-[12.5px] font-medium hover:bg-surface disabled:opacity-50"
+            loading={updating}
+            disabled={filtered ? visibleUnread.length === 0 : unreadTotal === 0}
           >
             <CheckCheck className="h-4 w-4" aria-hidden="true" />
             {filtered ? t("notifications.markFiltered") : t("notifications.markAll")}
-          </button>
-          <Link
-            to="/settings/notifications"
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[12.5px] font-medium text-muted-foreground hover:bg-surface hover:text-foreground"
-          >
+          </DsButton>
+          <Link to="/settings/notifications" className={`ds-btn ds-btn--ghost ds-btn--sm ${DASH_FOCUS}`}>
             <Settings2 className="h-4 w-4" aria-hidden="true" />
             {t("notifications.settingsLink")}
           </Link>
@@ -262,117 +265,113 @@ export default function Notifications() {
       </div>
 
       {/* Filters: state segmented + real kinds from /summary. */}
-      <div className="flex items-center gap-1.5 overflow-x-auto border-b border-border px-3 py-2 sm:px-4" role="tablist" aria-label={t("notifications.title")}>
-        <button type="button" role="tab" aria-selected={state === "all"} data-testid="notif-state-all"
-          onClick={() => setFilter({ state: "all" })} className={chip(state === "all")}>
+      <div className="flex items-center gap-1.5 overflow-x-auto border-b border-[var(--ds-line)] px-3 py-2 sm:px-4" role="group" aria-label={t("notifications.title")}>
+        <DsButton {...chipProps(state === "all")} data-testid="notif-state-all"
+          onClick={() => setFilter({ state: "all" })}>
           {t("notifications.tabs.all")}
           {summary ? <bdi dir="ltr" className="tabular-nums">({summary.total})</bdi> : null}
-        </button>
-        <button type="button" role="tab" aria-selected={state === "unread"} data-testid="notif-state-unread"
-          onClick={() => setFilter({ state: "unread" })} className={chip(state === "unread")}>
+        </DsButton>
+        <DsButton {...chipProps(state === "unread")} data-testid="notif-state-unread"
+          onClick={() => setFilter({ state: "unread" })}>
           {t("notifications.tabs.unread")}
           {summary ? <bdi dir="ltr" className="tabular-nums">({summary.unread})</bdi> : null}
-        </button>
-        <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-        <button type="button" role="tab" aria-selected={kind === "all"} data-testid="notif-kind-all"
-          onClick={() => setFilter({ kind: "all" })} className={chip(kind === "all")}>
+        </DsButton>
+        <span className="mx-1 h-4 w-px shrink-0 bg-[var(--ds-line)]" aria-hidden="true" />
+        <DsButton {...chipProps(kind === "all")} data-testid="notif-kind-all"
+          onClick={() => setFilter({ kind: "all" })}>
           {t("notifications.tabs.allKinds")}
-        </button>
+        </DsButton>
         {(summary?.by_kind || []).map((entry) => (
-          <button key={entry.kind} type="button" role="tab" aria-selected={kind === entry.kind}
+          <DsButton key={entry.kind} {...chipProps(kind === entry.kind)}
             data-testid={`notif-kind-${entry.kind}`}
-            onClick={() => setFilter({ kind: entry.kind })} className={chip(kind === entry.kind)}>
+            onClick={() => setFilter({ kind: entry.kind })}>
             {kindLabel(entry.kind)}
             <bdi dir="ltr" className="tabular-nums">({state === "unread" ? entry.unread : entry.total})</bdi>
-          </button>
+          </DsButton>
         ))}
       </div>
 
       {error && (
-        <div role="alert" className="flex items-center justify-between gap-2 border-b border-border bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive sm:px-4">
-          <span>{error}</span>
-          <button type="button" onClick={() => void load()} className="shrink-0 font-medium underline">
-            {t("common.retry", "Retry")}
-          </button>
+        <div className="border-b border-[var(--ds-line)] px-3 py-2 sm:px-4">
+          <Notice tone="danger" action={{ label: t("common.retry", "Retry"), onClick: () => void load() }}>
+            {error}
+          </Notice>
         </div>
       )}
 
       {rows == null ? (
-        <div role="status" aria-label={t("common.loading", "Loading…")} className="divide-y divide-border">
+        <div role="status" aria-label={t("common.loading", "Loading…")} className="divide-y divide-[var(--ds-line)]">
           {Array.from({ length: 8 }).map((_, i) => (
             <div key={i} className="flex items-center gap-3 px-3 py-3 sm:px-4" aria-hidden="true">
-              <span className="h-8 w-8 shrink-0 animate-pulse rounded-full bg-muted" />
+              <span className="ds-skeleton h-8 w-8 shrink-0 rounded-full" />
               <span className="min-w-0 flex-1 space-y-1.5">
-                <span className="block h-3 w-2/5 animate-pulse rounded bg-muted" />
-                <span className="block h-3 w-3/5 animate-pulse rounded bg-muted" />
+                <span className="ds-skeleton block h-3 w-2/5" />
+                <span className="ds-skeleton block h-3 w-3/5" />
               </span>
             </div>
           ))}
         </div>
       ) : rows.length === 0 ? (
-        <div className="px-4 py-10 text-center">
-          <Bell className="mx-auto h-8 w-8 text-muted-foreground/60" aria-hidden="true" />
-          <p className="mt-2 text-[14px] font-medium">
-            {filtered ? t("notifications.emptyFiltered") : t("notifications.empty")}
-          </p>
-          <p className="mx-auto mt-1 max-w-md text-[12.5px] leading-relaxed text-muted-foreground">
-            {filtered ? t("notifications.emptyFilteredHint") : t("notifications.emptyHint")}
-          </p>
-          {filtered ? (
-            <button type="button" onClick={() => setFilter({ state: "all", kind: "all" })}
-              className="mt-3 rounded-md border border-border px-3 py-1.5 text-[12.5px] font-medium hover:bg-surface">
-              {t("notifications.showAll")}
-            </button>
-          ) : (
-            <Link to="/settings/notifications"
-              className="mt-3 inline-block rounded-md border border-border px-3 py-1.5 text-[12.5px] font-medium hover:bg-surface">
-              {t("notifications.settingsLink")}
-            </Link>
+        <>
+          <PageState
+            kind={filtered ? "empty-filtered" : "empty-first"}
+            title={filtered ? t("notifications.emptyFiltered") : t("notifications.empty")}
+            body={filtered ? t("notifications.emptyFilteredHint") : t("notifications.emptyHint")}
+            action={filtered
+              ? { label: t("notifications.showAll"), onClick: () => setFilter({ state: "all", kind: "all" }) }
+              : undefined}
+          />
+          {!filtered && (
+            <div className="-mt-6 flex justify-center pb-8">
+              <Link to="/settings/notifications" className={`ds-btn ds-btn--secondary ${DASH_FOCUS}`}>
+                {t("notifications.settingsLink")}
+              </Link>
+            </div>
           )}
-        </div>
+        </>
       ) : (
         <>
           {groups.map((group, groupIndex) => (
             <section key={group.id} aria-label={t(`notifications.group.${group.id}`)}
-              className={groupIndex > 0 ? "border-t-2 border-border" : undefined}>
-              <h2 className="sticky top-0 z-10 border-b border-border bg-surface px-3 py-1.5 text-[12px] font-semibold text-muted-foreground sm:px-4">
+              className={groupIndex > 0 ? "border-t-2 border-[var(--ds-line)]" : undefined}>
+              <h2 className="sticky top-0 z-10 border-b border-[var(--ds-line)] bg-[var(--ds-surface-subtle)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ds-ink-muted)] sm:px-4">
                 {t(`notifications.group.${group.id}`)}
               </h2>
-              <ul className="divide-y divide-border">
+              <ul className="divide-y divide-[var(--ds-line)]">
                 {group.rows.map((row) => {
                   const Icon = KIND_ICONS[row.kind] || Bell;
                   const unread = row.unread ?? !row.read_at;
                   const target = internalActionUrl(row.action_url);
                   return (
-                    <li key={row.id} className={cn("flex items-stretch", unread && "bg-primary/5")}>
+                    <li key={row.id} className={cn("flex items-stretch", unread && "bg-[var(--ds-action-soft)]")}>
                       <button
                         type="button"
                         onClick={() => void openRow(row)}
                         className={cn(
-                          "flex min-w-0 flex-1 items-start gap-3 px-3 py-2.5 text-start hover:bg-surface sm:px-4",
+                          "flex min-w-0 flex-1 items-start gap-3 px-3 py-2.5 text-start hover:bg-[var(--ds-surface-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ds-focus)] sm:px-4",
                           !target && "cursor-default",
                         )}
                       >
                         <span className={cn(
                           "mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full",
-                          unread ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground",
+                          unread ? "bg-[var(--ds-action-soft)] text-[var(--ds-action-soft-ink)]" : "bg-[var(--ds-neutral-soft)] text-[var(--ds-ink-muted)]",
                         )}>
                           <Icon className="h-4 w-4" aria-hidden="true" />
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className={cn("flex items-baseline gap-2 text-[13.5px] leading-snug", unread ? "font-semibold" : "font-medium")}>
-                            {unread && <span className="h-1.5 w-1.5 shrink-0 translate-y-[-2px] rounded-full bg-primary" aria-hidden="true" />}
+                            {unread && <span className="h-1.5 w-1.5 shrink-0 translate-y-[-2px] rounded-full bg-[var(--ds-action)]" aria-hidden="true" />}
                             <bdi className="min-w-0 truncate"><BidiText text={(isAr && row.title_ar) || row.title || kindLabel(row.kind)} /></bdi>
                             {row.count > 1 && (
-                              <span className="shrink-0 rounded-full bg-muted px-1.5 py-px text-[11px] font-semibold tabular-nums" dir="ltr">×{row.count}</span>
+                              <span className="shrink-0 rounded-full bg-[var(--ds-neutral-soft)] px-1.5 py-px text-[12px] font-semibold tabular-nums" dir="ltr">×{row.count}</span>
                             )}
                           </span>
                           {((isAr && row.body_ar) || row.body) && (
-                            <span dir="auto" className="mt-0.5 block w-full truncate text-start text-[12.5px] leading-snug text-muted-foreground">
+                            <span dir="auto" className="mt-0.5 block w-full truncate text-start text-[13px] leading-snug text-[var(--ds-ink-muted)]">
                               <BidiText text={(isAr && row.body_ar) || row.body} />
                             </span>
                           )}
-                          <span className="mt-0.5 block w-full text-start text-[11.5px] text-muted-foreground">
+                          <span className="mt-0.5 block w-full text-start text-[12px] text-[var(--ds-ink-muted)]">
                             {kindLabel(row.kind)}
                             {" · "}
                             <time dateTime={row.created_at} title={new Date(row.created_at).toLocaleString(isAr ? "ar-EG-u-nu-latn" : "en")}>
@@ -382,15 +381,13 @@ export default function Notifications() {
                         </span>
                       </button>
                       {unread && (
-                        <button
-                          type="button"
+                        <IconButton
+                          label={t("notifications.markOne")}
                           onClick={() => void markOne(row)}
-                          aria-label={t("notifications.markOne")}
-                          title={t("notifications.markOne")}
-                          className="grid w-11 shrink-0 place-items-center text-muted-foreground hover:bg-surface hover:text-primary"
+                          className="h-auto w-11 shrink-0 self-stretch rounded-none"
                         >
                           <Check className="h-4 w-4" aria-hidden="true" />
-                        </button>
+                        </IconButton>
                       )}
                     </li>
                   );
@@ -399,10 +396,11 @@ export default function Notifications() {
             </section>
           ))}
           {hasMore && (
-            <button type="button" onClick={loadMore} disabled={loadingMore}
-              className="w-full border-t border-border px-4 py-2.5 text-[13px] font-medium text-primary hover:bg-surface disabled:opacity-50">
-              {loadingMore ? t("common.loading", "Loading…") : t("notifications.loadMore")}
-            </button>
+            <div className="border-t border-[var(--ds-line)] p-2">
+              <DsButton variant="ghost" onClick={loadMore} loading={loadingMore} className="w-full">
+                {loadingMore ? t("common.loading", "Loading…") : t("notifications.loadMore")}
+              </DsButton>
+            </div>
           )}
         </>
       )}

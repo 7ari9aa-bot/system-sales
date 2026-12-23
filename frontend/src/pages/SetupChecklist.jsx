@@ -7,6 +7,9 @@ import useSalesStats from "@/hooks/useSalesStats";
 import { useRealChannels } from "@/hooks/useRealData";
 import { managerPins } from "@/cashier/api/managerPins";
 import { api } from "@/lib/api";
+import { DsButton, PageHeader, StatusBadge } from "@/components/ds";
+import { DASH_FOCUS } from "@/components/dashboard/DashCard";
+import "@/components/ds/ds.css";
 
 const c = (ar, en) => ({ ar, en });
 const tx = (copy, locale) => copy[locale];
@@ -79,18 +82,18 @@ export default function SetupChecklist() {
     returnTo === "/dashboard" ? to : `${to}${to.includes("?") ? "&" : "?"}returnTo=${encodeURIComponent(returnTo)}`;
 
   return (
-    <div className="w-full px-4 py-3">
-      <h1 className="text-xl font-bold" dir="auto">{tx(c("جهّز متجرك", "Set up your shop"), locale)}</h1>
-      <p className="mt-1 text-sm text-muted-foreground" dir="auto">
-        {tx(c("حسابك جاهز. خطوات قصيرة — نحو 13 دقيقة — وتكون جاهزًا للبيع. يمكنك إنجازها بأي ترتيب، أو تخطّيها والعودة إليها من إعدادات المتجر.", "Your account is ready. A few short steps — about 13 minutes — in any order, or skip and come back from shop settings."), locale)}
-      </p>
-      <p className="mt-4 text-[12.5px] font-medium text-muted-foreground" role="status" dir="auto">
+    <div className="w-full min-w-0 px-4 py-3">
+      <PageHeader
+        title={tx(c("جهّز متجرك", "Set up your shop"), locale)}
+        description={tx(c("حسابك جاهز. خطوات قصيرة — نحو 13 دقيقة — وتكون جاهزًا للبيع. يمكنك إنجازها بأي ترتيب، أو تخطّيها والعودة إليها من إعدادات المتجر.", "Your account is ready. A few short steps — about 13 minutes — in any order, or skip and come back from shop settings."), locale)}
+      />
+      <p className="mt-4 text-[13px] font-medium text-[var(--ds-ink-muted)]" role="status" dir="auto">
         {allDone
           ? tx(c("أنهيت تجهيز متجرك — جاهز للبيع.", "Your shop is set up — ready to sell."), locale)
           : tx(c(`أنجزت ${doneCount} من ${countable.length} خطوات`, `${doneCount} of ${countable.length} steps done`), locale)}
       </p>
-      <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={doneCount} aria-valuemin={0} aria-valuemax={countable.length} aria-label={tx(c("تقدم التجهيز", "Setup progress"), locale)}>
-        <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${countable.length ? (doneCount / countable.length) * 100 : 100}%` }} />
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--ds-neutral-soft)]" role="progressbar" aria-valuenow={doneCount} aria-valuemin={0} aria-valuemax={countable.length} aria-label={tx(c("تقدم التجهيز", "Setup progress"), locale)}>
+        <div className="h-full rounded-full bg-[var(--ds-action)] transition-all" style={{ width: `${countable.length ? (doneCount / countable.length) * 100 : 100}%` }} />
       </div>
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
         {STEPS.map((step) => {
@@ -101,33 +104,31 @@ export default function SetupChecklist() {
               key={step.id}
               to={withReturn(step.to)}
               aria-label={`${tx(step.title, locale)}${isDone ? tx(c(" — تم", " — done"), locale) : ""}`}
-              className="flex items-center gap-3 rounded-2xl border border-border bg-card shadow-card px-4 py-3.5 transition-colors hover:border-primary hover:bg-primary/5"
+              className={`ds-card flex items-center gap-3 px-4 py-3 transition-colors hover:bg-[var(--ds-surface-subtle)] ${DASH_FOCUS}`}
             >
-              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${isDone ? "bg-emerald-500/10 text-emerald-600" : "bg-primary/10 text-primary"}`} aria-hidden="true">
+              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${isDone ? "bg-[var(--ds-success-soft)] text-[var(--ds-success)]" : "bg-[var(--ds-action-soft)] text-[var(--ds-action-soft-ink)]"}`} aria-hidden="true">
                 {isDone ? <CheckCircle2 className="h-5 w-5" /> : <Icon className="h-5 w-5" />}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-bold" dir="auto">{tx(step.title, locale)}</span>
-                <span className="block text-[12px] leading-relaxed text-muted-foreground" dir="auto">{tx(step.desc, locale)}</span>
+                <span className="block text-[12px] leading-relaxed text-[var(--ds-ink-muted)]" dir="auto">{tx(step.desc, locale)}</span>
               </span>
-              <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[11.5px] font-medium text-muted-foreground" dir="auto">
-                {isDone ? tx(c("تم", "Done"), locale) : step.blocked ? tx(c("قريبًا", "Soon"), locale) : locale === "en" ? step.minutesEn : step.minutesAr}
+              <span className="shrink-0" dir="auto">
+                <StatusBadge tone={isDone ? "success" : step.blocked ? "warning" : "neutral"}>
+                  {isDone ? tx(c("تم", "Done"), locale) : step.blocked ? tx(c("قريبًا", "Soon"), locale) : locale === "en" ? step.minutesEn : step.minutesAr}
+                </StatusBadge>
               </span>
-              <ArrowRight className={`h-4 w-4 shrink-0 text-muted-foreground ${locale === "ar" ? "rotate-180" : ""}`} aria-hidden="true" />
+              <ArrowRight className={`h-4 w-4 shrink-0 text-[var(--ds-ink-muted)] ${locale === "ar" ? "rotate-180" : ""}`} aria-hidden="true" />
             </Link>
           );
         })}
       </div>
       <div className="mt-4">
-        <button
-          type="button"
-          onClick={() => navigate(returnTo)}
-          className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground transition-opacity hover:opacity-90"
-        >
+        <DsButton size="lg" onClick={() => navigate(returnTo)} className="w-full">
           {allDone
             ? tx(c("الذهاب إلى لوحة التحكم", "Go to the dashboard"), locale)
             : tx(c("تخطَّ الآن — سأجهّزها لاحقًا من إعدادات المتجر", "Skip for now — I'll set it up later from shop settings"), locale)}
-        </button>
+        </DsButton>
       </div>
     </div>
   );

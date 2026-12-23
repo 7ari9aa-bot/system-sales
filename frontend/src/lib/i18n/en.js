@@ -670,6 +670,7 @@ export default {
   // Home
   "home.apparelDashboard.title": "Apparel store dashboard",
   "home.apparelDashboard.period": "Last 30 days",
+  "home.loading": "Loading the dashboard…",
   "home.businessPulse.title": "Business pulse",
   "home.netSales": "Net sales (last 30 days)",
   "home.orders": "Orders (last 30 days)",

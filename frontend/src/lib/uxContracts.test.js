@@ -69,10 +69,14 @@ test("coming-soon apps promise no email nobody collects", () => {
 });
 
 describe("direction arrows", () => {
-  test.each(["pages/Register.jsx", "pages/NewApp.jsx"])("%s back arrow points back in both directions", (file) => {
+  test.each([
+    ["pages/Register.jsx", '<ArrowLeft className="w-4 h-4 ml-1 rtl:rotate-180"'],
+    // NewApp back button is a DsButton now: its gap replaces ml-1.
+    ["pages/NewApp.jsx", '<ArrowLeft className="h-4 w-4 rtl:rotate-180"'],
+  ])("%s back arrow points back in both directions", (file, arrow) => {
     const source = read(file);
-    expect(source).toContain('<ArrowLeft className="w-4 h-4 ml-1 rtl:rotate-180"');
-    expect(source).not.toContain('<ArrowRight className="w-4 h-4 ml-1 rtl:rotate-180"');
+    expect(source).toContain(arrow);
+    expect(source).not.toContain(arrow.replace("ArrowLeft", "ArrowRight"));
   });
   test("setup checklist forward chevron points forward in both directions", () => {
     const source = read("pages/SetupChecklist.jsx");
