@@ -106,7 +106,12 @@ async def session():
             {"id": str(TENANT)},
         )
         for ddl in (
-            "CREATE TABLE public.products (id TEXT, tenant_id TEXT, title TEXT, status TEXT)",
+            "CREATE TABLE public.products (id TEXT, tenant_id TEXT, title TEXT, status TEXT, "
+            "category_id TEXT)",
+            "CREATE TABLE public.discount_rules (id TEXT, tenant_id TEXT, kind TEXT, "
+            "value NUMERIC, code TEXT, requires_code INT, ends_on DATE, starts_on DATE, "
+            "status TEXT, scope TEXT, target_id TEXT, segment_id TEXT, warehouse_id TEXT, "
+            "priority INT)",
             "CREATE TABLE public.product_images (id TEXT, tenant_id TEXT, "
             "product_id TEXT, url TEXT, alt TEXT, position INT)",
             "CREATE TABLE public.marketing_media_metadata (id TEXT, tenant_id TEXT, "
@@ -282,7 +287,7 @@ async def _seed(session):
         ]
     )
     await session.execute(
-        sa.text("INSERT INTO public.products VALUES (:id, :t, 'فستان صيفي', 'active')"),
+        sa.text("INSERT INTO public.products VALUES (:id, :t, 'فستان صيفي', 'active', NULL)"),
         {"id": str(PRODUCT), "t": str(TENANT)},
     )
     await session.execute(

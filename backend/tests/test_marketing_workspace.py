@@ -138,7 +138,12 @@ async def session():
             {"id": str(TENANT)},
         )
         for ddl in (
-            "CREATE TABLE public.products (id TEXT, tenant_id TEXT, title TEXT, status TEXT)",
+            "CREATE TABLE public.products (id TEXT, tenant_id TEXT, title TEXT, status TEXT, "
+            "category_id TEXT)",
+            "CREATE TABLE public.discount_rules (id TEXT, tenant_id TEXT, kind TEXT, "
+            "value NUMERIC, code TEXT, requires_code INT, ends_on DATE, starts_on DATE, "
+            "status TEXT, scope TEXT, target_id TEXT, segment_id TEXT, warehouse_id TEXT, "
+            "priority INT)",
             "CREATE TABLE public.product_images "
             "(id TEXT, tenant_id TEXT, product_id TEXT, url TEXT, position INT)",
             "CREATE TABLE public.product_variants "
@@ -374,7 +379,7 @@ async def test_week_plan_store_timezone_idempotent_and_per_item_decision(session
     product_id = str(uuid.uuid4())
     variant_id = str(uuid.uuid4())
     await session.execute(
-        sa.text("INSERT INTO public.products VALUES (:id, :t, 'فستان', 'active')"),
+        sa.text("INSERT INTO public.products VALUES (:id, :t, 'فستان', 'active', NULL)"),
         {"id": product_id, "t": str(TENANT)},
     )
     await session.execute(

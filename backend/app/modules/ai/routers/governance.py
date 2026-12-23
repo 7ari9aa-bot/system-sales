@@ -152,7 +152,31 @@ def _handover_out(h: AIHandover) -> dict:
         resolved_at=h.resolved_at.isoformat() if h.resolved_at else None,
         outcome=h.outcome,
         outcome_note=h.outcome_note,
+        packet=h.packet or {},
     )
+
+
+class HandoverMetricsOut(BaseModel):
+    days: int
+    total: int
+    open: int
+    resolved: int
+    resolution_rate: float | None
+    mean_resolution_seconds: float | None
+    by_reason: dict[str, int]
+    by_outcome: dict[str, int]
+
+
+@router.get("/handovers/metrics", response_model=HandoverMetricsOut)
+async def handover_metrics(
+    ctx: HandoverReadCtx,
+    days: Annotated[int, Query(ge=1, le=365)] = 30,
+):
+    """Handover outcome metrics: volume, resolution rate, mean time to
+    resolve, by reason/outcome. A rate over zero rows is null."""
+    from app.modules.ai.handover import handover_outcome_metrics
+
+    return await handover_outcome_metrics(ctx.session, ctx.tenant_id, days=days)
 
 
 @router.get("/handovers", response_model=HandoverList)
