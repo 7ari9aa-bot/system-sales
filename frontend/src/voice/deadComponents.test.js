@@ -6,18 +6,9 @@ import { describe, expect, it } from "vitest";
  *
  *  الحارس مش بيمنع المكوّن الميت، بيمنع إنه يفضل ميت من غير قرار: أول ما حد يستورده
  *  الاختبار يفشل ويجبره يمسح السطر (بقى حي) أو يسيب القرار مكتوب.
- *  ممنوع حذف كود، فالتسجيل هنا هو البديل.
+ *  VoiceCallPanel اتحذف في مرحلة الشيل 2026-12-23 بعد ما VoiceScreen حل محله.
  */
-export const DEAD_COMPONENTS = {
-  "VoiceCallPanel.jsx": {
-    decision: "left in the tree, not wired",
-    reason:
-      "the call screen is VoiceScreen (portalled to body); this panel was the first in-composer " +
-      "version and the owner's uploaded scene replaced it. Kept because the project rule is " +
-      "never to delete code, and recorded here so it cannot quietly become live code again.",
-    recorded: "2026-12-01",
-  },
-};
+export const DEAD_COMPONENTS = {};
 
 const ROOT = new URL("./..", import.meta.url).pathname;
 

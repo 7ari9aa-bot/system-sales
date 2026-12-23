@@ -36,14 +36,9 @@ import ar from "@/lib/i18n/ar";
  */
 const APP_SOURCE = fs.readFileSync(path.resolve(__dirname, "../../App.jsx"), "utf8");
 
-/** The four components that render a section's inner navigation, read as text: the assertion is
- * about WHERE the page list comes from, which only the source can answer. */
-// P1 declutter (2026-12-16): SettingsSection and the Workspace/Team
-// wrappers were deleted with the old settings system — the redesign
-// pages are the only settings screens left. ChannelSectionPage remains.
-const TAB_SOURCES = {
-  ChannelSectionPage: fs.readFileSync(path.resolve(__dirname, "../../pages/settings/ChannelSectionPage.jsx"), "utf8"),
-};
+// P1 declutter (2026-12-16) + frontend mission phase 2 (2026-12-23): the old
+// settings screens (SettingsSection, Workspace/Team wrappers, ChannelSectionPage)
+// are deleted — the redesign pages are the only settings screens left.
 
 /** Every path the router registers, with `:param` segments kept as wildcards. */
 const ROUTE_PATTERNS = [...APP_SOURCE.matchAll(/<Route\s+path="([^"]+)"/g)].map((match) =>
@@ -269,11 +264,15 @@ describe("settings manifest pages", () => {
     }
   });
 
-  it("builds every tab strip from the manifest, never from a list kept beside it", () => {
-    for (const [name, source] of Object.entries(TAB_SOURCES)) {
-      expect(source, `${name} must not keep its own page list`).not.toContain("SECTION_PAGES");
+  it("the deleted old-settings screens stay deleted", () => {
+    for (const rel of [
+      "../../pages/settings/ChannelSectionPage.jsx",
+      "../../pages/settings/ChannelsSettings.jsx",
+      "../../pages/settings/MembersSettings.jsx",
+      "./SettingsLayout.jsx",
+    ]) {
+      expect(fs.existsSync(path.resolve(__dirname, rel)), rel).toBe(false);
     }
-    expect(TAB_SOURCES.ChannelSectionPage).toContain('section="channels"');
   });
 
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { whatsappConnectedNotice } from "./ChannelsSettings.jsx";
+import { whatsappConnectedNotice } from "./channels/channelHelpers";
 
 /**
  * The connect notice is the only place the shop learns WHICH way its number was connected.
