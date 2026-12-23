@@ -140,10 +140,10 @@ beforeEach(() => {
   });
 });
 
-function renderPage(entry = "/orders") {
+function renderPage(entry = "/orders", lang = "ar") {
   return render(
     <MemoryRouter initialEntries={[entry]}>
-      <I18nProvider forceLang="ar">
+      <I18nProvider forceLang={lang}>
         <Orders />
       </I18nProvider>
     </MemoryRouter>,
@@ -271,4 +271,55 @@ test("an over-cap COD amount is refused before it is sent", async () => {
   expect(
     apiMock.mock.calls.some(([p]) => String(p).includes("/cod/collection")),
   ).toBe(false);
+});
+
+test("the panel title follows the tab, and the all-tab empty state is not 'needs action'", async () => {
+  const base = apiMock.getMockImplementation();
+  apiMock.mockImplementation((path, opts) => {
+    if (String(path).startsWith("/orders?")) {
+      return Promise.resolve({ items: [], next_cursor: null });
+    }
+    return base(path, opts);
+  });
+  renderPage("/orders?tab=all");
+  const heading = await screen.findByRole("heading", { level: 1 });
+  expect(heading.textContent).toContain("الكل");
+  expect(heading.textContent).not.toContain("يحتاج إجراء");
+  await screen.findByText("لا طلبات هنا بعد");
+  expect(screen.queryByText("لا طلبات تحتاج إجراء هنا")).toBeNull();
+});
+
+test("a 'paid via cash' history note renders mapped, a staff note verbatim", async () => {
+  const base = apiMock.getMockImplementation();
+  apiMock.mockImplementation((path, opts) => {
+    if (String(path).endsWith("/status-history")) {
+      return Promise.resolve([
+        { id: "h1", to_status: "confirmed", note: "paid via cash", created_at: "2026-12-18T10:05:00Z" },
+        { id: "h2", to_status: "processing", note: "العميل طلب التأجيل", created_at: "2026-12-18T10:06:00Z" },
+      ]);
+    }
+    return base(path, opts);
+  });
+  renderPage(`/orders?order=${ORDER_ID}`);
+  await screen.findByText(/تم الدفع — نقدًا/);
+  expect(screen.queryByText(/paid via cash/)).toBeNull();
+  expect(screen.getByText(/العميل طلب التأجيل/)).toBeTruthy();
+});
+
+test("english: title follows the tab and the paid note is labelled, not raw", async () => {
+  const base = apiMock.getMockImplementation();
+  apiMock.mockImplementation((path, opts) => {
+    if (String(path).endsWith("/status-history")) {
+      return Promise.resolve([
+        { id: "h1", to_status: "confirmed", note: "paid via cash", created_at: "2026-12-18T10:05:00Z" },
+      ]);
+    }
+    return base(path, opts);
+  });
+  renderPage(`/orders?tab=all&order=${ORDER_ID}`, "en");
+  const heading = await screen.findByRole("heading", { level: 1 });
+  expect(heading.textContent).toContain("All");
+  expect(heading.textContent).not.toContain("needs action");
+  await screen.findByText(/Paid — Cash/);
+  expect(screen.queryByText(/paid via cash/)).toBeNull();
 });
