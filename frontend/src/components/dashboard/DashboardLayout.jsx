@@ -31,7 +31,7 @@ export default function DashboardLayout() {
   // The till screen (sell) is a fixed-height work surface: the page itself
   // never scrolls, only the tables inside it do. It gets the same full-viewport shell as the inbox.
   // Returns and exchanges are deliberately NOT one: their two fixed-size tables stack below
-  // 1800px, so the stacked content is taller than any laptop viewport — inside a fixed,
+  // 1024px, so the stacked content is taller than any laptop viewport — inside a fixed,
   // overflow-hidden shell the settlement bars and the complete button were clipped off-screen
   // with no way to scroll to them. Their totals flow below the tables in normal page flow
   // (HAMED): the page scrolls rather than a table shrinking and hiding rows, and the sticky

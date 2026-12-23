@@ -211,8 +211,11 @@ function ReturnScreen({ session }) {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  // pb-32: bottom scroll room >= the sticky actions bar (54px single row,
+  // ~102px wrapped) + gap, so the totals card and second table can scroll
+  // fully clear of the bar instead of hiding under it.
   return (
-    <div className="animate-fade-up flex flex-col gap-3">
+    <div className="animate-fade-up flex flex-col gap-3 pb-32">
       <ReturnHeaderBar employee={user?.full_name || user?.email || ""} />
       <PendingRefundsPanel
         sessionId={session?.id ?? null}
