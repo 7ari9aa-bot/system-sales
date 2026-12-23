@@ -70,7 +70,7 @@
   position: absolute; top: calc(100% + 6px); left: 0;
   width: min(420px, calc(100vw - 32px)); z-index: 40;
   background: var(--st-surface); border: 1px solid var(--st-border);
-  border-radius: 12px; box-shadow: 0 10px 30px rgba(16, 24, 20, .14); overflow-x: hidden; overflow-y: auto; max-height: min(60vh, 520px);
+  border-radius: 12px; box-shadow: var(--ds-shadow-float); overflow-x: hidden; overflow-y: auto; max-height: min(60vh, 520px);
 }
 .rs-search-item {
   display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: start;
@@ -186,7 +186,7 @@
   display: grid; align-items: start; gap: 16px;
   grid-template-columns: 180px minmax(0, 1fr);
 }
-.rs-section-rail-head { min-width: 0; max-width: 100%; padding-top: 2px; padding-inline-end: 6px; overflow-wrap: anywhere; }
+.rs-section-rail-head { min-width: 0; max-width: 100%; padding-top: 2px; padding-inline-end: 6px; overflow-wrap: anywhere; overflow: hidden; }
 .rs-section-rail-title {
   font-size: 15px; font-weight: 600; line-height: 1.45; margin: 0 0 4px;
   color: var(--st-text); scroll-margin-top: 24px;
@@ -201,6 +201,13 @@
   overflow: hidden; min-width: 0;
 }
 .rs-card-inner { min-width: 0; }
+/* Embedded editors (registry all-keys, activity) render their own rail
+   inside this card: stack head above card there instead of a second
+   180px column squeezing title/description over the inner card. */
+.rs-section-card .rs-section-rail { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.rs-section-card .rs-section-rail-head { padding-inline-end: 0; }
+.rs-section-card .rs-folded-section { margin-inline-start: 0; }
+.rs-section-rail-title, .rs-section-rail-desc { overflow-wrap: anywhere; }
 .rs-card-pad { padding: 14px 16px; }
 .rs-card-foot {
   display: flex; align-items: center; gap: 10px; padding: 8px 16px;
@@ -228,7 +235,7 @@
   color: var(--st-text);
 }
 .rs-fold-header:hover { background: var(--st-bg); }
-.rs-fold-title { font-size: 13.5px; font-weight: 600; flex: none; }
+.rs-fold-title { font-size: 13.5px; font-weight: 600; flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .rs-fold-desc {
   font-size: 12.5px; color: var(--st-text-muted); flex: 0 1 auto;
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -280,12 +287,11 @@
 .rs-switch input, .rs-toggle-input {
   -webkit-appearance: none; appearance: none; display: block;
   width: 44px; height: 25px; min-height: 25px; margin: 0; cursor: pointer; position: relative;
-  background: #c9ccd1; border: 0; border-radius: 99px; transition: background .18s; flex: none;
+  background: var(--st-border-strong); border: 0; border-radius: 99px; transition: background .18s; flex: none;
 }
-.dark [data-settings-ui] .rs-switch input, .dark [data-settings-ui] .rs-toggle-input { background: #4a4d52; }
 .rs-switch input::after, .rs-toggle-input::after {
   content: ""; position: absolute; top: 2.5px; inset-inline-start: 3px;
-  width: 20px; height: 20px; background: #fff; border-radius: 50%;
+  width: 20px; height: 20px; background: var(--st-accent-contrast); border-radius: 50%;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .18s;
 }
 .rs-switch input:checked, .rs-toggle-input:checked { background: var(--st-accent); }
@@ -299,9 +305,8 @@
 /* Radix switch inside settings takes the same geometry. */
 [data-settings-ui] button[role="switch"] {
   width: 44px; height: 25px; min-height: 25px; border: 0; padding: 0;
-  background: #c9ccd1; box-shadow: none;
+  background: var(--st-border-strong); box-shadow: none;
 }
-.dark [data-settings-ui] button[role="switch"] { background: #4a4d52; }
 [data-settings-ui] button[role="switch"][data-state="checked"] { background: var(--st-accent); }
 [data-settings-ui] button[role="switch"] > span {
   width: 20px; height: 20px; border: 0; --tw-translate-x: 0px; --tw-translate-y: 0px; translate: 0px 0px; transform: translateX(2.5px);
@@ -352,6 +357,22 @@
 .rs-btn svg { width: 15px; height: 15px; }
 .rs-btn-primary { background: var(--st-accent); color: var(--st-accent-contrast); }
 .rs-btn-primary:hover { background: var(--st-accent-dark); }
+.rs-btn:active:not(:disabled) { transform: translateY(1px); }
+.rs-btn:disabled { opacity: .55; cursor: not-allowed; }
+.rs-btn-primary:active:not(:disabled) { background: var(--ds-action-active); }
+.rs-nav-item:active, .rs-adv-toggle:active, .rs-adv-item:active,
+.rs-search-item:active, .rs-fold-header:active, .rs-row-drill:active,
+.rs-drill-row:active, .rs-sidebar-profile:active { background: var(--st-accent-soft); }
+.rs-function-nav-item:active { background: var(--st-accent-soft); }
+.rs-pick-chip:hover:not(:disabled) { background: var(--st-bg); }
+.rs-pick-chip:active:not(:disabled) { background: var(--st-accent-soft); }
+.rs-pick-chip:disabled, .rs-play-btn:disabled { opacity: .55; cursor: not-allowed; }
+.rs-play-btn:hover:not(:disabled) { background: var(--st-accent-soft); }
+.rs-play-btn:active:not(:disabled) { transform: translateY(1px); }
+@media (prefers-reduced-motion: reduce) {
+  .rs-btn:active:not(:disabled), .rs-play-btn:active:not(:disabled) { transform: none; }
+  .rs-adv-toggle .rs-nav-chevron, .rs-fold-chevron { transition: none; }
+}
 .rs-btn-ghost { border-color: var(--st-border-strong); }
 .rs-btn-ghost:hover { background: var(--st-bg); }
 .rs-btn-quiet {
@@ -385,9 +406,9 @@
 .rs-pill-amber { background: var(--st-warning-soft); color: var(--st-warning); }
 .rs-pill-red { background: var(--st-danger-soft); color: var(--st-danger); }
 .rs-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; display: inline-block; }
-.rs-dot-on { background: #1a9e6b; }
-.rs-dot-off { background: #c9ccd1; }
-.rs-dot-warn { background: #e3a008; }
+.rs-dot-on { background: var(--st-success); }
+.rs-dot-off { background: var(--st-border-strong); }
+.rs-dot-warn { background: var(--st-warning); }
 
 /* Hours rows */
 .rs-hours-row {
@@ -440,16 +461,19 @@
   transform: translateX(-50%); z-index: 60;
   display: inline-flex; align-items: center; gap: 8px;
   max-width: min(92vw, 520px);
-  background: #202223; color: #fff; border-radius: 10px; padding: 10px 16px;
-  font-size: 13.5px; font-weight: 600; box-shadow: 0 6px 24px rgba(0, 0, 0, .25);
+  background: var(--ds-ink); color: var(--ds-canvas); border-radius: 10px; padding: 10px 16px;
+  font-size: 13.5px; font-weight: 600; box-shadow: var(--ds-shadow-float);
 }
-.rs-save-feedback > span:first-child { color: #3ddc97; }
+.rs-save-feedback > span:first-child { color: var(--st-success-soft); }
 .rs-save-feedback-error { background: var(--st-danger); }
 .rs-save-feedback-error > span:first-child { color: var(--st-danger-contrast); }
 .rs-save-feedback-close {
   background: none; border: 0; color: inherit; cursor: pointer;
   font-size: 13px; padding: 2px 4px; font-family: inherit;
+  min-width: 32px; min-height: 32px; flex: none; border-radius: 8px;
 }
+.rs-save-feedback-close:hover { background: var(--st-accent-soft); color: var(--st-accent-dark); }
+.rs-save-feedback-close:active { transform: translateY(1px); }
 .rs-saved-pill {
   display: inline-flex; align-items: center; gap: 6px;
   color: var(--st-accent); font-size: 13px; font-weight: 600; white-space: nowrap;

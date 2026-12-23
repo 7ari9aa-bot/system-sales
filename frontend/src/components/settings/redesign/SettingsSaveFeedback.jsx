@@ -79,7 +79,7 @@ export function SettingsSaveFeedbackProvider({ children, initialFeedback = null 
           className={`rs-save-feedback ${feedback.kind === "error" ? "rs-save-feedback-error" : ""}`}
         >
           <span aria-hidden="true">{feedback.kind === "error" ? "!" : "✓"}</span>
-          <span>
+          <span className="min-w-0 break-words">
             {feedback.message ||
               (feedback.kind === "error"
                 ? t("settings.redesign.saveFailed", "لم يُحفظ. حاول مرة أخرى.")

@@ -43,7 +43,7 @@ export function SettingsFunctionBack({ to, label, testId }) {
     <Link
       to={to}
       data-testid={testId}
-      className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--st-accent)] hover:underline"
+      className="inline-flex min-h-9 items-center gap-1 rounded text-[13px] font-semibold text-[var(--st-accent)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--st-focus)]"
     >
       <Back className="h-4 w-4" aria-hidden="true" />
       {label}

@@ -1,6 +1,15 @@
 /* Shared critical components (elevation phase 1). Tokens only — this
    file is a strict zone for scripts/design-guard.mjs. Cards keep
-   comfortable spacing; status is icon+text, never colour alone. */
+   comfortable spacing; status is icon+text, never colour alone.
+
+   Layering (2026-12-23): everything lives in @layer components.
+   Tailwind v4 declares theme < base < components < utilities, so a
+   utility next to a .ds-* class (hidden, p-0, w-full…) now wins as
+   written. Unlayered, .ds-* beat every layered utility — the trap
+   that forced visibility wrappers around ds buttons. Unlayered
+   legacy CSS (marketing index.css, cashier island, settings rs-*)
+   still outranks this layer, exactly as before. */
+@layer components {
 .ds-btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--ds-space-2);
   min-height:var(--ds-density-control);padding:0 var(--ds-space-4);border:1px solid transparent;
   border-radius:var(--ds-btn-radius);font:inherit;font-size:var(--ds-text-sm);font-weight:var(--ds-weight-semibold);
@@ -171,3 +180,4 @@
 .ds-pagination-btns{display:inline-flex;gap:var(--ds-space-2)}
 [dir="rtl"] .ds-dir-icon{transform:scaleX(-1)}
 @media (prefers-reduced-motion:reduce){.ds-btn:active:not(:disabled){transform:none}}
+}
