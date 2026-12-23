@@ -2,7 +2,9 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
-  DataTable, DsButton, MoneyBar, Notice, PageState, SaveState, SmartCard, StatusBadge,
+  DataTable, DsButton, DsField, DsInput, FilterBar, IconButton, MoneyBar,
+  Notice, PageHeader, PageState, Pagination, SaveState, SearchInput,
+  SmartCard, StatusBadge, Tabs,
 } from "./index.jsx";
 import DesignSystem from "@/pages/DesignSystem";
 import { AuthContext } from "@/lib/AuthContext";
@@ -50,9 +52,45 @@ describe("shared design components", () => {
     expect(btn).toContain("disabled");
     expect(btn).toContain("اختار منتج");
   });
+  it("button loading state is busy, disabled and labelled", () => {
+    const out = html(<DsButton loading>اعتمد</DsButton>);
+    expect(out).toContain("disabled");
+    expect(out).toContain('aria-busy="true"');
+    expect(out).toContain("اعتمد");
+    expect(html(<DsButton size="lg">كبير</DsButton>)).toContain("ds-btn--lg");
+  });
+  it("icon button carries its accessible name", () => {
+    const out = html(<IconButton label="الإعدادات"><span /></IconButton>);
+    expect(out).toContain('aria-label="الإعدادات"');
+    expect(out).toContain('title="الإعدادات"');
+  });
+  it("field wires hint and error to the control for screen readers", () => {
+    const hinted = html(<DsField label="الاسم" htmlFor="n" hint="كما سيراه العميل"><DsInput id="n" /></DsField>);
+    expect(hinted).toContain("aria-describedby=");
+    expect(hinted).toContain("كما سيراه العميل");
+    const errored = html(<DsField label="المقاس" htmlFor="s" error="اختار مقاس"><DsInput id="s" /></DsField>);
+    expect(errored).toContain('aria-invalid="true"');
+    expect(errored).toContain("aria-describedby=");
+  });
+  it("scaffold components announce state honestly", () => {
+    const head = html(<PageHeader title="الطلبات" description="وصف" actions={<DsButton>جديد</DsButton>} />);
+    expect(head).toContain("<h1>الطلبات</h1>");
+    const tabs = html(<Tabs ariaLabel="t" value="all" onChange={() => {}}
+      items={[{ value: "needs", label: "يحتاج إجراء", count: 3 }, { value: "all", label: "الكل" }]} />);
+    expect(tabs).toContain('aria-current="true"');
+    expect(tabs).toContain("3");
+    const first = html(<Pagination page={1} pageCount={5} onPage={() => {}}
+      rangeLabel="عرض 1–20 من 96" prevLabel="السابق" nextLabel="التالي" />);
+    expect(first).toContain("عرض 1–20 من 96");
+    expect(first).toContain("disabled");
+    const search = html(<SearchInput label="ابحث" clearLabel="امسح" value="قميص"
+      onChange={() => {}} onClear={() => {}} />);
+    expect(search).toContain('aria-label="امسح"');
+    expect(html(<FilterBar ariaLabel="أدوات"><span>فلتر</span></FilterBar>)).toContain('role="toolbar"');
+  });
   it("gallery renders every component family on sample data", () => {
     const out = html(<MemoryRouter><AuthContext.Provider value={{ user: { is_platform_admin: true }, authChecked: true }}><DesignSystem /></AuthContext.Provider></MemoryRouter>);
-    for (const s of ["نظام تصميم FIHRIST", "كثافة عمل", "جدول بيانات", "اعتمد الاستبدال", "محفوظ"]) {
+    for (const s of ["نظام تصميم FIHRIST", "كثافة عمل", "كثافة دفتر (كاشير)", "جدول بيانات", "اعتمد الاستبدال", "محفوظ", "يحتاج إجراء", "Page title (EN sample)"]) {
       expect(out).toContain(s);
     }
   });
