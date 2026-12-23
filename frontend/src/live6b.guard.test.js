@@ -35,7 +35,8 @@ describe("live6-b profile/settings guards", () => {
   it("shop: currency warning, default open week, branches consistency", () => {
     const shop = read("./pages/settings/redesign/ShopSettings.jsx");
     const hours = read("./pages/settings/redesign/workingHours.js");
-    expect(shop).toContain('role="note"');
+    // Currency warning rides the one settings notice (batch B unification).
+    expect(shop).toContain('<SettingsNotice tone="warning" className="text-[12.5px] sm:col-span-2">{t("rd.shop.currencyHint")}</SettingsNotice>');
     expect(shop).toContain("rd.shop.currencyConfirm");
     expect(hours).toContain("export function defaultWeek()");
     expect(hours).toContain('open: "09:00", close: "22:00"');
