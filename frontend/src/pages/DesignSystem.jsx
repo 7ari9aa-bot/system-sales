@@ -7,6 +7,7 @@ import {
   IconButton, MoneyBar, Notice, PageHeader, PageState, Pagination,
   ProductDialog, SaveState, SearchInput, SmartCard, StatusBadge, Tabs,
 } from "@/components/ds";
+import "@/components/ds/ds.css";
 
 /**
  * Design-system gallery (elevation phase 1): every shared component in
