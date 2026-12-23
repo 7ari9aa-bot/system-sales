@@ -303,7 +303,7 @@ function ExchangeScreen({ session }) {
   });
 
   return (
-    <div className="animate-fade-up flex flex-col gap-3 pb-[4.5rem]">
+    <div className="animate-fade-up flex flex-col gap-3 pb-[4.5rem] lg:h-full lg:min-h-0 lg:overflow-hidden lg:pb-0">
       <ReturnHeaderBar title="تسجيل استبدال" numberLabel="رقم الاستبدال" logTo="/cashier/exchanges/log" logLabel="سجل الاستبدال" employee={user?.full_name || user?.email || ""} />
       <PendingRefundsPanel
         sessionId={session?.id ?? null}
@@ -337,12 +337,12 @@ function ExchangeScreen({ session }) {
           Half-width column compaction lives in pairTableLayout.css (shared with returns),
           scoped to the paired-table pages. Bottom padding clears the sticky actions bar
           (54px + gap) so the totals/settlement cards scroll fully clear of it. */}
-      <div className="pair-tables grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
-        <div className="pair-original flex min-w-0 flex-col gap-3">
+      <div className="pair-tables grid grid-cols-1 items-start gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:items-stretch">
+        <div className="pair-original flex min-w-0 flex-col gap-3 lg:h-full lg:min-h-0 lg:overflow-hidden">
           <ReturnOriginalTable readOnly={!session} invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={backTotals} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnTotalsBar totals={backTotals} />
         </div>
-        <div className="pair-replacement flex min-w-0 flex-col gap-3">
+        <div className="pair-replacement flex min-w-0 flex-col gap-3 lg:h-full lg:min-h-0 lg:overflow-hidden">
           <ExchangeNewItemsTable
             readOnly={!session}
             lines={newLines}

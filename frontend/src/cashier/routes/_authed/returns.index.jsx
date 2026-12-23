@@ -211,11 +211,8 @@ function ReturnScreen({ session }) {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // pb-32: bottom scroll room >= the sticky actions bar (54px single row,
-  // ~102px wrapped) + gap, so the totals card and second table can scroll
-  // fully clear of the bar instead of hiding under it.
   return (
-    <div className="animate-fade-up flex flex-col gap-3 pb-32">
+    <div className="animate-fade-up flex flex-col gap-3 pb-32 lg:h-full lg:min-h-0 lg:overflow-hidden lg:pb-0">
       <ReturnHeaderBar employee={user?.full_name || user?.email || ""} />
       <PendingRefundsPanel
         sessionId={session?.id ?? null}
@@ -247,12 +244,12 @@ function ReturnScreen({ session }) {
           2026-12-23), stacked below that in reading order: original first, items second.
           Half-width column compaction lives in pairTableLayout.css, scoped to the
           paired-table pages; the table components themselves are untouched. */}
-      <div className="pair-tables grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
-        <div className="pair-original flex min-w-0 flex-col gap-3">
+      <div className="pair-tables grid grid-cols-1 items-start gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:items-stretch">
+        <div className="pair-original flex min-w-0 flex-col gap-3 lg:h-full lg:min-h-0 lg:overflow-hidden">
           <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={totals} readOnly={!session} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnTotalsBar totals={totals} />
         </div>
-        <div className="pair-items flex min-w-0 flex-col gap-3">
+        <div className="pair-items flex min-w-0 flex-col gap-3 lg:h-full lg:min-h-0 lg:overflow-hidden">
           <ReturnItemsTable lines={pickedLines} totals={totals} onQty={setLineQty} onQtyStep={step} onRemove={(l) => cancelLine(l.key)} onCondition={setLineCondition_} readOnly={!session} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnSettlementBar value={totals.value} restock={restock} onRestockChange={(v) => { setRestock(v); setLines((p) => p.map((l) => ({ ...l, restock: null }))); }} reasons={policy?.reasons} reason={reason} onReasonChange={setReason} lines={lines} takePayments={session?.tender?.take_payments ?? null} readOnly={!session} />
         </div>

@@ -2,20 +2,20 @@ import { expect, test } from "@playwright/test";
 import { mockCashierDay } from "./support/cashierDay.js";
 
 // Sell is a fixed-height work surface: the page must never scroll vertically, even with a
-// long invoice; only the table inside may scroll. Returns and exchange are deliberately NOT
-// fixed surfaces (HAMED): their two tables are one fixed size with all 10 rows visible and
-// stack below 1024px, so the stacked content is taller than a laptop viewport and the PAGE
-// scrolls rather than a table shrinking. What must hold there is stronger than "no scroll":
-// nothing is clipped — a long invoice scrolls inside the tables without growing them, and
-// the complete button is actually on screen (the sticky actions bar), not stranded below an
-// overflow-hidden shell with no scroll to reach it. Measured on the REAL screens (a started
-// day is mocked), at till / laptop / desktop / phone sizes, after adding 40 more rows.
+// long invoice; only the table inside may scroll. Returns and exchange joined it at lg
+// (HAMED 2026-12-23, "انا بتكلم علي سكرول الصفحة كلها"): side by side from 1024px, the
+// page fills the viewport exactly — document height == viewport, no whole-page scroll, no
+// dead space — and each table keeps its OWN internal scroll. Below lg the tables stack
+// taller than a phone viewport, so the page scrolls there and the sticky actions bar
+// keeps the complete button on screen. Measured on the REAL screens (a started day is
+// mocked), at till / laptop / desktop / phone sizes, after adding 40 more rows.
 const VIEWPORTS = [
   { name: "small till", width: 1024, height: 576 },
   { name: "small laptop", width: 1280, height: 640 },
   { name: "laptop", width: 1366, height: 768 },
   { name: "wide 2xl", width: 1600, height: 900 },
   { name: "full hd", width: 1920, height: 1080 },
+  { name: "user screenshot", width: 1920, height: 852 },
   { name: "phone", width: 390, height: 780 },
 ];
 
@@ -75,6 +75,7 @@ for (const vp of VIEWPORTS) {
       ).toBeLessThanOrEqual(vp.height + 1);
 
       const m = await page.evaluate(() => {
+        const main = document.querySelector("main:has(.cashier-root)");
         const scrollers = [...document.querySelectorAll(".cashier-root *")].filter((e) => {
           const o = getComputedStyle(e).overflowY;
           return (o === "auto" || o === "scroll") && e.querySelector("tbody");
@@ -85,61 +86,20 @@ for (const vp of VIEWPORTS) {
           if (tr) for (let i = 0; i < 40; i++) tb.appendChild(tr.cloneNode(true));
         });
         return {
+          page: document.scrollingElement.scrollHeight - window.innerHeight,
+          main: main.scrollHeight - main.clientHeight,
           scrollers: scrollers.length,
           grew: scrollers.some((e, i) => e.clientHeight > before[i] + 1),
           scrollingInside: scrollers.filter((e) => e.scrollHeight > e.clientHeight + 2).length,
         };
       });
+      if (vp.width >= 1024) {
+        expect(m.page, `${route} @${vp.name}: the whole page scrolls by ${m.page}px`).toBeLessThanOrEqual(1);
+        expect(m.main, `${route} @${vp.name}: <main> overflows by ${m.main}px`).toBeLessThanOrEqual(1);
+      }
       expect(m.scrollers, `${route} @${vp.name}: both tables must have their own scroll viewport`).toBeGreaterThanOrEqual(2);
       expect(m.grew, `${route} @${vp.name}: a long invoice grew a table instead of scrolling inside it`).toBe(false);
       expect(m.scrollingInside, `${route} @${vp.name}: long tables must scroll inside themselves`).toBeGreaterThanOrEqual(2);
     }
-  });
-}
-
-// HAMED 2026-12-23: returns tables side by side from 1024px (the old
-// 1800px breakpoint stacked them on his 1920x852 screen), and bottom
-// scroll room at least the sticky actions bar + gap so the totals card
-// and second table scroll fully clear of the bar.
-for (const vp of [
-  { name: "his screen", width: 1920, height: 852 },
-  { name: "small till", width: 1024, height: 576 },
-]) {
-  test(`returns tables side by side, content clears sticky bar at ${vp.name} (${vp.width}x${vp.height})`, async ({ page }) => {
-    await page.setViewportSize({ width: vp.width, height: vp.height });
-    await mockCashierDay(page);
-    await page.goto("/cashier/returns", { waitUntil: "networkidle" });
-    await expect(page.locator(".pair-tables")).toBeVisible({ timeout: 8000 });
-    await page.waitForTimeout(400);
-
-    const original = await page.locator(".pair-original").boundingBox();
-    const items = await page.locator(".pair-items").boundingBox();
-    expect(original, "original table column has no box").not.toBeNull();
-    expect(items, "items table column has no box").not.toBeNull();
-    expect(Math.abs(original.y - items.y), "tables are stacked, not side by side").toBeLessThanOrEqual(2);
-    const disjoint =
-      original.x + original.width <= items.x + 1 || items.x + items.width <= original.x + 1;
-    expect(disjoint, "table columns overlap").toBe(true);
-
-    await page.evaluate(() => {
-      const scroller = document.querySelector("main:has(.cashier-root)") || document.scrollingElement;
-      scroller.scrollTop = scroller.scrollHeight;
-      window.scrollTo(0, document.body.scrollHeight);
-    });
-    await page.waitForTimeout(400);
-    const m = await page.evaluate(() => {
-      const bar = [...document.querySelectorAll(".cashier-root .sticky")].find((e) =>
-        e.querySelector("button"),
-      );
-      const root = document.querySelector(".pair-tables").parentElement;
-      return {
-        paddingBottom: parseFloat(getComputedStyle(root).paddingBottom),
-        barHeight: bar ? bar.getBoundingClientRect().height : 0,
-        barTop: bar ? bar.getBoundingClientRect().top : 0,
-        tablesBottom: document.querySelector(".pair-tables").getBoundingClientRect().bottom,
-      };
-    });
-    expect(m.paddingBottom, "bottom padding must cover sticky bar + gap").toBeGreaterThanOrEqual(m.barHeight + 12);
-    expect(m.tablesBottom, "tables still hidden under the sticky bar at max scroll").toBeLessThanOrEqual(m.barTop + 1);
   });
 }

@@ -219,3 +219,38 @@
     }
   }
 }
+
+/* Fill the viewport at lg (HAMED 2026-12-23): the whole page must not
+ * scroll and must not leave dead space; each table keeps its OWN internal
+ * scroll. The shell gives these pages exact viewport height at lg
+ * (DashboardLayout), the pair grid flexes to the leftover height, and
+ * here the table cards flex within their column while the totals /
+ * settlement bars keep their natural height below. The card and scroll
+ * viewport carry fixed inline heights (the 10-row contract) for the
+ * stacked layout; at lg they become flexible with that contract as the
+ * floor the flex can shrink to on short screens (min-height: 0 on the
+ * scroll viewport, rows scroll inside). Table height: 100% lets the
+ * rows share any extra height instead of leaving a blank band above
+ * the pinned totals footer. */
+@media (min-width: 1024px) {
+  .pair-tables > div > div:first-child {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto !important;
+  }
+  .pair-tables .overflow-auto {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto !important;
+  }
+  .pair-tables table {
+    height: 100%;
+  }
+}
+@media (min-width: 1024px) {
+  /* Equal table heights: the bars under the tables reserve the same
+   * minimum height, so neither table is taller than its pair. */
+  .pair-tables > div > div:last-child {
+    min-height: 112px;
+  }
+}

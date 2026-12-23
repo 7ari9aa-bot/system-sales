@@ -34,7 +34,7 @@ describe("review2-b returns/products fixes", () => {
     // and steps reference columns aside by available width; the e2e table-columns spec
     // proves row number/total unclipped, no sideways scroll, name >= 64px.
     const src = readFileSync(new URL("../../routes/_authed/returns.index.jsx", import.meta.url), "utf8");
-    expect(src).toContain("pair-tables grid grid-cols-1 items-start gap-3 lg:grid-cols-2");
+    expect(src).toContain("pair-tables grid grid-cols-1 items-start gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:items-stretch");
     expect(src).toContain("pairTableLayout.css");
     expect(src).not.toContain("min-[1800px]:grid-cols-2");
     expect(src).not.toContain("2xl:grid-cols-2");
