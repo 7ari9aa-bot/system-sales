@@ -18,7 +18,9 @@ import { Link } from "react-router-dom";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell, { SettingRow } from "@/components/settings/SettingsShell";
-import { SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
+import { SettingsTextInput } from "@/components/settings/ui";
+import { Notice } from "@/components/ds";
+import "@/components/ds/ds.css";
 import { Switch } from "@/components/ui/switch";
 import { ToggleStateWord } from "@/components/settings/redesign/SettingsRow";
 import EtaConnectionPanel from "@/components/settings/EtaConnectionPanel";
@@ -161,7 +163,7 @@ export function AdvancedEinvoiceSettings({ page = "connection" }) {
     if (parsed !== warnValue) void saveKey("einvoice.warn_hours_before_deadline", parsed);
   }
 
-  const selectClass = "rs-inline-input";
+  const selectClass = "ds-input max-w-56";
 
   const current = EINVOICE_PAGES.find((item) => item.page === page) || EINVOICE_PAGES[0];
   return (
@@ -214,7 +216,7 @@ export function AdvancedEinvoiceSettings({ page = "connection" }) {
           />
         </SettingRow>
       </div>
-      <p className="mx-4 mb-3 rounded-lg bg-warning/10 px-3 py-2 text-[12.5px] leading-relaxed text-foreground">
+      <p className="mx-4 mb-3 rounded-[var(--ds-radius-md)] bg-[var(--ds-warning-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-[var(--ds-ink)]">
         {t("rd.einvoice.help")}
       </p>
       </SectionRail>
@@ -366,9 +368,9 @@ export function AdvancedEinvoiceSettings({ page = "connection" }) {
       )}
 
       <div className="space-y-2">
-        {(current.page === "connection" || current.page === "defaults") && store.error && !store.loaded && <SettingsNotice tone="error">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات، والحفظ مقفل حتى تكتمل عملية التحميل.")}</SettingsNotice>}
-        {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
-        {notice && !error && <SettingsNotice tone="success">{notice}</SettingsNotice>}
+        {(current.page === "connection" || current.page === "defaults") && store.error && !store.loaded && <Notice tone="danger">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات، والحفظ مقفل حتى تكتمل عملية التحميل.")}</Notice>}
+        {error && <Notice tone="danger">{error}</Notice>}
+        {notice && !error && <Notice tone="success">{notice}</Notice>}
       </div>
     </SettingsShell>
   );

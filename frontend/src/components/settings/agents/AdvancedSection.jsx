@@ -22,7 +22,7 @@ export default function AdvancedSection() {
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="rs-fold-header"
+          className="rs-fold-header min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)]"
         >
           <span className="rs-fold-title">{t("agentSettings.sections.advanced")}</span>
           <span className="rs-fold-desc">{t("agentSettings.advanced.desc")}</span>
@@ -33,7 +33,7 @@ export default function AdvancedSection() {
             <p className="mb-3 text-[12.5px] leading-6 text-muted-foreground">
               {t("agentSettings.advanced.timingNote")}
             </p>
-            <div className="max-h-[480px] overflow-hidden rounded-xl border border-border">
+            <div className="max-h-[480px] overflow-hidden rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)]">
               <TimingPanel />
             </div>
           </div>

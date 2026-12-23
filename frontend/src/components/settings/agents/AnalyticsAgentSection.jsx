@@ -178,10 +178,10 @@ export default function AnalyticsAgentSection({ onDirtyChange }) {
                   type="button"
                   aria-pressed={included.length === 0}
                   onClick={() => s.setValue(ANALYTICS_KEYS.includeBranches, [])}
-                  className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
+                  className={`min-h-11 rounded-[var(--ds-radius-md)] border px-3 py-1.5 text-[12.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)] active:bg-[var(--ds-selected)] ${
                     included.length === 0
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-border bg-background text-muted-foreground hover:text-foreground"
+                      ? "border-[var(--ds-action)] bg-[var(--ds-action-soft)] text-[var(--ds-action-soft-ink)]"
+                      : "border-[var(--ds-line-strong)] bg-[var(--ds-surface)] text-[var(--ds-ink-muted)] hover:bg-[var(--ds-surface-subtle)] hover:text-[var(--ds-ink)]"
                   }`}
                 >
                   {t("agentSettings.analytics.branchesAll")}
@@ -195,10 +195,10 @@ export default function AnalyticsAgentSection({ onDirtyChange }) {
                       aria-pressed={selected}
                       title={row.hint || undefined}
                       onClick={() => s.setValue(ANALYTICS_KEYS.includeBranches, toggleBranch(included, row.id))}
-                      className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
+                      className={`min-h-11 rounded-[var(--ds-radius-md)] border px-3 py-1.5 text-[12.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)] active:bg-[var(--ds-selected)] ${
                         selected
-                          ? "border-primary bg-primary/10 text-primary"
-                          : "border-border bg-background text-muted-foreground hover:text-foreground"
+                          ? "border-[var(--ds-action)] bg-[var(--ds-action-soft)] text-[var(--ds-action-soft-ink)]"
+                          : "border-[var(--ds-line-strong)] bg-[var(--ds-surface)] text-[var(--ds-ink-muted)] hover:bg-[var(--ds-surface-subtle)] hover:text-[var(--ds-ink)]"
                       }`}
                     >
                       {row.name}
@@ -209,7 +209,7 @@ export default function AnalyticsAgentSection({ onDirtyChange }) {
                   <span
                     key={id}
                     title={t("agentSettings.analytics.branchesUnknown")}
-                    className="rounded-lg border border-dashed border-border px-3 py-1.5 text-[12.5px] text-muted-foreground"
+                    className="rounded-lg border border-dashed border-[var(--ds-line)] px-3 py-1.5 text-[12.5px] text-muted-foreground"
                   >
                     {id}
                   </span>
@@ -217,7 +217,7 @@ export default function AnalyticsAgentSection({ onDirtyChange }) {
               </div>
             )}
             {branchesError ? (
-              <p role="alert" className="mt-2 text-[12px] text-warning">
+              <p role="alert" className="mt-2 text-[12px] text-[var(--ds-warning)]">
                 {branchesError}
               </p>
             ) : null}
@@ -225,7 +225,7 @@ export default function AnalyticsAgentSection({ onDirtyChange }) {
         </fieldset>
       )}
       {s.conflict ? (
-        <p role="alert" className="text-[12.5px] text-destructive">
+        <p role="alert" className="text-[12.5px] text-[var(--ds-danger)]">
           {s.conflict.message}
         </p>
       ) : null}

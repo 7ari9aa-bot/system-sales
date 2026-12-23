@@ -202,14 +202,20 @@ async def get_public_market(
                 PlanPriceOut(interval=p.interval, price=float(p.price), currency=p.currency)
             )
 
+        # No PlanPrice row for this country: serve the per-country
+        # catalogue price, NEVER the legacy plan.price/currency row
+        # (production still carries USD 10/25/49 there — that was the
+        # "$10/$25/$49 in the Arabic UI" defect). Same explicit prices
+        # the DB-unreachable catalogue uses; no FX, no migration.
+        catalogue_monthly = FALLBACK_MONTHLY_PRICES.get(code) or FALLBACK_MONTHLY_PRICES["EG"]
         for plan in plans_result:
             matched_prices = prices_by_plan.get(plan.id)
             if not matched_prices:
                 matched_prices = [
                     PlanPriceOut(
-                        interval=plan.interval or "month",
-                        price=float(plan.price),
-                        currency=plan.currency or spec.currency,
+                        interval="month",
+                        price=float(catalogue_monthly.get(plan.code, 0)),
+                        currency=spec.currency,
                     )
                 ]
             features = plan.features or {}

@@ -11,6 +11,8 @@ import React from "react";
 import { useSearchParams } from "react-router-dom";
 import { useT } from "@/lib/i18n";
 import SettingsShell from "@/components/settings/SettingsShell";
+import { DsButton } from "@/components/ds";
+import "@/components/ds/ds.css";
 import { AdvancedBillingSettings } from "./AdvancedBillingSettings";
 import { PlansSettings } from "./PlansSettings";
 
@@ -36,21 +38,17 @@ export function PlanSettings() {
     <SettingsShell title={t("settings.redesign.nav.plan")} subtitle={t("rd.plan.desc")}>
       <div role="tablist" aria-label={t("settings.redesign.nav.plan")} className="flex flex-wrap gap-2">
         {PLAN_TABS.map((id) => (
-          <button
+          <DsButton
             key={id}
-            type="button"
+            variant={tab === id ? "primary" : "secondary"}
+            size="sm"
             role="tab"
             aria-selected={tab === id}
             data-testid={`rd-plan-tab-${id}`}
             onClick={() => selectTab(id)}
-            className={
-              tab === id
-                ? "rs-btn rs-btn-primary"
-                : "rs-btn border border-border bg-[var(--st-surface)]"
-            }
           >
             {t(id === "compare" ? "rd.plan.tabCompare" : "rd.plan.tabMine")}
-          </button>
+          </DsButton>
         ))}
       </div>
       {tab === "compare" ? (

@@ -28,6 +28,7 @@ import React from "react";
 import { Check, Loader2, Pause, Play, Volume2 } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import AgentSection, { Field } from "./AgentSection";
+import { DsButton, IconButton } from "@/components/ds";
 import { useAgentDraft } from "./useAgentDraft";
 import { shortlistFirst, voiceById, voiceDisplayName } from "@/voice/voiceCatalog";
 import { useOptionalVoice } from "@/voice/VoiceProvider";
@@ -217,7 +218,7 @@ export default function VoiceSection({ agent, voices, voicesFromServer, canSave,
     >
       <p className="text-[12.5px] leading-6 text-muted-foreground">{t("agentSettings.voice.noArabicVoice")}</p>
       {!voicesFromServer ? (
-        <p className="rounded-lg bg-warning/10 px-3 py-2 text-[12.5px] text-warning">
+        <p className="rounded-lg bg-[var(--ds-warning-soft)] px-3 py-2 text-[12.5px] text-[var(--ds-warning)]">
           {t("agentSettings.voice.fromCatalog")}
         </p>
       ) : null}
@@ -225,16 +226,12 @@ export default function VoiceSection({ agent, voices, voicesFromServer, canSave,
         <p
           data-testid="voice-unknown"
           role="alert"
-          className="flex flex-wrap items-center gap-2 rounded-lg bg-warning/10 px-3 py-2 text-[12.5px] leading-6 text-warning"
+          className="flex flex-wrap items-center gap-2 rounded-lg bg-[var(--ds-warning-soft)] px-3 py-2 text-[12.5px] leading-6 text-[var(--ds-warning)]"
         >
           <span>{t("agentSettings.voice.unknownVoice")}</span>
-          <button
-            type="button"
-            onClick={() => setVoiceId(DEFAULT_VOICE_ID)}
-            className="font-medium text-primary hover:underline"
-          >
+          <DsButton variant="ghost" size="sm" onClick={() => setVoiceId(DEFAULT_VOICE_ID)}>
             {t("agentSettings.voice.useDefault")}
-          </button>
+          </DsButton>
         </p>
       ) : null}
       <Field label={t("agentSettings.voice.picker")}>
@@ -254,17 +251,17 @@ export default function VoiceSection({ agent, voices, voicesFromServer, canSave,
                     data-testid={`voice-option-${voice.id}`}
                     data-selected={selected ? "true" : "false"}
                     className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 ${
-                      selected ? "border-primary bg-primary/5" : "border-border bg-surface/40"
+                      selected ? "border-[var(--ds-action)] bg-[var(--ds-action-soft)]" : "border-[var(--ds-line)] bg-[var(--ds-surface)]"
                     }`}
                   >
-                    <button
-                      type="button"
+                    <IconButton
+                      label={t("agentSettings.voice.preview").replace("{name}", voiceDisplayName(voice, lang))}
+                      variant="ghost"
+                      size="sm"
                       onClick={() => preview(voice.id)}
                       disabled={button.disabled}
-                      aria-busy={button.disabled}
-                      aria-label={t("agentSettings.voice.preview").replace("{name}", voiceDisplayName(voice, lang))}
-                      title={t("agentSettings.voice.preview").replace("{name}", voiceDisplayName(voice, lang))}
-                      className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary/10 text-primary hover:bg-primary/20 disabled:opacity-50"
+                      aria-busy={button.disabled || undefined}
+                      className="shrink-0 rounded-full bg-[var(--ds-action-soft)] text-[var(--ds-action-soft-ink)]"
                     >
                       {button.icon === "loading" ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -273,18 +270,18 @@ export default function VoiceSection({ agent, voices, voicesFromServer, canSave,
                       ) : (
                         <Play className="h-4 w-4" />
                       )}
-                    </button>
+                    </IconButton>
                     <button
                       type="button"
                       onClick={() => setVoiceId(voice.id)}
                       aria-pressed={selected}
-                      className="min-w-0 flex-1 text-start"
+                      className="min-h-11 min-w-0 flex-1 rounded-[var(--ds-radius-sm)] text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)] active:bg-[var(--ds-selected)]"
                     >
                       <span className="flex items-center gap-1.5 text-[13.5px] font-medium">
                         {voiceDisplayName(voice, lang)}
-                        {selected ? <Check className="h-4 w-4 shrink-0 text-primary" /> : null}
+                        {selected ? <Check className="h-4 w-4 shrink-0 text-[var(--ds-action)]" /> : null}
                       </span>
-                      <span className="block truncate text-[11.5px] text-muted-foreground">
+                      <span className="block truncate text-[12px] text-muted-foreground">
                         {characterLine(voice, t)}
                       </span>
                     </button>
@@ -293,19 +290,21 @@ export default function VoiceSection({ agent, voices, voicesFromServer, canSave,
               })}
             </ul>
             {rest.length > 0 ? (
-              <button
-                type="button"
+              <DsButton
+                variant="ghost"
+                size="sm"
                 data-testid="voice-show-all"
+                aria-expanded={showAll}
                 onClick={() => setShowAll((v) => !v)}
-                className="mt-2 text-[12.5px] font-medium text-primary hover:underline"
+                className="mt-2"
               >
                 {showAll
                   ? t("agentSettings.voice.showLess")
                   : t("agentSettings.voice.showAll").replace("{n}", String(rest.length))}
-              </button>
+              </DsButton>
             ) : null}
             {previewError ? (
-              <p role="alert" className="mt-2 flex items-center gap-1.5 text-[12px] text-destructive">
+              <p role="alert" className="mt-2 flex items-center gap-1.5 text-[12px] text-[var(--ds-danger)]">
                 <Volume2 className="h-3.5 w-3.5" />
                 {previewError}
               </p>

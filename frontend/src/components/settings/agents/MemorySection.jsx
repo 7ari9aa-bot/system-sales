@@ -122,7 +122,7 @@ export default function MemorySection({ agent, canSave, onSave, onDirtyChange })
     <>
       <AutoSaveCard agent={agent} canSave={canSave} onSave={onSave} onDirtyChange={onDirtyChange} />
       <AgentRailSection testId="agent-memory" title={t("agentSettings.memory.listTitle")} desc={t("agentSettings.memory.immediateNote")}>
-        <div className="max-h-[480px] overflow-hidden rounded-xl border border-border">
+        <div className="max-h-[480px] overflow-hidden rounded-xl border border-[var(--ds-line)]">
           <MemoryPanel />
         </div>
       </AgentRailSection>

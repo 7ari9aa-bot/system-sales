@@ -5156,6 +5156,7 @@ export default {
   "plans.requestChange": "Request change",
   "plans.contactSales": "Contact sales",
   "plans.loadError": "Could not load plans.",
+  "plans.empty": "No plans are available right now.",
   "plans.retry": "Retry",
   "plans.matrix.feature": "Feature",
   "plans.matrix.users": "Users",

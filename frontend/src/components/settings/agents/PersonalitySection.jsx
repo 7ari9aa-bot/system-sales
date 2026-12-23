@@ -74,11 +74,11 @@ export default function PersonalitySection({ agent, voice, voicesLoaded = true, 
       dirty={dirty}
     >
       {voicesLoaded && voice ? (
-        <p data-testid="personality-voice-gender" className="rounded-lg bg-surface px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
+        <p data-testid="personality-voice-gender" className="rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-subtle)] px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
           {t(`agentSettings.personality.voiceGender.${voiceGenderKey}`).replace("{name}", voice.label)}
         </p>
       ) : voicesLoaded && agent?.voice_id ? (
-        <p data-testid="personality-voice-gender" className="rounded-lg bg-surface px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
+        <p data-testid="personality-voice-gender" className="rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-subtle)] px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
           {t("agentSettings.personality.voiceGender.unknown").replace("{name}", agent.voice_id)}
         </p>
       ) : null}
@@ -128,7 +128,7 @@ export default function PersonalitySection({ agent, voice, voicesLoaded = true, 
           value={personality.nickname}
           onChange={(e) => set({ nickname: e.target.value })}
           maxLength={80}
-          className="w-full max-w-md rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] outline-none focus:border-primary/40"
+          className="ds-input max-w-md"
         />
       </Field>
       <Field label={t("agentSettings.personality.instructions")} hint={t("agentSettings.personality.instructionsHint")} htmlFor="agent-instructions">
@@ -137,9 +137,9 @@ export default function PersonalitySection({ agent, voice, voicesLoaded = true, 
           value={instructions}
           onChange={(e) => set({ custom_instructions: e.target.value })}
           rows={5}
-          className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] leading-6 outline-none focus:border-primary/40"
+          className="ds-input resize-y"
         />
-        <p className={`mt-1 text-[11.5px] ${over > 0 ? "text-destructive" : "text-muted-foreground"}`}>
+        <p className={`mt-1 text-[12px] ${over > 0 ? "text-[var(--ds-danger)]" : "text-muted-foreground"}`}>
           {over > 0
             ? t("agentSettings.personality.over").replace("{n}", String(over))
             : t("agentSettings.personality.left").replace("{n}", String(PERSONALITY_MAX_CHARS - instructions.length))}

@@ -5112,6 +5112,7 @@ export default {
   "plans.requestChange": "اطلب التغيير",
   "plans.contactSales": "تواصل مع المبيعات",
   "plans.loadError": "تعذّر تحميل الخطط.",
+  "plans.empty": "لا توجد خطط متاحة الآن.",
   "plans.retry": "حاول مرة أخرى",
   "plans.matrix.feature": "الميزة",
   "plans.matrix.users": "المستخدمون",
