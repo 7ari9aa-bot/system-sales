@@ -14,9 +14,14 @@ the channel, template approval, budget arithmetic) and then starts
 with the approval hash that preview minted — bound to the exact
 audience snapshot, copy, channel and money, expiring in minutes, so
 what was approved is what runs and a changed audience refuses instead
-of silently blasting different people. Start is idempotent on a
-client key (a double-click / retry replays the one run, never a
-second blast), the audience is snapshotted at start (consented
+of silently blasting different people. The approval hash is
+SINGLE-USE and the idempotency key is REQUIRED server-side: replaying
+the same approval (no key, or a fresh key) inside its TTL refuses
+instead of minting a second run, and a start with no key at all
+refuses rather than depending on the client to send one. Start is
+idempotent on that key (a double-click / retry with the same key
+replays the one run, never a second blast); a second blast needs a
+fresh preview, hence a fresh hash. The audience is snapshotted at start (consented
 recipients only; later segment joins/leaves do not move the target),
 ``total_recipients`` is that snapshot's real size, and per-recipient
 failures are broken down by reason (consent / window-template /
@@ -95,6 +100,10 @@ class CampaignRun(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
     last_error: Mapped[str | None] = mapped_column(Text)
     # --- blast gate (fe2026122301) ---
     idempotency_key: Mapped[str | None] = mapped_column(String(127), nullable=True)
+    # The preview approval this run consumed (fe2026122401): unique per
+    # tenant+campaign when present, so one approval can never start
+    # two runs however the replay is keyed.
+    approval_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     audience_snapshot: Mapped[list] = mapped_column(JSONB, server_default="[]")
     failure_breakdown: Mapped[dict] = mapped_column(JSONB, server_default="{}")
     preflight: Mapped[dict] = mapped_column(JSONB, server_default="{}")
@@ -110,6 +119,14 @@ class CampaignRun(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
             "idempotency_key",
             unique=True,
             postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
+        Index(
+            "uq_campaign_runs_approval_hash",
+            "tenant_id",
+            "campaign_id",
+            "approval_hash",
+            unique=True,
+            postgresql_where=text("approval_hash IS NOT NULL"),
         ),
     )
 
@@ -370,6 +387,18 @@ class CampaignExecutionService:
         ).scalar_one_or_none()
 
     @staticmethod
+    async def _run_by_approval(session, tenant_id, campaign_id, approval_hash):
+        return (
+            await session.execute(
+                select(CampaignRun).where(
+                    CampaignRun.tenant_id == tenant_id,
+                    CampaignRun.campaign_id == campaign_id,
+                    CampaignRun.approval_hash == approval_hash,
+                )
+            )
+        ).scalar_one_or_none()
+
+    @staticmethod
     async def start_campaign(
         session: AsyncSession,
         tenant_id: uuid.UUID,
@@ -383,22 +412,38 @@ class CampaignExecutionService:
         actor_id: str | None = None,
         now: datetime | None = None,
     ) -> CampaignRun:
-        """Start ONLY what a fresh preview approved, exactly once per key."""
+        """Start ONLY what a fresh preview approved, exactly once.
+
+        The idempotency key is required (body field or Idempotency-Key
+        header, resolved by the router): double-click protection must
+        not depend on the client volunteering a key. The approval hash
+        is single-use: the run it starts records it under a unique
+        index, and any later start presenting it — fresh key or not —
+        conflicts. A retry of the SAME start (same key, same request)
+        still replays the one run.
+        """
         now = now or datetime.now(UTC)
+        idempotency_key = (idempotency_key or "").strip()
+        if not idempotency_key:
+            raise ValidationError(
+                "campaign start needs an idempotency_key: one key per approved "
+                "blast, so a retry replays the run instead of double-sending"
+            )
+        if len(idempotency_key) > 127:
+            raise ValidationError("idempotency_key is too long (max 127 chars)")
         cfg = CampaignExecutionService._validated_config(config)
         fingerprint = _sha(
             {"segment_id": str(segment_id), "config": cfg, "campaign_id": str(campaign_id)}
         )
-        if idempotency_key:
-            existing = await CampaignExecutionService._run_by_key(
-                session, tenant_id, campaign_id, idempotency_key
-            )
-            if existing is not None:
-                if (existing.config_snapshot or {}).get("request_fingerprint") != fingerprint:
-                    raise ConflictError(
-                        "idempotency key was already used for a different campaign start"
-                    )
-                return existing
+        existing = await CampaignExecutionService._run_by_key(
+            session, tenant_id, campaign_id, idempotency_key
+        )
+        if existing is not None:
+            if (existing.config_snapshot or {}).get("request_fingerprint") != fingerprint:
+                raise ConflictError(
+                    "idempotency key was already used for a different campaign start"
+                )
+            return existing
         if not approval_hash:
             raise ValidationError(
                 "campaign start needs the approval_hash from the preview: "
@@ -425,6 +470,14 @@ class CampaignExecutionService:
                 "approval no longer matches the current audience/copy/budget; "
                 "preview again and re-approve"
             )
+        consumed = await CampaignExecutionService._run_by_approval(
+            session, tenant_id, campaign_id, approval_hash
+        )
+        if consumed is not None:
+            raise ConflictError(
+                "approval already consumed by an earlier start; "
+                "preview again and re-approve for another blast"
+            )
         consented = preview.pop("_consented_ids")
         run = CampaignRun(
             tenant_id=tenant_id,
@@ -440,24 +493,35 @@ class CampaignExecutionService:
             approved_by=actor_id,
             approved_at=now,
             idempotency_key=idempotency_key,
+            approval_hash=approval_hash,
         )
         try:
             async with session.begin_nested():
                 session.add(run)
                 await session.flush()
         except IntegrityError:
-            if not idempotency_key:
-                raise
+            # A racing start won one of the unique indexes. Same key +
+            # same request is the idempotent replay; a consumed
+            # approval under a different key is the double-send this
+            # gate exists to refuse.
             existing = await CampaignExecutionService._run_by_key(
                 session, tenant_id, campaign_id, idempotency_key
             )
-            if existing is None:
-                raise
-            if (existing.config_snapshot or {}).get("request_fingerprint") != fingerprint:
+            if existing is not None:
+                if (existing.config_snapshot or {}).get("request_fingerprint") != fingerprint:
+                    raise ConflictError(
+                        "idempotency key was already used for a different campaign start"
+                    ) from None
+                return existing
+            consumed = await CampaignExecutionService._run_by_approval(
+                session, tenant_id, campaign_id, approval_hash
+            )
+            if consumed is not None:
                 raise ConflictError(
-                    "idempotency key was already used for a different campaign start"
+                    "approval already consumed by an earlier start; "
+                    "preview again and re-approve for another blast"
                 ) from None
-            return existing
+            raise
         await add_outbox_event(
             session,
             event_type="campaign.run.started",

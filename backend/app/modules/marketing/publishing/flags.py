@@ -26,8 +26,11 @@ class PublishGateMode(StrEnum):
 def publish_gate_mode(
     raw: str | None = None, *, kill_switch: bool | None = None
 ) -> PublishGateMode:
-    """Resolve the flag. ``raw`` given (tests) wins; else settings."""
-    if kill_switch is None and raw is None:
+    """Resolve the flag. ``raw`` given (tests) wins for the flag value;
+    else settings. The kill switch is consulted either way — an
+    explicit ``raw`` must not bypass it (only an explicit
+    ``kill_switch=`` states the switch outright)."""
+    if kill_switch is None:
         from app.core.v2_flags import kill_switch_engaged
 
         kill_switch = kill_switch_engaged()
