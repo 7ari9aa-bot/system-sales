@@ -542,7 +542,7 @@ async def test_search_catalog_price_crosses_as_exact_string():
     # carries the exact Decimal string the price row holds.
     variant = _stub_variant(Decimal("25.55"))
     result = await _search_catalog(
-        _StubSession([[], [], [(variant, "Blue Widget")], [], [], [], [], []]),
+        _StubSession([[], [], [], [(variant, "Blue Widget")], [], [], [], [], []]),
         uuid.uuid4(),
         query="widget",
     )
@@ -555,7 +555,7 @@ async def test_null_price_stays_null_not_zero():
     # None is "no price recorded", not "0" and not 0.0 — the wire keeps it null.
     variant = _stub_variant(None)
     search = await _search_catalog(
-        _StubSession([[], [], [(variant, "Blue Widget")], [], [], [], [], []]),
+        _StubSession([[], [], [], [(variant, "Blue Widget")], [], [], [], [], []]),
         uuid.uuid4(),
         query="widget",
     )
