@@ -10,7 +10,10 @@ import { getTokens, prefetchAnalytics, prefetchDashboard, primeSessionCheck } fr
 import { isMarketingPath } from '@/lib/routeKind'
 import '@/index.css'
 import '@/design/tokens.css'
-import '@/components/ds/ds.css'
+// ds component CSS is NOT imported here: its only consumer today is the
+// /design-system gallery, so it rides that lazy chunk instead of taxing
+// every landing visit (bundle budget, phase 1 2026-12-23). When the
+// dashboard shell adopts ds components (phase 2), import it there.
 // Channel replica palettes (whatsapp-theme/channel-theme) are NOT
 // imported here: they only paint inbox/instagram/facebook surfaces,
 // so they ride those lazy route chunks instead of taxing every

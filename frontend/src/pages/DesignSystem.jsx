@@ -1,10 +1,13 @@
 import React from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
+import { Search, Settings } from "lucide-react";
 import {
-  DataTable, DsButton, DsField, DsInput, DsSelect, MoneyBar, Notice,
-  PageState, ProductDialog, SaveState, SmartCard, StatusBadge,
+  Card, DataTable, DsButton, DsField, DsInput, DsSelect, FilterBar,
+  IconButton, MoneyBar, Notice, PageHeader, PageState, Pagination,
+  ProductDialog, SaveState, SearchInput, SmartCard, StatusBadge, Tabs,
 } from "@/components/ds";
+import "@/components/ds/ds.css";
 
 /**
  * Design-system gallery (elevation phase 1): every shared component in
@@ -26,6 +29,9 @@ export default function DesignSystem() {
   const [dialog, setDialog] = React.useState(false);
   const [save, setSave] = React.useState("saved");
   const [selected, setSelected] = React.useState(new Set());
+  const [tab, setTab] = React.useState("needs");
+  const [page, setPage] = React.useState(2);
+  const [query, setQuery] = React.useState("قميص");
   const [sort, setSort] = React.useState({ key: "sold", dir: "desc" });
   const rows = [...ROWS].sort((a, b) =>
     (sort.dir === "asc" ? 1 : -1) * (a[sort.key] > b[sort.key] ? 1 : -1));
@@ -43,8 +49,28 @@ export default function DesignSystem() {
         <div style={{ display: "flex", gap: 8 }}>
           <DsButton variant={density === "work" ? "primary" : "secondary"} onClick={() => setDensity("work")}>كثافة عمل</DsButton>
           <DsButton variant={density === "record" ? "primary" : "secondary"} onClick={() => setDensity("record")}>كثافة سجل</DsButton>
+          <DsButton variant={density === "ledger" ? "primary" : "secondary"} onClick={() => setDensity("ledger")}>كثافة دفتر (كاشير)</DsButton>
         </div>
       </header>
+
+      <Card>
+        <PageHeader title="عنوان صفحة (مثال)" description="وصف سطر واحد يشرح الصفحة، والإجراء الأساسي في النهاية."
+          actions={<><IconButton label="الإعدادات"><Settings size={18} aria-hidden /></IconButton><DsButton>إجراء أساسي</DsButton></>} />
+        <FilterBar ariaLabel="أدوات التصفية"
+          actions={<DsButton variant="secondary">تصدير</DsButton>}>
+          <SearchInput label="ابحث" clearLabel="امسح البحث" placeholder="ابحث بالاسم أو الكود…"
+            value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery("")} />
+          <DsButton variant="ghost"><Search size={16} aria-hidden /> فلاتر</DsButton>
+        </FilterBar>
+        <Tabs ariaLabel="تبويبات مثال" value={tab} onChange={setTab} items={[
+          { value: "needs", label: "يحتاج إجراء", count: 3 },
+          { value: "all", label: "الكل", count: 42 },
+          { value: "done", label: "منتهية" },
+        ]} />
+        <Pagination page={page} pageCount={5} onPage={setPage}
+          rangeLabel={`عرض ${(page - 1) * 20 + 1}–${page * 20} من 96`}
+          prevLabel="الصفحة السابقة" nextLabel="الصفحة التالية" />
+      </Card>
 
       <section aria-label="كروت ذكية" style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))" }}>
         <SmartCard title="مبيعات اليوم (مثال)" value="12,450 ج.م"
@@ -119,6 +145,10 @@ export default function DesignSystem() {
           <DsButton variant="ghost">تفاصيل</DsButton>
           <DsButton variant="danger" onClick={() => setDialog(true)}>افصل القناة</DsButton>
           <DsButton disabledReason="اختار منتج الأول">اطبع الملصق</DsButton>
+          <DsButton loading>جارٍ الاعتماد</DsButton>
+          <DsButton size="sm">صغير</DsButton>
+          <DsButton size="lg">كبير لمس</DsButton>
+          <IconButton label="الإعدادات"><Settings size={18} aria-hidden /></IconButton>
         </div>
         <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))" }}>
           <DsField label="اسم المنتج" htmlFor="ds-name" hint="كما سيراه العميل">
@@ -131,6 +161,18 @@ export default function DesignSystem() {
           </DsField>
         </div>
       </section>
+
+      <Card lang="en" dir="ltr">
+        <PageHeader title="Page title (EN sample)" description="Same components, English, LTR — states and spacing must hold."
+          actions={<DsButton>Primary action</DsButton>} />
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+          <DsButton>Approve</DsButton>
+          <DsButton variant="secondary">Cancel</DsButton>
+          <DsButton variant="danger">Disconnect</DsButton>
+          <StatusBadge tone="success">Paid</StatusBadge>
+          <StatusBadge tone="warning">Pending</StatusBadge>
+        </div>
+      </Card>
 
       <MoneyBar label="الفرق المستحق (مثال)" value="350 ج.م"
         difference="العميل يدفع 350 ج.م زيادة"
