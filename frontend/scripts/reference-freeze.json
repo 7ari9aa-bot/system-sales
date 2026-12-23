@@ -183,7 +183,7 @@
   "src/cashier/components/returns/ReturnTotalsBar.jsx": "a727e5b20473f6f0c47c623f72ed5758447eb529eb4ec896100ecddfb23e1958",
   "src/cashier/components/returns/returnLogColumns.jsx": "ef4c14b6b3eec4044be50c75d6959eb804d9332030281c1a01e37d98e8162f50",
   "src/cashier/components/returns/returnTableLayout.js": "3caa7b2a3d3a6694ad16cc0d489af0a071d10f5a87757e3da04794f26f0c3b20",
-  "src/cashier/components/returns/returnsLayout.css": "1238f250750e616c8d6b8270ec31646813b65c65424dcb67105b25eb52237993",
+  "src/cashier/components/returns/returnsLayout.css": "617b05822191d6d1a230f99c9c3e6cf2c06d075469b392dbc450b4e40ae00f90",
   "src/cashier/components/sales/InvoiceRowActions.jsx": "c3a577a80d80ccad368ce871ecded56aa371bc504d5cc200e2236eadf3d958c2",
   "src/cashier/components/sales/LogBadge.jsx": "a36268f461bcfac9efca6e0640b8c6ff2f7c58880fd3177a377aa6aaf5cd81c3",
   "src/cashier/components/sales/ManagerPinPrompt.jsx": "53f4a6532420659e15837c8ef16a7238e662e3f2271892e97eb1ea4d3a0725ba",
