@@ -45,6 +45,15 @@ EXPOSE 8000
 # HTTP worker count and port are overridable so a small host (512 MB) can run one worker.
 # The default stays 2 / 8000, so Railway and docker-compose behave exactly as before.
 ENV WEB_CONCURRENCY=2 PORT=8000
+# Build identity for /healthz: Northflank exposes the commit being built as
+# the NF_GIT_SHA build-time managed variable; bake it into the image so the
+# version survives even where the runtime NF_DEPLOYMENT_SHA is absent. An
+# explicit BUILD_SHA build arg wins. Both default empty (local builds), and
+# Settings treats an empty BUILD_SHA as unset. Declared this late so a new
+# commit does not bust the dependency/code layer cache above.
+ARG BUILD_SHA=""
+ARG NF_GIT_SHA=""
+ENV BUILD_SHA=${BUILD_SHA:-${NF_GIT_SHA}}
 # A caller's tab can vanish without a FIN: the phone drops off the network and the socket sits
 # half-open forever. uvicorn pings every 20s and gives up 20s later, so a dead peer is noticed in
 # at most 40s and the voice socket's teardown announces media_lost. The numbers are passed

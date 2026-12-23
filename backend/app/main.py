@@ -154,6 +154,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from app.core.boot import run_boot_reconciler
     from app.core.secrets import EnvSecretStore, get_secret_store
 
+    # One line naming the build, before anything that can fail: a boot
+    # crash-loop log must still say WHICH commit is crash-looping.
+    _settings = get_settings()
+    get_logger("app.startup").info(
+        "startup environment=%s version=%s",
+        _settings.environment,
+        _settings.resolved_build_sha or "unknown",
+    )
+
     if get_settings().is_secure_environment and isinstance(get_secret_store(), EnvSecretStore):
         raise RuntimeError(
             "secure environment resolved EnvSecretStore — secret values would be "
@@ -735,11 +744,13 @@ def create_app() -> FastAPI:
     @app.get("/healthz", tags=["ops"])
     async def healthz() -> dict[str, str]:
         # Review-3 F12: build identity, so "what is deployed?" is answerable
-        # from the probe. "unknown" when BUILD_SHA was not set at deploy.
+        # from the probe. Resolved from BUILD_SHA / the platform's injected
+        # commit SHA (see Settings.resolved_build_sha); "unknown" only when
+        # no source names one — reported as such, never invented.
         return {
             "status": "ok",
             "environment": settings.environment,
-            "version": settings.build_sha or "unknown",
+            "version": settings.resolved_build_sha or "unknown",
         }
 
     @app.get("/readyz", tags=["ops"])
@@ -766,7 +777,11 @@ def create_app() -> FastAPI:
         ready = all(value == "ok" for value in checks.values())
         return JSONResponse(
             status_code=200 if ready else 503,
-            content={"ready": ready, "checks": checks},
+            content={
+                "ready": ready,
+                "checks": checks,
+                "version": settings.resolved_build_sha or "unknown",
+            },
         )
 
     return app

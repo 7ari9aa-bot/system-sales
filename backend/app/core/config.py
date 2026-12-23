@@ -240,9 +240,40 @@ class Settings(BaseSettings):
     # Review-3 F12: consumer-inbox markers (processed_events) older than this
     # are purged by a global sweeper; redelivery windows are minutes, not weeks.
     processed_events_retention_days: int = 30
-    # Review-3 F12: build identity for /healthz (set BUILD_SHA at deploy).
-    # Empty means "unknown" — reported as such, never invented.
+    # Review-3 F12: build identity for /healthz. BUILD_SHA may be set
+    # explicitly at deploy (or baked into the image — see
+    # infra/Dockerfile.backend), but production never set it, so /healthz
+    # reported "unknown" and "which build is serving?" was unanswerable.
+    # The platform already knows: Northflank (the production backend host)
+    # injects NF_DEPLOYMENT_SHA at runtime and NF_GIT_SHA at build time;
+    # Vercel injects VERCEL_GIT_COMMIT_SHA (already relied on by
+    # frontend/vite.config.js). resolved_build_sha walks that chain.
     build_sha: str = ""
+    nf_deployment_sha: str = ""
+    nf_git_sha: str = ""
+    vercel_git_commit_sha: str = ""
+
+    @property
+    def resolved_build_sha(self) -> str:
+        """The serving commit SHA, or "" when no source names one.
+
+        First non-empty of BUILD_SHA (explicit/baked), NF_DEPLOYMENT_SHA
+        (Northflank runtime), NF_GIT_SHA (Northflank build), then
+        VERCEL_GIT_COMMIT_SHA. Only a hex string of 7-64 chars is accepted:
+        /healthz is public, so a mis-set variable must never echo an
+        arbitrary value (least of all a secret pasted into the wrong slot)
+        — a non-SHA candidate is skipped, never reported.
+        """
+        for candidate in (
+            self.build_sha,
+            self.nf_deployment_sha,
+            self.nf_git_sha,
+            self.vercel_git_commit_sha,
+        ):
+            value = candidate.strip()
+            if 7 <= len(value) <= 64 and all(c in "0123456789abcdefABCDEF" for c in value):
+                return value
+        return ""
 
     # AI providers (OpenAI-compatible endpoints; per-tenant overrides via
     # model_configs table take precedence over these defaults)

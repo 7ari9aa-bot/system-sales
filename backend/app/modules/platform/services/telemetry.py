@@ -126,7 +126,7 @@ async def error_summary(session: AsyncSession, *, hours: int = 24) -> dict:
         ],
         "recent_ops_alerts": await recent_ops_alerts(session, since=since),
         "alerts_configured": bool((get_settings().ops_alert_webhook_url or "").strip()),
-        "release": get_settings().build_sha or "unknown",
+        "release": get_settings().resolved_build_sha or "unknown",
     }
 
 
