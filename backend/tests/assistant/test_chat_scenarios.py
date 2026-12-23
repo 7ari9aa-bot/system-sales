@@ -547,7 +547,7 @@ async def test_chat_04_top_customers_are_ranked_by_the_money_they_paid(db, tenan
         )
     await db.flush()
 
-    with asking_with({"customers:read", "orders:read", "analytics:read"}):
+    with asking_with({"customers:read", "orders:read", "analytics:read", "finance:read"}):
         result = await _shop(db, tid, view="top_customers", days=30, limit=5)
 
     assert result["status"] in {"ok", "partial"}

@@ -100,7 +100,7 @@ def _app() -> FastAPI:
             user=AuthedUser(id=uuid.uuid4(), tenant_id=SEALED_TENANT, role_code="owner"),
             tenant_id=SEALED_TENANT,
             role_code="owner",
-            permission_codes=set(),
+            permission_codes={"analytics:read", "finance:read"},
         )
 
     app.dependency_overrides[get_tenant_ctx] = _ctx

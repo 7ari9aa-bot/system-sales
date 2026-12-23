@@ -116,7 +116,7 @@ async def test_the_real_top_customers_tool_carries_it_with_its_measured_total(db
     await db.flush()
     TOOLS.pop("si_audience", None)
     si.register_si_tools()
-    with asking_with({"customers:read", "orders:read"}):
+    with asking_with({"customers:read", "orders:read", "finance:read"}):
         out = await TOOLS["si_audience"].handler(db, t, view="top_customers", days=30, limit=5)
     assert MEASURED_FIGURES_NOTE in out["limitations"]
     measured = {f["metric"]: f["value"] for f in out["facts"]}
