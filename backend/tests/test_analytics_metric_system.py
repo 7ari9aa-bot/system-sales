@@ -309,7 +309,9 @@ async def test_cards_payload_covers_p0(db: AsyncSession, tenant_ctx) -> None:
         SimpleNamespace(tenant_id=tid, session=db, permission_codes={"finance:read"}), period="7d"
     )
     assert by_period["period"]["days"] == 7
-    catalog = await cards_router.metric_catalog(SimpleNamespace(tenant_id=tid, session=db, permission_codes={"finance:read"}))
+    catalog = await cards_router.metric_catalog(
+        SimpleNamespace(tenant_id=tid, session=db, permission_codes={"finance:read"})
+    )
     assert {item["id"] for item in catalog["items"]} >= P0
 
 
