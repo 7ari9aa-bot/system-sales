@@ -241,7 +241,7 @@ function ReturnScreen({ session }) {
       {/* Both tables are one fixed size at the same level with all 10 rows visible; the
           totals/settlement bars sit below them in normal flow and take their space below,
           never squeezing a table (HAMED). Side by side from 1024px (HAMED
-          2026-12-23: الجدولين جمب بعض مش تحت بعض), stacked below that,
+          2026-12-23: tables side by side, not stacked), stacked below that,
           original first; half-width column compaction in returnsLayout.css. */}
 <div className="returns-tables grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <div className="returns-table-original flex min-w-0 flex-col gap-3">
