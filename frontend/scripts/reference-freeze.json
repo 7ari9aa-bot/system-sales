@@ -313,7 +313,7 @@
   "src/cashier/routes/_authed/products.new.jsx": "017fa1ddd4c718f456b70b38e42909461712073ac035cbf2dd7f34ecb8f6516d",
   "src/cashier/routes/_authed/purchases.jsx": "bde0581470f05b0a89a55c1a9619abb4553eaae783bee1eef0f681c3cf3e217f",
   "src/cashier/routes/_authed/reports.jsx": "18f345ce2fdd280aceb09bded87f31184b6ac6d24c5549cc33c50b3bde8add78",
-  "src/cashier/routes/_authed/returns.index.jsx": "7099cca8e8e89365c750f5002f43dfb0018ff6bd34edfdc35b1675c80410b387",
+  "src/cashier/routes/_authed/returns.index.jsx": "21f0eb085ede6b083fb681cf154dbd5576d75af67361b34974ce8e7d3929a2fe",
   "src/cashier/routes/_authed/returns.log.jsx": "6387321eb44165484f8688acbfc048db31763d52e152830ae2f310627f6299a2",
   "src/cashier/routes/_authed/sales.$invoiceId.jsx": "235cbb8d262330ea7b286e7bc8f4f8783a0516b573f35559e2a8c0d54a47ec95",
   "src/cashier/routes/_authed/sales.index.jsx": "8514e596078c2b25af0c7e264b88b36e46ff58271b8157112e3aea544ca8aafd",

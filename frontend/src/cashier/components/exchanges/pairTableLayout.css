@@ -1,0 +1,221 @@
+/* Paired cashier tables (returns + exchange) — frontend mission phase 3
+ * (2026-12-23). HAMED's rule: both pages show their two tables side by
+ * side from 1024px, stacked below that in reading order (original first).
+ * The grid classes live in returns.index.jsx / exchanges.index.jsx.
+ *
+ * Why this file exists: the shared table components carry fixed-pixel
+ * columns sized for a full-width till (narrow set ~524px + flexible name).
+ * Side by side, the shell (248px sidebar + page padding) leaves each
+ * table only ~316px at a 1024 viewport, ~442px at 1280, ~485px at 1366
+ * (measured on the real screens). Nine/ten columns cannot fit 316px with
+ * a readable name (>=64px), an unclipped 3-digit row number and an
+ * unclipped 6-figure total, and the tables must never scroll sideways
+ * (e2e/cashier-table-columns.spec.js). So in the 1024–1799.98px range
+ * only, columns compact and the least-critical reference columns step
+ * aside by available width, returning as width grows:
+ *
+ *   grid <820px   (1024 till): row, name, qty, [condition], total, action
+ *   grid <970px   (~1280):     + size, colour
+ *   grid <1080px  (~1366):     original/replacement show every column;
+ *                              return-items still hides code + unit price
+ *   grid >=1080px (~1450+):    every column, compact widths
+ *
+ * Width is measured on the grid itself (container query), so collapsing
+ * the sidebar at a small till also brings the hidden columns back — the
+ * data is one sidebar toggle away, never gone. Money, quantity, the
+ * condition select and the action column are never hidden; the return
+ * items quantity stepper drops its +/- buttons below 970px grid width
+ * (the typed input, the primary path, stays) because condition + total
+ * leave no room for them at 316px.
+ *
+ * The table components are shared/frozen reference files and are not
+ * edited; these rules are scoped under .pair-tables, which only the
+ * returns and exchange pages render. At >=1800px and below 1024px
+ * (stacked) the original column design applies untouched.
+ *
+ * Column order — original/replacement: م، الباركود/كود الصنف، اسم المنتج
+ * (flexible), المقاس، اللون، الكمية، السعر، الإجمالي، إرجاع/حذف.
+ * Return items inserts حالة القطعة before الإجمالي (10 columns).
+ * Compact widths below: fixed set 403px (original) / 401px
+ * (replacement) / 465px (items) + flexible name, so name measures
+ * 87/89px (items 67px) at 1024, 143/145px (items 123px) at 1280 and
+ * 82/84px (items 124px, code/price still hidden there) at 1366. Row number (29px, 11px type) and
+ * total (88px, 11px type) keep >=7px slack over a 3-digit number /
+ * "123,456.00 ج.م" at the real fonts.
+ */
+.pair-tables {
+  /* Named: the table scroll viewports are containers too (Tailwind
+   * @container), and the tiers below must key off the grid width. */
+  container: pair / inline-size;
+}
+
+@media (min-width: 1024px) and (max-width: 1799.98px) {
+  /* Compact column widths (name column stays flexible). */
+  .pair-tables col:nth-child(1) {
+    width: 29px;
+  }
+  .pair-tables col:nth-child(2) {
+    width: 40px;
+  }
+  .pair-tables col:nth-child(4) {
+    width: 38px;
+  }
+  .pair-tables col:nth-child(5) {
+    width: 34px;
+  }
+  .pair-tables col:nth-child(7) {
+    width: 64px;
+  }
+  .pair-original col:nth-child(6) {
+    width: 34px;
+  }
+  .pair-original col:nth-child(8) {
+    width: 88px;
+  }
+  .pair-original col:nth-child(9) {
+    width: 76px;
+  }
+  .pair-replacement col:nth-child(6) {
+    width: 76px;
+  }
+  .pair-replacement col:nth-child(8) {
+    width: 88px;
+  }
+  .pair-replacement col:nth-child(9) {
+    width: 32px;
+  }
+  .pair-items col:nth-child(6) {
+    width: 76px;
+  }
+  .pair-items col:nth-child(8) {
+    width: 64px;
+  }
+  .pair-items col:nth-child(9) {
+    width: 88px;
+  }
+  .pair-items col:nth-child(10) {
+    width: 32px;
+  }
+
+  /* Type compaction so money and row numbers fit their columns with
+   * slack; cell padding is already 2px under an 860px container. */
+  .pair-tables tbody td:nth-child(1) {
+    font-size: 11px;
+  }
+  .pair-original tbody td:nth-child(8),
+  .pair-replacement tbody td:nth-child(8),
+  .pair-items tbody td:nth-child(9) {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .pair-tables tbody td:nth-child(7) {
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  .pair-items tbody td:nth-child(8) select {
+    font-size: 10px;
+    padding-inline: 2px;
+  }
+
+  /* Quantity steppers shrink to fit a 76px column (20+1+28+1+20 + cell
+   * padding); typing stays the primary path, buttons stay tappable. */
+  .pair-tables td:has(input[type="number"]) button {
+    width: 20px;
+    height: 20px;
+  }
+  .pair-tables td:has(input[type="number"]) input[type="number"] {
+    width: 28px;
+  }
+
+  /* Columns that step aside are zero-width and clipped, not display:none:
+   * display:none on col/th/td breaks the table grid (footer colspan cells
+   * shift, implicit columns appear and starve the name column). The data
+   * stays in the accessibility tree and returns with width. */
+  @container pair (max-width: 1079.98px) {
+    .pair-items col:nth-child(2),
+    .pair-items col:nth-child(7) {
+      width: 0;
+    }
+    .pair-items :is(thead th, tbody td:not([colspan])):nth-child(2),
+    .pair-items :is(thead th, tbody td:not([colspan])):nth-child(7) {
+      max-width: 0;
+      overflow: hidden;
+      padding-inline: 0;
+      border-inline-width: 0;
+      font-size: 0;
+      line-height: 0;
+      color: transparent;
+    }
+    .pair-items :is(thead th, tbody td:not([colspan])):nth-child(2) *,
+    .pair-items :is(thead th, tbody td:not([colspan])):nth-child(7) * {
+      font-size: 0;
+    }
+  }
+
+  /* Below 970px grid (~1280 till): code + unit price step aside on the
+   * original/replacement tables too, and the return-items stepper
+   * becomes input-only in a 40px column. The replacement search row
+   * keeps its input (colspan cell) and drops its blank filler cells. */
+  @container pair (max-width: 969.98px) {
+    .pair-original col:nth-child(2),
+    .pair-original col:nth-child(7),
+    .pair-replacement col:nth-child(2),
+    .pair-replacement col:nth-child(7) {
+      width: 0;
+    }
+    .pair-original :is(thead th, tbody td:not([colspan])):nth-child(2),
+    .pair-original :is(thead th, tbody td:not([colspan])):nth-child(7),
+    .pair-replacement :is(thead th, tbody td:not([colspan])):nth-child(2),
+    .pair-replacement :is(thead th, tbody td:not([colspan])):nth-child(7) {
+      max-width: 0;
+      overflow: hidden;
+      padding-inline: 0;
+      border-inline-width: 0;
+      font-size: 0;
+      line-height: 0;
+      color: transparent;
+    }
+    .pair-original :is(thead th, tbody td:not([colspan])):nth-child(2) *,
+    .pair-original :is(thead th, tbody td:not([colspan])):nth-child(7) *,
+    .pair-replacement :is(thead th, tbody td:not([colspan])):nth-child(2) *,
+    .pair-replacement :is(thead th, tbody td:not([colspan])):nth-child(7) * {
+      font-size: 0;
+    }
+    .pair-items col:nth-child(6) {
+      width: 40px;
+    }
+    .pair-items col:nth-child(8) {
+      width: 58px;
+    }
+    .pair-items tbody td:nth-child(6) button {
+      display: none;
+    }
+    .pair-items tbody td:nth-child(6) input[type="number"] {
+      width: 32px;
+    }
+  }
+
+  /* Below 820px grid (1024 till): size + colour step aside as well.
+   * What remains is the workflow: row, name, qty, condition (items),
+   * total, action — name still gets ~66-90px. */
+  @container pair (max-width: 819.98px) {
+    .pair-tables col:nth-child(4),
+    .pair-tables col:nth-child(5) {
+      width: 0;
+    }
+    .pair-tables :is(thead th, tbody td:not([colspan])):nth-child(4),
+    .pair-tables :is(thead th, tbody td:not([colspan])):nth-child(5) {
+      max-width: 0;
+      overflow: hidden;
+      padding-inline: 0;
+      border-inline-width: 0;
+      font-size: 0;
+      line-height: 0;
+      color: transparent;
+    }
+    .pair-tables :is(thead th, tbody td:not([colspan])):nth-child(4) *,
+    .pair-tables :is(thead th, tbody td:not([colspan])):nth-child(5) * {
+      font-size: 0;
+    }
+  }
+}
