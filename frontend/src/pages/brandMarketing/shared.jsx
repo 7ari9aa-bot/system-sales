@@ -1,5 +1,6 @@
 import React from "react";
 import { api } from "@/lib/api";
+import { bm, bmLocale, useBmLang } from "./i18n";
 
 /** Shared bits for the Brand Marketing pages: Arabic labels, compact
  * page chrome, one-line empty states, and the data hook. No huge cards,
@@ -50,29 +51,70 @@ export const GRANT_AR = {
   postpone_item: "اقتراح تأجيل عنصر",
 };
 
-export const ar = (v) => STATUS_AR[v] || "—";
-export const channelAr = (v) => CHANNEL_AR[v] || "قناة";
+const STATUS_EN = {
+  inactive: "Not activated", activating: "Activating", active: "On", paused: "Paused",
+  draft: "Draft", in_review: "Awaiting your review", changes_requested: "Changes requested",
+  approved: "Approved", rejected: "Rejected", scheduled: "Scheduled", published: "Published",
+  verified: "Published and verified", cancelled: "Cancelled", blocked: "Blocked",
+  planned: "Planned", superseded: "Old version", running: "Running", done: "Completed",
+  stopped: "Stopped", ambiguous: "Outcome uncertain", gate_pending: "Checked before publishing",
+  publishing: "Publishing now", failed: "Failed", expired: "Expired",
+  ok: "OK", unreadable: "Unreadable", unchecked: "Not checked yet",
+  owned: "Yours", licensed: "Licensed", unknown: "Rights unconfirmed",
+  restricted: "Restricted rights", connected: "Connected", not_connected: "Not connected",
+  in_stock: "In stock", low_stock: "Low stock", out_of_stock: "Out of stock",
+  available: "Available", unavailable: "Not available", shadow_only: "Trial mode only",
+  planned_not_scheduled_shadow: "Planned time — not actually scheduled",
+  planned_not_scheduled: "Planned time — not scheduled yet",
+  linked_publish_record: "Linked to a publishing record",
+};
+const CHANNEL_EN = {
+  facebook: "Facebook", instagram: "Instagram", messenger: "Messenger",
+  whatsapp: "WhatsApp", tiktok: "TikTok", web: "Website",
+};
+const KIND_EN = { original: "Original", generated: "Generated", rendered: "Rendered", template: "Template" };
+const LAYER_EN = {
+  constitution: "Constitution", voice: "Brand voice", audience: "Audience",
+  offers: "Offers", forbidden: "Forbidden",
+};
+const GRANT_EN = {
+  view_status: "View status", view_performance: "View performance",
+  open_screen: "Open screens", explain_provenance: "Explain provenance",
+  request_post: "Request a post", request_campaign: "Request a campaign",
+  request_week: "Request a week plan", request_content: "Request content",
+  pause: "Propose a pause", cancel_item: "Propose cancelling an item",
+  postpone_item: "Propose postponing an item",
+};
+const pick = (arMap, enMap, v, lang) => (lang === "en" ? enMap[v] : arMap[v]) || null;
+export const ar = (v, lang = "ar") => pick(STATUS_AR, STATUS_EN, v, lang) || "—";
+export const channelAr = (v, lang = "ar") =>
+  pick(CHANNEL_AR, CHANNEL_EN, v, lang) || bm(lang, "قناة", "Channel");
+export const kindAr = (v, lang = "ar") => pick(KIND_AR, KIND_EN, v, lang);
+export const layerAr = (v, lang = "ar") => pick(LAYER_AR, LAYER_EN, v, lang);
+export const grantAr = (v, lang = "ar") => pick(GRANT_AR, GRANT_EN, v, lang);
 /** Media formats the backend actually emits (platform_specs
  * MEDIA_FORMATS: feed/carousel/story); post/reel kept for older rows.
  * Null for unknown values so callers say so instead of guessing. */
 export const FORMAT_AR = {
   feed: "منشور", post: "منشور", carousel: "كاروسيل", story: "ستوري", reel: "ريل",
 };
-export const formatAr = (v) => FORMAT_AR[v] || null;
-export const fmtDate = (v) =>
-  v ? new Date(v).toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" }) : "غير محدد";
-export const fmtDay = (v) =>
-  v ? new Date(v).toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" }) : "غير محدد";
+const FORMAT_EN = { feed: "Post", post: "Post", carousel: "Carousel", story: "Story", reel: "Reel" };
+export const formatAr = (v, lang = "ar") => pick(FORMAT_AR, FORMAT_EN, v, lang);
+export const fmtDate = (v, lang = "ar") =>
+  v ? new Date(v).toLocaleString(bmLocale(lang), { dateStyle: "medium", timeStyle: "short" }) : bm(lang, "غير محدد", "Not set");
+export const fmtDay = (v, lang = "ar") =>
+  v ? new Date(v).toLocaleDateString(bmLocale(lang), { weekday: "long", day: "numeric", month: "long" }) : bm(lang, "غير محدد", "Not set");
 
 /** Arabic-only error surface: never echo raw English detail. */
-export function errorAr(e, fallback = "لم تكتمل العملية، حاول مرة أخرى.") {
-  if (e?.status === 404) return "تسويق البراند غير مفعّل بعد في هذه البيئة.";
+export function errorAr(e, fallback, lang = "ar") {
+  const fb = fallback ?? bm(lang, "لم تكتمل العملية، حاول مرة أخرى.", "The action did not complete, try again.");
+  if (e?.status === 404) return bm(lang, "تسويق البراند غير مفعّل بعد في هذه البيئة.", "Brand marketing is not activated in this environment yet.");
   if (e?.status === 403)
-    return "تسويق البراند غير متاح لحسابك الحالي — ربما غير مشمول في خطتك أو لا تسمح به صلاحيتك.";
-  if (e?.status === 409) return "الجدولة تحتاج تفعيلًا كاملًا، الوضع الحالي تجهيز ومراجعة فقط.";
+    return bm(lang, "تسويق البراند غير متاح لحسابك الحالي — ربما غير مشمول في خطتك أو لا تسمح به صلاحيتك.", "Brand marketing is not available to your current account — it may not be in your plan, or your permission does not allow it.");
+  if (e?.status === 409) return bm(lang, "الجدولة تحتاج تفعيلًا كاملًا، الوضع الحالي تجهيز ومراجعة فقط.", "Scheduling needs full activation; the current mode is preparation and review only.");
   const msg = e?.message || "";
-  if (msg && /[؀-ۿ]/.test(msg)) return msg;
-  return fallback;
+  if (lang !== "en" && msg && /[؀-ۿ]/.test(msg)) return msg;
+  return fb;
 }
 
 /** Compact page chrome: title row + scrollable content column. */
@@ -135,12 +177,13 @@ export function Pill({ children, tone = "muted" }) {
  * as the trial mode. Pages must not repeat this warning in footers
  * or section notes. */
 export function ShadowNote({ mode }) {
+  const lang = useBmLang();
   if (mode !== "shadow" && mode !== "off") return null;
   return (
     <p className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground" role="note">
       {mode === "shadow"
-        ? "وضع تجريبي — تجهيز ومراجعة فقط، لا نشر ولا جدولة فعلية."
-        : "تسويق البراند متوقف الآن — لا نشر ولا جدولة فعلية."}
+        ? bm(lang, "وضع تجريبي — تجهيز ومراجعة فقط، لا نشر ولا جدولة فعلية.", "Trial mode — preparation and review only, no real publishing or scheduling.")
+        : bm(lang, "تسويق البراند متوقف الآن — لا نشر ولا جدولة فعلية.", "Brand marketing is stopped now — no real publishing or scheduling.")}
     </p>
   );
 }
@@ -150,6 +193,7 @@ export function ShadowNote({ mode }) {
  * shell) and `path` is set; returns { state, data, error, reload }.
  */
 export function useMarketingData(path, { enabled = true } = {}) {
+  const lang = useBmLang();
   const [state, setState] = React.useState("loading");
   const [data, setData] = React.useState(null);
   const [error, setError] = React.useState("");
@@ -175,11 +219,11 @@ export function useMarketingData(path, { enabled = true } = {}) {
       return result;
     } catch (e) {
       if (seqRef.current !== seq) return null;
-      setError(errorAr(e, "حدثت مشكلة في التحميل، حاول مرة أخرى بعد قليل."));
+      setError(errorAr(e, bm(lang, "حدثت مشكلة في التحميل، حاول مرة أخرى بعد قليل.", "Something went wrong loading, try again shortly."), lang));
       setState("error");
       return null;
     }
-  }, [enabled, path]);
+  }, [enabled, path, lang]);
 
   React.useEffect(() => {
     reload();
@@ -189,14 +233,15 @@ export function useMarketingData(path, { enabled = true } = {}) {
 }
 
 export function DataState({ state, error, emptyText, emptyCta, onRetry, children }) {
+  const lang = useBmLang();
   if (state === "loading")
-    return <p className="py-2 text-sm text-muted-foreground" aria-live="polite">جارٍ التحميل…</p>;
+    return <p className="py-2 text-sm text-muted-foreground" aria-live="polite">{bm(lang, "جارٍ التحميل…", "Loading…")}</p>;
   if (state === "error")
     return (
       <div className="flex flex-wrap items-center gap-3 py-2 text-sm" role="alert">
-        <p className="text-destructive">{error || "حدثت مشكلة في التحميل."}</p>
+        <p className="text-destructive">{error || bm(lang, "حدثت مشكلة في التحميل.", "Something went wrong loading.")}</p>
         {onRetry ? (
-          <button type="button" className={btnGhost} onClick={onRetry}>حاول مرة أخرى</button>
+          <button type="button" className={btnGhost} onClick={onRetry}>{bm(lang, "حاول مرة أخرى", "Try again")}</button>
         ) : null}
       </div>
     );

@@ -7,5 +7,7 @@ const src = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)),
 // could not be closed with Escape.
 describe("CustomerDrawer dialog behaviour", () => {
   it("never blocks on window.alert", () => { expect(src).not.toMatch(/\balert\(/); });
-  it("closes on Escape", () => { expect(src).toContain('"Escape"'); });
+  it("closes on Escape, traps Tab and returns focus via the shared drawer hook", () => {
+    expect(src).toContain("useDrawerFocus");
+  });
 });

@@ -36,7 +36,21 @@ export function callButtonLabel({ calling, expanded }, t) {
   return t("salesAssistant.callStart");
 }
 
-export default function Composer({ value, onChange, onSend, disabled, error, threadId, focusNonce = 0 }) {
+export default function Composer({
+  value,
+  onChange,
+  onSend,
+  disabled,
+  error,
+  threadId,
+  focusNonce = 0,
+  // A turn is generating in THIS thread: the send button becomes the
+  // stop button (same slot, same size — behaviour, not a restyle) and
+  // Escape in the box stops it too, like every other chat surface.
+  generating = false,
+  onStop,
+  stoppedNotice = null,
+}) {
   const { t, lang } = useI18n();
   const voice = useVoice();
   const ref = React.useRef(null);
@@ -180,6 +194,11 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
           {error}
         </p>
       ) : null}
+      {stoppedNotice ? (
+        <p data-testid="assistant-stopped" role="status" className="mb-2 px-3 text-center text-[12.5px] text-muted-foreground">
+          {stoppedNotice}
+        </p>
+      ) : null}
       {voiceError ? (
         <p data-testid="assistant-voice-error" role="alert" className="mb-2 px-3 text-center text-[12.5px] text-destructive">
           {t(voiceError)}
@@ -233,6 +252,11 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
             onChange(e.target.value);
           }}
           onKeyDown={(e) => {
+            if (e.key === "Escape" && generating && onStop) {
+              e.preventDefault();
+              onStop();
+              return;
+            }
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing && e.keyCode !== 229) {
               e.preventDefault();
               submit();
@@ -322,17 +346,30 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
                 {listening ? <Square className="h-3.5 w-3.5 fill-current" /> : <Mic className="h-[18px] w-[18px]" />}
               </button>
             ) : null}
-            <button
-              type="button"
-              data-testid="assistant-send"
-              onClick={submit}
-              disabled={disabled || !value.trim() || value.length > 4000}
-              title={t("salesAssistant.send")}
-              aria-label={t("salesAssistant.send")}
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-95 disabled:opacity-30"
-            >
-              <ArrowUp className="h-[18px] w-[18px]" />
-            </button>
+            {generating && onStop ? (
+              <button
+                type="button"
+                data-testid="assistant-stop"
+                onClick={onStop}
+                title={t("salesAssistant.stopGenerating")}
+                aria-label={t("salesAssistant.stopGenerating")}
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-95"
+              >
+                <Square className="h-3.5 w-3.5 fill-current" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="assistant-send"
+                onClick={submit}
+                disabled={disabled || !value.trim() || value.length > 4000}
+                title={t("salesAssistant.send")}
+                aria-label={t("salesAssistant.send")}
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-95 disabled:opacity-30"
+              >
+                <ArrowUp className="h-[18px] w-[18px]" />
+              </button>
+            )}
           </span>
         </div>
       </div>

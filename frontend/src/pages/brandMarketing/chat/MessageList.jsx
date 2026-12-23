@@ -1,4 +1,5 @@
 import React from "react";
+import { bm, useBmLang } from "../i18n";
 import Markdown from "react-markdown";
 import { RotateCcw } from "lucide-react";
 import DecisionCard from "./DecisionCard";
@@ -64,9 +65,10 @@ const markdownComponents = {
 };
 
 function MessageRow({ message, cardBusy, onRetry, decidedCards, confirmedCards, ...cardHandlers }) {
+  const lang = useBmLang();
   const isMerchant = message.role === "merchant";
   const brainOff = !isMerchant && isBrainOffMessage(message);
-  const noticeLabel = systemNoticeLabel(message);
+  const noticeLabel = systemNoticeLabel(message, lang);
   return (
     <div
       className={isMerchant ? "flex flex-col items-start" : "flex flex-col items-stretch"}
@@ -104,10 +106,15 @@ function MessageRow({ message, cardBusy, onRetry, decidedCards, confirmedCards, 
       ) : null}
 
       {message.created_at || message.status === "pending" || noticeLabel
-        || message.status === "failed" ? (
+        || message.status === "failed" || message.status === "stopped" ? (
       <div className="flex flex-wrap items-center gap-2 px-1 pt-1 text-[11px] leading-4 text-muted-foreground">
-        {message.created_at ? <span>{formatTime(message.created_at)}</span> : null}
-        {message.status === "pending" ? <span>جارٍ الإرسال…</span> : null}
+        {message.created_at ? <span>{formatTime(message.created_at, lang)}</span> : null}
+        {message.status === "pending" ? <span>{bm(lang, "جارٍ الإرسال…", "Sending…")}</span> : null}
+        {message.status === "stopped" ? (
+          <span data-testid="bm-message-stopped">
+            {bm(lang, "توقّفت عن الانتظار — قد يصل الرد ويظهر في المحادثة بعد قليل.", "You stopped waiting — the answer may still land in this conversation shortly.")}
+          </span>
+        ) : null}
         {noticeLabel ? (
           <span
             className="rounded-md bg-surface px-1.5 py-0.5"
@@ -119,7 +126,7 @@ function MessageRow({ message, cardBusy, onRetry, decidedCards, confirmedCards, 
         {message.status === "failed" ? (
           <>
             <span className="text-destructive">
-              {isMerchant ? "لم تُرسل الرسالة." : "لم يكتمل الرد."}
+              {isMerchant ? bm(lang, "لم تُرسل الرسالة.", "The message was not sent.") : bm(lang, "لم يكتمل الرد.", "The reply did not complete.")}
             </span>
             <button
               type="button"
@@ -128,8 +135,8 @@ function MessageRow({ message, cardBusy, onRetry, decidedCards, confirmedCards, 
               data-testid="bm-message-retry"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              حاول مرة أخرى
-            </button>
+{bm(lang, "حاول مرة أخرى", "Try again")}
+</button>
           </>
         ) : null}
       </div>
@@ -152,6 +159,7 @@ export default function MessageList({
   confirmedCards,
   ...cardHandlers
 }) {
+  const lang = useBmLang();
   const scrollRef = React.useRef(null);
   const stickRef = React.useRef(true);
   const lastCountRef = React.useRef(0);
@@ -182,7 +190,7 @@ export default function MessageList({
       <div
         className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-3 py-5 sm:px-4"
         aria-live="polite"
-        aria-label="محادثة التسويق"
+        aria-label={bm(lang, "محادثة التسويق", "Marketing chat")}
       >
         {hasMore ? (
           <div className="text-center">
@@ -193,29 +201,27 @@ export default function MessageList({
               className="min-h-11 rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-2 disabled:opacity-50"
               data-testid="bm-load-older"
             >
-              {loadingOlder ? "جارٍ التحميل…" : "عرض رسائل أقدم"}
+              {loadingOlder ? bm(lang, "جارٍ التحميل…", "Loading…") : bm(lang, "عرض رسائل أقدم", "Show older messages")}
             </button>
           </div>
         ) : null}
 
         {loading ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">جارٍ تحميل المحادثة…</p>
+          <p className="py-10 text-center text-sm text-muted-foreground">{bm(lang, "جارٍ تحميل المحادثة…", "Loading the conversation…")}</p>
         ) : messages.length === 0 ? (
           <div className="py-14 text-center" data-testid="bm-chat-empty">
-            <h2 className="text-lg font-semibold text-foreground">اطلب من وكيل التسويق</h2>
+            <h2 className="text-lg font-semibold text-foreground">{bm(lang, "اطلب من وكيل التسويق", "Ask the marketing agent")}</h2>
             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-              اكتب طلبك بكلماتك المعتادة — فكرة، منشور، حملة. ما يُجهَّز يمر على
-              مراجعتك أولًا، والمحادثة لا تنشر ولا توافق بدلًا منك.
-            </p>
+{bm(lang, "اكتب طلبك بكلماتك المعتادة — فكرة، منشور، حملة. ما يُجهَّز يمر على مراجعتك أولًا، والمحادثة لا تنشر ولا توافق بدلًا منك.", "Write your request in your usual words — an idea, a post, a campaign. What is prepared passes your review first, and the chat never publishes or approves instead of you.")}
+</p>
             {brainConfigured === false ? (
               <p
                 className="mx-auto mt-3 max-w-md rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
                 data-testid="bm-brain-off-empty"
                 role="note"
               >
-                عقل التسويق غير مفعّل بعد في هذه البيئة — يمكنك كتابة طلبك وسيُسجَّل
-                في المحادثة، لكن لا رد ولا تجهيز حتى يُفعَّل.
-              </p>
+{bm(lang, "عقل التسويق غير مفعّل بعد في هذه البيئة — يمكنك كتابة طلبك وسيُسجَّل في المحادثة، لكن لا رد ولا تجهيز حتى يُفعَّل.", "The marketing brain is not activated in this environment yet — you can write your request and it will be recorded in the conversation, but there is no reply or preparation until it is activated.")}
+</p>
             ) : null}
           </div>
         ) : (
@@ -235,8 +241,8 @@ export default function MessageList({
         {sending ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
             <span className="h-2 w-2 animate-pulse rounded-full bg-muted-foreground" aria-hidden="true" />
-            جارٍ تجهيز الرد…
-          </p>
+{bm(lang, "جارٍ تجهيز الرد…", "Preparing the reply…")}
+</p>
         ) : null}
       </div>
     </div>

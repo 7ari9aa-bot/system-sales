@@ -249,7 +249,10 @@ describe("brand marketing clean chat", () => {
 
     fireEvent.keyDown(input, { key: "Enter" });
     fireEvent.keyDown(input, { key: "Enter" });
-    fireEvent.click(screen.getByTestId("bm-composer-send"));
+    // While the turn runs the send slot is the stop button, so there is
+    // no send button left to mash.
+    expect(screen.getByTestId("bm-composer-stop")).toBeTruthy();
+    expect(screen.queryByTestId("bm-composer-send")).toBeNull();
     await waitFor(() => expect(client.sendMessage).toHaveBeenCalledTimes(1));
     expect(screen.getByText("جارٍ تجهيز الرد…")).toBeTruthy();
 
