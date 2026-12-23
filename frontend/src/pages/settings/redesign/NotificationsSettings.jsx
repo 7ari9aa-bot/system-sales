@@ -28,7 +28,7 @@
  * approval". Those are gaps for the backend, recorded in the build log.
  */
 import React from "react";
-import { BellOff, Loader2, Mail, Smartphone, CheckCircle2 } from "lucide-react";
+import { BellOff, Loader2, Mail, Minus, Plus, Smartphone, CheckCircle2, X } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell from "@/components/settings/SettingsShell";
@@ -45,6 +45,8 @@ import { useRegistryAutosave } from "./useRegistryAutosave";
 import { useNotificationSounds } from "@/hooks/useNotificationSounds";
 import { SOUND_KEYS } from "@/lib/notificationSounds";
 import NotificationSoundPicker, { testNotificationContent } from "./NotificationSoundPicker";
+import { DsButton, DsSelect, IconButton } from "@/components/ds";
+import "@/components/ds/ds.css";
 
 const CHANNEL_ICON = { in_app: BellOff, email: Mail, push: Smartphone };
 
@@ -274,21 +276,18 @@ export function NotificationsSettings({ section: sectionProp = "index" } = {}) {
           data-testid="rd-test-notif-banner"
           className="mb-4 flex items-start gap-3 rounded-xl border border-border bg-surface p-3 shadow-sm"
         >
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
+          <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--ds-action)] font-semibold text-[var(--ds-action-ink)]">
             {demo.channel === "ms" ? "M" : "W"}
           </span>
           <span className="min-w-0">
             <span className="block text-[13.5px] font-semibold">{demo.title}</span>
             <span className="block text-[12.5px] text-muted-foreground">{demo.body}</span>
           </span>
-          <button
-            type="button"
-            aria-label={t("ls.close")}
-            className="ms-auto grid min-h-11 min-w-11 place-items-center text-muted-foreground"
-            onClick={() => setDemo(null)}
-          >
-            ✕
-          </button>
+          <span className="ms-auto">
+            <IconButton label={t("ls.close")} aria-label={t("ls.close")} variant="ghost" className="min-h-11 min-w-11" onClick={() => setDemo(null)}>
+              <X size={16} aria-hidden="true" />
+            </IconButton>
+          </span>
         </div>
       )}
 
@@ -318,30 +317,30 @@ export function NotificationsSettings({ section: sectionProp = "index" } = {}) {
           desc={t("rd.notif.events.lowStock.desc")}
         >
           <span className="flex items-center gap-2">
-            <span className="inline-flex items-center overflow-hidden rounded-lg border border-border">
-              <button
-                type="button"
-                aria-label={t("rd.notif.events.lowStock.less")}
+            <span className="inline-flex items-center gap-1">
+              <IconButton
+                label={t("rd.notif.events.lowStock.less")}
+                variant="secondary"
+                size="sm"
                 data-testid="rd-low-stock-less"
-                className="h-9 w-9 bg-muted text-[16px]"
-                disabled={!mayWrite || store.loading || !store.loaded}
+                disabled={!mayWrite || store.loading || !store.loaded || threshold <= 0}
                 onClick={() => stepThreshold(-1)}
               >
-                −
-              </button>
-              <span data-testid="rd-low-stock-threshold" className="min-w-12 text-center text-[13px] font-semibold">
+                <Minus size={16} aria-hidden="true" />
+              </IconButton>
+              <span data-testid="rd-low-stock-threshold" aria-live="polite" className="min-w-12 text-center text-[13px] font-semibold tabular-nums">
                 {pieceCountLabel(threshold, isAr)}
               </span>
-              <button
-                type="button"
-                aria-label={t("rd.notif.events.lowStock.more")}
+              <IconButton
+                label={t("rd.notif.events.lowStock.more")}
+                variant="secondary"
+                size="sm"
                 data-testid="rd-low-stock-more"
-                className="h-9 w-9 bg-muted text-[16px]"
                 disabled={!mayWrite || store.loading || !store.loaded}
                 onClick={() => stepThreshold(1)}
               >
-                +
-              </button>
+                <Plus size={16} aria-hidden="true" />
+              </IconButton>
             </span>
             <StateWord on={lowStockOn} />
             <Switch
@@ -358,20 +357,20 @@ export function NotificationsSettings({ section: sectionProp = "index" } = {}) {
           desc={t("rd.notif.events.digest.desc")}
           last
         >
-          <select
+          <DsSelect
             aria-label={t("rd.notif.events.digest")}
             data-testid="rd-notif-digest"
             value={store.values["notifications.digest_mode"] || "realtime"}
             disabled={!mayWrite || store.loading || !store.loaded}
             onChange={(event) => void saveStoreKey("notifications.digest_mode", event.target.value)}
-            className="rs-inline-input"
+            className="w-[180px] max-w-full"
           >
             {DIGEST_OPTIONS.map((option) => (
               <option key={option} value={option}>
                 {t(`rd.notif.events.digest.${option}`, option)}
               </option>
             ))}
-          </select>
+          </DsSelect>
         </SettingRow>
       </div>
       </Card>
@@ -505,7 +504,6 @@ export function NotificationsSettings({ section: sectionProp = "index" } = {}) {
             aria-label={t("notif.quiet.start")}
             dir="ltr"
             width="sm"
-            className="rs-inline-input-sm"
           />
           <span aria-hidden="true" className="text-muted-foreground">–</span>
           <SettingsTextInput
@@ -517,7 +515,6 @@ export function NotificationsSettings({ section: sectionProp = "index" } = {}) {
             aria-label={t("notif.quiet.end")}
             dir="ltr"
             width="sm"
-            className="rs-inline-input-sm"
           />
         </span>
         <span className="text-[12px] text-muted-foreground">
@@ -535,22 +532,21 @@ export function NotificationsSettings({ section: sectionProp = "index" } = {}) {
       <Card title={t("rd.notif.test.title")} desc={t("rd.notif.test.desc")} data-testid="rd-notif-card-test">
       <div className="rs-row">
         <p className="min-w-0 flex-[1_1_220px] text-[12.5px] leading-relaxed text-muted-foreground">{t("rd.notif.test.desc")}</p>
-        <button
+        <DsButton
           type="button"
           data-testid="rd-test-notif-wa"
           onClick={() => fireTestNotification("wa")}
-          className="rs-btn rs-btn-primary"
         >
           {t("rd.notif.test.wa")}
-        </button>
-        <button
+        </DsButton>
+        <DsButton
           type="button"
+          variant="secondary"
           data-testid="rd-test-notif-ms"
           onClick={() => fireTestNotification("ms")}
-          className="rs-btn rs-btn-ghost"
         >
           {t("rd.notif.test.ms")}
-        </button>
+        </DsButton>
       </div>
       </Card>
       )}
@@ -581,7 +577,7 @@ export function NotificationsSettings({ section: sectionProp = "index" } = {}) {
           </SettingsNotice>
         )}
         {(section === "delivery" || section === "quiet-hours") && (
-          <p className="text-[11.5px] leading-relaxed text-muted-foreground">{t("notif.footnote")}</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">{t("notif.footnote")}</p>
         )}
       </div>
       )}

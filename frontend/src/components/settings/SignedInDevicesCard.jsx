@@ -2,8 +2,9 @@ import React from "react";
 import { Laptop, LogOut, Loader2, ShieldAlert, Smartphone } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
-import { Badge } from "@/components/dashboard/ui";
 import { SettingsButton, SettingsNotice } from "@/components/settings/ui";
+import { StatusBadge } from "@/components/ds";
+import "@/components/ds/ds.css";
 
 /** Which devices are signed in to this account, and how to close them.
 
@@ -29,7 +30,7 @@ function formatMoment(value, lang) {
 function DeviceIcon({ device }) {
   const mobile = /iPhone|Android|iPad/i.test(device || "");
   const Icon = mobile ? Smartphone : Laptop;
-  return <Icon className="h-4 w-4 text-muted-foreground" />;
+  return <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />;
 }
 
 export default function SignedInDevicesCard({
@@ -56,11 +57,11 @@ export default function SignedInDevicesCard({
       )}
 
       {list == null ? (
-        <p className="py-3 text-[12.5px] text-muted-foreground" data-testid="devices-loading">
-          {t("security.devices.loading")}
-        </p>
+        <div className="space-y-2 py-3" data-testid="devices-loading" role="status" aria-label={t("security.devices.loading")}>
+          {[64, 48].map((w) => <div key={w} aria-hidden="true" className="ds-skeleton" style={{ width: `${w}%` }} />)}
+        </div>
       ) : list.length === 0 ? (
-        <p className="py-3 text-[12.5px] text-muted-foreground" data-testid="devices-empty">
+        <p className="py-3 text-[13px] leading-relaxed text-muted-foreground" data-testid="devices-empty">
           {t("security.devices.empty")}
         </p>
       ) : (
@@ -72,12 +73,12 @@ export default function SignedInDevicesCard({
                 <span className="flex items-center gap-2">
                   <DeviceIcon device={device.device} />
                   <span>{device.device}</span>
-                  {device.current && <Badge tone="success">{t("security.devices.current")}</Badge>}
+                  {device.current && <StatusBadge tone="success">{t("security.devices.current")}</StatusBadge>}
                 </span>
               }
               desc={
                 <span className="block space-y-0.5">
-                  <span className="block font-mono text-[11.5px]" dir="ltr">
+                  <span className="block font-mono text-xs tabular-nums" dir="ltr">
                     {device.ip || "—"}
                   </span>
                   <span className="block">
@@ -93,6 +94,7 @@ export default function SignedInDevicesCard({
                   variant="secondary"
                   size="sm"
                   disabled={busy}
+                  aria-busy={busy || undefined}
                   onClick={() => onRevoke?.(device)}
                   data-testid={`device-revoke-${device.id}`}
                 >
@@ -128,7 +130,7 @@ export default function SignedInDevicesCard({
           <ShieldAlert className="h-3.5 w-3.5" />
           {t("security.devices.revokeAll")}
         </SettingsButton>
-        <span className="text-[11.5px] text-muted-foreground">{t("security.devices.revokeAll.hint")}</span>
+        <span className="min-w-0 text-xs leading-relaxed text-muted-foreground">{t("security.devices.revokeAll.hint")}</span>
       </div>
     </SettingCard>
   );

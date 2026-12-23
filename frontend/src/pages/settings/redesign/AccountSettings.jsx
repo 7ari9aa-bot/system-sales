@@ -16,7 +16,7 @@
  */
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { BadgeCheck, Camera, Loader2, LogOut, ShieldQuestion, Trash2 } from "lucide-react";
+import { Camera, Loader2, LogOut, Save, Trash2 } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import { api } from "@/lib/api";
@@ -28,6 +28,8 @@ import AccountClosureCard from "@/components/settings/AccountClosureCard";
 import AccountAvatar from "@/components/dashboard/AccountAvatar";
 import { SettingsButton, SettingsTextInput, SettingsNotice } from "@/components/settings/ui";
 import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
+import { DsSelect, ProductDialog, StatusBadge } from "@/components/ds";
+import "@/components/ds/ds.css";
 import { SettingsFunctionNav } from "./SettingsFunctionNav";
 /** PATCH one account field. */
 export async function saveAccountField(apiFn, body) {
@@ -121,6 +123,7 @@ export function AccountSettings({ page: pageProp = "profile" }) {
     }
   }
 
+  const [confirmRemoveAvatar, setConfirmRemoveAvatar] = React.useState(false);
   const [signingOut, setSigningOut] = React.useState(false);
   const [signOutError, setSignOutError] = React.useState("");
   async function signOut() {
@@ -200,7 +203,7 @@ export function AccountSettings({ page: pageProp = "profile" }) {
                 size="sm"
                 className="text-destructive hover:text-destructive"
                 disabled={avatar.busy}
-                onClick={() => { if (window.confirm(t("rd.account.avatar.removeConfirm", "هل تريد إزالة صورة الحساب؟"))) void avatar.remove(); }}
+                onClick={() => setConfirmRemoveAvatar(true)}
               >
                 <Trash2 className="h-4 w-4" />
                 {t("account.avatar.remove")}
@@ -227,9 +230,9 @@ export function AccountSettings({ page: pageProp = "profile" }) {
                 className="min-w-[180px] flex-1"
                 data-testid="rd-account-name"
               />
-              <SettingsButton type="submit" size="sm" disabled={!nameChanged || savingName} title={!nameChanged ? t("rd.account.saveUnchanged") : undefined} data-testid="rd-account-name-save">
-                {savingName ? <Loader2 className="h-4 w-4 animate-spin" /> : <SaveIcon />}
-                {savingName ? "" : t("businessProfile.save")}
+              <SettingsButton type="submit" size="sm" aria-busy={savingName || undefined} disabled={!nameChanged || savingName} title={!nameChanged ? t("rd.account.saveUnchanged") : undefined} data-testid="rd-account-name-save">
+                {savingName ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" aria-hidden="true" />}
+                {t("businessProfile.save")}
               </SettingsButton>
             </div>
           </SettingRow>
@@ -244,19 +247,13 @@ export function AccountSettings({ page: pageProp = "profile" }) {
             <span className="text-[13px] font-medium" dir="ltr">{user?.email || "—"}</span>
             <span data-testid="profile-email-verified">
               {user?.email_verified ? (
-                <span className="inline-flex items-center gap-1 text-[12px] text-success">
-                  <BadgeCheck className="h-3.5 w-3.5" />
-                  {t("profile.email.verified")}
-                </span>
+                <StatusBadge tone="success">{t("profile.email.verified")}</StatusBadge>
               ) : (
-                <span className="inline-flex items-center gap-1 text-[12px] text-muted-foreground">
-                  <ShieldQuestion className="h-3.5 w-3.5" />
-                  {t("profile.email.unverified")}
-                </span>
+                <StatusBadge tone="warning">{t("profile.email.unverified")}</StatusBadge>
               )}
             </span>
             {!user?.email_verified && user?.email && (
-              <Link to={`/verify-email?email=${encodeURIComponent(user.email)}`} className="text-[12.5px] font-medium text-primary hover:underline">
+              <Link to={`/verify-email?email=${encodeURIComponent(user.email)}`} className="inline-flex min-h-11 items-center text-[13px] font-medium text-[var(--ds-action-soft-ink)] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-action)] sm:min-h-0">
                 {t("profile.email.verify")}
               </Link>
             )}
@@ -285,7 +282,7 @@ export function AccountSettings({ page: pageProp = "profile" }) {
               title={phone === (user?.phone || "") ? t("rd.account.saveUnchanged") : t("profile.phone.save")}
               data-testid="rd-account-phone-save"
             >
-              {savingField === "phone" ? <Loader2 className="h-4 w-4 animate-spin" /> : <SaveIcon />}
+              {savingField === "phone" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" aria-hidden="true" />}
               {t("businessProfile.save")}
             </SettingsButton>
           </div>
@@ -296,16 +293,16 @@ export function AccountSettings({ page: pageProp = "profile" }) {
           </SettingsNotice>
         )}
         <SettingRow label={t("rd.account.language")} desc={t("rd.account.language.desc")}>
-          <select
+          <DsSelect
             aria-label={t("rd.account.language")}
             data-testid="rd-account-language"
             value={lang}
             onChange={(event) => setLang(event.target.value)}
-            className="rs-inline-input"
+            className="w-[180px] max-w-full"
           >
             <option value="ar">{t("appearance.language.ar")}</option>
             <option value="en">{t("appearance.language.en")}</option>
-          </select>
+          </DsSelect>
         </SettingRow>
         <SettingRow label={t("workspace.role")} desc={tenant?.name || undefined}>
           <span className="text-[13px] font-medium">{roleLabel}</span>
@@ -343,15 +340,18 @@ export function AccountSettings({ page: pageProp = "profile" }) {
         </SectionRail>
         )}
       </div>
+      <ProductDialog
+        open={confirmRemoveAvatar}
+        title={t("account.avatar.remove")}
+        body={t("rd.account.avatar.removeConfirm", "هل تريد إزالة صورة الحساب؟")}
+        confirmLabel={t("account.avatar.remove")}
+        cancelLabel={t("ls.cancel")}
+        danger
+        busy={avatar.busy}
+        onCancel={() => setConfirmRemoveAvatar(false)}
+        onConfirm={() => { setConfirmRemoveAvatar(false); void avatar.remove(); }}
+      />
     </SettingsShell>
-  );
-}
-function SaveIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
-      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" />
-      <path d="M17 21v-8H7v8M7 3v5h8" />
-    </svg>
   );
 }
 

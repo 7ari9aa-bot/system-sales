@@ -1,18 +1,28 @@
 import React from "react";
+import { AlertTriangle, CheckCircle2, CircleAlert, HelpCircle } from "lucide-react";
 import { api } from "@/lib/api";
+import { DsButton } from "@/components/ds";
+import "@/components/ds/ds.css";
 import { capabilityLabel, sortCapabilities, stateLabel } from "@/lib/capabilityStates";
 
 /** Channels that have a Meta health report (the backend refuses any other). */
 const META_CHANNELS = new Set(["messenger", "facebook", "instagram", "whatsapp"]);
 
 const TONE = {
-  ok: "text-[var(--st-success)]",
-  warning: "text-[var(--st-warning)]",
-  error: "text-destructive",
-  unknown: "text-muted-foreground",
+  ok: "text-[var(--ds-success)]",
+  warning: "text-[var(--ds-warning)]",
+  error: "text-[var(--ds-danger)]",
+  unknown: "text-[var(--ds-ink-muted)]",
 };
 
-const MARK = { ok: "✓", warning: "!", error: "✕", unknown: "?" };
+// Status is icon + word, never colour or a bare glyph alone.
+const MARK = { ok: CheckCircle2, warning: AlertTriangle, error: CircleAlert, unknown: HelpCircle };
+const STATUS_WORD = {
+  ok: ["سليم", "OK"],
+  warning: ["تحذير", "Warning"],
+  error: ["خطأ", "Error"],
+  unknown: ["غير معروف", "Unknown"],
+};
 
 const CHECK_LABELS = {
   connection: ["الاتصال", "Connection"],
@@ -23,6 +33,11 @@ const CHECK_LABELS = {
   recent_failures: ["أحداث فشلت", "Failed events"],
   recent_activity: ["آخر نشاط", "Recent activity"],
 };
+
+function MarkIcon({ status }) {
+  const Mark = MARK[status] || MARK.unknown;
+  return <Mark aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />;
+}
 
 /** Whether this channel can show a health report: a Meta channel with a saved connection. */
 export function hasDiagnostics(channel) {
@@ -66,9 +81,9 @@ function DetailLines({ detail, isAr }) {
   if (detail.failed_events) lines.push([isAr ? "أحداث فاشلة" : "Failed events", String(detail.failed_events)]);
   if (!lines.length) return null;
   return (
-    <dl className="mt-0.5 space-y-0.5 text-[11px] text-muted-foreground">
+    <dl className="mt-1 space-y-1 text-xs text-muted-foreground">
       {lines.map(([name, value]) => (
-        <div key={name} className="flex gap-1.5">
+        <div key={name} className="flex gap-2">
           <dt className="shrink-0">{name}:</dt>
           <dd className="min-w-0 break-all" dir="ltr">{value}</dd>
         </div>
@@ -82,16 +97,17 @@ export function DiagnosticsReport({ report, isAr }) {
   if (!report) return null;
   const checks = sortChecks(report.checks);
   return (
-    <div data-testid="channel-diagnostics-report" className="mt-2 rounded-lg border border-border px-3 py-2">
-      <ul className="space-y-2">
+    <div data-testid="channel-diagnostics-report" className="mt-2 rounded-lg border border-border bg-[var(--ds-surface)] p-3">
+      <ul className="space-y-3">
         {checks.map((check) => (
-          <li key={check.key} data-status={check.status} className="text-[12px]">
-            <div className={`flex items-start gap-1.5 ${TONE[check.status] || TONE.unknown}`}>
-              <span aria-hidden="true" className="w-3 shrink-0 text-center font-semibold">{MARK[check.status] || MARK.unknown}</span>
+          <li key={check.key} data-status={check.status} className="text-xs leading-relaxed">
+            <div className={`flex items-start gap-2 ${TONE[check.status] || TONE.unknown}`}>
+              <MarkIcon status={check.status} />
               <div className="min-w-0">
+                <span className="sr-only">{(STATUS_WORD[check.status] || STATUS_WORD.unknown)[isAr ? 0 : 1]}: </span>
                 <span className="font-medium">{checkLabel(check.key, isAr)}</span>
                 <span className="text-foreground"> — {check.summary}</span>
-                {check.action && <div className="mt-0.5 text-foreground">{check.action}</div>}
+                {check.action && <div className="mt-1 text-foreground">{check.action}</div>}
                 <DetailLines detail={check.detail} isAr={isAr} />
               </div>
             </div>
@@ -114,19 +130,23 @@ export function CapabilityList({ capabilities, isAr }) {
   const list = sortCapabilities(capabilities);
   if (!list.length) return null;
   return (
-    <div data-testid="channel-capabilities" className="mt-3 border-t border-border pt-2">
-      <div className="mb-1 text-[11.5px] font-medium text-muted-foreground">
+    <div data-testid="channel-capabilities" className="mt-3 border-t border-border pt-3">
+      <div className="mb-2 text-xs font-medium text-muted-foreground">
         {isAr ? "الوظائف وحالتها" : "Capabilities"}
       </div>
-      <ul className="space-y-1.5">
+      <ul className="space-y-2">
         {list.map((capability) => (
-          <li key={capability.key} data-capability={capability.key} data-state={capability.state} className="text-[12px]">
-            <div className={capability.state === "available" ? "text-[var(--st-success)]" : capability.state === "not_implemented" ? "text-muted-foreground" : "text-[var(--st-warning)]"}>
-              <span aria-hidden="true" className="w-3 shrink-0 text-center font-semibold">{capability.state === "available" ? "✓" : "!"}</span>
-              <span className="font-medium">{capabilityLabel(capability.key, isAr)}</span>
-              <span className="text-foreground"> — {stateLabel(capability.state, isAr)}</span>
+          <li key={capability.key} data-capability={capability.key} data-state={capability.state} className="text-xs leading-relaxed">
+            <div className={`flex items-start gap-2 ${capability.state === "available" ? "text-[var(--ds-success)]" : capability.state === "not_implemented" ? "text-muted-foreground" : "text-[var(--ds-warning)]"}`}>
+              {capability.state === "available"
+                ? <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                : <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />}
+              <span className="min-w-0">
+                <span className="font-medium">{capabilityLabel(capability.key, isAr)}</span>
+                <span className="text-foreground"> — {stateLabel(capability.state, isAr)}</span>
+              </span>
             </div>
-            {capability.reason && <div className="ms-4 mt-0.5 text-[11.5px] text-foreground">{capability.reason}</div>}
+            {capability.reason && <div className="ms-6 mt-1 text-xs leading-relaxed text-foreground">{capability.reason}</div>}
           </li>
         ))}
       </ul>
@@ -155,20 +175,23 @@ export default function ChannelDiagnostics({ channel, isAr }) {
 
   return (
     <div className="mt-1">
-      <button
+      <DsButton
         type="button"
+        variant="ghost"
+        size="sm"
+        aria-expanded={state.phase === "done"}
         onClick={state.phase === "done" ? () => setState({ phase: "idle", report: null, error: "" }) : load}
+        loading={state.phase === "loading"}
         disabled={state.phase === "loading"}
-        className="text-[11.5px] text-primary underline-offset-2 hover:underline disabled:opacity-60"
       >
         {state.phase === "loading"
           ? (isAr ? "جارٍ الفحص…" : "Checking…")
           : state.phase === "done"
             ? (isAr ? "إخفاء التشخيص" : "Hide diagnostics")
             : (isAr ? "تشخيص القناة" : "Diagnose channel")}
-      </button>
+      </DsButton>
       {state.phase === "error" && (
-        <div role="alert" className="mt-1 text-[11.5px] text-destructive">{state.error}</div>
+        <div role="alert" className="mt-1 text-xs leading-relaxed text-[var(--ds-danger)]">{state.error}</div>
       )}
       {state.phase === "done" && <DiagnosticsReport report={state.report} isAr={isAr} />}
     </div>
