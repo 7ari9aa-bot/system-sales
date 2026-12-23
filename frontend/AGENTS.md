@@ -20,7 +20,7 @@ Locale and page-direction choices are intentional. Preserve them unless the user
 | `main.jsx`, `App.jsx` | Entry point and every route. Pages are lazy-loaded; `/cashier/*` mounts the cashier app. |
 | `pages/` | One file per screen (Inbox, Customers, AI, Analytics, Home...). `pages/settings/` has one file per settings tab. |
 | `cashier/` | The cashier (POS) as its own app: about 260 files, larger than the rest of the frontend. It has its own `components/`, `lib/`, `api/` and `routes/`, and its own `cashier.css`. Entry: `cashier/CashierApp.jsx`. |
-| `components/` | Shared pieces grouped by feature (`inbox/`, `customers/`, `dashboard/`, `settings/`). `components/ui/` is the shadcn/Radix kit; many of its files are unused on purpose, so do not delete them to tidy up. |
+| `components/` | Shared pieces grouped by feature (`inbox/`, `customers/`, `dashboard/`, `settings/`). `components/ui/` is the shadcn/Radix kit; many of its files are unused on purpose, so do not delete them to tidy up. The explicit intentional list + backing deps live in `src/design/intentionalUi.test.js`; adopting a primitive removes its line there. |
 | `lib/` | `api.js` (the only place that calls `fetch`; everything else goes through it, so add endpoints there or in `cashier/api/`), `AuthContext.jsx`, `i18n/` (`ar.js` and `en.js`, keep them in step), `query-client.js`. |
 | `hooks/` | Data hooks (`useCustomers`, `useApprovals`, `useSalesStats`...). |
 
