@@ -299,4 +299,8 @@ export const APP_PATH_PREFIXES = [
   // host 404 while in-app navigation worked. 'apps/new' only — /apps and
   // /apps/<vertical> are prerendered marketing pages, not the SPA.
   'choose-app', 'apps/new', 'setup', 'confirm-email-change',
+  // Design-system gallery (frontend mission phase 1): routed in App.jsx
+  // but missing here, so a cold /design-system answered the host 404
+  // while in-app navigation worked (live 2026-12-23).
+  'design-system',
 ];
