@@ -49,6 +49,7 @@ from app.modules.ai.agents.sales_intelligence.response import (
     allowed_numbers_from_facts,
     derived_numbers_from_facts,
     item_only_numbers,
+    labelled_item_facts,
     note_for_the_model,
     period_dates_from_evidence,
     recorded_days_from_evidence,
@@ -1048,6 +1049,7 @@ async def run_sales_analysis(
         item_only=item_only,
         stock_totals=stock_totals,
         window_days=window_days_from_evidence(evidence),
+        labelled_facts=labelled_item_facts(evidence),
     )
     rewritten: str | None = None
     if problems:

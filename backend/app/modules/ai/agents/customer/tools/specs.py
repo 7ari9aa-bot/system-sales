@@ -38,12 +38,15 @@ CUSTOMER_TOOL_SPECS: list[ToolSpec] = [
             "product, a type, or specs (color, material, size) — pass their "
             "words as `query` and the specs you understood as `attributes` "
             "(product properties) and `option_values` (variant options like "
-            "size). Words match with OR: one matching word is enough, and "
+            'size/colour — Arabic is fine: {"المقاس": "لارج", "اللون": '
+            '"الأسود"} resolves against however the shop stored it). '
+            "Words match with OR: one matching word is enough, and "
             "`total_matches` tells you how much is out there — many matches "
             "means show the best ones, zero means say nothing matched and "
             "retry once with a single word or a different spelling (تيشرت / "
             "تيشيرت) before telling the customer it is not found. Returns "
-            "each variant with product_id, exact price and an availability "
+            "each variant with product_id, its option_values (size/colour), "
+            "exact price and an availability "
             "status (متوفر / قليل / خلص / هيتجدد) plus the restock phrase "
             "when the item is out of stock. Do NOT use it for anything that "
             "is not a product the store sells."

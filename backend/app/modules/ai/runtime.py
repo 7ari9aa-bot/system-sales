@@ -2154,7 +2154,10 @@ class AgentRunner:
             from app.modules.ai.agents.customer import grounding, ledger
 
             facts = ledger.facts_from_tool_calls(tool_calls_made)
-            failure = grounding.check_grounding(content, facts) if facts else None
+            labelled = ledger.labelled_facts_from_tool_calls(tool_calls_made)
+            failure = (
+                grounding.check_grounding(content, facts, labelled=labelled) if facts else None
+            )
             if failure is not None:
                 logger.warning("ai.grounding_failed run=%s detail=%s", run.id, failure)
                 # §134's wall clock covers THIS call too. Only the first model
@@ -2211,7 +2214,10 @@ class AgentRunner:
                     # fact the run ran out of wall clock mid-correction.
                     content = None
                     decision, reason = "block", "wall_time_exhausted"
-                elif corrected and grounding.check_grounding(corrected, facts) is None:
+                elif (
+                    corrected
+                    and grounding.check_grounding(corrected, facts, labelled=labelled) is None
+                ):
                     content = corrected
                 else:
                     content = None

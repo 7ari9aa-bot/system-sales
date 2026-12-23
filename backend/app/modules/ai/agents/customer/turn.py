@@ -47,7 +47,10 @@ from app.modules.ai.agents.customer.grounding import (
     check_unsourced_numerals,
 )
 from app.modules.ai.agents.customer.intake import InboundTurn, build_turn
-from app.modules.ai.agents.customer.ledger import facts_from_tool_calls
+from app.modules.ai.agents.customer.ledger import (
+    facts_from_tool_calls,
+    labelled_facts_from_tool_calls,
+)
 from app.modules.ai.agents.customer.state import (
     StaleStateError,
     apply_patch,
@@ -604,7 +607,11 @@ async def run_customer_turn(
             # No regeneration HERE (§8): the runner already owns the one
             # grounded regen. A reply that survived it does not need a second
             # deterministic bounce; the deadline only reports lateness.
-            reason = check_grounding(result.content, facts)
+            reason = check_grounding(
+                result.content,
+                facts,
+                labelled=labelled_facts_from_tool_calls(result.tool_calls_made),
+            )
             if reason is None:
                 grounding = "ok"
             else:

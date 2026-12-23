@@ -921,9 +921,11 @@ class _CapturingSession:
         # statement and every shape assertion saw the plumbing instead.
         if isinstance(statement, TextClause):
             return _NoRows()
-        # Keep the FIRST statement: the handler builds its catalog SELECT before it reads the
-        # customer_agent.* settings, and only that SELECT carries the LIKE pattern under test.
-        if self.statement is None:
+        # Keep the first CATALOG statement: the handler reads the
+        # customer_agent.* settings before it builds the catalog SELECT
+        # (the out-of-stock drop is a query condition now), and only that
+        # SELECT carries the LIKE pattern under test.
+        if self.statement is None and "product_variants" in str(statement):
             self.statement = statement
         return _NoRows()
 
@@ -1102,8 +1104,11 @@ def test_search_catalog_matches_structured_specs_by_containment() -> None:
     Color lives in `products.attributes`, size in `product_variants.option_values`
     — neither is in a name the old ILIKE could reach.
     """
+    # Non-axis specs keep exact containment; size/colour resolve through
+    # the Arabic axis resolver instead (المقاس: لارج finds {"size": "L"}),
+    # pinned behaviourally in test_agents_grounding_apparel_truth.py.
     sql = _search_sql(
-        query="قميص", attributes={"color": "أحمر"}, option_values={"size": "M"}, limit=5
+        query="قميص", attributes={"material": "قطن"}, option_values={"fit": "slim"}, limit=5
     )
     assert sql.count("@>") == 2, sql
     assert "products.attributes" in sql

@@ -23,8 +23,9 @@ from app.modules.ai.agents.customer.tools import sellable_product_statuses
 
 # One round trip per verification batch: sellable status, then a per-variant
 # stock rollup (all warehouses), then the count of active variants whose
-# available (on_hand - reserved) is positive. A product with no variants
-# verifies as sellable with zero available variants.
+# available (on_hand - quarantined - reserved) is positive: units held
+# for inspection are on hand but not sellable, so they never verify a
+# match. A product with no variants verifies as sellable, zero available.
 _VERIFICATION_SQL = sa.text(
     """
     SELECT p.id AS product_id,
@@ -34,7 +35,7 @@ _VERIFICATION_SQL = sa.text(
     LEFT JOIN (
         SELECT v.id AS variant_id,
                v.product_id AS product_id,
-               COALESCE(SUM(b.on_hand - b.reserved), 0) AS available
+               COALESCE(SUM(b.on_hand - COALESCE(b.quarantined, 0) - b.reserved), 0) AS available
         FROM product_variants v
         LEFT JOIN inventory_balances b
             ON b.variant_id = v.id AND b.tenant_id = :tenant_id
