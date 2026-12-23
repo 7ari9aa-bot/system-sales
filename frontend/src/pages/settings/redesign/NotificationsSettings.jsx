@@ -284,7 +284,7 @@ export function NotificationsSettings({ section: sectionProp = "index" } = {}) {
             <span className="block text-[12.5px] text-muted-foreground">{demo.body}</span>
           </span>
           <span className="ms-auto">
-            <IconButton label={t("ls.close")} variant="ghost" onClick={() => setDemo(null)}>
+            <IconButton label={t("ls.close")} aria-label={t("ls.close")} variant="ghost" className="min-h-11 min-w-11" onClick={() => setDemo(null)}>
               <X size={16} aria-hidden="true" />
             </IconButton>
           </span>
