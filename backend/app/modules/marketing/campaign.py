@@ -481,12 +481,18 @@ class CampaignExecutionService:
         batch_size: int = DEFAULT_BATCH_SIZE,
     ) -> CampaignRun:
         """Process one batch of recipients. Idempotent — cursor-based."""
+        # Lock the run row for the whole batch: two pumps (duplicate
+        # outbox delivery, started+batch events racing) must serialize
+        # on the cursor, or both read the same cursor and every
+        # recipient in the batch gets the blast twice.
         run = (
             await session.execute(
-                select(CampaignRun).where(
+                select(CampaignRun)
+                .where(
                     CampaignRun.tenant_id == tenant_id,
                     CampaignRun.id == run_id,
                 )
+                .with_for_update()
             )
         ).scalar_one_or_none()
         if run is None:
@@ -531,9 +537,9 @@ class CampaignExecutionService:
     async def pause(session: AsyncSession, tenant_id: uuid.UUID, run_id: uuid.UUID) -> CampaignRun:
         run = (
             await session.execute(
-                select(CampaignRun).where(
-                    CampaignRun.tenant_id == tenant_id, CampaignRun.id == run_id
-                )
+                select(CampaignRun)
+                .where(CampaignRun.tenant_id == tenant_id, CampaignRun.id == run_id)
+                .with_for_update()
             )
         ).scalar_one_or_none()
         if run is None:
@@ -548,9 +554,9 @@ class CampaignExecutionService:
     async def resume(session: AsyncSession, tenant_id: uuid.UUID, run_id: uuid.UUID) -> CampaignRun:
         run = (
             await session.execute(
-                select(CampaignRun).where(
-                    CampaignRun.tenant_id == tenant_id, CampaignRun.id == run_id
-                )
+                select(CampaignRun)
+                .where(CampaignRun.tenant_id == tenant_id, CampaignRun.id == run_id)
+                .with_for_update()
             )
         ).scalar_one_or_none()
         if run is None:

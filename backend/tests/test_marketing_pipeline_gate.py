@@ -484,6 +484,25 @@ async def test_blast_failure_breakdown_counts_window_refusals(db, tenant_ctx):
     assert finished.status == "completed"
 
 
+def test_batch_pump_locks_run_row_against_concurrent_pumps():
+    """Duplicate outbox delivery / racing started+batch events must
+    serialize on the run row, or both pumps read the same cursor and
+    the batch's recipients get the blast twice. Static guard: the
+    per-test transactional harness cannot hold two committed
+    connections, so real lock contention is not executed here."""
+    import inspect
+
+    from app.workers import campaign_worker
+
+    for fn in (
+        CampaignExecutionService.process_batch,
+        CampaignExecutionService.pause,
+        CampaignExecutionService.resume,
+        campaign_worker.process_campaign_run_event,
+    ):
+        assert "with_for_update" in inspect.getsource(fn), fn.__qualname__
+
+
 # --- marketing cost into AI budget (DB) ----------------------------------------
 
 
