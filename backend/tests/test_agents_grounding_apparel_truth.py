@@ -70,6 +70,8 @@ def test_owner_spelled_number_must_be_measured():
     # The measured window may be named in words too: آخر تلاتين يوم = 30d.
     assert validate_answer("آخر تلاتين يوم مبيعاتك 500.", {"500"}, [], window_days={"30"}) == []
     assert validate_answer("آخر تلاتين يوم مبيعاتك 500.", {"500"}, [], window_days={"7"}) != []
+    # صفر is "none", not a measurement (the customer gate's 0 rule).
+    assert validate_answer("مفيش مبيعات، صفر.", set(), []) == []
 
 
 # ------------------------------------------------------------- variant swap --

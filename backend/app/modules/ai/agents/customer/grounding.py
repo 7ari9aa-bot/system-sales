@@ -128,6 +128,8 @@ def check_grounding(
             return f"ungrounded numeral: {numeral}"
     fact_values = _fact_values(facts)
     for spelled in spelled_numbers(reply):
+        if spelled.value == 0:
+            continue  # «صفر» is "none", linguistic — check_unsourced's 0 rule
         if spelled.value not in fact_values:
             return f"ungrounded spelled numeral: {spelled.text} ({spelled.value})"
     if labelled:

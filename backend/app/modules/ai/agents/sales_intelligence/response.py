@@ -417,6 +417,8 @@ def validate_answer(
         if _is_free(numeral):
             problems.append(f"free number in answer: {numeral}")
     for spelled in spelled_numbers(folded):
+        if spelled.value == 0:
+            continue  # «صفر» is "none", linguistic — the customer gate's 0 rule
         if spelled.value in numeric_allowed:
             continue
         following = folded[spelled.end : spelled.end + 24]
