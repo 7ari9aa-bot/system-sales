@@ -38,6 +38,10 @@ describe("review2-b returns/products fixes", () => {
     expect(src).toContain("pairTableLayout.css");
     expect(src).not.toContain("min-[1800px]:grid-cols-2");
     expect(src).not.toContain("2xl:grid-cols-2");
+    // Bottom scroll room at least the sticky actions bar (h-9 buttons +
+    // py-2 + border = 54px, ~102px when wrapped) plus a gap, so the
+    // totals card and second table scroll fully clear of the bar.
+    expect(src).toContain("pb-32");
   });
 
   it("product price keeps currency with the amount and filter selects have a positioned arrow", () => {
