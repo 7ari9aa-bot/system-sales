@@ -309,5 +309,14 @@ def _the_owner_asking():
     test that reads revenue has to say who is asking. The refusal itself is pinned in
     ``tests/test_si_money_metrics_need_finance.py``.
     """
-    with asking_with({"analytics:read", "finance:read", "purchasing:read"}):
+    with asking_with(
+        {
+            "analytics:read",
+            "finance:read",
+            "purchasing:read",
+            "orders:read",
+            "customers:read",
+            "conversations:read",
+        }
+    ):
         yield
