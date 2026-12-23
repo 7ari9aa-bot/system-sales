@@ -1590,6 +1590,7 @@ async def chat(
         session.add(reply)
         await session.flush()
         return reply
+    from app.core.organization_settings import marketing_locale
     from app.modules.marketing.models.contracts import (
         BrainRequest,
         CallContext,
@@ -1613,6 +1614,7 @@ async def chat(
                 user_id=user_id,
             ),
             goal=message,
+            locale=await marketing_locale(session, tenant_id),
             facts=facts,
             untrusted=(UntrustedContent(source="merchant_chat", text=message),),
         )
