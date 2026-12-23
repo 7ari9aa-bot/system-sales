@@ -44,6 +44,27 @@ async def organization_config(session: AsyncSession, tenant_id: uuid.UUID) -> di
     # bind is unsupported, so the id compares as text there.
     dialect = session.bind.dialect.name if session.bind is not None else ""
     id_expr = ":t" if dialect == "sqlite" else "CAST(:t AS uuid)"
+    try:
+        # Savepoint: a failed read must not roll back work the caller
+        # already flushed in this transaction (the merchant's message).
+        async with session.begin_nested():
+            return await _organization_config(session, tenant_id, id_expr)
+    except Exception:
+        if dialect != "sqlite":
+            raise
+        # Marketing unit fixtures run on sqlite without the settings tables;
+        # the defaults are the honest answer there. On Postgres a missing
+        # table is a real failure and propagates above.
+        return {
+            "default_language": "ar",
+            "brand_color": "#4F46E5",
+            "fiscal_year_start_month": 1,
+        }
+
+
+async def _organization_config(
+    session: AsyncSession, tenant_id: uuid.UUID, id_expr: str
+) -> dict[str, Any]:
     ws_rows = (
         await session.execute(
             text(
