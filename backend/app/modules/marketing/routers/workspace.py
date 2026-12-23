@@ -740,6 +740,10 @@ async def control_action(ctx: WriteCtx, body: ControlIn):
             "CONFLICT": 409,
             "ALREADY_PUBLISHED": 409,
             "STALE_CONFIRMATION": 409,
+            "CONFIRMATION_NOT_REQUESTED": 409,
+            "CONFIRMATION_SAME_TURN": 409,
+            "CONFIRMATION_EXPIRED": 409,
+            "CONFIRMATION_CONSUMED": 409,
         }.get(exc.code, 422)
         raise HTTPException(
             status_code=status, detail={"code": exc.code, "message": str(exc)}

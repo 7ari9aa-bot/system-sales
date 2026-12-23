@@ -132,6 +132,13 @@ _REGISTRY: dict[str, RiskLevel] = {
     # L1 read in v2 kernel terms.
     "si_marketing": RiskLevel.LOW,
     "si_marketing_control": RiskLevel.MEDIUM,
+    # V2 prepare tools (flag-gated, default off): each writes a plan/draft
+    # row and executes nothing itself — MEDIUM like si_memory, never LOW.
+    "si_prepare_product_update": RiskLevel.MEDIUM,
+    "si_prepare_product_variant_add": RiskLevel.MEDIUM,
+    "si_prepare_purchase_draft": RiskLevel.MEDIUM,
+    "si_prepare_stock_adjustment": RiskLevel.MEDIUM,
+    "si_prepare_setting_change": RiskLevel.MEDIUM,
     # Retired owner-assistant tool names, kept so historical tool-call rows
     # still classify: the reads they named live in the tools above.
     "si_why": RiskLevel.LOW,
