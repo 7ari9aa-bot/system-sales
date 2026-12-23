@@ -32,6 +32,7 @@ from app.core.errors import ValidationError
 from app.modules.ai.agents.sales_intelligence import marketing_tools as mt
 from app.modules.ai.agents.sales_intelligence.permissions import asking_with
 from app.modules.marketing import workspace_service as svc
+from app.modules.marketing.screens_models import MarketingAssistantGrant
 from app.modules.marketing.studio.models import (
     MarketingStudioApproval,
     MarketingStudioArtifact,
@@ -100,6 +101,7 @@ async def session():
         MarketingPlanItem.__table__,
         MarketingControlEvent.__table__,
         MarketingChatMessage.__table__,
+        MarketingAssistantGrant.__table__,
     ]
     async with engine.begin() as conn:
         await conn.run_sync(lambda sync: Base.metadata.create_all(sync, tables=tables))
@@ -307,6 +309,27 @@ async def test_confirmed_cancel_is_two_step_hash_bound(session):
     )
     assert replay["replayed"] is True
     assert replay["item_status"] == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_revoked_grant_refuses_control_action(session):
+    """Revoking a capability on the Accounts screen must bind the main
+    Control API too, not only the marketing-chat proposal path."""
+    session.add(
+        MarketingAssistantGrant(
+            tenant_id=TENANT, capability="pause", granted=False, granted_by=USER
+        )
+    )
+    await session.flush()
+    with pytest.raises(svc.WorkspaceError) as exc:
+        await _control(session, "pause")
+    assert exc.value.code == "GRANT_REVOKED"
+    assert (await svc.get_profile(session, TENANT)).status == "active"
+    refused = await _events(session, allowed=False)
+    assert any(e.action == "pause" for e in refused)
+    # A capability with no grant row stays allowed (grants only narrow).
+    status = await _control(session, "view_status")
+    assert status["status"] == "active"
 
 
 @pytest.mark.asyncio

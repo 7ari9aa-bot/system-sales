@@ -180,6 +180,20 @@ class RateLimitExceededError(DomainError):
     retryable = True
 
 
+class AIKillSwitchError(RateLimitExceededError):
+    """The v1 global kill switch (AI_KILL_SWITCH) is engaged.
+
+    Defined in core so every live AI surface — gateway calls, voice
+    sessions — refuses with the same code without importing the ai
+    module. ``ai.budget`` subclasses it with its budget-exhausted error
+    so existing graceful paths keep catching it there.
+    """
+
+    code = "ai_kill_switch_engaged"
+    default_message = "AI service is stopped by the operator kill switch"
+    retryable = False
+
+
 class InsufficientStockError(DomainError):
     code = "insufficient_stock"
     http_status = 409

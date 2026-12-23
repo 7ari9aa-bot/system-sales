@@ -41,6 +41,66 @@ class GetStoreInfoArgs(_StrictArgs):
     question: str | None = Field(default=None, min_length=1, max_length=1000)
 
 
+async def _return_exchange_policy(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
+    """The till-enforced return/exchange windows as structured facts.
+
+    The merchant's written policy is free text and may say a different number
+    (or nothing); the cashier path enforces these settings
+    (``pos.return_max_days`` / ``pos.exchange_max_days``), so the agent quotes
+    the window from here and the prose only for conditions. Semantics mirror
+    ``PosService._ensure_within_window`` exactly: exchange 0/null means "same
+    as returns", a null return window means no fixed limit, and 0 return days
+    means same-day only (elapsed days must not exceed the window).
+    ``is_default`` says the shop never set the key — the default is still what
+    the till enforces. A branch override can narrow the window per branch,
+    which this conversation cannot see, so its existence is stated instead of
+    promising the shop-wide number everywhere.
+    """
+    # Read-only bound SQL, like the deposit rule below: importing the
+    # settings service here would grow the ai -> settings import ratchet,
+    # and the tenant-scope row plus the registry defaults (30 / 0 / the
+    # reason list, settings/registry.py) are the whole resolution at shop
+    # scope — these keys have no workspace inheritance.
+    rows = (
+        await session.execute(
+            text(
+                "SELECT key, value->'v' AS v, scope FROM tenant_settings "
+                "WHERE tenant_id = :tenant_id AND scope IN ('tenant', 'branch') "
+                "AND key IN ('pos.return_max_days', 'pos.exchange_max_days', "
+                "'pos.return_reasons')"
+            ),
+            {"tenant_id": tenant_id},
+        )
+    ).all()
+    tenant_values = {r.key: r.v for r in rows if r.scope == "tenant"}
+    branch_override = any(
+        r.scope == "branch" and r.key in ("pos.return_max_days", "pos.exchange_max_days")
+        for r in rows
+    )
+
+    def _days(key: str, default: int) -> int | None:
+        if key not in tenant_values:
+            return default
+        value = tenant_values[key]
+        return None if value is None else int(value)
+
+    return_days = _days("pos.return_max_days", 30)
+    exchange_days = _days("pos.exchange_max_days", 0)
+    if not exchange_days:  # 0 or null: same window as returns
+        exchange_days = return_days
+    reasons = tenant_values.get("pos.return_reasons")
+    if not isinstance(reasons, list):
+        reasons = ["size", "defect", "changed_mind", "wrong_item"]
+    return {
+        "return_max_days": return_days,
+        "exchange_max_days": exchange_days,
+        "return_window_is_default": "pos.return_max_days" not in tenant_values,
+        "exchange_window_is_default": "pos.exchange_max_days" not in tenant_values,
+        "branch_windows_may_differ": branch_override,
+        "return_reasons": [str(r) for r in reasons][:20],
+    }
+
+
 async def _get_store_info(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -173,7 +233,17 @@ async def _get_store_info(
             if rule is not None
             else None
         )
-    if not items and result.get("deposit_policy") is None:
+    # Topic-only, not "all": an all-topic pull with no knowledge must stay
+    # fact-free, or grounding turns strict on every general question and a
+    # customer's own echoed number gets withheld. The prompt routes return
+    # and exchange questions to their exact topics.
+    if topic in {"return", "exchange"}:
+        result["return_exchange_policy"] = await _return_exchange_policy(session, tenant_id)
+    if (
+        not items
+        and result.get("deposit_policy") is None
+        and result.get("return_exchange_policy") is None
+    ):
         result["note"] = (
             "لا توجد معلومات منشورة مطابقة لهذا الطلب — متخترعش سياسة، قول إنها مش متاحة."
         )

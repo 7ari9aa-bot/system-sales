@@ -48,7 +48,12 @@ CUSTOMER_TOOL_SPECS: list[ToolSpec] = [
             "each variant with product_id, its option_values (size/colour), "
             "exact price and an availability "
             "status (متوفر / قليل / خلص / هيتجدد) plus the restock phrase "
-            "when the item is out of stock. Do NOT use it for anything that "
+            "when the item is out of stock. When stock is low, "
+            "`available_quantity` carries the exact sellable count — state "
+            "it when the customer asks for more than that, never promise "
+            "more. When the customer asks about TWO products, search for "
+            "each one (parallel calls in the same round) and quote each "
+            "price from its own result. Do NOT use it for anything that "
             "is not a product the store sells."
         ),
         args_schema=SearchCatalogArgs,

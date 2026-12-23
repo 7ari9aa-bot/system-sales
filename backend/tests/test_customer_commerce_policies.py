@@ -121,7 +121,10 @@ async def test_exact_policy_beyond_thirty_rows_ignores_unavailable_search(
     assert "ranking" not in exact  # Exact topics never enter semantic retrieval.
     assert "deposit_policy" not in exact
     assert check_grounding("الاسترجاع خلال 14 يوم", _facts(exact)) is None
-    assert check_grounding("الاسترجاع خلال 30 يوم", _facts(exact)) is not None
+    # The till-enforced structured window (default 30) rides beside the prose;
+    # the prompt makes the structured number win when they disagree.
+    assert exact["return_exchange_policy"]["return_max_days"] == 30
+    assert check_grounding("الاسترجاع خلال 45 يوم", _facts(exact)) is not None
 
 
 @pytest.mark.parametrize(
@@ -170,9 +173,17 @@ async def test_missing_topic_never_falls_back_to_unrelated_or_hidden_text(
     await db.flush()
     info = await _info(db, tenant_id, topic=topic, question="Please give me the policy")
     assert info["items"] == [] and info["truncated"] is False
+    assert "ranking" not in info
+    if topic in ("return", "exchange"):
+        # No prose, but the till-enforced window is a structured fact: the
+        # hidden 77/88/99-day texts must not leak, the setting (30) may.
+        assert info["return_exchange_policy"]["return_max_days"] == 30
+        facts = _facts(info)
+        for hidden in ("77", "88", "99"):
+            assert check_grounding(f"المهلة {hidden} يوم", facts) is not None
+        return
     # The note is read by the model: it must both state the fact and forbid inventing.
     assert "متخترعش" in info["note"]
-    assert "ranking" not in info
     assert _facts(info) == []
     if topic == "deposit":
         assert info["deposit_policy"] is None
@@ -192,8 +203,8 @@ async def test_blank_exact_policy_is_not_published_evidence(db, tenant_ctx, blan
     await db.flush()
     info = await _info(db, tenant_ctx.tenant_id, topic="return")
     assert info["items"] == []
-    assert "note" in info
-    assert _facts(info) == []
+    # Blank prose is not evidence; the structured till window still is.
+    assert info["return_exchange_policy"]["return_max_days"] == 30
 
 
 @pytest.mark.parametrize(("count", "size"), [(31, 1), (5, 1490), (1, 7000)])

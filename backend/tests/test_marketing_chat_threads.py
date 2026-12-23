@@ -93,6 +93,13 @@ async def session():
     async with engine.begin() as conn:
         await conn.run_sync(lambda sync: Base.metadata.create_all(sync, tables=tables))
         # approval_preview (decision card) reads public catalog tables.
+        # organization_config (marketing locale) reads the settings tables.
+        for ddl in (
+            "CREATE TABLE tenants (id TEXT PRIMARY KEY, workspace_id TEXT)",
+            "CREATE TABLE workspace_settings (workspace_id TEXT, key TEXT, value JSON)",
+            "CREATE TABLE tenant_settings (tenant_id TEXT, key TEXT, value JSON, scope TEXT)",
+        ):
+            await conn.execute(sa.text(ddl))
         await conn.execute(sa.text("ATTACH DATABASE ':memory:' AS public"))
         await conn.execute(
             sa.text("CREATE TABLE public.tenants (id TEXT PRIMARY KEY, name TEXT, timezone TEXT)")

@@ -101,6 +101,21 @@ async def _voice_gate(
 VoiceCtx = Annotated[TenantContext, Depends(_voice_gate)]
 
 
+def _require_ai_not_killed(surface: str) -> None:
+    """AI_KILL_SWITCH stops NEW live voice work, never the exits.
+
+    Opening a session, minting its stream ticket/transport, previewing a
+    voice and connecting the audio socket are all doors to a paid model
+    session, so each refuses while the switch is engaged — the switch
+    previously covered only gateway chat/embed calls, and voice kept
+    billing through an incident. Read/interrupt/handoff/close stay open:
+    an emergency stop must never trap a call that is already live.
+    """
+    from app.core.ai_kill_switch import enforce_ai_kill_switch
+
+    enforce_ai_kill_switch(surface)
+
+
 class StartSessionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -165,6 +180,7 @@ def _respond(record, *, thread_id: uuid.UUID | None = None) -> SessionResponse: 
 
 @router.post("/sessions", response_model=SessionResponse, status_code=201)
 async def start_session(ctx: VoiceCtx, body: StartSessionRequest) -> SessionResponse:
+    _require_ai_not_killed("voice:session_start")
     manager = _manager(ctx)
     # A replayed browser key reopens the call that is already running; a fresh key starts one.
     # The rest of the platform is told which, in the same commit that opens the call, so a live
@@ -286,6 +302,7 @@ async def open_transport(ctx: VoiceCtx, session_id: uuid.UUID) -> TransportRespo
     A session from another shop answers 404 exactly like an id that never existed, and a control
     plane with no media plane configured answers 503 rather than a credential that cannot connect.
     """
+    _require_ai_not_killed("voice:transport")
     record = await _authorized(ctx, session_id)
     try:
         credential = _transport().issue_for(record)
@@ -331,6 +348,7 @@ async def open_stream_ticket(ctx: VoiceCtx, session_id: uuid.UUID) -> StreamTick
     signed with the app secret, bound to this session and this shop, and valid for
     a minute — long enough to open one stream, too short to be worth stealing.
     """
+    _require_ai_not_killed("voice:stream_ticket")
     record = await _authorized(ctx, session_id)
     # No runtime chosen (VOICE_RUNTIME=off, the default) = no door minted:
     # a ticket to a call that will be refused is a lie the screen repeats.
@@ -1002,7 +1020,10 @@ async def preview_voice(ctx: VoiceCtx, voice_id: str) -> Response:
     if voice_id not in VOICES_BY_ID:
         raise NotFoundError(f"voice {voice_id} not found")
     # Before the cache: a sample synthesised while GPT-Live was on
-    # must not keep serving after the runtime is switched off.
+    # must not keep serving after the runtime is switched off — and the
+    # same for the AI kill switch, which is an operator stop, not a
+    # cache-warming opportunity.
+    _require_ai_not_killed("voice:preview")
     _require_preview_runtime()
     audio = _preview_cache_get(voice_id)
     if audio is None:
@@ -1411,6 +1432,15 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
     if grant.session_id != str(session_id) or grant.tenant_id != claims.tenant_id:
         # The ticket and the grant must name the same call and the same shop.
         await websocket.close(code=1008)
+        return
+    # A ticket minted before AI_KILL_SWITCH was flipped must not open a
+    # paid provider session after it. 1011, like an unconfigured runtime:
+    # the socket is refused, nothing is listening on the other side.
+    from app.core.ai_kill_switch import ai_kill_switch_engaged
+
+    if ai_kill_switch_engaged():
+        logger.warning("voice.kill_switch_refused session=%s", session_id)
+        await websocket.close(code=1011)
         return
 
     # One live call per session, owned by the newest socket. A second tab, or a reload that beat
