@@ -1618,6 +1618,7 @@ async def chat_turn(
             {"model": None, "reason": "brain_not_configured"},
         )
 
+    from app.core.organization_settings import marketing_locale
     from app.modules.marketing.models.contracts import (
         AdapterError,
         BrainRequest,
@@ -1661,6 +1662,7 @@ async def chat_turn(
                     user_id=user_id,
                 ),
                 goal=message,
+                locale=await marketing_locale(session, tenant_id),
                 facts=tuple(facts),
                 untrusted=tuple(untrusted),
                 history=tuple(

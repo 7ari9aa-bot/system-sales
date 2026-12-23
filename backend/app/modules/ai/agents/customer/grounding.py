@@ -35,6 +35,7 @@ from app.modules.ai.arabic_numbers import (
     spelled_numbers,
     spelled_values,
 )
+from app.modules.ai.english_numbers import english_numbers, english_values
 
 _ARABIC_INDIC = str.maketrans(
     {
@@ -107,15 +108,70 @@ def _fact_values(facts: list[str]) -> set[Decimal]:
             except InvalidOperation:
                 continue
         values.update(spelled_values(fact))
+        values.update(english_values(fact))
     return values
+
+
+def _clause_values(clause: str) -> set[Decimal]:
+    values: set[Decimal] = set()
+    for numeral in extract_numerals(clause):
+        try:
+            values.add(Decimal(numeral))
+        except InvalidOperation:
+            continue
+    values.update(spelled_values(clause))
+    values.update(english_values(clause))
+    return values
+
+
+# A customer-stated figure may be echoed back («اشتريت من 25 يوم» ->
+# «حضرتك اشتريت من 25 يوم», «عايز 10» -> «مش 10، المتاح 3») — that is the
+# customer's own fact about themselves, and withholding it handed two
+# answerable conversations to a human. The echo is NOT a licence to
+# affirm a price the customer invented («هاخده بـ50 جنيه» -> «تمام 50
+# جنيه»): a numeral in a money/discount clause still needs a tool fact.
+_MONEY_CLAUSE = re.compile(
+    r"جنيه|سعر|خصم|تخفيض|%|٪|percent|pounds?|egp|discount|price",
+    re.IGNORECASE,
+)
+_CLAUSE_SPLIT_EARLY = re.compile(r"[.!؟?\n،,;؛]+")
+
+
+def _customer_values(customer_message: str | None) -> set[Decimal]:
+    """Customer-stated numerals that may be echoed: non-money clauses only.
+
+    A figure the customer stated AS money («هاخده بـ50 جنيه») is a price
+    they invented, not a fact about themselves, so it never becomes
+    echoable — however the reply phrases it, currency word or not.
+    """
+    values: set[Decimal] = set()
+    for clause in _CLAUSE_SPLIT_EARLY.split(customer_message or ""):
+        if not _MONEY_CLAUSE.search(clause):
+            values.update(_clause_values(clause))
+    return values
+
+
+def _echoed(reply: str, value: Decimal, customer_values: set[Decimal]) -> bool:
+    """True when ``value`` is the customer's own figure, echoed non-monetarily.
+
+    Every clause stating the value must be free of money wording: one
+    money clause carrying it («50 جنيه») is a price affirmation, and the
+    customer's say-so never grounds that.
+    """
+    if value not in customer_values:
+        return False
+    for clause in _CLAUSE_SPLIT_EARLY.split(reply):
+        if value in _clause_values(clause) and _MONEY_CLAUSE.search(clause):
+            return False
+    return True
 
 
 def check_grounding(
     reply: str,
     facts: list[str],
-    customer_message: str | None = None,
     *,
     labelled: list[dict] | None = None,
+    customer_message: str | None = None,
 ) -> str | None:
     """A failure reason when some numeral matches no fact, else None.
 
@@ -125,28 +181,45 @@ def check_grounding(
     values like any other: «خمسمية» is grounded by a 500 fact and by
     nothing else. With ``labelled`` rows, a clause naming one variant may
     not borrow another variant's price or availability (see
-    ``check_labelled_binding``) — an echo never exempts that binding.
-
-    A numeral echoed from the customer's own message is not a claim either:
-    "اشتريت من 25 يوم" answered with "…وحضرتك اشتريت من 25 يوم" restates
-    what the customer said, exactly as check_unsourced_numerals already
-    allows when no tool ran. Without this, using any tool made the echo
-    illegal and a correct policy answer was withheld. The echo is read in
-    digits and spelled alike, matching check_unsourced_numerals.
+    ``check_labelled_binding``).
     """
-    echoed = extract_numerals(customer_message or "")
-    echoed_values = {Decimal(e) for e in echoed} | set(spelled_values(customer_message or ""))
-    for numeral in extract_numerals(reply):
-        if Decimal(numeral) in echoed_values:
-            continue
-        if not any(_numeral_matches_fact(numeral, fact) for fact in facts):
-            return f"ungrounded numeral: {numeral}"
     fact_values = _fact_values(facts)
+    customer_values = _customer_values(customer_message)
+    # Digit fractions (1/2) are one value, not the numerals 1 and 2: blank
+    # their spans before the digit scan, then judge the fraction itself.
+    english = english_numbers(reply)
+    digit_reply = reply
+    for number in english:
+        if "/" in number.text:
+            digit_reply = (
+                digit_reply[: number.start]
+                + " " * (number.end - number.start)
+                + digit_reply[number.end :]
+            )
+    for numeral in extract_numerals(digit_reply):
+        if any(_numeral_matches_fact(numeral, fact) for fact in facts):
+            continue
+        if _echoed(reply, Decimal(numeral), customer_values):
+            continue
+        return f"ungrounded numeral: {numeral}"
     for spelled in spelled_numbers(reply):
         if spelled.value == 0:
             continue  # «صفر» is "none", linguistic — check_unsourced's 0 rule
-        if spelled.value not in fact_values and spelled.value not in echoed_values:
-            return f"ungrounded spelled numeral: {spelled.text} ({spelled.value})"
+        if spelled.value in fact_values:
+            continue
+        if _echoed(reply, spelled.value, customer_values):
+            continue
+        return f"ungrounded spelled numeral: {spelled.text} ({spelled.value})"
+    for number in english:
+        if number.value == 0:
+            continue  # «zero» is "none", same rule as صفر
+        if number.value in fact_values:
+            continue
+        if number.percent_equivalent is not None and number.percent_equivalent in fact_values:
+            continue  # «half price» against a tool-returned 50 (percent)
+        if _echoed(reply, number.value, customer_values):
+            continue
+        return f"ungrounded spelled numeral: {number.text} ({number.value})"
     if labelled:
         return check_labelled_binding(reply, labelled)
     return None
@@ -264,6 +337,7 @@ def check_labelled_binding(reply: str, labelled: list[dict]) -> str | None:
             continue
         values = [Decimal(n) for n in extract_numerals(segment)]
         values += spelled_values(segment)
+        values += english_values(segment)
         for value in values:
             if any(value in (labelled[i].get("numbers") or ()) for i in mentioned):
                 continue
@@ -314,7 +388,18 @@ def check_unsourced_numerals(reply: str, customer_message: str | None) -> str | 
         except InvalidOperation:
             continue
     echoed.extend(spelled_values(customer_message or ""))
-    for numeral in extract_numerals(reply):
+    echoed.extend(english_values(customer_message or ""))
+    # Digit fractions are one value (see check_grounding).
+    english = english_numbers(reply)
+    digit_reply = reply
+    for number in english:
+        if "/" in number.text:
+            digit_reply = (
+                digit_reply[: number.start]
+                + " " * (number.end - number.start)
+                + digit_reply[number.end :]
+            )
+    for numeral in extract_numerals(digit_reply):
         try:
             value = Decimal(numeral)
         except InvalidOperation:
@@ -324,4 +409,7 @@ def check_unsourced_numerals(reply: str, customer_message: str | None) -> str | 
     for spelled in spelled_numbers(reply):
         if spelled.value != 0 and spelled.value not in echoed:
             return f"unsourced spelled numeral: {spelled.text} ({spelled.value})"
+    for number in english:
+        if number.value != 0 and number.value not in echoed:
+            return f"unsourced spelled numeral: {number.text} ({number.value})"
     return None

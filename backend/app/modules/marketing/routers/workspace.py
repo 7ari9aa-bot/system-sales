@@ -735,6 +735,7 @@ async def control_action(ctx: WriteCtx, body: ControlIn):
     except svc.WorkspaceError as exc:
         status = {
             "FORBIDDEN": 403,
+            "GRANT_REVOKED": 403,
             "SCREEN_CONFIRMATION_REQUIRED": 403,
             "NOT_FOUND": 404,
             "CONFLICT": 409,

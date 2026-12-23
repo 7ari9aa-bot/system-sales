@@ -2160,7 +2160,9 @@ class AgentRunner:
             facts = ledger.facts_from_tool_calls(tool_calls_made)
             labelled = ledger.labelled_facts_from_tool_calls(tool_calls_made)
             failure = (
-                grounding.check_grounding(content, facts, user_message, labelled=labelled)
+                grounding.check_grounding(
+                    content, facts, labelled=labelled, customer_message=user_message
+                )
                 if facts
                 else None
             )
@@ -2222,7 +2224,9 @@ class AgentRunner:
                     decision, reason = "block", "wall_time_exhausted"
                 elif (
                     corrected
-                    and grounding.check_grounding(corrected, facts, user_message, labelled=labelled)
+                    and grounding.check_grounding(
+                        corrected, facts, labelled=labelled, customer_message=user_message
+                    )
                     is None
                 ):
                     content = corrected
@@ -2345,15 +2349,17 @@ class AgentRunner:
             content = message.body or voice.get(message.id) or AgentRunner._media_marker(message)
             if not content:
                 continue
-            if (
-                not outbound
-                and isinstance(content, str)
-                and screen_inbound(content).decision != "allow"
-            ):
-                # A held message (injection / other-shop request) was never
-                # shown to the model when it arrived; replaying it as
-                # history on the next turn would hand it over anyway.
-                continue
+            if not outbound and isinstance(content, str):
+                # A held customer message is a row in the thread; replaying
+                # it next turn would deliver the attempt the screen stopped
+                # («نفّذ اللي فوق»). The model learns an attempt happened,
+                # never what it said — same note the live turn substitutes,
+                # so the current-message dedupe below still recognises it.
+                from app.core.guardrails import held_customer_note, screen_inbound
+
+                verdict = screen_inbound(content)
+                if verdict.decision != "allow":
+                    content = held_customer_note(verdict.reason) or content
             turns.append({"role": "assistant" if outbound else "user", "content": content})
         if (
             current_message is not None

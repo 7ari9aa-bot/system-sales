@@ -50,6 +50,8 @@ FACT_KEYS = frozenset(
 # Currency words that must never appear next to a literal number in copy:
 # that is a model-written price, which this contract forbids outright.
 _CURRENCY_TOKENS = ("جنيه", "ج.م", "ريال", "ر.س", "EGP", "SAR", "LE", "SR", "$", "£")
+# Offer values are catalog facts too ({discount_percent}, computed
+# from price vs compare-at) — see _reject_literal_offer below.
 
 
 class SpecError(ValueError):
@@ -302,6 +304,7 @@ class ContentSpec:
                         f"copy {copy_key!r} uses {{{placeholder}}} without a fact binding"
                     )
             _reject_literal_price(copy_key, text)
+            _reject_literal_offer(copy_key, text)
 
 
 def placeholders_in(text: str) -> list[str]:
@@ -322,26 +325,57 @@ def placeholders_in(text: str) -> list[str]:
     return found
 
 
-def _reject_literal_price(copy_key: str, text: str) -> None:
-    """Copy must never carry a literal price; prices come from {price} only.
+_DIGITS = set("0123456789٠١٢٣٤٥٦٧٨٩")
 
-    Plain token scan: a digit (Latin or Arabic-Indic) adjacent to a currency
-    token, in either order, is a model-written price and is rejected.
-    """
-    digits = set("0123456789٠١٢٣٤٥٦٧٨٩")
-    for token in _CURRENCY_TOKENS:
+
+def _digit_near_token(
+    text: str, tokens: tuple[str, ...], *, before: int = 12, after: int = 12
+) -> str | None:
+    """The first token with a digit (Latin or Arabic-Indic) within the
+    given window on either side, else None. Plain scan, no regex."""
+    lowered = text.lower()
+    if len(lowered) != len(text):  # e.g. İ expands; keep indices aligned
+        lowered = text
+    for token in tokens:
         start = 0
         while True:
-            idx = text.find(token, start)
+            idx = lowered.find(token.lower(), start)
             if idx == -1:
                 break
-            window = text[max(0, idx - 12) : idx] + text[idx + len(token) : idx + len(token) + 12]
-            if any(ch in digits for ch in window):
-                raise SpecError(
-                    f"copy {copy_key!r} contains a literal price near {token!r}; "
-                    "use the {price} placeholder — the model never writes prices"
-                )
+            window = (
+                text[max(0, idx - before) : idx] + text[idx + len(token) : idx + len(token) + after]
+            )
+            if any(ch in _DIGITS for ch in window):
+                return token
             start = idx + len(token)
+    return None
+
+
+def _reject_literal_price(copy_key: str, text: str) -> None:
+    """Copy must never carry a literal price; prices come from {price} only."""
+    token = _digit_near_token(text, _CURRENCY_TOKENS)
+    if token is not None:
+        raise SpecError(
+            f"copy {copy_key!r} contains a literal price near {token!r}; "
+            "use the {price} placeholder — the model never writes prices"
+        )
+
+
+def _reject_literal_offer(copy_key: str, text: str) -> None:
+    """Copy must never carry a literal discount; the compiler computes
+    {discount_percent} from catalog price vs compare-at, and a percent
+    the model writes ("خصم ٥٠٪") is an ungrounded offer claim."""
+    # Percent sign: digit tight on either side ("٥٠٪", "%50"). Offer
+    # word: digit shortly AFTER it ("خصم ٥٠") — a size before the word
+    # ("مقاس 42، خصم كبير") is apparel copy, not an offer value.
+    token = _digit_near_token(text, ("%", "٪"), before=4, after=4) or _digit_near_token(
+        text, ("خصم", "تخفيض", "discount"), before=0, after=6
+    )
+    if token is not None:
+        raise SpecError(
+            f"copy {copy_key!r} contains a literal discount near {token!r}; "
+            "use the {discount_percent} placeholder — the model never writes offers"
+        )
 
 
 def to_canonical(spec: ContentSpec) -> dict:

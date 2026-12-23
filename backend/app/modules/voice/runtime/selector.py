@@ -55,7 +55,23 @@ def resolve_voice_runtime(settings=None) -> VoiceRuntime:
 
 
 def require_voice_runtime(settings=None) -> VoiceRuntime:
-    """Resolve, and refuse ``off`` — for doors that open a paid call."""
+    """Resolve, and refuse ``off`` — for doors that open a paid call.
+
+    The v1 AI kill switch (AI_KILL_SWITCH) refuses here too: it is the
+    operator emergency stop for every LIVE AI surface, and a live voice
+    call is the most expensive one. It used to stop gateway chat/embed
+    calls only, so flipping it mid-incident left GPT-Live/Pipecat calls
+    opening and billing. Every door that can open a call (stream ticket,
+    browser call builder, voice preview) already passes through here.
+    """
+    if settings is None:
+        from app.core.config import get_settings
+
+        settings = get_settings()
+    if getattr(settings, "ai_kill_switch", False):
+        raise VoiceRuntimeUnavailable(
+            "AI service is stopped by the operator kill switch (AI_KILL_SWITCH)"
+        )
     runtime = resolve_voice_runtime(settings)
     if runtime is VoiceRuntime.OFF:
         raise VoiceRuntimeUnavailable(

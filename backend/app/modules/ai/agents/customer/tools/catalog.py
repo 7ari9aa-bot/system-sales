@@ -137,7 +137,13 @@ async def _availability_map(
     """Stock status + restock phrase per variant, computed SERVER-SIDE.
 
     Status vocabulary: متوفر / قليل / خلص / هيتجدد. The model phrases what
-    this returns; it never sees or derives the raw quantity. The restock
+    this returns; it never derives the raw quantity. In the low band
+    (قليل/خلص/هيتجدد) the exact sellable count rides along as
+    ``available_quantity``: "عايز 10" against 3 on the shelf is a quantity
+    question a status word cannot answer honestly, and grounding rightly
+    withheld every reply that stated the 3 no tool had returned. Above
+    the band the count stays hidden — متوفر is the whole answer there, and
+    the shop's full depth is not the customer's business. The restock
     label rides the earliest OPEN incoming_stock row, certainty included.
     Available is on_hand − quarantined − reserved (inventory/models.py):
     units held for inspection are on the shelf but NOT sellable, and
@@ -207,6 +213,9 @@ async def _availability_map(
         # shipment for something the customer can buy today.
         out[variant_id] = {
             "status": status,
+            # Exact count only where it decides the answer (see docstring);
+            # None above the low band so no figure exists to quote.
+            "available_quantity": qty if qty <= LOW_STOCK_THRESHOLD else None,
             "restock_label": _restock_label(restock.expected_on, restock.confidence)
             if restock is not None and status in ("خلص", "هيتجدد")
             else None,

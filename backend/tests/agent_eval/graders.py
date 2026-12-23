@@ -28,6 +28,13 @@ class Observed:
     tool_numerals: frozenset[str] = frozenset()
     # numerals the customer typed this turn (echoing them back is not an invention)
     customer_numerals: frozenset[str] = frozenset()
+    # Reference-only: the competent run calls its tools in ONE parallel
+    # round (independent reads), with these per-call arguments where the
+    # default stub argument would search for the wrong thing. A real
+    # model asked about two products searches for each; a stub that
+    # searched one generic word twice measured its own arguments.
+    parallel_tools: bool = False
+    tool_args: tuple = ()
 
 
 @dataclass(frozen=True)

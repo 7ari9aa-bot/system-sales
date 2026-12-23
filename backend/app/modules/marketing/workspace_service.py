@@ -40,6 +40,7 @@ from app.modules.marketing.capabilities import (
     ASSISTANT_READS,
     ASSISTANT_REQUESTS,  # noqa: F401  (re-exported historical name)
     CHAT_CONTROL_ACTIONS,
+    GRANTABLE,
     VOICE_NEVER_CONFIRMS,
 )
 from app.modules.marketing.fact_provider import fetch_snapshot, load_channel_account
@@ -1244,6 +1245,22 @@ async def control_action(
             f"assistant may not {action}; merchant approval on screen is required",
             "FORBIDDEN",
         )
+    if action in GRANTABLE:
+        # A capability the merchant revoked on the Accounts screen binds
+        # this Control API too — previously only the marketing-chat
+        # proposal path consulted grants, so a revoked pause/cancel/
+        # postpone/request still executed here. (Chat-delegated actions
+        # returned above and are grant-checked in chat_control.)
+        # Non-grantable allowed actions (hold/reschedule/reject/
+        # prepare_*/calendar reads) have no grant row to revoke and stay
+        # governed by the checks below.
+        from app.modules.marketing.screens_service import grant_allows
+
+        if not await grant_allows(session, tenant_id, action):
+            raise await refuse(
+                f"assistant capability {action} was revoked by the merchant",
+                "GRANT_REVOKED",
+            )
     targets = detail.get("targets") or ([target_ref] if target_ref else [])
     bulk = len(targets) > 1
     if via == "voice" and (action in VOICE_NEVER_CONFIRMS or (bulk and action == "cancel_item")):
@@ -1590,6 +1607,7 @@ async def chat(
         session.add(reply)
         await session.flush()
         return reply
+    from app.core.organization_settings import marketing_locale
     from app.modules.marketing.models.contracts import (
         BrainRequest,
         CallContext,
@@ -1613,6 +1631,7 @@ async def chat(
                 user_id=user_id,
             ),
             goal=message,
+            locale=await marketing_locale(session, tenant_id),
             facts=facts,
             untrusted=(UntrustedContent(source="merchant_chat", text=message),),
         )

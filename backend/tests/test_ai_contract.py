@@ -101,7 +101,7 @@ def _app(session: Any = None) -> FastAPI:
         role_code="owner",
         # settings:write + settings:read: the trace routes are operator-gated
         # (P1-3) and the owner role carries both.
-        permission_codes={"settings:write", "settings:read", "billing:read"},
+        permission_codes={"settings:write", "settings:read", "billing:read", "ai:approve"},
     )
 
     app = FastAPI()

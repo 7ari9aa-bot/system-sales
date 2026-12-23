@@ -21,6 +21,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.errors import AIKillSwitchError as _CoreAIKillSwitchError
 from app.core.errors import RateLimitExceededError
 from app.modules.ai.models import AIBudgetReservation, AIUsage, BudgetPolicy
 
@@ -595,7 +596,7 @@ class AIBudgetExhaustedError(RateLimitExceededError):
     retryable = False
 
 
-class AIKillSwitchError(AIBudgetExhaustedError):
+class AIKillSwitchError(_CoreAIKillSwitchError, AIBudgetExhaustedError):
     """The v1 global kill switch (AI_KILL_SWITCH) is engaged.
 
     Subclasses the budget-exhausted error on purpose: every caller already
@@ -617,7 +618,9 @@ def ai_kill_switch_engaged() -> bool:
     operator flipping it during a live incident stopped nothing that was
     actually answering customers.
     """
-    return bool(getattr(get_settings(), "ai_kill_switch", False))
+    from app.core.ai_kill_switch import ai_kill_switch_engaged as _engaged
+
+    return _engaged(get_settings())
 
 
 def enforce_ai_kill_switch(surface: str) -> None:
