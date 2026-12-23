@@ -11,6 +11,11 @@ import {
 import {
   DETAIL_METRICS, PeriodBar, periodLabel, useAnalytics, usePeriodState,
 } from "./analyticsShared";
+import { Card, DsButton, Notice, PageHeader, PageState } from "@/components/ds";
+import "@/components/ds/ds.css";
+
+const FOCUS =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)]";
 
 /**
  * صفحة تفاصيل مقياس واحد — قالب واحد للـ9 مقاييس: سؤال، إجابة، رقم رئيسي
@@ -297,20 +302,25 @@ export default function AnalyticsDetail() {
     const slot = (W - 80) / Math.max(pts.length, 1);
     const bw = Math.max(2, Math.min(64, slot - 6));
     const zeroY = 110 + (max / span) * 340;
+    // Export paints with the live ds tokens (theme-aware), never hex
+    // literals that would drift from the page the merchant saw.
+    const cssVar = (name) =>
+      getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const ink = cssVar("--ds-ink"), muted = cssVar("--ds-ink-muted");
     const bars = pts.map((p, i) => {
       const v = num(p.value);
       const h = Math.max(2, (Math.abs(v) / span) * 340);
       const x = 40 + i * slot;
       const y = v >= 0 ? zeroY - h : zeroY;
-      return `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="4" fill="${v < 0 ? "#dc2626" : "#0f766e"}"/>` +
-        `<text x="${x + bw / 2}" y="${v >= 0 ? y - 6 : y + h + 18}" font-size="15" text-anchor="middle" fill="#111">${esc(view.chart.format(p.value))}</text>` +
-        `<text x="${x + bw / 2}" y="${base + 22}" font-size="13" text-anchor="middle" fill="#555">${esc(p.label)}</text>`;
+      return `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="4" fill="${v < 0 ? cssVar("--ds-danger") : cssVar("--ds-action")}"/>` +
+        `<text x="${x + bw / 2}" y="${v >= 0 ? y - 6 : y + h + 18}" font-size="15" text-anchor="middle" fill="${ink}">${esc(view.chart.format(p.value))}</text>` +
+        `<text x="${x + bw / 2}" y="${base + 22}" font-size="13" text-anchor="middle" fill="${muted}">${esc(p.label)}</text>`;
     }).join("");
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">` +
-      `<rect width="${W}" height="${H}" fill="#ffffff"/>` +
-      `<text x="${W - 40}" y="44" font-size="26" font-weight="bold" text-anchor="end" fill="#111">${esc(title)}</text>` +
-      `<text x="${W - 40}" y="76" font-size="17" text-anchor="end" fill="#555">${esc(periodLabel(shownPeriod, t))} · ${esc(basis)}</text>` +
-      `<line x1="40" x2="${W - 40}" y1="${zeroY}" y2="${zeroY}" stroke="#ccc"/>` +
+      `<rect width="${W}" height="${H}" fill="${cssVar("--ds-surface")}"/>` +
+      `<text x="${W - 40}" y="44" font-size="26" font-weight="bold" text-anchor="end" fill="${ink}">${esc(title)}</text>` +
+      `<text x="${W - 40}" y="76" font-size="17" text-anchor="end" fill="${muted}">${esc(periodLabel(shownPeriod, t))} · ${esc(basis)}</text>` +
+      `<line x1="40" x2="${W - 40}" y1="${zeroY}" y2="${zeroY}" stroke="${cssVar("--ds-line")}"/>` +
       bars + `</svg>`;
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
     const img = new Image();
@@ -332,44 +342,42 @@ export default function AnalyticsDetail() {
   };
 
   return (
-    <div className="animate-fade-in bg-background text-foreground">
-      <nav aria-label={t("analytics.detail.back")} className="flex items-center gap-1 px-4 pt-4 text-[13px] lg:px-6">
-        <Link to={`/analytics${periodSuffix}`} className="font-semibold text-primary hover:underline">
+    <div data-density="ledger" className="analytics-proto flex w-full animate-fade-in flex-col gap-3 text-[var(--ds-ink)]">
+      <nav aria-label={t("analytics.detail.back")} className="flex items-center gap-1 text-[13px]">
+        <Link to={`/analytics${periodSuffix}`} className={`font-semibold text-[var(--ds-action-soft-ink)] hover:underline ${FOCUS}`}>
           {t("analytics.detail.back")}
         </Link>
         <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
-        <span className="text-muted-foreground">{title}</span>
+        <span className="min-w-0 truncate text-[var(--ds-ink-muted)]">{title}</span>
       </nav>
-      <h1 className="px-4 text-[20px] font-bold leading-snug lg:px-6">{title}</h1>
-      <div className="px-4 lg:px-6"><PeriodBar period={period} custom={custom} setPeriod={setPeriod} data={data} /></div>
+      <PageHeader title={title} />
+      <PeriodBar period={period} custom={custom} setPeriod={setPeriod} data={data} />
 
       {status === "error" && !data ? (
-        <div role="alert" className="flex flex-wrap items-center gap-3 border-y border-border rounded-2xl border border-border bg-card shadow-card p-4 text-[13px] text-muted-foreground">
-          <span>{t("analytics.error")}</span>
-          <button type="button" onClick={retry} className="font-semibold text-primary underline">
-            {t("common.retry", "Retry")}
-          </button>
-        </div>
+        <Card style={{ padding: 16 }}>
+          <PageState
+            kind="error"
+            title={t("analytics.error")}
+            action={{ label: t("common.retry", "Retry"), onClick: retry }}
+          />
+        </Card>
       ) : !data || !view ? (
-        <div className="grid gap-5" aria-busy="true">
-          <div className="h-[84px] animate-pulse bg-card" />
-          <div className="h-[360px] animate-pulse bg-card" />
+        <div className="grid gap-3" aria-busy="true">
+          <div className="h-[84px] animate-pulse rounded-[var(--ds-card-radius)] border border-[var(--ds-line)] bg-[var(--ds-surface)]" />
+          <div className="h-[360px] animate-pulse rounded-[var(--ds-card-radius)] border border-[var(--ds-line)] bg-[var(--ds-surface)]" />
           <span className="sr-only">{t("common.loading", "Loading…")}</span>
         </div>
       ) : (
         <>
         {stale || status === "error" ? (
-          <p role="alert" className="border-y border-border rounded-2xl border border-border bg-card shadow-card px-3.5 py-2 text-[12.5px]">
-            {t("analytics.stalePeriod")}{" "}
-            <button type="button" onClick={retry} className="font-semibold text-primary underline">
-              {t("common.retry", "Retry")}
-            </button>
-          </p>
+          <Notice tone="warning" action={{ label: t("common.retry", "Retry"), onClick: retry }}>
+            {t("analytics.stalePeriod")}
+          </Notice>
         ) : null}
-        <div className={cn("grid gap-5", status === "loading" && "opacity-60")}>
-          <div className="grid grid-cols-2 gap-5 md:grid-cols-4">
-            <div className="rounded-2xl border border-border bg-card shadow-card p-3 max-md:col-span-2">
-              <span className="block truncate text-[12px] font-semibold text-muted-foreground">
+        <div className={cn("grid gap-3", status === "loading" && "opacity-60")} aria-busy={status === "loading" || undefined}>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="rounded-[var(--ds-card-radius)] border border-[var(--ds-line)] bg-[var(--ds-surface)] p-3 max-md:col-span-2">
+              <span className="block truncate text-[12px] font-semibold text-[var(--ds-ink-muted)]">
                 {periodLabel(shownPeriod, t)}{basis ? ` · ${basis}` : ""}
               </span>
               <span title={typeof view.headline === "string" ? view.headline : undefined}
@@ -377,14 +385,14 @@ export default function AnalyticsDetail() {
                 {view.headline}
               </span>
               {view.headlineSub ? (
-                <span className="block text-[12px] text-muted-foreground">{view.headlineSub}</span>
+                <span className="block text-[12px] text-[var(--ds-ink-muted)]">{view.headlineSub}</span>
               ) : null}
               <span className="mt-0.5 block">{view.delta}</span>
             </div>
             {view.related.map((r, i) => (
               <Link key={i} to={`/analytics/${r.slug}${periodSuffix}`}
-                className="rounded-2xl border border-border bg-card shadow-card p-3 hover:bg-surface">
-                <span className="block truncate text-[12px] font-semibold text-muted-foreground">{r.label}</span>
+                className={`rounded-[var(--ds-card-radius)] border border-[var(--ds-line)] bg-[var(--ds-surface)] p-3 hover:border-[var(--ds-action)] hover:bg-[var(--ds-surface-subtle)] ${FOCUS}`}>
+                <span className="block truncate text-[12px] font-semibold text-[var(--ds-ink-muted)]">{r.label}</span>
                 <span className="block truncate text-[18px] font-bold tabular-nums">{r.value}</span>
               </Link>
             ))}
@@ -403,7 +411,7 @@ export default function AnalyticsDetail() {
               {config.slug === "busy-hours" && (num(env.busy_hours?.n) ?? 0) >= 30 ? (
                 <Heatmap rows={env.busy_hours.rows} lang={lang} t={t} />
               ) : tier === "empty" && config.slug !== "dead-stock" ? (
-                <p role="status" className="py-6 text-center text-[12.5px] text-muted-foreground">
+                <p role="status" className="py-6 text-center text-[12.5px] text-[var(--ds-ink-muted)]">
                   {t("analytics.chart.empty")}
                 </p>
               ) : (
@@ -426,15 +434,15 @@ export default function AnalyticsDetail() {
 
           {view.breakdowns.length ? (
             <Module title={t(`analytics.detail.breakdown.${active?.id || "day"}`)}>
-              <div className="mb-2 flex flex-wrap gap-3" role="group">
+              <div className="mb-2 flex flex-wrap gap-2" role="group"
+                aria-label={t(`analytics.detail.breakdown.${active?.id || "day"}`)}>
                 {view.breakdowns.map((b, i) => (
-                  <button key={`${b.id}-${i}`} type="button" aria-pressed={active === b}
-                    onClick={() => setBreakdownId(b.id)}
-                    className={cn("min-h-[36px] rounded-full px-3 py-1 text-[12.5px] font-semibold",
-                      active === b ? "bg-primary text-primary-foreground"
-                        : "border border-border text-muted-foreground hover:text-foreground")}>
+                  <DsButton key={`${b.id}-${i}`} size="sm"
+                    variant={active === b ? "primary" : "secondary"}
+                    aria-pressed={active === b}
+                    onClick={() => setBreakdownId(b.id)}>
                     {t(`analytics.detail.breakdown.${b.id}`, b.id)}
-                  </button>
+                  </DsButton>
                 ))}
               </div>
               {active?.matrix ? (
@@ -455,7 +463,7 @@ export default function AnalyticsDetail() {
                   sub: `${o.placed_at ? dayLabel(o.placed_at.slice(0, 10)) : ""} · ${channelLabel(o.channel, lang)} · ${t("analytics.module.pieces", { n: fmtCount(o.units) })}`,
                   barValue: o.total, valueText: fmtMoney(o.total),
                 }))} emptyText={t("analytics.module.empty")} />
-              <p className="mt-1 text-[11.5px] text-muted-foreground">
+              <p className="mt-1 text-[11.5px] tabular-nums text-[var(--ds-ink-muted)]">
                 {t("analytics.detail.ordersTotalNote")}
                 {orders > data.orders.length
                   ? ` ${t("analytics.module.orders", { n: fmtCount(orders) })}` : ""}
@@ -468,19 +476,19 @@ export default function AnalyticsDetail() {
               <p className="mb-1.5 text-start text-[15px] font-bold tabular-nums" dir="ltr">{view.equation}</p>
             ) : null}
             {view.bridge?.length ? (
-              <ul className="mb-2 max-w-md divide-y divide-border/60 text-[13px]">
+              <ul className="mb-2 max-w-md divide-y divide-[var(--ds-line)] text-[13px]">
                 {view.bridge.map(([label, value, strong], i) => (
                   <li key={i} className={cn("flex items-center justify-between gap-3 py-1",
                     strong && "font-bold")}>
-                    <span className={strong ? "" : "text-muted-foreground"}>{label}</span>
+                    <span className={strong ? "" : "text-[var(--ds-ink-muted)]"}>{label}</span>
                     <span className="tabular-nums">{value}</span>
                   </li>
                 ))}
               </ul>
             ) : null}
-            <div className="space-y-1 text-[12.5px] leading-relaxed text-muted-foreground">
+            <div className="space-y-1 text-[12.5px] leading-relaxed text-[var(--ds-ink-muted)]">
               {definition ? <p dir="auto" className="text-start">{definition}</p> : null}
-              {basis ? <p dir="auto" className="text-start font-medium text-foreground">{basis}</p> : null}
+              {basis ? <p dir="auto" className="text-start font-medium text-[var(--ds-ink)]">{basis}</p> : null}
               <p className="tabular-nums">
                 {/* n is units/receipts for these metrics, not orders:
                     "from {n} orders" under a margin was a false unit. */}
@@ -501,23 +509,21 @@ export default function AnalyticsDetail() {
             </div>
           </Module>
 
-          <div className="flex flex-wrap gap-3 rounded-2xl border border-border bg-card shadow-card p-3">
+          <Card className="flex flex-wrap gap-2" style={{ padding: 12 }}>
             <Link to={`/sales-assistant?q=${encodeURIComponent(t(config.ask, title))}`}
-              className="inline-flex items-center gap-3 rounded-lg bg-primary px-3.5 py-2.5 text-[13px] font-semibold text-primary-foreground">
+              className="ds-btn ds-btn--primary">
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
               {t("analytics.detail.ask")}
             </Link>
-            <button type="button" onClick={exportCsv}
-              className="inline-flex items-center gap-3 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-3.5 py-2.5 text-[13px] font-semibold">
+            <DsButton variant="secondary" onClick={exportCsv}>
               <Download className="h-4 w-4" aria-hidden="true" />
               {t("analytics.detail.exportCsv")}
-            </button>
-            <button type="button" onClick={exportImage}
-              className="inline-flex items-center gap-3 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-3.5 py-2.5 text-[13px] font-semibold">
+            </DsButton>
+            <DsButton variant="secondary" onClick={exportImage}>
               <ImageDown className="h-4 w-4" aria-hidden="true" />
               {t("analytics.detail.exportImage")}
-            </button>
-          </div>
+            </DsButton>
+          </Card>
         </div>
         </>
       )}

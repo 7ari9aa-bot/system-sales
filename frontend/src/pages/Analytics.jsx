@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 import { channelLabel, fmtCount, fmtMoney, fmtPct, num, tierOf } from "@/components/analytics/dense";
 import { PeriodBar, periodLabel, useAnalytics, usePeriodState } from "./analyticsShared";
 import { AnalyticsSkeleton } from "@/components/PageSkeletons";
+import { Card as DsCard, Notice, PageHeader, PageState } from "@/components/ds";
+import "@/components/ds/ds.css";
 
 /**
  * صفحة التحليلات — النموذج التفاعلي المعتمد (2026-12-09) حرفيًا:
@@ -26,7 +28,7 @@ export default function Analytics() {
   const { metricId } = useParams();
   if (metricId) {
     return (
-      <Suspense fallback={<div className="h-[360px] animate-pulse border border-border bg-card" aria-busy="true" />}>
+      <Suspense fallback={<div className="h-[360px] animate-pulse border border-[var(--ds-line)] bg-[var(--ds-surface)]" aria-busy="true" />}>
         <AnalyticsDetail />
       </Suspense>
     );
@@ -34,11 +36,14 @@ export default function Analytics() {
   return <AnalyticsOverview />;
 }
 
-// Through --primary so bars follow the .analytics-proto scope: teal in
-// light, the lighter teal in dark (a fixed #0f766e is 2.94:1 on dark card).
-const TEAL = "hsl(var(--primary))";
-const cardCls = "flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card shadow-card px-5 py-4";
-const mutCls = "text-muted-foreground";
+// Bars paint with ds tokens: teal action in light, the lighter teal in
+// dark (a fixed hex was 2.94:1 on the dark card).
+const TEAL = "var(--ds-action)";
+const cardCls =
+  "flex min-w-0 flex-col gap-3 rounded-[var(--ds-card-radius)] border border-[var(--ds-line)] bg-[var(--ds-surface)] px-4 py-3";
+const mutCls = "text-[var(--ds-ink-muted)]";
+const FOCUS =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)]";
 
 // 24h numbers alone read ambiguous (21 = 9pm?): label with ص/م (AM/PM in EN via t keys absent -> Arabic suffix is shop language default; keep digits Latin).
 export function hourLabel(h, lang) {
@@ -51,7 +56,7 @@ function Rows({ rows }) {
     <div>
       {rows.filter(Boolean).map(([label, value], i) => (
         <div key={i} className={cn("flex items-center justify-between gap-3 py-0.5 text-[12.5px]",
-          i > 0 && "border-t border-dashed border-border")}>
+          i > 0 && "border-t border-dashed border-[var(--ds-line)]")}>
           <span className="min-w-0 truncate" title={label}><bdi>{label}</bdi></span>
           <b className="shrink-0 tabular-nums">{value}</b>
         </div>
@@ -62,9 +67,9 @@ function Rows({ rows }) {
 
 function BarRow({ label, pct, value, color = TEAL }) {
   return (
-    <div className="flex items-center gap-3 border-t border-dashed border-border py-0.5 text-[12.5px] first:border-t-0">
+    <div className="flex items-center gap-3 border-t border-dashed border-[var(--ds-line)] py-0.5 text-[12.5px] first:border-t-0">
       <span className="w-28 shrink-0 truncate" title={label}><bdi>{label}</bdi></span>
-      <span aria-hidden="true" className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
+      <span aria-hidden="true" className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--ds-neutral-soft)]">
         <span className="block h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, pct ?? 0))}%`, background: color }} />
       </span>
       <b className="shrink-0 tabular-nums">{value}</b>
@@ -81,7 +86,7 @@ function MiniBars({ values, startLabel, endLabel }) {
         className="flex h-16 items-end gap-1" dir="ltr">
         {vals.map((v, i) => (
           <span key={i} className="min-w-0 flex-1 rounded-t"
-            style={{ height: Math.max(6, (v / max) * 64), background: v > 0 ? TEAL : "hsl(var(--muted))" }} />
+            style={{ height: Math.max(6, (v / max) * 64), background: v > 0 ? TEAL : "var(--ds-neutral-soft)" }} />
         ))}
       </div>
       <div className={cn("mt-0.5 flex justify-between text-[11.5px]", mutCls)}>
@@ -94,18 +99,18 @@ function MiniBars({ values, startLabel, endLabel }) {
 function Card({ title, note, big, meaning, n, period, t, detailHref, askHref, span, children }) {
   return (
     <section className={cn(cardCls, span)}>
-      <h3 className="flex items-baseline justify-between gap-3 text-[13px] font-bold text-foreground">
-        <Link to={detailHref} className="min-w-0 truncate hover:text-primary hover:underline">{title}</Link>
+      <h3 className="flex items-baseline justify-between gap-3 text-[13px] font-bold text-[var(--ds-ink)]">
+        <Link to={detailHref} className={`min-w-0 truncate hover:text-[var(--ds-action-soft-ink)] hover:underline ${FOCUS}`}>{title}</Link>
         {note ? <span className={cn("shrink-0 text-[11px] font-normal", mutCls)}>{note}</span> : null}
       </h3>
       {big != null ? <div className="text-2xl font-extrabold leading-tight tabular-nums">{big}</div> : null}
       {children}
       {meaning ? (
-        <p className="rounded-lg bg-primary/10 px-2.5 py-1.5 text-[12.5px] leading-relaxed">{meaning}</p>
+        <p className="rounded-[var(--ds-radius-md)] bg-[var(--ds-action-soft)] px-2.5 py-1.5 text-[12.5px] leading-relaxed">{meaning}</p>
       ) : null}
-      <div className={cn("mt-auto flex items-center justify-between gap-3 border-t border-border pt-1.5 text-[11px]", mutCls)}>
-        <span>{t("analytics.ov.footer", { period: periodLabel(period, t), n: fmtCount(n) })}</span>
-        <Link to={askHref} className="shrink-0 font-semibold text-primary hover:underline">
+      <div className={cn("mt-auto flex items-center justify-between gap-3 border-t border-[var(--ds-line)] pt-1.5 text-[11px]", mutCls)}>
+        <span className="tabular-nums">{t("analytics.ov.footer", { period: periodLabel(period, t), n: fmtCount(n) })}</span>
+        <Link to={askHref} className={`shrink-0 font-semibold text-[var(--ds-action-soft-ink)] hover:underline ${FOCUS}`}>
           {t("analytics.askAbout")}
         </Link>
       </div>
@@ -212,7 +217,7 @@ function AnalyticsOverview() {
       // Colour only a real delta %: colouring the previous-period
       // value itself read as a verdict the sparse data cannot support.
       cls: popPct != null
-        ? (popPct >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400")
+        ? (popPct >= 0 ? "text-[var(--ds-success)]" : "text-[var(--ds-danger)]")
         : undefined },
     { slug: "orders-aov", label: t("analytics.kpi.orders"), value: fmtCount(ordersRaw),
       sub: t("analytics.ov.aovSub", { value: fmtMoney(env.aov?.value) }) },
@@ -222,7 +227,7 @@ function AnalyticsOverview() {
         : coverage != null ? t("analytics.kpi.profitCoverage", { pct: Math.round(coverage) }) : null },
     { slug: "returns", label: t("analytics.kpi.returns"), value: fmtMoney(returns.refunded),
       sub: returns.value != null ? t("analytics.ov.returnsSub", { value: fmtPct(returns.value) }) : null,
-      cls: num(returns.refunded) > 0 ? "text-red-600 dark:text-red-400" : undefined },
+      cls: num(returns.refunded) > 0 ? "text-[var(--ds-danger)]" : undefined },
     { slug: "dead-stock", label: t("analytics.ov.dead"),
       value: (dead.n ?? 0) > 0 && !(num(dead.value) > 0) ? "—" : fmtMoney(dead.value),
       sub: (dead.n ?? 0) > 0 && !(num(dead.value) > 0)
@@ -232,7 +237,7 @@ function AnalyticsOverview() {
           : env.sell_through?.value != null
             ? t(sparse ? "analytics.ov.movingSub" : "analytics.ov.movingSubRich",
               { value: fmtPct(env.sell_through.value) }) : null,
-      cls: num(dead.value) > 0 ? "text-amber-600 dark:text-amber-400" : undefined },
+      cls: num(dead.value) > 0 ? "text-[var(--ds-warning)]" : undefined },
     { slug: "channels", label: t("analytics.ov.bestChannel"),
       value: bestChannel && (bestChannel.value ?? 0) > 0
         ? (bestChannel.code === "pos" ? t("analytics.ov.shop") : bestChannel.label) : "—",
@@ -296,19 +301,20 @@ function AnalyticsOverview() {
   });
 
   return (
-    <div className="analytics-proto bg-background pt-4 text-foreground">
-      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-3 px-3.5">
-        <h1 className="text-xl font-bold">{t("analytics.title")}</h1>
-        <PeriodBar bare period={period} custom={custom} setPeriod={setPeriod} data={data} />
-      </div>
+    <div data-density="ledger" className="analytics-proto flex w-full flex-col gap-3 text-[var(--ds-ink)]">
+      <PageHeader
+        title={t("analytics.title")}
+        actions={<PeriodBar bare period={period} custom={custom} setPeriod={setPeriod} data={data} />}
+      />
 
       {status === "error" && !data ? (
-        <div role="alert" className={cn(cardCls, "flex-row flex-wrap items-center gap-3 text-[13px]")}>
-          <span>{t("analytics.error")}</span>
-          <button type="button" onClick={retry} className="font-semibold text-primary underline">
-            {t("common.retry", "Retry")}
-          </button>
-        </div>
+        <DsCard style={{ padding: 16 }}>
+          <PageState
+            kind="error"
+            title={t("analytics.error")}
+            action={{ label: t("common.retry", "Retry"), onClick: retry }}
+          />
+        </DsCard>
       ) : !data ? (
         // Same skeleton the route Suspense fallback showed while this
         // chunk downloaded (PageSkeletons): 6 KPI + all 9 cards at final
@@ -319,26 +325,23 @@ function AnalyticsOverview() {
           <span className="sr-only">{t("common.loading", "Loading…")}</span>
         </div>
       ) : (
-        <div className={cn(status === "loading" && "opacity-60")}>
+        <div className={cn("flex flex-col gap-3", status === "loading" && "opacity-60")} aria-busy={status === "loading" || undefined}>
           {stale || status === "error" ? (
-            <p role="alert" className="border-y border-border rounded-2xl border border-border bg-card shadow-card px-3.5 py-2 text-[12.5px]">
-              {t("analytics.stalePeriod")}{" "}
-              <button type="button" onClick={retry} className="font-semibold text-primary underline">
-                {t("common.retry", "Retry")}
-              </button>
-            </p>
+            <Notice tone="warning" action={{ label: t("common.retry", "Retry"), onClick: retry }}>
+              {t("analytics.stalePeriod")}
+            </Notice>
           ) : null}
           {/* نظرة عامة مضغوطة (P1 2026-12-16): الملخص الكامل من أول نظرة
               في شريط واحد، لا ستة كروت تكرر أرقام الكروت التسعة أسفلها.
               كل رقم رابط لصفحته التفصيلية كما كان. */}
           <div
             data-testid="analytics-summary-strip"
-            className="grid grid-cols-2 divide-border rounded-2xl border border-border bg-card shadow-card sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-x-reverse"
+            className="grid grid-cols-2 divide-[var(--ds-line)] overflow-hidden rounded-[var(--ds-card-radius)] border border-[var(--ds-line)] bg-[var(--ds-surface)] sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-x-reverse"
             role="group" aria-label={t("analytics.title")}
           >
             {kpis.map((k) => (
               <Link key={k.slug + k.label} to={detailHref(k.slug)}
-                className="min-w-0 px-4 py-2.5 hover:bg-muted">
+                className={`min-w-0 px-4 py-2.5 hover:bg-[var(--ds-surface-subtle)] ${FOCUS}`}>
                 <small className={cn("block truncate text-[11px]", mutCls)}>{k.label}</small>
                 <b className="block truncate text-[17px] font-bold leading-7 tabular-nums">{k.value}</b>
                 <span className={cn("block truncate text-[11px] leading-4", k.cls || mutCls)} title={k.sub || undefined}>{k.sub || "\u00a0"}</span>
@@ -346,7 +349,7 @@ function AnalyticsOverview() {
             ))}
           </div>
 
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-12">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12">
             <Card span="sm:col-span-2 lg:col-span-6" title={t("analytics.card.net_sales.title")}
               note={t("analytics.ov.netBasis")} big={fmtMoney(net)} meaning={meaningFor("net")}
               {...cardProps("net-sales", "analytics.card.net_sales.ask", ordersRaw)}>
@@ -429,13 +432,13 @@ function AnalyticsOverview() {
               note={t("analytics.module.sellThrough")} meaning={meaningFor("sell")}
               {...cardProps("dead-stock", "analytics.card.sell_through.ask", dead.n ?? ordersRaw)}>
               {!sellByProduct.length && !deadRows.length ? (
-                <p className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
+                <p role="status" className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
               ) : null}
               <div>
                 {sellByProduct.map((r) => (
                   <BarRow key={r.label} label={r.label} pct={r.pct}
                   value={`${fmtPct(r.pct)} · ${fmtCount(r.sold)}/${fmtCount(r.total)}`}
-                    color={r.pct == null ? "hsl(var(--muted-foreground))" : r.pct >= 50 ? TEAL : r.pct >= 15 ? "hsl(var(--warning))" : "hsl(var(--destructive))"} />
+                    color={r.pct == null ? "var(--ds-ink-muted)" : r.pct >= 50 ? TEAL : r.pct >= 15 ? "var(--ds-warning)" : "var(--ds-danger)"} />
                 ))}
               </div>
               <Rows rows={[
@@ -450,14 +453,14 @@ function AnalyticsOverview() {
               meaning={meaningFor("size")}
               {...cardProps("size-colour", "analytics.card.size_colour_mover.ask", env.size_curve?.n ?? ordersRaw)}>
               {sizeMax === 0 && !colours.some((c) => (c.units_sold || 0) > 0) ? (
-                <p className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
+                <p role="status" className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
               ) : null}
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.sizesNote")}</div>
               <div className="flex flex-wrap gap-3">
                 {sizes.filter((s) => (s.units_sold || 0) > 0).map((s) => (
-                  <span key={JSON.stringify(s.label ?? null)} className={cn("rounded-lg px-2 py-1 text-center text-[12px]",
+                  <span key={JSON.stringify(s.label ?? null)} className={cn("rounded-[var(--ds-radius-md)] px-2 py-1 text-center text-[12px] tabular-nums",
                     (s.units_sold || 0) === sizeMax && sizeMax > 0
-                      ? "bg-primary text-primary-foreground" : "bg-muted")}>
+                      ? "bg-[var(--ds-action)] text-[var(--ds-action-ink)]" : "bg-[var(--ds-neutral-soft)]")}>
                     <b className="block text-[14px]"><bdi>{s.label ?? t("analytics.unrecorded")}</bdi></b>
                     {t("analytics.module.pieces", { n: fmtCount(s.units_sold) })}
                   </span>
@@ -466,7 +469,7 @@ function AnalyticsOverview() {
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.colours")}</div>
               <div className="flex flex-wrap gap-3">
                 {colours.filter((c) => (c.units_sold || 0) > 0).map((c) => (
-                  <span key={JSON.stringify(c.label ?? null)} className="rounded-lg bg-muted px-2 py-1 text-center text-[12px]">
+                  <span key={JSON.stringify(c.label ?? null)} className="rounded-[var(--ds-radius-md)] bg-[var(--ds-neutral-soft)] px-2 py-1 text-center text-[12px] tabular-nums">
                     <b className="block text-[14px]"><bdi>{c.label ?? t("analytics.unrecorded")}</bdi></b>
                     {t("analytics.module.pieces", { n: fmtCount(c.units_sold) })}
                   </span>
@@ -478,7 +481,7 @@ function AnalyticsOverview() {
               meaning={meaningFor("best")}
               {...cardProps("products", "analytics.card.gross_profit.ask", ordersRaw)}>
               {!(env.best_sellers?.rows || []).some((r) => (r.units || 0) > 0) && !(env.most_profitable?.rows || []).some((r) => num(r.gross_profit) > 0) ? (
-                <p className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
+                <p role="status" className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
               ) : null}
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.sellsMost")} · {t("analytics.ov.bestBasis")}</div>
               <Rows rows={(env.best_sellers?.rows || []).filter((r) => (r.units || 0) > 0).slice(0, 3).map((r) => [
@@ -497,9 +500,9 @@ function AnalyticsOverview() {
                   const v = hourMap.get(h) || 0;
                   return (
                     <span key={h} title={`${hourLabel(h, lang)}:00 — ${v}`}
-                      className={cn("flex h-6 items-end justify-center rounded pb-0.5 text-[10px] tabular-nums",
-                        v ? "text-foreground" : cn("bg-muted", mutCls))}
-                      style={v ? { background: `hsl(var(--primary) / ${0.15 + (v / hourMax) * 0.7})` } : undefined}>
+                      className={cn("flex h-6 items-end justify-center overflow-hidden rounded pb-0.5 text-[11px] leading-none tabular-nums",
+                        v ? "text-[var(--ds-ink)]" : cn("bg-[var(--ds-neutral-soft)]", mutCls))}
+                      style={v ? { background: `color-mix(in srgb, var(--ds-action) ${Math.round((0.15 + (v / hourMax) * 0.7) * 100)}%, transparent)` } : undefined}>
                       {hourLabel(h, lang)}
                     </span>
                   );

@@ -2,8 +2,8 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, Camera, Check, Images, Minus, Plus, Shirt, Star, Trash2 } from "lucide-react";
-import { Button } from "@/cashier/components/ui/button";
-import { Input } from "@/cashier/components/ui/input";
+import { Card, DsButton, DsInput, IconButton, Notice } from "@/components/ds";
+import "@/components/ds/ds.css";
 import { useCreateProduct } from "@/cashier/api/useCatalogWrite";
 import { uploadProductImages } from "@/cashier/api/productImage";
 import { useShopOptions } from "@/cashier/api/useShopOptions";
@@ -76,6 +76,7 @@ const LABELS = {
     coverBadge: "الغلاف",
     uploading: "جارٍ رفع الصور…",
     photosFailed: "حُفظ المنتج لكن فشل رفع الصور",
+    noSizes: "لا توجد مقاسات بعد — اكتبها في السطر أعلاه أو أضف مقاسًا.",
     saved: "تم حفظ المنتج وهو متاح الآن في شاشة البيع",
     saveFailed: "تعذّر حفظ المنتج",
   },
@@ -117,6 +118,7 @@ const LABELS = {
     coverBadge: "Cover",
     uploading: "Uploading photos…",
     photosFailed: "Product saved, but some photos failed",
+    noSizes: "No sizes yet — type them on the line above or add a size.",
     saved: "Product saved and sellable right away",
     saveFailed: "Could not save the product",
   },
@@ -227,28 +229,24 @@ export default function ProductIntake() {
     <div
       data-testid="product-intake"
       dir={isAr ? "rtl" : "ltr"}
-      className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col bg-background pb-24"
+      data-density="work"
+      className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col pb-24 text-[var(--ds-ink)]"
     >
-      <header className="sticky top-0 z-10 border-b border-border bg-background/95 px-4 py-3 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-[var(--ds-line)] px-4 py-3 backdrop-blur [background:color-mix(in_srgb,var(--ds-canvas)_92%,transparent)]">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="truncate text-[16px] font-semibold">{t.title}</h1>
-            <p className="mt-0.5 truncate text-[11.5px] text-muted-foreground">{steps[step]}</p>
+            <p className="mt-0.5 truncate text-[11.5px] text-[var(--ds-ink-muted)]">{steps[step]}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            aria-label={t.back}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-surface"
-          >
-            {isAr ? <ArrowRight className="h-5 w-5" /> : <ArrowLeft className="h-5 w-5" />}
-          </button>
+          <IconButton label={t.back} onClick={() => navigate(-1)} className="shrink-0">
+            {isAr ? <ArrowRight className="h-5 w-5" aria-hidden /> : <ArrowLeft className="h-5 w-5" aria-hidden />}
+          </IconButton>
         </div>
         <ol className="mt-2 flex gap-3" aria-hidden="true">
           {steps.map((label, i) => (
             <li
               key={label}
-              className={cn("h-1 flex-1 rounded-full", i <= step ? "bg-primary" : "bg-border")}
+              className={cn("h-1 flex-1 rounded-full", i <= step ? "bg-[var(--ds-action)]" : "bg-[var(--ds-line)]")}
             />
           ))}
         </ol>
@@ -257,45 +255,43 @@ export default function ProductIntake() {
       <div className="flex-1 space-y-4 px-4 py-4">
         {step === 0 && (
           <section className="space-y-4" data-testid="product-intake-step-1">
-            <p className="text-[12.5px] leading-6 text-muted-foreground">{t.hint}</p>
+            <p className="text-[12.5px] leading-6 text-[var(--ds-ink-muted)]">{t.hint}</p>
             <section className="space-y-4" data-testid="product-intake-photos">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-[12.5px] font-medium">{t.photos}</span>
-                <span className="text-[11px] text-muted-foreground">{photos.length}/{MAX_INTAKE_PHOTOS}</span>
+                <span className="text-[11px] tabular-nums text-[var(--ds-ink-muted)]">{photos.length}/{MAX_INTAKE_PHOTOS}</span>
               </div>
-              <p className="text-[11.5px] leading-5 text-muted-foreground">{t.photosHint}</p>
+              <p className="text-[11.5px] leading-5 text-[var(--ds-ink-muted)]">{t.photosHint}</p>
 
               {photos.length > 0 && (
                 <ul className="grid grid-cols-3 gap-3" data-testid="product-intake-photo-list">
                   {photos.map((file, i) => (
-                    <li key={`${file.name}-${file.lastModified}`} className="relative overflow-hidden rounded-xl border border-border bg-surface">
+                    <li key={`${file.name}-${file.lastModified}`} className="relative overflow-hidden rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] bg-[var(--ds-surface-subtle)]">
                       <PhotoThumb file={file} />
                       {i === 0 && (
-                        <span className="absolute start-1 top-1 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-medium text-primary-foreground">
+                        <span className="absolute start-1 top-1 rounded-[var(--ds-radius-sm)] bg-[var(--ds-action)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ds-action-ink)]">
                           {t.coverBadge}
                         </span>
                       )}
                       <div className="absolute bottom-1 end-1 flex gap-1">
                         {i > 0 && (
-                          <button
-                            type="button"
+                          <IconButton
+                            label={t.cover}
+                            size="sm"
                             onClick={() => setPhotos((cur) => makeCover(cur, i))}
-                            aria-label={t.cover}
-                            title={t.cover}
-                            className="grid h-7 w-7 place-items-center rounded-lg bg-background/90 text-foreground shadow-xs"
+                            style={{ background: "var(--ds-surface)" }} className="shadow-[var(--ds-shadow-float)]"
                           >
-                            <Star className="h-3.5 w-3.5" />
-                          </button>
+                            <Star className="h-3.5 w-3.5" aria-hidden />
+                          </IconButton>
                         )}
-                        <button
-                          type="button"
+                        <IconButton
+                          label={t.removePhoto}
+                          size="sm"
                           onClick={() => setPhotos((cur) => removePhoto(cur, i))}
-                          aria-label={t.removePhoto}
-                          title={t.removePhoto}
-                          className="grid h-7 w-7 place-items-center rounded-lg bg-background/90 text-destructive shadow-xs"
+                          style={{ background: "var(--ds-surface)", color: "var(--ds-danger)" }} className="shadow-[var(--ds-shadow-float)]"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                        </IconButton>
                       </div>
                     </li>
                   ))}
@@ -303,24 +299,24 @@ export default function ProductIntake() {
               )}
 
               <div className="grid grid-cols-2 gap-3">
-                <Button
+                <DsButton
                   type="button"
-                  variant="outline"
+                  variant="secondary" size="lg"
                   data-testid="product-intake-shoot"
                   onClick={() => cameraRef.current?.click()}
-                  className="h-12 gap-3 text-[13px]"
+                  className="text-[13px]"
                 >
-                  <Camera className="h-4 w-4" /> {t.shoot}
-                </Button>
-                <Button
+                  <Camera className="h-4 w-4" aria-hidden /> {t.shoot}
+                </DsButton>
+                <DsButton
                   type="button"
-                  variant="outline"
+                  variant="secondary" size="lg"
                   data-testid="product-intake-gallery"
                   onClick={() => galleryRef.current?.click()}
-                  className="h-12 gap-3 text-[13px]"
+                  className="text-[13px]"
                 >
-                  <Images className="h-4 w-4" /> {t.fromGallery}
-                </Button>
+                  <Images className="h-4 w-4" aria-hidden /> {t.fromGallery}
+                </DsButton>
               </div>
 
               {/* capture=environment بيفتح الكاميرا الخلفية على الموبايل، وبيسيب المعرض للاختيار المتعدد. */}
@@ -348,47 +344,47 @@ export default function ProductIntake() {
                   e.target.value = "";
                 }}
               />
-              {photoError && <p className="text-[11.5px] text-destructive">{photoError}</p>}
+              {photoError && <p role="alert" className="text-[12px] text-[var(--ds-danger)]">{photoError}</p>}
             </section>
 
-            <label className="block space-y-4">
+            <label className="block space-y-1.5">
               <span className="text-[12.5px] font-medium">{t.name}</span>
-              <Input
+              <DsInput
                 data-testid="product-intake-name"
                 value={draft.name}
                 onChange={(e) => patch({ name: e.target.value })}
                 placeholder={t.namePlaceholder}
                 autoComplete="off"
-                className="h-12 text-[15px]"
+                style={{ minHeight: 48, fontSize: 15 }} className="tabular-nums"
               />
             </label>
-            <label className="block space-y-4">
+            <label className="block space-y-1.5">
               <span className="text-[12.5px] font-medium">{t.price}</span>
-              <Input
+              <DsInput
                 data-testid="product-intake-price"
                 value={draft.sellPrice}
                 onChange={(e) => patch({ sellPrice: e.target.value })}
                 inputMode="decimal"
-                className="h-12 text-[15px]"
+                style={{ minHeight: 48, fontSize: 15 }} className="tabular-nums"
               />
             </label>
             <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-4">
+              <label className="block space-y-1.5">
                 <span className="text-[12.5px] font-medium">{t.cost}</span>
-                <Input
+                <DsInput
                   value={draft.unitCost}
                   onChange={(e) => patch({ unitCost: e.target.value })}
                   inputMode="decimal"
-                  className="h-12 text-[15px]"
+                  style={{ minHeight: 48, fontSize: 15 }} className="tabular-nums"
                 />
               </label>
-              <label className="block space-y-4">
+              <label className="block space-y-1.5">
                 <span className="text-[12.5px] font-medium">{t.threshold}</span>
-                <Input
+                <DsInput
                   value={draft.threshold}
                   onChange={(e) => patch({ threshold: e.target.value })}
                   inputMode="numeric"
-                  className="h-12 text-[15px]"
+                  style={{ minHeight: 48, fontSize: 15 }} className="tabular-nums"
                 />
               </label>
             </div>
@@ -397,63 +393,67 @@ export default function ProductIntake() {
 
         {step === 1 && (
           <section className="space-y-4" data-testid="product-intake-step-2">
-            <label className="block space-y-4">
+            <label className="block space-y-1.5">
               <span className="text-[12.5px] font-medium">{t.sizes}</span>
-              <Input
+              <DsInput
                 data-testid="product-intake-sizes"
                 value={sizeText}
                 onChange={(e) => applySizeText(e.target.value)}
                 placeholder="S 2 M 3 L 4"
-                className="h-12 text-[15px]"
+                style={{ minHeight: 48, fontSize: 15 }} className="tabular-nums"
               />
-              <span className="block text-[11px] text-muted-foreground">{t.sizesHint}</span>
+              <span className="block text-[11px] text-[var(--ds-ink-muted)]">{t.sizesHint}</span>
             </label>
 
-            <ul className="space-y-4" data-testid="product-intake-rows">
+            {draft.rows.length === 0 && (
+              <p role="status" className="rounded-[var(--ds-radius-lg)] border border-dashed border-[var(--ds-line-strong)] px-3 py-3 text-center text-[12.5px] text-[var(--ds-ink-muted)]">
+                {t.noSizes}
+              </p>
+            )}
+            <ul className="space-y-2" data-testid="product-intake-rows">
               {draft.rows.map((row) => (
-                <li key={row.size} className="flex items-center gap-3 rounded-2xl border border-border bg-card shadow-card px-3 py-2">
-                  <span className="min-w-10 text-[14px] font-semibold">{row.size}</span>
-                  <div className="ms-auto flex items-center gap-3">
-                    <button
-                      type="button"
-                      aria-label={`${row.size} -`}
+                <li key={row.size} className="flex items-center gap-3 rounded-[var(--ds-card-radius)] border border-[var(--ds-line)] bg-[var(--ds-surface)] px-3 py-2">
+                  <span className="min-w-10 text-[14px] font-semibold"><bdi>{row.size}</bdi></span>
+                  <div className="ms-auto flex items-center gap-2">
+                    <IconButton
+                      label={`${row.size} -`}
+                      variant="secondary"
+                      size="sm"
                       onClick={() => setRowQty(row.size, row.qty - 1)}
-                      className="grid h-9 w-9 place-items-center rounded-xl border border-border"
                     >
-                      <Minus className="h-4 w-4" />
-                    </button>
-                    <Input
+                      <Minus className="h-4 w-4" aria-hidden />
+                    </IconButton>
+                    <DsInput
                       value={String(row.qty ?? "")}
                       onChange={(e) => setRowQty(row.size, e.target.value)}
                       inputMode="numeric"
                       aria-label={row.size}
-                      className="h-9 w-14 text-center text-[14px]"
+                      style={{ width: 56 }} className="text-center tabular-nums"
                     />
-                    <button
-                      type="button"
-                      aria-label={`${row.size} +`}
+                    <IconButton
+                      label={`${row.size} +`}
+                      variant="secondary"
+                      size="sm"
                       onClick={() => setRowQty(row.size, row.qty + 1)}
-                      className="grid h-9 w-9 place-items-center rounded-xl border border-border"
                     >
-                      <Plus className="h-4 w-4" />
-                    </button>
+                      <Plus className="h-4 w-4" aria-hidden />
+                    </IconButton>
                   </div>
-                  <button
-                    type="button"
-                    aria-label={`${t.review}: ${row.size}`}
+                  <IconButton
+                    label={`${t.review}: ${row.size}`}
+                    size="sm"
                     onClick={() => patch({ rows: draft.rows.filter((r) => r.size !== row.size) })}
-                    className="grid h-9 w-9 place-items-center rounded-xl text-muted-foreground hover:bg-surface"
                   >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                    <Trash2 className="h-4 w-4" aria-hidden />
+                  </IconButton>
                 </li>
               ))}
             </ul>
 
-            <Button type="button" variant="outline" onClick={addRow} className="h-11 w-full gap-3">
-              <Plus className="h-4 w-4" />
+            <DsButton variant="secondary" size="lg" onClick={addRow} className="w-full">
+              <Plus className="h-4 w-4" aria-hidden />
               {t.addSize}
-            </Button>
+            </DsButton>
 
             <div className="space-y-4">
               <span className="text-[12.5px] font-medium">{t.colours}</span>
@@ -461,39 +461,38 @@ export default function ProductIntake() {
                 {colourChoices.map((colour) => {
                   const active = draft.colours.includes(colour.name);
                   return (
-                    <button
+                    <DsButton
                       key={colour.name}
-                      type="button"
+                      size="sm"
+                      variant={active ? "primary" : "secondary"}
                       aria-pressed={active}
                       onClick={() => toggleColour(colour.name)}
-                      className={cn(
-                        "flex items-center gap-3 rounded-xl border px-2.5 py-1.5 text-[12.5px]",
-                        active ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground",
-                      )}
+                      style={{ borderRadius: "var(--ds-radius-pill)" }}
                     >
                       <span
-                        className="h-3.5 w-3.5 rounded-full border border-black/10"
+                        aria-hidden
+                        className="h-3.5 w-3.5 rounded-full border border-[var(--ds-line-strong)]"
                         style={{ background: colourHex(colourChoices, colour.name) }}
                       />
                       {colour.name}
-                      {active ? <Check className="h-3.5 w-3.5" /> : null}
-                    </button>
+                      {active ? <Check className="h-3.5 w-3.5" aria-hidden /> : null}
+                    </DsButton>
                   );
                 })}
               </div>
-              <span className="block text-[11px] text-muted-foreground">{t.colourHint}</span>
+              <span className="block text-[11px] text-[var(--ds-ink-muted)]">{t.colourHint}</span>
             </div>
           </section>
         )}
 
         {step === 2 && (
           <section className="space-y-4" data-testid="product-intake-step-3">
-            <div className="rounded-2xl border border-border bg-card shadow-card p-4">
+            <Card style={{ padding: 16 }}>
               <div className="flex items-start gap-3">
-                <Shirt className="mt-0.5 h-4 w-4 text-primary" />
+                <Shirt className="mt-0.5 h-4 w-4 text-[var(--ds-action-soft-ink)]" aria-hidden />
                 <div className="min-w-0">
-                  <p className="truncate text-[15px] font-semibold">{draft.name}</p>
-                  <p className="mt-0.5 text-[12px] text-muted-foreground">
+                  <p className="truncate text-[15px] font-semibold"><bdi>{draft.name}</bdi></p>
+                  <p className="mt-0.5 text-[12px] tabular-nums text-[var(--ds-ink-muted)]">
                     {draft.sellPrice} · {pieces} {t.pieces}
                     {draft.colours.length ? ` · ${draft.colours.join(" / ")}` : ""}
                     {photos.length ? ` · ${photos.length} ${t.photos}` : ""}
@@ -502,61 +501,60 @@ export default function ProductIntake() {
               </div>
               <ul className="mt-3 grid grid-cols-2 gap-3 text-[12.5px]">
                 {draft.rows.map((row) => (
-                  <li key={row.size} className="flex items-center justify-between rounded-xl bg-surface px-2.5 py-1.5">
-                    <span className="font-medium">{row.size}</span>
-                    <span className="text-muted-foreground">{row.qty}</span>
+                  <li key={row.size} className="flex items-center justify-between rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-subtle)] px-2.5 py-1.5 tabular-nums">
+                    <span className="font-medium"><bdi>{row.size}</bdi></span>
+                    <span className="text-[var(--ds-ink-muted)]">{row.qty}</span>
                   </li>
                 ))}
               </ul>
-            </div>
-            <label className="block space-y-4">
+            </Card>
+            <label className="block space-y-1.5">
               <span className="text-[12.5px] font-medium">{t.skuBase}</span>
-              <Input
+              <DsInput
                 value={draft.skuBase}
                 onChange={(e) => patch({ skuBase: e.target.value })}
                 autoComplete="off"
-                className="h-12 text-[15px]"
+                style={{ minHeight: 48, fontSize: 15 }} className="tabular-nums"
               />
             </label>
           </section>
         )}
 
         {error ? (
-          <p role="alert" data-testid="product-intake-error" className="rounded-xl bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive">
-            {error}
-          </p>
+          <div data-testid="product-intake-error">
+            <Notice tone="danger">{error}</Notice>
+          </div>
         ) : null}
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-background/95 px-4 py-3 backdrop-blur">
+      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-[var(--ds-line)] px-4 py-3 backdrop-blur [background:color-mix(in_srgb,var(--ds-canvas)_92%,transparent)]">
         <div className="mx-auto flex max-w-md items-center gap-3">
           {step > 0 ? (
-            <Button
-              type="button"
-              variant="outline"
+            <DsButton
+              variant="secondary" size="lg"
               onClick={() => {
                 setError(null);
                 setStep((s) => Math.max(0, s - 1));
               }}
-              className="h-12 flex-1"
+              size="lg" className="flex-1"
             >
               {t.back}
-            </Button>
+            </DsButton>
           ) : null}
           {step < steps.length - 1 ? (
-            <Button type="button" data-testid="product-intake-next" onClick={goNext} className="h-12 flex-1">
+            <DsButton data-testid="product-intake-next" onClick={goNext} size="lg" className="flex-1">
               {t.next}
-            </Button>
+            </DsButton>
           ) : (
-            <Button
-              type="button"
+            <DsButton
               data-testid="product-intake-save"
               onClick={save}
-              disabled={create.isPending}
-              className="h-12 flex-1"
+              disabled={create.isPending || uploading}
+              loading={create.isPending || uploading}
+              size="lg" className="flex-1"
             >
               {uploading ? t.uploading : create.isPending ? t.saving : t.save}
-            </Button>
+            </DsButton>
           )}
         </div>
       </div>
@@ -575,6 +573,6 @@ function PhotoThumb({ file }) {
   return url ? (
     <img src={url} alt={file.name} className="aspect-square w-full object-cover" />
   ) : (
-    <div className="aspect-square w-full bg-muted" />
+    <div className="aspect-square w-full bg-[var(--ds-neutral-soft)]" />
   );
 }

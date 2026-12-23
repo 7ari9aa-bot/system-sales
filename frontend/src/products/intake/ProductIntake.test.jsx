@@ -68,7 +68,7 @@ describe("the mobile intake screen", () => {
 
   it("shows progress through the three steps", () => {
     const html = draw();
-    const bars = html.match(/rounded-full bg-(primary|border)/g) ?? [];
+    const bars = html.match(/rounded-full bg-\[var\(--ds-(action|line)\)\]/g) ?? [];
     // ثلاثة أشرطة: واحد مضاء واتنين لسه
     expect(bars.length).toBeGreaterThanOrEqual(3);
   });
