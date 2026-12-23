@@ -122,7 +122,7 @@ def test_unpriced_model_books_flat_and_warns_once(monkeypatch, caplog):
         cost = estimate_cost(1_000_000, 0, model="mystery-model-x")
         estimate_cost(1_000_000, 0, model="mystery-model-x")
     assert cost == Decimal("0.50000000")
-    assert sum("model_unpriced" in r.message for r in caplog.records) == 1
+    assert sum("model_unpriced" in r.getMessage() for r in caplog.records) == 1
 
 
 def test_malformed_operator_pricing_table_prices_nothing(monkeypatch, caplog):
@@ -131,7 +131,7 @@ def test_malformed_operator_pricing_table_prices_nothing(monkeypatch, caplog):
     )
     with caplog.at_level("WARNING"):
         assert model_pricing("openai/gpt-6-luna") == (Decimal("0.10"), Decimal("0.50"))
-    assert any("model_pricing_json_unusable" in r.message for r in caplog.records)
+    assert any("model_pricing_json_unusable" in r.getMessage() for r in caplog.records)
 
 
 # -------------------------------------------------------------- usage booking
@@ -220,7 +220,7 @@ async def test_booking_drop_alerts_count_error_and_metric(monkeypatch, caplog):
     assert usage.booking_drop_count() == before + 1
     assert metric_calls, "a dropped booking must move the alert metric"
     assert any(
-        r.levelname == "ERROR" and "usage_booking_dropped" in r.message for r in caplog.records
+        r.levelname == "ERROR" and "usage_booking_dropped" in r.getMessage() for r in caplog.records
     )
 
 
