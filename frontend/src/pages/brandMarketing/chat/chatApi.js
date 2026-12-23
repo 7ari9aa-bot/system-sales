@@ -61,11 +61,11 @@ export const chatApi = {
     };
   },
 
-  async createThread({ title, clientKey } = {}) {
+  async createThread({ title, clientKey, signal } = {}) {
     const body = {};
     if (title) body.title = title;
     if (clientKey) body.client_key = clientKey;
-    const payload = await api(`${BASE}/threads`, { method: "POST", body });
+    const payload = await api(`${BASE}/threads`, { method: "POST", body, signal });
     return normalizeThread(payload?.thread ?? payload);
   },
 
@@ -96,9 +96,10 @@ export const chatApi = {
    * `idempotencyKey` is generated per send attempt and reused verbatim on
    * retry, so a retried turn cannot double-post or double-call the model.
    */
-  async sendMessage(threadId, { message, context, idempotencyKey }) {
+  async sendMessage(threadId, { message, context, idempotencyKey, signal }) {
     const payload = await api(`${BASE}/threads/${encodeURIComponent(threadId)}/messages`, {
       method: "POST",
+      signal,
       body: {
         message,
         context: { screen: "chat", selected: contextSelection(context) },

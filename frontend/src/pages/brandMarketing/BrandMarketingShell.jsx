@@ -1,4 +1,5 @@
 import React from "react";
+import { bm, useBmLang } from "./i18n";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import {
   BarChart3, Brain, CalendarClock, ChevronDown, ClipboardCheck, Image,
@@ -6,6 +7,7 @@ import {
   Search, Settings, Users, Wrench, X,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import useDrawerFocus from "@/lib/useDrawerFocus";
 import { useAuth } from "@/lib/AuthContext";
 import useApplicationPlanGate from "@/hooks/useApplicationPlanGate";
 import { BRAND_MARKETING_APPLICATION } from "@/lib/planGate";
@@ -38,25 +40,26 @@ import OverviewPage from "./pages/OverviewPage";
  */
 
 const NAV_MAIN = [
-  { page: "review", label: "مراجعة المحتوى", Icon: ClipboardCheck },
-  { page: "library", label: "المكتبة", Icon: Library },
-  { page: "campaigns", label: "الحملات", Icon: Megaphone },
-  { page: "scheduling", label: "الجدولة", Icon: CalendarClock },
-  { page: "channels", label: "القنوات والأدوات", Icon: Wrench },
+  { page: "review", labelAr: "مراجعة المحتوى", labelEn: "Content review", Icon: ClipboardCheck },
+  { page: "library", labelAr: "المكتبة", labelEn: "Library", Icon: Library },
+  { page: "campaigns", labelAr: "الحملات", labelEn: "Campaigns", Icon: Megaphone },
+  { page: "scheduling", labelAr: "الجدولة", labelEn: "Scheduling", Icon: CalendarClock },
+  { page: "channels", labelAr: "القنوات والأدوات", labelEn: "Channels and tools", Icon: Wrench },
 ];
 const NAV_MORE = [
-  { page: "overview", label: "نظرة عامة", Icon: LayoutDashboard },
-  { page: "studio", label: "الاستوديو", Icon: Image },
-  { page: "brand", label: "هوية البراند", Icon: Brain },
-  { page: "insights", label: "الرؤى", Icon: BarChart3 },
-  { page: "accounts", label: "الحسابات", Icon: Users },
-  { page: "settings", label: "الإعدادات", Icon: Settings },
+  { page: "overview", labelAr: "نظرة عامة", labelEn: "Overview", Icon: LayoutDashboard },
+  { page: "studio", labelAr: "الاستوديو", labelEn: "Studio", Icon: Image },
+  { page: "brand", labelAr: "هوية البراند", labelEn: "Brand identity", Icon: Brain },
+  { page: "insights", labelAr: "الرؤى", labelEn: "Insights", Icon: BarChart3 },
+  { page: "accounts", labelAr: "الحسابات", labelEn: "Accounts", Icon: Users },
+  { page: "settings", labelAr: "الإعدادات", labelEn: "Settings", Icon: Settings },
 ];
 const NAV_CARD_PAGE = { approval: "review", week: "scheduling" };
 
 function GateScreen({ title, children }) {
+  const lang = useBmLang();
   return (
-    <main dir="rtl" className="h-full min-h-0 overflow-y-auto bg-background text-foreground">
+    <main dir={lang === "en" ? "ltr" : "rtl"} className="h-full min-h-0 overflow-y-auto bg-background text-foreground">
       <div className="mx-auto max-w-3xl space-y-4 p-6">
         <h1 className="text-2xl font-bold">{title}</h1>
         {children}
@@ -66,6 +69,7 @@ function GateScreen({ title, children }) {
 }
 
 export default function BrandMarketingShell() {
+  const lang = useBmLang();
   const { activeApp, isLoadingAuth } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -87,6 +91,10 @@ export default function BrandMarketingShell() {
   const [context, setContext] = React.useState(null);
   const [moreOpen, setMoreOpen] = React.useState(false);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const menuDrawerRef = useDrawerFocus({
+    open: drawerOpen,
+    onClose: () => setDrawerOpen(false),
+  });
 
   // Sidebar recents/search (real server threads only).
   const [threads, setThreads] = React.useState([]);
@@ -107,7 +115,7 @@ export default function BrandMarketingShell() {
       return data;
     } catch (e) {
       setLoadErrorStatus(e?.status ?? null);
-      setLoadError(errorAr(e, "حدثت مشكلة أثناء تحميل مساحة التسويق، حاول مرة أخرى."));
+      setLoadError(errorAr(e, bm(lang, "حدثت مشكلة أثناء تحميل مساحة التسويق، حاول مرة أخرى.", "Something went wrong loading the marketing workspace, try again."), lang));
       return null;
     }
   }, [marketingAllowed]);
@@ -120,7 +128,7 @@ export default function BrandMarketingShell() {
       setSidebarError("");
     } catch (e) {
       // Flag-off is the workspace screen's job; sidebar stays quiet then.
-      if (e?.status !== 404) setSidebarError(errorAr(e, "تعذّر تحميل محادثاتك."));
+      if (e?.status !== 404) setSidebarError(errorAr(e, bm(lang, "تعذّر تحميل محادثاتك.", "Could not load your conversations."), lang));
     } finally {
       setThreadsLoading(false);
     }
@@ -183,7 +191,7 @@ export default function BrandMarketingShell() {
       setArchivedThreads((rows) => [{ ...thread, status: "archived" }, ...rows]);
       if (route.threadId === thread.id) navigate("/brand-marketing/chat");
     } catch (e) {
-      setSidebarError(errorAr(e, "لم تكتمل الأرشفة، حاول مرة أخرى."));
+      setSidebarError(errorAr(e, bm(lang, "لم تكتمل الأرشفة، حاول مرة أخرى.", "Archiving did not complete, try again."), lang));
     }
   };
   const restoreThread = async (thread) => {
@@ -192,7 +200,7 @@ export default function BrandMarketingShell() {
       setArchivedThreads((rows) => rows.filter((t) => t.id !== thread.id));
       setThreads((rows) => [{ ...thread, status: "active" }, ...rows]);
     } catch (e) {
-      setSidebarError(errorAr(e, "لم يكتمل الاسترجاع، حاول مرة أخرى."));
+      setSidebarError(errorAr(e, bm(lang, "لم يكتمل الاسترجاع، حاول مرة أخرى.", "Restoring did not complete, try again."), lang));
     }
   };
   const renameThread = async (thread, title) => {
@@ -203,7 +211,7 @@ export default function BrandMarketingShell() {
       setThreads(apply);
       setArchivedThreads(apply);
     } catch (e) {
-      setSidebarError(errorAr(e, "لم يكتمل تغيير الاسم، حاول مرة أخرى."));
+      setSidebarError(errorAr(e, bm(lang, "لم يكتمل تغيير الاسم، حاول مرة أخرى.", "Renaming did not complete, try again."), lang));
     }
   };
   const toggleArchived = async () => {
@@ -214,7 +222,7 @@ export default function BrandMarketingShell() {
         const payload = await chatApi.listThreads({ archived: true });
         setArchivedThreads(Array.isArray(payload) ? payload : payload?.threads || []);
       } catch (e) {
-        setSidebarError(errorAr(e, "تعذّر تحميل المحادثات المؤرشفة، حاول مرة أخرى."));
+        setSidebarError(errorAr(e, bm(lang, "تعذّر تحميل المحادثات المؤرشفة، حاول مرة أخرى.", "Could not load archived conversations, try again."), lang));
       }
     }
   };
@@ -241,50 +249,50 @@ export default function BrandMarketingShell() {
   // --- Gates (no marketing API above fires before these pass) ---
   if (apparelOnlyBlocked) {
     return (
-      <GateScreen title="404 — الصفحة غير موجودة">
-        <p className="text-sm opacity-80">هذا الرابط غير متاح لمتجرك.</p>
-        <Link className={btnPrimary} to="/dashboard">العودة إلى لوحة التحكم</Link>
+      <GateScreen title={bm(lang, "404 — الصفحة غير موجودة", "404 — Page not found")}>
+        <p className="text-sm opacity-80">{bm(lang, "هذا الرابط غير متاح لمتجرك.", "This link is not available to your store.")}</p>
+        <Link className={btnPrimary} to="/dashboard">{bm(lang, "العودة إلى لوحة التحكم", "Back to the dashboard")}</Link>
       </GateScreen>
     );
   }
   if (!activeApp) {
     if (isLoadingAuth) {
       return (
-        <GateScreen title="تسويق البراند">
-          <p aria-live="polite">جارٍ تجهيز مساحة التسويق…</p>
+        <GateScreen title={bm(lang, "تسويق البراند", "Brand marketing")}>
+          <p aria-live="polite">{bm(lang, "جارٍ تجهيز مساحة التسويق…", "Preparing the marketing workspace…")}</p>
         </GateScreen>
       );
     }
     return (
-      <GateScreen title="تسويق البراند">
-        <p className="text-sm opacity-80">اختر المتجر أولًا لفتح مساحة التسويق.</p>
+      <GateScreen title={bm(lang, "تسويق البراند", "Brand marketing")}>
+        <p className="text-sm opacity-80">{bm(lang, "اختر المتجر أولًا لفتح مساحة التسويق.", "Choose the store first to open the marketing workspace.")}</p>
         <div className="flex flex-wrap gap-2">
           <Link className={btnPrimary}
             to={`/choose-app?returnTo=${encodeURIComponent(location.pathname + location.search)}`}>
-            اختر المتجر
-          </Link>
-          <Link className={btnGhost} to="/dashboard">العودة إلى لوحة التحكم</Link>
+{bm(lang, "اختر المتجر", "Choose the store")}
+</Link>
+          <Link className={btnGhost} to="/dashboard">{bm(lang, "العودة إلى لوحة التحكم", "Back to the dashboard")}</Link>
         </div>
       </GateScreen>
     );
   }
   if (apparelProven && marketingGate.loading) {
     return (
-      <GateScreen title="تسويق البراند">
-        <p aria-live="polite">جارٍ تجهيز مساحة التسويق…</p>
+      <GateScreen title={bm(lang, "تسويق البراند", "Brand marketing")}>
+        <p aria-live="polite">{bm(lang, "جارٍ تجهيز مساحة التسويق…", "Preparing the marketing workspace…")}</p>
       </GateScreen>
     );
   }
   if (apparelProven && marketingGate.locked) {
     return (
-      <GateScreen title="تسويق البراند">
+      <GateScreen title={bm(lang, "تسويق البراند", "Brand marketing")}>
         <div className="space-y-3 rounded-2xl border border-border bg-card p-4" role="alert">
           <p className="flex flex-wrap items-center gap-2 font-semibold">
             <Lock className="h-5 w-5 shrink-0" style={{ color: marketingGate.color.fg }} aria-hidden="true" />
-            تسويق البراند غير مشمول في خطتك الحالية.
-          </p>
+{bm(lang, "تسويق البراند غير مشمول في خطتك الحالية.", "Brand marketing is not included in your current plan.")}
+</p>
           <p className="text-sm opacity-80">
-            هذه الميزة متاحة من خطة{" "}
+{bm(lang, "هذه الميزة متاحة من خطة", "This feature is available from the")}{" "}
             <span
               data-testid="brand-marketing-required-plan"
               className="inline-block rounded-md border px-1.5 py-0.5 font-semibold"
@@ -296,12 +304,11 @@ export default function BrandMarketingShell() {
             >
               {marketingGate.label}
             </span>{" "}
-            فأعلى. رقِّ الخطة من صفحة الخطط وستُفتح مساحة التسويق من
-            الرابط نفسه، دون أن تتأثر بيانات متجرك.
-          </p>
+{bm(lang, "فأعلى. رقِّ الخطة من صفحة الخطط وستُفتح مساحة التسويق من الرابط نفسه، دون أن تتأثر بيانات متجرك.", "and above. Upgrade the plan from the plans page and the marketing workspace will open from the same link, without affecting your store data.")}
+</p>
           <div className="flex flex-wrap gap-2">
-            <Link className={btnPrimary} to={marketingGate.billingUrl}>عرض الخطط</Link>
-            <Link className={btnGhost} to="/dashboard">العودة إلى لوحة التحكم</Link>
+            <Link className={btnPrimary} to={marketingGate.billingUrl}>{bm(lang, "عرض الخطط", "View plans")}</Link>
+            <Link className={btnGhost} to="/dashboard">{bm(lang, "العودة إلى لوحة التحكم", "Back to the dashboard")}</Link>
           </div>
         </div>
       </GateScreen>
@@ -309,16 +316,15 @@ export default function BrandMarketingShell() {
   }
   if (apparelProven && !marketingGate.known) {
     return (
-      <GateScreen title="تسويق البراند">
+      <GateScreen title={bm(lang, "تسويق البراند", "Brand marketing")}>
         <div className="space-y-3 rounded-2xl border border-border bg-card p-4" role="alert">
-          <p className="font-semibold">تعذّر التأكد من خطة متجرك الآن.</p>
+          <p className="font-semibold">{bm(lang, "تعذّر التأكد من خطة متجرك الآن.", "Could not verify your store plan right now.")}</p>
           <p className="text-sm opacity-80">
-            لم نفتح مساحة التسويق ولم نطلب بياناتها حتى نتأكد، حتى
-            لا نعرض معلومة خاطئة عن خطتك.
-          </p>
+{bm(lang, "لم نفتح مساحة التسويق ولم نطلب بياناتها حتى نتأكد، حتى لا نعرض معلومة خاطئة عن خطتك.", "We did not open the marketing workspace or request its data until we are sure, so we do not show wrong information about your plan.")}
+</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={btnPrimary} onClick={marketingGate.retry}>حاول مرة أخرى</button>
-            <Link className={btnGhost} to="/dashboard">العودة إلى لوحة التحكم</Link>
+            <button type="button" className={btnPrimary} onClick={marketingGate.retry}>{bm(lang, "حاول مرة أخرى", "Try again")}</button>
+            <Link className={btnGhost} to="/dashboard">{bm(lang, "العودة إلى لوحة التحكم", "Back to the dashboard")}</Link>
           </div>
         </div>
       </GateScreen>
@@ -329,29 +335,26 @@ export default function BrandMarketingShell() {
     const flagOff = loadErrorStatus === 404;
     const forbidden = loadErrorStatus === 403;
     return (
-      <GateScreen title="تسويق البراند">
+      <GateScreen title={bm(lang, "تسويق البراند", "Brand marketing")}>
         <div className="space-y-3 rounded-2xl border border-border bg-card p-4" role="alert">
           <p className="font-semibold">{loadError}</p>
           {flagOff ? (
             <p className="text-sm opacity-80">
-              لم تُفعَّل هذه المساحة هنا بعد، فلا تُجهَّز منشورات أو تُنشر
-              الآن، ولم يتأثر شيء من بيانات متجرك. بمجرد تفعيلها ستُفتح
-              من الرابط نفسه مباشرة.
-            </p>
+{bm(lang, "لم تُفعَّل هذه المساحة هنا بعد، فلا تُجهَّز منشورات أو تُنشر الآن، ولم يتأثر شيء من بيانات متجرك. بمجرد تفعيلها ستُفتح من الرابط نفسه مباشرة.", "This workspace is not activated here yet, so no posts are prepared or published now, and nothing in your store data was affected. Once activated, it opens from the same link directly.")}
+</p>
           ) : null}
           {forbidden ? (
             <p className="text-sm opacity-80">
-              إن كانت الخطة هي السبب فستجد التفاصيل في صفحة الخطط، وإن كانت
-              الصلاحية هي السبب فاطلب صلاحية التسويق من صاحب المتجر.
-            </p>
+{bm(lang, "إن كانت الخطة هي السبب فستجد التفاصيل في صفحة الخطط، وإن كانت الصلاحية هي السبب فاطلب صلاحية التسويق من صاحب المتجر.", "If the plan is the reason, you will find the details on the plans page; if permission is the reason, ask the store owner for marketing permission.")}
+</p>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            {forbidden ? <Link className={btnPrimary} to="/settings/plan?tab=compare">عرض الخطط</Link> : null}
-            <Link className={btnPrimary} to="/dashboard">العودة إلى لوحة التحكم</Link>
-            <Link className={btnGhost} to="/settings/channels">إعدادات القنوات</Link>
-            <Link className={btnGhost} to="/website">موقعي</Link>
+            {forbidden ? <Link className={btnPrimary} to="/settings/plan?tab=compare">{bm(lang, "عرض الخطط", "View plans")}</Link> : null}
+            <Link className={btnPrimary} to="/dashboard">{bm(lang, "العودة إلى لوحة التحكم", "Back to the dashboard")}</Link>
+            <Link className={btnGhost} to="/settings/channels">{bm(lang, "إعدادات القنوات", "Channel settings")}</Link>
+            <Link className={btnGhost} to="/website">{bm(lang, "موقعي", "My website")}</Link>
             {!flagOff ? (
-              <button type="button" className={btnGhost} onClick={loadWorkspace}>حاول مرة أخرى</button>
+              <button type="button" className={btnGhost} onClick={loadWorkspace}>{bm(lang, "حاول مرة أخرى", "Try again")}</button>
             ) : null}
           </div>
         </div>
@@ -360,14 +363,14 @@ export default function BrandMarketingShell() {
   }
   if (!workspace) {
     return (
-      <GateScreen title="تسويق البراند">
-        <p aria-live="polite">جارٍ تجهيز مساحة التسويق…</p>
+      <GateScreen title={bm(lang, "تسويق البراند", "Brand marketing")}>
+        <p aria-live="polite">{bm(lang, "جارٍ تجهيز مساحة التسويق…", "Preparing the marketing workspace…")}</p>
       </GateScreen>
     );
   }
 
   const queueCount = workspace.queue_count ?? 0;
-  const navButton = ({ page, label, Icon }) => {
+  const navButton = ({ page, labelAr, labelEn, Icon }) => {
     const active = route.page === page;
     return (
       <button
@@ -383,7 +386,7 @@ export default function BrandMarketingShell() {
         }`}
       >
         <Icon className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <span className="min-w-0 flex-1 truncate">{bm(lang, labelAr, labelEn)}</span>
         {page === "review" && queueCount > 0 ? (
           <span
             data-testid="bm-review-count"
@@ -399,7 +402,7 @@ export default function BrandMarketingShell() {
   const sidebar = (
     <div className="flex h-full min-h-0 flex-col" data-testid="bm-sidebar">
       <div className="shrink-0 space-y-2 p-3 pb-2">
-        <p className="px-1 text-sm font-bold text-foreground">تسويق البراند</p>
+        <p className="px-1 text-sm font-bold text-foreground">{bm(lang, "تسويق البراند", "Brand marketing")}</p>
         <button
           type="button"
           onClick={newChat}
@@ -408,8 +411,8 @@ export default function BrandMarketingShell() {
           className="flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2.5 text-sm font-semibold text-foreground shadow-sm transition-colors hover:bg-surface focus-visible:outline-2 disabled:opacity-50"
         >
           <MessageSquarePlus className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
-          محادثة جديدة
-        </button>
+{bm(lang, "محادثة جديدة", "New conversation")}
+</button>
         <div className="relative">
           <Search
             className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
@@ -419,8 +422,8 @@ export default function BrandMarketingShell() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             disabled={threadsLoading}
-            placeholder="بحث في المحادثات…"
-            aria-label="بحث في محادثات التسويق"
+            placeholder={bm(lang, "بحث في المحادثات…", "Search conversations…")}
+            aria-label={bm(lang, "بحث في محادثات التسويق", "Search marketing conversations")}
             data-testid="bm-sidebar-search"
             dir="auto"
             className="min-h-11 w-full rounded-xl border border-border bg-card py-2 pe-10 ps-9 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/40 disabled:opacity-60"
@@ -429,14 +432,14 @@ export default function BrandMarketingShell() {
             <button
               type="button"
               onClick={() => setSearch("")}
-              aria-label="مسح البحث"
+              aria-label={bm(lang, "مسح البحث", "Clear search")}
               className="absolute end-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : null}
         </div>
-        <nav className="space-y-0.5" aria-label="أقسام تسويق البراند">
+        <nav className="space-y-0.5" aria-label={bm(lang, "أقسام تسويق البراند", "Brand marketing sections")}>
           {NAV_MAIN.map(navButton)}
           <button
             type="button"
@@ -449,11 +452,11 @@ export default function BrandMarketingShell() {
               className={`h-4.5 w-4.5 shrink-0 transition-transform ${moreOpen ? "rotate-180" : ""}`}
               aria-hidden="true"
             />
-            <span className="min-w-0 flex-1 truncate">المزيد</span>
+            <span className="min-w-0 flex-1 truncate">{bm(lang, "المزيد", "More")}</span>
           </button>
           {moreOpen ? NAV_MORE.map(navButton) : null}
         </nav>
-        <h2 className="px-1 pt-2 text-xs font-semibold text-muted-foreground">الأخيرة</h2>
+        <h2 className="px-1 pt-2 text-xs font-semibold text-muted-foreground">{bm(lang, "الأخيرة", "Recent")}</h2>
         {sidebarError ? (
           <p className="px-1 text-xs text-destructive" role="alert">{sidebarError}</p>
         ) : null}
@@ -543,24 +546,25 @@ export default function BrandMarketingShell() {
     default:
       content = (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center" data-testid="bm-not-found">
-          <h1 className="text-lg font-bold text-foreground">هذه الصفحة غير موجودة</h1>
+          <h1 className="text-lg font-bold text-foreground">{bm(lang, "هذه الصفحة غير موجودة", "This page does not exist")}</h1>
           <p className="max-w-md text-sm text-muted-foreground">
-            هذا الرابط ليس من صفحات تسويق البراند. عُد إلى المحادثة أو اختر قسمًا من القائمة.
-          </p>
-          <Link className={btnPrimary} to="/brand-marketing/chat">العودة إلى المحادثة</Link>
+{bm(lang, "هذا الرابط ليس من صفحات تسويق البراند. عُد إلى المحادثة أو اختر قسمًا من القائمة.", "This link is not a brand marketing page. Go back to the chat or choose a section from the menu.")}
+</p>
+          <Link className={btnPrimary} to="/brand-marketing/chat">{bm(lang, "العودة إلى المحادثة", "Back to the chat")}</Link>
         </div>
       );
   }
 
   return (
-    <div dir="rtl" className="flex h-full min-h-0 w-full bg-background text-foreground" data-testid="bm-shell">
+    <div dir={lang === "en" ? "ltr" : "rtl"} className="flex h-full min-h-0 w-full bg-background text-foreground" data-testid="bm-shell">
       <aside className="hidden w-72 shrink-0 border-e border-border lg:block">{sidebar}</aside>
 
       {drawerOpen ? (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-label="قائمة تسويق البراند">
+        <div ref={menuDrawerRef} id="bm-menu-drawer" className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={bm(lang, "قائمة تسويق البراند", "Brand marketing menu")}>
           <button
             type="button"
-            aria-label="إغلاق القائمة"
+            tabIndex={-1}
+            aria-hidden="true"
             className="absolute inset-0 bg-black/40"
             onClick={() => setDrawerOpen(false)}
           />
@@ -569,7 +573,7 @@ export default function BrandMarketingShell() {
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                aria-label="إغلاق"
+                aria-label={bm(lang, "إغلاق", "Close")}
                 className="grid h-10 w-10 place-items-center rounded-xl text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -585,20 +589,23 @@ export default function BrandMarketingShell() {
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            aria-label="قائمة تسويق البراند"
+            aria-label={bm(lang, "قائمة تسويق البراند", "Brand marketing menu")}
+            aria-haspopup="dialog"
+            aria-expanded={drawerOpen}
+            aria-controls="bm-menu-drawer"
             data-testid="bm-sidebar-open"
             className="grid h-11 w-11 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2"
           >
             <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
-          <span className="text-sm font-semibold">تسويق البراند</span>
+          <span className="text-sm font-semibold">{bm(lang, "تسويق البراند", "Brand marketing")}</span>
           {queueCount > 0 ? (
             <button
               type="button"
               onClick={() => goPage("review")}
               className="ms-auto rounded-full bg-foreground px-2.5 py-1 text-xs font-semibold text-background"
             >
-              مراجعة <bdi>{queueCount}</bdi>
+{bm(lang, "مراجعة", "Review")} <bdi>{queueCount}</bdi>
             </button>
           ) : null}
         </div>

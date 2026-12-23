@@ -235,6 +235,10 @@ async function boot(page, { theme = "light", plan, flagOff } = {}) {
   await page.context().addCookies([{ name: "csrf_token", value: "x", url: new URL(ORIGIN).origin }]);
   await page.addInitScript((t) => {
     localStorage.setItem("salesos.theme", t);
+    // This spec asserts the Arabic RTL surface; brand marketing now
+    // follows the UI language, so pin Arabic instead of inheriting
+    // the CI browser's English locale.
+    localStorage.setItem("salesos.lang", "ar");
     localStorage.setItem("fihrist:last-app-id", "app1");
   }, theme);
   await page.route("**/api/v1/**", mockData({ plan, flagOff }));

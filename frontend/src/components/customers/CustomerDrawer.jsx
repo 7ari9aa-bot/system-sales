@@ -29,6 +29,7 @@ import { useI18n, useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { telHref, whatsappHref } from "@/lib/phoneLinks";
 import { customerInitials, isTopCustomer } from "@/lib/customerIdentity";
+import useDrawerFocus from "@/lib/useDrawerFocus";
 
 const EVENT_ICONS = {
   order: ShoppingBag,
@@ -115,19 +116,15 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
   const [actionError, setActionError] = useState("");
   const closeRef = useRef(null);
 
-  // aria-modal means keyboard behaviour too: Escape closes, focus starts in
-  // the drawer and returns to whatever opened it (review team 2).
-  useEffect(() => {
-    if (!customer?.id) return undefined;
-    const previouslyFocused = document.activeElement;
-    closeRef.current?.focus();
-    const onKey = (event) => { if (event.key === "Escape") onClose?.(); };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
-    };
-  }, [customer?.id]);
+  // aria-modal means keyboard behaviour too: Escape closes, focus starts
+  // on the close button, Tab cycles inside the drawer, and focus returns
+  // to whatever opened it (shared hook; this drawer had return+Escape
+  // but no trap, so Tab walked out behind the backdrop).
+  const drawerRef = useDrawerFocus({
+    open: Boolean(customer?.id),
+    onClose,
+    initialFocusRef: closeRef,
+  });
 
   useEffect(() => {
     if (!customer?.id) {
@@ -333,6 +330,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
     <div className="fixed inset-0 z-50 flex justify-end" onClick={onClose}>
       <div className="absolute inset-0 bg-black/50 backdrop-blur-xs" />
       <section
+        ref={drawerRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="customer-profile-title"
