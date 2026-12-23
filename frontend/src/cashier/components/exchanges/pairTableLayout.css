@@ -251,6 +251,6 @@
   /* Equal table heights: the bars under the tables reserve the same
    * minimum height, so neither table is taller than its pair. */
   .pair-tables > div > div:last-child {
-    min-height: 112px;
+    min-height: 100px;
   }
 }
