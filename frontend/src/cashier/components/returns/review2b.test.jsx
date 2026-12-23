@@ -40,7 +40,7 @@ describe("review2-b returns/products fixes", () => {
   it("product price keeps currency with the amount and filter selects have a positioned arrow", () => {
     const src = readFileSync(new URL("../products/ProductsCatalogPage.jsx", import.meta.url), "utf8");
     expect(src).toContain("whitespace-nowrap text-[15px]");
-    expect(src).toContain("appearance-none pe-9");
-    expect(src).toContain("bg-[position:left_0.75rem_center]");
+    // Phase 3: filter selects are DsSelect (native arrow kept, ds-input shell)
+    expect(src).toContain("<DsSelect");
   });
 });

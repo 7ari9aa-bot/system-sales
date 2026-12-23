@@ -19,6 +19,11 @@ describe("reference freeze (inbox + cashier)", () => {
     // B targeted pages change on purpose in phase 3 — not frozen.
     expect(isReference("src/cashier/routes/_authed/exchanges.index.jsx")).toBe(false);
     expect(isReference("src/cashier/components/products/ProductsCatalogPage.jsx")).toBe(false);
+    expect(isReference("src/cashier/components/products/VariantMatrixPanel.jsx")).toBe(false);
+    expect(isReference("src/cashier/components/products/variantMatrix.js")).toBe(false);
+    expect(isReference("src/cashier/api/useProductMatrix.js")).toBe(false);
+    // …but the adjacent editor stays reference.
+    expect(isReference("src/cashier/components/products/ProductForm.jsx")).toBe(true);
     expect(isReference("src/pages/Orders.jsx")).toBe(false);
     expect(isReference("src/cashier/routes/_authed/pos.test.jsx")).toBe(false);
   });
