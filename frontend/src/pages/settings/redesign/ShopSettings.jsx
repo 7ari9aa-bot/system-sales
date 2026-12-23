@@ -48,6 +48,7 @@ import { PolicyTextRow, RegistryRows } from "./V2Sections";
 import { LabeledField, PairedFields } from "@/components/settings/redesign/SettingsPrimitives";
 import { SettingsFunctionNav } from "./SettingsFunctionNav";
 import { SetupChecklistLink, ShopAdvancedPage, ShopApprovalsPage, ShopHistoryPage } from "./SettingsHomeSections";
+import { EmptyState, SettingsButton, SettingsNotice } from "@/components/settings/ui";
 import {
   DenseGroup,
   RedesignPage,
@@ -204,10 +205,10 @@ function ShopGeneralPage() {
         <>
           <SavedLine saved={s.saved} error={s.error} />
           {missingProfile.length ? (
-            <div role="status" className="rounded-xl border border-[color-mix(in_srgb,var(--st-warning)_45%,var(--st-surface))] bg-[var(--st-warning-soft)] px-4 py-3 text-[13px] leading-relaxed text-[var(--st-warning)]">
+            <SettingsNotice tone="warning" className="px-4 py-3 text-[13px]">
               <p className="font-semibold">{t("rd.shop.missingProfileTitle", { fields: missingProfile.join(t("rd.common.listSep")) })}</p>
               <p>{t("rd.shop.missingProfileBody")}</p>
-            </div>
+            </SettingsNotice>
           ) : null}
           <DenseGroup title={t("rd.shop.profile")} desc={t("rd.shop.profileDesc")} id="shop-profile">
             <fieldset disabled={!s.loaded} className="min-w-0 border-0 p-0 m-0"><PairedFields>
@@ -237,13 +238,13 @@ function ShopGeneralPage() {
                 <input id="shop-website" placeholder={t("rd.shop.websitePlaceholder")} type="url" autoComplete="url" inputMode="url" dir="ltr" value={s.values["business.website"] ?? ""} onChange={(e) => s.setValue("business.website", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.website")} />
               </LabeledField>
               <LabeledField label={t("rd.shop.currency")} htmlFor="shop-currency">
-                <select id="shop-currency" value={currency} onChange={(e) => void saveCurrency(e.target.value)}>
+                <select id="shop-currency" value={currency} disabled={currencyBusy} aria-busy={currencyBusy || undefined} onChange={(e) => void saveCurrency(e.target.value)}>
                   <option value="EGP">{t("rd.shop.currencyEgpOption")}</option>
                   <option value="SAR">{t("rd.shop.currencySarOption")}</option>
                 </select>
               </LabeledField>
-              <p role="note" className="rounded-lg border border-[color-mix(in_srgb,var(--st-warning)_45%,var(--st-surface))] bg-[var(--st-warning-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-[var(--st-warning)] sm:col-span-2">{t("rd.shop.currencyHint")}</p>
-              {currencyBusy ? <p className="text-[12.5px] text-muted-foreground sm:col-span-2">{t("rd.shop.currencySaving")}</p> : null}
+              <SettingsNotice tone="warning" className="text-[12.5px] sm:col-span-2">{t("rd.shop.currencyHint")}</SettingsNotice>
+              {currencyBusy ? <p role="status" className="text-[12.5px] text-muted-foreground sm:col-span-2">{t("rd.shop.currencySaving")}</p> : null}
               {currencySaved ? <p role="status" className="text-[13px] font-semibold text-[var(--st-success)] sm:col-span-2">{currencySaved}</p> : null}
               {currencyError ? <p role="alert" className="text-[13px] text-destructive sm:col-span-2">{currencyError}</p> : null}
             </PairedFields></fieldset>
@@ -330,14 +331,16 @@ function ShopHoursPage() {
         ) : null}
         {hoursLoaded ? <WeekHoursEditor week={hoursWeek} onChange={setHoursWeek} idPrefix="shop-hours" /> : <SettingsContentSkeleton rows={3} />}
         <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-          <button
-            type="button"
+          <SettingsButton type="button"
+            variant="primary"
+            size="sm"
             onClick={() => void saveHours()}
             disabled={hoursSaving || !hoursLoaded}
-            className="h-9 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
+            aria-busy={hoursSaving || undefined}
+            className="h-9"
           >
             {hoursSaving ? t("rd.shop.saving") : t("rd.shop.hoursSave")}
-          </button>
+          </SettingsButton>
           {hoursSaved ? (
             <span role="status" className="text-[13px] font-semibold text-success">{hoursSaved}</span>
           ) : null}
@@ -410,9 +413,9 @@ function ShopBranchesPage() {
       <SavedLine saved={s.saved} error={s.error} />
       <DenseGroup title={t("rd.shop.branches")} desc={t("rd.shop.branchesDesc")} id="shop-branches">
         {branchesLoading ? (
-          <p className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.shop.branchesLoading")}</p>
+          <p role="status" className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.shop.branchesLoading")}</p>
         ) : branches.length === 0 ? (
-          <p className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.shop.branchesEmpty")}</p>
+          <EmptyState desc={t("rd.shop.branchesEmpty")} />
         ) : (
           branches.map((b) => (
             <Link
@@ -421,9 +424,9 @@ function ShopBranchesPage() {
               className="rs-dense-row"
             >
               <span className="min-w-0">
-                <span className="block text-[14px] font-medium leading-5">{b.name}</span>
+                <span className="block truncate text-[14px] font-medium leading-5"><bdi>{b.name}</bdi></span>
                 <span className="mt-0.5 block text-[12.5px] text-muted-foreground">
-                  {b.code ? `${b.code} — ` : ""}
+                  {b.code ? <><bdi className="tabular-nums">{b.code}</bdi>{" — "}</> : ""}
                   {b.is_active ? t("rd.shop.branchActive") : t("rd.shop.branchInactive")}
                 </span>
               </span>
@@ -449,15 +452,15 @@ function ShopBranchesPage() {
             dir="ltr"
             className="h-[38px] w-[130px] rounded-lg border border-border bg-background px-3 text-[14px]"
           />
-          <button
-            type="button"
+          <SettingsButton type="button"
+            variant="primary"
             id="shop-add-branch"
             onClick={() => void addBranch()}
             disabled={addingBranch || !newBranchName.trim() || !s.loaded}
-            className="h-10 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
+            aria-busy={addingBranch || undefined}
           >
             {t("rd.shop.branchAdd")}
-          </button>
+          </SettingsButton>
         </div>
         <p className="border-t border-border px-4 py-2 text-[12.5px] text-muted-foreground">
           {branches.length > 1

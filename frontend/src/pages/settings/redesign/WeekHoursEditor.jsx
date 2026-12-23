@@ -6,6 +6,7 @@
 import React from "react";
 import { WEEK_DAYS } from "./workingHours";
 import { useOptionalT } from "@/lib/i18n";
+import { SettingsButton } from "@/components/settings/ui";
 
 export function WeekHoursEditor({ week, onChange, idPrefix }) {
   const t = useOptionalT();
@@ -39,6 +40,7 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
               <input
                 type="checkbox"
                 role="switch"
+                aria-label={dayName(d)}
                 id={`${idPrefix}-${d.key}-open`}
                 checked={!week[d.key].closed}
                 onChange={(e) => setDay(d.key, { closed: !e.target.checked })}
@@ -54,7 +56,7 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
                 aria-label={t("rd.common.dayOpen", { _fallback: "{day} — وقت الفتح", day: dayName(d) })}
                 value={week[d.key].open}
                 onChange={(e) => setDay(d.key, { open: e.target.value })}
-                className="rs-inline-input-sm"
+                className="rs-inline-input-sm tabular-nums"
               />
               <span className="text-muted-foreground">{t("rd.common.to", "إلى")}</span>
               {week[d.key].close && week[d.key].open && week[d.key].close < week[d.key].open ? (
@@ -66,7 +68,7 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
                 aria-label={t("rd.common.dayClose", { _fallback: "{day} — وقت الإغلاق", day: dayName(d) })}
                 value={week[d.key].close}
                 onChange={(e) => setDay(d.key, { close: e.target.value })}
-                className="rs-inline-input-sm"
+                className="rs-inline-input-sm tabular-nums"
               />
             </span>
           )}
@@ -74,18 +76,14 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
       ))}
       {firstOpen ? (
         <div className="rs-add-bar">
-          <button
-            type="button"
-            onClick={copyToAll}
-            className="rs-btn rs-btn-quiet"
-          >
+          <SettingsButton type="button" variant="quiet" onClick={copyToAll}>
             {t("rd.common.copyHours", { _fallback: "انسخ مواعيد {day} لكل الأيام المفتوحة", day: dayName(firstOpen) })}
-          </button>
+          </SettingsButton>
           {undoWeek ? (
-            <button type="button" className="rs-btn rs-btn-quiet ms-3"
+            <SettingsButton type="button" variant="quiet" className="ms-3"
               onClick={() => { onChange(undoWeek); setUndoWeek(null); }}>
               {t("rd.common.undo", "تراجع")}
-            </button>
+            </SettingsButton>
           ) : null}
         </div>
       ) : null}
