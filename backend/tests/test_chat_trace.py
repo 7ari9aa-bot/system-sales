@@ -250,6 +250,16 @@ async def _generating_row(db, tenant_ctx, status="generating"):
     return row
 
 
+@pytest.fixture(autouse=True)
+def _egress_guard_stubbed(monkeypatch):
+    # "api.test" resolves to a non-public address in some sandboxes and
+    # the egress guard then refuses the MockTransport call; the guard is
+    # covered by its own tests — stub it so these measure the trace.
+    monkeypatch.setattr(
+        "app.modules.ai.providers.assert_provider_base_url", lambda url: url
+    )
+
+
 class _Settings:
     ai_provider_primary = "openai"
     ai_api_key_primary = "k"
