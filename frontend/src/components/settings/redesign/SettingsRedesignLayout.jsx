@@ -117,7 +117,7 @@ export function SettingsRedesignLayoutBody() {
   const maySeeSection = section ? canSee(section) : true;
 
   return (
-    <div data-settings-ui className="rs-settings-layout" dir="ltr" style={{ background: "var(--st-bg, #f6f6f7)" }}>
+    <div data-settings-ui className="rs-settings-layout" dir="ltr" style={{ background: "var(--st-bg)" }}>
       <SettingsRedesignSidebar
         user={user}
         access={access}
@@ -137,7 +137,7 @@ export function SettingsRedesignLayoutBody() {
             {accessLoading && section ? (
               <SettingsPageSkeleton title={redesignTitleForPath(pathname, t)} />
             ) : maySeeSection === false ? (
-              <div className="max-w-lg rounded-none border border-[var(--st-border)] bg-[var(--st-surface)] p-3 shadow-none">
+              <div className="max-w-lg rounded-[var(--st-radius-card)] border border-[var(--st-border)] bg-[var(--st-surface)] p-4 shadow-[var(--st-shadow-card)]">
                 <h1 className="text-[18px] font-semibold">{t("settings.access.denied.title")}</h1>
                 <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
                   {t("settings.access.denied.body")}

@@ -51,9 +51,9 @@ describe("v2 nav: plan + agent top-level, advanced holds all-settings", () => {
 describe("v2 layout system", () => {
   const css = read("components/settings/redesign/redesign.css");
   const tokens = read("components/settings/ui/tokens.css");
-  test("neutral work area, beige floor gone in settings", () => {
-    expect(tokens).toContain("--st-bg: #f6f6f7");
-    expect(tokens).toContain("--st-surface: #ffffff");
+  test("work area on ds canvas/surface tokens", () => {
+    expect(tokens).toContain("--st-bg: var(--ds-canvas)");
+    expect(tokens).toContain("--st-surface: var(--ds-surface)");
     expect(tokens).toContain("--st-content-max: 1180px");
   });
   test("section rail 180px + white card + 46px rows + 16px card gaps", () => {
@@ -63,6 +63,15 @@ describe("v2 layout system", () => {
     expect(css).toMatch(/\.rs-section-stack, \.rs-page-groups[^{]*\{[^}]*gap:\s*16px/);
     // mobile collapse, no horizontal scroll
     expect(css).toMatch(/@media \(max-width: 920px\)[\s\S]*?\.rs-section-rail\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
+  });
+  test("embedded rail/fold inside a card stacks (registry/activity overlap)", () => {
+    // UnifiedSettings + Activity embed their own SectionRail/FoldedSection
+    // inside the DenseGroup card; a nested 180px rail + 153px fold margin
+    // squeezed the title/description column over the adjacent inner card.
+    expect(css).toMatch(/\.rs-section-card \.rs-section-rail\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
+    expect(css).toMatch(/\.rs-section-card \.rs-folded-section\s*\{[^}]*margin-inline-start:\s*0/);
+    expect(css).toMatch(/\.rs-section-rail-head\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden/);
+    expect(css).toMatch(/\.rs-fold-title\s*\{[^}]*min-width:\s*0/);
   });
   test("primitives render rail title+desc, folded, empty state", () => {
     const html = renderToString(

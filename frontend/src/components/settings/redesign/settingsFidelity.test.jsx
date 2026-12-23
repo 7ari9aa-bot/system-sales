@@ -16,20 +16,22 @@ const read = (rel) => fs.readFileSync(path.join(here, rel), "utf-8");
 const css = () => read("redesign.css");
 
 describe("settings fidelity round 4 (prototype exact)", () => {
-  test("tokens are the prototype palette, light and dark", () => {
+  test("tokens map onto ds (teal identity), geometry stays prototype", () => {
     const tokens = read("../ui/tokens.css");
     for (const value of [
-      "--st-bg: #f6f6f7", "--st-surface: #ffffff", "--st-sidebar-bg: #ffffff",
-      "--st-border: #e2e4e6", "--st-border-strong: #d2d5d9",
-      "--st-text: #202223", "--st-text-muted: #6d7175", "--st-text-faint: #8a8f94",
-      "--st-accent: #0b6e5d", "--st-accent-dark: #085548", "--st-accent-soft: #e6f2ef",
-      "--st-danger: #b42318", "--st-warning: #8a5a00",
-      "--st-bg: #17181a", "--st-surface: #222326", "--st-sidebar-bg: #1e1f22",
-      "--st-border: #35373b", "--st-text: #eceef0", "--st-accent: #2db89f",
-      "--st-accent-soft: #123a33",
+      "--st-bg: var(--ds-canvas)", "--st-surface: var(--ds-surface)",
+      "--st-sidebar-bg: var(--ds-surface)",
+      "--st-border: var(--ds-line)", "--st-border-strong: var(--ds-line-strong)",
+      "--st-text: var(--ds-ink)", "--st-text-muted: var(--ds-ink-muted)",
+      "--st-accent: var(--ds-action)", "--st-accent-dark: var(--ds-action-hover)",
+      "--st-accent-soft: var(--ds-action-soft)",
+      "--st-danger: var(--ds-danger)", "--st-warning: var(--ds-warning)",
+      "--primary: 174 62% 26%",
       "--sidebar-background: 0 0% 100%",
       '"IBM Plex Sans Arabic"',
     ]) expect(tokens).toContain(value);
+    // No second hex palette: dark flips through the ds vars.
+    expect(tokens).not.toMatch(/--st-[\w-]+:\s*#/);
     expect(tokens).toMatch(/font-size:\s*14\.5px/);
     const layout = read("SettingsRedesignLayout.jsx");
     expect(layout).not.toContain("data-dashboard-theme-scope");
@@ -147,7 +149,7 @@ describe("settings fidelity round 4 (prototype exact)", () => {
 
   test("autosave feedback is the bottom toast; no dead brand-colour control", () => {
     expect(css()).toMatch(/\.rs-save-feedback\s*\{[^}]*bottom:\s*calc\(24px/);
-    expect(css()).toMatch(/\.rs-save-feedback\s*\{[^}]*background:\s*#202223/);
+    expect(css()).toMatch(/\.rs-save-feedback\s*\{[^}]*background:\s*var\(--ds-ink\)/);
     const shop = read("../../../pages/settings/redesign/ShopSettings.jsx");
     expect(shop).not.toContain('id="shop-brand-color"');
     expect(shop).toContain("PairedFields");
