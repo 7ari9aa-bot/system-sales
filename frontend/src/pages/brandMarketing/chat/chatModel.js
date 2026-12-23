@@ -8,6 +8,8 @@
  * kind/id pairs never reach the merchant's screen.
  */
 
+import { bm, bmLocale } from "../i18n";
+
 export const MAX_MESSAGE_LENGTH = 4000;
 
 const KIND_AR = {
@@ -54,7 +56,18 @@ const STATUS_AR = {
   superseded: "نسخة قديمة",
 };
 
-export const statusAr = (value) => STATUS_AR[value] || null;
+const STATUS_EN = {
+  draft: "Draft", in_review: "Awaiting your review", changes_requested: "Changes requested",
+  approved: "Approved", rejected: "Rejected", scheduled: "Scheduled", published: "Published",
+  verified: "Published and verified", cancelled: "Cancelled", blocked: "Blocked",
+  planned: "Planned", running: "Running", done: "Completed", stopped: "Stopped",
+  connected: "Connected", not_connected: "Not connected", in_stock: "In stock",
+  low_stock: "Low stock", out_of_stock: "Out of stock", active: "On", paused: "Paused",
+  inactive: "Not activated", ambiguous: "Outcome uncertain", gate_pending: "Checked before publishing",
+  publishing: "Publishing now", failed: "Failed", expired: "Expired", superseded: "Old version",
+};
+export const statusAr = (value, lang = "ar") =>
+  (lang === "en" ? STATUS_EN[value] : STATUS_AR[value]) || null;
 
 const CHANNEL_AR = {
   facebook: "فيسبوك",
@@ -65,21 +78,35 @@ const CHANNEL_AR = {
   web: "الموقع",
 };
 
-export const channelAr = (value) => CHANNEL_AR[value] || null;
+const CHANNEL_EN = {
+  facebook: "Facebook", instagram: "Instagram", messenger: "Messenger",
+  whatsapp: "WhatsApp", tiktok: "TikTok", web: "Website",
+};
+export const channelAr = (value, lang = "ar") =>
+  (lang === "en" ? CHANNEL_EN[value] : CHANNEL_AR[value]) || null;
+
+const KIND_EN = {
+  spec: "Post", post: "Post", campaign: "Campaign", product: "Product",
+  week_plan: "Week plan", plan: "Week plan", plan_item: "Week plan item",
+  asset: "Library item", account: "Account", channel: "Channel",
+};
 
 /** Arabic-only error surface: never echo raw English detail to the merchant. */
-export function errorAr(error, fallback = "لم تكتمل العملية، حاول مرة أخرى.") {
+export function errorAr(error, fallback, lang = "ar") {
+  const fb = fallback ?? bm(lang, "لم تكتمل العملية، حاول مرة أخرى.", "The action did not complete, try again.");
   if (error?.status === 404 || error?.status === 501)
-    return "تسويق البراند غير مفعّل بعد في هذه البيئة.";
+    return bm(lang, "تسويق البراند غير مفعّل بعد في هذه البيئة.", "Brand marketing is not activated in this environment yet.");
   if (error?.status === 403)
-    return "تسويق البراند غير متاح لحسابك الحالي — ربما غير مشمول في خطتك أو لا تسمح به صلاحيتك.";
+    return bm(lang, "تسويق البراند غير متاح لحسابك الحالي — ربما غير مشمول في خطتك أو لا تسمح به صلاحيتك.", "Brand marketing is not available to your current account — it may not be in your plan, or your permission does not allow it.");
   if (error?.status === 409)
-    return "الجدولة تحتاج تفعيلًا كاملًا، الوضع الحالي تجهيز ومراجعة فقط.";
+    return bm(lang, "الجدولة تحتاج تفعيلًا كاملًا، الوضع الحالي تجهيز ومراجعة فقط.", "Scheduling needs full activation; the current mode is preparation and review only.");
   const message = error?.message || "";
   // Envelope message is Arabic when the backend wrote one; anything
-  // Latin-heavy is a raw detail we refuse to show the merchant.
-  if (message && /[؀-ۿ]/.test(message)) return message;
-  return fallback;
+  // Latin-heavy is a raw detail we refuse to show the merchant. In
+  // English UI the Arabic server sentence is not echoed either — the
+  // localized fallback is the honest frontend-owned copy.
+  if (lang !== "en" && message && /[؀-ۿ]/.test(message)) return message;
+  return fb;
 }
 
 /** True when the threads surface itself is absent (flag off, or the
@@ -176,14 +203,14 @@ export function mergeMessages(current, incoming) {
 
 /** Recents grouping for the sidebar list: اليوم / أمس / أقدم من ذلك.
  * `now` is injectable so tests are deterministic. */
-export function groupRecents(threads, now = new Date()) {
+export function groupRecents(threads, now = new Date(), lang = "ar") {
   const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const today = startOfDay(now);
   const yesterday = today - 24 * 60 * 60 * 1000;
   const groups = [
-    { id: "today", label: "اليوم", threads: [] },
-    { id: "yesterday", label: "أمس", threads: [] },
-    { id: "older", label: "قبل ذلك", threads: [] },
+    { id: "today", label: bm(lang, "اليوم", "Today"), threads: [] },
+    { id: "yesterday", label: bm(lang, "أمس", "Yesterday"), threads: [] },
+    { id: "older", label: bm(lang, "قبل ذلك", "Earlier"), threads: [] },
   ];
   for (const thread of threads) {
     const at = thread.updated_at ? new Date(thread.updated_at).getTime() : NaN;
@@ -194,10 +221,10 @@ export function groupRecents(threads, now = new Date()) {
   return groups.filter((g) => g.threads.length > 0);
 }
 
-export function threadTitle(thread) {
+export function threadTitle(thread, lang = "ar") {
   if (thread?.title) return thread.title;
   if (thread?.last_message_preview) return thread.last_message_preview;
-  return "محادثة بدون عنوان";
+  return bm(lang, "محادثة بدون عنوان", "Untitled conversation");
 }
 
 /**
@@ -205,9 +232,11 @@ export function threadTitle(thread) {
  * conversation is about («المنشور: تشكيلة الشتا») — never a raw kind or id.
  * The label is display-only; only {kind, id, revision, spec_hash} is sent.
  */
-export function contextLabel(context) {
+export function contextLabel(context, lang = "ar") {
   if (!context) return null;
-  const kindLabel = KIND_AR[context.kind] || "عنصر محدد";
+  const kindLabel =
+    (lang === "en" ? KIND_EN[context.kind] : KIND_AR[context.kind]) ||
+    bm(lang, "عنصر محدد", "Selected item");
   const name = (context.label || context.headline || context.title || "").trim();
   return name ? `${kindLabel}: ${name}` : kindLabel;
 }
@@ -236,23 +265,29 @@ const NOTICE_AR = {
   structured_intent: "نتيجة إجراء من النظام — ليست ردًا من عقل التسويق",
   brain_error: "تنبيه من النظام — لم يكتمل هذا الرد",
 };
-export function systemNoticeLabel(message) {
+const NOTICE_EN = {
+  brain_not_configured: "System notice — the marketing brain is not activated yet; your request was only recorded",
+  element_ambiguous: "System notice — the item must be identified first",
+  structured_intent: "Result of a system action — not a reply from the marketing brain",
+  brain_error: "System notice — this reply did not complete",
+};
+export function systemNoticeLabel(message, lang = "ar") {
   if (!message || message.role === "merchant") return null;
-  return NOTICE_AR[message.provenance?.reason] || null;
+  return (lang === "en" ? NOTICE_EN : NOTICE_AR)[message.provenance?.reason] || null;
 }
 
-export function formatTime(value) {
+export function formatTime(value, lang = "ar") {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit" });
+  return date.toLocaleTimeString(bmLocale(lang), { hour: "numeric", minute: "2-digit" });
 }
 
-export function formatDayTime(value) {
-  if (!value) return "غير محدد";
+export function formatDayTime(value, lang = "ar") {
+  if (!value) return bm(lang, "غير محدد", "Not set");
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "غير محدد";
-  return date.toLocaleString("ar-EG", {
+  if (Number.isNaN(date.getTime())) return bm(lang, "غير محدد", "Not set");
+  return date.toLocaleString(bmLocale(lang), {
     weekday: "long",
     day: "numeric",
     month: "long",
