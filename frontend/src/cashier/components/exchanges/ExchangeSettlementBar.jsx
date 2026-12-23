@@ -45,20 +45,20 @@ export default function ExchangeSettlementBar({
     <div className="flex min-h-[68px] shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-1.5">
       <div className="text-center">
         <p className="text-[12px] font-semibold text-foreground/70">قيمة القطع المرتجعة (تقدير)</p>
-        <p className="num font-heading text-[15px] font-bold text-rose-600">{fmtMoney(exchangedValue)}</p>
+        <p className="num font-heading text-[15px] font-bold text-destructive">{fmtMoney(exchangedValue)}</p>
       </div>
 
       <ArrowLeftRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
 
       <div className="text-center">
         <p className="text-[12px] font-semibold text-foreground/70">إجمالي القطع البديلة</p>
-        <p className="num font-heading text-[15px] font-bold text-violet-700" aria-busy={loading}>
+        <p className="num font-heading text-[15px] font-bold text-[color:var(--ds-action)]" aria-busy={loading}>
           {loading ? "…" : fmtMoney(newValue)}
         </p>
       </div>
 
-      <label className="flex cursor-pointer items-center gap-3 text-[12px] font-semibold text-foreground/80">
-        <input type="checkbox" disabled={readOnly} checked={restock} onChange={(e) => onRestockChange(e.target.checked)} className="h-4 w-4 accent-[#F97316]" />
+      <label className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-foreground/80">
+        <input type="checkbox" disabled={readOnly} checked={restock} onChange={(e) => onRestockChange(e.target.checked)} className="h-4 w-4 accent-primary" />
         إرجاع القطع للرف (المخزون)
       </label>
 
@@ -70,7 +70,7 @@ export default function ExchangeSettlementBar({
               <label key={l.variantId} className="flex items-center gap-1 text-[11px]">
                 <span className="max-w-[110px] truncate" title={l.name}>{l.name}</span>
                 <select
-                  className="h-7 rounded-md border border-border rounded-2xl border border-border bg-card shadow-card px-1 text-[11px]"
+                  className="h-7 rounded-md border border-border rounded-2xl border border-border bg-card shadow-card px-1 text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                   disabled={readOnly}
                   value={l.condition ?? "sellable"}
                   title={conditionEffect(l.condition)}
@@ -89,7 +89,7 @@ export default function ExchangeSettlementBar({
 
       <div className="rounded-lg bg-muted/50 px-4 py-1 text-center">
         <p className="text-[12px] font-semibold text-foreground/70">{even ? "لا فرق في القيمة" : customerPays ? "المطلوب تحصيله من العميل" : "المطلوب ردّه للعميل"}</p>
-        <p className={cn("num font-heading text-lg font-extrabold", even ? "text-muted-foreground" : customerPays ? "text-amber-600" : "text-emerald-600")}>
+        <p className={cn("num font-heading text-lg font-extrabold", even ? "text-muted-foreground" : customerPays ? "text-[color:var(--ds-warning)]" : "text-success")}>
           {loading ? "…" : fmtMoney(Math.abs(difference))}
         </p>
       </div>
@@ -101,10 +101,10 @@ export default function ExchangeSettlementBar({
 
       {/* الرد: وسيلة الدفع اللي بيرجع عليها الفرق */}
       {recording && !customerPays && !even && !loading && onRefundMethodChange ? (
-        <label className="flex items-center gap-3 text-[11px] font-semibold text-foreground/80">
+        <label className="flex items-center gap-2 text-[11px] font-semibold text-foreground/80">
           الفرق يرجع على
           <select
-            className="h-8 rounded-md border border-border rounded-2xl border border-border bg-card shadow-card px-2 text-[11px]"
+            className="h-8 rounded-md border border-border rounded-2xl border border-border bg-card shadow-card px-2 text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
             disabled={readOnly}
             value={refundMethod}
             onChange={(e) => onRefundMethodChange(e.target.value)}
@@ -121,7 +121,7 @@ export default function ExchangeSettlementBar({
 
       <p className="w-full text-center text-[11px] text-muted-foreground">
         {error ? (
-          <span role="alert" className="font-semibold text-rose-600">
+          <span role="alert" className="font-semibold text-destructive">
             {error}
           </span>
         ) : (
