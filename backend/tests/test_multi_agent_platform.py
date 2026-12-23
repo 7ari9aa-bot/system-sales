@@ -220,6 +220,8 @@ async def test_agent_3_extensibility_e2e_lifecycle() -> None:
                 args_schema=DummyReorderArgs,
                 handler=dummy_reorder_handler,
                 tags=["inventory"],
+                risk_level="LOW",
+                effect="read",
             )
         )
 

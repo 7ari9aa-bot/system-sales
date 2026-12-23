@@ -769,14 +769,16 @@ async def run_sales_analysis(
         )
 
     # §settings: analytics_agent.include_branches — scope the analysis to the
-    # specified branch IDs. Empty = all branches. Passed as a directive so the
-    # model focuses its queries and reasoning on the allowed branches only.
+    # specified branch IDs. Empty = all branches. ENFORCED in code: the
+    # turn binds scope.branch_scope around the runner below and every
+    # branch-bearing read predicates on it; the directive only tells the
+    # model what it will (not) see, it is not the control.
     include_branches = _agent_settings["analytics_agent.include_branches"].value
     if include_branches:
         branch_ids = ", ".join(str(b) for b in include_branches)
         _branch_hint = (
             f"Scope: analyse only these branch IDs: {branch_ids}."
-            " Exclude data from any branch not in this list."
+            " Data from any other branch is excluded by the tools."
         )
         style_directive = (
             f"{style_directive}\n\n{_branch_hint}" if style_directive else _branch_hint
@@ -866,8 +868,13 @@ async def run_sales_analysis(
         # A tool that covers several reads checks the permission of the read it was asked for, and
         # the shared runner does not hand it the asker's permissions, so they travel in a context
         # variable around the run. With none known the tool can only refuse (it fails closed).
-        with _permissions.asking_with(
-            actor_permissions, user_id=user_id, channel="voice" if spoken else "chat"
+        from app.modules.ai.agents.sales_intelligence.scope import branch_scope
+
+        with (
+            _permissions.asking_with(
+                actor_permissions, user_id=user_id, channel="voice" if spoken else "chat"
+            ),
+            branch_scope(include_branches),
         ):
             result = await runner.run(
                 session,

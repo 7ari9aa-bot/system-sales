@@ -12,7 +12,10 @@ Two tools, deliberately small catalog:
   Two-step:
   the first call returns a read-back + confirmation hash and changes
   nothing; only a second call carrying that exact hash executes, and
-  only while the target state still matches what was read back.
+  only while the target state still matches what was read back — and
+  only in a LATER user turn than the read-back (server-injected turn
+  id), so the model cannot get the hash and self-confirm in one turn.
+  The server-side confirmation record also expires and is single-use.
 
 Dependency inversion: ai never imports marketing. The composition root
 (``app.main``) injects marketing's Control executor via
@@ -229,7 +232,8 @@ async def _call_control(
 
     asker = permissions.asker_user_id()
     via = permissions.channel()
-    if asker is None or via not in ("chat", "voice"):
+    turn = permissions.turn_id()
+    if asker is None or via not in ("chat", "voice") or turn is None:
         # Fail closed: an unattributed write (scheduled job, unknown
         # route) never acts on marketing in the owner's name.
         raise ValidationError("marketing control needs the asking owner on chat or voice")
@@ -247,6 +251,10 @@ async def _call_control(
             idempotency_key=idempotency_key,
             trace_id=trace_id,
             confirmation_hash=confirmation_hash,
+            # Server-injected turn identity: a confirmation read back in
+            # this turn cannot be executed until a later user turn, so
+            # the model can never self-confirm (see workspace_service).
+            turn_id=turn,
         )
     except svc.WorkspaceError as exc:
         # Refusals (forbidden/conflict/already-published/stale hash) are

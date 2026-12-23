@@ -316,7 +316,12 @@ async def _handler(session, tenant_id, **kwargs):  # pragma: no cover - never ru
 def test_a_mutating_tool_cannot_register_as_low(name: str) -> None:
     from app.modules.ai.tools import TOOLS, ToolSpec, register_tool
 
-    spec = ToolSpec(name=name, description="x", args_schema=_Args, handler=_handler)
+    # Explicit LOW: undeclared now resolves from the reviewed table
+    # (send_campaign is HIGH there), so the refusal under test is the
+    # deliberate LOW declaration on a mutating name.
+    spec = ToolSpec(
+        name=name, description="x", args_schema=_Args, handler=_handler, risk_level="LOW"
+    )
     try:
         with pytest.raises(ValueError):
             register_tool(spec)

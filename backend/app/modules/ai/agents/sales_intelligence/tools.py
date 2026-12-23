@@ -25,6 +25,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ValidationError
 from app.core.guardrails import screen_inbound
+from app.modules.ai.agents.sales_intelligence.scope import (
+    branch_param,
+    branch_predicate,
+    workspace_param,
+    workspace_predicate,
+)
 from app.modules.ai.chat.progress import with_progress
 from app.modules.ai.tools import ToolSpec, register_tool
 from app.modules.analytics.contracts import AnalysisPeriod, MaturityPolicy, MaturityStatus
@@ -1245,7 +1251,9 @@ _BRANCH_STOCK_SQL = (
     " LEFT JOIN inventory_balances b"
     "   ON b.warehouse_id = w.id AND b.tenant_id = w.tenant_id"
     " WHERE w.tenant_id = :tenant_id"
-    " GROUP BY w.id, w.name, w.code, w.is_active"
+    + branch_predicate("w.id")[0]
+    + workspace_predicate("w")[0]
+    + " GROUP BY w.id, w.name, w.code, w.is_active"
     " ORDER BY available DESC, w.name"
 )
 
@@ -1270,7 +1278,12 @@ async def _si_shop_branches(
     from app.modules.ai.agents.sales_intelligence.permissions import require
 
     require("inventory:read", what="the branches' stock")
-    rows = (await session.execute(_sql(_BRANCH_STOCK_SQL), {"tenant_id": str(tenant_id)})).all()
+    rows = (
+        await session.execute(
+            _sql(_BRANCH_STOCK_SQL),
+            {"tenant_id": str(tenant_id), **branch_param(), **workspace_param()},
+        )
+    ).all()
 
     branches = [
         {
@@ -1302,7 +1315,8 @@ async def _si_shop_branches(
     if not branches:
         limitations.append("the shop has no branches/warehouses recorded yet")
     limitations.append(
-        "available = on hand - quarantined - reserved, per branch; the totals cover every branch"
+        "available = on hand - quarantined - reserved, per branch; the totals cover "
+        "every branch in the assistant's allowed branch/workspace scope"
     )
 
     window = await _resolve_window(session, tenant_id, 1)
@@ -2210,15 +2224,17 @@ _STOCK_SQL = (
     " FROM product_variants v"
     " JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id"
     " LEFT JOIN inventory_balances b ON b.variant_id = v.id AND b.tenant_id = v.tenant_id"
-    " LEFT JOIN variant_stock_settings s ON s.variant_id = v.id AND s.tenant_id = v.tenant_id"
+    + branch_predicate("b.warehouse_id")[0]
+    + " LEFT JOIN variant_stock_settings s ON s.variant_id = v.id AND s.tenant_id = v.tenant_id"
     " LEFT JOIN (SELECT br.variant_id,"
     "   SUM(COALESCE(pol2.min_stock, s2.reorder_level, :default_level)) AS policy_min"
     "  FROM (SELECT variant_id, warehouse_id FROM inventory_balances"
     "        WHERE tenant_id = :tenant_id"
-    "        UNION SELECT ip.variant_id, ip.warehouse_id FROM inventory_policies ip"
+    + branch_predicate("warehouse_id")[0]
+    + "        UNION SELECT ip.variant_id, ip.warehouse_id FROM inventory_policies ip"
     "        JOIN warehouses w2 ON w2.id = ip.warehouse_id"
     "         AND w2.tenant_id = ip.tenant_id AND w2.is_active"
-    "        WHERE ip.tenant_id = :tenant_id) br"
+    "        WHERE ip.tenant_id = :tenant_id" + branch_predicate("ip.warehouse_id")[0] + ") br"
     "  LEFT JOIN inventory_policies pol2 ON pol2.tenant_id = :tenant_id"
     "   AND pol2.variant_id = br.variant_id AND pol2.warehouse_id = br.warehouse_id"
     "  LEFT JOIN variant_stock_settings s2 ON s2.tenant_id = :tenant_id"
@@ -2363,6 +2379,7 @@ async def _si_stock_status(
                 "since": since,
                 "season": wanted_season,
                 "default_level": default_level,
+                **branch_param(),
             },
         )
     ).all()
@@ -2608,7 +2625,9 @@ _VALUATION_SQL = (
     " FROM inventory_cost_layers cl"
     " JOIN warehouses w ON w.id = cl.warehouse_id AND w.tenant_id = cl.tenant_id"
     " WHERE cl.tenant_id = :tenant_id AND cl.remaining_quantity > 0"
-    " GROUP BY w.name ORDER BY value DESC"
+    + branch_predicate("cl.warehouse_id")[0]
+    + workspace_predicate("w")[0]
+    + " GROUP BY w.name ORDER BY value DESC"
 )
 
 #: Variants with on_hand > 0 that have had no outward sale movement in N days.
@@ -2623,7 +2642,8 @@ _DEAD_STOCK_SQL = (
     "   ON cl.variant_id = b.variant_id AND cl.warehouse_id = b.warehouse_id"
     "   AND cl.tenant_id = b.tenant_id AND cl.remaining_quantity > 0"
     " WHERE b.tenant_id = :tenant_id AND b.on_hand > 0"
-    "   AND NOT EXISTS ("
+    + branch_predicate("b.warehouse_id")[0]
+    + "   AND NOT EXISTS ("
     "     SELECT 1 FROM inventory_movements m"
     "     WHERE m.variant_id = b.variant_id AND m.warehouse_id = b.warehouse_id"
     "       AND m.tenant_id = b.tenant_id AND m.direction = 'out'"
@@ -2648,15 +2668,17 @@ _LOW_STOCK_SQL = (
     " FROM product_variants v"
     " JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id"
     " JOIN inventory_balances b ON b.variant_id = v.id AND b.tenant_id = v.tenant_id"
-    " LEFT JOIN variant_stock_settings s ON s.variant_id = v.id AND s.tenant_id = v.tenant_id"
+    + branch_predicate("b.warehouse_id")[0]
+    + " LEFT JOIN variant_stock_settings s ON s.variant_id = v.id AND s.tenant_id = v.tenant_id"
     " LEFT JOIN (SELECT br.variant_id,"
     "   SUM(COALESCE(pol2.min_stock, s2.reorder_level, :default_level)) AS policy_min"
     "  FROM (SELECT variant_id, warehouse_id FROM inventory_balances"
     "        WHERE tenant_id = :tenant_id"
-    "        UNION SELECT ip.variant_id, ip.warehouse_id FROM inventory_policies ip"
+    + branch_predicate("warehouse_id")[0]
+    + "        UNION SELECT ip.variant_id, ip.warehouse_id FROM inventory_policies ip"
     "        JOIN warehouses w2 ON w2.id = ip.warehouse_id"
     "         AND w2.tenant_id = ip.tenant_id AND w2.is_active"
-    "        WHERE ip.tenant_id = :tenant_id) br"
+    "        WHERE ip.tenant_id = :tenant_id" + branch_predicate("ip.warehouse_id")[0] + ") br"
     "  LEFT JOIN inventory_policies pol2 ON pol2.tenant_id = :tenant_id"
     "   AND pol2.variant_id = br.variant_id AND pol2.warehouse_id = br.warehouse_id"
     "  LEFT JOIN variant_stock_settings s2 ON s2.tenant_id = :tenant_id"
@@ -2714,7 +2736,11 @@ async def _si_inventory_health(
     params = {"tenant_id": str(tenant_id)}
 
     # 1. Valuation by warehouse
-    val_rows = (await session.execute(_sql(_VALUATION_SQL), params)).all()
+    val_rows = (
+        await session.execute(
+            _sql(_VALUATION_SQL), {**params, **branch_param(), **workspace_param()}
+        )
+    ).all()
     valued_units = sum(int(r.units) for r in val_rows)
     total_value = sum(Decimal(str(r.value)) for r in val_rows)
     # The cost layers only cover units whose cost was recorded, so summing them is NOT "how many
@@ -2726,9 +2752,9 @@ async def _si_inventory_health(
             await session.execute(
                 _sql(
                     "SELECT COALESCE(SUM(b.on_hand), 0) AS units FROM inventory_balances b"
-                    " WHERE b.tenant_id = :tenant_id"
+                    " WHERE b.tenant_id = :tenant_id" + branch_predicate("b.warehouse_id")[0]
                 ),
-                {"tenant_id": str(tenant_id)},
+                {"tenant_id": str(tenant_id), **branch_param()},
             )
         ).scalar_one()
     )
@@ -2747,7 +2773,11 @@ async def _si_inventory_health(
     ]
 
     # 2. Dead stock (no sales in 90 days)
-    dead_rows = (await session.execute(_sql(_DEAD_STOCK_SQL), {**params, "since": since_90})).all()
+    dead_rows = (
+        await session.execute(
+            _sql(_DEAD_STOCK_SQL), {**params, "since": since_90, **branch_param()}
+        )
+    ).all()
     dead_items = [
         {
             "sku": r.sku,
@@ -2766,7 +2796,11 @@ async def _si_inventory_health(
     low_rows = (
         await session.execute(
             _sql(_LOW_STOCK_SQL),
-            {**params, "default_level": await shop_default_level(session, tenant_id)},
+            {
+                **params,
+                "default_level": await shop_default_level(session, tenant_id),
+                **branch_param(),
+            },
         )
     ).all()
     low_items = [
@@ -3632,7 +3666,9 @@ _FIND_ORDER_SQL = (
     "c.phone AS customer_phone, COUNT(*) OVER () AS total_matches "
     "FROM orders o JOIN customers c ON c.id = o.customer_id AND c.tenant_id = o.tenant_id "
     "WHERE o.tenant_id = :tenant_id AND o.deleted_at IS NULL "
-    "AND (o.number ~* :code OR c.name ~* :text{name_tokens} "
+    + workspace_predicate("o")[0]
+    + workspace_predicate("c")[0]
+    + "AND (o.number ~* :code OR c.name ~* :text{name_tokens} "
     "OR regexp_replace(COALESCE(c.phone, ''), "
     "'[^0-9]', '', 'g') LIKE :digits ESCAPE '\\' "
     "OR EXISTS (SELECT 1 FROM pos_receipts pr WHERE pr.tenant_id = o.tenant_id "
@@ -3663,7 +3699,8 @@ _FIND_CUSTOMER_SQL = (
     "WHERE o.tenant_id = c.tenant_id AND o.customer_id = c.id AND o.deleted_at IS NULL "
     "AND o.status <> 'cancelled') AS last_order_at "
     "FROM customers c WHERE c.tenant_id = :tenant_id AND c.deleted_at IS NULL "
-    "AND c.merged_into_customer_id IS NULL "
+    + workspace_predicate("c")[0]
+    + "AND c.merged_into_customer_id IS NULL "
     "AND (c.name ~* :text{name_tokens} OR c.email ILIKE :email ESCAPE '\\' OR "
     "regexp_replace(COALESCE(c.phone, ''), '[^0-9]', '', 'g') LIKE :digits ESCAPE '\\') "
     "ORDER BY c.last_seen_at DESC NULLS LAST, c.name LIMIT :limit"
@@ -3830,7 +3867,13 @@ async def _si_find_order(
     rows = (
         await session.execute(
             _sql(_FIND_ORDER_SQL.replace("{name_tokens}", name_clause)),
-            {"tenant_id": str(tenant_id), **terms, **name_params, "limit": limit},
+            {
+                "tenant_id": str(tenant_id),
+                **terms,
+                **name_params,
+                "limit": limit,
+                **workspace_param(),
+            },
         )
     ).all()
     if not rows:
@@ -3851,6 +3894,7 @@ async def _si_find_order(
                     "digits": terms["digits"],
                     **customer_params,
                     "limit": limit,
+                    **workspace_param(),
                 },
             )
         ).all()
@@ -4092,6 +4136,7 @@ async def _si_find_customer(
                 "digits": terms["digits"],
                 **name_params,
                 "limit": limit,
+                **workspace_param(),
             },
         )
     ).all()
@@ -4109,7 +4154,11 @@ async def _si_find_customer(
 
     pii = "pii:read" in held()
     customer_ids = [r.customer_id for r in rows]
-    detail_params = {"tenant_id": str(tenant_id), "customer_ids": customer_ids}
+    detail_params = {
+        "tenant_id": str(tenant_id),
+        "customer_ids": customer_ids,
+        **workspace_param(),
+    }
     recent_orders: dict[str, list[dict]] = {}
     for o in (
         await session.execute(
@@ -4119,7 +4168,8 @@ async def _si_find_customer(
                 "SELECT o.*, ROW_NUMBER() OVER (PARTITION BY o.customer_id "
                 "ORDER BY COALESCE(o.placed_at, o.created_at) DESC) AS rn FROM orders o "
                 "WHERE o.tenant_id = :tenant_id AND o.deleted_at IS NULL "
-                "AND o.customer_id = ANY(CAST(:customer_ids AS uuid[]))) ranked "
+                + workspace_predicate("o")[0]
+                + "AND o.customer_id = ANY(CAST(:customer_ids AS uuid[]))) ranked "
                 "WHERE rn <= 5 ORDER BY at DESC"
             ),
             detail_params,
@@ -4144,7 +4194,8 @@ async def _si_find_customer(
                 "ORDER BY COALESCE(conv.last_message_at, conv.created_at) DESC) AS rn "
                 "FROM conversations conv WHERE conv.tenant_id = :tenant_id "
                 "AND conv.deleted_at IS NULL "
-                "AND conv.customer_id = ANY(CAST(:customer_ids AS uuid[]))) ranked "
+                + workspace_predicate("conv")[0]
+                + "AND conv.customer_id = ANY(CAST(:customer_ids AS uuid[]))) ranked "
                 "WHERE rn <= 5 ORDER BY last_message_at DESC NULLS LAST"
             ),
             detail_params,
@@ -5004,11 +5055,16 @@ async def _si_product_detail_rows(session, tenant_id, *, query: str, rows) -> di
                 "FROM inventory_balances b "
                 "JOIN warehouses w ON w.id = b.warehouse_id AND w.tenant_id = b.tenant_id "
                 "WHERE b.tenant_id = :tenant_id "
-                "AND b.variant_id = ANY(CAST(:variant_ids AS uuid[])) ORDER BY w.name"
+                "AND b.variant_id = ANY(CAST(:variant_ids AS uuid[]))"
+                + branch_predicate("b.warehouse_id")[0]
+                + workspace_predicate("w")[0]
+                + " ORDER BY w.name"
             ),
             {
                 "tenant_id": str(tenant_id),
                 "variant_ids": [v.variant_id for v in variants] or product_ids,
+                **branch_param(),
+                **workspace_param(),
             },
         )
     ).all()
@@ -5186,6 +5242,7 @@ async def _si_chats(
         "end": window.end,
         "has_query": terms is not None,
         "limit": limit,
+        **workspace_param(),
         **(terms or {"code": "", "text": "", "email": "", "digits": ""}),
     }
     rows = (
@@ -5212,7 +5269,8 @@ async def _si_chats(
                 "LEFT JOIN messages m ON m.conversation_id = conv.id "
                 "AND m.tenant_id = conv.tenant_id AND m.deleted_at IS NULL "
                 "WHERE conv.tenant_id = :tenant_id AND conv.deleted_at IS NULL "
-                "AND (CAST(:channel AS text) IS NULL OR conv.channel = :channel) "
+                + workspace_predicate("conv")[0]
+                + "AND (CAST(:channel AS text) IS NULL OR conv.channel = :channel) "
                 "AND ((NOT :has_query "
                 "AND COALESCE(conv.last_message_at, conv.created_at) >= :start "
                 "AND COALESCE(conv.last_message_at, conv.created_at) < :end) "
@@ -5303,6 +5361,7 @@ async def _si_chat_detail(
     params: dict = {
         "tenant_id": str(tenant_id),
         "conv_id": conv_id,
+        **workspace_param(),
         **(terms or {"code": "", "text": "", "email": "", "digits": ""}),
     }
     head = (
@@ -5317,7 +5376,8 @@ async def _si_chat_detail(
                 "JOIN customers c ON c.id = conv.customer_id AND c.tenant_id = conv.tenant_id "
                 "LEFT JOIN users u ON u.id = conv.assignee_user_id "
                 "WHERE conv.tenant_id = :tenant_id AND conv.deleted_at IS NULL "
-                "AND ((CAST(:conv_id AS text) IS NOT NULL "
+                + workspace_predicate("conv")[0]
+                + "AND ((CAST(:conv_id AS text) IS NOT NULL "
                 "AND conv.id = CAST(:conv_id AS uuid)) "
                 "OR (CAST(:conv_id AS text) IS NULL AND " + _fa_person_match_sql() + ")) "
                 "ORDER BY COALESCE(conv.last_message_at, conv.created_at) DESC LIMIT 1"
@@ -5352,7 +5412,8 @@ async def _si_chat_detail(
                 "SELECT conv.id::text AS conversation_id, conv.channel, conv.status, "
                 "conv.last_message_at FROM conversations conv "
                 "WHERE conv.tenant_id = :tenant_id AND conv.deleted_at IS NULL "
-                "AND conv.customer_id = CAST(:customer_id AS uuid) "
+                + workspace_predicate("conv")[0]
+                + "AND conv.customer_id = CAST(:customer_id AS uuid) "
                 "AND conv.id <> CAST(:conversation_id AS uuid) "
                 "ORDER BY COALESCE(conv.last_message_at, conv.created_at) DESC LIMIT 10"
             ),
@@ -5360,6 +5421,7 @@ async def _si_chat_detail(
                 "tenant_id": str(tenant_id),
                 "customer_id": head.customer_id,
                 "conversation_id": head.conversation_id,
+                **workspace_param(),
             },
         )
     ).all()
