@@ -47,8 +47,9 @@ test("typing a search queries the server and shows its match", async () => {
   expect(decodeURIComponent(searchCall)).toContain("search=بعيد");
   // B-04: segment + sort are server parameters, and the headline total is
   // the server summary (999), not the loaded page length. P1: the count
-  // lives on the «جميع العملاء» filter chip itself, in parentheses.
+  // lives on the «جميع العملاء» segment itself — now the ds Tabs count
+  // badge (bare number, no parentheses).
   expect(searchCall).toContain("segment=all");
   expect(searchCall).toContain("sort=ltv_desc");
-  expect(screen.getByText("(999)")).toBeTruthy();
+  expect(screen.getByText("999")).toBeTruthy();
 });

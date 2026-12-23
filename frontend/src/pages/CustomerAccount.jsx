@@ -1,7 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Loader2, Search, Users, Wallet, X } from "lucide-react";
-import { PageHeader, Badge } from "@/components/dashboard/ui";
+import { Loader2 } from "lucide-react";
+import {
+  Card, DsButton, DsField, DsInput, Notice, PageHeader, PageState,
+  ProductDialog, SearchInput, StatusBadge, Tabs,
+} from "@/components/ds";
+import "@/components/ds/ds.css";
 import { formatCurrency } from "@/lib/regional";
 import { api } from "@/lib/api";
 import { useI18n, useT } from "@/lib/i18n";
@@ -9,6 +13,13 @@ import { loadSettingsAccess } from "@/lib/settingsAccess";
 import { createIntentKeys } from "@/lib/intentKeys";
 import { customerInitials } from "@/lib/customerIdentity";
 import { cn } from "@/lib/utils";
+
+// Teal ds identity at cashier (ledger) density, like the products
+// catalog. Money logic below is untouched: this only re-skins the
+// surface onto DsButton/Tabs/SearchInput/Notice/PageState tokens.
+const MUTED = "text-[var(--ds-ink-muted)]";
+const AVATAR = "grid h-9 w-9 shrink-0 place-items-center rounded-[var(--ds-radius-lg)] bg-[var(--ds-action-soft)] text-[12px] font-bold text-[var(--ds-action-soft-ink)]";
+const FOCUS_LINK = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)]";
 import {
   ENTRY_LABEL_KEYS,
   balanceWords,
@@ -300,178 +311,150 @@ export default function CustomerAccount() {
   }
 
   return (
-    <div className="flex w-full flex-col gap-3 animate-fade-in">
-      <PageHeader title={t("customerAccount.title")} subtitle={t("customerAccount.subtitle")} />
+    <div data-density="ledger" className="flex w-full min-w-0 flex-col gap-3 text-[var(--ds-ink)] animate-fade-in">
+      <PageHeader title={t("customerAccount.title")} description={t("customerAccount.subtitle")} />
 
       {!customerId && (
-        <section className="rounded-2xl border border-border bg-card p-4 shadow-2xs">
-          <label className="block">
-            <span className="sr-only">{t("customerAccount.searchLabel")}</span>
-            <span className="relative block">
-              <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t("customerAccount.searchPlaceholder")}
-                className="h-10 w-full rounded-xl border border-border bg-surface ps-9 pe-9 text-[13px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-              />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  aria-label={isAr ? "مسح البحث" : "Clear search"}
-                  className="absolute end-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-black/5"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </span>
-          </label>
+        <Card className="min-w-0">
+          <div className="[&>.ds-search]:w-full">
+            <SearchInput
+              label={t("customerAccount.searchLabel")}
+              clearLabel={isAr ? "مسح البحث" : "Clear search"}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onClear={() => setQuery("")}
+              placeholder={t("customerAccount.searchPlaceholder")}
+            />
+          </div>
 
           {searchError && (
-            <div role="alert" className="mt-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              {searchError}
-            </div>
+            <div className="mt-3"><Notice tone="danger">{searchError}</Notice></div>
           )}
-          {searching && (
-            <p role="status" className="mt-3 flex items-center gap-2 text-[12px] text-muted-foreground">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          {searching && results !== null && (
+            <p role="status" className={`mt-3 flex items-center gap-2 text-[12px] ${MUTED}`}>
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
               {t("customerAccount.searching")}
             </p>
           )}
-          {!searching && results !== null && results.length === 0 && (
-            <div className="p-4 text-center">
-              <Users className="mx-auto h-8 w-8 text-muted-foreground/50" />
-              <p className="mt-2 text-[13px] text-muted-foreground">
-                {debouncedQuery
-                  ? t("customerAccount.noResults", { q: debouncedQuery })
-                  : t("customerAccount.pickFirst")}
-              </p>
-            </div>
+          {searching && results === null && !searchError && (
+            <PageState kind="loading" title={t("customerAccount.searching")} />
+          )}
+          {!searching && results !== null && results.length === 0 && !searchError && (
+            <PageState
+              kind={debouncedQuery ? "empty-filtered" : "empty-first"}
+              title={debouncedQuery
+                ? t("customerAccount.noResults", { q: debouncedQuery })
+                : t("customerAccount.pickFirst")}
+              action={debouncedQuery
+                ? { label: isAr ? "مسح البحث" : "Clear search", onClick: () => setQuery("") }
+                : undefined}
+            />
           )}
           {results !== null && results.length > 0 && (
             <>
-              <p className="mt-3 text-[12px] text-muted-foreground">{t("customerAccount.pickFirst")}</p>
-              <ul className="mt-2 divide-y divide-border">
+              <p className={`mt-3 text-[12px] ${MUTED}`}>{t("customerAccount.pickFirst")}</p>
+              <ul className="-mx-4 mt-2 divide-y divide-[var(--ds-line)]">
                 {results.map((row) => (
                   <li key={row.id}>
-                    <button
-                      type="button"
+                    <DsButton
+                      variant="ghost"
                       onClick={() => setSearchParams({ customer: row.id })}
-                      className="flex w-full items-center gap-3 px-2 py-3 text-start hover:bg-surface/60"
+                      className="h-auto w-full min-w-0 text-start"
                     >
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-[13px] font-bold text-primary">
-                        {customerInitials(row.name)}
-                      </span>
+                      <span className={AVATAR}>{customerInitials(row.name)}</span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[14px] font-semibold">
-                          {row.name || (isAr ? "عميل بدون اسم" : "Unnamed")}
+                        <span className="block truncate text-[14px] font-semibold text-[var(--ds-ink)]" title={row.name}>
+                          <bdi>{row.name || (isAr ? "عميل بدون اسم" : "Unnamed")}</bdi>
                         </span>
-                        <span className="block truncate text-[12px] text-muted-foreground" dir="ltr">
-                          {row.phone || row.email || "—"}
+                        <span className={`block truncate text-[12px] font-normal ${MUTED}`} dir="ltr">
+                          <bdi>{row.phone || row.email || "—"}</bdi>
                         </span>
                       </span>
-                      {row.is_blocked && <Badge tone="destructive">{t("customerAccount.blocked")}</Badge>}
-                    </button>
+                      {row.is_blocked && <StatusBadge tone="danger">{t("customerAccount.blocked")}</StatusBadge>}
+                    </DsButton>
                   </li>
                 ))}
               </ul>
             </>
           )}
-        </section>
+        </Card>
       )}
 
       {customerId && (
         <>
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setSearchParams({})}
-              className="inline-flex h-9 items-center rounded-xl border border-border bg-card px-3.5 text-[13px] font-semibold hover:bg-surface"
-            >
+            <DsButton variant="secondary" onClick={() => setSearchParams({})}>
               {t("customerAccount.changeCustomer")}
-            </button>
+            </DsButton>
             {customer && (
-              <span className="flex items-center gap-2 text-[14px] font-semibold">
-                <span className="grid h-9 w-9 place-items-center rounded-2xl bg-primary/10 text-[12px] font-bold text-primary">
-                  {customerInitials(customer.name)}
-                </span>
-                {customerName}
+              <span className="flex min-w-0 flex-wrap items-center gap-2 text-[14px] font-semibold">
+                <span className={AVATAR}>{customerInitials(customer.name)}</span>
+                <span className="min-w-0 truncate" title={customerName}><bdi>{customerName}</bdi></span>
                 {customer.phone && (
-                  <span className="text-[12px] font-normal text-muted-foreground" dir="ltr">
-                    {customer.phone}
+                  <span className={`text-[12px] font-normal ${MUTED}`} dir="ltr">
+                    <bdi>{customer.phone}</bdi>
                   </span>
                 )}
-                {customer.is_blocked && <Badge tone="destructive">{t("customerAccount.blocked")}</Badge>}
+                {customer.is_blocked && <StatusBadge tone="danger">{t("customerAccount.blocked")}</StatusBadge>}
               </span>
             )}
             <Link
               to={`/customers?customer=${customerId}`}
-              className="text-[12.5px] font-medium text-primary hover:underline"
+              className={`ds-btn ds-btn--ghost ${FOCUS_LINK}`}
             >
               {isAr ? "سجل العميل" : "Customer record"}
             </Link>
           </div>
 
           {loadError && (
-            <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              <span>{loadError}</span>
-              <button
-                type="button"
-                onClick={() => setReloadTick((n) => n + 1)}
-                className="shrink-0 font-semibold underline hover:opacity-80"
-              >
-                {t("customerAccount.retry")}
-              </button>
-            </div>
+            <Notice
+              tone="danger"
+              action={{ label: t("customerAccount.retry"), onClick: () => setReloadTick((n) => n + 1) }}
+            >
+              {loadError}
+            </Notice>
           )}
-          {notice && (
-            <div role="status" className="rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm text-success">
-              {notice}
-            </div>
-          )}
+          {notice && <Notice tone="success">{notice}</Notice>}
 
           {account === undefined && !loadError && (
-            <p role="status" className="flex items-center gap-2 text-[13px] text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              {t("customerAccount.loadingAccount")}
-            </p>
+            <Card className="min-w-0">
+              <PageState kind="loading" title={t("customerAccount.loadingAccount")} />
+            </Card>
           )}
 
           {account === null && !customerFailed && (
-            <section className="rounded-2xl border border-border bg-card p-5 shadow-2xs">
-              <Wallet className="h-8 w-8 text-muted-foreground/50" />
-              <h2 className="mt-2 text-[15px] font-bold">{t("customerAccount.noAccount.title")}</h2>
-              <p className="mt-1 max-w-xl text-[13px] text-muted-foreground">
-                {t("customerAccount.noAccount.body")}
-              </p>
-              {!canManage && (
-                <p className="mt-2 text-[13px] font-medium">{t("customerAccount.noAccount.noPermission")}</p>
-              )}
-            </section>
+            <Card className="min-w-0">
+              <PageState
+                kind="empty-first"
+                title={t("customerAccount.noAccount.title")}
+                body={canManage
+                  ? t("customerAccount.noAccount.body")
+                  : `${t("customerAccount.noAccount.body")} ${t("customerAccount.noAccount.noPermission")}`}
+              />
+            </Card>
           )}
 
           {account && (
-            <section
-              aria-label={t("customerAccount.balanceLabel")}
-              className="rounded-2xl border border-border bg-card p-5 shadow-2xs"
-            >
-              <div className="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                  <div className="text-[12px] font-medium text-muted-foreground">
+            <Card aria-label={t("customerAccount.balanceLabel")} className="min-w-0">
+              {/* Stacks on narrow screens; the dl is min-w-0 with wrapping
+                  values so a long note / large limit can never clip the
+                  card (the old flex-wrap + grid-cols-2 had no min-w-0). */}
+              <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+                <div className="min-w-0">
+                  <div className={`text-[12px] font-medium ${MUTED}`}>
                     {t("customerAccount.balanceLabel")}
                   </div>
                   {balance.kind === "settled" ? (
                     <>
-                      <div className="font-display text-[22px] font-bold">{t("customerAccount.balance.settled")}</div>
-                      <div className="text-[12px] text-muted-foreground">{t("customerAccount.balance.settledHint")}</div>
+                      <div className="text-[22px] font-bold">{t("customerAccount.balance.settled")}</div>
+                      <div className={`text-[12px] ${MUTED}`}>{t("customerAccount.balance.settledHint")}</div>
                     </>
                   ) : (
                     <>
                       <div
                         className={cn(
-                          "font-display text-[28px] font-bold tabular-nums",
-                          balance.kind === "owes" ? "text-destructive" : "text-success",
+                          "text-[28px] font-bold tabular-nums [overflow-wrap:anywhere]",
+                          balance.kind === "owes" ? "text-[var(--ds-danger)]" : "text-[var(--ds-success)]",
                         )}
                       >
                         {money(balance.cents)}
@@ -480,204 +463,172 @@ export default function CustomerAccount() {
                     </>
                   )}
                 </div>
-                <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-[12.5px]">
-                  <dt className="text-muted-foreground">{t("customerAccount.creditLimit")}</dt>
-                  <dd className="text-end font-semibold tabular-nums">
+                <dl className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,auto)] gap-x-6 gap-y-1 text-[13px] sm:w-auto sm:min-w-64 sm:max-w-md sm:flex-1">
+                  <dt className={`min-w-0 break-words ${MUTED}`}>{t("customerAccount.creditLimit")}</dt>
+                  <dd className="min-w-0 break-words text-end font-semibold tabular-nums">
                     {account.credit_limit != null ? money(toCents(account.credit_limit) ?? 0) : t("customerAccount.noLimit")}
                   </dd>
                   {account.available_credit != null && (
                     <>
-                      <dt className="text-muted-foreground">{t("customerAccount.availableCredit")}</dt>
-                      <dd className="text-end font-semibold tabular-nums">
+                      <dt className={`min-w-0 break-words ${MUTED}`}>{t("customerAccount.availableCredit")}</dt>
+                      <dd className="min-w-0 break-words text-end font-semibold tabular-nums">
                         {money(toCents(account.available_credit) ?? 0)}
                       </dd>
                     </>
                   )}
                   {account.note && (
                     <>
-                      <dt className="text-muted-foreground">{t("customerAccount.note")}</dt>
-                      <dd className="text-end font-medium">{account.note}</dd>
+                      <dt className={`min-w-0 break-words ${MUTED}`}>{t("customerAccount.note")}</dt>
+                      <dd className="min-w-0 text-end font-medium [overflow-wrap:anywhere]">{account.note}</dd>
                     </>
                   )}
                 </dl>
               </div>
-            </section>
+            </Card>
           )}
 
           {account !== undefined && !customerFailed && canManage && (
-            <section className="rounded-2xl border border-border bg-card p-5 shadow-2xs">
+            <Card className="min-w-0">
               <h2 className="text-[15px] font-bold">
                 {account ? t("customerAccount.terms.title") : t("customerAccount.terms.openTitle")}
               </h2>
               <form onSubmit={saveTerms} className="mt-3 flex flex-wrap items-end gap-3">
-                <label className="block">
-                  <span className="text-[12.5px] font-medium text-muted-foreground">
-                    {t("customerAccount.terms.limitLabel")}
-                  </span>
-                  <input
-                    value={limitInput}
-                    onChange={(e) => setLimitInput(e.target.value)}
-                    inputMode="decimal"
-                    dir="ltr"
-                    placeholder={t("customerAccount.noLimit")}
-                    className="mt-1 h-10 w-40 rounded-xl border border-border bg-surface px-3 text-[13.5px] tabular-nums outline-none focus:ring-2 focus:ring-primary/40"
-                  />
-                </label>
-                <label className="block min-w-52 flex-1">
-                  <span className="text-[12.5px] font-medium text-muted-foreground">
-                    {t("customerAccount.terms.noteLabel")}
-                  </span>
-                  <input
-                    value={noteInput}
-                    onChange={(e) => setNoteInput(e.target.value)}
-                    maxLength={255}
-                    className="mt-1 h-10 w-full rounded-xl border border-border bg-surface px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-primary/40"
-                  />
-                </label>
-                <button
-                  type="submit"
-                  disabled={termsBusy}
-                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
-                >
-                  {termsBusy && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {account ? t("customerAccount.terms.save") : t("customerAccount.terms.open")}
-                </button>
-              </form>
-              <p className="mt-2 text-[12px] text-muted-foreground">{t("customerAccount.terms.limitHint")}</p>
-              {termsError && (
-                <div role="alert" className="mt-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive">
-                  {termsError}
+                <div className="w-40 max-w-full">
+                  <DsField label={t("customerAccount.terms.limitLabel")} htmlFor="customer-account-limit">
+                    <DsInput
+                      id="customer-account-limit"
+                      value={limitInput}
+                      onChange={(e) => setLimitInput(e.target.value)}
+                      inputMode="decimal"
+                      dir="ltr"
+                      placeholder={t("customerAccount.noLimit")}
+                      className="tabular-nums"
+                    />
+                  </DsField>
                 </div>
+                <div className="min-w-52 flex-1">
+                  <DsField label={t("customerAccount.terms.noteLabel")} htmlFor="customer-account-note">
+                    <DsInput
+                      id="customer-account-note"
+                      value={noteInput}
+                      onChange={(e) => setNoteInput(e.target.value)}
+                      maxLength={255}
+                    />
+                  </DsField>
+                </div>
+                <DsButton type="submit" loading={termsBusy}>
+                  {account ? t("customerAccount.terms.save") : t("customerAccount.terms.open")}
+                </DsButton>
+              </form>
+              <p className={`mt-2 text-[12px] ${MUTED}`}>{t("customerAccount.terms.limitHint")}</p>
+              {termsError && (
+                <div className="mt-3"><Notice tone="danger">{termsError}</Notice></div>
               )}
-            </section>
+            </Card>
           )}
 
           {account && kinds.length > 0 && (
-            <section className="rounded-2xl border border-border bg-card p-5 shadow-2xs">
+            <Card className="min-w-0">
               <h2 className="text-[15px] font-bold">{t("customerAccount.posting.title")}</h2>
-              <div role="tablist" aria-label={t("customerAccount.posting.title")} className="mt-3 flex flex-wrap gap-2">
-                {kinds.map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeKind === k}
-                    onClick={() => {
-                      setKind(k);
-                      setPostingError(null);
-                    }}
-                    className={cn(
-                      "min-h-9 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors",
-                      activeKind === k
-                        ? "bg-primary font-semibold text-primary-foreground"
-                        : "border border-border/60 bg-surface text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {t(`customerAccount.kind.${k}`)}
-                  </button>
-                ))}
+              <div className="mt-3">
+                <Tabs
+                  ariaLabel={t("customerAccount.posting.title")}
+                  value={activeKind}
+                  onChange={(k) => {
+                    setKind(k);
+                    setPostingError(null);
+                  }}
+                  items={kinds.map((k) => ({ value: k, label: t(`customerAccount.kind.${k}`) }))}
+                />
               </div>
-              <p className="mt-2 text-[12px] text-muted-foreground">
+              <p className={`mt-2 text-[12px] ${MUTED}`}>
                 {t(`customerAccount.kind.${activeKind}Hint`)}
               </p>
               <form onSubmit={reviewPosting} className="mt-3 flex flex-wrap items-end gap-3">
                 {activeKind === "adjustment" && (
-                  <div className="flex gap-2" role="group" aria-label={t("customerAccount.kind.adjustment")}>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label={t("customerAccount.kind.adjustment")}>
                     {["raise", "lower"].map((d) => (
-                      <button
+                      <DsButton
                         key={d}
-                        type="button"
+                        variant={direction === d ? "primary" : "secondary"}
                         aria-pressed={direction === d}
                         onClick={() => setDirection(d)}
-                        className={cn(
-                          "min-h-10 rounded-lg px-3 text-[12.5px] font-medium",
-                          direction === d
-                            ? "bg-primary/10 font-semibold text-primary"
-                            : "border border-border/60 bg-surface text-muted-foreground",
-                        )}
                       >
                         {t(`customerAccount.direction.${d}`)}
-                      </button>
+                      </DsButton>
                     ))}
                   </div>
                 )}
-                <label className="block">
-                  <span className="text-[12.5px] font-medium text-muted-foreground">
-                    {t("customerAccount.amountLabel")}
-                  </span>
-                  <input
-                    value={amountInput}
-                    onChange={(e) => setAmountInput(e.target.value)}
-                    inputMode="decimal"
-                    dir="ltr"
-                    className="mt-1 h-10 w-40 rounded-xl border border-border bg-surface px-3 text-[13.5px] tabular-nums outline-none focus:ring-2 focus:ring-primary/40"
-                  />
-                </label>
-                {activeKind === "adjustment" && (
-                  <label className="block min-w-52 flex-1">
-                    <span className="text-[12.5px] font-medium text-muted-foreground">
-                      {t("customerAccount.reasonLabel")}
-                    </span>
-                    <input
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
-                      placeholder={t("customerAccount.reasonPlaceholder")}
-                      maxLength={500}
-                      className="mt-1 h-10 w-full rounded-xl border border-border bg-surface px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-primary/40"
+                <div className="w-40 max-w-full">
+                  <DsField label={t("customerAccount.amountLabel")} htmlFor="customer-account-amount">
+                    <DsInput
+                      id="customer-account-amount"
+                      value={amountInput}
+                      onChange={(e) => setAmountInput(e.target.value)}
+                      inputMode="decimal"
+                      dir="ltr"
+                      className="tabular-nums"
                     />
-                  </label>
+                  </DsField>
+                </div>
+                {activeKind === "adjustment" && (
+                  <div className="min-w-52 flex-1">
+                    <DsField label={t("customerAccount.reasonLabel")} htmlFor="customer-account-reason">
+                      <DsInput
+                        id="customer-account-reason"
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        placeholder={t("customerAccount.reasonPlaceholder")}
+                        maxLength={500}
+                      />
+                    </DsField>
+                  </div>
                 )}
-                <button
-                  type="submit"
-                  disabled={postingBusy}
-                  className="inline-flex h-10 items-center rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
-                >
+                <DsButton type="submit" disabled={postingBusy}>
                   {t("customerAccount.review")}
-                </button>
+                </DsButton>
               </form>
               {postingError && !confirming && (
-                <div role="alert" className="mt-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive">
-                  {postingError}
-                </div>
+                <div className="mt-3"><Notice tone="danger">{postingError}</Notice></div>
               )}
-            </section>
+            </Card>
           )}
 
           {account && (
-            <section className="rounded-2xl border border-border bg-card shadow-2xs">
-              <div className="flex items-center justify-between px-5 py-4">
+            <Card className="min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-[15px] font-bold">{t("customerAccount.statement.title")}</h2>
                 {statement.length >= STATEMENT_LIMIT && (
-                  <span className="text-[11.5px] text-muted-foreground">
+                  <span className={`text-[12px] ${MUTED}`}>
                     {t("customerAccount.statement.latest", { n: STATEMENT_LIMIT })}
                   </span>
                 )}
               </div>
               {statement.length === 0 ? (
-                <p className="px-5 pb-5 text-[13px] text-muted-foreground">
+                <p className={`mt-2 text-[13px] ${MUTED}`}>
                   {t("customerAccount.statement.empty")}
                 </p>
               ) : (
-                <ul className="divide-y divide-border">
+                <ul className="mt-2 divide-y divide-[var(--ds-line)]">
                   {statement.map((entry) => {
                     const amountCents = toCents(entry.amount) ?? 0;
                     const afterCents = toCents(entry.balance_after) ?? 0;
                     return (
-                      <li key={entry.id} className="flex items-start justify-between gap-3 px-5 py-3">
+                      <li key={entry.id} className="flex min-w-0 items-start justify-between gap-3 py-3">
                         <div className="min-w-0">
-                          <div className="text-[13.5px] font-semibold">
+                          <div className="text-[14px] font-semibold">
                             {ENTRY_LABEL_KEYS[entry.entry_type]
                               ? t(ENTRY_LABEL_KEYS[entry.entry_type])
                               : entry.entry_type}
                           </div>
-                          <div className="text-[11.5px] text-muted-foreground">
+                          <div className={`text-[12px] [overflow-wrap:anywhere] ${MUTED}`}>
                             {new Date(entry.created_at).toLocaleString(
                               isAr ? "ar-EG-u-nu-latn" : "en-US",
                               { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" },
                             )}
                             {entry.reason ? ` — ${entry.reason}` : ""}
                           </div>
-                          <div className="text-[11.5px] text-muted-foreground">
+                          <div className={`text-[12px] ${MUTED}`}>
                             {t("customerAccount.statement.balanceAfter", {
                               balance: balancePhrase(afterCents),
                             })}
@@ -686,7 +637,7 @@ export default function CustomerAccount() {
                         <div
                           className={cn(
                             "shrink-0 text-[14px] font-bold tabular-nums",
-                            amountCents > 0 ? "text-destructive" : "text-success",
+                            amountCents > 0 ? "text-[var(--ds-danger)]" : "text-[var(--ds-success)]",
                           )}
                           dir="ltr"
                         >
@@ -698,63 +649,40 @@ export default function CustomerAccount() {
                   })}
                 </ul>
               )}
-            </section>
+            </Card>
           )}
         </>
       )}
 
       {confirming && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-xs" onClick={() => !postingBusy && setConfirming(null)} />
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="customer-account-confirm-title"
-            className="relative w-full max-w-md space-y-4 rounded-2xl border border-border bg-card p-6 text-foreground shadow-2xl"
-          >
-            <h3 id="customer-account-confirm-title" className="font-display text-[17px] font-bold">
-              {t("customerAccount.confirm.title")}
-            </h3>
-            <p className="text-[14px] leading-relaxed">
-              {t("customerAccount.confirm.body", {
-                action: t(`customerAccount.kind.${confirming.kind}`),
-                amount: money(confirming.amountCents),
-                name: customerName,
-                before: balancePhrase(balanceCents),
-                after: balancePhrase(balanceCents + confirming.effectCents),
-              })}
-            </p>
-            {confirming.kind === "adjustment" && reason.trim() && (
-              <p className="text-[12.5px] text-muted-foreground">
-                {t("customerAccount.reasonLabel")}: {reason.trim()}
+        <ProductDialog
+          open
+          title={t("customerAccount.confirm.title")}
+          body={(
+            <div className="space-y-3">
+              <p className="text-[14px] leading-relaxed text-[var(--ds-ink)]">
+                {t("customerAccount.confirm.body", {
+                  action: t(`customerAccount.kind.${confirming.kind}`),
+                  amount: money(confirming.amountCents),
+                  name: customerName,
+                  before: balancePhrase(balanceCents),
+                  after: balancePhrase(balanceCents + confirming.effectCents),
+                })}
               </p>
-            )}
-            {postingError && (
-              <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive">
-                {postingError}
-              </div>
-            )}
-            <div className="flex justify-end gap-3">
-              <button
-                type="button"
-                disabled={postingBusy}
-                onClick={() => setConfirming(null)}
-                className="h-9 rounded-xl border border-border px-4 text-[13px] font-medium hover:bg-surface disabled:opacity-60"
-              >
-                {t("customerAccount.confirm.cancel")}
-              </button>
-              <button
-                type="button"
-                disabled={postingBusy}
-                onClick={postConfirmed}
-                className="inline-flex h-9 items-center gap-2 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
-              >
-                {postingBusy && <Loader2 className="h-4 w-4 animate-spin" />}
-                {postingBusy ? t("customerAccount.postingBusy") : t("customerAccount.confirm.post")}
-              </button>
+              {confirming.kind === "adjustment" && reason.trim() && (
+                <p className={`text-[13px] [overflow-wrap:anywhere] ${MUTED}`}>
+                  {t("customerAccount.reasonLabel")}: {reason.trim()}
+                </p>
+              )}
+              {postingError && <Notice tone="danger">{postingError}</Notice>}
             </div>
-          </section>
-        </div>
+          )}
+          confirmLabel={postingBusy ? t("customerAccount.postingBusy") : t("customerAccount.confirm.post")}
+          cancelLabel={t("customerAccount.confirm.cancel")}
+          busy={postingBusy}
+          onConfirm={postConfirmed}
+          onCancel={() => { if (!postingBusy) setConfirming(null); }}
+        />
       )}
     </div>
   );

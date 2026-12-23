@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { GitMerge, Search, Undo2 } from "lucide-react";
-import { PageHeader, SectionCard, Badge } from "@/components/dashboard/ui";
+import { Card, DsButton, Notice, PageHeader, PageState, StatusBadge } from "@/components/ds";
+import "@/components/ds/ds.css";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
@@ -11,6 +12,10 @@ import { useI18n } from "@/lib/i18n";
  * here, with the surviving record chosen explicitly, and every executed
  * merge can be undone from its snapshot in the history below. Contact
  * values arrive masked from the server unless the caller may read them.
+ *
+ * Teal ds identity at cashier (ledger) density, like the products
+ * catalog: DsButton for every action, StatusBadge for state, Notice /
+ * PageState for the data states, --ds-* tokens for every colour.
  */
 
 const REASONS = {
@@ -34,58 +39,66 @@ const CHANNELS = {
   facebook: { ar: "فيسبوك", en: "Facebook" },
 };
 
+const MUTED = "text-[var(--ds-ink-muted)]";
+const FOCUS_LINK = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)]";
+
 function CustomerCard({ customer, lang, selected, onSelect, selectable }) {
   const L = (ar, en) => (lang === "ar" ? ar : en);
   return (
     <div
-      className={`flex-1 rounded-xl border px-4 py-3 ${
-        selected ? "border-primary bg-primary/5" : "border-border bg-card"
+      className={`min-w-0 flex-1 rounded-[var(--ds-radius-lg)] border px-4 py-3 ${
+        selected
+          ? "border-[var(--ds-action)] bg-[var(--ds-selected)]"
+          : "border-[var(--ds-line)] bg-[var(--ds-surface)]"
       }`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[14px] font-semibold text-foreground">{customer.name}</span>
-        {customer.merged_away && <Badge tone="muted">{L("مدمج سابقًا", "Already merged")}</Badge>}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-[14px] font-semibold" title={customer.name}>
+          <bdi>{customer.name}</bdi>
+        </span>
+        {customer.merged_away && <StatusBadge tone="neutral">{L("مدمج سابقًا", "Already merged")}</StatusBadge>}
       </div>
-      <dl className="mt-2 space-y-1 text-[12.5px] text-muted-foreground">
+      <dl className={`mt-2 space-y-1 text-[13px] ${MUTED}`}>
         {customer.phone && (
-          <div>
+          <div className="min-w-0">
             <dt className="inline font-medium">{L("الهاتف: ", "Phone: ")}</dt>
-            <dd className="inline" dir="ltr">{customer.phone}</dd>
+            <dd className="inline break-all" dir="ltr"><bdi>{customer.phone}</bdi></dd>
           </div>
         )}
         {customer.email && (
-          <div>
+          <div className="min-w-0">
             <dt className="inline font-medium">{L("البريد: ", "Email: ")}</dt>
-            <dd className="inline" dir="ltr">{customer.email}</dd>
+            <dd className="inline break-all" dir="ltr"><bdi>{customer.email}</bdi></dd>
           </div>
         )}
         <div>
           <dt className="inline font-medium">{L("المحادثات: ", "Conversations: ")}</dt>
-          <dd className="inline">{customer.conversations_count}</dd>
+          <dd className="inline tabular-nums">{customer.conversations_count}</dd>
           {" · "}
           <dt className="inline font-medium">{L("الطلبات: ", "Orders: ")}</dt>
-          <dd className="inline">{customer.orders_count}</dd>
+          <dd className="inline tabular-nums">{customer.orders_count}</dd>
         </div>
         {customer.identities?.length > 0 && (
           <div className="flex flex-wrap gap-1.5 pt-1">
             {customer.identities.map((identity, index) => (
-              <Badge key={`${identity.channel}-${index}`} tone="muted">
+              <StatusBadge key={`${identity.channel}-${index}`} tone="neutral">
                 {CHANNELS[identity.channel]
                   ? L(CHANNELS[identity.channel].ar, CHANNELS[identity.channel].en)
                   : identity.channel}
                 {identity.external_id ? ` · ${identity.external_id}` : ""}
-              </Badge>
+              </StatusBadge>
             ))}
           </div>
         )}
       </dl>
       {selectable && (
-        <label className="mt-3 inline-flex cursor-pointer items-center gap-2 text-[12.5px] font-medium">
+        <label className="mt-3 inline-flex min-h-11 cursor-pointer sm:min-h-9 items-center gap-2 text-[13px] font-medium">
           <input
             type="radio"
             checked={selected}
             onChange={onSelect}
             aria-label={L(`إبقاء سجل ${customer.name}`, `Keep ${customer.name}'s record`)}
+            className="h-4 w-4 shrink-0 accent-[var(--ds-action)]"
           />
           {L("إبقاء هذا السجل", "Keep this record")}
         </label>
@@ -205,188 +218,195 @@ export default function MergeReview() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-5 p-4 sm:p-6">
+    <div data-density="ledger" className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 text-[var(--ds-ink)]">
       <PageHeader
         title={L("مراجعة دمج الهويات", "Identity merge review")}
-        subtitle={L(
+        description={L(
           "سجلات عملاء يُحتمل أنها للشخص نفسه عبر قنوات مختلفة. لا يحدث الدمج إلا بقرارك، ويمكن التراجع عنه بعد تنفيذه.",
           "Customer records that may belong to the same person across channels. Nothing merges without your decision, and a merge can be undone."
         )}
-      />
-      <div className="flex flex-wrap items-center gap-3">
-        <Link to="/customers" className="text-[13px] font-medium text-primary hover:underline">
-          {L("العودة إلى العملاء", "Back to customers")}
-        </Link>
-        <button
-          type="button"
-          onClick={detect}
-          disabled={detecting}
-          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-[12.5px] font-medium text-foreground transition-colors hover:bg-surface disabled:opacity-50"
-        >
-          <Search className="h-3.5 w-3.5" aria-hidden="true" />
-          {detecting
-            ? L("جارٍ البحث…", "Searching…")
-            : L("البحث عن سجلات مكررة", "Search for duplicates")}
-        </button>
-      </div>
-      {error && (
-        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-[13px] text-destructive">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="rounded-lg border border-border bg-surface px-4 py-3 text-[13px] text-foreground">
-          {notice}
-        </p>
-      )}
-
-      <SectionCard title={L("بانتظار المراجعة", "Awaiting review")}>
-        {loading ? (
-          <p className="text-[13px] text-muted-foreground">{L("جارٍ التحميل…", "Loading…")}</p>
-        ) : candidates.length === 0 ? (
-          <p className="text-[13px] text-muted-foreground">
-            {L(
-              "لا حالات بانتظار المراجعة. ابحث عن السجلات المكررة لملء القائمة.",
-              "Nothing awaiting review. Search for duplicates to fill the queue."
-            )}
-          </p>
-        ) : (
-          <ul className="space-y-4">
-            {candidates.map((candidate) => {
-              const survivorId = survivors[candidate.id] || candidate.customer_a.id;
-              const reasons = candidate.evidence?.reasons || [];
-              return (
-                <li key={candidate.id} className="rounded-xl border border-border bg-card px-4 py-4">
-                  <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <GitMerge className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                    {reasons.length > 0 ? (
-                      reasons.map((reason) => (
-                        <Badge key={reason} tone="primary">
-                          {REASONS[reason] ? L(REASONS[reason].ar, REASONS[reason].en) : reason}
-                        </Badge>
-                      ))
-                    ) : (
-                      <Badge tone="muted">{L("تطابق محتمل", "Possible match")}</Badge>
-                    )}
-                  </div>
-                  <div className="flex flex-col gap-3 sm:flex-row">
-                    <CustomerCard
-                      customer={candidate.customer_a}
-                      lang={lang}
-                      selectable
-                      selected={survivorId === candidate.customer_a.id}
-                      onSelect={() =>
-                        setSurvivors({ ...survivors, [candidate.id]: candidate.customer_a.id })
-                      }
-                    />
-                    <CustomerCard
-                      customer={candidate.customer_b}
-                      lang={lang}
-                      selectable
-                      selected={survivorId === candidate.customer_b.id}
-                      onSelect={() =>
-                        setSurvivors({ ...survivors, [candidate.id]: candidate.customer_b.id })
-                      }
-                    />
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      disabled={busyId === candidate.id}
-                      onClick={() => resolve(candidate, "merged")}
-                      className="rounded-full bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
-                    >
-                      {L("دمج السجلين", "Merge records")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === candidate.id}
-                      onClick={() => resolve(candidate, "rejected")}
-                      className="rounded-full border border-border bg-card px-4 py-2 text-[13px] font-medium hover:bg-surface disabled:opacity-50"
-                    >
-                      {L("ليسا الشخص نفسه", "Not the same person")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === candidate.id}
-                      onClick={() => resolve(candidate, "dismissed")}
-                      className="rounded-full border border-border bg-card px-4 py-2 text-[13px] font-medium hover:bg-surface disabled:opacity-50"
-                    >
-                      {L("تجاهل الآن", "Dismiss for now")}
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+        actions={(
+          <>
+            <Link
+              to="/customers"
+              className={`ds-btn ds-btn--secondary ${FOCUS_LINK}`}
+            >
+              {L("العودة إلى العملاء", "Back to customers")}
+            </Link>
+            <DsButton variant="secondary" onClick={detect} loading={detecting}>
+              {!detecting && <Search className="h-4 w-4" aria-hidden />}
+              {detecting
+                ? L("جارٍ البحث…", "Searching…")
+                : L("البحث عن سجلات مكررة", "Search for duplicates")}
+            </DsButton>
+          </>
         )}
-      </SectionCard>
+      />
+      {error && (
+        <Notice
+          tone="danger"
+          action={{ label: L("إعادة المحاولة", "Retry"), onClick: load }}
+        >
+          {error}
+        </Notice>
+      )}
+      {notice && <Notice tone="success">{notice}</Notice>}
 
-      <SectionCard title={L("سجل الدمج", "Merge history")}>
-        {events.length === 0 ? (
-          <p className="text-[13px] text-muted-foreground">
-            {L("لم يُنفَّذ أي دمج بعد.", "No merges executed yet.")}
-          </p>
+      <Card aria-label={L("بانتظار المراجعة", "Awaiting review")} className="min-w-0">
+        <h2 className="mb-3 text-[15px] font-bold">{L("بانتظار المراجعة", "Awaiting review")}</h2>
+        {loading && candidates.length === 0 ? (
+          <PageState kind="loading" title={L("جارٍ التحميل…", "Loading…")} />
+        ) : candidates.length === 0 && !error ? (
+          <PageState
+            kind="empty-first"
+            title={L("لا حالات بانتظار المراجعة", "Nothing awaiting review")}
+            body={L(
+              "ابحث عن السجلات المكررة لملء القائمة.",
+              "Search for duplicates to fill the queue."
+            )}
+            action={{
+              label: detecting ? L("جارٍ البحث…", "Searching…") : L("البحث عن سجلات مكررة", "Search for duplicates"),
+              onClick: detect,
+            }}
+          />
+        ) : candidates.length === 0 ? null : (
+          <>
+            {loading && (
+              <p role="status" className={`mb-3 text-[12px] ${MUTED}`}>
+                {L("جارٍ تحديث القائمة…", "Updating the queue…")}
+              </p>
+            )}
+            <ul className="space-y-3">
+              {candidates.map((candidate) => {
+                const survivorId = survivors[candidate.id] || candidate.customer_a.id;
+                const reasons = candidate.evidence?.reasons || [];
+                const busy = busyId === candidate.id;
+                return (
+                  <li
+                    key={candidate.id}
+                    className="min-w-0 rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] bg-[var(--ds-surface)] px-4 py-3"
+                  >
+                    <div className="mb-3 flex flex-wrap items-center gap-2">
+                      <GitMerge className={`h-4 w-4 ${MUTED}`} aria-hidden />
+                      {reasons.length > 0 ? (
+                        reasons.map((reason) => (
+                          <StatusBadge key={reason} tone="action">
+                            {REASONS[reason] ? L(REASONS[reason].ar, REASONS[reason].en) : reason}
+                          </StatusBadge>
+                        ))
+                      ) : (
+                        <StatusBadge tone="neutral">{L("تطابق محتمل", "Possible match")}</StatusBadge>
+                      )}
+                    </div>
+                    <div className="flex flex-col gap-3 sm:flex-row">
+                      <CustomerCard
+                        customer={candidate.customer_a}
+                        lang={lang}
+                        selectable
+                        selected={survivorId === candidate.customer_a.id}
+                        onSelect={() =>
+                          setSurvivors({ ...survivors, [candidate.id]: candidate.customer_a.id })
+                        }
+                      />
+                      <CustomerCard
+                        customer={candidate.customer_b}
+                        lang={lang}
+                        selectable
+                        selected={survivorId === candidate.customer_b.id}
+                        onSelect={() =>
+                          setSurvivors({ ...survivors, [candidate.id]: candidate.customer_b.id })
+                        }
+                      />
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <DsButton loading={busy} onClick={() => resolve(candidate, "merged")}>
+                        {L("دمج السجلين", "Merge records")}
+                      </DsButton>
+                      <DsButton variant="secondary" disabled={busy} onClick={() => resolve(candidate, "rejected")}>
+                        {L("ليسا الشخص نفسه", "Not the same person")}
+                      </DsButton>
+                      <DsButton variant="ghost" disabled={busy} onClick={() => resolve(candidate, "dismissed")}>
+                        {L("تجاهل الآن", "Dismiss for now")}
+                      </DsButton>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </Card>
+
+      <Card aria-label={L("سجل الدمج", "Merge history")} className="min-w-0">
+        <h2 className="mb-3 text-[15px] font-bold">{L("سجل الدمج", "Merge history")}</h2>
+        {loading && events.length === 0 ? (
+          <PageState kind="loading" title={L("جارٍ التحميل…", "Loading…")} />
+        ) : events.length === 0 ? (
+          error ? null : (
+            <p className={`text-[13px] ${MUTED}`}>
+              {L("لم يُنفَّذ أي دمج بعد.", "No merges executed yet.")}
+            </p>
+          )
         ) : (
-          <ul className="space-y-3">
+          <ul className="space-y-2">
             {events.map((event) => (
               <li
                 key={event.id}
-                className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3"
+                className="flex flex-wrap items-center gap-3 rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] bg-[var(--ds-surface)] px-4 py-3"
               >
                 <div className="min-w-0 flex-1 text-[13px]">
-                  <span className="font-medium text-foreground">
-                    {event.merged_away_name || L("عميل", "Customer")}
+                  <span className="font-medium">
+                    <bdi>{event.merged_away_name || L("عميل", "Customer")}</bdi>
                   </span>
                   {" ← "}
-                  <span className="font-medium text-foreground">
-                    {event.canonical_name || L("عميل", "Customer")}
-                  </span>
+                  <span className="font-medium">
+                    <bdi>{event.canonical_name || L("عميل", "Customer")}</bdi>
+                  </span>{" "}
                   {event.undone_at && (
-                    <Badge tone="muted">{L("تُراجع عنه", "Undone")}</Badge>
+                    <StatusBadge tone="neutral">{L("تُراجع عنه", "Undone")}</StatusBadge>
                   )}
                 </div>
                 {event.reversible && confirmUndoId !== event.id && (
-                  <button
-                    type="button"
-                    disabled={busyId === event.id}
+                  <DsButton
+                    variant="secondary"
+                    size="sm"
+                    loading={busyId === event.id}
                     onClick={() => undo(event)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-[12.5px] font-medium hover:bg-surface disabled:opacity-50"
                   >
-                    <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    {busyId !== event.id && <Undo2 className="h-4 w-4" aria-hidden />}
                     {L("التراجع عن الدمج", "Undo merge")}
-                  </button>
+                  </DsButton>
                 )}
                 {event.reversible && confirmUndoId === event.id && (
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span role="alert" className="text-[12.5px] font-medium text-destructive">
+                  <span className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span role="alert" className="min-w-0 text-[13px] font-medium text-[var(--ds-danger)]">
                       {L(
                         `تنبيه: حدثت ${event.post_merge_payments || 0} حركة دفع و${event.post_merge_shipments || 0} شحنة بعد الدمج. التراجع يعيد الأرصدة كما كانت قبل الدمج ولا يلغي دفعًا أو شحنة حدثت فعلًا.`,
                         `Warning: ${event.post_merge_payments || 0} payment(s) and ${event.post_merge_shipments || 0} shipment(s) happened after the merge. Undo restores pre-merge balances; it does not cancel a payment or shipment that already happened.`
                       )}
                     </span>
-                    <button
-                      type="button"
-                      disabled={busyId === event.id}
+                    <DsButton
+                      variant="danger"
+                      size="sm"
+                      loading={busyId === event.id}
                       onClick={() => undo(event)}
-                      className="rounded-full bg-destructive px-3.5 py-1.5 text-[12.5px] font-medium text-destructive-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
                     >
                       {L("التراجع رغم ذلك", "Undo anyway")}
-                    </button>
-                    <button
-                      type="button"
+                    </DsButton>
+                    <DsButton
+                      variant="secondary"
+                      size="sm"
                       onClick={() => setConfirmUndoId(null)}
-                      className="rounded-full border border-border bg-card px-3.5 py-1.5 text-[12.5px] font-medium hover:bg-surface"
                     >
                       {L("إلغاء", "Cancel")}
-                    </button>
+                    </DsButton>
                   </span>
                 )}
               </li>
             ))}
           </ul>
         )}
-      </SectionCard>
+      </Card>
     </div>
   );
 }
