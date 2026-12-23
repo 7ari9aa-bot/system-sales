@@ -42,11 +42,11 @@
 | `pos.cash_movement_limit` | 1 | 8 | 1 | `app/modules/pos/service.py:487` | منطق + واجهة |
 | `pos.max_discount_pct` | 4 | 11 | 3 | `app/modules/pos/service.py:1201` | منطق + واجهة |
 | `pos.allow_hold_cart` | 2 | 5 | 1 | `app/modules/pos/service.py:3397` | منطق + واجهة |
-| `pos.return_max_days` | 9 | 11 | 5 | `app/modules/pos/receipt_settings.py:39` | منطق + واجهة |
-| `pos.exchange_max_days` | 4 | 5 | 3 | `app/modules/pos/receipt_settings.py:38` | منطق + واجهة |
+| `pos.return_max_days` | 13 | 11 | 9 | `app/modules/pos/receipt_settings.py:39` | منطق + واجهة |
+| `pos.exchange_max_days` | 8 | 5 | 7 | `app/modules/pos/receipt_settings.py:38` | منطق + واجهة |
 | `pos.return_restock_default` | 2 | 5 | 2 | `app/modules/pos/service.py:1092` | منطق + واجهة |
 | `pos.refund_cash_only` | 1 | 5 | 1 | `app/modules/pos/service.py:4438` | منطق + واجهة |
-| `pos.return_reasons` | 2 | 8 | 2 | `app/modules/pos/service.py:1093` | منطق + واجهة |
+| `pos.return_reasons` | 4 | 8 | 4 | `app/modules/pos/service.py:1093` | منطق + واجهة |
 | `pos.take_payments` | 12 | 6 | 12 | `app/modules/pos/service.py:396` | منطق |
 | `pos.allow_record_only_sales` | 1 | 5 | 1 | `app/modules/pos/service.py:4013` | منطق + واجهة |
 | `pos.payment_methods` | 1 | 8 | 1 | `app/modules/pos/service.py:1009` | منطق + واجهة |

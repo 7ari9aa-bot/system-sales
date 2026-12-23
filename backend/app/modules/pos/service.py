@@ -3492,6 +3492,11 @@ class PosService(PosReceiptReads):
                     PosReceipt.kind == "sale",
                     PosReceipt.issued_at >= lo,
                     PosReceipt.issued_at < hi,
+                    # A voided (cancelled) or draft invoice is not a sale — the
+                    # day report and shift close already read it that way, so
+                    # counting it here ranked a product nobody kept as a hit.
+                    Order.status.notin_(("cancelled", "draft")),
+                    Order.deleted_at.is_(None),
                 )
                 .order_by(PosReceipt.order_id, OrderItem.id)
             )
