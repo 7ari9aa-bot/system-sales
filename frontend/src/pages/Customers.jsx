@@ -1,24 +1,26 @@
 import React, { useEffect, useState } from "react";
+import { ArrowUpDown, Inbox, Loader2, MessageCircle, Plus, X } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Search,
-  Loader2,
-  Users,
-  MessageCircle,
-  ArrowUpDown,
-  Filter,
-  Inbox,
-  Plus,
-  X,
-} from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { PageHeader, Badge } from "@/components/dashboard/ui";
+  DsButton, DsField, DsInput, DsSelect, FilterBar, IconButton, Notice,
+  PageHeader, PageState, SearchInput, StatusBadge, Tabs,
+} from "@/components/ds";
+import "@/components/ds/ds.css";
 import { formatCurrency } from "@/lib/dashboardData";
 import { api, apiCached, peekCache } from "@/lib/api";
 import { useI18n, useT } from "@/lib/i18n";
 import CustomerDrawer from "@/components/customers/CustomerDrawer";
 import { whatsappHref } from "@/lib/phoneLinks";
 import { customerInitials, isTopCustomer } from "@/lib/customerIdentity";
-import { cn } from "@/lib/utils";
+
+// Teal ds identity at cashier (ledger) density, like the products catalog:
+// links that act as buttons wear the ds button contract, real buttons are
+// DsButton/IconButton, and every colour is a --ds-* token.
+const LINK_SECONDARY = "ds-btn ds-btn--secondary";
+const CARD = "rounded-[var(--ds-card-radius)] border border-[var(--ds-line)] bg-[var(--ds-surface)] text-[var(--ds-ink)]";
+const AVATAR = "grid h-9 w-9 shrink-0 place-items-center rounded-[var(--ds-radius-lg)] bg-[var(--ds-action-soft)] text-[13px] font-bold text-[var(--ds-action-soft-ink)]";
+const MUTED = "text-[var(--ds-ink-muted)]";
+const FOCUS_LINK = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)]";
 
 export default function Customers() {
   const t = useT();
@@ -180,103 +182,102 @@ export default function Customers() {
     }
   }
 
+  const segments = [
+    { id: "all", label: isAr ? "جميع العملاء" : "All", count: metrics?.total },
+    { id: "vip", label: isAr ? "كبار العملاء" : "Top customers", count: metrics?.vips },
+    { id: "active", label: isAr ? "النشطون" : "Active", count: metrics?.active },
+    { id: "blocked", label: isAr ? "المحظورون" : "Blocked", count: metrics?.blocked },
+    { id: "has_phone", label: isAr ? "لديهم هاتف مسجل" : "With Phone" },
+  ];
+  const statusBadge = (customer) => (customer.is_blocked
+    ? <StatusBadge tone="danger">{isAr ? "محظور" : "Blocked"}</StatusBadge>
+    : <StatusBadge tone="success">{isAr ? "نشط" : "Active"}</StatusBadge>);
+  const contactActions = (customer) => {
+    const wa = !customer.is_blocked ? whatsappHref(customer.phone) : null;
+    return (
+      <>
+        <DsButton variant="secondary" size="sm" onClick={() => setSelected(customer)}>
+          {isAr ? "سجل العميل" : "Customer record"}
+        </DsButton>
+        {wa && (
+          <a
+            href={wa}
+            target="_blank"
+            rel="noreferrer"
+            title={isAr ? "محادثة واتساب" : "WhatsApp Chat"}
+            aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`}
+            className={`ds-btn ds-btn--secondary ds-btn--sm ds-icon-btn ${FOCUS_LINK}`}
+          >
+            <MessageCircle className="h-4 w-4" aria-hidden />
+          </a>
+        )}
+        <IconButton
+          variant="secondary"
+          size="sm"
+          label={isAr ? `محادثات ${customer.name}` : `${customer.name} conversations`}
+          onClick={() => navigate(`/inbox?customer=${customer.id}`)}
+        >
+          <Inbox className="h-4 w-4" aria-hidden />
+        </IconButton>
+      </>
+    );
+  };
+
   return (
-    <div className="flex w-full flex-col gap-3 animate-fade-in">
+    <div data-density="ledger" className="flex w-full min-w-0 flex-col gap-3 text-[var(--ds-ink)] animate-fade-in">
       <PageHeader
         title={isAr ? "العملاء" : t("customers.title")}
-        subtitle={isAr ? "سجل عملاء متجرك المسجلين — مشترياتهم وبيانات تواصلهم في مكان واحد." : t("customers.subtitle")}
-        actions={
-          <div className="flex items-center gap-2">
-            <a
-              href="/customers/account"
-              className="inline-flex items-center h-9 px-3.5 rounded-xl border border-border bg-card text-[13px] font-semibold text-foreground hover:bg-surface transition-colors"
-            >
+        description={isAr ? "سجل عملاء متجرك المسجلين — مشترياتهم وبيانات تواصلهم في مكان واحد." : t("customers.subtitle")}
+        actions={(
+          <>
+            <Link to="/customers/account" className={LINK_SECONDARY}>
               {isAr ? "حساب العميل (دين/عربون)" : "Customer account (debt/deposit)"}
-            </a>
-            <a
-              href="/customers/merge-review"
-              className="inline-flex items-center h-9 px-3.5 rounded-xl border border-border bg-card text-[13px] font-semibold text-foreground hover:bg-surface transition-colors"
-            >
+            </Link>
+            <Link to="/customers/merge-review" className={LINK_SECONDARY}>
               {isAr ? "مراجعة دمج الهويات" : "Identity merge review"}
-            </a>
-            <button
-              type="button"
-              onClick={() => { setAddError(null); setShowAddForm(true); }}
-              className="inline-flex items-center gap-3 h-9 px-3.5 rounded-xl bg-primary text-primary-foreground text-[13px] font-semibold hover:opacity-90 transition-opacity"
-            >
-              <Plus className="h-4 w-4" />
-              <span>{isAr ? "إضافة عميل" : "Add Customer"}</span>
-            </button>
-          </div>
-        }
+            </Link>
+            <DsButton onClick={() => { setAddError(null); setShowAddForm(true); }}>
+              <Plus className="h-4 w-4" aria-hidden />
+              {isAr ? "إضافة عميل" : "Add Customer"}
+            </DsButton>
+          </>
+        )}
       />
 
-      {/* Toolbar & Filters */}
-      <div className="rounded-2xl border border-border bg-card p-4 space-y-4 shadow-2xs">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          {/* Search */}
-          <div className="relative flex-1">
-            <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <input
+      {/* Toolbar & filters: one FilterBar, segment counts on the tabs. */}
+      <div className={`${CARD} space-y-3 p-3`}>
+        <FilterBar ariaLabel={isAr ? "بحث العملاء وتصفيتهم" : "Search and filter customers"}>
+          <div className="min-w-0 flex-1 basis-56 [&>.ds-search]:w-full">
+            <SearchInput
+              label={t("customers.search")}
+              clearLabel={isAr ? "مسح البحث" : "Clear search"}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              aria-label={t("customers.search")}
+              onClear={() => setQuery("")}
               placeholder={isAr ? "ابحث بالاسم، رقم الهاتف، أو البريد الإلكتروني…" : t("customers.search")}
-              className="h-10 w-full ps-9 pe-9 rounded-xl bg-surface border border-border text-[13px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
-            {query && (
-              <button type="button" onClick={() => setQuery("")} aria-label={isAr ? "مسح البحث" : "Clear search"} className="absolute end-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-black/5">
-                <X className="h-4 w-4" />
-              </button>
-            )}
           </div>
-
-          {/* Sort selection */}
-          <div className="flex items-center gap-3 shrink-0">
-            <ArrowUpDown className="h-4 w-4 text-muted-foreground shrink-0" />
-            <select
+          <div className="flex min-w-0 flex-1 basis-48 items-center gap-2 sm:flex-none sm:basis-60">
+            <ArrowUpDown className={`h-4 w-4 shrink-0 ${MUTED}`} aria-hidden />
+            <DsSelect
               aria-label={isAr ? "ترتيب العملاء" : "Sort customers"}
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="h-10 rounded-xl border border-border bg-surface px-3 text-[12.5px] font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/30"
             >
               <option value="ltv_desc">{isAr ? "الأعلى إنفاقاً أولاً" : "Highest spenders first"}</option>
               <option value="newest">{isAr ? "الأحدث تسجيلاً" : "Newest"}</option>
               <option value="name_asc">{isAr ? "الترتيب الأبجدي (أ - ي)" : "Name (A - Z)"}</option>
-            </select>
+            </DsSelect>
           </div>
-        </div>
-
-        {/* Filter Segment Tabs */}
-        <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-border/60">
-          <span className="text-[12px] text-muted-foreground me-2 font-medium flex items-center gap-1">
-            <Filter className="h-3.5 w-3.5" />
-            <span>{isAr ? "تصفية:" : "Filter:"}</span>
-          </span>
-          {[
-            { id: "all", label: isAr ? "جميع العملاء" : "All", count: metrics?.total },
-            { id: "vip", label: isAr ? "كبار العملاء" : "Top customers", count: metrics?.vips },
-            { id: "active", label: isAr ? "النشطون" : "Active", count: metrics?.active },
-            { id: "blocked", label: isAr ? "المحظورون" : "Blocked", count: metrics?.blocked },
-            { id: "has_phone", label: isAr ? "لديهم هاتف مسجل" : "With Phone" },
-          ].map((seg) => (
-            <button
-              key={seg.id}
-              type="button"
-              aria-pressed={filterSegment === seg.id}
-              onClick={() => setFilterSegment(seg.id)}
-              className={cn(
-                "min-h-9 px-3 py-1.5 rounded-lg text-[12px] font-medium transition-colors",
-                filterSegment === seg.id
-                  ? "bg-primary text-primary-foreground font-semibold"
-                  : "bg-surface hover:bg-surface/80 text-muted-foreground hover:text-foreground border border-border/60"
-              )}
-            >
-              {seg.label}
-              {seg.count != null ? <span className="ms-1.5 tabular-nums opacity-80">({seg.count})</span> : null}
-            </button>
-          ))}
-          <span className="ms-auto text-[11.5px] text-muted-foreground">
+        </FilterBar>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Tabs
+            ariaLabel={isAr ? "تصفية العملاء" : "Filter customers"}
+            value={filterSegment}
+            onChange={setFilterSegment}
+            items={segments.map((seg) => ({ value: seg.id, label: seg.label, count: seg.count }))}
+          />
+          <span className={`ms-auto text-[12px] tabular-nums ${MUTED}`}>
             {customers === null ? "" : isAr
               ? `عرض ${filtered.length}${nextCursor ? " (يوجد المزيد)" : ""}${metrics ? ` — إجمالي مشترياتهم ${formatCurrency(metrics.totalLtv)} · متوسط قيمة العميل ${formatCurrency(metrics.avgLtv)}` : ""}`
               : `Showing ${filtered.length}${nextCursor ? " (more available)" : ""}${metrics ? ` — total spent ${formatCurrency(metrics.totalLtv)} · avg per customer ${formatCurrency(metrics.avgLtv)}` : ""}`}
@@ -284,181 +285,137 @@ export default function Customers() {
         </div>
       </div>
 
+      {/* Reloading keeps the rows on screen and says so (stale, not blank). */}
       {loading && customers !== null && (
-        <p role="status" className="flex items-center gap-3 text-[12px] text-muted-foreground">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        <p role="status" className={`flex items-center gap-2 text-[12px] ${MUTED}`}>
+          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
           {isAr ? "جارٍ تحديث القائمة…" : "Updating the list…"}
         </p>
       )}
 
       {error && (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={() => setReloadAttempt((a) => a + 1)}
-            className="shrink-0 font-semibold underline hover:opacity-80"
-          >
-            {isAr ? "إعادة المحاولة" : "Retry"}
-          </button>
-        </div>
+        <Notice
+          tone="danger"
+          action={{ label: isAr ? "إعادة المحاولة" : "Retry", onClick: () => setReloadAttempt((a) => a + 1) }}
+        >
+          {error}
+        </Notice>
       )}
 
-      {/* Rich Table */}
-      <div className="rounded-2xl bg-card border border-border overflow-hidden shadow-2xs">
-        {/* B-15: cards on mobile — the 760px table cut contact/status/actions off-screen. */}
-        <div className="max-h-[680px] divide-y divide-border overflow-y-auto sm:hidden">
-          {filtered.map((customer) => {
-            const wa = !customer.is_blocked ? whatsappHref(customer.phone) : null;
-            return (
-              <div key={customer.id} className="space-y-4 p-4">
-                <button type="button" onClick={() => setSelected(customer)} className="flex w-full items-center gap-3 text-start">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-[13px] font-bold text-primary">{customerInitials(customer.name)}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] font-semibold" title={customer.name}>{customer.name || (isAr ? "عميل بدون اسم" : "Unnamed")}{isTopCustomer(customer.lifetime_value) ? <span className="text-amber-500"> ★</span> : null}</span>
-                    <span className="block truncate text-[12px] text-muted-foreground" dir="ltr">{customer.phone || customer.email || "—"}</span>
+      <div className={`${CARD} overflow-hidden`} aria-busy={loading || undefined}>
+        {/* Cards on mobile — the table would cut contact/status/actions off-screen. */}
+        <div className="max-h-[680px] divide-y divide-[var(--ds-line)] overflow-y-auto sm:hidden">
+          {filtered.map((customer) => (
+            <div key={customer.id} className="space-y-2 px-0 py-3">
+              <DsButton
+                variant="ghost"
+                onClick={() => setSelected(customer)}
+                className="h-auto w-full min-w-0 text-start"
+              >
+                <span className={AVATAR}>{customerInitials(customer.name)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-semibold text-[var(--ds-ink)]" title={customer.name}>
+                    <bdi>{customer.name || (isAr ? "عميل بدون اسم" : "Unnamed")}</bdi>
+                    {isTopCustomer(customer.lifetime_value)
+                      ? <span aria-hidden className="text-[var(--ds-warning)]"> ★</span> : null}
                   </span>
-                  <span className="shrink-0 text-end">
-                    <span className="block text-[14px] font-bold tabular-nums">{formatCurrency(Math.round(Number(customer.lifetime_value) || 0))}</span>
-                    {customer.is_blocked
-                      ? <Badge tone="destructive">{isAr ? "محظور" : "Blocked"}</Badge>
-                      : <Badge tone="success">{isAr ? "نشط" : "Active"}</Badge>}
+                  <span className={`block truncate text-[12px] font-normal ${MUTED}`} dir="ltr">
+                    {customer.phone || customer.email || "—"}
                   </span>
-                </button>
-                <div className="flex gap-3 ps-[46px]">
-                  <button type="button" onClick={() => setSelected(customer)} className="min-h-9 rounded-lg border border-border px-3 text-[12px] font-semibold">{isAr ? "سجل العميل" : "Customer record"}</button>
-                  {wa && (
-                    <a href={wa} target="_blank" rel="noreferrer" aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`} className="grid h-9 w-9 place-items-center rounded-lg bg-success/10 text-success"><MessageCircle className="h-4 w-4" /></a>
-                  )}
-                  <button type="button" onClick={() => navigate(`/inbox?customer=${customer.id}`)} aria-label={isAr ? `محادثات ${customer.name}` : `${customer.name} conversations`} className="grid h-9 w-9 place-items-center rounded-lg bg-primary/10 text-primary"><Inbox className="h-4 w-4" /></button>
-                </div>
-              </div>
-            );
-          })}
+                </span>
+                <span className="shrink-0 text-end">
+                  <span className="block text-[14px] font-bold tabular-nums text-[var(--ds-ink)]">
+                    {formatCurrency(Math.round(Number(customer.lifetime_value) || 0))}
+                  </span>
+                  {statusBadge(customer)}
+                </span>
+              </DsButton>
+              <div className="flex flex-wrap gap-2 ps-[60px]">{contactActions(customer)}</div>
+            </div>
+          ))}
         </div>
         <div className="hidden overflow-auto sm:block">
-          <table className="w-full min-w-[760px] table-fixed text-left">
+          <table className="w-full min-w-[760px] table-fixed text-start">
             <colgroup>
               <col style={{ width: "44px" }} />
-              <col style={{ width: "30%" }} />
-              <col style={{ width: "22%" }} />
-              <col style={{ width: "15%" }} />
+              <col style={{ width: "26%" }} />
+              <col style={{ width: "20%" }} />
+              <col style={{ width: "12%" }} />
               <col style={{ width: "13%" }} />
-              <col style={{ width: "14%" }} />
+              <col style={{ width: "22%" }} />
             </colgroup>
             <thead className="sticky top-0 z-10">
-              <tr className="border-b border-border bg-surface text-[11.5px] uppercase tracking-wide text-muted-foreground">
-                <th className="font-semibold px-4 py-3.5 text-center">#</th>
-                <th className="font-semibold px-5 py-3.5 text-start">{t("customers.col.customer")}</th>
-                <th className="font-semibold px-5 py-3.5 text-start">{isAr ? "بيانات التواصل" : "Contact"}</th>
-                <th className="font-semibold px-5 py-3.5 text-right">{t("customers.col.ltv")}</th>
-                <th className="font-semibold px-5 py-3.5 text-center">{t("customers.col.status")}</th>
-                <th className="font-semibold px-5 py-3.5 text-center">{isAr ? "إجراءات" : "Actions"}</th>
+              <tr className="border-b border-[var(--ds-line)] bg-[var(--ds-table-head-bg)] text-[12px] text-[var(--ds-table-head-ink)]">
+                <th scope="col" className="px-2 py-2 text-center font-semibold">#</th>
+                <th scope="col" className="px-3 py-2 text-start font-semibold">{t("customers.col.customer")}</th>
+                <th scope="col" className="px-3 py-2 text-start font-semibold">{isAr ? "بيانات التواصل" : "Contact"}</th>
+                <th scope="col" className="px-3 py-2 text-end font-semibold">{t("customers.col.ltv")}</th>
+                <th scope="col" className="px-3 py-2 text-center font-semibold">{t("customers.col.status")}</th>
+                <th scope="col" className="px-3 py-2 text-center font-semibold">{isAr ? "إجراءات" : "Actions"}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-[var(--ds-line)]">
               {customers === null && loading && !error &&
                 Array.from({ length: 10 }, (_, i) => (
                   <tr key={`skeleton-${i}`} aria-hidden="true">
-                    <td className="px-4 py-3.5 text-center text-[12px] tabular-nums text-muted-foreground/60">{i + 1}</td>
-                    <td className="px-5 py-3.5"><div className="flex items-center gap-3"><span className="h-10 w-10 animate-pulse rounded-2xl bg-muted" /><span className="h-4 w-32 animate-pulse rounded bg-muted" /></div></td>
-                    <td className="px-5 py-3.5"><span className="block h-4 w-28 animate-pulse rounded bg-muted" /></td>
-                    <td className="px-5 py-3.5"><span className="ms-auto block h-4 w-16 animate-pulse rounded bg-muted" /></td>
-                    <td className="px-5 py-3.5"><span className="mx-auto block h-5 w-14 animate-pulse rounded-full bg-muted" /></td>
-                    <td className="px-5 py-3.5"><span className="mx-auto block h-8 w-24 animate-pulse rounded-lg bg-muted" /></td>
+                    <td className={`px-2 py-2 text-center text-[12px] tabular-nums ${MUTED}`}>{i + 1}</td>
+                    <td className="px-3 py-2"><div className="flex items-center gap-2"><span className="h-9 w-9 animate-pulse rounded-[var(--ds-radius-lg)] bg-[var(--ds-neutral-soft)]" /><span className="h-4 w-32 animate-pulse rounded bg-[var(--ds-neutral-soft)]" /></div></td>
+                    <td className="px-3 py-2"><span className="block h-4 w-28 animate-pulse rounded bg-[var(--ds-neutral-soft)]" /></td>
+                    <td className="px-3 py-2"><span className="ms-auto block h-4 w-16 animate-pulse rounded bg-[var(--ds-neutral-soft)]" /></td>
+                    <td className="px-3 py-2"><span className="mx-auto block h-5 w-14 animate-pulse rounded-full bg-[var(--ds-neutral-soft)]" /></td>
+                    <td className="px-3 py-2"><span className="mx-auto block h-8 w-24 animate-pulse rounded bg-[var(--ds-neutral-soft)]" /></td>
                   </tr>
                 ))}
               {filtered.map((customer, index) => {
                 const ltvVal = Number(customer.lifetime_value || 0);
                 const isVipCust = isTopCustomer(ltvVal);
-                const isBlockedCust = Boolean(customer.is_blocked);
-
                 return (
-                  <tr key={customer.id} onClick={() => setSelected(customer)} className="cursor-pointer hover:bg-surface/50 transition-colors group [content-visibility:auto]">
-                    <td className="px-4 py-3.5 text-center text-[12px] tabular-nums text-muted-foreground">{index + 1}</td>
-                    {/* Customer Name & Avatar */}
-                    <td className="px-5 py-3.5 text-start">
-                      <button
-                        type="button"
+                  <tr
+                    key={customer.id}
+                    onClick={() => setSelected(customer)}
+                    className="cursor-pointer transition-colors hover:bg-[var(--ds-surface-subtle)] [content-visibility:auto]"
+                  >
+                    <td className={`px-2 py-2 text-center text-[12px] tabular-nums ${MUTED}`}>{index + 1}</td>
+                    <td className="min-w-0 px-0 py-2 text-start">
+                      <DsButton
+                        variant="ghost"
+                        size="sm"
                         onClick={() => setSelected(customer)}
-                        className="flex items-center gap-3 text-start w-full group/btn"
+                        className="h-auto w-full min-w-0 text-start"
                       >
-                        <span className="h-10 w-10 rounded-2xl bg-primary/10 text-primary grid place-items-center text-[13px] font-bold shrink-0 transition-transform group-hover/btn:scale-105">
-                          {customerInitials(customer.name)}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-3">
-                            <span title={customer.name} className="text-[14px] font-semibold text-foreground group-hover/btn:text-primary transition-colors truncate">
-                              {customer.name || (isAr ? "عميل بدون اسم" : "Unnamed")}
+                        <span className={AVATAR}>{customerInitials(customer.name)}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-2">
+                            <span title={customer.name} className="truncate text-[14px] font-semibold text-[var(--ds-ink)]">
+                              <bdi>{customer.name || (isAr ? "عميل بدون اسم" : "Unnamed")}</bdi>
                             </span>
                             {isVipCust && (
-                              <span title={isAr ? "عميل كبير" : "Top customer"} className="text-amber-500 shrink-0 text-[11px]">★</span>
+                              <span title={isAr ? "عميل كبير" : "Top customer"} aria-hidden className="shrink-0 text-[12px] text-[var(--ds-warning)]">★</span>
                             )}
-                          </div>
-                          <div className="text-[11.5px] text-muted-foreground mt-0.5">
+                          </span>
+                          <span className={`block text-[12px] font-normal ${MUTED}`}>
                             {customer.created_at
                               ? (isAr ? "مسجل منذ " : "Since ") + new Date(customer.created_at).toLocaleDateString(isAr ? "ar-EG-u-nu-latn" : "en-US", { day: "numeric", month: "short", year: "numeric" })
                               : ""}
-                          </div>
-                        </div>
-                      </button>
+                          </span>
+                        </span>
+                      </DsButton>
                     </td>
-
-                    {/* Contact */}
-                    <td className="px-5 py-3.5 text-start" dir="ltr">
-                      <div className="text-[12.5px] font-medium text-foreground truncate">
-                        {customer.phone || customer.email || "—"}
+                    <td className="min-w-0 px-3 py-2 text-start" dir="ltr">
+                      <div className="truncate text-[13px] font-medium">
+                        <bdi>{customer.phone || customer.email || "—"}</bdi>
                       </div>
                       {customer.phone && customer.email && (
-                        <div className="text-[11px] text-muted-foreground truncate">{customer.email}</div>
+                        <div className={`truncate text-[12px] ${MUTED}`}><bdi>{customer.email}</bdi></div>
                       )}
                     </td>
-
-                    {/* LTV */}
-                    <td className="px-5 py-3.5 text-right font-display text-[14px] font-bold text-foreground tabular-nums">
+                    <td className="px-3 py-2 text-end text-[14px] font-bold tabular-nums">
                       {formatCurrency(ltvVal)}
                     </td>
-
-                    {/* Status */}
-                    <td className="px-5 py-3.5 text-center">
-                      {isBlockedCust ? (
-                        <Badge tone="destructive">{isAr ? "محظور" : "Blocked"}</Badge>
-                      ) : (
-                        <Badge tone="success">{isAr ? "نشط" : "Active"}</Badge>
-                      )}
-                    </td>
-
-                    {/* Actions */}
-                    <td className="px-5 py-3.5 text-center" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => setSelected(customer)}
-                          className="min-h-10 px-2.5 rounded-lg border border-border bg-card hover:bg-surface text-[11.5px] font-semibold text-foreground transition-colors"
-                        >
-                          {isAr ? "سجل العميل" : "Customer record"}
-                        </button>
-                        {!customer.is_blocked && whatsappHref(customer.phone) && (
-                          <a
-                            href={whatsappHref(customer.phone)}
-                            target="_blank"
-                            rel="noreferrer"
-                            title={isAr ? "محادثة واتساب" : "WhatsApp Chat"}
-                            aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`}
-                            className="h-10 w-10 rounded-lg bg-success/10 hover:bg-success/20 text-success grid place-items-center transition-colors"
-                          >
-                            <MessageCircle className="h-4 w-4" />
-                          </a>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/inbox?customer=${customer.id}`)}
-                          title={isAr ? "محادثات هذا العميل" : "This customer's conversations"}
-                          aria-label={isAr ? `محادثات ${customer.name}` : `${customer.name} conversations`}
-                          className="h-10 w-10 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary grid place-items-center transition-colors"
-                        >
-                          <Inbox className="h-4 w-4" />
-                        </button>
+                    <td className="px-3 py-2 text-center">{statusBadge(customer)}</td>
+                    <td className="px-3 py-2 text-center" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        {contactActions(customer)}
                       </div>
                     </td>
                   </tr>
@@ -472,49 +429,35 @@ export default function Customers() {
           <span role="status" className="sr-only">{isAr ? "جارٍ تحميل العملاء…" : "Loading customers…"}</span>
         )}
 
-        {customers !== null && filtered.length === 0 && (
-          <div className="p-4 text-center space-y-4">
-            <Users className="h-8 w-8 mx-auto text-muted-foreground/50" />
-            {metrics?.total === 0 && !query && filterSegment === "all" ? (
-              <>
-                <div className="text-[14px] font-semibold text-foreground">
-                  {isAr ? "لا يوجد عملاء مسجلون بعد" : "No customers yet"}
-                </div>
-                <p className="text-[12px] text-muted-foreground">
-                  {isAr ? "أضف أول عميل، أو هيظهر هنا تلقائياً أول ما يشتري من الكاشير أو يبعت رسالة." : "Add your first customer, or they will appear here after a purchase or a message."}
-                </p>
-                <button type="button" onClick={() => { setAddError(null); setShowAddForm(true); }} className="inline-flex min-h-10 items-center gap-3 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90">
-                  <Plus className="h-4 w-4" />
-                  {isAr ? "إضافة عميل" : "Add Customer"}
-                </button>
-              </>
-            ) : (
-              <>
-                <div className="text-[14px] font-semibold text-foreground">
-                  {query ? (isAr ? `لا يوجد عملاء يطابقون "${query}"` : t("customers.empty", { q: query })) : (isAr ? "لا يوجد عملاء في هذه الفئة" : t("customers.none"))}
-                </div>
-                <p className="text-[12px] text-muted-foreground">
-                  {isAr ? "حاول تغيير كلمات البحث أو تصنيف الفلتر أعلاه." : "Try adjusting your search or filters."}
-                </p>
-                <button type="button" onClick={() => { setQuery(""); setFilterSegment("all"); }} className="text-[12.5px] font-medium text-primary hover:underline">
-                  {isAr ? "عرض كل العملاء" : "Show all customers"}
-                </button>
-              </>
-            )}
-          </div>
+        {customers !== null && filtered.length === 0 && !error && (
+          metrics?.total === 0 && !query && filterSegment === "all" ? (
+            <PageState
+              kind="empty-first"
+              title={isAr ? "لا يوجد عملاء مسجلون بعد" : "No customers yet"}
+              body={isAr ? "أضف أول عميل، أو هيظهر هنا تلقائياً أول ما يشتري من الكاشير أو يبعت رسالة." : "Add your first customer, or they will appear here after a purchase or a message."}
+              action={{
+                label: isAr ? "إضافة عميل" : "Add Customer",
+                onClick: () => { setAddError(null); setShowAddForm(true); },
+              }}
+            />
+          ) : (
+            <PageState
+              kind="empty-filtered"
+              title={query ? (isAr ? `لا يوجد عملاء يطابقون "${query}"` : t("customers.empty", { q: query })) : (isAr ? "لا يوجد عملاء في هذه الفئة" : t("customers.none"))}
+              body={isAr ? "حاول تغيير كلمات البحث أو تصنيف الفلتر أعلاه." : "Try adjusting your search or filters."}
+              action={{
+                label: isAr ? "عرض كل العملاء" : "Show all customers",
+                onClick: () => { setQuery(""); setFilterSegment("all"); },
+              }}
+            />
+          )
         )}
 
         {nextCursor && customers !== null && (
-          <div className="border-t border-border p-4 text-center">
-            <button
-              type="button"
-              onClick={loadMore}
-              disabled={loadingMore}
-              className="inline-flex items-center gap-3 rounded-xl border border-border px-4 py-2 text-[13px] font-medium hover:bg-surface disabled:opacity-60 transition-colors"
-            >
-              {loadingMore && <Loader2 className="h-4 w-4 animate-spin" />}
+          <div className="border-t border-[var(--ds-line)] p-3 text-center">
+            <DsButton variant="secondary" onClick={loadMore} loading={loadingMore}>
               {isAr ? "تحميل المزيد من العملاء" : t("common.loadMore", "Load more")}
-            </button>
+            </DsButton>
           </div>
         )}
       </div>
@@ -522,35 +465,31 @@ export default function Customers() {
       {/* Add Customer dialog */}
       {showAddForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => !savingCustomer && setShowAddForm(false)}>
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-xs" />
+          <div className="absolute inset-0 bg-[var(--ds-overlay)]" />
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="add-customer-title"
-            className="relative w-full max-w-md rounded-2xl bg-card border border-border shadow-2xl p-6 space-y-4 text-foreground"
+            className="relative w-full max-w-md space-y-4 rounded-[var(--ds-dialog-radius)] border border-[var(--ds-line)] bg-[var(--ds-dialog-bg)] p-5 text-[var(--ds-ink)] shadow-[var(--ds-shadow-float)]"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
-              <h3 id="add-customer-title" className="font-display text-[17px] font-bold">
+            <div className="flex items-center justify-between gap-3">
+              <h3 id="add-customer-title" className="text-[16px] font-bold">
                 {isAr ? "إضافة عميل جديد" : "Add a new customer"}
               </h3>
-              <button
-                type="button"
-                aria-label={isAr ? "إغلاق" : "Close"}
+              <IconButton
+                label={isAr ? "إغلاق" : "Close"}
                 disabled={savingCustomer}
                 onClick={() => setShowAddForm(false)}
-                className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface text-muted-foreground hover:text-foreground transition-colors"
               >
-                <X className="h-4 w-4" />
-              </button>
+                <X className="h-4 w-4" aria-hidden />
+              </IconButton>
             </div>
 
             <form onSubmit={handleAddCustomer} className="space-y-4">
-              <label className="block space-y-4">
-                <span className="text-[12.5px] font-medium text-muted-foreground">
-                  {isAr ? "الاسم" : "Name"} *
-                </span>
-                <input
+              <DsField label={`${isAr ? "الاسم" : "Name"} *`} htmlFor="add-customer-name">
+                <DsInput
+                  id="add-customer-name"
                   autoComplete="name"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
@@ -558,32 +497,26 @@ export default function Customers() {
                   required
                   maxLength={255}
                   autoFocus
-                  className="w-full h-10 rounded-xl border border-border bg-surface px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-primary/40"
                 />
-              </label>
-              <label className="block space-y-4">
-                <span className="text-[12.5px] font-medium text-muted-foreground">
-                  {isAr ? "رقم الهاتف" : "Phone"}
-                </span>
-                <input
+              </DsField>
+              <DsField label={isAr ? "رقم الهاتف" : "Phone"} htmlFor="add-customer-phone">
+                <DsInput
+                  id="add-customer-phone"
                   type="tel"
                   inputMode="tel"
                   autoComplete="tel"
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
-                  placeholder={isAr ? "01xxxxxxxxx" : "01xxxxxxxxx"}
+                  placeholder="01xxxxxxxxx"
                   pattern="[+0-9][0-9 \-]{6,20}"
                   title={isAr ? "رقم هاتف صحيح بالأرقام فقط" : "A valid phone number, digits only"}
                   dir="ltr"
                   maxLength={31}
-                  className="w-full h-10 rounded-xl border border-border bg-surface px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-primary/40"
                 />
-              </label>
-              <label className="block space-y-4">
-                <span className="text-[12.5px] font-medium text-muted-foreground">
-                  {isAr ? "البريد الإلكتروني" : "Email"}
-                </span>
-                <input
+              </DsField>
+              <DsField label={isAr ? "البريد الإلكتروني" : "Email"} htmlFor="add-customer-email">
+                <DsInput
+                  id="add-customer-email"
                   type="email"
                   autoComplete="email"
                   value={newEmail}
@@ -591,33 +524,22 @@ export default function Customers() {
                   placeholder="name@example.com"
                   dir="ltr"
                   maxLength={320}
-                  className="w-full h-10 rounded-xl border border-border bg-surface px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-primary/40"
                 />
-              </label>
+              </DsField>
 
-              {addError && (
-                <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive">
-                  {addError}
-                </div>
-              )}
+              {addError && <Notice tone="danger">{addError}</Notice>}
 
-              <div className="flex justify-end gap-3 pt-1">
-                <button
-                  type="button"
+              <div className="flex flex-wrap justify-end gap-2 pt-1">
+                <DsButton
+                  variant="secondary"
                   disabled={savingCustomer}
                   onClick={() => setShowAddForm(false)}
-                  className="h-9 px-4 rounded-xl border border-border text-[13px] font-medium hover:bg-surface disabled:opacity-60 transition-colors"
                 >
                   {isAr ? "إلغاء" : "Cancel"}
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingCustomer || !newName.trim()}
-                  className="inline-flex items-center gap-3 h-9 px-4 rounded-xl bg-primary text-primary-foreground text-[13px] font-semibold hover:opacity-90 disabled:opacity-50 transition-opacity"
-                >
-                  {savingCustomer && <Loader2 className="h-4 w-4 animate-spin" />}
+                </DsButton>
+                <DsButton type="submit" loading={savingCustomer} disabled={!newName.trim()}>
                   {isAr ? "إضافة العميل" : "Add customer"}
-                </button>
+                </DsButton>
               </div>
             </form>
           </section>
