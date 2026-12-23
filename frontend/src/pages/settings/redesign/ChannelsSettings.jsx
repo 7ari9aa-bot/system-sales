@@ -31,7 +31,7 @@
  */
 import React from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { CheckCircle2, Copy, Facebook, Globe, Instagram, LinkIcon, Loader2, Lock, MessageCircle, MessagesSquare, Send, ShieldCheck, Unplug } from "lucide-react";
+import { Copy, Facebook, Globe, Instagram, LinkIcon, Loader2, Lock, MessageCircle, MessagesSquare, Send, ShieldCheck, Unplug } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { useRealChannels } from "@/hooks/useRealData";
@@ -57,8 +57,6 @@ import {
 } from "@/components/settings/redesign/SettingsFunctionIndex";
 import { SettingsButton, SettingsTextInput, SettingsNotice, Field } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
-import { DsButton, DsSelect, DsTextarea, ProductDialog, StatusBadge } from "@/components/ds";
-import "@/components/ds/ds.css";
 
 /** The six channels, in the order HAMED named them. */
 export const CHANNEL_ORDER = ["facebook", "messenger", "whatsapp", "instagram", "telegram", "webchat"];
@@ -213,7 +211,6 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
   }, [deepLinkChannel, loading]);
   const [manageId, setManageId] = React.useState("");
   const [whatsappChoice, setWhatsappChoice] = React.useState(null);
-  const [confirmDisconnect, setConfirmDisconnect] = React.useState(null);
   const [values, setValues] = React.useState({});
   const [saving, setSaving] = React.useState(false);
   const [verifyingId, setVerifyingId] = React.useState("");
@@ -440,7 +437,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
 
   async function disconnectConnection(channel) {
     if (!channel.integrationId || saving) return;
-    setConfirmDisconnect(null);
+    if (!window.confirm(t("channels.disconnectConfirm", { channel: t(`channel.${channel.id}`) }))) return;
     setSaving(true);
     setFormError("");
     setNotice("");
@@ -520,6 +517,8 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
   }
 
   const editing = channels.find((channel) => channel.id === editingId) || null;
+  const textareaClass =
+    "min-h-16 w-full min-w-0 placeholder:italic placeholder:text-muted-foreground/70";
   const secretToggle = (fieldId) => (
     <SettingsButton
       type="button"
@@ -561,9 +560,9 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
       {error && (
         <SettingsNotice tone="error">
           {friendlyChannelError(error, isAr)}{" "}
-          <DsButton type="button" variant="ghost" size="sm" onClick={() => void reload()}>
+          <button type="button" className="font-semibold underline" onClick={() => void reload()}>
             {t("common.retry", "حاول مرة أخرى")}
-          </DsButton>
+          </button>
         </SettingsNotice>
       )}
       {formError && !editingId && <SettingsNotice tone="error">{formError}</SettingsNotice>}
@@ -575,14 +574,14 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
             <span>
               {t("channels.metaConnecting", { channel: t(`channel.${metaConnecting}`) })}
               {connectingHint(connectingMs, metaConnecting, isAr) && (
-                <span className="mt-1 block text-[var(--ds-warning)]" data-testid="connecting-hint">
+                <span className="mt-1 block text-[var(--st-warning)]" data-testid="connecting-hint">
                   {connectingHint(connectingMs, metaConnecting, isAr)}
                 </span>
               )}
               {metaConnecting === "whatsapp" && (
-                <DsButton type="button" variant="ghost" size="sm" data-testid="cancel-whatsapp-connect" className="mt-2" onClick={cancelWhatsAppConnect}>
+                <button type="button" data-testid="cancel-whatsapp-connect" className="mt-2 block font-semibold underline" onClick={cancelWhatsAppConnect}>
                   {isAr ? "إلغاء الربط وإعادة المحاولة" : "Cancel connect and retry"}
-                </DsButton>
+                </button>
               )}
             </span>
           </span>
@@ -595,7 +594,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
           <div role="status" className="space-y-2 py-1">
             <span className="sr-only">{t("channels.loading")}</span>
             {[0, 1, 2, 3, 4, 5].map((row) => (
-              <div key={row} aria-hidden="true" className="ds-skeleton" style={{ minHeight: 46 }} />
+              <div key={row} aria-hidden="true" className="h-[46px] animate-pulse rounded-lg bg-muted/60" />
             ))}
           </div>
         ) : (
@@ -697,7 +696,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                       {(channel.tokenState === "expiring_soon" || channel.tokenState === "expired") && (
                         <span
                           data-testid={`token-expiry-${channel.id}`}
-                          className={`mt-1 block text-[12px] font-medium ${channel.tokenState === "expired" ? "text-[var(--ds-danger)]" : "text-[var(--ds-warning)]"}`}
+                          className={`mt-1 block text-[12px] font-medium ${channel.tokenState === "expired" ? "text-destructive" : "text-[var(--st-warning)]"}`}
                         >
                           {channel.tokenState === "expired"
                             ? t("channels.tokenExpired")
@@ -710,7 +709,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                     </div>
                     {planLocked ? (
                       <span
-                        className="inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold leading-5"
+                        className="rs-pill"
                         data-testid={`rd-plan-lock-${channel.id}`}
                         title={t("channels.planLockedHint")}
                         style={{ background: gate.color.bg, color: gate.color.fg, border: `1px solid ${gate.color.border}`, gap: 4 }}
@@ -719,9 +718,9 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                         {t("channels.planLocked", { plan: gate.label })}
                       </span>
                     ) : (
-                      <StatusBadge tone={needsRelink || needsAttention || needsVerification ? "warning" : isConnected ? "success" : "neutral"}>
+                      <span className={`rs-pill ${needsRelink ? "rs-pill-amber" : isConnected ? "rs-pill-green" : needsAttention || needsVerification ? "rs-pill-amber" : "rs-pill-grey"}`}>
                         {needsRelink ? t("channels.needsPermissions") : status}
-                      </StatusBadge>
+                      </span>
                     )}
                     {terminal ? (
                       <span className="text-[12px] text-muted-foreground">{t("channels.terminal")}</span>
@@ -771,7 +770,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                           </SettingsButton>
                         )}
                         {channel.integrationId && channel.status !== "disconnected" && (
-                          <SettingsButton type="button" variant="danger" size="sm" data-testid={`rd-disconnect-${channel.id}`} onClick={() => setConfirmDisconnect(channel)} disabled={saving} title={t("channels.disconnect")}>
+                          <SettingsButton type="button" variant="danger" size="sm" data-testid={`rd-disconnect-${channel.id}`} onClick={() => disconnectConnection(channel)} disabled={saving} title={t("channels.disconnect")}>
                             <Unplug className="h-3.5 w-3.5" />
                             {t("channels.disconnect")}
                           </SettingsButton>
@@ -782,18 +781,18 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                   )}
 
                   {channel.id === "webchat" && !channel.publicKey && !manageOpen && (
-                    <p className="rs-channel-panel text-[12px] leading-5 text-muted-foreground" data-testid="rd-webchat-widget-note">
+                    <p className="rs-channel-panel text-[12px] leading-5 text-[var(--st-text-muted)]" data-testid="rd-webchat-widget-note">
                       {t("rd.channels.webchat.widgetNote")}
                     </p>
                   )}
                   {channel.id === "instagram" && !isConnected && !planLocked && (
-                    <fieldset className="rs-channel-panel flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted-foreground" data-testid="instagram-method">
+                    <fieldset className="rs-channel-panel flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[var(--st-text-muted)]" data-testid="instagram-method">
                       <legend className="sr-only">{t("channels.instagram.method")}</legend>
-                      <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--ds-action)]">
+                      <label className="flex items-center gap-1.5">
                         <input type="radio" name="instagram-method" value="login" checked={instagramMethod === "login"} onChange={() => setInstagramMethod("login")} />
                         {t("channels.instagram.login")}
                       </label>
-                      <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--ds-action)]">
+                      <label className="flex items-center gap-1.5">
                         <input type="radio" name="instagram-method" value="facebook" checked={instagramMethod === "facebook"} onChange={() => setInstagramMethod("facebook")} />
                         {t("channels.instagram.facebook")}
                       </label>
@@ -818,8 +817,8 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                           {secretToggle("bot_token")}
                         </div>
                       </Field>
-                      <div className="flex items-start gap-2 text-[12px] leading-relaxed text-muted-foreground">
-                        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ds-action-soft-ink)]" />
+                      <div className="flex items-start gap-2 text-[12px] leading-relaxed text-[var(--st-text-muted)]">
+                        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--st-accent)]" />
                         <span>{t("channels.credentialsNote")}</span>
                       </div>
                       {formError && <SettingsNotice tone="error">{formError}</SettingsNotice>}
@@ -846,7 +845,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                           </SettingsButton>
                         </div>
                       </Field>
-                      <p className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">{t("channels.webchatKey.desc")}</p>
+                      <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--st-text-muted)]">{t("channels.webchatKey.desc")}</p>
                       {(values.public_key || editing.publicKey) && (
                         <Field label={isAr ? "رابط محادثة الموقع" : "Web chat URL"} htmlFor="webchat-url">
                           <div className="flex gap-2">
@@ -915,7 +914,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
           <div>
             <div className="text-[13px] font-medium">{t("rd.channels.greeting.label")}</div>
             <p className="mb-1.5 text-[12px] text-muted-foreground">{t("rd.channels.greeting.desc")}</p>
-            <DsTextarea
+            <textarea
               aria-label={t("rd.channels.greeting.label")}
               data-testid="rd-greeting-text"
               value={greeting}
@@ -928,11 +927,11 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
               }}
               onBlur={() => void saveGreeting()}
               placeholder={t("rd.channels.greeting.placeholder")}
-              className="min-h-16 placeholder:italic"
+              className={textareaClass}
             />
             <div className="mt-1 flex items-center gap-3">
               <span className="text-[12px] text-muted-foreground">{greeting.length}/160</span>
-              {greetingSaved && <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ds-success)]" role="status"><CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />{t("rd.saved")}</span>}
+              {greetingSaved && <span className="text-[12px] font-medium text-[var(--st-success)]">✓ {t("rd.saved")}</span>}
               {greetingSaving && <span className="text-[12px] text-muted-foreground">{t("notif.saving")}</span>}
             </div>
           </div>
@@ -950,46 +949,46 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
               disabled={!messenger?.connected || Boolean(extrasBusy)}
               onCheckedChange={(value) => void saveMessengerExtra("get_started", value)}
             />
-            {extrasSaved === "get_started" && <span className="text-[12px] font-medium text-[var(--ds-success)]">{t("rd.channels.messenger.saved")}</span>}
+            {extrasSaved === "get_started" && <span className="text-[12px] font-medium text-[var(--st-success)]">{t("rd.channels.messenger.saved")}</span>}
           </div>
 
           <div>
             <div className="text-[13px] font-medium">{t("rd.channels.messenger.ice")}</div>
             <p className="mb-1.5 text-[12px] text-muted-foreground">{t("rd.channels.messenger.ice.desc")}</p>
-            <DsTextarea
+            <textarea
               aria-label={t("rd.channels.messenger.ice")}
               data-testid="rd-ms-ice-breakers"
               value={iceText}
               rows={3}
               disabled={!messenger?.connected || Boolean(extrasBusy)}
               onChange={(event) => setIceText(event.target.value)}
-              className="min-h-16 placeholder:italic"
+              className={textareaClass}
             />
             <div className="mt-1.5 flex items-center gap-3">
               <SettingsButton type="button" variant="secondary" size="sm" disabled={!messenger?.connected || Boolean(extrasBusy)} onClick={() => { if (lines(iceText, 99).length > 3) { setGreetingError(t("rd.channels.iceLimit", "أسئلة البداية 3 كحد أقصى — احذف ما زاد عن ذلك ثم احفظ.")); return; } void saveMessengerExtra("ice_breakers", lines(iceText, 3)); }}>
                 {t("rd.channels.messenger.save")}
               </SettingsButton>
-              {extrasSaved === "ice_breakers" && <span className="text-[12px] font-medium text-[var(--ds-success)]">{t("rd.channels.messenger.saved")}</span>}
+              {extrasSaved === "ice_breakers" && <span className="text-[12px] font-medium text-[var(--st-success)]">{t("rd.channels.messenger.saved")}</span>}
             </div>
           </div>
 
           <div>
             <div className="text-[13px] font-medium">{t("rd.channels.messenger.menu")}</div>
             <p className="mb-1.5 text-[12px] text-muted-foreground">{t("rd.channels.messenger.menu.desc")}</p>
-            <DsTextarea
+            <textarea
               aria-label={t("rd.channels.messenger.menu")}
               data-testid="rd-ms-menu"
               value={menuText}
               rows={3}
               disabled={!messenger?.connected || Boolean(extrasBusy)}
               onChange={(event) => setMenuText(event.target.value)}
-              className="min-h-16 placeholder:italic"
+              className={textareaClass}
             />
             <div className="mt-1.5 flex items-center gap-3">
               <SettingsButton type="button" variant="secondary" size="sm" disabled={!messenger?.connected || Boolean(extrasBusy)} onClick={() => { if (lines(menuText, 99).length > 5) { setGreetingError(t("rd.channels.menuLimit", "عناصر القائمة 5 كحد أقصى — احذف ما زاد عن ذلك ثم احفظ.")); return; } void saveMessengerExtra("persistent_menu", lines(menuText, 5)); }}>
                 {t("rd.channels.messenger.save")}
               </SettingsButton>
-              {extrasSaved === "persistent_menu" && <span className="text-[12px] font-medium text-[var(--ds-success)]">{t("rd.channels.messenger.saved")}</span>}
+              {extrasSaved === "persistent_menu" && <span className="text-[12px] font-medium text-[var(--st-success)]">{t("rd.channels.messenger.saved")}</span>}
             </div>
           </div>
           {greetingError && <SettingsNotice tone="error">{greetingError}</SettingsNotice>}
@@ -1047,7 +1046,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
       <Card title={t("rd.channels.manual.title")} desc={t("rd.channels.manual.desc")} data-testid="rd-manual-meta">
           <form onSubmit={saveManual} className="rs-card-pad grid gap-3">
             <Field label={t("rd.channels.manual.channel")} htmlFor="manual-channel">
-              <DsSelect
+              <select
                 id="manual-channel"
                 data-testid="rd-manual-channel"
                 value={manualChannel}
@@ -1056,13 +1055,14 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                   setManualValues({});
                   setManualError("");
                 }}
+                className="w-full"
               >
                 {MANUAL_CHANNELS.map((id) => (
                   <option key={id} value={id}>
                     {t(`channel.${id}`)}
                   </option>
                 ))}
-              </DsSelect>
+              </select>
             </Field>
             {channelPlanGate(subscription, manualChannel, lang).locked && (
               <SettingsNotice tone="info">
@@ -1094,8 +1094,8 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                 </div>
               </Field>
             ))}
-            <div className="flex items-start gap-2 text-[12px] leading-relaxed text-muted-foreground">
-              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ds-action-soft-ink)]" />
+            <div className="flex items-start gap-2 text-[12px] leading-relaxed text-[var(--st-text-muted)]">
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--st-accent)]" />
               <span>{t("channels.credentialsNote")}</span>
             </div>
             {manualError && <SettingsNotice tone="error">{manualError}</SettingsNotice>}
@@ -1108,17 +1108,6 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
           </form>
       </Card>
       )}
-      <ProductDialog
-        open={Boolean(confirmDisconnect)}
-        title={t("channels.disconnect")}
-        body={confirmDisconnect ? t("channels.disconnectConfirm", { channel: t(`channel.${confirmDisconnect.id}`) }) : ""}
-        confirmLabel={t("channels.disconnect")}
-        cancelLabel={t("ls.cancel")}
-        danger
-        busy={saving}
-        onCancel={() => setConfirmDisconnect(null)}
-        onConfirm={() => { if (confirmDisconnect) void disconnectConnection(confirmDisconnect); }}
-      />
       {whatsappChoice && (
         <WhatsAppMethodDialog
           t={t}

@@ -160,11 +160,9 @@ test("a cashier takes money but never sees terms or manual adjustments", async (
   });
   renderPage();
   await screen.findByText("دين عليه");
-  // ds Tabs are view-switch buttons with aria-current, not fake tablist
-  // semantics (they own no tabpanel).
-  expect(screen.getByRole("button", { name: "سداد من الدين" }).getAttribute("aria-current")).toBe("true");
-  expect(screen.getByRole("button", { name: "استلام عربون" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "تسوية يدوية" })).toBeNull();
+  expect(screen.getByRole("tab", { name: "سداد من الدين" })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "استلام عربون" })).toBeTruthy();
+  expect(screen.queryByRole("tab", { name: "تسوية يدوية" })).toBeNull();
   expect(screen.queryByText("شروط الحساب")).toBeNull();
 });
 
@@ -173,19 +171,4 @@ test("the picker searches the server book and opens the chosen customer", async 
   const row = await screen.findByRole("button", { name: /أحمد سمير/ });
   fireEvent.click(row);
   expect(await screen.findByText("دين عليه")).toBeTruthy();
-});
-
-test("credit-limit card cannot clip: dl is min-w-0, values wrap, card stacks", async () => {
-  const longNote = "ملاحظة-طويلة-جدًا-بدون-مسافات-".repeat(6);
-  mockApi({ account: { ...ACCOUNT, note: longNote } });
-  renderPage();
-  const note = await screen.findByText(longNote);
-  // jsdom has no layout, so pin the classes that prevent the clip: the
-  // old flex-wrap + grid-cols-2 dl had no min-w-0 and overflowed.
-  const dl = note.closest("dl");
-  expect(dl.className).toContain("min-w-0");
-  expect(dl.className).toContain("grid-cols-[minmax(0,1fr)_minmax(0,auto)]");
-  expect(note.className).toContain("[overflow-wrap:anywhere]");
-  expect(dl.parentElement.className).toContain("flex-col");
-  expect(dl.parentElement.className).toContain("min-w-0");
 });

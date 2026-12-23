@@ -30,11 +30,12 @@ export default function DashboardLayout() {
   const isBrandMarketing = pathname === "/brand-marketing" || pathname.startsWith("/brand-marketing/");
   // The till screen (sell) is a fixed-height work surface: the page itself
   // never scrolls, only the tables inside it do. It gets the same full-viewport shell as the inbox.
-  // Returns and exchanges join it at lg only (HAMED 2026-12-23: the whole page must not
-  // scroll; each table keeps its own scroll). Side by side from 1024px, their tables flex
-  // to the available height inside a fixed, overflow-hidden shell, so header, search,
-  // tables, totals and actions are all visible with no dead space. Below lg the tables
-  // stack, taller than any phone viewport, so the page scrolls normally there.
+  // Returns and exchanges are deliberately NOT one: their two fixed-size tables stack below
+  // 1800px, so the stacked content is taller than any laptop viewport — inside a fixed,
+  // overflow-hidden shell the settlement bars and the complete button were clipped off-screen
+  // with no way to scroll to them. Their totals flow below the tables in normal page flow
+  // (HAMED): the page scrolls rather than a table shrinking and hiding rows, and the sticky
+  // actions bar keeps the complete button on screen at every scroll position.
   const isCashierWorkSurface = /^\/cashier\/(pos)\/?$/.test(pathname);
   const isReturns = /^\/cashier\/(returns|exchanges)\/?$/.test(pathname);
   const isFullHeight = isInbox || isAssistant || isBrandMarketing || isCashierWorkSurface;
@@ -126,10 +127,7 @@ export default function DashboardLayout() {
           // Cards with comfortable spacing (HAMED 2026-12-10): normal page
           // padding around separated cards; below lg the circle is a
           // dismissible FAB and the bottom padding clears the page end.
-          !isFullHeight && !isReturns && "flex flex-1 flex-col p-4 pb-28 sm:p-6 sm:pb-28 md:pr-24 lg:py-8 lg:pl-8 lg:pr-24 lg:pb-28",
-          // Paired-table pages: normal scrolling page below lg (stacked tables),
-          // exact viewport height with no page scroll at lg (side by side).
-          isReturns && "flex flex-1 flex-col p-4 pb-28 sm:p-6 sm:pb-28 md:pr-24 lg:h-dvh lg:max-h-dvh lg:min-h-0 lg:flex-none lg:overflow-hidden lg:p-5 lg:pr-24"
+          !isFullHeight && "flex flex-1 flex-col p-4 pb-28 sm:p-6 sm:pb-28 md:pr-24 lg:py-8 lg:pl-8 lg:pr-24 lg:pb-28"
         )}>
           {/* The shell (sidebar/header) never unmounts for a route chunk:
               only the content area shows a skeleton while the page code
@@ -148,7 +146,7 @@ export default function DashboardLayout() {
                 the skeleton sits in the same full-width column so
                 chunk-wait geometry equals final geometry. */}
             {isFullHeight ? <Outlet /> : (
-              <div className="flex w-full min-w-0 min-h-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:flex-1">
+              <div className="flex w-full min-w-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:flex-1">
                 <Outlet />
               </div>
             )}

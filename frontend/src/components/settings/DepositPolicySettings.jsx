@@ -203,11 +203,11 @@ export default function DepositPolicySettings({ plain = false } = {}) {
   return (
     <div role="region" aria-label={t("deposit.title")}>
       <SettingCard plain={plain} title={plain ? undefined : t("deposit.title")} desc={plain ? undefined : t("deposit.desc")}>
-        <p className="my-4 text-[13px] leading-relaxed text-muted-foreground">
+        <p className="my-4 text-sm text-muted-foreground">
           {t("deposit.notice")}
         </p>
         {loading ? (
-          <p role="status" className="flex items-center gap-2 py-4 text-[13px] text-muted-foreground">
+          <p role="status" className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("deposit.loading")}
           </p>
         ) : loadError ? (
@@ -219,12 +219,12 @@ export default function DepositPolicySettings({ plain = false } = {}) {
           </div>
         ) : (
           <div className="space-y-5">
-            <div className="space-y-1 border-b border-border py-3 text-[13px]">
+            <div className="space-y-1 border-b border-border py-3 text-sm">
               <p className="font-medium">{active ? t("deposit.activeVersion", { version: active.version }) : t("deposit.unconfigured")}</p>
               {active ? (
                 <p className="break-words text-muted-foreground" dir="auto">
                   {active.name} · {t(`deposit.${active.deposit_type}`)}
-                  {active.deposit_type !== "none" && <> · <bdi className="tabular-nums">{active.deposit_value} {active.deposit_type === "percentage" ? "%" : active.currency}</bdi></>}
+                  {active.deposit_type !== "none" && <> · <bdi>{active.deposit_value} {active.deposit_type === "percentage" ? "%" : active.currency}</bdi></>}
                 </p>
               ) : <p className="text-muted-foreground">{t("deposit.emptyHelp")}</p>}
             </div>
@@ -244,7 +244,7 @@ export default function DepositPolicySettings({ plain = false } = {}) {
                   {input("maximum_deposit", t("deposit.maximum", { currency }), true)}
                 </>}
               </fieldset>
-              {hasValue && <p id="deposit-number-help" className="text-[12px] text-muted-foreground">{t("deposit.numberHelp")}</p>}
+              {hasValue && <p id="deposit-number-help" className="text-xs text-muted-foreground">{t("deposit.numberHelp")}</p>}
               {dirty && validation && <SettingsNotice tone="error">{t(`deposit.${validation}`, { limit: MAX_NAME_CHARS, currency })}</SettingsNotice>}
               {needsAck && (
                 <label className="flex items-start gap-2 text-sm">
@@ -255,7 +255,7 @@ export default function DepositPolicySettings({ plain = false } = {}) {
               )}
               {saveError && <SettingsNotice tone="error">{t(`deposit.${saveError}`, { currency })}</SettingsNotice>}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p role="status" className="text-[13px] text-muted-foreground">{saved ? t("deposit.saved") : dirty ? t("deposit.dirty") : ""}</p>
+                <p role="status" className="text-sm text-muted-foreground">{saved ? t("deposit.saved") : dirty ? t("deposit.dirty") : ""}</p>
                 <SettingsButton type="submit" variant="primary" disabled={saving || Boolean(validation) || needsAck !== acknowledged || (!dirty && !mismatch)}>
                   {saving ? <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="me-2 h-4 w-4" aria-hidden="true" />}
                   {t(saving ? "deposit.saving" : "deposit.save")}
@@ -264,12 +264,12 @@ export default function DepositPolicySettings({ plain = false } = {}) {
             </form>
             {policies.length > 0 && (
               <div className="border-t border-border pt-4">
-                <h3 className="mb-2 text-[14px] font-medium">{t("deposit.history")}</h3>
-                <ul className="space-y-2 text-[13px] tabular-nums text-muted-foreground">
+                <h3 className="mb-2 text-sm font-medium">{t("deposit.history")}</h3>
+                <ul className="space-y-2 text-sm text-muted-foreground">
                   {policies.map((policy) => (
                     <li key={policy.id} className="break-words">
                       {t("deposit.version", { version: policy.version })} · <bdi>{policy.name}</bdi> · {t(`deposit.${policy.deposit_type}`)}
-                      {policy.deposit_type !== "none" && <> · <bdi className="tabular-nums">{policy.deposit_value} {policy.deposit_type === "percentage" ? "%" : policy.currency}</bdi></>}
+                      {policy.deposit_type !== "none" && <> · <bdi>{policy.deposit_value} {policy.deposit_type === "percentage" ? "%" : policy.currency}</bdi></>}
                       {policy.is_active && <> · {t("deposit.active")}</>}
                     </li>
                   ))}

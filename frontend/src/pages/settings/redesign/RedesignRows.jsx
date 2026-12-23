@@ -1,7 +1,7 @@
 /**
  * Dense rows for the settings redesign v2 fidelity fix.
  *
- * HAMED's live verdict on the earlier PR: production did not match the approved
+ * HAMED's live verdict on PR #184: production did not match the approved
  * prototype. Rows therefore use the prototype geometry exactly: a bounded
  * label column with the control in the ADJACENT bounded column — never a
  * flex-1 label stranding the control at the card's far edge. Labels arrive
@@ -13,7 +13,6 @@ import { Link } from "react-router-dom";
 import { useSaveFeedback } from "@/components/settings/redesign/SettingsSaveFeedback";
 import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
 import { useOptionalT } from "@/lib/i18n";
-import { SettingsButton, SettingsNotice } from "@/components/settings/ui";
 
 export function RedesignPage({ title, sub, children, columns = true }) {
   return (
@@ -66,8 +65,8 @@ export function DrillRow({ label, helper, value, to }) {
           <span className="rs-dense-helper">{helper}</span>
         ) : null}
       </span>
-      <span className="rs-row-value"><bdi>{value}</bdi></span>
-      <span aria-hidden="true" className="shrink-0 -scale-x-100 text-[16px] text-muted-foreground rtl:scale-x-100">
+      <span className="rs-row-value">{value}</span>
+      <span aria-hidden="true" className="shrink-0 text-[16px] text-muted-foreground">
         ‹
       </span>
     </Link>
@@ -106,29 +105,27 @@ export function RowStepper({ label, helper, value, unit, onChange, min = 0, max 
   return (
     <DenseRow label={label} helper={helper} controlId={controlId}>
       <span dir="ltr" className="inline-flex items-center overflow-hidden rounded-[8px] border border-[var(--st-border-strong)]">
-        <SettingsButton type="button"
-          variant="secondary"
-          size="sm"
+        <button
+          type="button"
           aria-label={t("rd.common.stepperDec", { _fallback: "إنقاص {label}", label })}
           onClick={dec}
           disabled={(Number(value) || 0) <= min}
-          className="h-9 w-9 rounded-none border-0 bg-[var(--st-bg)] px-0 text-[18px] shadow-none max-sm:h-11 max-sm:w-11"
+          className="h-9 w-9 bg-[var(--st-bg)] text-[18px] disabled:opacity-40"
         >
           −
-        </SettingsButton>
+        </button>
         <span id={controlId} className="min-w-[52px] text-center text-[14px] font-semibold tabular-nums">
           {value} {unit ? <small className="font-normal text-muted-foreground">{unit}</small> : null}
         </span>
-        <SettingsButton type="button"
-          variant="secondary"
-          size="sm"
+        <button
+          type="button"
           aria-label={t("rd.common.stepperInc", { _fallback: "زيادة {label}", label })}
           onClick={inc}
           disabled={(Number(value) || 0) >= max}
-          className="h-9 w-9 rounded-none border-0 bg-[var(--st-bg)] px-0 text-[18px] shadow-none max-sm:h-11 max-sm:w-11"
+          className="h-9 w-9 bg-[var(--st-bg)] text-[18px] disabled:opacity-40"
         >
           +
-        </SettingsButton>
+        </button>
       </span>
     </DenseRow>
   );
@@ -162,7 +159,7 @@ export function RowSelect({ label, helper, value, onChange, options, controlId, 
         disabled={disabled}
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full min-w-0 disabled:opacity-50"
+        className="w-full min-w-0"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -193,9 +190,9 @@ export function SavedLine({ saved, error }) {
   }, [saved, error, notifySaved, notifySaveError]);
   if (error) {
     return (
-      <SettingsNotice tone="error" className="rs-page-message text-[13px]">
+      <p role="alert" className="rs-page-message rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[13px] text-destructive">
         {error}
-      </SettingsNotice>
+      </p>
     );
   }
   if (saved) {

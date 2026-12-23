@@ -18,7 +18,6 @@ import { blankWeek, branchHoursPayload, validateWeek, weekFromBranchHours } from
 import { loadShopBranches } from "./redesignSettings";
 import { DenseGroup, RedesignPage, RowToggle, SavedLine } from "./RedesignRows";
 import { V2Layout } from "./V2Sections";
-import { EmptyState, SettingsButton, SettingsNotice } from "@/components/settings/ui";
 
 
 export function BranchSettings() {
@@ -109,21 +108,15 @@ export function BranchSettings() {
   if (!branch) {
     return (
       <RedesignPage title={t("rd.branch.data")} sub="">
+        <p className="py-6 text-[13px]">{error || t("rd.branch.notFound")}</p>
         {error ? (
-          <SettingsNotice tone="error" className="text-[13px]">{error}</SettingsNotice>
-        ) : (
-          <EmptyState desc={t("rd.branch.notFound")} />
-        )}
-        <div className="flex flex-wrap items-center gap-3">
-          {error ? (
-            <SettingsButton type="button" variant="secondary" size="sm" onClick={() => setAttempt((a) => a + 1)}>
-              {t("common.retry", "حاول مرة أخرى")}
-            </SettingsButton>
-          ) : null}
-          <Link to="/settings/shop/branches" className="text-[13px] font-semibold text-primary underline">
-            {t("rd.branch.back")}
-          </Link>
-        </div>
+          <button type="button" onClick={() => setAttempt((a) => a + 1)} className="me-3 text-[13px] font-semibold text-primary underline">
+            {t("common.retry", "حاول مرة أخرى")}
+          </button>
+        ) : null}
+        <Link to="/settings/shop/branches" className="text-[13px] font-semibold text-primary underline">
+          {t("rd.branch.back")}
+        </Link>
       </RedesignPage>
     );
   }
@@ -199,8 +192,6 @@ export function BranchSettings() {
           <input
             id="branch-code"
             dir="ltr"
-            autoComplete="off"
-            spellCheck={false}
             value={form?.code ?? ""}
             onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
             onBlur={saveData}
@@ -227,26 +218,24 @@ export function BranchSettings() {
 
       <DenseGroup title={t("rd.branch.hoursTitle")} desc={t("rd.branch.hoursDesc")} id="branch-hours">
         <div className="flex flex-wrap gap-2 border-b border-border px-4 py-3" role="radiogroup" aria-label={t("rd.branch.hoursTitle")}>
-          <SettingsButton type="button"
-            variant={hoursMode === "inherit" ? "primary" : "secondary"}
-            size="sm"
+          <button
+            type="button"
             role="radio"
             aria-checked={hoursMode === "inherit"}
             onClick={() => setHoursMode("inherit")}
-            className="h-9"
+            className={`h-9 rounded-lg border px-3 text-[13px] font-semibold ${hoursMode === "inherit" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background"}`}
           >
             {t("rd.branch.inheritHours")}
-          </SettingsButton>
-          <SettingsButton type="button"
-            variant={hoursMode === "own" ? "primary" : "secondary"}
-            size="sm"
+          </button>
+          <button
+            type="button"
             role="radio"
             aria-checked={hoursMode === "own"}
             onClick={() => setHoursMode("own")}
-            className="h-9"
+            className={`h-9 rounded-lg border px-3 text-[13px] font-semibold ${hoursMode === "own" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background"}`}
           >
             {t("rd.branch.ownHours")}
-          </SettingsButton>
+          </button>
         </div>
         {hoursMode === "inherit" ? (
           <p className="px-4 py-3 text-[13px] text-muted-foreground">
@@ -256,16 +245,14 @@ export function BranchSettings() {
           <WeekHoursEditor week={week} onChange={setWeek} idPrefix="branch-hours" />
         ) : null}
         <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-          <SettingsButton type="button"
-            variant="primary"
-            size="sm"
+          <button
+            type="button"
             onClick={saveHours}
             disabled={saving}
-            aria-busy={saving || undefined}
-            className="h-9"
+            className="h-9 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
           >
             {t("rd.branch.hoursSave")}
-          </SettingsButton>
+          </button>
         </div>
       </DenseGroup>
 
@@ -277,32 +264,32 @@ export function BranchSettings() {
               {t("rd.branch.stopBody")}
             </p>
           </div>
-          <SettingsButton type="button"
-            variant="secondary"
+          <button
+            type="button"
             onClick={() => setConfirmStop(true)}
             disabled={saving || form?.is_active === false}
-            className="shrink-0 text-destructive"
+            className="rs-btn rs-btn-ghost shrink-0 text-destructive disabled:opacity-40"
           >
             {form?.is_active === false ? t("rd.branch.stopped") : t("rd.branch.stop")}
-          </SettingsButton>
+          </button>
         </div>
       </DenseGroup>
       {confirmStop ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="stop-branch-title" onClick={(e) => { if (e.target === e.currentTarget) setConfirmStop(false); }} onKeyDown={(e) => { if (e.key === "Escape") setConfirmStop(false); }}>
           <div className="w-full max-w-[380px] rounded-2xl bg-background p-5 shadow-xl">
             <h3 id="stop-branch-title" className="text-[17px] font-semibold">
-              <bdi>{t("rd.branch.stopConfirmTitle", { name: form?.name || branch.name })}</bdi>
+              {t("rd.branch.stopConfirmTitle", { name: form?.name || branch.name })}
             </h3>
             <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
               {t("rd.branch.stopConfirmBody")}
             </p>
             <div className="mt-4 flex gap-2">
-              <SettingsButton type="button" variant="secondary" autoFocus onClick={() => setConfirmStop(false)} className="h-10 flex-1 text-[14px]">
+              <button type="button" onClick={() => setConfirmStop(false)} className="h-10 flex-1 rounded-lg border border-border bg-background text-[14px] font-semibold">
                 {t("rd.branch.cancel")}
-              </SettingsButton>
-              <SettingsButton type="button" variant="danger" onClick={stopBranch} disabled={saving} aria-busy={saving || undefined} className="h-10 flex-1 text-[14px]">
+              </button>
+              <button type="button" onClick={stopBranch} disabled={saving} className="h-10 flex-1 rounded-lg bg-destructive px-4 text-[14px] font-semibold text-white disabled:opacity-40">
                 {t("rd.branch.stopConfirm")}
-              </SettingsButton>
+              </button>
             </div>
           </div>
         </div>

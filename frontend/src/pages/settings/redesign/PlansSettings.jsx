@@ -18,15 +18,14 @@
  * marked, and locked channels carry a lock.
  */
 import React from "react";
-import { Check, Lock } from "lucide-react";
+import { Check, Loader2, Lock } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import SettingsSubNav, { useLegacyHashRedirect } from "@/components/settings/redesign/SettingsSubNav";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import SettingsShell from "@/components/settings/SettingsShell";
-import { DsButton, Notice, PageState } from "@/components/ds";
-import "@/components/ds/ds.css";
+import { SettingsNotice } from "@/components/settings/ui";
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import { activeTenant } from "@/lib/activeTenant";
 import { PlanChangeRequest } from "@/components/settings/BillingPanels";
@@ -38,16 +37,12 @@ import {
   planPriceLabel,
 } from "@/lib/planCatalogue";
 
-/** Per-plan accent (HAMED: each plan its own colour), expressed in ds
- *  semantic tokens so light/dark and the teal identity hold: neutral /
- *  teal action / info / warning / ink. The plan name is always text —
- *  colour is accent only, never the sole distinction. */
 export const PLAN_COLORS = {
-  starter: "var(--ds-ink-muted)",
-  basic: "var(--ds-action)",
-  pro: "var(--ds-info)",
-  business: "var(--ds-warning)",
-  enterprise: "var(--ds-ink)",
+  starter: "#64748b",
+  basic: "#0f766e",
+  pro: "#7c3aed",
+  business: "#b45309",
+  enterprise: "#1e3a5f",
 };
 
 export const CHANNEL_CODES = ["whatsapp", "messenger", "instagram", "facebook", "telegram", "webchat"];
@@ -174,31 +169,26 @@ export function PlansSettings({ page = "plans", embedded = false } = {}) {
   const body = (
     <>
       {error && (
-        <Notice
-          tone="danger"
-          action={{ label: t("plans.retry"), onClick: () => setReloadKey((n) => n + 1) }}
-        >
-          {t("plans.loadError")}
-        </Notice>
+        <SettingsNotice tone="error">
+          {t("plans.loadError")}{" "}
+          <button type="button" className="font-medium underline" onClick={() => setReloadKey((n) => n + 1)}>
+            {t("plans.retry")}
+          </button>
+        </SettingsNotice>
       )}
       {!plans && !error && current.page !== "request" && (
-        <PageState kind="loading" title={t("settings.data.loading")} />
-      )}
-      {plans && plans.length === 0 && current.page !== "request" && (
-        <PageState
-          kind="empty-first"
-          title={t("plans.empty")}
-          action={{ label: t("plans.retry"), onClick: () => setReloadKey((n) => n + 1) }}
-        />
+        <p className="flex items-center gap-3 py-4 text-[13px] text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" /> {t("settings.data.loading")}
+        </p>
       )}
       {(plans || current.page === "request") && (
         <>
           {current.page === "plans" && subscription?.status && subscription.status !== "none" && (
-            <div data-testid="plans-current" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] bg-[var(--ds-surface)] px-3 py-2 text-[13px]">
+            <div data-testid="plans-current" className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-border bg-[var(--st-surface)] px-3 py-2 text-[13px]">
               <span
                 aria-hidden
                 className="inline-block h-2.5 w-2.5 rounded-full"
-                style={{ background: PLAN_COLORS[currentCode] || PLAN_COLORS.starter }}
+                style={{ background: PLAN_COLORS[currentCode] || "#64748b" }}
               />
               <span className="font-semibold">
                 {t("plans.current")}: {currentCode ? planDisplayName(currentCode, lang) : "—"}
@@ -218,26 +208,25 @@ export function PlansSettings({ page = "plans", embedded = false } = {}) {
                 ) : null}
               </span>
               {isOwner && hasOnlineSubscription && (
-                <DsButton
-                  variant="secondary"
-                  size="sm"
+                <button
+                  type="button"
                   onClick={openPortal}
-                  loading={checkoutBusy === "portal"}
-                  className="ms-auto"
+                  disabled={checkoutBusy === "portal"}
+                  className="ms-auto border border-border px-3 py-1 text-[12.5px] font-medium"
                 >
                   {t("plans.manageBilling")}
-                </DsButton>
+                </button>
               )}
             </div>
           )}
           {checkoutError && (
-            <Notice tone="danger">{checkoutError}</Notice>
+            <SettingsNotice tone="error">{checkoutError}</SettingsNotice>
           )}
 
           {current.page === "plans" && (
           <div data-testid="plans-grid" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-5">
             {plans.map((plan, index) => {
-              const color = PLAN_COLORS[plan.code] || PLAN_COLORS.starter;
+              const color = PLAN_COLORS[plan.code] || "#64748b";
               const isCurrent = plan.code === currentCode;
               const isRequested = plan.code === requestedCode && !isCurrent;
               const isUpgrade = currentIndex >= 0 && index > currentIndex;
@@ -246,7 +235,7 @@ export function PlansSettings({ page = "plans", embedded = false } = {}) {
                   key={plan.code}
                   data-testid={`plan-card-${plan.code}`}
                   data-requested={isRequested || undefined}
-                  className="flex flex-col rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] bg-[var(--ds-surface)]"
+                  className="flex flex-col bg-[var(--st-surface)]"
                   style={{
                     borderTop: `4px solid ${color}`,
                     ...(isRequested ? { outline: `2px solid ${color}`, outlineOffset: 2 } : null),
@@ -256,12 +245,12 @@ export function PlansSettings({ page = "plans", embedded = false } = {}) {
                     <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color }} />
                     <h2 className="text-[15px] font-bold">{planDisplayName(plan.code, lang)}</h2>
                     {isCurrent && (
-                      <span className="ms-auto rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: color, color: "var(--ds-surface)" }}>
+                      <span className="ms-auto rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: color }}>
                         {t("plans.currentBadge")}
                       </span>
                     )}
                     {isRequested && (
-                      <span className="ms-auto rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: color, color: "var(--ds-surface)" }}>
+                      <span className="ms-auto rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: color }}>
                         {t("plans.requiredBadge", "الخطة المطلوبة")}
                       </span>
                     )}
@@ -269,7 +258,7 @@ export function PlansSettings({ page = "plans", embedded = false } = {}) {
                   <p className="px-3 pt-1 text-[12px] leading-relaxed text-muted-foreground">
                     {lang === "en" ? plan.description_en : plan.description_ar}
                   </p>
-                  <p className="px-3 pt-2 text-[17px] font-bold tabular-nums" style={{ color }}>
+                  <p className="px-3 pt-2 text-[17px] font-bold" style={{ color }}>
                     <bdi>{planPriceLabel(plan, { locale: lang, country })}</bdi>
                   </p>
                   <ul className="flex-1 space-y-1 px-3 py-2 text-[12.5px]">
@@ -288,25 +277,36 @@ export function PlansSettings({ page = "plans", embedded = false } = {}) {
                   </ul>
                   <div className="px-3 pb-3">
                     {isCurrent ? (
-                      <DsButton variant="secondary" disabled className="w-full">
+                      <button type="button" disabled className="w-full cursor-default border border-border px-3 py-2 text-[13px] font-medium text-muted-foreground">
                         {t("plans.thisIsYours")}
-                      </DsButton>
+                      </button>
                     ) : isOwner && planSellableOnline(subscription, plan.code) ? (
-                      <DsButton
+                      <button
+                        type="button"
                         onClick={() => startCheckout(plan)}
-                        loading={checkoutBusy === plan.code}
-                        className="w-full"
+                        disabled={checkoutBusy === plan.code}
+                        className="w-full px-3 py-2 text-[13px] font-semibold text-white disabled:opacity-60"
+                        style={{ background: color }}
                       >
-                        {t("plans.subscribeNow")}
-                      </DsButton>
+                        {checkoutBusy === plan.code ? (
+                          <Loader2 className="mx-auto h-4 w-4 animate-spin" />
+                        ) : (
+                          t("plans.subscribeNow")
+                        )}
+                      </button>
                     ) : (
-                      <DsButton onClick={() => requestPlan(plan)} className="w-full">
+                      <button
+                        type="button"
+                        onClick={() => requestPlan(plan)}
+                        className="w-full px-3 py-2 text-[13px] font-semibold text-white"
+                        style={{ background: color }}
+                      >
                         {plan.custom_price
                           ? t("plans.contactSales")
                           : isUpgrade
                             ? t("plans.requestUpgrade")
                             : t("plans.requestChange")}
-                      </DsButton>
+                      </button>
                     )}
                   </div>
                 </section>
@@ -316,13 +316,13 @@ export function PlansSettings({ page = "plans", embedded = false } = {}) {
 
           )}
           {current.page === "compare" && (
-          <div className="overflow-x-auto rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] bg-[var(--ds-surface)]">
+          <div className="overflow-x-auto border border-border">
             <table data-testid="plans-matrix" className="w-full border-collapse text-[12.5px]">
               <thead>
-                <tr className="bg-[var(--ds-surface-subtle)]">
-                  <th scope="col" className="border-b border-[var(--ds-line)] px-3 py-2 text-start font-semibold">{t("plans.matrix.feature")}</th>
+                <tr className="bg-[var(--st-surface)]">
+                  <th className="border-b border-border px-3 py-2 text-start font-semibold">{t("plans.matrix.feature")}</th>
                   {plans.map((plan) => (
-                    <th key={plan.code} scope="col" className="border-b border-s border-[var(--ds-line)] px-2 py-2 text-center font-semibold">
+                    <th key={plan.code} className="border-b border-s border-border px-2 py-2 text-center font-semibold">
                       <span aria-hidden className="me-1 inline-block h-2 w-2 rounded-full" style={{ background: PLAN_COLORS[plan.code] }} />
                       {planDisplayName(plan.code, lang)}
                     </th>
@@ -332,13 +332,13 @@ export function PlansSettings({ page = "plans", embedded = false } = {}) {
               <tbody>
                 {CHANNEL_CODES.map((channel) => (
                   <tr key={channel}>
-                    <th scope="row" className="border-b border-[var(--ds-line)] px-3 py-1.5 text-start font-normal">{t(`plans.channel.${channel}`)}</th>
+                    <td className="border-b border-border px-3 py-1.5">{t(`plans.channel.${channel}`)}</td>
                     {plans.map((plan) => (
-                      <td key={plan.code} className="border-b border-s border-[var(--ds-line)] px-2 py-1.5 text-center">
+                      <td key={plan.code} className="border-b border-s border-border px-2 py-1.5 text-center">
                         {channelIncluded(plan, channel) ? (
-                          <Check className="mx-auto h-4 w-4" style={{ color: PLAN_COLORS[plan.code] }} role="img" aria-label={t("plans.included")} />
+                          <Check className="mx-auto h-4 w-4" style={{ color: PLAN_COLORS[plan.code] }} aria-label={t("plans.included")} />
                         ) : (
-                          <Lock className="mx-auto h-3.5 w-3.5 text-muted-foreground" role="img" aria-label={t("plans.locked")} />
+                          <Lock className="mx-auto h-3.5 w-3.5 text-muted-foreground" aria-label={t("plans.locked")} />
                         )}
                       </td>
                     ))}
@@ -349,9 +349,9 @@ export function PlansSettings({ page = "plans", embedded = false } = {}) {
                   ["ai_agents", t("plans.matrix.aiAgents")],
                 ].map(([key, label]) => (
                   <tr key={key}>
-                    <th scope="row" className="border-b border-[var(--ds-line)] px-3 py-1.5 text-start font-normal">{label}</th>
+                    <td className="border-b border-border px-3 py-1.5">{label}</td>
                     {plans.map((plan) => (
-                      <td key={plan.code} className="border-b border-s border-[var(--ds-line)] px-2 py-1.5 text-center tabular-nums">
+                      <td key={plan.code} className="border-b border-s border-border px-2 py-1.5 text-center tabular-nums">
                         {plan.features?.[key] == null ? t("plans.unlimited") : plan.features[key]}
                       </td>
                     ))}
@@ -376,8 +376,8 @@ export function PlansSettings({ page = "plans", embedded = false } = {}) {
           )}
 
           {current.page === "request" && (
-          <section id="plans-request" className="rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] bg-[var(--ds-surface)] px-3 py-3">
-            <p className="rounded-[var(--ds-radius-md)] bg-[var(--ds-warning-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-[var(--ds-ink)]">
+          <section id="plans-request" className="border border-border bg-[var(--st-surface)] px-3 py-3">
+            <p className="rounded-lg bg-[var(--st-warning-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-foreground">
               {t("plans.honesty")}
             </p>
             {isOwner ? (

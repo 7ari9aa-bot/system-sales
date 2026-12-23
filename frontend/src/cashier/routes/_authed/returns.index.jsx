@@ -7,7 +7,6 @@ import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 import ReturnHeaderBar from "@/cashier/components/returns/ReturnHeaderBar";
 import ExchangeInvoiceSearch from "@/cashier/components/exchanges/ExchangeInvoiceSearch";
 import ReturnOriginalTable from "@/cashier/components/returns/ReturnOriginalTable";
-import "@/cashier/components/exchanges/pairTableLayout.css";
 import ReturnItemsTable from "@/cashier/components/returns/ReturnItemsTable";
 import ReturnTotalsBar from "@/cashier/components/returns/ReturnTotalsBar";
 import PendingRefundsPanel from "@/cashier/components/returns/PendingRefundsPanel";
@@ -212,7 +211,7 @@ function ReturnScreen({ session }) {
   });
 
   return (
-    <div className="animate-fade-up flex flex-col gap-3 pb-32 lg:h-full lg:min-h-0 lg:overflow-hidden lg:pb-0">
+    <div className="animate-fade-up flex flex-col gap-3">
       <ReturnHeaderBar employee={user?.full_name || user?.email || ""} />
       <PendingRefundsPanel
         sessionId={session?.id ?? null}
@@ -240,16 +239,13 @@ function ReturnScreen({ session }) {
       {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">{t("cashier.returns.loadInvoicesFailed", "تعذّر تحميل الفواتير")}</p> : null}
       {/* Both tables are one fixed size at the same level with all 10 rows visible; the
           totals/settlement bars sit below them in normal flow and take their space below,
-          never squeezing a table (HAMED). Side by side from 1024px like exchange (HAMED
-          2026-12-23), stacked below that in reading order: original first, items second.
-          Half-width column compaction lives in pairTableLayout.css, scoped to the
-          paired-table pages; the table components themselves are untouched. */}
-      <div className="pair-tables grid grid-cols-1 items-start gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:items-stretch">
-        <div className="pair-original flex min-w-0 flex-col gap-3 lg:h-full lg:min-h-0 lg:overflow-hidden">
+          never squeezing a table (HAMED). Stacked below 1800px, each table keeps its bar. */}
+<div className="grid items-start gap-5 min-[1800px]:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-3">
           <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={totals} readOnly={!session} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnTotalsBar totals={totals} />
         </div>
-        <div className="pair-items flex min-w-0 flex-col gap-3 lg:h-full lg:min-h-0 lg:overflow-hidden">
+        <div className="flex min-w-0 flex-col gap-3">
           <ReturnItemsTable lines={pickedLines} totals={totals} onQty={setLineQty} onQtyStep={step} onRemove={(l) => cancelLine(l.key)} onCondition={setLineCondition_} readOnly={!session} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnSettlementBar value={totals.value} restock={restock} onRestockChange={(v) => { setRestock(v); setLines((p) => p.map((l) => ({ ...l, restock: null }))); }} reasons={policy?.reasons} reason={reason} onReasonChange={setReason} lines={lines} takePayments={session?.tender?.take_payments ?? null} readOnly={!session} />
         </div>

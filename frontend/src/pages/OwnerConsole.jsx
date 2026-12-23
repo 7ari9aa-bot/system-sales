@@ -13,10 +13,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import {
-  Card, DsButton, IconButton, Notice, PageHeader, PageState, StatusBadge, Tabs,
-} from "@/components/ds";
-import "@/components/ds/ds.css";
+import { Badge, KpiCard, PageHeader, SectionCard } from "@/components/dashboard/ui";
 import { cn } from "@/lib/utils";
 import { TableFillerRows } from "@/lib/tableDensity";
 
@@ -30,47 +27,7 @@ const TABS = [
   { id: "system", ar: "الصحة", en: "System" },
 ];
 
-const TONE = { healthy: "success", degraded: "warning", down: "danger" };
-
-// ds renderings of the page's three repeated shapes (dashboard/ui retired
-// here): section card, KPI card, status badge. Tone names at call sites
-// keep the old vocabulary; they map to ds StatusBadge tones in one place.
-const BADGE_TONE = {
-  success: "success", warning: "warning", destructive: "danger", danger: "danger",
-  primary: "action", muted: "neutral",
-};
-function Badge({ tone = "muted", children }) {
-  return <StatusBadge tone={BADGE_TONE[tone] || "neutral"}>{children}</StatusBadge>;
-}
-function SectionCard({ title, action, children }) {
-  return (
-    <Card className="min-w-0" style={{ padding: 16 }}>
-      {(title || action) && (
-        <div className="mb-3 flex items-center justify-between gap-3">
-          {title && <h2 className="text-[15px] font-semibold leading-snug text-[var(--ds-ink)]">{title}</h2>}
-          {action && <span className="text-[12.5px] text-[var(--ds-ink-muted)]">{action}</span>}
-        </div>
-      )}
-      {children}
-    </Card>
-  );
-}
-function KpiCard({ label, value, sub, accent }) {
-  return (
-    <Card className="flex h-full min-w-0 flex-col" style={{ padding: 16 }} aria-label={[label, value, sub].filter(Boolean).join(" — ")}>
-      <div className="flex items-center justify-between gap-3">
-        <span className="min-w-0 truncate text-[12.5px] font-medium leading-snug text-[var(--ds-ink-muted)]" title={label}>{label}</span>
-        {accent && (
-          <span className={cn("grid h-7 w-7 shrink-0 place-items-center rounded-[var(--ds-radius-md)]", accent.bg)}>
-            {React.cloneElement(accent.icon, { className: cn("h-4 w-4", accent.color), "aria-hidden": true })}
-          </span>
-        )}
-      </div>
-      <div className="mt-2.5 truncate text-[24px] font-bold leading-none tabular-nums text-[var(--ds-ink)]" title={String(value)}>{value}</div>
-      {sub != null && <div className="mt-auto pt-2 text-[12px] leading-snug tabular-nums text-[var(--ds-ink-muted)]">{sub}</div>}
-    </Card>
-  );
-}
+const TONE = { healthy: "success", degraded: "warning", down: "destructive" };
 
 function fmt(value) {
   if (value == null || Number.isNaN(Number(value))) return "—";
@@ -180,45 +137,61 @@ export default function OwnerConsole() {
   const channelSummary = overview?.channels || [];
 
   return (
-    <div data-density="ledger" aria-busy={loading || undefined} className="flex w-full flex-col gap-3 text-[var(--ds-ink)]">
+    <div className="flex w-full flex-col gap-3">
       <PageHeader
         title={L("لوحة مالك المنصة", "Owner console")}
-        description={L(
+        subtitle={L(
           "مركز تحكم كامل في المنصة، القنوات، المستخدمين، والزوار.",
           "Full control over the platform, channels, users, and visitors."
         )}
         actions={
-          <DsButton variant="secondary" onClick={() => setRefresh((n) => n + 1)} disabled={loading}>
-            <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} aria-hidden />
+          <button
+            type="button"
+            onClick={() => setRefresh((n) => n + 1)}
+            className="inline-flex items-center gap-3 rounded-lg border border-border px-3 py-2 text-[12.5px] font-medium hover:bg-surface"
+          >
+            <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
             {L("تحديث", "Refresh")}
-          </DsButton>
+          </button>
         }
       />
 
-      {error && tab !== "sites-platform" && overview && <Notice tone="danger">{error}</Notice>}
+      {error && tab !== "sites-platform" && (
+        <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-[13px] text-destructive">
+          {error}
+        </div>
+      )}
 
-      <Tabs
-        ariaLabel={L("أقسام لوحة مالك المنصة", "Owner console sections")}
-        value={tab}
-        onChange={setTab}
-        items={TABS.map((item) => ({ value: item.id, label: isAr ? item.ar : item.en }))}
-      />
+      <div className="flex flex-wrap gap-3 rounded-2xl border border-border bg-card shadow-card p-1.5">
+        {TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setTab(item.id)}
+            className={cn(
+              "rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors",
+              tab === item.id ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-surface"
+            )}
+          >
+            {isAr ? item.ar : item.en}
+          </button>
+        ))}
+      </div>
 
       {tab === "sites-platform" ? (
         <Suspense
-          fallback={<PageState kind="loading" title={L("جارٍ التحميل…", "Loading…")} />}
+          fallback={
+            <div className="grid min-h-48 place-items-center text-[13px] text-muted-foreground">
+              {L("جارٍ التحميل…", "Loading…")}
+            </div>
+          }
         >
           <OwnerSitesPlatform />
         </Suspense>
       ) : loading && !overview ? (
-        <PageState kind="loading" title={L("جارٍ تحميل حالة النظام…", "Loading system status…")} />
-      ) : error && !overview ? (
-        <PageState
-          kind="error"
-          title={L("تعذر تحميل لوحة مالك المنصة.", "Could not load the owner console.")}
-          body={error}
-          action={{ label: L("إعادة المحاولة", "Retry"), onClick: () => setRefresh((n) => n + 1) }}
-        />
+        <div className="grid min-h-48 place-items-center text-[13px] text-muted-foreground">
+          {L("جارٍ تحميل حالة النظام…", "Loading system status…")}
+        </div>
       ) : tab === "overview" ? (
         <OverviewTab
           L={L}
@@ -251,44 +224,44 @@ const STATUS_AR = { ok: "يعمل", healthy: "سليم", up: "يعمل", warning
 
 function OverviewTab({ L, counts, subsystems, channels, visitors }) {
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           label={L("المستأجرون", "Tenants")}
           value={fmt(counts.tenants)}
           sub={`${fmt(counts.active_tenants)} ${L("نشط", "active")}`}
-          accent={{ icon: <Building2 />, bg: "bg-[var(--ds-action-soft)]", color: "text-[var(--ds-action-soft-ink)]" }}
+          accent={{ icon: <Building2 />, bg: "bg-primary/10", color: "text-primary" }}
         />
         <KpiCard
           label={L("المستخدمون", "Users")}
           value={fmt(counts.users)}
           sub={`${fmt(counts.platform_admins)} ${L("مسؤول منصة", "platform admins")}`}
-          accent={{ icon: <Users />, bg: "bg-[var(--ds-neutral-soft)]", color: "text-[var(--ds-ink-muted)]" }}
+          accent={{ icon: <Users />, bg: "bg-muted", color: "text-muted-foreground" }}
         />
         <KpiCard
           label={L("زوار 24 ساعة", "Visitors 24h")}
           value={fmt(counts.visitors_24h)}
           sub={`${fmt(counts.visitor_events_24h)} ${L("حدث", "events")}`}
-          accent={{ icon: <Eye />, bg: "bg-[var(--ds-neutral-soft)]", color: "text-[var(--ds-ink-muted)]" }}
+          accent={{ icon: <Eye />, bg: "bg-muted", color: "text-muted-foreground" }}
         />
         <KpiCard
           label={L("أحداث معلّقة", "Pending outbox")}
           value={fmt(counts.pending_outbox)}
           sub={`${fmt(counts.failed_webhooks_24h)} ${L("إشعارات ويب فاشلة", "failed webhooks")}`}
-          accent={{ icon: <AlertTriangle />, bg: "bg-[var(--ds-warning-soft)]", color: "text-[var(--ds-warning)]" }}
+          accent={{ icon: <AlertTriangle />, bg: "bg-warning/15", color: "text-warning" }}
         />
       </div>
 
       <div className="grid gap-3 xl:grid-cols-2">
         <SectionCard title={L("حالة النظام", "System health")}>
-          <div className="space-y-3">
+          <div className="space-y-4">
             {subsystems.map((row) => (
-              <div key={row.name} className="flex items-start justify-between gap-3 rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] px-3 py-2.5">
+              <div key={row.name} className="flex items-start justify-between gap-3 rounded-lg border border-border/70 px-3 py-2.5">
                 <div className="flex min-w-0 items-start gap-3">
-                  <Server className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ds-ink-muted)]" />
+                  <Server className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium capitalize">{row.name}</div>
-                    {row.detail && <div className="text-[11.5px] text-[var(--ds-ink-muted)]">{row.detail}</div>}
+                    {row.detail && <div className="text-[11.5px] text-muted-foreground">{row.detail}</div>}
                   </div>
                 </div>
                 <Badge tone={TONE[row.status] || "muted"}>{L(STATUS_AR[row.status] || row.status, row.status)}</Badge>
@@ -298,12 +271,12 @@ function OverviewTab({ L, counts, subsystems, channels, visitors }) {
         </SectionCard>
 
         <SectionCard title={L("القنوات", "Channels")}>
-          <div className="space-y-3">
+          <div className="space-y-4">
             {channels.map((row) => (
-              <div key={row.provider} className="flex items-center justify-between gap-3 rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] px-3 py-2.5">
+              <div key={row.provider} className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2.5">
                 <div>
                   <div className="text-[13px] font-medium">{row.display_name}</div>
-                  <div className="text-[11.5px] text-[var(--ds-ink-muted)]">
+                  <div className="text-[11.5px] text-muted-foreground">
                     {row.connected_tenants}/{row.total_tenants} {L("متصل", "connected")}
                   </div>
                 </div>
@@ -320,19 +293,19 @@ function OverviewTab({ L, counts, subsystems, channels, visitors }) {
       </div>
 
       <SectionCard title={L("أحدث أحداث الزوار", "Latest visitor events")}>
-        <div className="divide-y divide-[var(--ds-line)]">
+        <div className="divide-y divide-border">
           {visitors.length === 0 ? (
-            <p role="status" className="p-4 text-center text-[13px] text-[var(--ds-ink-muted)]">
+            <div className="p-4 text-center text-[13px] text-muted-foreground">
               {L("لا توجد أحداث بعد.", "No events yet.")}
-            </p>
+            </div>
           ) : visitors.map((event) => (
             <div key={event.id} className="flex items-center justify-between gap-3 py-2.5 text-[12.5px]">
               <div className="flex min-w-0 items-center gap-3">
-                <MousePointerClick className="h-4 w-4 shrink-0 text-[var(--ds-ink-muted)]" />
-                <span className="truncate font-medium"><bdi>{event.event_type}</bdi></span>
-                <span className="truncate text-[var(--ds-ink-muted)]" dir="ltr">{event.path}</span>
+                <MousePointerClick className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <span className="truncate font-medium">{event.event_type}</span>
+                <span className="truncate text-muted-foreground">{event.path}</span>
               </div>
-              <span className="shrink-0 text-[11px] tabular-nums text-[var(--ds-ink-muted)]">{time(event.created_at)}</span>
+              <span className="shrink-0 text-[11px] text-muted-foreground">{time(event.created_at)}</span>
             </div>
           ))}
         </div>
@@ -343,26 +316,26 @@ function OverviewTab({ L, counts, subsystems, channels, visitors }) {
 
 function TenantsTab({ L, tenants, matrix, matrixLoading, accessMap, savingCell, onOpenMatrix, onToggle }) {
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <SectionCard title={L("المستأجرون", "Tenants")}>
         <div className="overflow-auto scroll-slim">
           <table className="w-full text-[12.5px]">
-            <thead className="sticky top-0 z-10 bg-[var(--ds-table-head-bg)]">
-              <tr className="border-b border-[var(--ds-line)] text-[11px] text-[var(--ds-ink-muted)]">
+            <thead className="sticky top-0 z-10 bg-card">
+              <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
                 <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-medium">م</th>
-                <th scope="col" className="h-8 px-2.5 py-0 text-start font-medium">{L("الاسم", "Name")}</th>
-                <th scope="col" className="h-8 px-2.5 py-0 text-start font-medium">{L("الحالة", "Status")}</th>
-                <th scope="col" className="h-8 px-2.5 py-0 text-start font-medium">{L("المستخدمون", "Users")}</th>
-                <th scope="col" className="h-8 px-2.5 py-0 text-start font-medium">{L("القنوات", "Channels")}</th>
-                <th scope="col" className="h-8 px-2.5 py-0 text-start font-medium">{L("صرف الذكاء (الشهر)", "AI spend (month)")}</th>
-                <th scope="col" className="h-8 px-2.5 py-0 text-end font-medium">{L("تحكم", "Control")}</th>
+                <th className="h-8 px-2.5 py-0 text-start font-medium">{L("الاسم", "Name")}</th>
+                <th className="h-8 px-2.5 py-0 text-start font-medium">{L("الحالة", "Status")}</th>
+                <th className="h-8 px-2.5 py-0 text-start font-medium">{L("المستخدمون", "Users")}</th>
+                <th className="h-8 px-2.5 py-0 text-start font-medium">{L("القنوات", "Channels")}</th>
+                <th className="h-8 px-2.5 py-0 text-start font-medium">{L("صرف الذكاء (الشهر)", "AI spend (month)")}</th>
+                <th className="h-8 px-2.5 py-0 text-end font-medium">{L("تحكم", "Control")}</th>
               </tr>
             </thead>
             <tbody>
               {tenants.map((tenant, index) => (
-                <tr key={tenant.id} className="border-b border-[var(--ds-line)]">
-                  <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-[var(--ds-ink-muted)]">{index + 1}</td>
-                  <td className="h-[34px] px-2.5 py-0 font-medium"><bdi>{tenant.name}</bdi></td>
+                <tr key={tenant.id} className="border-b border-border/60">
+                  <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{index + 1}</td>
+                  <td className="h-[34px] px-2.5 py-0 font-medium">{tenant.name}</td>
                   <td className="h-[34px] px-2.5 py-0">
                     <Badge tone={tenant.is_active ? "success" : "warning"}>{tenant.lifecycle_state}</Badge>
                   </td>
@@ -372,9 +345,13 @@ function TenantsTab({ L, tenants, matrix, matrixLoading, accessMap, savingCell, 
                     <SpendCell L={L} tenant={tenant} />
                   </td>
                   <td className="h-[34px] px-2.5 py-0 text-end">
-                    <DsButton variant="secondary" size="sm" onClick={() => onOpenMatrix(tenant.id)}>
+                    <button
+                      type="button"
+                      onClick={() => onOpenMatrix(tenant.id)}
+                      className="rounded-lg border border-border px-2.5 py-1.5 text-[12px] font-medium hover:bg-surface"
+                    >
                       {L("فتح القنوات", "Open channels")}
-                    </DsButton>
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -382,15 +359,12 @@ function TenantsTab({ L, tenants, matrix, matrixLoading, accessMap, savingCell, 
             </tbody>
           </table>
         </div>
-        {tenants.length === 0 && (
-          <p role="status" className="py-3 text-center text-[13px] text-[var(--ds-ink-muted)]">
-            {L("لا يوجد مستأجرون بعد.", "No tenants yet.")}
-          </p>
-        )}
       </SectionCard>
 
       {matrixLoading && (
-        <PageState kind="loading" title={L("جارٍ تحميل مصفوفة القنوات…", "Loading channel matrix…")} />
+        <div className="grid min-h-32 place-items-center text-[13px] text-muted-foreground">
+          {L("جارٍ تحميل مصفوفة القنوات…", "Loading channel matrix…")}
+        </div>
       )}
 
       {matrix && !matrixLoading && (
@@ -400,18 +374,18 @@ function TenantsTab({ L, tenants, matrix, matrixLoading, accessMap, savingCell, 
         >
           <div className="mb-4 flex flex-wrap gap-3">
             {matrix.providers.map((provider) => (
-              <span key={provider.provider} className="inline-flex items-center gap-1 rounded-md bg-[var(--ds-surface-subtle)] px-2 py-1 text-[11.5px]">
-                {provider.connected ? <CheckCircle2 className="h-3 w-3 text-[var(--ds-success)]" /> : <Lock className="h-3 w-3 text-[var(--ds-ink-muted)]" />}
+              <span key={provider.provider} className="inline-flex items-center gap-1 rounded-md bg-surface px-2 py-1 text-[11.5px]">
+                {provider.connected ? <CheckCircle2 className="h-3 w-3 text-success" /> : <Lock className="h-3 w-3 text-muted-foreground" />}
                 {provider.display_name}
               </span>
             ))}
           </div>
           <div className="overflow-auto scroll-slim">
             <table className="w-full text-[12px]">
-              <thead className="sticky top-0 z-10 bg-[var(--ds-table-head-bg)]">
-                <tr className="border-b border-[var(--ds-line)] text-[11px] text-[var(--ds-ink-muted)]">
+              <thead className="sticky top-0 z-10 bg-card">
+                <tr className="border-b border-border text-[10.5px] uppercase tracking-wide text-muted-foreground">
                   <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-medium">م</th>
-                  <th scope="col" className="h-8 px-2.5 py-0 text-start font-medium">{L("المستخدم", "User")}</th>
+                  <th className="h-8 px-2.5 py-0 text-start font-medium">{L("المستخدم", "User")}</th>
                   {matrix.providers.map((provider) => (
                     <th key={provider.provider} className="h-8 px-2.5 py-0 text-center font-medium">
                       {provider.display_name}
@@ -421,11 +395,11 @@ function TenantsTab({ L, tenants, matrix, matrixLoading, accessMap, savingCell, 
               </thead>
               <tbody>
                 {matrix.members.map((member, index) => (
-                  <tr key={member.id} className="border-b border-[var(--ds-line)]">
-                    <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-[var(--ds-ink-muted)]">{index + 1}</td>
+                  <tr key={member.id} className="border-b border-border/60">
+                    <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{index + 1}</td>
                     <td className="h-[34px] px-2.5 py-0">
-                      <div className="font-medium"><bdi>{member.full_name || member.email}</bdi></div>
-                      <div className="text-[11px] text-[var(--ds-ink-muted)]">{member.role_code} · <bdi dir="ltr">{member.email}</bdi></div>
+                      <div className="font-medium">{member.full_name || member.email}</div>
+                      <div className="text-[10.5px] text-muted-foreground">{member.role_code} · {member.email}</div>
                     </td>
                     {matrix.providers.map((provider) => {
                       const row = accessMap.get(`${member.id}:${provider.provider}`);
@@ -433,19 +407,20 @@ function TenantsTab({ L, tenants, matrix, matrixLoading, accessMap, savingCell, 
                       const key = `${member.id}:${provider.provider}`;
                       return (
                         <td key={provider.provider} className="h-[34px] px-2.5 py-0 text-center">
-                          <IconButton
-                            label={`${provider.display_name}: ${enabled ? L("مسموح — اضغط للإيقاف", "Enabled — click to disable") : L("مقفول — اضغط للتفعيل", "Disabled — click to enable")}`}
-                            variant="secondary"
-                            size="sm"
-                            aria-pressed={enabled}
+                          <button
+                            type="button"
                             disabled={savingCell === key}
                             onClick={() => onToggle(member, provider.provider, !enabled)}
-                            style={enabled
-                              ? { borderColor: "var(--ds-success)", background: "var(--ds-success-soft)", color: "var(--ds-success)" }
-                              : { color: "var(--ds-ink-muted)" }}
+                            className={cn(
+                              "inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors",
+                              enabled
+                                ? "border-success/30 bg-success/10 text-success hover:bg-success/20"
+                                : "border-border bg-surface text-muted-foreground hover:bg-card"
+                            )}
+                            title={enabled ? L("مسموح — اضغط للإيقاف", "Enabled — click to disable") : L("مقفول — اضغط للتفعيل", "Disabled — click to enable")}
                           >
-                            {enabled ? <Unlock className="h-3.5 w-3.5" aria-hidden /> : <Lock className="h-3.5 w-3.5" aria-hidden />}
-                          </IconButton>
+                            {enabled ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                          </button>
                         </td>
                       );
                     })}
@@ -455,7 +430,7 @@ function TenantsTab({ L, tenants, matrix, matrixLoading, accessMap, savingCell, 
               </tbody>
             </table>
           </div>
-          <p className="mt-3 text-[11.5px] leading-relaxed text-[var(--ds-ink-muted)]">
+          <p className="mt-3 text-[11.5px] leading-relaxed text-muted-foreground">
             {L(
               "القفل هنا يخص ظهور القناة لهذا المستخدم في صندوق الوارد. فصل القناة نفسه يتم من إعدادات القنوات.",
               "This lock controls whether the channel appears for this user in the inbox. Disconnecting the channel itself stays in Channels settings."
@@ -472,7 +447,7 @@ function VisitorsTab({ L, data, summary }) {
   const series = summary?.series || [];
   const peak = Math.max(1, ...series.map((row) => row.events));
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
         <KpiCard label={L("إجمالي الأحداث", "Total events")} value={fmt(data?.total)} sub={L("آخر 24 ساعة", "last 24h")} />
         <KpiCard label={L("زوار فريدون", "Unique visitors")} value={fmt(data?.unique_visitors)} sub={L("آخر 24 ساعة", "last 24h")} />
@@ -485,23 +460,23 @@ function VisitorsTab({ L, data, summary }) {
               <div
                 key={row.bucket}
                 title={`${row.bucket.slice(11, 16)} — ${row.events} events / ${row.errors} errors`}
-                className="flex-1 rounded-t [background:color-mix(in_srgb,var(--ds-action)_38%,transparent)]"
+                className="flex-1 rounded-t bg-primary/25"
                 style={{ height: `${Math.max(6, Math.round((row.events / peak) * 72))}px` }}
               />
             ))}
           </div>
-          <div className="mt-2 grid gap-3 text-[12px] tabular-nums text-[var(--ds-ink-muted)] sm:grid-cols-3">
+          <div className="mt-2 grid gap-3 text-[12px] text-muted-foreground sm:grid-cols-3">
             <span>
               {L("معدل الأخطاء", "Error rate")}:{" "}
-              <span className="font-medium text-[var(--ds-ink)]">{((summary?.error_rate || 0) * 100).toFixed(1)}%</span>
+              <span className="font-medium text-foreground">{((summary?.error_rate || 0) * 100).toFixed(1)}%</span>
             </span>
             <span>
               {L("زمن التحميل الوسيط (p50)", "Load p50")}:{" "}
-              <span className="font-medium text-[var(--ds-ink)]">{summary?.perf_p50_ms != null ? `${summary.perf_p50_ms} ms` : "—"}</span>
+              <span className="font-medium text-foreground">{summary?.perf_p50_ms != null ? `${summary.perf_p50_ms} ms` : "—"}</span>
             </span>
             <span>
               {L("زمن التحميل عند النسبة 95 (p95)", "Load p95")}:{" "}
-              <span className="font-medium text-[var(--ds-ink)]">{summary?.perf_p95_ms != null ? `${summary.perf_p95_ms} ms` : "—"}</span>
+              <span className="font-medium text-foreground">{summary?.perf_p95_ms != null ? `${summary.perf_p95_ms} ms` : "—"}</span>
             </span>
           </div>
         </SectionCard>
@@ -509,31 +484,31 @@ function VisitorsTab({ L, data, summary }) {
       <SectionCard title={L("أحداث الزوار", "Visitor events")}>
         <div className="overflow-auto scroll-slim">
           <table className="w-full text-[12px]">
-            <thead className="sticky top-0 z-10 bg-[var(--ds-table-head-bg)]">
-              <tr className="border-b border-[var(--ds-line)] text-[11px] text-[var(--ds-ink-muted)]">
+            <thead className="sticky top-0 z-10 bg-card">
+              <tr className="border-b border-border text-[10.5px] uppercase tracking-wide text-muted-foreground">
                 <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-medium">م</th>
-                <th scope="col" className="h-8 px-2.5 py-0 text-start font-medium">{L("الحدث", "Event")}</th>
-                <th scope="col" className="h-8 px-2.5 py-0 text-start font-medium">{L("الصفحة", "Path")}</th>
-                <th scope="col" className="h-8 px-2.5 py-0 text-start font-medium">{L("الزائر", "Visitor")}</th>
-                <th scope="col" className="h-8 px-2.5 py-0 text-start font-medium">{L("التفاصيل", "Detail")}</th>
-                <th scope="col" className="h-8 px-2.5 py-0 text-end font-medium">{L("الوقت", "Time")}</th>
+                <th className="h-8 px-2.5 py-0 text-start font-medium">{L("الحدث", "Event")}</th>
+                <th className="h-8 px-2.5 py-0 text-start font-medium">{L("الصفحة", "Path")}</th>
+                <th className="h-8 px-2.5 py-0 text-start font-medium">{L("الزائر", "Visitor")}</th>
+                <th className="h-8 px-2.5 py-0 text-start font-medium">{L("التفاصيل", "Detail")}</th>
+                <th className="h-8 px-2.5 py-0 text-end font-medium">{L("الوقت", "Time")}</th>
               </tr>
             </thead>
             <tbody>
               {items.map((event, index) => (
-                <tr key={event.id} className="border-b border-[var(--ds-line)]">
-                  <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-[var(--ds-ink-muted)]">{index + 1}</td>
+                <tr key={event.id} className="border-b border-border/60">
+                  <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{index + 1}</td>
                   <td className="h-[34px] px-2.5 py-0">
                     <Badge tone={event.event_type === "error" ? "destructive" : event.event_type === "click" ? "primary" : "muted"}>
                       {event.event_type}
                     </Badge>
                   </td>
-                  <td className="max-w-[260px] truncate h-[34px] px-2.5 py-0" dir="ltr" title={event.path}>{event.path}</td>
-                  <td className="h-[34px] px-2.5 py-0 font-mono text-[11px] text-[var(--ds-ink-muted)]" dir="ltr">{event.visitor_id.slice(0, 8)}</td>
-                  <td className="max-w-[260px] truncate h-[34px] px-2.5 py-0 text-[var(--ds-ink-muted)]">
+                  <td className="max-w-[260px] truncate h-[34px] px-2.5 py-0">{event.path}</td>
+                  <td className="h-[34px] px-2.5 py-0 font-mono text-[10.5px] text-muted-foreground">{event.visitor_id.slice(0, 8)}</td>
+                  <td className="max-w-[260px] truncate h-[34px] px-2.5 py-0 text-muted-foreground">
                     {event.element || (event.duration_ms != null ? `${event.duration_ms} ms` : event.status_code || "—")}
                   </td>
-                  <td className="h-[34px] px-2.5 py-0 text-end text-[11px] tabular-nums text-[var(--ds-ink-muted)]">{time(event.created_at)}</td>
+                  <td className="h-[34px] px-2.5 py-0 text-end text-[11px] text-muted-foreground">{time(event.created_at)}</td>
                 </tr>
               ))}
               <TableFillerRows rowCount={items.length} columns={5} />
@@ -541,9 +516,9 @@ function VisitorsTab({ L, data, summary }) {
           </table>
         </div>
           {items.length === 0 && (
-            <p role="status" className="py-3 text-center text-[13px] text-[var(--ds-ink-muted)]">
+            <div className="py-1.5 text-center text-[13px] text-muted-foreground">
               {L("لا توجد أحداث بعد. افتح الموقع العام وسجّل زيارة.", "No events yet. Open the public site and record a visit.")}
-            </p>
+            </div>
           )}
       </SectionCard>
     </div>
@@ -566,21 +541,21 @@ function SystemTab({ L, data }) {
     return `${Math.round(seconds / 3600)}h`;
   };
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div className="flex items-center gap-3">
         <Badge tone={tone}>{data?.status || "—"}</Badge>
-        <span className="text-[11.5px] tabular-nums text-[var(--ds-ink-muted)]">{time(data?.generated_at)}</span>
+        <span className="text-[11.5px] text-muted-foreground">{time(data?.generated_at)}</span>
       </div>
 
       {alerts.length > 0 && (
         <SectionCard title={L("تنبيهات نشطة — راجعها قبل العميل", "Active alerts — see them before customers do")}>
-          <ul className="space-y-3">
+          <ul className="space-y-4">
             {alerts.map((alert) => (
               <li key={alert.fingerprint} className="flex items-start gap-3 text-[12.5px]">
                 <Badge tone={alert.severity === "critical" ? "destructive" : "warning"}>{alert.severity}</Badge>
                 <div>
-                  <div className="font-medium"><bdi>{alert.code}</bdi></div>
-                  <div className="text-[var(--ds-ink-muted)]"><bdi>{alert.detail}</bdi></div>
+                  <div className="font-medium">{alert.code}</div>
+                  <div className="text-muted-foreground">{alert.detail}</div>
                 </div>
               </li>
             ))}
@@ -590,12 +565,12 @@ function SystemTab({ L, data }) {
 
       {probeResults.length > 0 && (
         <SectionCard title={L("فحص المكوّنات (فحوص اصطناعية)", "Synthetic probes")}>
-          <div className="space-y-3 text-[12.5px]">
+          <div className="space-y-4 text-[12.5px]">
             {probeResults.map((result) => (
               <div key={result.url} className="flex items-center justify-between gap-3">
-                <span className="max-w-[60%] truncate font-mono text-[11px] text-[var(--ds-ink-muted)]" dir="ltr" title={result.url}>{result.url}</span>
+                <span className="max-w-[60%] truncate font-mono text-[11px] text-muted-foreground">{result.url}</span>
                 <span className="flex items-center gap-3">
-                  <span className="tabular-nums text-[var(--ds-ink-muted)]">{result.ms} ms</span>
+                  <span className="tabular-nums text-muted-foreground">{result.ms} ms</span>
                   <Badge tone={result.ok ? "success" : "destructive"}>
                     {result.ok ? L("يعمل", "up") : result.detail || L("فشل", "down")}
                   </Badge>
@@ -604,7 +579,7 @@ function SystemTab({ L, data }) {
             ))}
           </div>
           {probe?.at && (
-            <div className="mt-2 text-[11px] tabular-nums text-[var(--ds-ink-muted)]">
+            <div className="mt-2 text-[10.5px] text-muted-foreground">
               {L("آخر فحص", "Last run")}: {time(probe.at)}
             </div>
           )}
@@ -612,7 +587,7 @@ function SystemTab({ L, data }) {
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <SectionCard title={L("قائمة انتظار الأحداث", "Event backlog (Outbox)")}>
-          <dl className="space-y-3 text-[12.5px]">
+          <dl className="space-y-4 text-[12.5px]">
             <Row label={L("في الانتظار", "Pending")} value={fmt(outbox.pending)} />
             <Row label={L("فاشلة", "Failed")} value={fmt(outbox.failed)} />
             <Row
@@ -622,7 +597,7 @@ function SystemTab({ L, data }) {
           </dl>
         </SectionCard>
         <SectionCard title={L("تسليمات إشعارات الويب", "Webhook deliveries")}>
-          <dl className="space-y-3 text-[12.5px]">
+          <dl className="space-y-4 text-[12.5px]">
             <Row label={L("في الطابور", "Queued")} value={fmt(deliveries.queued)} />
             <Row label={L("فاشلة", "Failed")} value={fmt(deliveries.failed)} />
             <Row label={L("منتهية", "Dead")} value={fmt(deliveries.dead)} />
@@ -633,12 +608,12 @@ function SystemTab({ L, data }) {
           </dl>
         </SectionCard>
         <SectionCard title={L("استقبال إشعارات الويب (24 ساعة)", "Webhook ingress (24h)")}>
-          <dl className="space-y-3 text-[12.5px]">
+          <dl className="space-y-4 text-[12.5px]">
             <Row label={L("فاشلة/منتهية", "Failed / dead")} value={fmt(ingress.failed_24h)} />
           </dl>
         </SectionCard>
         <SectionCard title={L("سلوك الزوار (24 ساعة)", "Visitor behavior (24h)")}>
-          <dl className="space-y-3 text-[12.5px]">
+          <dl className="space-y-4 text-[12.5px]">
             <Row label={L("أحداث", "Events")} value={fmt(visitors.events_24h)} />
             <Row label={L("أخطاء", "Errors")} value={fmt(visitors.errors_24h)} />
             <Row label={L("معدل الأخطاء", "Error rate")} value={`${((visitors.error_rate || 0) * 100).toFixed(1)}%`} />
@@ -652,8 +627,8 @@ function SystemTab({ L, data }) {
 function Row({ label, value }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <dt className="text-[var(--ds-ink-muted)]">{label}</dt>
-      <dd className="font-medium tabular-nums text-[var(--ds-ink)]">{value}</dd>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-medium text-foreground">{value}</dd>
     </div>
   );
 }
@@ -667,20 +642,20 @@ function SpendCell({ L, tenant }) {
   // Same thresholds the runtime's own alerts fire at: 50 / 80 / 90 / 100.
   const tone = ratio >= 90 ? "destructive" : ratio >= 80 ? "warning" : ratio >= 50 ? "primary" : "muted";
   const barTone =
-    ratio >= 90 ? "bg-[var(--ds-danger)]" : ratio >= 80 ? "bg-[var(--ds-warning)]" : ratio >= 50 ? "bg-[var(--ds-action)]" : "bg-[var(--ds-success)]";
+    ratio >= 90 ? "bg-destructive" : ratio >= 80 ? "bg-warning" : ratio >= 50 ? "bg-primary" : "bg-emerald-500/60";
   return (
     <div className="min-w-36" title={`${tenant.ai_on_exceed} · ${tenant.ai_cap_source}`}>
       <div className="flex items-center justify-between gap-3 text-[11.5px] tabular-nums">
         <span className="font-medium">{spend.toFixed(2)}</span>
-        <span className="text-[var(--ds-ink-muted)]">/ {cap.toFixed(0)}</span>
+        <span className="text-muted-foreground">/ {cap.toFixed(0)}</span>
       </div>
-      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--ds-surface-subtle)]">
+      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface">
         <div
           className={`h-full rounded-full ${barTone}`}
           style={{ width: `${Math.min(100, Math.max(ratio > 0 ? 4 : 0, ratio))}%` }}
         />
       </div>
-      <div className="mt-1 flex items-center gap-3 text-[11px] tabular-nums text-[var(--ds-ink-muted)]">
+      <div className="mt-1 flex items-center gap-3 text-[10.5px] text-muted-foreground">
         <span>{ratio.toFixed(0)}%</span>
         {tenant.ai_failed_runs_24h > 0 && (
           <Badge tone="warning">

@@ -15,13 +15,11 @@
  */
 import React from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Loader2 } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { SettingsSelect, SettingsTextInput } from "@/components/settings/ui";
-import { DsButton, Notice, PageState } from "@/components/ds";
-import "@/components/ds/ds.css";
 
 const PROFILE_FIELDS = [
   "legal_name",
@@ -165,11 +163,18 @@ export default function EtaIdentityPanel({ plain = false } = {}) {
   }
 
   if (loading) {
-    return <PageState kind="loading" title={t("settings.einvoice.identity.loading")} />;
+    return (
+      <div className="flex items-center gap-2 py-6 text-[13px] text-muted-foreground" role="status">
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{" "}
+        {t("settings.einvoice.identity.loading")}
+      </div>
+    );
   }
   if (loadError) {
     return (
-      <PageState kind="error" title={t("settings.einvoice.identity.loadError")} />
+      <p role="alert" className="py-6 text-[13px] text-destructive">
+        {t("settings.einvoice.identity.loadError")}
+      </p>
     );
   }
 
@@ -179,7 +184,7 @@ export default function EtaIdentityPanel({ plain = false } = {}) {
     <div className="space-y-3">
       <SettingCard plain={plain} title={t("settings.einvoice.identity.title")} desc={t("settings.einvoice.identity.desc")}>
         {missingList.length > 0 && (
-          <div className="mb-3 flex items-start gap-2 rounded-[var(--ds-radius-md)] border border-[var(--ds-warning)] bg-[var(--ds-warning-soft)] px-3 py-2 text-[12.5px] text-[var(--ds-ink)]" role="alert">
+          <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div>
               <p className="font-semibold">{t("settings.einvoice.identity.missingTitle")}</p>
@@ -218,20 +223,24 @@ export default function EtaIdentityPanel({ plain = false } = {}) {
           </label>
         </div>
         {notice && (
-          <div className="mt-3"><Notice tone="success">{notice}</Notice></div>
+          <p role="status" className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12.5px] text-emerald-800">
+            {notice}
+          </p>
         )}
         {saveError && (
-          <div className="mt-3"><Notice tone="danger">{saveError}</Notice></div>
+          <p role="alert" className="mt-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive">
+            {saveError}
+          </p>
         )}
         <div className="mt-4 flex justify-end">
-          <DsButton
+          <button
+            type="button"
             onClick={save}
-            disabled={!(dirty || dirtyNew)}
-            loading={saving}
-            className="px-6"
+            disabled={!(dirty || dirtyNew) || saving}
+            className="h-9 rounded-lg bg-primary px-6 text-[13px] font-semibold text-primary-foreground shadow disabled:opacity-40"
           >
             {saving ? t("settings.einvoice.identity.saving") : t("settings.einvoice.identity.save")}
-          </DsButton>
+          </button>
         </div>
       </SettingCard>
 

@@ -9,7 +9,6 @@
 import React from "react";
 import { useT } from "@/lib/i18n";
 import EtaReceiptsPanel from "@/components/settings/EtaReceiptsPanel";
-import "@/components/ds/ds.css";
 import { RedesignPage } from "./RedesignRows";
 
 export default function EinvoiceReceiptsSettings() {

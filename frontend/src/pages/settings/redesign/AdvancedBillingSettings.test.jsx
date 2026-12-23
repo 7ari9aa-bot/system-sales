@@ -84,17 +84,6 @@ describe("AdvancedBillingSettings (redesign)", () => {
     expect(rows[3].value).toMatch(/2027/);
   });
 
-  test("planContextRows never shows the legacy USD price", () => {
-    const t = (key, fallback) => fallback ?? key;
-    const rows = planContextRows(
-      { ...SUBSCRIPTION, plan: { name: "Basic", price: "10", currency: "USD", interval: "month" } },
-      t,
-      "ar",
-    );
-    expect(rows[1].value).toBe("—");
-    expect(rows.map((row) => row.value).join(" ")).not.toContain("USD");
-  });
-
   test("says plainly there is no stored payment method / checkout path", () => {
     const html = render();
     expect(html).toContain('data-testid="rd-billing-payment"');

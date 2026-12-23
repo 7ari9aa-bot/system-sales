@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { metaOauthProvider } from "./channels/channelHelpers";
+import { metaOauthProvider } from "./ChannelsSettings.jsx";
 
 describe("metaOauthProvider", () => {
   it("links Instagram through Instagram Login by default", () => {

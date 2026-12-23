@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { useAuthLocale } from "@/lib/authLocale";
 import { useNavigate } from "react-router-dom";
-import { Plus, CheckCircle2, ArrowLeft, X } from "lucide-react";
+import { Plus, Loader2, CheckCircle2, ArrowLeft, X } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
-import { DsButton, Notice } from "@/components/ds";
-import "@/components/ds/ds.css";
+import { Button } from "@/components/ui/button";
 import AuthLayout from "@/components/AuthLayout";
 import VerticalCardGrid from "@/components/auth/VerticalCardGrid";
 import ShopDataForm from "@/components/auth/ShopDataForm";
@@ -150,51 +149,53 @@ export default function NewApp() {
           having no back/cancel at all. Disabled while creation is in flight
           so a half-created app is never abandoned mid-request. */}
       <div className="mb-4 flex justify-start">
-        <DsButton
-          variant="secondary"
+        <Button
+          type="button"
+          variant="outline"
+          className="h-10"
           disabled={loading}
           onClick={() => navigate(userApps(user).length ? "/dashboard" : "/choose-app")}
         >
-          <X className="h-4 w-4" aria-hidden="true" />
+          <X className="w-4 h-4 ml-1" aria-hidden="true" />
           {userApps(user).length
             ? tx(c("إلغاء والرجوع للوحة التحكم", "Cancel and back to the dashboard"), locale)
             : tx(c("إلغاء والرجوع لاختيار التطبيق", "Cancel and back to app choice"), locale)}
-        </DsButton>
+        </Button>
       </div>
       <div className="mb-4 flex items-center gap-3" dir={locale === "ar" ? "rtl" : "ltr"} role="list" aria-label={tx(c(`الخطوة ${step - 1} من 2`, `Step ${step - 1} of 2`), locale)}>
         {[2, 3].map((s) => (
           <div key={s} className="flex-1" role="listitem" aria-current={s === step ? "step" : undefined}>
-            <div className={`h-1.5 rounded-full ${s <= step ? "bg-[var(--ds-action)]" : "bg-[var(--ds-line)]"}`} />
-            <div className={`mt-1.5 text-[13px] ${s === step ? "font-bold text-[var(--ds-ink)]" : "text-[var(--ds-ink-muted)]"}`} dir="auto">
+            <div className={`h-1.5 rounded-full ${s <= step ? "bg-primary" : "bg-border"}`} />
+            <div className={`mt-1.5 text-[12.5px] ${s === step ? "font-bold text-foreground" : "text-muted-foreground"}`} dir="auto">
               {s === 2 ? tx(c("اختر تطبيقك", "Choose your app"), locale) : tx(c("بيانات المحل", "Your shop"), locale)}
             </div>
           </div>
         ))}
       </div>
-      {error && <div className="mb-4"><Notice tone="danger">{error}</Notice></div>}
+      {error && <div className="auth-error mb-4" dir="auto" role="alert">{error}</div>}
 
       {step === 2 && (
         <div className="space-y-4">
           <VerticalCardGrid verticals={verticals} selectedId={vertical} onSelect={setVertical} locale={locale} loading={verticalsStatus === "loading"} />
           {verticalsStatus === "fallback" && (
-            <Notice
-              tone="warning"
-              action={{ label: tx(c("حاول مرة أخرى", "Retry"), locale), onClick: () => setVerticalsRetry((n) => n + 1) }}
-            >
-              {tx(c("تعذّر تحميل قائمة التطبيقات من الخادم — هذه هي الخيارات القياسية، وسنؤكد التوفر عند الإنشاء.", "Couldn't load the app list from the server — these are the standard options, and availability is confirmed on creation."), locale)}
-            </Notice>
+            <p className="rounded-xl border border-border bg-muted/50 p-3 text-[12.5px] leading-relaxed text-muted-foreground" role="status" dir="auto">
+              {tx(c("تعذّر تحميل قائمة التطبيقات من الخادم — هذه هي الخيارات القياسية، وسنؤكد التوفر عند الإنشاء.", "Couldn't load the app list from the server — these are the standard options, and availability is confirmed on creation."), locale)}{" "}
+              <button type="button" className="auth-link font-semibold" onClick={() => setVerticalsRetry((n) => n + 1)}>
+                {tx(c("حاول مرة أخرى", "Retry"), locale)}
+              </button>
+            </p>
           )}
           {selectedVertical && (
-            <Notice tone="warning">
+            <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-[12.5px] leading-relaxed text-amber-700 dark:text-amber-300" role="note" dir="auto">
               {tx(
                 c(`يمكنك إضافة تطبيق آخر لاحقًا، لكن هذا التطبيق سيبقى تطبيق ${selectedVertical.name_ar}.`, `You can add another app later, but this app will always stay a ${verticalName(selectedVertical, "en")} app.`),
                 locale,
               )}
-            </Notice>
+            </p>
           )}
-          <DsButton size="lg" className="w-full" disabled={!vertical} onClick={() => setStep(3)}>
+          <Button type="button" className="auth-btn-primary w-full h-11 text-sm font-bold" disabled={!vertical} onClick={() => setStep(3)}>
             {tx(c("التالي", "Continue"), locale)}
-          </DsButton>
+          </Button>
         </div>
       )}
 
@@ -203,7 +204,7 @@ export default function NewApp() {
           <ShopDataForm vertical={vertical} values={shopData} onChange={(next) => { setShopData(next); setFieldErrors({}); }} locale={locale} errors={fieldErrors} />
           {/* A new app is never a billing surprise: its price is named here,
               before confirming (design §3, §10.4). */}
-          <Notice tone="success">
+          <p className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-[12.5px] leading-relaxed text-emerald-700 dark:text-emerald-300" dir="auto">
             {tx(
               c(
                 `سيُنشأ هذا التطبيق على باقة البداية — تجربة مجانية ${TRIAL_DAYS} يوماً من غير بطاقة ومفيش خصم تلقائي بعدها. ${priceStatus === "loading" ? "جارٍ تحميل سعره الشهري…" : priceStatus === "error" ? "تعذّر تحميل سعره الآن — راجع صفحة الأسعار قبل التأكيد." : `لو كمّلت، سعره ${planPriceLine(planPrices, "starter", "ar") || "الشهري موجود في صفحة الأسعار"}.`} ويُحاسَب منفصلاً عن تطبيقك الأول.`,
@@ -211,23 +212,27 @@ export default function NewApp() {
               ),
               locale,
             )}
-          </Notice>
+          </p>
           {priceStatus === "error" && (
-            <DsButton variant="ghost" size="sm" onClick={() => setPriceRetry((n) => n + 1)}>
+            <button type="button" className="auth-link text-[12.5px] font-semibold" onClick={() => setPriceRetry((n) => n + 1)}>
               {tx(c("إعادة تحميل السعر", "Reload the price"), locale)}
-            </DsButton>
+            </button>
           )}
           <div className="flex gap-3">
-            <DsButton variant="secondary" size="lg" disabled={Boolean(createdApp)} onClick={() => setStep(2)}>
-              <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+            <Button type="button" variant="outline" className="h-11" disabled={Boolean(createdApp)} onClick={() => setStep(2)}>
+              <ArrowLeft className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
               {tx(c("رجوع", "Back"), locale)}
-            </DsButton>
-            <DsButton type="submit" size="lg" className="flex-1" loading={loading}>
-              {!loading && <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
-              {loading
-                ? tx(c("جارٍ إنشاء التطبيق...", "Creating the app..."), locale)
-                : createdApp ? tx(c("الدخول إلى التطبيق", "Enter the app"), locale) : tx(c("إنشاء التطبيق", "Create app"), locale)}
-            </DsButton>
+            </Button>
+            <Button type="submit" className="auth-btn-primary flex-1 h-11 text-sm font-bold" disabled={loading}>
+              {loading ? (
+                <><Loader2 className="w-4 h-4 mr-2 animate-spin" />{tx(c("جارٍ إنشاء التطبيق...", "Creating the app..."), locale)}</>
+              ) : (
+                <span className="flex items-center gap-3">
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{createdApp ? tx(c("الدخول إلى التطبيق", "Enter the app"), locale) : tx(c("إنشاء التطبيق", "Create app"), locale)}</span>
+                </span>
+              )}
+            </Button>
           </div>
         </form>
       )}

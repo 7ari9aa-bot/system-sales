@@ -35,24 +35,22 @@ const Page20 = lazy(() => import("./routes/_authed/supplier-returns.jsx"));
 const Page21 = lazy(() => import("./routes/_authed/suppliers.jsx"));
 
 // شاشة العمل (البيع): ارتفاعها ارتفاع الشاشة والصفحة لا تتمرّر، الجداول فقط تتمرّر داخليًا.
-// المرتجع والاستبدال ينضمّان عند lg فقط (HAMED 2026-12-23): جدولان جنب بعض من 1024px
-// يتمدّدان لارتفاع الشاشة، الصفحة كلها لا تتمرّر وكل جدول سكروله لوحده. تحت lg يتكدّسان
-// أطول من أي شاشة موبايل فالصفحة تتمرّر عادي وزر الإتمام يفضل ظاهر بالشريط الثابت.
+// المرتجع والاستبدال برّه: جدولاهما ثابتا المقاس و١٠ صفوفهما ظاهرة كلها ويتكدّسان تحت
+// 1800px، والحسابات تحتهما تأخذ مساحتها في التدفق الطبيعي — الصفحة تتمرّر بدل ما الجدول
+// ينكمش أو زر الإتمام يتقصّ برّه الشاشة بلا تمرير يوصل له.
 const WORK_SURFACE = /^\/cashier\/(pos)\/?$/;
-const WORK_SURFACE_LG = /^\/cashier\/(returns|exchanges)\/?$/;
 
 function CashierLayout() {
   const { pathname } = useLocation();
   const dir = useOptionalLang() === "ar" ? "rtl" : "ltr";
   const fixed = WORK_SURFACE.test(pathname);
-  const fixedLg = WORK_SURFACE_LG.test(pathname);
   // الكاشير بيتبع ثيم النظام المحسوم: داكن → cashier-dark (توكنز cashier.css)،
   // وأصناف Tailwind `dark:` تفضل مقفولة جوه الجزيرة (index.css custom variant).
   const { resolvedTheme } = useTheme();
   const dark = resolvedTheme === "dark";
   // جذر الكاشير هو حاوية بوابات Radix عشان الحوارات والقوائم تفضل جوه الجزيرة.
   const [rootEl, setRootEl] = useState(null);
-  const className = ["cashier-root", fixed && "cashier-fixed", fixedLg && "cashier-fixed-lg", dark && "cashier-dark"]
+  const className = ["cashier-root", fixed && "cashier-fixed", dark && "cashier-dark"]
     .filter(Boolean)
     .join(" ");
   // الهيكل (السايدبار والتنقل) جاي من DashboardLayout في النظام الرئيسي؛ هنا بس الثيم المعزول.

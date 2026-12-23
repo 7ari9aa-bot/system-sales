@@ -59,12 +59,12 @@ describe("ExchangeNewItemsTable matches the returns table layout", () => {
     expect(narrowFixed).toBeLessThanOrEqual(646 - 72); // 1024 till table box, name >= 72px
   });
 
-  it("the page uses the shared row layout inside a viewport fill (HAMED 2026-12-23)", () => {
+  it("the page uses the shared row layout, not a viewport fill", () => {
     const src = readFileSync(new URL("../../routes/_authed/exchanges.index.jsx", import.meta.url), "utf8");
     expect(src).toContain("RETURNS_VISIBLE_ROWS");
     expect(src).not.toContain("useFillRowCount");
-    expect(src).toContain("lg:h-full lg:min-h-0 lg:overflow-hidden"); // whole page never scrolls at lg; tables scroll inside
+    expect(src).not.toContain("overflow-hidden");
     expect(src).not.toContain("grid-rows-[minmax(0,1fr)");
-    expect(src).toContain("pair-tables grid grid-cols-1 items-start gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:items-stretch"); // phase 3: side by side from 1024px
+    expect(src).toContain("grid items-start gap-5 min-[1800px]:grid-cols-2");
   });
 });

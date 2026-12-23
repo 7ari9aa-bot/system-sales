@@ -18,10 +18,10 @@ import {
 const SRC = (rel) => fs.readFileSync(path.resolve(__dirname, rel), "utf8");
 
 describe("settings phase 1 — dead links and unreachable routes (D8)", () => {
-  it("the old SettingsLayout is deleted; the redesign layout owns /settings", () => {
-    expect(fs.existsSync(path.resolve(__dirname, "./SettingsLayout.jsx"))).toBe(false);
-    const app = SRC("../../App.jsx");
-    expect(app).toContain('<Route path="/settings/profile" element={<Navigate to="/settings/account" replace />} />');
+  it("the access-denied card's back button goes to /settings, not the 404 /settings/profile", () => {
+    const layout = SRC("./SettingsLayout.jsx");
+    expect(layout).toContain('to="/settings"');
+    expect(layout).not.toContain('to="/settings/profile"');
   });
 
   it("the recipients card is gone with the notification pages; the unified page is /settings/notifications", () => {
