@@ -109,7 +109,12 @@ async def session():
             {"id": str(TENANT)},
         )
         for ddl in (
-            "CREATE TABLE public.products (id TEXT, tenant_id TEXT, title TEXT, status TEXT)",
+            "CREATE TABLE public.products (id TEXT, tenant_id TEXT, title TEXT, status TEXT, "
+            "category_id TEXT)",
+            "CREATE TABLE public.discount_rules (id TEXT, tenant_id TEXT, kind TEXT, "
+            "value NUMERIC, code TEXT, requires_code INT, ends_on DATE, starts_on DATE, "
+            "status TEXT, scope TEXT, target_id TEXT, segment_id TEXT, warehouse_id TEXT, "
+            "priority INT)",
             "CREATE TABLE public.product_variants (id TEXT, tenant_id TEXT, "
             "product_id TEXT, price NUMERIC, compare_at_price NUMERIC, is_active INT)",
             "CREATE TABLE public.inventory_balances (tenant_id TEXT, variant_id TEXT, "

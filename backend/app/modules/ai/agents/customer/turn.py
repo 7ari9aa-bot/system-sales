@@ -50,6 +50,7 @@ from app.modules.ai.agents.customer.intake import InboundTurn, build_turn
 from app.modules.ai.agents.customer.ledger import (
     facts_from_tool_calls,
     labelled_facts_from_tool_calls,
+    typed_facts_from_tool_calls,
 )
 from app.modules.ai.agents.customer.state import (
     StaleStateError,
@@ -628,6 +629,7 @@ async def run_customer_turn(
                 result.content,
                 facts,
                 labelled=labelled_facts_from_tool_calls(result.tool_calls_made),
+                typed=typed_facts_from_tool_calls(result.tool_calls_made),
                 customer_message=user_message,
             )
             if reason is None:

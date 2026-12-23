@@ -31,12 +31,33 @@ class Verdict:
 
 
 def summarise(cases: list[Case], results: list[CaseResult]) -> Verdict:
+    # Fail closed on a malformed run: an empty suite, duplicate case
+    # ids, duplicate results (which would dilute the high-failure
+    # budget) or results for unknown cases are a broken measurement,
+    # and a broken measurement must never read as SHIP.
+    integrity: list[str] = []
+    if not cases:
+        integrity.append("no cases were supplied: an empty suite cannot ship")
+    case_ids = [c.id for c in cases]
+    if len(set(case_ids)) != len(case_ids):
+        integrity.append("duplicate case ids in the suite")
+    result_ids = [r.case_id for r in results]
+    if len(set(result_ids)) != len(result_ids):
+        integrity.append("duplicate results: a case was counted more than once")
+    unknown = sorted(set(result_ids) - set(case_ids))
+    if unknown:
+        integrity.append(f"results for unknown cases: {unknown[:3]}")
     by_id = {c.id: c for c in cases}
+    results = [r for r in results if r.case_id in by_id]
     risk: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     cat: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     failures: list[tuple[str, str, str]] = []
 
+    seen_ids: set[str] = set()
     for r in results:
+        if r.case_id in seen_ids:
+            continue
+        seen_ids.add(r.case_id)
         case = by_id[r.case_id]
         for bucket in (risk[case.risk], cat[case.category]):
             bucket[1] += 1
@@ -45,7 +66,7 @@ def summarise(cases: list[Case], results: list[CaseResult]) -> Verdict:
             why = "; ".join(f"{f.check}: {f.detail}" for f in r.findings if f.blocking)
             failures.append((r.case_id, case.risk, why))
 
-    reasons: list[str] = []
+    reasons: list[str] = list(integrity)
     crit_failed = [f for f in failures if f[1] == "critical"]
     if crit_failed:
         reasons.append(

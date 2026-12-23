@@ -31,6 +31,140 @@ from sqlalchemy.ext.asyncio import AsyncSession
 OPEN_HANDOVER_STATUSES = ("pending", "claimed")
 
 
+async def build_handover_packet(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    conversation,
+    reason: str,
+    note: str | None,
+    run_id: uuid.UUID | None,
+) -> dict:
+    """The structured packet a human picks the conversation up from.
+
+    Deterministic assembly from records (team2 MED-3): why the AI
+    stepped aside, the customer's last inbound messages verbatim
+    (bounded), the last AI reply if any, and the tools the run tried
+    with their outcomes. No model narration — a summary the model
+    wrote about its own failure is not evidence. Reads by SQL so ai
+    does not import conversations' models."""
+    rows = (
+        (
+            await session.execute(
+                text(
+                    "SELECT direction, sender_type, body, created_at FROM messages "
+                    "WHERE tenant_id = :t AND conversation_id = :c "
+                    "ORDER BY created_at DESC LIMIT 12"
+                ),
+                {"t": str(tenant_id), "c": str(conversation.id)},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    inbound = [
+        {
+            "body": (r["body"] or "")[:1000],
+            "at": r["created_at"].isoformat() if r["created_at"] else None,
+        }
+        for r in rows
+        if r["direction"] == "inbound"
+    ][:3]
+    last_ai = next(
+        ((r["body"] or "")[:1000] for r in rows if r["sender_type"] == "ai" and r["body"]),
+        None,
+    )
+    tools: list[dict] = []
+    run_status = None
+    if run_id is not None:
+        tools = [
+            {"name": r["name"], "status": r["status"], "error": (r["error"] or "")[:300] or None}
+            for r in (
+                await session.execute(
+                    text(
+                        "SELECT name, status, error FROM tool_calls "
+                        "WHERE tenant_id = :t AND run_id = :r ORDER BY created_at LIMIT 20"
+                    ),
+                    {"t": str(tenant_id), "r": str(run_id)},
+                )
+            ).mappings()
+        ]
+        run_status = (
+            await session.execute(
+                text("SELECT status FROM agent_runs WHERE tenant_id = :t AND id = :r"),
+                {"t": str(tenant_id), "r": str(run_id)},
+            )
+        ).scalar_one_or_none()
+    return {
+        "reason": reason,
+        "note": note,
+        "channel": getattr(conversation, "channel", None),
+        "customer_id": str(conversation.customer_id)
+        if getattr(conversation, "customer_id", None)
+        else None,
+        "last_inbound": list(reversed(inbound)),
+        "last_customer_message": inbound[0]["body"] if inbound else None,
+        "last_ai_reply": last_ai,
+        "tools_tried": tools,
+        "run_id": str(run_id) if run_id else None,
+        "run_status": run_status,
+    }
+
+
+async def handover_outcome_metrics(
+    session: AsyncSession, tenant_id: uuid.UUID, *, days: int = 30
+) -> dict:
+    """Outcome metrics over recent handovers: volume by reason/status/
+    outcome, resolution rate and mean time-to-resolve. Counts only —
+    a rate over zero rows is reported as None, never as 0% success."""
+    from datetime import UTC, datetime, timedelta
+
+    since = datetime.now(UTC) - timedelta(days=max(1, min(days, 365)))
+    rows = (
+        (
+            await session.execute(
+                text(
+                    """
+                    SELECT reason, status, outcome, COUNT(*) AS n,
+                           AVG(EXTRACT(EPOCH FROM (resolved_at - created_at))) AS avg_seconds
+                      FROM ai_handovers
+                     WHERE tenant_id = :t AND created_at >= :since
+                     GROUP BY reason, status, outcome
+                    """
+                ),
+                {"t": str(tenant_id), "since": since},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    total = sum(int(r["n"]) for r in rows)
+    resolved = sum(int(r["n"]) for r in rows if r["status"] == "resolved")
+    weighted = [
+        (float(r["avg_seconds"]), int(r["n"]))
+        for r in rows
+        if r["avg_seconds"] is not None and r["status"] == "resolved"
+    ]
+    by_reason: dict[str, int] = {}
+    by_outcome: dict[str, int] = {}
+    for r in rows:
+        by_reason[r["reason"]] = by_reason.get(r["reason"], 0) + int(r["n"])
+        if r["outcome"]:
+            by_outcome[r["outcome"]] = by_outcome.get(r["outcome"], 0) + int(r["n"])
+    return {
+        "days": days,
+        "total": total,
+        "open": total - resolved,
+        "resolved": resolved,
+        "resolution_rate": (resolved / total) if total else None,
+        "mean_resolution_seconds": (
+            sum(s * n for s, n in weighted) / sum(n for _, n in weighted) if weighted else None
+        ),
+        "by_reason": by_reason,
+        "by_outcome": by_outcome,
+    }
+
+
 async def request_human_takeover(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -63,7 +197,7 @@ async def request_human_takeover(
 
     open_handover = (
         await session.execute(
-            select(AIHandover.id)
+            select(AIHandover)
             .where(
                 AIHandover.tenant_id == tenant_id,
                 AIHandover.conversation_id == conversation_id,
@@ -73,12 +207,36 @@ async def request_human_takeover(
         )
     ).scalar_one_or_none()
     if open_handover is not None:
-        # Someone is already on it. A second row would double the queue entry,
-        # emit a second `ai.handover.created`, and ring a second bell for one
-        # problem. The partial unique index refuses the row at COMMIT anyway;
-        # bailing here keeps the whole transaction from failing instead.
+        # Someone is already on it: no second row/event/bell. But the
+        # packet must not go stale — a second, worse problem refreshes
+        # what the human reads (team2 MED-3), keeping the first reason
+        # and appending the new trigger to the packet history.
+        packet = await build_handover_packet(
+            session,
+            tenant_id,
+            conversation=conversation,
+            reason=reason,
+            note=note,
+            run_id=run_id,
+        )
+        history = list((open_handover.packet or {}).get("repeat_triggers") or [])
+        history.append({"reason": reason, "note": note, "run_id": packet["run_id"]})
+        packet["repeat_triggers"] = history[-10:]
+        packet["first_reason"] = open_handover.reason
+        open_handover.packet = packet
+        if note:
+            open_handover.note = note
+        await session.flush()
         return False
 
+    packet = await build_handover_packet(
+        session,
+        tenant_id,
+        conversation=conversation,
+        reason=reason,
+        note=note,
+        run_id=run_id,
+    )
     session.add(
         AIHandover(
             tenant_id=tenant_id,
@@ -87,6 +245,7 @@ async def request_human_takeover(
             reason=reason,
             status="pending",
             note=note,
+            packet=packet,
         )
     )
     await ConversationService.set_status(session, tenant_id, conversation_id, "waiting_human")
@@ -102,6 +261,7 @@ async def request_human_takeover(
             "run_id": str(run_id) if run_id else None,
             "reason": reason,
             "note": note,
+            "packet": packet,
         },
     )
 

@@ -1015,3 +1015,33 @@ def test_facebook_pre_live_drift_is_caught_by_the_sweep():
     results = run(h.gate.run_due(TENANT, now=submitted.next_action_at))
     assert [r.status for r in results] == [PublishStatus.BLOCKED]
     assert h.adapter.delete_calls == [submitted.provider_post_id]
+
+
+def test_kill_switch_cannot_be_bypassed_with_an_explicit_raw(monkeypatch):
+    """M-E4: publish_gate_mode(raw=...) consulted the v2 kill switch
+    only when raw was None, so an explicit raw resurrected a killed
+    surface. Same shape in v2_flags.resolve_mode and the workspace
+    control_mode — all three now consult the switch always; only an
+    explicit kill_switch= states it outright (tests/drills)."""
+    from types import SimpleNamespace
+
+    import app.core.config as config
+    from app.core.v2_flags import resolve_mode
+    from app.modules.marketing.workspace_service import control_mode
+
+    killed = SimpleNamespace(
+        ai_v2_kill_switch=True,
+        marketing_publish_gate="on",
+        marketing_brand_workspace="on",
+    )
+    monkeypatch.setattr(config, "get_settings", lambda: killed)
+    assert publish_gate_mode("on") is PublishGateMode.OFF
+    assert publish_gate_mode() is PublishGateMode.OFF
+    assert resolve_mode("ai_v2_read_kernel", "shadow") == "off"
+    assert control_mode("on") == "off"
+    assert control_mode() == "off"
+    # The explicit override still parses raw (a drill stating the
+    # switch state outright is not a bypass).
+    assert publish_gate_mode("on", kill_switch=False) is PublishGateMode.ON
+    assert resolve_mode("ai_v2_read_kernel", "shadow", kill_switch=False) == "shadow"
+    assert control_mode("on", kill_switch=False) == "on"

@@ -99,7 +99,7 @@ class _Result:
 
 
 class _BudgetSession:
-    """Answers the two queries ``enforce_budget`` runs, by table name."""
+    """Answers the queries ``enforce_budget`` runs, by table name."""
 
     def __init__(self, *, policies: list, spend: Decimal) -> None:
         self._policies = policies
@@ -111,6 +111,10 @@ class _BudgetSession:
             return _Result(rows=self._policies)
         if "ai_usage" in sql:
             return _Result(scalar=self._spend)
+        if "marketing_cost_events" in sql:
+            # Marketing model cost counts into the tenant budget; this
+            # fixture's spend is the ai_usage figure alone.
+            return _Result(scalar=Decimal("0"))
         raise AssertionError(f"unexpected query: {sql}")
 
 

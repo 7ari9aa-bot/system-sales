@@ -190,13 +190,16 @@ def resolve_mode(
 ) -> str:
     """Resolve one flag to its mode string, kill switch first.
 
-    ``raw=None`` reads the flag (and, unless overridden, the kill switch)
-    from settings. An explicit ``raw`` is a pure parse for tests/drills
-    and does not consult settings unless ``kill_switch`` is also given.
-    Engaged kill switch returns ``off`` without parsing ``raw`` at all.
+    ``raw=None`` reads the flag from settings. The kill switch is
+    consulted ALWAYS, explicit ``raw`` or not: a caller passing a raw
+    value must not be able to resurrect a surface the operator killed
+    (the raw= bypass). Only an explicit ``kill_switch=`` argument —
+    a test/drill stating the switch state outright — overrides the
+    settings read. Engaged kill switch returns ``off`` without
+    parsing ``raw`` at all.
     """
     flag = flag_for(settings_field)
-    if kill_switch is None and raw is None:
+    if kill_switch is None:
         kill_switch = kill_switch_engaged()
     if kill_switch:
         logger.warning("ai.v2.kill_switch engaged: %s forced off", flag.env_name)

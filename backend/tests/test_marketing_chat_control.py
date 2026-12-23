@@ -126,7 +126,12 @@ async def session():
             {"id": str(TENANT)},
         )
         for ddl in (
-            "CREATE TABLE public.products (id TEXT, tenant_id TEXT, title TEXT, status TEXT)",
+            "CREATE TABLE public.products (id TEXT, tenant_id TEXT, title TEXT, status TEXT, "
+            "category_id TEXT)",
+            "CREATE TABLE public.discount_rules (id TEXT, tenant_id TEXT, kind TEXT, "
+            "value NUMERIC, code TEXT, requires_code INT, ends_on DATE, starts_on DATE, "
+            "status TEXT, scope TEXT, target_id TEXT, segment_id TEXT, warehouse_id TEXT, "
+            "priority INT)",
             "CREATE TABLE public.product_images (id TEXT, tenant_id TEXT, "
             "product_id TEXT, position INT)",
             "CREATE TABLE public.product_variants (id TEXT, tenant_id TEXT, "
@@ -141,7 +146,7 @@ async def session():
         # Two ready products (ambiguity) with stock + image.
         for pid, title in (("p1", "عباية سودا"), ("p2", "فستان سهرة")):
             await conn.execute(
-                sa.text("INSERT INTO public.products VALUES (:i,:t,:title,'active')"),
+                sa.text("INSERT INTO public.products VALUES (:i,:t,:title,'active',NULL)"),
                 {"i": pid, "t": str(TENANT), "title": title},
             )
             await conn.execute(

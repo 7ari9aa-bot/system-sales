@@ -421,6 +421,27 @@ class CampaignRunStartedOut(BaseModel):
     campaign_id: str
     status: str
     total_recipients: int
+    failure_breakdown: dict[str, int] = Field(default_factory=dict)
+    preflight: dict = Field(default_factory=dict)
+
+
+class CampaignPreviewOut(BaseModel):
+    """Preflight truth the merchant approves before any blast starts."""
+
+    campaign_id: str
+    campaign_status: str
+    segment_id: str
+    channel: str
+    template: dict | None
+    segment_size: int
+    consented_count: int
+    consent_blocked_count: int
+    budget: str | None
+    cost_per_message: str | None
+    estimated_cost: str | None
+    audience_hash: str
+    approval_expires_at: str
+    approval_hash: str
 
 
 class CampaignRunStateOut(BaseModel):
@@ -439,6 +460,8 @@ class CampaignRunProgressOut(BaseModel):
     total_recipients: int
     sent_count: int
     failed_count: int
+    failure_breakdown: dict[str, int] = Field(default_factory=dict)
+    preflight: dict = Field(default_factory=dict)
     started_at: IsoInstant | None
     completed_at: IsoInstant | None
 
@@ -579,9 +602,24 @@ class JourneyStartRequest(BaseModel):
     customer_id: uuid.UUID
 
 
-class CampaignStartRequest(BaseModel):
-    campaign_id: uuid.UUID
-    segment_id: uuid.UUID | None = None
-    body: str | None = None
-    template: str | None = None
+class CampaignPreviewRequest(BaseModel):
+    segment_id: uuid.UUID
+    body: str | None = Field(default=None, max_length=4096)
+    template: str | None = Field(default=None, max_length=127)
+    template_language: str = "ar"
     channel: str = "whatsapp"
+    cost_per_message: Decimal | None = Field(default=None, ge=0)
+
+
+class CampaignStartRequest(BaseModel):
+    campaign_id: uuid.UUID | None = None
+    segment_id: uuid.UUID | None = None
+    body: str | None = Field(default=None, max_length=4096)
+    template: str | None = Field(default=None, max_length=127)
+    template_language: str = "ar"
+    channel: str = "whatsapp"
+    cost_per_message: Decimal | None = Field(default=None, ge=0)
+    # From the preview: starting without approving the preflight is refused.
+    approval_hash: str | None = None
+    approval_expires_at: datetime | None = None
+    idempotency_key: str | None = Field(default=None, max_length=127)

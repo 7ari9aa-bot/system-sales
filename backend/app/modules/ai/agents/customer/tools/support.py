@@ -251,10 +251,23 @@ async def _handover_to_human(
         "customer_agent.handoff_enabled"
     )
     if not handoff_enabled:
+        # No handover was recorded and none is coming: the result must say
+        # so plainly, because the prompt's farewell ("a team member will
+        # continue with you") is conditioned on handover_recorded — a
+        # disabled result that reads like success makes the model promise
+        # a human the shop switched off.
         return {
             "status": "handover_disabled",
             "reason": reason,
-            "message": "Handover to human staff is disabled in settings.",
+            "handover_recorded": False,
+            "customer_facing": "do_not_promise_handover",
+            "message": (
+                "Handover to human staff is disabled in settings and NO "
+                "handover was recorded. Do not tell the customer a team "
+                "member will continue with them. Keep helping them "
+                "yourself with your tools, and say plainly what you can "
+                "and cannot do."
+            ),
         }
 
     from app.modules.ai.handover import request_human_takeover
