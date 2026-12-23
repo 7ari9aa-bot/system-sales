@@ -1,17 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { Banknote, RefreshCw, Truck, X } from "lucide-react";
 import {
-  Banknote,
-  CheckCircle2,
-  ClipboardList,
-  Loader2,
-  PackageCheck,
-  RefreshCw,
-  Search,
-  Truck,
-  X,
-} from "lucide-react";
-import { Badge, Skeleton } from "@/components/dashboard/ui";
+  Card,
+  DsButton,
+  DsField,
+  DsInput,
+  DsSelect,
+  FilterBar,
+  IconButton,
+  Notice,
+  PageHeader,
+  PageState,
+  SearchInput,
+  StatusBadge,
+  Tabs,
+} from "@/components/ds";
+import "@/components/ds/ds.css";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import { formatCurrency } from "@/lib/dashboardData";
@@ -28,6 +33,7 @@ import {
   STATUS_LABELS,
   cappedAmount,
   centsMoney,
+  historyNoteLabel,
   isCounterSale,
   mayWriteOrders,
   moneyCents,
@@ -60,15 +66,25 @@ function label(pair, isAr) {
   return pair ? (isAr ? pair[0] : pair[1]) : "—";
 }
 
+/** ds StatusBadge tones: icon + text, never colour alone. */
 function statusTone(status) {
   if (status === "pending" || status === "processing") return "warning";
-  if (status === "shipped" || status === "confirmed") return "primary";
+  if (status === "shipped" || status === "confirmed") return "info";
   if (status === "delivered" || status === "completed") return "success";
   if (status === "cancelled" || status === "returned" || status === "refunded") {
-    return "destructive";
+    return "danger";
   }
-  return "muted";
+  return "neutral";
 }
+
+// Links that act as buttons wear the ds button contract (the products
+// reference pattern); real buttons are DsButton/IconButton. The one
+// remaining raw <button> is the queue row itself, which is a list
+// selection, not a button-shaped action.
+const LINK_PRIMARY =
+  "ds-btn ds-btn--primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)]";
+const MUTED = "text-[var(--ds-ink-muted)]";
+const SECTION_TITLE = "text-[15px] font-semibold text-[var(--ds-ink)]";
 
 export default function Orders() {
   const { lang } = useI18n();
@@ -94,6 +110,7 @@ export default function Orders() {
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(null);
+  const [detailReloadTick, setDetailReloadTick] = useState(0);
   const [busy, setBusy] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -197,7 +214,7 @@ export default function Orders() {
     return () => {
       live = false;
     };
-  }, [selectedId, knownNonApparel, loadDetail, isAr]);
+  }, [selectedId, knownNonApparel, loadDetail, isAr, detailReloadTick]);
 
   const visibleOrders = useMemo(() => {
     const rows = orders || [];
@@ -285,271 +302,334 @@ export default function Orders() {
 
   if (knownNonApparel) {
     return (
-      <div className="flex w-full flex-col gap-4 animate-fade-in">
-        <div className="w-full rounded-3xl border border-border bg-card p-6 shadow-card">
-          <h1 className="font-display text-[24px] font-semibold">
-            {isAr ? "الطلبات" : "Orders"}
-          </h1>
-          <p className="mt-2 max-w-2xl text-[14px] leading-7 text-muted-foreground">
-            {isAr
+      <div data-density="ledger" className="flex w-full flex-col gap-4 text-[var(--ds-ink)]">
+        <PageHeader
+          title={isAr ? "الطلبات" : "Orders"}
+          description={
+            isAr
               ? "صفحة متابعة الطلبات وتجهيزها وشحنها متاحة حاليًا لتطبيق الملابس. مبيعات متجرك ما تزال في سجل مبيعات الكاشير."
-              : "The order follow-up, preparation and shipping page is currently available for the apparel app. Your shop's sales remain in the cashier sales log."}
-          </p>
-          <Link
-            to="/cashier/sales"
-            className="mt-4 inline-flex h-10 items-center rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90"
-          >
+              : "The order follow-up, preparation and shipping page is currently available for the apparel app. Your shop's sales remain in the cashier sales log."
+          }
+        />
+        <Card>
+          <Link to="/cashier/sales" className={LINK_PRIMARY}>
             {isAr ? "فتح سجل المبيعات" : "Open the sales log"}
           </Link>
-        </div>
+        </Card>
       </div>
     );
   }
 
+  const tabLabel = isAr ? tab.labelAr : tab.labelEn;
+  const refreshing = loading && (orders?.length || 0) > 0;
+
   return (
-    <div className="flex w-full flex-col gap-4 animate-fade-in">
-      {/* Full-width page banner: what this page is, and the two numbers
-          that decide the day — orders waiting, COD cash with couriers. */}
-      <header className="w-full overflow-hidden rounded-3xl border border-border bg-gradient-to-l from-primary/15 via-card to-card p-5 shadow-card sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="flex items-center gap-3 font-display text-[26px] font-semibold tracking-tight">
-              <ClipboardList className="h-7 w-7 shrink-0 text-primary" aria-hidden="true" />
-              {isAr ? "الطلبات — يحتاج إجراء" : "Orders — needs action"}
-            </h1>
-            <p className="mt-1.5 max-w-2xl text-[13.5px] leading-6 text-muted-foreground">
-              {isAr
-                ? "طابور عمل طلبات الملابس من التأكيد والتجهيز إلى الشحنة اليدوية وتحصيل الدفع عند الاستلام وتسويته. الأقدم أولًا، وكل إجراء يُسجَّل على الخادم قبل أن يظهر هنا."
-                : "The apparel order work queue, from confirmation and preparation to manual shipment and COD collection and settlement. Oldest first; every action is recorded on the server before it shows here."}
-            </p>
-          </div>
-          <div className="flex shrink-0 flex-wrap gap-3">
-            <div className="rounded-2xl border border-border bg-card px-4 py-3">
-              <div className="text-[11.5px] font-medium text-muted-foreground">
+    <div data-density="ledger" className="flex w-full flex-col gap-4 text-[var(--ds-ink)]">
+      {/* The title follows the tab: "needs action" is one view of this
+          page, not the page itself — on «الكل» it used to claim the
+          counter sales listed below needed work. */}
+      <PageHeader
+        title={`${isAr ? "الطلبات" : "Orders"} — ${tabLabel}`}
+        description={
+          tab.id === "all"
+            ? isAr
+              ? "كل طلبات الملابس، الأحدث أولًا، بما فيها بيعات الكاشير والطلبات الملغاة والمرتجعة. بيعات الكاشير للاطلاع هنا؛ إدارتها من سجل مبيعات الكاشير."
+              : "Every apparel order, newest first, including cashier sales and cancelled or returned orders. Cashier sales are read-only here; manage them in the cashier sales log."
+            : isAr
+              ? "طابور عمل طلبات الملابس من التأكيد والتجهيز إلى الشحنة اليدوية وتحصيل الدفع عند الاستلام وتسويته. الأقدم أولًا، وكل إجراء يُسجَّل على الخادم قبل أن يظهر هنا."
+              : "The apparel order work queue, from confirmation and preparation to manual shipment and COD collection and settlement. Oldest first; every action is recorded on the server before it shows here."
+        }
+        actions={
+          <>
+            <div className="rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] bg-[var(--ds-surface)] px-4 py-3">
+              <div className={`text-[12px] font-medium ${MUTED}`}>
                 {isAr ? "المعروض في هذا التبويب" : "Shown in this tab"}
               </div>
-              <div className="mt-0.5 font-display text-[22px] font-semibold tabular-nums">
+              <div className="mt-0.5 text-[22px] font-semibold tabular-nums">
                 {orders === null ? "—" : visibleOrders.length}
                 {nextCursor ? "+" : ""}
               </div>
             </div>
-            <div className="rounded-2xl border border-border bg-card px-4 py-3">
-              <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-muted-foreground">
+            <div className="rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] bg-[var(--ds-surface)] px-4 py-3">
+              <div className={`flex items-center gap-1.5 text-[12px] font-medium ${MUTED}`}>
                 <Banknote className="h-3.5 w-3.5" aria-hidden="true" />
                 {isAr ? "نقد محصّل بانتظار التسوية" : "Collected cash awaiting settlement"}
               </div>
-              <div className="mt-0.5 font-display text-[22px] font-semibold tabular-nums">
+              <div className="mt-0.5 text-[22px] font-semibold tabular-nums">
                 {formatCurrency(Number(centsMoney(codAwaitingCents)))}
               </div>
             </div>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
 
-      {/* Tabs + search */}
-      <div className="rounded-2xl border border-border bg-card p-4 shadow-card">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label={isAr ? "تبويبات الطلبات" : "Order tabs"}>
-            {ORDER_TABS.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                role="tab"
-                aria-selected={entry.id === tabId}
-                data-testid={`orders-tab-${entry.id}`}
-                onClick={() => updateParams({ tab: entry.id === "action" ? null : entry.id })}
-                className={cn(
-                  "min-h-10 rounded-xl px-3.5 text-[13px] font-medium transition-colors",
-                  entry.id === tabId
-                    ? "bg-primary font-semibold text-primary-foreground"
-                    : "border border-border bg-surface text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {isAr ? entry.labelAr : entry.labelEn}
-              </button>
-            ))}
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="relative min-w-0 flex-1 lg:w-72 lg:flex-none">
-              <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-              <input
+      <Card style={{ padding: "var(--ds-space-3) var(--ds-space-4)" }}>
+        <FilterBar
+          ariaLabel={isAr ? "تبويبات الطلبات والبحث" : "Order tabs and search"}
+          actions={
+            <>
+              <SearchInput
+                label={isAr ? "البحث برقم الطلب" : "Search by order number"}
+                clearLabel={isAr ? "مسح البحث" : "Clear search"}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                aria-label={isAr ? "البحث برقم الطلب" : "Search by order number"}
+                onClear={() => setQuery("")}
                 placeholder={isAr ? "ابحث برقم الطلب…" : "Search by order number…"}
-                className="h-10 w-full rounded-xl border border-border bg-surface ps-9 pe-9 text-[13px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                className="w-[min(18rem,70vw)]"
               />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  aria-label={isAr ? "مسح البحث" : "Clear search"}
-                  className="absolute end-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-black/5"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setReloadTick((tick) => tick + 1)}
-              aria-label={isAr ? "تحديث القائمة" : "Refresh the list"}
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border bg-surface text-muted-foreground hover:text-foreground"
-            >
-              <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
-            </button>
-          </div>
-        </div>
+              <IconButton
+                label={isAr ? "تحديث القائمة" : "Refresh the list"}
+                variant="secondary"
+                onClick={() => setReloadTick((tick) => tick + 1)}
+              >
+                <RefreshCw size={16} aria-hidden="true" className={loading ? "animate-spin" : undefined} />
+              </IconButton>
+            </>
+          }
+        >
+          <Tabs
+            ariaLabel={isAr ? "تبويبات الطلبات" : "Order tabs"}
+            value={tabId}
+            onChange={(id) => updateParams({ tab: id === "action" ? null : id })}
+            items={ORDER_TABS.map((entry) => ({
+              value: entry.id,
+              label: isAr ? entry.labelAr : entry.labelEn,
+              // Only the open tab has an honest count; the others would
+              // need their own queries, and a guessed count is a lie.
+              count: entry.id === tabId && orders !== null ? visibleOrders.length : undefined,
+            }))}
+          />
+        </FilterBar>
         {tab.codOnly && (
-          <p className="mt-3 text-[12px] leading-5 text-muted-foreground">
+          <p className={`mt-3 text-[12px] leading-5 ${MUTED}`}>
             {isAr
               ? "يظهر هنا كل طلب مشحون أو مسلّم ما يزال له مبلغ للتحصيل من العميل، أو نقد محصّل لم يُسوَّ إلى المتجر بعد."
               : "Every shipped or delivered order that still has an amount to collect from the customer, or collected cash not yet settled to the shop."}
           </p>
         )}
-      </div>
+      </Card>
 
-      {listError && (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          <span>{listError}</span>
-          <button type="button" onClick={() => setReloadTick((tick) => tick + 1)} className="shrink-0 font-semibold underline">
-            {isAr ? "إعادة المحاولة" : "Retry"}
-          </button>
-        </div>
+      {/* Partial state: rows stay, the failure/refresh is said out loud
+          instead of blanking a queue staff are working from. */}
+      {listError && visibleOrders.length > 0 && (
+        <Notice
+          tone="danger"
+          action={{
+            label: isAr ? "إعادة المحاولة" : "Retry",
+            onClick: () => setReloadTick((tick) => tick + 1),
+          }}
+        >
+          {listError}
+        </Notice>
+      )}
+      {refreshing && !listError && (
+        <p role="status" className={`text-[12px] ${MUTED}`}>
+          {isAr ? "يتم تحديث القائمة…" : "Refreshing the list…"}
+        </p>
       )}
 
       <div className="grid w-full items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]">
-        {/* Queue */}
-        <section className="min-w-0 rounded-2xl border border-border bg-card shadow-card" aria-label={isAr ? "قائمة الطلبات" : "Orders list"}>
+        {/* Queue: cashier-ledger table density on ds tokens. The whole
+            row selects for the mouse; the order-number button is the
+            keyboard/screen-reader path to the same action. */}
+        <section
+          className="ds-card min-w-0 overflow-hidden"
+          style={{ padding: 0 }}
+          aria-label={isAr ? "قائمة الطلبات" : "Orders list"}
+          aria-busy={loading || undefined}
+        >
           {orders === null || (loading && orders.length === 0) ? (
-            <div className="space-y-3 p-4" aria-busy="true">
-              {[0, 1, 2, 3].map((row) => (
-                <Skeleton key={row} className="h-[76px] w-full" />
-              ))}
-            </div>
+            <PageState kind="loading" title={isAr ? "جارٍ تحميل الطلبات" : "Loading orders"} />
+          ) : listError && visibleOrders.length === 0 ? (
+            <PageState
+              kind="error"
+              title={isAr ? "تعذر تحميل قائمة الطلبات" : "Could not load the orders list"}
+              body={listError}
+              action={{
+                label: isAr ? "إعادة المحاولة" : "Retry",
+                onClick: () => setReloadTick((tick) => tick + 1),
+              }}
+            />
           ) : visibleOrders.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
-              <PackageCheck className="h-10 w-10 text-success" aria-hidden="true" />
-              <p className="font-display text-[16px] font-semibold">
-                {debouncedQuery
-                  ? isAr
-                    ? "لا طلب بهذا الرقم في هذا التبويب"
-                    : "No order with that number in this tab"
-                  : isAr
-                    ? "لا طلبات تحتاج إجراء هنا"
-                    : "Nothing needs action here"}
-              </p>
-              <p className="max-w-md text-[13px] leading-6 text-muted-foreground">
-                {isAr
-                  ? "عندما يصل طلب جديد أو يتقدم طلب إلى هذه المرحلة سيظهر هنا، الأقدم أولًا."
-                  : "When a new order arrives or an order reaches this stage it will appear here, oldest first."}
-              </p>
-            </div>
+            debouncedQuery ? (
+              <PageState
+                kind="empty-filtered"
+                title={isAr ? "لا طلب بهذا الرقم في هذا التبويب" : "No order with that number in this tab"}
+                body={
+                  isAr
+                    ? "جرّب رقمًا آخر، أو امسح البحث لرؤية كل طلبات هذا التبويب."
+                    : "Try another number, or clear the search to see every order in this tab."
+                }
+                action={{ label: isAr ? "مسح البحث" : "Clear search", onClick: () => setQuery("") }}
+              />
+            ) : (
+              <PageState
+                kind="empty-first"
+                title={
+                  tab.id === "all"
+                    ? isAr
+                      ? "لا طلبات هنا بعد"
+                      : "No orders here yet"
+                    : tab.id === "action"
+                      ? isAr
+                        ? "لا طلبات تحتاج إجراء هنا"
+                        : "Nothing needs action here"
+                      : isAr
+                        ? `لا طلبات في «${tabLabel}»`
+                        : `No orders in "${tabLabel}"`
+                }
+                body={
+                  tab.id === "all"
+                    ? isAr
+                      ? "عندما يصل أول طلب سيظهر هنا، الأحدث أولًا."
+                      : "When the first order arrives it will appear here, newest first."
+                    : isAr
+                      ? "عندما يصل طلب جديد أو يتقدم طلب إلى هذه المرحلة سيظهر هنا، الأقدم أولًا."
+                      : "When a new order arrives or an order reaches this stage it will appear here, oldest first."
+                }
+              />
+            )
           ) : (
-            <ul className="divide-y divide-border">
-              {visibleOrders.map((order) => {
-                const action = nextAction(order);
-                const selected = order.id === selectedId;
-                return (
-                  <li key={order.id}>
-                    <button
-                      type="button"
-                      onClick={() => selectOrder(order.id)}
-                      aria-current={selected ? "true" : undefined}
-                      data-testid={`order-row-${order.number}`}
-                      className={cn(
-                        "flex w-full flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 text-start transition-colors hover:bg-surface/70",
-                        selected && "bg-primary/5",
-                      )}
-                    >
-                      <span className="min-w-[120px]">
-                        <span className="block font-display text-[15px] font-semibold tabular-nums" dir="ltr">
-                          {order.number}
-                        </span>
-                        <span className="block text-[12px] text-muted-foreground">
-                          {formatListTime(order.created_at, lang)}
-                        </span>
-                      </span>
-                      <Badge tone={statusTone(order.status)}>
-                        {label(STATUS_LABELS[order.status], isAr)}
-                      </Badge>
-                      {isCounterSale(order) && (
-                        <Badge tone="muted">{label(CHANNEL_LABELS.pos, isAr)}</Badge>
-                      )}
-                      <span className="min-w-[110px]">
-                        <span className="block text-[14px] font-bold tabular-nums">
-                          {formatCurrency(Number(order.grand_total), false, order.currency)}
-                        </span>
-                        <span className="block text-[12px] text-muted-foreground tabular-nums">
-                          {moneyCents(order.remaining) > 0
-                            ? `${isAr ? "المتبقي" : "Remaining"} ${formatCurrency(Number(order.remaining), false, order.currency)}`
-                            : isAr
-                              ? "مدفوع بالكامل"
-                              : "Paid in full"}
-                        </span>
-                      </span>
-                      {moneyCents(order.cod_awaiting_settlement) > 0 && (
-                        <Badge tone="warning">
-                          {isAr ? "بانتظار تسوية" : "Awaiting settlement"}{" "}
-                          {formatCurrency(Number(order.cod_awaiting_settlement), false, order.currency)}
-                        </Badge>
-                      )}
-                      <span className="ms-auto inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-primary">
-                        {action === "ship" && <Truck className="h-4 w-4" aria-hidden="true" />}
-                        {(action === "collect_cod" || action === "settle_cod") && (
-                          <Banknote className="h-4 w-4" aria-hidden="true" />
-                        )}
-                        {label(ACTION_LABELS[action], isAr)}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {nextCursor && (
-            <div className="border-t border-border p-4">
-              <button
-                type="button"
-                onClick={loadMore}
-                disabled={loadingMore}
-                className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-[13px] font-semibold disabled:opacity-60"
-              >
-                {loadingMore && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                {isAr ? "تحميل المزيد" : "Load more"}
-              </button>
-            </div>
+            <>
+              <div className="overflow-x-auto">
+                <table className="ds-table" aria-label={isAr ? "قائمة الطلبات" : "Orders list"}>
+                  <thead>
+                    <tr>
+                      <th scope="col">{isAr ? "الطلب" : "Order"}</th>
+                      <th scope="col">{isAr ? "الحالة" : "Status"}</th>
+                      <th scope="col" className="ds-num">{isAr ? "الإجمالي" : "Total"}</th>
+                      <th scope="col">{isAr ? "الإجراء التالي" : "Next action"}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleOrders.map((order) => {
+                      const action = nextAction(order);
+                      const selected = order.id === selectedId;
+                      return (
+                        <tr
+                          key={order.id}
+                          onClick={() => selectOrder(order.id)}
+                          className={cn("cursor-pointer", selected && "bg-[var(--ds-selected)]")}
+                        >
+                          <td>
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                selectOrder(order.id);
+                              }}
+                              aria-current={selected ? "true" : undefined}
+                              data-testid={`order-row-${order.number}`}
+                              className="block min-h-[44px] py-1 text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)]"
+                            >
+                              <span className="block text-[14px] font-semibold tabular-nums" dir="ltr">
+                                {order.number}
+                              </span>
+                              <span className={`block text-[12px] ${MUTED}`}>
+                                {formatListTime(order.created_at, lang)}
+                              </span>
+                            </button>
+                          </td>
+                          <td>
+                            <span className="flex flex-wrap items-center gap-1.5 py-1">
+                              <StatusBadge tone={statusTone(order.status)}>
+                                {label(STATUS_LABELS[order.status], isAr)}
+                              </StatusBadge>
+                              {isCounterSale(order) && (
+                                <StatusBadge tone="neutral">{label(CHANNEL_LABELS.pos, isAr)}</StatusBadge>
+                              )}
+                              {moneyCents(order.cod_awaiting_settlement) > 0 && (
+                                <StatusBadge tone="warning">
+                                  {isAr ? "بانتظار تسوية" : "Awaiting settlement"}{" "}
+                                  <span className="tabular-nums">
+                                    {formatCurrency(Number(order.cod_awaiting_settlement), false, order.currency)}
+                                  </span>
+                                </StatusBadge>
+                              )}
+                            </span>
+                          </td>
+                          <td className="ds-num">
+                            <span className="block py-1">
+                              <span className="block text-[14px] font-bold tabular-nums">
+                                {formatCurrency(Number(order.grand_total), false, order.currency)}
+                              </span>
+                              <span className={`block text-[12px] tabular-nums ${MUTED}`}>
+                                {moneyCents(order.remaining) > 0
+                                  ? `${isAr ? "المتبقي" : "Remaining"} ${formatCurrency(Number(order.remaining), false, order.currency)}`
+                                  : isAr
+                                    ? "مدفوع بالكامل"
+                                    : "Paid in full"}
+                              </span>
+                            </span>
+                          </td>
+                          <td>
+                            <span className="inline-flex items-center gap-1.5 py-1 text-[13px] font-semibold text-[var(--ds-action-soft-ink)]">
+                              {action === "ship" && <Truck className="h-4 w-4" aria-hidden="true" />}
+                              {(action === "collect_cod" || action === "settle_cod") && (
+                                <Banknote className="h-4 w-4" aria-hidden="true" />
+                              )}
+                              {label(ACTION_LABELS[action], isAr)}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {/* Cursor pagination, said honestly: the API gives no total
+                  or page count, so this is a range + load-more footer,
+                  never invented page numbers. */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ds-line)] px-4 py-3">
+                <span className={`text-[12px] tabular-nums ${MUTED}`} role="status">
+                  {isAr
+                    ? `المعروض ${visibleOrders.length}${nextCursor ? "، وهناك المزيد" : ""}`
+                    : `Showing ${visibleOrders.length}${nextCursor ? ", more available" : ""}`}
+                </span>
+                {nextCursor && (
+                  <DsButton variant="secondary" onClick={loadMore} loading={loadingMore}>
+                    {isAr ? "تحميل المزيد" : "Load more"}
+                  </DsButton>
+                )}
+              </div>
+            </>
           )}
         </section>
 
         {/* Detail + actions */}
         <section
           ref={detailRef}
-          className="min-w-0 scroll-mt-4 rounded-2xl border border-border bg-card shadow-card xl:sticky xl:top-4"
+          className="ds-card min-w-0 scroll-mt-4 xl:sticky xl:top-4"
+          style={{ padding: 0 }}
           aria-label={isAr ? "تفاصيل الطلب" : "Order details"}
+          aria-busy={detailLoading || undefined}
         >
           {!selectedId ? (
-            <div className="px-6 py-14 text-center">
-              <ClipboardList className="mx-auto h-10 w-10 text-muted-foreground" aria-hidden="true" />
-              <p className="mt-3 font-display text-[16px] font-semibold">
-                {isAr ? "اختر طلبًا من القائمة" : "Choose an order from the list"}
-              </p>
-              <p className="mx-auto mt-1 max-w-sm text-[13px] leading-6 text-muted-foreground">
-                {isAr
+            <PageState
+              kind="empty-first"
+              title={isAr ? "اختر طلبًا من القائمة" : "Choose an order from the list"}
+              body={
+                isAr
                   ? "ستظهر هنا بنود الطلب وسجل الدفع والشحنات، مع الإجراء التالي المطلوب فقط."
-                  : "Its items, payment ledger and shipments will appear here, with only the next action it needs."}
-              </p>
-            </div>
+                  : "Its items, payment ledger and shipments will appear here, with only the next action it needs."
+              }
+            />
           ) : detailLoading && !detail ? (
-            <div className="space-y-3 p-5" aria-busy="true">
-              <Skeleton className="h-8 w-40" />
-              <Skeleton className="h-24 w-full" />
-              <Skeleton className="h-24 w-full" />
-            </div>
+            <PageState kind="loading" title={isAr ? "جارٍ تحميل تفاصيل الطلب" : "Loading order details"} />
           ) : detailError ? (
-            <div role="alert" className="m-5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              {detailError}
-            </div>
+            <PageState
+              kind="error"
+              title={isAr ? "تعذر تحميل تفاصيل الطلب" : "Could not load the order details"}
+              body={detailError}
+              action={{
+                label: isAr ? "إعادة المحاولة" : "Retry",
+                onClick: () => setDetailReloadTick((tick) => tick + 1),
+              }}
+              secondaryAction={{
+                label: isAr ? "إغلاق التفاصيل" : "Close details",
+                onClick: () => updateParams({ order: null }),
+              }}
+            />
           ) : detail ? (
             <OrderDetail
               detail={detail}
@@ -623,24 +703,20 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
     );
   }
 
-  const inputClass =
-    "h-10 w-full rounded-xl border border-border bg-surface px-3 text-[13px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-60";
-  const primaryBtn =
-    "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60";
-  const ghostBtn =
-    "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 text-[13px] font-semibold disabled:opacity-60";
+  const formPanel =
+    "space-y-3 rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] bg-[var(--ds-surface-subtle)] p-4";
 
   return (
-    <div className="p-5">
+    <div className="p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-display text-[20px] font-semibold tabular-nums" dir="ltr">
+          <h2 className="text-[20px] font-semibold tabular-nums" dir="ltr">
             {order.number}
           </h2>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <Badge tone={statusTone(order.status)}>{label(STATUS_LABELS[order.status], isAr)}</Badge>
+            <StatusBadge tone={statusTone(order.status)}>{label(STATUS_LABELS[order.status], isAr)}</StatusBadge>
             <span className="text-[13px] font-bold tabular-nums">{money(order.grand_total)}</span>
-            <span className="text-[12px] text-muted-foreground tabular-nums">
+            <span className="text-[12px] text-[var(--ds-ink-muted)] tabular-nums">
               {/* net_collected is the settled side, authorized COD
                   included — calling it "received" would claim courier
                   cash already sits in the shop. */}
@@ -650,43 +726,43 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
             </span>
           </div>
         </div>
-        <button
-          type="button"
+        <IconButton
+          label={isAr ? "إغلاق التفاصيل" : "Close details"}
+          variant="secondary"
           onClick={onClose}
-          aria-label={isAr ? "إغلاق التفاصيل" : "Close details"}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-border text-muted-foreground hover:text-foreground"
         >
-          <X className="h-4 w-4" />
-        </button>
+          <X size={16} aria-hidden="true" />
+        </IconButton>
       </div>
 
       {notice && (
-        <p role="status" className="mt-4 flex items-center gap-2 rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-[13px] font-medium text-success">
-          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {notice}
-        </p>
+        <div className="mt-4">
+          <Notice tone="success">{notice}</Notice>
+        </div>
       )}
       {(actionError || formError) && (
-        <p role="alert" className="mt-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-[13px] text-destructive">
-          {actionError || formError}
-        </p>
+        <div className="mt-4">
+          <Notice tone="danger">{actionError || formError}</Notice>
+        </div>
       )}
       {!canWrite && !isCounterSale(order) && (
-        <p className="mt-4 rounded-xl border border-border bg-surface px-4 py-3 text-[13px] text-muted-foreground">
-          {isAr
-            ? "حسابك يستطيع قراءة الطلبات دون تنفيذ إجراءات عليها. اطلب صلاحية كتابة الطلبات من مالك المتجر."
-            : "Your account can read orders but not act on them. Ask the shop owner for the orders write permission."}
-        </p>
+        <div className="mt-4">
+          <Notice tone="info">
+            {isAr
+              ? "حسابك يستطيع قراءة الطلبات دون تنفيذ إجراءات عليها. اطلب صلاحية كتابة الطلبات من مالك المتجر."
+              : "Your account can read orders but not act on them. Ask the shop owner for the orders write permission."}
+          </Notice>
+        </div>
       )}
 
       {/* Items */}
-      <h3 className="mt-6 font-display text-[15px] font-semibold">{isAr ? "بنود الطلب" : "Items"}</h3>
-      <ul className="mt-2 divide-y divide-border rounded-xl border border-border">
+      <h3 className={`mt-6 ${SECTION_TITLE}`}>{isAr ? "بنود الطلب" : "Items"}</h3>
+      <ul className="mt-2 divide-y divide-[var(--ds-line)] rounded-[var(--ds-radius-md)] border border-[var(--ds-line)]">
         {(order.items || []).map((item) => (
-          <li key={item.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px]">
+          <li key={item.id} className="flex items-center justify-between gap-3 px-4 py-2 text-[13px]">
             <span className="min-w-0">
-              <span className="block truncate font-medium">{item.title}</span>
-              <span className="block text-[12px] text-muted-foreground tabular-nums" dir="ltr">
+              <span className="block truncate font-medium"><bdi>{item.title}</bdi></span>
+              <span className="block text-[12px] text-[var(--ds-ink-muted)] tabular-nums" dir="ltr">
                 {item.sku || "—"} × {item.quantity}
               </span>
             </span>
@@ -694,8 +770,8 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-[12.5px] leading-6 text-muted-foreground">
-        <span className="font-semibold text-foreground">{isAr ? "عنوان الشحن: " : "Shipping address: "}</span>
+      <p className="mt-3 text-[13px] leading-6 text-[var(--ds-ink-muted)]">
+        <span className="font-semibold text-[var(--ds-ink)]">{isAr ? "عنوان الشحن: " : "Shipping address: "}</span>
         {order.shipping_address
           ? Object.values(order.shipping_address)
               .filter((value) => typeof value === "string" || typeof value === "number")
@@ -706,7 +782,7 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
         {order.shipping_method && (
           <>
             {" · "}
-            <span className="font-semibold text-foreground">{isAr ? "طريقة الشحن: " : "Method: "}</span>
+            <span className="font-semibold text-[var(--ds-ink)]">{isAr ? "طريقة الشحن: " : "Method: "}</span>
             {order.shipping_method}
           </>
         )}
@@ -716,15 +792,15 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
           and its money lives in the cashier. Offering prepare/ship/COD
           actions here is how it polluted the queue in the first place. */}
       {isCounterSale(order) && (
-        <div className="mt-6 rounded-2xl border border-border bg-surface/50 p-4">
-          <p className="text-[13px] leading-6 text-muted-foreground">
+        <div className="mt-6 rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] bg-[var(--ds-surface-subtle)] p-4">
+          <p className="text-[13px] leading-6 text-[var(--ds-ink-muted)]">
             {isAr
               ? "هذه بيعة كاشير اكتملت عند الكاونتر وسُلّمت بضاعتها للعميل، فلا تحتاج تجهيزًا ولا شحنًا ولا تحصيلًا من هنا. إدارتها وإرجاعها من سجل مبيعات الكاشير."
               : "This is a cashier sale completed at the counter and handed to the customer, so it needs no preparation, shipping or collection here. Manage or return it from the cashier sales log."}
           </p>
           <Link
             to="/cashier/sales"
-            className="mt-3 inline-flex h-10 items-center rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90"
+            className={`${LINK_PRIMARY} mt-3`}
           >
             {isAr ? "فتح سجل المبيعات" : "Open the sales log"}
           </Link>
@@ -735,49 +811,44 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
       {canWrite && !isCounterSale(order) && (
         <div className="mt-6 space-y-4">
           {order.status === "pending" && (
-            <button
-              type="button"
+            <DsButton
               disabled={Boolean(busy)}
+              loading={busy === "status-confirmed"}
               onClick={() => changeStatus("confirmed", "تم تأكيد الطلب.", "Order confirmed.")}
-              className={primaryBtn}
             >
-              {busy === "status-confirmed" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               {isAr ? "تأكيد الطلب" : "Confirm order"}
-            </button>
+            </DsButton>
           )}
           {order.status === "confirmed" && (
-            <button
-              type="button"
+            <DsButton
               disabled={Boolean(busy)}
+              loading={busy === "status-processing"}
               onClick={() => changeStatus("processing", "بدأ تجهيز الطلب.", "Preparation started.")}
-              className={primaryBtn}
             >
-              {busy === "status-processing" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               {isAr ? "بدء التجهيز" : "Start preparing"}
-            </button>
+            </DsButton>
           )}
           {order.status === "delivered" && awaitingPayments.length === 0 && collectableCents === 0 && (
-            <button
-              type="button"
+            <DsButton
               disabled={Boolean(busy)}
+              loading={busy === "status-completed"}
               onClick={() => changeStatus("completed", "اكتمل الطلب.", "Order completed.")}
-              className={primaryBtn}
             >
-              {busy === "status-completed" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               {isAr ? "إتمام الطلب" : "Complete order"}
-            </button>
+            </DsButton>
           )}
           {(order.status === "pending" || order.status === "confirmed") &&
             (confirmingCancel ? (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
+              <div className="flex flex-wrap items-center gap-2 rounded-[var(--ds-radius-md)] border border-[var(--ds-danger)] bg-[var(--ds-danger-soft)] p-3">
                 <span className="text-[13px] font-medium">
                   {isAr
                     ? "إلغاء الطلب يحرر المخزون المحجوز له. هل أنت متأكد؟"
                     : "Cancelling releases the stock reserved for this order. Are you sure?"}
                 </span>
-                <button
-                  type="button"
+                <DsButton
+                  variant="danger"
                   disabled={Boolean(busy)}
+                  loading={busy === "cancel"}
                   onClick={() =>
                     act(
                       "cancel",
@@ -786,24 +857,23 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
                       "Order cancelled and reserved stock released.",
                     )
                   }
-                  className="inline-flex min-h-9 items-center rounded-lg bg-destructive px-3.5 text-[13px] font-semibold text-destructive-foreground disabled:opacity-60"
                 >
                   {isAr ? "نعم، إلغاء الطلب" : "Yes, cancel it"}
-                </button>
-                <button type="button" onClick={() => setConfirmingCancel(false)} className={ghostBtn}>
+                </DsButton>
+                <DsButton variant="secondary" onClick={() => setConfirmingCancel(false)}>
                   {isAr ? "تراجع" : "Keep order"}
-                </button>
+                </DsButton>
               </div>
             ) : (
-              <button type="button" onClick={() => setConfirmingCancel(true)} className={ghostBtn}>
+              <DsButton variant="secondary" onClick={() => setConfirmingCancel(true)}>
                 {isAr ? "إلغاء الطلب" : "Cancel order"}
-              </button>
+              </DsButton>
             ))}
 
           {/* Manual shipment */}
           {order.status === "processing" && (
             <form
-              className="space-y-3 rounded-2xl border border-border bg-surface/50 p-4"
+              className={formPanel}
               onSubmit={(event) => {
                 event.preventDefault();
                 act(
@@ -822,44 +892,40 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
                 );
               }}
             >
-              <h3 className="flex items-center gap-2 font-display text-[15px] font-semibold">
-                <Truck className="h-4 w-4 text-primary" aria-hidden="true" />
+              <h3 className={`flex items-center gap-2 ${SECTION_TITLE}`}>
+                <Truck className="h-4 w-4 text-[var(--ds-action-soft-ink)]" aria-hidden="true" />
                 {isAr ? "تسجيل شحنة يدوية" : "Record a manual shipment"}
               </h3>
-              <p className="text-[12.5px] leading-6 text-muted-foreground">
+              <p className="text-[13px] leading-6 text-[var(--ds-ink-muted)]">
                 {isAr
                   ? "سلّم الطرد لشركة الشحن أو المندوب الذي تتعامل معه، ثم سجّل بياناته هنا. لا توجد شركة شحن خارجية مرتبطة تلقائيًا."
                   : "Hand the parcel to the courier you work with, then record its details here. No external carrier is connected automatically."}
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block text-[12.5px] font-medium">
-                  {isAr ? "شركة الشحن أو المندوب" : "Carrier or courier"}
-                  <input value={carrier} onChange={(e) => setCarrier(e.target.value)} maxLength={63} className={cn(inputClass, "mt-1.5")} placeholder={isAr ? "مثال: مندوب المتجر" : "e.g. Shop courier"} />
-                </label>
-                <label className="block text-[12.5px] font-medium">
-                  {isAr ? "رقم التتبع أو البوليصة" : "Tracking / waybill number"}
-                  <input value={tracking} onChange={(e) => setTracking(e.target.value)} maxLength={127} dir="ltr" className={cn(inputClass, "mt-1.5 text-start")} />
-                </label>
+                <DsField label={isAr ? "شركة الشحن أو المندوب" : "Carrier or courier"} htmlFor="order-ship-carrier">
+                  <DsInput id="order-ship-carrier" value={carrier} onChange={(e) => setCarrier(e.target.value)} maxLength={63} placeholder={isAr ? "مثال: مندوب المتجر" : "e.g. Shop courier"} />
+                </DsField>
+                <DsField label={isAr ? "رقم التتبع أو البوليصة" : "Tracking / waybill number"} htmlFor="order-ship-tracking">
+                  <DsInput id="order-ship-tracking" value={tracking} onChange={(e) => setTracking(e.target.value)} maxLength={127} dir="ltr" className="text-start tabular-nums" />
+                </DsField>
               </div>
-              <label className="block text-[12.5px] font-medium">
-                {isAr ? "ملاحظة (اختيارية)" : "Note (optional)"}
-                <input value={shipNote} onChange={(e) => setShipNote(e.target.value)} maxLength={512} className={cn(inputClass, "mt-1.5")} />
-              </label>
-              <button type="submit" disabled={Boolean(busy)} className={primaryBtn}>
-                {busy === "shipment" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              <DsField label={isAr ? "ملاحظة (اختيارية)" : "Note (optional)"} htmlFor="order-ship-note">
+                <DsInput id="order-ship-note" value={shipNote} onChange={(e) => setShipNote(e.target.value)} maxLength={512} />
+              </DsField>
+              <DsButton type="submit" disabled={Boolean(busy)} loading={busy === "shipment"}>
                 {isAr ? "تسجيل الشحنة" : "Record shipment"}
-              </button>
+              </DsButton>
             </form>
           )}
 
           {/* Shipment progression */}
           {order.status === "shipped" && latestShipment && nextShipment && (
-            <div className="rounded-2xl border border-border bg-surface/50 p-4">
-              <h3 className="flex items-center gap-2 font-display text-[15px] font-semibold">
-                <Truck className="h-4 w-4 text-primary" aria-hidden="true" />
+            <div className="rounded-[var(--ds-radius-lg)] border border-[var(--ds-line)] bg-[var(--ds-surface-subtle)] p-4">
+              <h3 className={`flex items-center gap-2 ${SECTION_TITLE}`}>
+                <Truck className="h-4 w-4 text-[var(--ds-action-soft-ink)]" aria-hidden="true" />
                 {isAr ? "حالة الشحنة" : "Shipment status"}
               </h3>
-              <p className="mt-1.5 text-[13px] text-muted-foreground">
+              <p className="mt-1.5 text-[13px] text-[var(--ds-ink-muted)]">
                 {label(SHIPMENT_STATUS_LABELS[latestShipment.status], isAr)}
                 {latestShipment.carrier && ` · ${latestShipment.carrier}`}
                 {latestShipment.tracking_number && (
@@ -869,9 +935,10 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
                   </>
                 )}
               </p>
-              <button
-                type="button"
+              <DsButton
+                className="mt-3"
                 disabled={Boolean(busy)}
+                loading={busy === "shipment-status"}
                 onClick={() =>
                   act(
                     "shipment-status",
@@ -888,23 +955,21 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
                       : "Shipment status updated.",
                   )
                 }
-                className={cn(primaryBtn, "mt-3")}
               >
-                {busy === "shipment-status" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                 {nextShipment === "picked_up" &&
                   (isAr ? "تأكيد استلام شركة الشحن للطرد" : "Confirm courier pickup")}
                 {nextShipment === "in_transit" &&
                   (isAr ? "تعليم الشحنة في الطريق" : "Mark in transit")}
                 {nextShipment === "delivered" &&
                   (isAr ? "تأكيد التسليم إلى العميل" : "Confirm delivery to customer")}
-              </button>
+              </DsButton>
             </div>
           )}
 
           {/* COD collection */}
           {["shipped", "delivered", "completed"].includes(order.status) && collectableCents > 0 && (
             <form
-              className="space-y-3 rounded-2xl border border-warning/40 bg-warning/5 p-4"
+              className="space-y-3 rounded-[var(--ds-radius-lg)] border border-[var(--ds-warning)] bg-[var(--ds-warning-soft)] p-4"
               onSubmit={(event) => {
                 event.preventDefault();
                 const amount = cappedAmount(codAmount, collectableCents);
@@ -929,29 +994,26 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
                 );
               }}
             >
-              <h3 className="flex items-center gap-2 font-display text-[15px] font-semibold">
-                <Banknote className="h-4 w-4 text-warning" aria-hidden="true" />
+              <h3 className={`flex items-center gap-2 ${SECTION_TITLE}`}>
+                <Banknote className="h-4 w-4 text-[var(--ds-warning)]" aria-hidden="true" />
                 {isAr ? "تحصيل الدفع عند الاستلام" : "Collect cash on delivery"}
               </h3>
-              <p className="text-[12.5px] leading-6 text-muted-foreground">
+              <p className="text-[13px] leading-6 text-[var(--ds-ink-muted)]">
                 {isAr
                   ? `سجّل النقد الذي حصّله المندوب من العميل فعلًا، بحد أقصى المتبقي ${money(centsMoney(collectableCents))}. لن يُحتسب مستلمًا في المتجر حتى تسجّل تسويته.`
                   : `Record the cash the courier actually collected from the customer, up to the remaining ${money(centsMoney(collectableCents))}. It does not count as received by the shop until you settle it.`}
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block text-[12.5px] font-medium">
-                  {isAr ? "المبلغ المحصّل" : "Collected amount"}
-                  <input value={codAmount} onChange={(e) => setCodAmount(e.target.value)} inputMode="decimal" dir="ltr" className={cn(inputClass, "mt-1.5 text-start tabular-nums")} />
-                </label>
-                <label className="block text-[12.5px] font-medium">
-                  {isAr ? "المندوب أو رقم البوليصة" : "Courier or waybill"}
-                  <input value={codRef} onChange={(e) => setCodRef(e.target.value)} maxLength={255} className={cn(inputClass, "mt-1.5")} />
-                </label>
+                <DsField label={isAr ? "المبلغ المحصّل" : "Collected amount"} htmlFor="order-cod-amount">
+                  <DsInput id="order-cod-amount" value={codAmount} onChange={(e) => setCodAmount(e.target.value)} inputMode="decimal" dir="ltr" className="text-start tabular-nums" />
+                </DsField>
+                <DsField label={isAr ? "المندوب أو رقم البوليصة" : "Courier or waybill"} htmlFor="order-cod-ref">
+                  <DsInput id="order-cod-ref" value={codRef} onChange={(e) => setCodRef(e.target.value)} maxLength={255} />
+                </DsField>
               </div>
-              <button type="submit" disabled={Boolean(busy)} className={primaryBtn}>
-                {busy === "cod-collection" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              <DsButton type="submit" disabled={Boolean(busy)} loading={busy === "cod-collection"}>
                 {isAr ? "تسجيل التحصيل" : "Record collection"}
-              </button>
+              </DsButton>
             </form>
           )}
 
@@ -959,7 +1021,7 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
           {awaitingPayments.map((payment) => (
             <form
               key={payment.id}
-              className="space-y-3 rounded-2xl border border-primary/30 bg-primary/5 p-4"
+              className="space-y-3 rounded-[var(--ds-radius-lg)] border border-[var(--ds-action)] bg-[var(--ds-action-soft)] p-4"
               onSubmit={(event) => {
                 event.preventDefault();
                 const amount = cappedAmount(
@@ -987,44 +1049,45 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
                 );
               }}
             >
-              <h3 className="flex items-center gap-2 font-display text-[15px] font-semibold">
-                <Banknote className="h-4 w-4 text-primary" aria-hidden="true" />
+              <h3 className={`flex items-center gap-2 ${SECTION_TITLE}`}>
+                <Banknote className="h-4 w-4 text-[var(--ds-action-soft-ink)]" aria-hidden="true" />
                 {isAr ? "تسوية نقد محصّل" : "Settle collected cash"}
               </h3>
-              <p className="text-[12.5px] leading-6 text-muted-foreground">
+              <p className="text-[13px] leading-6 text-[var(--ds-ink-muted)]">
                 {isAr
                   ? `المندوب يحتفظ بمبلغ ${money(payment.amount)}${payment.provider_ref ? ` (${payment.provider_ref})` : ""}. سجّل ما سلّمه إلى المتجر فعلًا؛ التسليم الجزئي يبقي الباقي بانتظار التسوية.`
                   : `The courier holds ${money(payment.amount)}${payment.provider_ref ? ` (${payment.provider_ref})` : ""}. Record what was actually handed to the shop; a partial handover leaves the rest awaiting settlement.`}
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block text-[12.5px] font-medium">
-                  {isAr ? "المبلغ المسلّم إلى المتجر" : "Amount handed to the shop"}
-                  <input
+                <DsField
+                  label={isAr ? "المبلغ المسلّم إلى المتجر" : "Amount handed to the shop"}
+                  htmlFor={`order-settle-amount-${payment.id}`}
+                >
+                  <DsInput
+                    id={`order-settle-amount-${payment.id}`}
                     value={settleAmounts[payment.id] ?? payment.amount}
                     onChange={(e) =>
                       setSettleAmounts((previous) => ({ ...previous, [payment.id]: e.target.value }))
                     }
                     inputMode="decimal"
                     dir="ltr"
-                    className={cn(inputClass, "mt-1.5 text-start tabular-nums")}
+                    className="text-start tabular-nums"
                   />
-                </label>
-                <label className="block text-[12.5px] font-medium">
-                  {isAr ? "مرجع التسليم (اختياري)" : "Settlement reference (optional)"}
-                  <input value={settleRef} onChange={(e) => setSettleRef(e.target.value)} maxLength={255} className={cn(inputClass, "mt-1.5")} />
-                </label>
+                </DsField>
+                <DsField label={isAr ? "مرجع التسليم (اختياري)" : "Settlement reference (optional)"} htmlFor={`order-settle-ref-${payment.id}`}>
+                  <DsInput id={`order-settle-ref-${payment.id}`} value={settleRef} onChange={(e) => setSettleRef(e.target.value)} maxLength={255} />
+                </DsField>
               </div>
-              <button type="submit" disabled={Boolean(busy)} className={primaryBtn}>
-                {busy === `cod-settle-${payment.id}` && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              <DsButton type="submit" disabled={Boolean(busy)} loading={busy === `cod-settle-${payment.id}`}>
                 {isAr ? "تسجيل التسوية" : "Record settlement"}
-              </button>
+              </DsButton>
             </form>
           ))}
 
           {/* Manual payment already received (prepaid orders) */}
           {!["cancelled", "returned", "refunded"].includes(order.status) && collectableCents > 0 && (
             <form
-              className="space-y-3 rounded-2xl border border-border bg-surface/50 p-4"
+              className={formPanel}
               onSubmit={(event) => {
                 event.preventDefault();
                 const amount = cappedAmount(payAmount, collectableCents);
@@ -1045,60 +1108,57 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
                 );
               }}
             >
-              <h3 className="font-display text-[15px] font-semibold">
+              <h3 className={SECTION_TITLE}>
                 {isAr ? "تسجيل دفع مستلم فعليًا" : "Record a payment already received"}
               </h3>
-              <p className="text-[12.5px] leading-6 text-muted-foreground">
+              <p className="text-[13px] leading-6 text-[var(--ds-ink-muted)]">
                 {isAr
                   ? "للدفع الذي وصل إلى المتجر فعلًا (نقدًا أو تحويلًا أو غيره)، بحد أقصى المتبقي. نقد المندوب يُسجَّل من تحصيل الدفع عند الاستلام أعلاه، لا من هنا."
                   : "For money that actually reached the shop (cash, transfer, etc.), up to the remaining balance. Courier cash belongs in the COD collection above, not here."}
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block text-[12.5px] font-medium">
-                  {isAr ? "طريقة الدفع" : "Payment method"}
-                  <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)} className={cn(inputClass, "mt-1.5")}>
+                <DsField label={isAr ? "طريقة الدفع" : "Payment method"} htmlFor="order-pay-method">
+                  <DsSelect id="order-pay-method" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
                     {["cash", "card", "wallet", "bank_transfer", "manual"].map((method) => (
                       <option key={method} value={method}>
                         {label(PAYMENT_METHOD_LABELS[method], isAr)}
                       </option>
                     ))}
-                  </select>
-                </label>
-                <label className="block text-[12.5px] font-medium">
-                  {isAr ? "المبلغ" : "Amount"}
-                  <input value={payAmount} onChange={(e) => setPayAmount(e.target.value)} inputMode="decimal" dir="ltr" className={cn(inputClass, "mt-1.5 text-start tabular-nums")} />
-                </label>
+                  </DsSelect>
+                </DsField>
+                <DsField label={isAr ? "المبلغ" : "Amount"} htmlFor="order-pay-amount">
+                  <DsInput id="order-pay-amount" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} inputMode="decimal" dir="ltr" className="text-start tabular-nums" />
+                </DsField>
               </div>
-              <button type="submit" disabled={Boolean(busy)} className={ghostBtn}>
-                {busy === "manual-payment" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              <DsButton type="submit" variant="secondary" disabled={Boolean(busy)} loading={busy === "manual-payment"}>
                 {isAr ? "تسجيل الدفع" : "Record payment"}
-              </button>
+              </DsButton>
             </form>
           )}
         </div>
       )}
 
       {/* Payment ledger */}
-      <h3 className="mt-6 font-display text-[15px] font-semibold">
+      <h3 className={`mt-6 ${SECTION_TITLE}`}>
         {isAr ? "سجل الدفع والتحصيل" : "Payment and collection ledger"}
       </h3>
       {payments.length === 0 ? (
-        <p className="mt-2 text-[13px] text-muted-foreground">
+        <p className="mt-2 text-[13px] text-[var(--ds-ink-muted)]">
           {isAr ? "لا دفعات مسجلة على هذا الطلب بعد." : "No payments recorded on this order yet."}
         </p>
       ) : (
-        <ul className="mt-2 divide-y divide-border rounded-xl border border-border">
+        <ul className="mt-2 divide-y divide-[var(--ds-line)] rounded-[var(--ds-radius-md)] border border-[var(--ds-line)]">
           {payments.map((payment) => (
-            <li key={payment.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2.5 text-[13px]">
+            <li key={payment.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-[13px]">
               <span className="font-semibold tabular-nums">{money(payment.amount)}</span>
               <span>{label(PAYMENT_METHOD_LABELS[payment.method], isAr)}</span>
-              <Badge tone={payment.status === "captured" ? "success" : payment.status === "authorized" ? "warning" : "muted"}>
+              <StatusBadge tone={payment.status === "captured" ? "success" : payment.status === "authorized" ? "warning" : "neutral"}>
                 {label(PAYMENT_STATUS_LABELS[payment.status], isAr)}
-              </Badge>
+              </StatusBadge>
               {payment.provider_ref && (
-                <span className="text-[12px] text-muted-foreground">{payment.provider_ref}</span>
+                <span className="text-[12px] text-[var(--ds-ink-muted)]"><bdi>{payment.provider_ref}</bdi></span>
               )}
-              <span className="ms-auto text-[12px] text-muted-foreground">
+              <span className="ms-auto text-[12px] text-[var(--ds-ink-muted)]">
                 {formatListTime(payment.paid_at || payment.created_at, lang)}
               </span>
             </li>
@@ -1109,19 +1169,19 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
       {/* Shipments + history */}
       {shipments.length > 0 && (
         <>
-          <h3 className="mt-6 font-display text-[15px] font-semibold">{isAr ? "الشحنات" : "Shipments"}</h3>
-          <ul className="mt-2 divide-y divide-border rounded-xl border border-border">
+          <h3 className={`mt-6 ${SECTION_TITLE}`}>{isAr ? "الشحنات" : "Shipments"}</h3>
+          <ul className="mt-2 divide-y divide-[var(--ds-line)] rounded-[var(--ds-radius-md)] border border-[var(--ds-line)]">
             {shipments.map((shipment) => (
-              <li key={shipment.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2.5 text-[13px]">
-                <Truck className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                <span className="font-medium">{shipment.carrier || (isAr ? "شحنة يدوية" : "Manual shipment")}</span>
+              <li key={shipment.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-[13px]">
+                <Truck className="h-4 w-4 text-[var(--ds-ink-muted)]" aria-hidden="true" />
+                <span className="font-medium"><bdi>{shipment.carrier || (isAr ? "شحنة يدوية" : "Manual shipment")}</bdi></span>
                 {shipment.tracking_number && (
-                  <span dir="ltr" className="tabular-nums text-muted-foreground">{shipment.tracking_number}</span>
+                  <span dir="ltr" className="tabular-nums text-[var(--ds-ink-muted)]">{shipment.tracking_number}</span>
                 )}
-                <Badge tone={shipment.status === "delivered" ? "success" : "primary"}>
+                <StatusBadge tone={shipment.status === "delivered" ? "success" : "info"}>
                   {label(SHIPMENT_STATUS_LABELS[shipment.status], isAr)}
-                </Badge>
-                <span className="ms-auto text-[12px] text-muted-foreground">
+                </StatusBadge>
+                <span className="ms-auto text-[12px] text-[var(--ds-ink-muted)]">
                   {formatListTime(shipment.delivered_at || shipment.shipped_at, lang)}
                 </span>
               </li>
@@ -1132,15 +1192,15 @@ function OrderDetail({ detail, isAr, lang, canWrite, busy, actionError, notice, 
 
       {history.length > 0 && (
         <>
-          <h3 className="mt-6 font-display text-[15px] font-semibold">{isAr ? "سجل حالة الطلب" : "Status history"}</h3>
+          <h3 className={`mt-6 ${SECTION_TITLE}`}>{isAr ? "سجل حالة الطلب" : "Status history"}</h3>
           <ol className="mt-2 space-y-1.5">
             {history.map((entry) => (
-              <li key={entry.id} className="flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted-foreground">
-                <span className="font-medium text-foreground">
+              <li key={entry.id} className="flex flex-wrap items-center gap-x-2 text-[13px] text-[var(--ds-ink-muted)]">
+                <span className="font-medium text-[var(--ds-ink)]">
                   {label(STATUS_LABELS[entry.to_status], isAr)}
                 </span>
                 <span>{formatListTime(entry.created_at, lang)}</span>
-                {entry.note && <span>· {entry.note}</span>}
+                {entry.note && <span>· <bdi>{historyNoteLabel(entry.note, isAr)}</bdi></span>}
               </li>
             ))}
           </ol>
