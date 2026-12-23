@@ -160,20 +160,20 @@ describe("the settlement summary box is compact", () => {
   });
 });
 
-describe("the returns page uses the shared row layout, not a viewport fill", () => {
+describe("the returns page uses the shared row layout inside a viewport fill (HAMED 2026-12-23)", () => {
   it("the page passes the shared row count and no longer measures the viewport", () => {
     const src = readFileSync(new URL("../../routes/_authed/returns.index.jsx", import.meta.url), "utf8");
     expect(src).toContain("RETURNS_VISIBLE_ROWS");
     expect(src).not.toContain("useFillRowCount");
-    // Tables never squeeze to fit the screen or the bars below them: no fixed-height
-    // page, no 1fr row splitting the available height between the two tables.
-    expect(src).not.toContain("overflow-hidden");
+    // Whole page must not scroll at lg and must not leave dead space: exact
+    // viewport height, tables flex and keep their own internal scroll.
+    expect(src).toContain("lg:h-full lg:min-h-0 lg:overflow-hidden");
     expect(src).not.toContain("grid-rows-[minmax(0,1fr)");
     const shell = readFileSync(new URL("../../../components/dashboard/DashboardLayout.jsx", import.meta.url), "utf8");
-    // Sell alone is the fixed work surface; returns AND exchanges deliberately are not:
-    // their stacked fixed-size tables overflow a laptop viewport, so the page must scroll
-    // or the complete button is clipped off-screen with no scroll to reach it.
+    // Sell is the fixed work surface at every width; returns/exchanges join
+    // it at lg only (side by side, flexing tables), stacked page scroll below.
     expect(shell).toContain("(pos)");
+    expect(shell).toContain("lg:h-dvh lg:max-h-dvh lg:min-h-0 lg:flex-none lg:overflow-hidden");
     expect(shell).not.toContain("(pos|exchanges)");
     expect(shell).not.toContain("(pos|returns");
   });

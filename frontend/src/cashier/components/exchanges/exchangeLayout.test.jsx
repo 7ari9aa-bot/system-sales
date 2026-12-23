@@ -38,16 +38,36 @@ describe("exchange two-table layout (phase 3)", () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(page()).toContain("pairTableLayout.css");
     const returns = read("../../routes/_authed/returns.index.jsx");
-    expect(returns).toContain("pair-tables grid grid-cols-1 items-start gap-3 lg:grid-cols-2");
+    expect(returns).toContain("pair-tables grid grid-cols-1 items-start gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:items-stretch");
     expect(returns).toContain("pairTableLayout.css");
     expect(returns).not.toContain("min-[1800px]:grid-cols-2");
   });
 
   it("bottom padding clears the sticky actions bar so cards scroll clear of it", () => {
-    // Bar is 54px (h-9 button + py-2 + border); page bottom padding must
-    // exceed bar height + gap (4.5rem = 72px) or the totals/settlement
-    // cards cannot scroll fully clear of the sticky bar.
+    // Stacked below lg the page scrolls: bottom padding must exceed the
+    // 54px bar + gap (4.5rem = 72px) or the totals/settlement cards
+    // cannot scroll fully clear of the sticky bar. At lg the page is
+    // exact viewport height with no page scroll, so no padding is owed.
     expect(page()).toContain("pb-[4.5rem]");
+    expect(page()).toContain("lg:pb-0");
+  });
+
+  it("page fills the viewport at lg: no whole-page scroll, tables flex", () => {
+    // HAMED 2026-12-23: "انا بتكلم علي سكرول الصفحة كلها" — the page
+    // itself must not scroll at desktop; each table keeps its own
+    // internal scroll, taller, with no dead space.
+    for (const src of [page(), read("../../routes/_authed/returns.index.jsx")]) {
+      expect(src).toContain("lg:h-full lg:min-h-0");
+      expect(src).toContain("lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:items-stretch");
+    }
+    const css = read("./pairTableLayout.css");
+    expect(css).toContain("@media (min-width: 1024px)");
+    expect(css).toContain("height: auto !important");
+    expect(css).toContain(".pair-tables table");
+    // Per-table internal scroll stays: the viewport keeps overflow-auto
+    // in the components; this sheet only makes it flexible.
+    const shell = read("../../../components/dashboard/DashboardLayout.jsx");
+    expect(shell).toContain("lg:h-dvh lg:max-h-dvh lg:min-h-0 lg:flex-none lg:overflow-hidden");
   });
 
   it("difference summary stays in the sticky actions bar (reachable stacked or side by side)", () => {
