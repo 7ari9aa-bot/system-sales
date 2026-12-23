@@ -187,7 +187,7 @@ async def start_campaign(
     campaign_id: uuid.UUID,
     ctx: WriteCtx,
     body: CampaignStartRequest,
-    idempotency_key_header: str | None = Header(default=None, alias="Idempotency-Key"),
+    idempotency_key_header: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ):
     """§175: Start a campaign run — only the previewed/approved blast,
     exactly once per idempotency key (body field or Idempotency-Key header)."""

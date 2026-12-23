@@ -2345,7 +2345,11 @@ class AgentRunner:
             content = message.body or voice.get(message.id) or AgentRunner._media_marker(message)
             if not content:
                 continue
-            if not outbound and screen_inbound(content).decision != "allow":
+            if (
+                not outbound
+                and isinstance(content, str)
+                and screen_inbound(content).decision != "allow"
+            ):
                 # A held message (injection / other-shop request) was never
                 # shown to the model when it arrived; replaying it as
                 # history on the next turn would hand it over anyway.

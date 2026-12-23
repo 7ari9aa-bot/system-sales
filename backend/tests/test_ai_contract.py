@@ -206,7 +206,7 @@ def test_the_openapi_document_publishes_no_open_object_for_ai() -> None:
     )
 
 
-def test_the_ai_surface_has_71_routes_to_cover() -> None:
+def test_the_ai_surface_has_72_routes_to_cover() -> None:
     """Keeps the gate honest: a walk over an empty route list passes anything.
 
     45 before the owner-memory screen; it added six (list, add, switch, edit, delete one, delete
@@ -228,9 +228,10 @@ def test_the_ai_surface_has_71_routes_to_cover() -> None:
     adds four L2 draft-review routes (GET /ai/v2/draft-reviews,
     GET /ai/v2/draft-reviews/{plan_id}, POST .../review, POST
     .../dismiss), flag-off 404 by default and typed like the rest:
-    67 + 4 = 71.
+    67 + 4 = 71. The handover outcome metrics read
+    (GET /ai/handovers/metrics) makes 72.
     """
-    assert len(_routes()) == 71, f"expected 71 AI routes, found {len(_routes())}"
+    assert len(_routes()) == 72, f"expected 72 AI routes, found {len(_routes())}"
 
 
 def test_persisted_sales_analysis_publishes_its_evidence_and_findings() -> None:

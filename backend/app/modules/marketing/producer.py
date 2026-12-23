@@ -99,7 +99,7 @@ def spec_from_draft(
             "headline": headline,
             "body": body,
             "price_line": "{product_title} — {price} {currency}",
-            "cta": cta or "اطلب دلوقتي",
+            "cta": cta or "اطلب الآن",
         },
         facts_bindings=(
             FactBinding(fact_key="product_title"),
