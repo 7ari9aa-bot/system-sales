@@ -131,6 +131,19 @@ async def _unit_prices(
     }
 
 
+async def _price_currency(session: AsyncSession, tenant_id: uuid.UUID) -> str:
+    """The currency every price fact is denominated in.
+
+    A bare price number forces the model to guess جنيه/ريال (team2
+    customer P2-9 residual): every price this module emits carries its
+    currency beside it, resolved the same way ``_unit_prices`` resolves
+    the tier ladder's currency.
+    """
+    from app.core.tenancy import resolve_tenant_currency
+
+    return await resolve_tenant_currency(session, tenant_id)
+
+
 async def _availability_map(
     session: AsyncSession, tenant_id: uuid.UUID, variant_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, dict]:
@@ -390,6 +403,7 @@ async def _search_catalog_unified(
         if show_prices
         else {}
     )
+    currency = await _price_currency(session, tenant_id) if prices else None
     out = {
         "total_matches": total_matches,
         **({"total_matches_is_minimum": True} if total_is_minimum else {}),
@@ -402,7 +416,11 @@ async def _search_catalog_unified(
                 # The variant's identity: without it two sizes/colours of
                 # one title are indistinguishable and prices swap freely.
                 "option_values": variant.option_values or {},
-                **({"price": _money(prices[variant.id])} if show_prices else {}),
+                **(
+                    {"price": _money(prices[variant.id]), "currency": currency}
+                    if show_prices
+                    else {}
+                ),
                 **({"availability": availability.get(variant.id)} if show_stock else {}),
             }
             for variant, product_title in ordered
@@ -654,6 +672,7 @@ async def _search_catalog(
         if show_prices
         else {}
     )
+    currency = await _price_currency(session, tenant_id) if prices else None
     result = {
         "total_matches": int(total_matches),
         "results": [
@@ -665,7 +684,11 @@ async def _search_catalog(
                 # The variant's identity (size/colour): without it the
                 # model cannot tell two variants of one title apart.
                 "option_values": variant.option_values or {},
-                **({"price": _money(prices[variant.id])} if show_prices else {}),
+                **(
+                    {"price": _money(prices[variant.id]), "currency": currency}
+                    if show_prices
+                    else {}
+                ),
                 **({"availability": availability.get(variant.id)} if show_stock else {}),
             }
             for variant, product_title in rows
@@ -732,6 +755,7 @@ async def _get_product_details(
         else {}
     )
     prices = await _unit_prices(session, tenant_id, variant_rows) if show_prices else {}
+    currency = await _price_currency(session, tenant_id) if prices else None
     attrs = product.attributes or {}
     return {
         "product_id": str(product.id),
@@ -748,7 +772,11 @@ async def _get_product_details(
                 "variant_id": str(variant.id),
                 "title": variant.title or product.title,
                 "sku": variant.sku,
-                **({"price": _money(prices[variant.id])} if show_prices else {}),
+                **(
+                    {"price": _money(prices[variant.id]), "currency": currency}
+                    if show_prices
+                    else {}
+                ),
                 "is_active": variant.is_active,
                 "option_values": variant.option_values or {},
                 **({"availability": availability.get(variant.id)} if show_stock else {}),

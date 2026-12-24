@@ -32,6 +32,29 @@ from app.modules.customers import models as _customers_models  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
+#: Relevance floor for semantic retrieval (team2 customer P2-10): top-k by
+#: cosine distance with NO floor injected irrelevant snippets/memories into
+#: every turn. The default is deliberately CONSERVATIVE — cosine distance
+#: 1.0 is orthogonality, so only negative-similarity rows (mathematically
+#: unrelated) are dropped. A tighter floor must be tuned on labelled
+#: query/snippet pairs with real embedding distances; the golden set
+#: carries none and paid live evals are not approved, so no tighter
+#: number is invented here. Callers that have tuned data pass
+#: ``max_distance`` explicitly; distances are logged on every retrieval
+#: so that tuning data accumulates from production instead of guesses.
+DEFAULT_MAX_COSINE_DISTANCE = 1.0
+
+
+def apply_relevance_floor(hits, *, max_distance=DEFAULT_MAX_COSINE_DISTANCE):
+    """Drop ``(item, distance)`` hits past the floor; ``None`` disables it.
+
+    Empty is a valid retrieval result: no snippet beats an irrelevant one
+    riding the prompt and tempting an ungrounded reply.
+    """
+    if max_distance is None:
+        return list(hits)
+    return [(item, distance) for item, distance in hits if distance <= max_distance]
+
 
 async def _embed(
     session: AsyncSession, tenant_id: uuid.UUID, texts: list[str]
@@ -143,6 +166,7 @@ async def search_knowledge(
     *,
     limit: int = 5,
     visibility: str | None = "customer_facing",
+    max_distance: float | None = DEFAULT_MAX_COSINE_DISTANCE,
 ) -> list[tuple[KnowledgeItem, float]]:
     """Semantic search over the tenant's indexed knowledge items.
 
@@ -165,7 +189,16 @@ async def search_knowledge(
     if visibility is not None:
         stmt = stmt.where(KnowledgeItem.visibility == visibility)
     rows = (await session.execute(stmt)).all()
-    return [(row[0], float(row[1])) for row in rows]
+    hits = [(row[0], float(row[1])) for row in rows]
+    kept = apply_relevance_floor(hits, max_distance=max_distance)
+    logger.info(
+        "ai.retrieval kind=knowledge hits=%s kept=%s distances=%s floor=%s",
+        len(hits),
+        len(kept),
+        [round(d, 3) for _i, d in hits],
+        max_distance,
+    )
+    return kept
 
 
 async def retrieve_relevant(
@@ -175,6 +208,7 @@ async def retrieve_relevant(
     query: str,
     customer_id: uuid.UUID | None = None,
     limit: int = 5,
+    max_distance: float | None = DEFAULT_MAX_COSINE_DISTANCE,
 ) -> list[str]:
     """Auto-reply retrieval (§39): wraps search_knowledge and returns snippets.
 
@@ -186,7 +220,12 @@ async def retrieve_relevant(
     """
     del customer_id  # tenant-scoped knowledge; see docstring (§157)
     results = await search_knowledge(
-        session, tenant_id, query, limit=limit, visibility="customer_facing"
+        session,
+        tenant_id,
+        query,
+        limit=limit,
+        visibility="customer_facing",
+        max_distance=max_distance,
     )
     return [item.content for item, _distance in results]
 
@@ -298,6 +337,7 @@ async def search_memory(
     *,
     customer_id: uuid.UUID | None = None,
     limit: int = 5,
+    max_distance: float | None = DEFAULT_MAX_COSINE_DISTANCE,
 ) -> list[tuple[Memory, float]]:
     """Semantic search over memories, optionally scoped to one customer.
 
@@ -323,7 +363,16 @@ async def search_memory(
     if customer_id is not None:
         stmt = stmt.where(Memory.customer_id == customer_id)
     rows = (await session.execute(stmt)).all()
-    return [(row[0], float(row[1])) for row in rows]
+    hits = [(row[0], float(row[1])) for row in rows]
+    kept = apply_relevance_floor(hits, max_distance=max_distance)
+    logger.info(
+        "ai.retrieval kind=memory hits=%s kept=%s distances=%s floor=%s",
+        len(hits),
+        len(kept),
+        [round(d, 3) for _i, d in hits],
+        max_distance,
+    )
+    return kept
 
 
 # Provider statuses where ONE bad text can poison a whole batch (empty /

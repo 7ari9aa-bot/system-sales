@@ -289,6 +289,7 @@ async def _get_my_orders(
         .mappings()
         .all()
     )
+    currency_by_order = {row["id"]: row["currency"] for row in orders}
     items_by_order: dict[object, list[dict]] = {}
     for item in items:
         items_by_order.setdefault(item["order_id"], []).append(
@@ -297,6 +298,9 @@ async def _get_my_orders(
                 "quantity": int(item["quantity"]),
                 "unit_price": _money(item["unit_price"]),
                 "total": _money(item["total"]),
+                # Every price fact carries its currency (P2-9 residual):
+                # the order-level field alone left item prices bare.
+                "currency": currency_by_order.get(item["order_id"]),
                 # What the customer bought, so the agent can look up the same
                 # product's other sizes/colours with get_product_details. The
                 # ids are read from the invoice, never supplied by the model.
