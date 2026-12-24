@@ -23,7 +23,6 @@ export default {
   "nav.home": "Home",
   "nav.inbox": "Inbox",
   "nav.customers": "Customers",
-  "nav.customerAccount": "Customer account",
   "nav.orders": "Orders",
   "nav.pos": "Cashier",
 
@@ -1694,14 +1693,8 @@ export default {
   "customers.timeline.ai": "AI-assisted conversation",
 
   // Customer account (debt / deposit)
-  "customerAccount.title": "Customer account",
-  "customerAccount.subtitle": "Each customer's debt and deposit: open an account, set the debt ceiling, take a deposit or a payment, and read the statement.",
-  "customerAccount.searchLabel": "Search for a customer",
-  "customerAccount.searchPlaceholder": "Search by name or phone…",
-  "customerAccount.searching": "Searching…",
-  "customerAccount.noResults": "No customer matches \"{q}\".",
-  "customerAccount.pickFirst": "Pick a customer to see their account: what they owe or hold as deposit, and their statement.",
-  "customerAccount.changeCustomer": "Change customer",
+  "customerAccount.title": "Customer account (debt/deposit)",
+  "customerAccount.subtitle": "What they owe or hold as deposit, and their statement: open an account, set the debt ceiling, take a deposit or a payment.",
   "customerAccount.balanceLabel": "Account balance",
   "customerAccount.balance.owes": "Owes the shop",
   "customerAccount.balance.credit": "Deposit held for them",
@@ -1763,8 +1756,6 @@ export default {
   "customerAccount.error.paymentExceedsDebt": "That is more than the debt. Record the extra as a deposit if you want.",
   "customerAccount.error.reasonRequired": "An adjustment needs a written reason.",
   "customerAccount.error.loadAccount": "Could not load the customer's account.",
-  "customerAccount.error.loadCustomers": "Could not search customers.",
-  "customerAccount.error.loadCustomer": "Could not load the customer.",
   "customerAccount.error.postFailed": "Could not post the movement. The balance did not change.",
   "customerAccount.error.termsFailed": "Could not save the account terms.",
   "customerAccount.error.limitInvalid": "That credit limit is not valid: digits with at most two decimal places, or leave it empty.",

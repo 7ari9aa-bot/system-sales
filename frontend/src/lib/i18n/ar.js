@@ -23,7 +23,6 @@ export default {
   "nav.home": "الرئيسية",
   "nav.inbox": "الرسائل",
   "nav.customers": "العملاء",
-  "nav.customerAccount": "حساب العميل",
   "nav.orders": "الطلبات",
   "nav.pos": "الكاشير",
 
@@ -1694,14 +1693,8 @@ export default {
   "customers.timeline.ai": "محادثة بمساعدة الذكاء",
 
   // حساب العميل (دين/عربون)
-  "customerAccount.title": "حساب العميل",
-  "customerAccount.subtitle": "الدين والعربون لكل عميل: افتح حساباً، حدّد سقف الدين، واستلم عربوناً أو سداداً واقرأ الكشف.",
-  "customerAccount.searchLabel": "ابحث عن عميل",
-  "customerAccount.searchPlaceholder": "ابحث بالاسم أو رقم الهاتف…",
-  "customerAccount.searching": "جارٍ البحث…",
-  "customerAccount.noResults": "لا يوجد عميل يطابق \"{q}\".",
-  "customerAccount.pickFirst": "اختر عميلاً لعرض حسابه: دينه أو عربونه وكشف حركته.",
-  "customerAccount.changeCustomer": "تغيير العميل",
+  "customerAccount.title": "حساب العميل (دين/عربون)",
+  "customerAccount.subtitle": "دينه أو عربونه وكشف حركته: افتح حساباً، حدّد سقف الدين، واستلم عربوناً أو سداداً.",
   "customerAccount.balanceLabel": "رصيد الحساب",
   "customerAccount.balance.owes": "دين عليه",
   "customerAccount.balance.credit": "عربون له عند المحل",
@@ -1763,8 +1756,6 @@ export default {
   "customerAccount.error.paymentExceedsDebt": "المبلغ أكبر من الدين. سجّل الزيادة عربوناً إن أردت.",
   "customerAccount.error.reasonRequired": "التسوية تحتاج سبباً مكتوباً.",
   "customerAccount.error.loadAccount": "تعذر تحميل حساب العميل.",
-  "customerAccount.error.loadCustomers": "تعذر البحث عن العملاء.",
-  "customerAccount.error.loadCustomer": "تعذر تحميل بيانات العميل.",
   "customerAccount.error.postFailed": "تعذر ترحيل الحركة. لم يتغير الرصيد.",
   "customerAccount.error.termsFailed": "تعذر حفظ شروط الحساب.",
   "customerAccount.error.limitInvalid": "حد الائتمان غير صحيح: أرقام وبحد أقصى خانتان عشريتان، أو اتركه فارغاً.",

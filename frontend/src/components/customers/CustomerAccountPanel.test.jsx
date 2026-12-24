@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * حساب العميل (دين/عربون): the ledger screen. Balance words must say who
+ * حساب العميل (دين/عربون) inside the customer profile: balance words must say who
  * owes whom, a posting is confirmed by customer + amount + resulting
  * balance before it is sent, carries one Idempotency-Key per intention,
  * and the controls follow the backend permission names.
@@ -9,9 +9,8 @@ import React from "react";
 vi.setConfig({ testTimeout: 20000 });
 import { expect, test, vi, beforeEach } from "vitest";
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
 import { I18nProvider } from "@/lib/i18n";
-import CustomerAccount from "./CustomerAccount";
+import CustomerAccountPanel from "./CustomerAccountPanel";
 
 const { apiMock, accessMock } = vi.hoisted(() => ({
   apiMock: vi.fn(),
@@ -46,10 +45,6 @@ const STATEMENT = [
 function mockApi({ account = ACCOUNT, statement = STATEMENT } = {}) {
   apiMock.mockImplementation((path, opts = {}) => {
     const p = String(path);
-    if (p === "/customers/c-1") return Promise.resolve(CUSTOMER);
-    if (p.startsWith("/customers?")) {
-      return Promise.resolve({ items: [CUSTOMER], next_cursor: null });
-    }
     if (p === "/customer-accounts/c-1" && !opts.method) {
       if (account === null) {
         return Promise.reject(Object.assign(new Error("هذا العميل ليس له حساب آجل"), { status: 404 }));
@@ -65,13 +60,11 @@ function mockApi({ account = ACCOUNT, statement = STATEMENT } = {}) {
   });
 }
 
-function renderPage(url = "/customers/account?customer=c-1") {
+function renderPanel() {
   return render(
-    <MemoryRouter initialEntries={[url]}>
-      <I18nProvider forceLang="ar">
-        <CustomerAccount />
-      </I18nProvider>
-    </MemoryRouter>,
+    <I18nProvider forceLang="ar">
+      <CustomerAccountPanel customerId={CUSTOMER.id} customerName={CUSTOMER.name} />
+    </I18nProvider>,
   );
 }
 
@@ -87,7 +80,7 @@ beforeEach(() => {
 });
 
 test("the balance says دين عليه and the statement names each movement", async () => {
-  renderPage();
+  renderPanel();
   expect(await screen.findByText("دين عليه")).toBeTruthy();
   expect(screen.getAllByText(/250/).length).toBeGreaterThan(0);
   expect(await screen.findByText("بيع آجل (دين)")).toBeTruthy();
@@ -104,13 +97,13 @@ test("a deposit balance reads عربون له, never a negative debt", async () 
       reason: null, created_at: "2026-12-19T10:00:00Z",
     }],
   });
-  renderPage();
+  renderPanel();
   expect(await screen.findByText("عربون له عند المحل")).toBeTruthy();
   expect(screen.getByText("عربون مستلم")).toBeTruthy();
 });
 
 test("a payment is confirmed by name, amount and resulting balance, then posts once with a key", async () => {
-  renderPage();
+  renderPanel();
   await screen.findByText("دين عليه");
   fireEvent.change(screen.getByLabelText("المبلغ"), { target: { value: "100" } });
   fireEvent.click(screen.getByRole("button", { name: "مراجعة وتأكيد" }));
@@ -131,7 +124,7 @@ test("a payment is confirmed by name, amount and resulting balance, then posts o
 });
 
 test("paying more than the debt is refused before anything is sent", async () => {
-  renderPage();
+  renderPanel();
   await screen.findByText("دين عليه");
   fireEvent.change(screen.getByLabelText("المبلغ"), { target: { value: "300" } });
   fireEvent.click(screen.getByRole("button", { name: "مراجعة وتأكيد" }));
@@ -142,7 +135,7 @@ test("paying more than the debt is refused before anything is sent", async () =>
 
 test("no account yet: the screen says so and opening one sends the limit", async () => {
   mockApi({ account: null });
-  renderPage();
+  renderPanel();
   expect(await screen.findByText("هذا العميل ليس له حساب آجل بعد")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("حد الائتمان"), { target: { value: "500" } });
   fireEvent.click(screen.getByRole("button", { name: "فتح الحساب" }));
@@ -158,7 +151,7 @@ test("a cashier takes money but never sees terms or manual adjustments", async (
     roleCode: "cashier",
     permissions: new Set(["customers:read", "customers:write"]),
   });
-  renderPage();
+  renderPanel();
   await screen.findByText("دين عليه");
   expect(screen.getByRole("tab", { name: "سداد من الدين" })).toBeTruthy();
   expect(screen.getByRole("tab", { name: "استلام عربون" })).toBeTruthy();
@@ -166,9 +159,13 @@ test("a cashier takes money but never sees terms or manual adjustments", async (
   expect(screen.queryByText("شروط الحساب")).toBeNull();
 });
 
-test("the picker searches the server book and opens the chosen customer", async () => {
-  renderPage("/customers/account");
-  const row = await screen.findByRole("button", { name: /أحمد سمير/ });
-  fireEvent.click(row);
-  expect(await screen.findByText("دين عليه")).toBeTruthy();
+test("Escape cancels the confirmation without posting", async () => {
+  renderPanel();
+  await screen.findByText("دين عليه");
+  fireEvent.change(screen.getByLabelText("المبلغ"), { target: { value: "100" } });
+  fireEvent.click(screen.getByRole("button", { name: "مراجعة وتأكيد" }));
+  expect(await screen.findByRole("dialog")).toBeTruthy();
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(apiMock.mock.calls.some(([, o]) => o?.method === "POST")).toBe(false);
 });

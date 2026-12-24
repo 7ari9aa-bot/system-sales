@@ -107,6 +107,15 @@ describe("Sidebar has no channels entry (HAMED, 2026-12-08)", () => {
     expect(html).toContain('href="/customers"');
   });
 
+  test("no separate customer-account entry: the account is the profile", () => {
+    // HAMED, 2026-12-23: حساب العميل (دين/عربون) opens from the customer's
+    // name in /customers, so the sidebar carries no account entry.
+    const html = renderSidebar();
+    expect(html).not.toContain('href="/customers/account"');
+    expect(html).not.toContain("حساب العميل");
+    expect(html).toContain('href="/customers"');
+  });
+
   test("no standalone app-switcher pill in the sidebar body", () => {
     // App switching moved into the profile card (closed here, so its
     // section is not rendered); the sidebar body carries no pill.

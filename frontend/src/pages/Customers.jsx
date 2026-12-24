@@ -188,12 +188,6 @@ export default function Customers() {
         actions={
           <div className="flex items-center gap-2">
             <a
-              href="/customers/account"
-              className="inline-flex items-center h-9 px-3.5 rounded-xl border border-border bg-card text-[13px] font-semibold text-foreground hover:bg-surface transition-colors"
-            >
-              {isAr ? "حساب العميل (دين/عربون)" : "Customer account (debt/deposit)"}
-            </a>
-            <a
               href="/customers/merge-review"
               className="inline-flex items-center h-9 px-3.5 rounded-xl border border-border bg-card text-[13px] font-semibold text-foreground hover:bg-surface transition-colors"
             >
@@ -312,7 +306,7 @@ export default function Customers() {
             const wa = !customer.is_blocked ? whatsappHref(customer.phone) : null;
             return (
               <div key={customer.id} className="space-y-4 p-4">
-                <button type="button" onClick={() => setSelected(customer)} className="flex w-full items-center gap-3 text-start">
+                <button type="button" onClick={() => setSelected(customer)} aria-label={isAr ? `فتح سجل ${customer.name || "العميل"}` : `Open ${customer.name || "customer"}'s profile`} className="flex w-full items-center gap-3 rounded-lg text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-[13px] font-bold text-primary">{customerInitials(customer.name)}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14px] font-semibold" title={customer.name}>{customer.name || (isAr ? "عميل بدون اسم" : "Unnamed")}{isTopCustomer(customer.lifetime_value) ? <span className="text-amber-500"> ★</span> : null}</span>
@@ -381,7 +375,8 @@ export default function Customers() {
                       <button
                         type="button"
                         onClick={() => setSelected(customer)}
-                        className="flex items-center gap-3 text-start w-full group/btn"
+                        aria-label={isAr ? `فتح سجل ${customer.name || "العميل"}` : `Open ${customer.name || "customer"}'s profile`}
+                        className="flex items-center gap-3 rounded-lg text-start w-full group/btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                       >
                         <span className="h-10 w-10 rounded-2xl bg-primary/10 text-primary grid place-items-center text-[13px] font-bold shrink-0 transition-transform group-hover/btn:scale-105">
                           {customerInitials(customer.name)}

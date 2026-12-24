@@ -13,6 +13,8 @@ describe("palette page index", () => {
     expect(tos).toContain("/cashier/inventory/warehouses");
     expect(tos).toContain("/brand-marketing");
     expect(tos).not.toContain("/owner");
+    // The customer account is the customer profile, not a destination.
+    expect(tos).not.toContain("/customers/account");
 
     const other = palettePages({ t, apparel: false, marketingGate: null, isPlatformAdmin: true });
     expect(other.map((page) => page.to)).not.toContain("/orders");

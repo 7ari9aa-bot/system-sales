@@ -39,7 +39,7 @@ const FacebookActivityPage = lazy(() => import('@/pages/facebook/FacebookActivit
 const FacebookInsightsPage = lazy(() => import('@/pages/facebook/FacebookInsightsPage'));
 const FacebookReelsPage = lazy(() => import('@/pages/facebook/FacebookReelsPage'));
 const Customers = lazy(() => import('@/pages/Customers'));
-const CustomerAccount = lazy(() => import('@/pages/CustomerAccount'));
+import CustomerAccountRedirect from '@/pages/CustomerAccountRedirect';
 const AssignmentRules = lazy(() => import('@/pages/AssignmentRules'));
 const MergeReview = lazy(() => import('@/pages/MergeReview'));
 const Orders = lazy(() => import('@/pages/Orders'));
@@ -186,9 +186,9 @@ const DashboardRoutes = () => (
         </Route>
         <Route path="/customers" element={<Customers />} />
         <Route path="/customers/merge-review" element={<MergeReview />} />
-        {/* حساب العميل (دين/عربون): the customer_accounts ledger screen,
-            nested under /customers so no new route prefix is born. */}
-        <Route path="/customers/account" element={<CustomerAccount />} />
+        {/* حساب العميل (دين/عربون) lives inside the customer profile in
+            /customers now; the old address redirects into that profile. */}
+        <Route path="/customers/account" element={<CustomerAccountRedirect />} />
         {/* Full notifications page: bell + profile card are entry only;
             sounds/delivery switches stay in /settings/notifications. */}
         <Route path="/notifications" element={<Notifications />} />

@@ -14,7 +14,6 @@ export function palettePages({ t, apparel, marketingGate, isPlatformAdmin }) {
     { to: "/dashboard", label: t("nav.home") },
     { to: "/inbox", label: t("nav.inbox") },
     { to: "/customers", label: t("nav.customers") },
-    { to: "/customers/account", label: t("nav.customerAccount") },
     ...(apparel ? [{ to: "/orders", label: t("nav.orders", "الطلبات") }] : []),
   ];
   for (const group of toCashierNav()) {

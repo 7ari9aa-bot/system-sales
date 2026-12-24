@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { telHref, whatsappHref } from "@/lib/phoneLinks";
 import { customerInitials, isTopCustomer } from "@/lib/customerIdentity";
 import useDrawerFocus from "@/lib/useDrawerFocus";
+import CustomerAccountPanel from "./CustomerAccountPanel";
 
 const EVENT_ICONS = {
   order: ShoppingBag,
@@ -99,7 +100,9 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
   const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [activeTab, setActiveTab] = useState("overview"); // overview | orders | timeline | insights
+  // The profile opens on the account (دين/عربون): it IS the customer
+  // account now, not a separate screen (HAMED, 2026-12-23).
+  const [activeTab, setActiveTab] = useState("account"); // account | overview | orders | timeline | insights
   const [retryAttempt, setRetryAttempt] = useState(0);
 
   // Tags & Notes states
@@ -137,7 +140,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
     setRecord(null);
     setError(null);
     setActionError("");
-    setActiveTab("overview");
+    setActiveTab("account");
     setNewTag("");
     setNewNote("");
     setEditing(false);
@@ -465,6 +468,20 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === "account"}
+            onClick={() => setActiveTab("account")}
+            className={cn(
+              "whitespace-nowrap py-3 px-3 border-b-2 transition-colors",
+              activeTab === "account"
+                ? "border-primary text-primary font-semibold"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {isAr ? "حساب العميل (دين/عربون)" : "Account (debt/deposit)"}
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === "overview"}
             onClick={() => setActiveTab("overview")}
             className={cn(
@@ -519,26 +536,22 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
           >
             {isAr ? "أرقام العميل" : "Customer numbers"}
           </button>
-          {/* حساب العميل (دين/عربون) is its own screen: a ledger and money
-              postings do not belong inside the 360 drawer. */}
-          <a
-            href={`/customers/account?customer=${customer.id}`}
-            className="whitespace-nowrap py-3 px-3 border-b-2 border-transparent text-muted-foreground hover:text-foreground"
-          >
-            {isAr ? "حساب العميل (دين/عربون)" : "Account (debt/deposit)"}
-          </a>
         </div>
 
         {/* Tab Body */}
         <div className="flex-1 overflow-y-auto scrollbar-thin p-6 space-y-4">
-          {loading && (
+          {activeTab === "account" && (
+            <CustomerAccountPanel customerId={customer.id} customerName={profile.name} />
+          )}
+
+          {activeTab !== "account" && loading && (
             <div className="py-16 grid place-items-center text-muted-foreground gap-3">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
               <span className="text-[13px]">{isAr ? "جارٍ تحميل السجل الكامل للعميل…" : "Loading customer records…"}</span>
             </div>
           )}
 
-          {error && (
+          {activeTab !== "account" && error && (
             <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
               <div className="flex items-center gap-3">
                 <AlertCircle className="h-4 w-4 shrink-0" />
