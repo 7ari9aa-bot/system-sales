@@ -249,11 +249,11 @@ export const SAFE_GUTTER = 96;
  *  (clampCirclePosition only); it docks when released, the chat-head
  *  pattern. Vertical choice inside the band stays the owner's. */
 export function snapCircleToSafeZone(pos, viewportWidth, viewportHeight) {
-  // HAMED 2026-12-24: no reserved void strip beside content. The idle
-  // circle docks over the physical-left sidebar strip (outside the
-  // content column entirely); inbox keeps its own right gutter.
+  // HAMED 2026-12-24: no reserved void strip beside content and no
+  // overlap with the 248px sidebar. On desktop the idle circle docks
+  // immediately right of the sidebar, over the page padding only.
   const clamped = clampCirclePosition(pos, viewportWidth, viewportHeight);
-  return { x: MARGIN, y: clamped.y };
+  return { x: (viewportWidth ?? 0) >= 1024 ? 264 : MARGIN, y: clamped.y };
 }
 
 /** Keep a dragged circle inside the viewport, so it can never hide off-screen.
@@ -543,7 +543,7 @@ export default function FloatingVoiceCall() {
         onClick={() => voice.restoreCircle?.()}
         aria-label={t("voice.floating.showCircle", "إظهار زر الصوت")}
         title={t("voice.floating.showCircle", "إظهار زر الصوت")}
-        className={`fixed left-0 top-1/2 ${IDLE_Z} grid h-11 w-7 -translate-y-1/2 place-items-center rounded-r-full border border-l-0 border-border bg-card text-muted-foreground shadow-lg transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}
+        className={`fixed left-0 top-1/2 lg:left-[248px] ${IDLE_Z} grid h-11 w-7 -translate-y-1/2 place-items-center rounded-r-full border border-l-0 border-border bg-card text-muted-foreground shadow-lg transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}
       >
         <Mic className="h-4 w-4" aria-hidden="true" />
       </button>
@@ -572,7 +572,7 @@ export default function FloatingVoiceCall() {
         // column runs in reverse — the circle renders on top, the panel
         // below it. Upward keeps the normal order (panel above the circle).
         placement?.opensDown ? "flex-col-reverse " : ""
-      }${pos ? "" : "bottom-24 left-4"}`}
+      }${pos ? "" : "bottom-6 left-4 lg:left-[264px]"}`}
     >
       {voice.inactivePrompt && voice.calling ? (
         <div

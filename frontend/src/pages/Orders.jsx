@@ -738,12 +738,12 @@ export default function Orders() {
                         // unicode-bidi:plaintext would left-align it
                         // inside the RTL page; normal keeps it at the
                         // inline start under the label.
-                        "mt-0.5 block text-[24px] font-bold leading-8 tabular-nums [unicode-bidi:normal]",
+                        "mt-0.5 flex items-baseline gap-1.5 text-[24px] font-bold leading-8 tabular-nums [unicode-bidi:normal]",
                         entry.id === "problem" && Number(count) > 0 && "text-destructive",
                       )}
                     >
                       {count === undefined || count === null ? "—" : count}
-                      <span className="ms-1 text-[12px] font-normal leading-[18px] text-muted-foreground">
+                      <span className="text-[12px] font-normal leading-[18px] text-muted-foreground">
                         {isAr ? "طلب" : "orders"}
                       </span>
                     </span>
@@ -814,6 +814,7 @@ export default function Orders() {
                   }
                   onClearSearch={() => setQuery("")}
                   counts={counts}
+                  onSelectStage={(id) => updateParams({ stage: id })}
                 />
                 </div>
               ) : (
@@ -866,7 +867,7 @@ export default function Orders() {
   );
 }
 
-function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch, counts }) {
+function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch, counts, onSelectStage }) {
   if (query) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center px-6 py-10 text-center">
@@ -902,7 +903,7 @@ function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch, counts }) {
     );
   }
   return (
-    <div className="flex h-full w-full flex-col px-6 py-6">
+    <div className="flex h-full w-full flex-col px-6 py-5">
       <div className="text-center">
         <p className="text-[16px] font-semibold leading-6">
           {isAr ? `مفيش طلبات في «${stage.labelAr}»` : `Nothing in ${stage.labelEn}`}
@@ -913,43 +914,31 @@ function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch, counts }) {
             : "This stage is empty. When an order reaches it, it will appear here, oldest first."}
         </p>
       </div>
-      {/* The rest of the queue at a glance fills the stage area with
-          real counts instead of a void under the empty message. */}
-      <div className="mt-6 grid min-h-0 flex-1 grid-cols-2 gap-3 lg:grid-cols-3">
-        {ORDER_STAGES.filter((entry) => entry.id !== "all").map((entry) => (
-          <div
+      {/* Connected stage rows, like the approved queue model: real
+          counts and hints at row height, never stretched KPI cards. */}
+      <div className="mx-auto mt-4 flex min-h-0 w-full max-w-[980px] flex-1 flex-col overflow-hidden rounded-[12px] border border-border">
+        {ORDER_STAGES.map((entry, index) => (
+          <button
             key={entry.id}
+            type="button"
+            onClick={() => onSelectStage?.(entry.id)}
             className={cn(
-              "flex flex-col justify-center rounded-[12px] border border-border px-5 py-4",
-              entry.id === stage.id && "bg-accent-soft/60",
+              "flex min-h-[64px] w-full flex-1 items-center gap-4 px-5 py-3 text-start transition-colors hover:bg-muted/60",
+              index > 0 && "border-t border-border",
+              entry.id === stage.id && "bg-accent-soft/60 shadow-[inset_-3px_0_0_hsl(var(--primary))]",
+              focusRing,
             )}
           >
-            <p className="text-[14px] font-semibold leading-[22px]">
-              {isAr ? entry.labelAr : entry.labelEn}
-            </p>
-            <p className="mt-1 text-[24px] font-bold leading-8 tabular-nums">
-              {counts?.[entry.id] ?? "—"}
-              <span className="ms-1 text-[12px] font-normal text-muted-foreground">
-                {isAr ? "طلب" : "orders"}
-              </span>
-            </p>
-            <p className={secondary}>{isAr ? entry.hintAr : entry.hintEn}</p>
-          </div>
-        ))}
-        <div className="flex flex-col justify-center rounded-[12px] border border-border px-5 py-4">
-          <p className="text-[14px] font-semibold leading-[22px]">
-            {isAr ? "الكل" : "All"}
-          </p>
-          <p className="mt-1 text-[24px] font-bold leading-8 tabular-nums">
-            {counts?.all ?? "—"}
-            <span className="ms-1 text-[12px] font-normal text-muted-foreground">
-              {isAr ? "طلب" : "orders"}
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-semibold leading-[22px]">{isAr ? entry.labelAr : entry.labelEn}</span>
+              <span className={cn(secondary, "block truncate")}>{isAr ? entry.hintAr : entry.hintEn}</span>
             </span>
-          </p>
-          <p className={secondary}>
-            {isAr ? "كل الطلبات، الأحدث أولًا" : "Every order, newest first"}
-          </p>
-        </div>
+            <span className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
+              <span className="text-[24px] font-bold leading-8">{counts?.[entry.id] ?? "—"}</span>
+              <span className="text-[12px] font-normal text-muted-foreground">{isAr ? "طلب" : "orders"}</span>
+            </span>
+          </button>
+        ))}
       </div>
     </div>
   );
