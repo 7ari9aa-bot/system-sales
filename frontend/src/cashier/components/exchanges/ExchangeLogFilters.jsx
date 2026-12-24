@@ -7,8 +7,8 @@ import { FIELD, FIELD_LABEL, FIELD_SELECT, FILTER_PANEL, FILTER_PANEL_CONTENT, F
 import { SETTLEMENT_TYPES } from "@/cashier/lib/format";
 
 // فلاتر سجل الاستبدال: بحث، نوع التسوية، والحالة.
-export default function ExchangeLogFilters({ term, onTerm, settlement, onSettlement, from = "", onFrom, to = "", onTo, onReset }) {
-  const activeCount = [settlement, from, to].filter(Boolean).length + (term ? 1 : 0);
+export default function ExchangeLogFilters({ term, onTerm, settlement, onSettlement, onReset }) {
+  const activeCount = [settlement].filter(Boolean).length + (term ? 1 : 0);
 
   return (
     <FilterPanel
@@ -18,8 +18,8 @@ export default function ExchangeLogFilters({ term, onTerm, settlement, onSettlem
       activeCount={activeCount}
       onReset={onReset}
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="sm:col-span-2">
           <Label className={FIELD_LABEL}>بحث برقم الاستبدال أو الفاتورة أو العميل أو الصنف</Label>
           <div className="relative">
             <Search className="pointer-events-none absolute start-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -43,15 +43,7 @@ export default function ExchangeLogFilters({ term, onTerm, settlement, onSettlem
             </SelectContent>
           </Select>
         </div>
-              <div>
-          <Label className={FIELD_LABEL}>من تاريخ</Label>
-          <Input type="date" value={from} max={to || undefined} onChange={(e) => onFrom?.(e.target.value)} className={FIELD} aria-label="من تاريخ" />
-        </div>
-        <div>
-          <Label className={FIELD_LABEL}>إلى تاريخ</Label>
-          <Input type="date" value={to} min={from || undefined} onChange={(e) => onTo?.(e.target.value)} className={FIELD} aria-label="إلى تاريخ" />
-        </div>
-</div>
+      </div>
     </FilterPanel>
   );
 }

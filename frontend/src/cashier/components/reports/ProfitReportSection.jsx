@@ -1,4 +1,4 @@
-import ReportTable, { ReportEmptyState } from "@/cashier/components/reports/ReportTable";
+import ReportTable from "@/cashier/components/reports/ReportTable";
 import {
   costWarning,
   profitColumns,
@@ -50,7 +50,7 @@ export default function ProfitReportSection({ rows = [], totals = null }) {
   const estimated = returnCostNotice(totals, t);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div>
       {warning && (
         <p
           className="border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-[11.5px] font-medium text-amber-800"
@@ -65,15 +65,15 @@ export default function ProfitReportSection({ rows = [], totals = null }) {
         </p>
       )}
       {list.length === 0 ? (
-        // حالة فاضية أمينة موزعة على الشاشة: مفيش بيع في الفترة/الفلتر ده،
-        // وأعمدة التقرير نفسها معروضة بدل صفوف صفراء توهم برقم.
-        <ReportEmptyState
-          title={localize(t, "cashier.reports.profitTitle", "الربح حسب الصنف")}
-          description={localize(t, "cashier.reports.profitDesc", "إيراد وتكلفة وربح كل موديل ولون ومقاس في الفترة، الأعلى ربحًا الأول")}
-          message={localize(t, "cashier.reports.profitEmpty", "لا توجد مبيعات في هذه الفترة بالفلاتر المختارة، فلا ربح يُحسب. اختر فترة أطول أو أزل فلتر العلامة أو الموسم أو الخامة.")}
-          columns={columns}
-          footnote={localize(t, "cashier.reports.profitFootnote", "الإيراد بعد الخصومات والمرتجعات، والتكلفة من شرائح الشراء الفعلية (متوسط متحرك).")}
-        />
+        // حالة فاضية أمينة: بتقول إن مفيش بيع في الفترة/الفلتر ده، مش بتعرض صفوف صفراء توهم برقم.
+        <div className="border border-border bg-card">
+          <div className="border-b border-border px-3.5 py-2">
+            <h2 className="font-heading text-[13px] font-bold text-foreground">{localize(t, "cashier.reports.profitTitle", "الربح حسب الصنف")}</h2>
+          </div>
+          <p className="p-4 text-[12px] text-center text-muted-foreground" role="status">
+            {localize(t, "cashier.reports.profitEmpty", "لا توجد مبيعات في هذه الفترة بالفلاتر المختارة، فلا ربح يُحسب. اختر فترة أطول أو أزل فلتر العلامة أو الموسم أو الخامة.")}
+          </p>
+        </div>
       ) : (
         <ReportTable
           title={localize(t, "cashier.reports.profitTitle", "الربح حسب الصنف")}

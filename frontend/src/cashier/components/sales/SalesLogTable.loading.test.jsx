@@ -19,13 +19,13 @@ describe("the sales log before the invoices arrive", () => {
     expect(html).not.toContain("لا توجد فواتير مطابقة للفلاتر");
   });
 
-  it("skeletons rows matching the final geometry, never filler-looking", () => {
+  it("skeletons 3 unnumbered rows, never filler-looking", () => {
     const html = renderToStaticMarkup(
       <SalesLogTable columns={columns} rows={[]} loading loadingLabel="جارٍ تحميل فواتير الوردية…" />,
     );
     const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)[0];
-    expect((body.match(/<tr/g) || []).length).toBe(8);
-    expect(html).not.toContain("max-height"); // fills the card, scrolls inside
+    expect((body.match(/<tr/g) || []).length).toBe(3);
+    expect(html).toContain("max-height:372px");
   });
 
   it("keeps the headers and the accessible label", () => {
@@ -45,14 +45,16 @@ describe("the sales log after loading", () => {
     const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)[0];
     expect((body.match(/<tr/g) || []).length).toBe(2);
     expect((body.match(/data-filler-row/g) || []).length).toBe(0);
-    expect(html).not.toContain("data-filler-row");
+    expect(html).toContain("عرض 1–2 من 2 نتيجة");
   });
 
   it("shows the empty state when there is nothing to show", () => {
-    const html = renderToStaticMarkup(<SalesLogTable columns={columns} rows={[]} empty={<p>لا توجد فواتير مطابقة للفلاتر</p>} />);
+    const html = renderToStaticMarkup(<SalesLogTable columns={columns} rows={[]} emptyTitle="لا توجد فواتير مطابقة للفلاتر" />);
     expect(html).toContain("لا توجد فواتير مطابقة للفلاتر");
     expect(html).not.toContain('data-testid="sales-log-loading"');
-    expect(html).not.toContain("data-filler-row");
+    const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)[0];
+    expect((body.match(/data-filler-row/g) || []).length).toBe(0);
+    expect((body.match(/<tr/g) || []).length).toBe(0);
     expect(html).not.toContain("السابق");
   });
 });

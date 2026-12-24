@@ -144,8 +144,6 @@ export const posApi = {
   topProducts: (since, until, limit = 20) => api(`/pos/reports/top-products?since=${since}&until=${until}&limit=${limit}`),
   /** Profit by model, colour and size over the server's half-open [start, end); `query` comes from profitQuery(). */
   profitByVariant: (query = "") => api(`/reports/profit/by-variant${query ? `?${query}` : ""}`),
-  /** Period summary: gross profit, recorded expenses, net profit over the same query range. */
-  profitSummary: (query = "") => api(`/reports/profit${query ? `?${query}` : ""}`),
   /** The same profit cut by product, size, colour and branch; `query` comes from profitQuery(). */
   profitRollups: (query = "") => api(`/reports/profit/rollups${query ? `?${query}` : ""}`),
 
@@ -217,23 +215,6 @@ export const posApi = {
     post(
       `/pos/sessions/${seg(id)}/voids`,
       { order_id: String(orderId), reason: String(reason ?? "").trim() },
-      needIntent(intent),
-    ),
-  collectRemaining: async (id, { orderId, amount, method, reference }, intent) =>
-    post(
-      `/pos/sessions/${seg(id)}/collections`,
-      {
-        order_id: String(orderId),
-        amount: String(amount),
-        method: String(method),
-        ...(reference ? { reference: String(reference) } : {}),
-      },
-      needIntent(intent),
-    ),
-  priceAdjustment: async (id, { orderId, amount, reason }, intent) =>
-    post(
-      `/pos/sessions/${seg(id)}/price-adjustments`,
-      { order_id: String(orderId), amount: String(amount), reason: String(reason ?? "").trim() },
       needIntent(intent),
     ),
   handoverSession: async (id, { newCashierId, countedCash, varianceReason, denominations } = {}, intent) =>
@@ -388,9 +369,6 @@ export const posApi = {
   createSupplierReturn: async (payload, intent) => post("/supplier-returns", payload, needIntent(intent)),
   acceptSupplierReturn: async (id, body, intent) => post(`/supplier-returns/${seg(id)}/accept`, body ?? {}, needIntent(intent)),
   rejectSupplierReturn: async (id, intent) => post(`/supplier-returns/${seg(id)}/reject`, undefined, needIntent(intent)),
-  cancelSupplierReturn: async (id, intent) => post(`/supplier-returns/${seg(id)}/cancel`, undefined, needIntent(intent)),
-  linkSupplierReturnReplacement: async (id, body, intent) =>
-    api(`/supplier-returns/${seg(id)}/replacement`, { method: "PATCH", body, headers: needIntent(intent) }),
   // Purchases 100% (SPEC 2026-12-23): draft edit, close-short, mark-sent
   // (the send itself is the person's tap in WhatsApp/print — never auto),
   // and payment reversal. Same intent discipline as every money call.

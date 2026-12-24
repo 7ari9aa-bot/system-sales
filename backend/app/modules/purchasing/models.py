@@ -66,9 +66,7 @@ SEND_CHANNELS: frozenset[str] = frozenset({"whatsapp", "email", "print", "manual
 GOODS_RECEIPT_STATUSES: frozenset[str] = frozenset({"draft", "posted", "rejected", "cancelled"})
 GOODS_RECEIPT_CONDITIONS: frozenset[str] = frozenset({"good", "quarantine", "reject"})
 PAYMENT_METHODS: frozenset[str] = frozenset({"cash", "card", "wallet", "bank_transfer", "cheque"})
-RETURN_STATUSES: frozenset[str] = frozenset(
-    {"review", "accepted", "partial", "rejected", "cancelled"}
-)
+RETURN_STATUSES: frozenset[str] = frozenset({"review", "accepted", "rejected"})
 RETURN_SETTLEMENTS: frozenset[str] = frozenset({"cash", "credit", "replace"})
 
 # Cost is kept with 4 places: an average of 10.00 and 12.00 over odd quantities is not a clean cent,
@@ -454,33 +452,25 @@ class SupplierReturn(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, 
     reason: Mapped[str | None] = mapped_column(String(31), nullable=True)
     # allowed: cash | credit | replace
     settlement: Mapped[str] = mapped_column(String(15))
-    # allowed: review | accepted | partial | rejected | cancelled. Goods leave the shelf at
-    # registration; the MONEY effect (account credit / cash refund into the open drawer) happens
-    # only when the supplier accepts (all or part). Cancel is the shop taking the goods back
-    # before any supplier decision — never recorded as a supplier rejection.
+    # allowed: review | accepted | rejected. Goods leave the shelf at registration; the MONEY effect
+    # (account credit / cash refund) happens only when the supplier accepts.
     status: Mapped[str] = mapped_column(String(15), server_default="review")
     total: Mapped[Decimal] = mapped_column(MONEY, server_default="0")
     return_date: Mapped[date] = mapped_column(Date)
     note: Mapped[str | None] = mapped_column(String(255), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # The open shift a cash refund was accepted into (its drawer row names this return).
+    # Kept for history only. A refund is a record and never names a shift (always NULL).
     refund_session_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("pos_sessions.id", ondelete="SET NULL"), nullable=True
     )
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    # settlement=replace only: the purchase order the replacement goods arrived on.
-    # NULL while the replacement is still awaited; goods enter via purchasing, never here.
-    replacement_purchase_order_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("purchase_orders.id", ondelete="RESTRICT"), nullable=True
-    )
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "number", name="uq_supplier_returns_tenant_number"),
         CheckConstraint(
-            "status IN ('review','accepted','partial','rejected','cancelled')",
-            name="ck_supplier_returns_status",
+            "status IN ('review','accepted','rejected')", name="ck_supplier_returns_status"
         ),
         CheckConstraint(
             "settlement IN ('cash','credit','replace')", name="ck_supplier_returns_settlement"
@@ -511,9 +501,6 @@ class SupplierReturnLine(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMi
     unit_cost: Mapped[Decimal] = mapped_column(COST)
     line_total: Mapped[Decimal] = mapped_column(MONEY)
     position: Mapped[int] = mapped_column(Integer)
-    # Supplier decision per line: NULL until decided, then 0..quantity.
-    # quantity - accepted_quantity came back to the shelf at the decision.
-    accepted_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     __table_args__ = (
         UniqueConstraint(
@@ -523,11 +510,6 @@ class SupplierReturnLine(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMi
         CheckConstraint("quantity > 0", name="ck_sr_lines_quantity"),
         CheckConstraint("unit_cost >= 0", name="ck_sr_lines_unit_cost"),
         CheckConstraint("line_total >= 0", name="ck_sr_lines_total"),
-        CheckConstraint(
-            "accepted_quantity IS NULL OR "
-            "(accepted_quantity >= 0 AND accepted_quantity <= quantity)",
-            name="ck_sr_lines_accepted_quantity",
-        ),
         Index("ix_sr_lines_return", "tenant_id", "supplier_return_id"),
     )
 

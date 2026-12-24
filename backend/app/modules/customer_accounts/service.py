@@ -206,7 +206,6 @@ class CustomerAccountService:
         amount: object,
         idempotency_key: str | None = None,
         actor_user_id: uuid.UUID | None = None,
-        order_id: uuid.UUID | None = None,
     ) -> CustomerLedgerEntry:
         """The customer pays down what they owe. Paying more than they owe is refused: the
         surplus is a deposit and must be recorded as one, on purpose."""
@@ -235,7 +234,6 @@ class CustomerAccountService:
             customer_id,
             "payment",
             value,
-            order_id=order_id,
             idempotency_key=idempotency_key,
             actor_user_id=actor_user_id,
             current=current,

@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 
 /**
  * The shop's label printing choices (`print.barcode_format`,
- * `print.label_size`, `print.label_show_price`, `print.label_show_shop`, set in Settings →
+ * `print.label_size`, `print.label_show_price`, set in Settings →
  * Advanced → Barcode). Label printing used to ignore the format entirely
  * and always draw EAN-13/Code-128 by code shape (deep-audit D-04), and
  * the size / show-price switches reset on every open because nothing
@@ -24,12 +24,10 @@ export function shapeLabelSettings(got) {
   const format = got?.["print.barcode_format"]?.value;
   const size = got?.["print.label_size"]?.value;
   const showPrice = got?.["print.label_show_price"]?.value;
-  const showShop = got?.["print.label_show_shop"]?.value;
   return {
     format: ["code128", "ean13", "upc_a", "qr"].includes(format) ? format : "auto",
     labelSize: LABEL_SIZES.includes(size) ? size : "38x25",
     showPrice: showPrice !== false,
-    showShop: showShop !== false,
   };
 }
 
@@ -38,7 +36,7 @@ export function useLabelSettings(enabled = true) {
     queryKey: LABEL_SETTINGS_KEY,
     queryFn: async () =>
       shapeLabelSettings(
-        await api("/settings/effective?keys=print.barcode_format,print.label_size,print.label_show_price,print.label_show_shop"),
+        await api("/settings/effective?keys=print.barcode_format,print.label_size,print.label_show_price"),
       ),
     enabled,
     retry: false,
@@ -61,18 +59,16 @@ export function usePersistedLabelChoices(open) {
   const queryClient = useQueryClient();
   const [labelSize, setLabelSizeState] = useState("38x25");
   const [showPrice, setShowPriceState] = useState(true);
-  const [showShop, setShowShopState] = useState(true);
-  const touched = useRef({ labelSize: false, showPrice: false, showShop: false });
+  const touched = useRef({ labelSize: false, showPrice: false });
 
   useEffect(() => {
-    if (!open) touched.current = { labelSize: false, showPrice: false, showShop: false };
+    if (!open) touched.current = { labelSize: false, showPrice: false };
   }, [open ]);
 
   useEffect(() => {
     if (!saved) return;
     if (!touched.current.labelSize) setLabelSizeState(saved.labelSize);
     if (!touched.current.showPrice) setShowPriceState(saved.showPrice);
-    if (!touched.current.showShop) setShowShopState(saved.showShop);
   }, [saved]);
 
   const persist = (key, value) => {
@@ -96,12 +92,6 @@ export function usePersistedLabelChoices(open) {
       touched.current.showPrice = true;
       setShowPriceState(Boolean(value));
       persist("print.label_show_price", Boolean(value));
-    },
-    showShop,
-    setShowShop: (value) => {
-      touched.current.showShop = true;
-      setShowShopState(Boolean(value));
-      persist("print.label_show_shop", Boolean(value));
     },
   };
 }

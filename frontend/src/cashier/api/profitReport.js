@@ -9,7 +9,7 @@
  * format as non-negative, so the sign is handled here instead of loosening that shared contract.
  */
 import { fromMinor, toMinor } from "./money";
-import { resolveRange } from "@/cashier/lib/period";
+import { periodRange } from "@/cashier/lib/period";
 import { materialText } from "@/cashier/lib/material";
 
 /** Plain non-negative decimal text, with an optional sign in front of it. */
@@ -40,17 +40,17 @@ export const signedMoney = (v) => Number(fromMinor(signedMinor(v)));
 /** A percentage as a number (not money: the server already rounded it), never a signed zero. */
 const pct = (v) => (v === null || v === undefined ? null : Number(v) === 0 ? 0 : Number(v));
 
+const DAY_MS = 86_400_000;
+const addDay = (dateKey) => new Date(Date.parse(`${dateKey}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
+
 /**
- * The query for a report period. The shop's range is inclusive on both days ("today" is since = until)
- * and the server reads a bare `end` date as the whole of that shop day.
+ * The query for a report period. The shop's range is inclusive on both days ("today" is since = until),
+ * but the server's range ends BEFORE `end`, so the end is the day after: sending `until` as it is would
+ * leave out the last day, and "today" would always read as nothing.
  */
-export function profitQuery({ period = "7d", range = null, brandId = "", season = "", material = "", now = new Date() } = {}) {
-  const { since, until } = range ?? resolveRange(period, {}, now);
-  // Bare shop dates, inclusive both ends: the server turns `end` into the
-  // next shop midnight itself. Sending until+1 here (the old shape) made
-  // the server add a SECOND day, so a past custom range swallowed the day
-  // after it; and the server read the dates as UTC, shaving Cairo's dawn.
-  const p = new URLSearchParams({ start: since, end: until });
+export function profitQuery({ period = "7d", brandId = "", season = "", material = "", now = new Date() } = {}) {
+  const { since, until } = periodRange(period, now);
+  const p = new URLSearchParams({ start: since, end: addDay(until) });
   if (brandId) p.set("brand_id", brandId);
   // String(null) is "null" and String(undefined) is "undefined": both are truthy after trim, so an
   // absent season would be sent as a filter for a season literally named "null". Treat it as blank.

@@ -68,7 +68,6 @@ KINDS = (
     "settings_change",
     "permission_change",
     "login",
-    "catalog",
 )
 
 #: Kinds that are exceptions by definition (the "exceptions only" toggle). A shift close
@@ -369,25 +368,6 @@ _SOURCES: dict[str, str] = {
           LEFT JOIN users u ON u.id::text = a.resource_id
          WHERE a.tenant_id = :tenant
            AND a.action IN ('team.role_changed', 'team.member_removed', 'team.member_invited')
-    """,
-    # Products-page writes (create/update/archive/duplicate/bulk/export/taxonomy)
-    # audit as catalog.* — one row per operation, bulk included. Price edits keep
-    # their own price_change kind above; this branch never double-counts them.
-    "catalog": f"""
-        SELECT a.created_at, 'catalog', a.id,
-               'CAT-' || upper(left(a.id::text, 8)), {_N},
-               COALESCE((a.after ->> 'count')::int, (a.after ->> 'rows')::int),
-               a.actor_user_id, {_U},
-               COALESCE(a.after ->> 'title', a.after ->> 'name', a.before ->> 'name',
-                        a.after ->> 'action'),
-               CASE WHEN a.resource_id ~ '^[0-9a-f-]{{36}}$'
-                    THEN a.resource_id::uuid ELSE {_U} END,
-               CASE WHEN a.resource_id ~ '^[0-9a-f-]{{36}}$' THEN 'product' ELSE {_T} END,
-               COALESCE(a.before ->> 'status', a.before ->> 'name'),
-               COALESCE(a.after ->> 'status', a.after ->> 'name', a.after ->> 'into'),
-               {_T}, a.action, {_N}, 'normal'
-          FROM audit_logs a
-         WHERE a.tenant_id = :tenant AND a.action LIKE 'catalog.%'
     """,
     "login": f"""
         SELECT a.created_at, 'login', a.id,

@@ -1,130 +1,96 @@
 import { Search, X } from "lucide-react";
-import { PAYMENT_FILTER_OPTIONS, SALES_STATUS_OPTIONS } from "@/cashier/api/salesLog";
+import { Input } from "@/cashier/components/ui/input";
+import { Label } from "@/cashier/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/cashier/components/ui/select";
+import { INVOICE_STATUS } from "@/cashier/lib/format";
 
-const PERIODS = [
-  { value: "today", label: "اليوم" },
-  { value: "yesterday", label: "أمس" },
-  { value: "week", label: "أسبوع" },
-  { value: "month", label: "شهر" },
-  { value: "custom", label: "مخصص" },
-  { value: "all", label: "الكل" },
-];
+export const SALES_STATUS_OPTIONS = { paid: INVOICE_STATUS.paid, partial_return: INVOICE_STATUS.partial_return, returned: INVOICE_STATUS.returned };
+import { cn } from "@/cashier/lib/utils";
 
-const CTL =
-  "h-9 rounded-lg border border-[var(--ds-line-strong)] bg-white px-2 text-[14px] text-[var(--ds-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)]";
+const LABEL = "mb-[5px] block text-[11px] font-semibold text-muted-foreground";
+const FIELD =
+  "num h-[38px] w-full rounded-[9px] border border-border bg-card px-3 text-[13px] text-foreground shadow-none transition-[border-color,box-shadow] duration-150 hover:border-[#F97316] focus-visible:border-[#F97316] focus-visible:ring-2 focus-visible:ring-[#F97316]/30 focus-visible:ring-offset-0";
+const TRIGGER =
+  "num h-[38px] rounded-[9px] border border-border bg-card px-3 text-[13px] text-foreground shadow-none transition-[border-color,box-shadow] duration-150 hover:border-[#F97316] focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/30 focus:ring-offset-0 data-[state=open]:border-[#F97316] [&>svg]:h-[15px] [&>svg]:w-[15px] [&>svg]:text-[#9a8e7d] [&>svg]:opacity-100";
 
-/**
- * Search + period (Cairo days) + status + payment + shift. One row that
- * wraps; no labels stacked over fields eating the table's height.
- */
-export default function SalesLogFilters({ filters, onChange, onReset, activeCount = 0, shifts = [] }) {
+// شريط تحكّم ملتصق بحد الجدول العلوي: بحث برقم الفاتورة أو الباركود، الفترة، طريقة الدفع، حالة الفاتورة، الموظف.
+export default function SalesLogFilters({ filters, onChange, onReset, activeCount = 0, statusOptions = SALES_STATUS_OPTIONS }) {
   const set = (patch) => onChange({ ...filters, ...patch });
+
   return (
-    <div className="flex flex-wrap items-center gap-2" role="search">
-      <div className="relative min-w-[200px] flex-1">
-        <Search
-          className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ds-ink-muted)]"
-          aria-hidden="true"
-        />
-        <input
-          id="sales-search"
-          type="search"
-          value={filters.term}
-          onChange={(e) => set({ term: e.target.value })}
-          placeholder="ابحث برقم الفاتورة، اسم العميل، الموبايل، الصنف، الباركود، أو آخر 4 أرقام بطاقة"
-          aria-label="بحث في سجل المبيعات"
-          className={`${CTL} w-full ps-9`}
-        />
+    <div className="grid animate-bar-drop grid-cols-1 gap-3 rounded-t-[14px] border-[1.5px] border-[#F97316] px-[18px] pb-[14px] pt-4 sm:grid-cols-2 xl:grid-cols-4 border-b-0 bg-card">
+      <div className="sm:col-span-2">
+        <Label className={LABEL} htmlFor="sales-search">
+          بحث برقم الفاتورة أو الباركود
+        </Label>
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute right-3 top-1/2 h-[15px] w-[15px] -translate-y-1/2 text-[#9a8e7d]"
+            aria-hidden="true"
+          />
+          <Input
+            id="sales-search"
+            value={filters.term}
+            onChange={(e) => set({ term: e.target.value })}
+            placeholder="رقم الفاتورة POS-… • كود الصنف • اسم الصنف"
+            className={cn(FIELD, "pr-9 placeholder:text-[#8a7f70]")}
+          />
+        </div>
       </div>
 
-      <div className="flex rounded-lg bg-[var(--ds-neutral-soft)] p-0.5" role="group" aria-label="الفترة">
-        {PERIODS.map((p) => (
-          <button
-            key={p.value}
-            type="button"
-            aria-pressed={filters.period === p.value}
-            onClick={() => set({ period: p.value })}
-            className={`h-8 rounded-md px-2 text-[14px] xl:px-3 ${
-              filters.period === p.value
-                ? "bg-white font-semibold text-[var(--ds-ink)] shadow-[0_0_0_1px_var(--ds-line)]"
-                : "text-[var(--ds-ink-muted)]"
-            }`}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
-      {filters.period === "custom" ? (
-        <>
-          <input
-            type="date"
+      <div className="sm:col-span-2">
+        <Label className={LABEL}>الفترة</Label>
+        <div className="flex items-center gap-3">
+          <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">من</span>
+          <Input
+            type="date" lang="ar-EG" dir="rtl" title="إلى تاريخ (يوم/شهر/سنة)" dir="rtl" title="من تاريخ (يوم/شهر/سنة)"
             value={filters.from}
             max={filters.to || undefined}
             onChange={(e) => set({ from: e.target.value })}
             aria-label="من تاريخ"
-            className={`${CTL} num`}
+            className={cn(FIELD, "flex-1")}
           />
-          <input
-            type="date"
+          <em className="shrink-0 text-[11px] font-normal not-italic text-muted-foreground">إلى</em>
+          <Input
+            type="date" lang="ar-EG"
             value={filters.to}
             min={filters.from || undefined}
             onChange={(e) => set({ to: e.target.value })}
             aria-label="إلى تاريخ"
-            className={`${CTL} num`}
+            className={cn(FIELD, "flex-1")}
           />
-        </>
-      ) : null}
+        </div>
+      </div>
 
-      <select
-        value={filters.status}
-        onChange={(e) => set({ status: e.target.value })}
-        aria-label="حالة الفاتورة"
-        className={CTL}
-      >
-        {SALES_STATUS_OPTIONS.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <select
-        value={filters.payment}
-        onChange={(e) => set({ payment: e.target.value })}
-        aria-label="طريقة الدفع"
-        className={CTL}
-      >
-        {PAYMENT_FILTER_OPTIONS.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <select
-        value={filters.sessionId}
-        onChange={(e) => set({ sessionId: e.target.value })}
-        aria-label="الوردية والكاشير"
-        className={`${CTL} max-w-[220px]`}
-      >
-        <option value="">كل الورديات</option>
-        {shifts.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.number}
-            {s.cashierName ? ` · ${s.cashierName}` : ""}
-            {s.status === "open" ? " · مفتوحة" : ""}
-          </option>
-        ))}
-      </select>
+      <div>
+        <Label className={LABEL}>حالة الفاتورة</Label>
+        <Select value={filters.status || "all"} onValueChange={(v) => set({ status: v === "all" ? "" : v })}>
+          <SelectTrigger className={TRIGGER}>
+            <SelectValue placeholder="كل الحالات" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">كل الحالات</SelectItem>
+            {Object.entries(statusOptions).map(([key, s]) => (
+              <SelectItem key={key} value={key}>
+                {s.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
-      {activeCount > 0 ? (
-        <button
-          type="button"
-          onClick={onReset}
-          className="inline-flex h-9 items-center gap-1 px-2 text-[14px] font-semibold text-[var(--ds-action)]"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-          مسح الفلاتر ({activeCount})
-        </button>
-      ) : null}
+      {activeCount > 0 && (
+        <div className="flex items-end">
+          <button
+            type="button"
+            onClick={onReset}
+            className="inline-flex h-[38px] items-center gap-3 text-[13px] font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316] text-muted-foreground hover:text-[#F97316]"
+          >
+            <X className="h-[15px] w-[15px]" />
+            مسح الفلاتر ({activeCount})
+          </button>
+        </div>
+      )}
     </div>
   );
 }

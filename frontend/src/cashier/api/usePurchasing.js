@@ -216,6 +216,3 @@ export const useCreateSupplierReturn = () => useIntentMutation(({ payload }, int
 export const useAcceptSupplierReturn = () =>
   useIntentMutation(({ id, payload = {} }, intent) => posApi.acceptSupplierReturn(id, payload, intent));
 export const useRejectSupplierReturn = () => useIntentMutation(({ id }, intent) => posApi.rejectSupplierReturn(id, intent));
-export const useCancelSupplierReturn = () => useIntentMutation(({ id }, intent) => posApi.cancelSupplierReturn(id, intent));
-export const useLinkSupplierReturnReplacement = () =>
-  useIntentMutation(({ id, payload }, intent) => posApi.linkSupplierReturnReplacement(id, payload, intent));

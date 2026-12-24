@@ -8,8 +8,8 @@ describe("live6-c sales/support", () => {
   });
   it("invoice number is a link and safi is spaced", () => {
     const s = read("./cashier/routes/_authed/sales.index.jsx");
-    expect(s).toContain("openDrawer(inv)"); // detail is a drawer in the log (mock §3), URL carries ?invoice=
-    expect(s).toContain("صافي {fmtMoney(inv.netTotal)}");
+    expect(s).toContain("to={`/cashier/sales/${inv.id}");
+    expect(s).toContain('{"صافي "}');
   });
   it("support prefills signed-in identity, help opens form", () => {
     expect(read("./pages/fhrist/Support.jsx")).toContain("initialEmail={prefill.email}");

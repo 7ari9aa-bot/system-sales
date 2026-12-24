@@ -2,8 +2,7 @@
 
 .cashier-root {
     color-scheme: light;
-    /* White, not beige/grey (HAMED 2026-12-24, every page but inbox). */
-    --background: 0 0% 100%;
+    --background: 36 22% 97%;
     --foreground: 24 14% 12%;
     --card: 0 0% 100%;
     --card-foreground: 24 14% 12%;
@@ -61,9 +60,7 @@
   font-family: var(--font-body);
   background: hsl(var(--background));
   color: hsl(var(--foreground));
-  /* The shell column owns the height; 100vh here overflowed it and
-     left a beige void under every cashier page (live 2026-12-24). */
-  min-height: 0;
+  min-height: 100vh;
   -webkit-text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;
 }
@@ -197,16 +194,4 @@
   color: hsl(var(--accent-foreground));
   opacity: 1;
   cursor: not-allowed;
-}
-
-/* Returns/exchange side by side from 1024px (HAMED): each table is ~362px there, so
-   secondary columns (index, code, colour, unit price) hide in a narrow container
-   instead of forcing sideways scroll; name/size/qty/total/action always stay. */
-@container (max-width: 560px) {
-  .cashier-root .ret-table th:nth-child(1), .cashier-root .ret-table td:nth-child(1),
-  .cashier-root .ret-table th:nth-child(2), .cashier-root .ret-table td:nth-child(2),
-  .cashier-root .ret-table th:nth-child(5), .cashier-root .ret-table td:nth-child(5),
-  .cashier-root .ret-table th:nth-child(7), .cashier-root .ret-table td:nth-child(7) { display: none; }
-  .cashier-root .ret-table col:nth-child(1), .cashier-root .ret-table col:nth-child(2),
-  .cashier-root .ret-table col:nth-child(5), .cashier-root .ret-table col:nth-child(7) { width: 0; }
 }

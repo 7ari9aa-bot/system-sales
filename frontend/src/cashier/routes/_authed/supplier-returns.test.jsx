@@ -17,7 +17,7 @@ vi.mock("@/cashier/api/usePurchasing", () => ({
         supplierName: "مورد القاهرة",
         poNumber: "PO-1",
         settlement: "cash",
-        status: "review",
+        status: "pending",
         amount: "150.00",
         qty: 2,
         items: [{ variantId: "v1", name: "قميص", qty: 2, price: "75.00" }],
@@ -27,8 +27,6 @@ vi.mock("@/cashier/api/usePurchasing", () => ({
   useCreateSupplierReturn: () => ({ mutate: vi.fn(), isPending: false }),
   useAcceptSupplierReturn: () => ({ mutate: vi.fn(), isPending: false, variables: null, error: null }),
   useRejectSupplierReturn: () => ({ mutate: vi.fn(), isPending: false, variables: null, error: null }),
-  useCancelSupplierReturn: () => ({ mutate: vi.fn(), isPending: false, variables: null, error: null }),
-  useLinkSupplierReturnReplacement: () => ({ mutate: vi.fn(), isPending: false, error: null }),
   usePurchasingCatalog: () => ({ data: [{ id: "v1", name: "قميص", sku: "SKU-1" }] }),
 }));
 vi.mock("@/cashier/api/usePosSale", () => ({
@@ -59,14 +57,6 @@ describe("the supplier returns page", () => {
     expect(html).toContain("مرتجعات الموردين");
     expect(html).toContain("SR-1");
     expect(html).toContain("مورد القاهرة");
-  });
-
-  it("shows the pending summary and decision actions far from the number column", () => {
-    const html = draw();
-    expect(html).toContain("بانتظار المورد");
-    expect(html).toContain("التفاصيل");
-    expect(html).toContain("قبول");
-    expect(html).toContain("bg-white");
   });
 
   it("still renders when no shift is open, so the drawer is not the only path", () => {

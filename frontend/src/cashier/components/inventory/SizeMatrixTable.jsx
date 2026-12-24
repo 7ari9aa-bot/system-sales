@@ -101,7 +101,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
   }, [modelMatrix]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2">
+    <div className="flex flex-col gap-3">
       {/* شريط أدوات مصفوفة المقاسات */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 shadow-xs border-border bg-card">
         <div className="flex flex-wrap items-center gap-3">
@@ -136,7 +136,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
       </div>
 
       {/* جدول مصفوفة المقاسات */}
-      <div className="min-h-0 flex-1 overflow-auto scroll-slim rounded-xl border border-border bg-white">
+      <div className="overflow-auto scroll-slim rounded-none border border-border bg-card">
         <table className="w-full text-start text-xs">
           <thead className="sticky top-0 z-10">
             <tr className="border-b border-border bg-muted text-muted-foreground">
@@ -277,7 +277,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                       <Button asChild variant="outline" size="sm" className="min-h-9 text-xs">
                         <Link to="/cashier/purchases">
                           <Layers className="h-3 w-3 me-1" />
-                          إعادة طلب
+                          توريد بضاعة جديدة
                         </Link>
                       </Button>
                     </div>

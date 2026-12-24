@@ -13,7 +13,7 @@ export const ACTIVITY_PAGE = 200;
 export const ACTIVITY_KINDS = [
   "sale", "void", "return", "exchange", "discount", "price_change", "cash_movement",
   "customer_account", "purchase", "supplier_return", "supplier_payment", "expense",
-  "inventory", "stock_adjustment", "shift", "settings_change", "permission_change", "login", "catalog",
+  "inventory", "stock_adjustment", "shift", "settings_change", "permission_change", "login",
 ];
 
 /** Filter chips: one tap answers one review question (composite reference: Shopify
@@ -22,7 +22,7 @@ export const ACTIVITY_GROUPS = [
   { key: "sales", kinds: ["sale", "return", "exchange"], ar: "بيع ومرتجعات", en: "Sales & returns" },
   { key: "exceptions", kinds: ["void", "discount", "price_change"], ar: "خصومات وإلغاءات", en: "Discounts & voids" },
   { key: "drawer", kinds: ["cash_movement", "shift"], ar: "درج وورديات", en: "Drawer & shifts" },
-  { key: "stock", kinds: ["inventory", "stock_adjustment", "catalog"], ar: "مخزون ومنتجات", en: "Stock & products" },
+  { key: "stock", kinds: ["inventory", "stock_adjustment"], ar: "مخزون", en: "Stock" },
   { key: "suppliers", kinds: ["purchase", "supplier_return", "supplier_payment", "expense"], ar: "موردون ومصروفات", en: "Suppliers & expenses" },
   { key: "accounts", kinds: ["customer_account"], ar: "حسابات عملاء", en: "Customer accounts" },
   { key: "settings", kinds: ["settings_change", "permission_change", "login"], ar: "إعدادات وصلاحيات", en: "Settings & access" },
@@ -45,11 +45,8 @@ const MOVEMENT_REASONS = {
 const DIRECTIONS = { in: ["دخول", "in"], out: ["خروج", "out"], adjust: ["تسوية", "adjust"] };
 const RETURN_STATUS = {
   pending: ["قيد المراجعة", "Pending review"],
-  review: ["بانتظار المورد", "Awaiting supplier"],
   accepted: ["مقبول", "Accepted"],
-  partial: ["قبول جزئي", "Partially accepted"],
   rejected: ["مرفوض", "Rejected"],
-  cancelled: ["ملغي", "Cancelled"],
 };
 const TOKENS = {
   opened: ["تم فتح الوردية", "Shift opened"],
@@ -73,14 +70,6 @@ const TOKENS = {
   void: ["إلغاء فاتورة", "Voided invoice"],
   discount: ["خصم على فاتورة", "Invoice discount"],
   price_change: ["تغيير سعر", "Price change"],
-  "catalog.product_created": ["إضافة منتج", "Product added"],
-  "catalog.product_updated": ["تعديل منتج", "Product edited"],
-  "catalog.product_duplicated": ["نسخ منتج", "Product duplicated"],
-  "catalog.products_bulk": ["تعديل جماعي للمنتجات", "Bulk product edit"],
-  "catalog.products_exported": ["تصدير منتجات", "Products exported"],
-  "catalog.taxonomy_renamed": ["إعادة تسمية تصنيف/علامة/موسم", "Category/brand/season renamed"],
-  "catalog.taxonomy_merged": ["دمج تصنيف/علامة/موسم", "Category/brand/season merged"],
-  "catalog.taxonomy_deleted": ["حذف تصنيف/علامة/موسم", "Category/brand/season deleted"],
   exchange: ["استبدال", "Exchange"],
   return: ["مرتجع عميل", "Customer return"],
   set: ["تغيير إعداد", "Setting changed"],

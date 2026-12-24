@@ -22,18 +22,6 @@ from app.modules.pos.models import PosReceipt, PosReturnLine, PosSession
 from app.modules.pos.receipt_settings import receipt_settings
 
 
-def _einvoice_document():
-    from app.modules.einvoice.models import EInvoiceDocument
-
-    return EInvoiceDocument
-
-
-def _user_model():
-    from app.modules.identity.models import User
-
-    return User
-
-
 class PosReceiptReads:
     """Read-only receipt queries; static methods taking (session, tenant_id)."""
 
@@ -204,7 +192,7 @@ class PosReceiptReads:
         # the shift's employee and read «غير معروف» for anyone else's sale.
         sold_by_name = None
         if receipt.sold_by_user_id is not None:
-            User = _user_model()
+            from app.modules.identity.models import User
 
             sold_by_name = (
                 await session.execute(
@@ -212,7 +200,6 @@ class PosReceiptReads:
                 )
             ).scalar_one_or_none()
         customer_name = None
-        customer_phone = None
         if order is not None and order.customer_id is not None:
             customer = (
                 await session.execute(
@@ -223,7 +210,6 @@ class PosReceiptReads:
                 )
             ).scalar_one_or_none()
             customer_name = customer.name if customer is not None else None
-            customer_phone = customer.phone if customer is not None else None
         # A credit sale's receipt must not hide the balance: paid-vs-total
         # alone left the customer holding paper that never said what went on
         # account or what they owe in total. The ledger owner derives both.
@@ -243,49 +229,6 @@ class PosReceiptReads:
                     else None
                 ),
             }
-        # E-receipt state at the authority, for this receipt and for any
-        # return/void document against the same sale: the log must show a
-        # stuck return e-receipt, never claim the cancellation reached ETA.
-        EInvoiceDocument = _einvoice_document()
-
-        eta_rows = list(
-            (
-                await session.execute(
-                    select(EInvoiceDocument)
-                    .where(
-                        EInvoiceDocument.tenant_id == tenant_id,
-                        EInvoiceDocument.order_id == receipt.order_id,
-                    )
-                    .order_by(EInvoiceDocument.created_at)
-                )
-            ).scalars()
-        )
-        eta_own = next((d for d in eta_rows if d.receipt_id == receipt.id), None)
-        eta_return = next(
-            (d for d in reversed(eta_rows) if d.document_type.startswith("return")), None
-        )
-        sibling_receipts = list(
-            (
-                await session.execute(
-                    select(PosReceipt).where(
-                        PosReceipt.tenant_id == tenant_id,
-                        PosReceipt.order_id == receipt.order_id,
-                        PosReceipt.id != receipt.id,
-                    )
-                )
-            ).scalars()
-        )
-        void_receipt = next((r for r in sibling_receipts if r.kind == "void"), None)
-        exchange_receipt = None
-        if receipt.exchange_return_receipt_id:
-            exchange_receipt = (
-                await session.execute(
-                    select(PosReceipt).where(
-                        PosReceipt.tenant_id == tenant_id,
-                        PosReceipt.id == receipt.exchange_return_receipt_id,
-                    )
-                )
-            ).scalar_one_or_none()
         return {
             "receipt": {
                 "id": receipt.id,
@@ -333,13 +276,7 @@ class PosReceiptReads:
                 "note": (order.extra or {}).get("note") if order else None,
                 "fully_returned": fully_returned if receipt.kind == "sale" else None,
                 "customer_name": customer_name,
-                "customer_id": str(order.customer_id) if order and order.customer_id else None,
-                "customer_phone": customer_phone,
                 "account": account,
-                "eta_status": eta_own.status if eta_own else None,
-                "eta_return_status": eta_return.status if eta_return else None,
-                "void_receipt_number": void_receipt.number if void_receipt else None,
-                "exchange_receipt_number": (exchange_receipt.number if exchange_receipt else None),
             },
             "lines": lines_payload,
             "tenders": [
@@ -350,9 +287,6 @@ class PosReceiptReads:
                     # "exchange_credit" = value moved from the returned
                     # invoice, not money taken on this tender today.
                     "provider": t.provider,
-                    "reference_last4": (
-                        str(t.provider_ref)[-4:] if getattr(t, "provider_ref", None) else None
-                    ),
                 }
                 for t in tenders
             ],
@@ -544,14 +478,7 @@ class PosReceiptReads:
         pieces: dict[UUID, int] = {}
         lines: dict[UUID, list[dict]] = {}
         payment_methods: dict[UUID, list[str]] = {}
-        payments_detail: dict[UUID, list[dict]] = {}
         customer_names: dict[UUID, str] = {}
-        customer_phones: dict[UUID, str] = {}
-        sold_by_names: dict[UUID, str] = {}
-        remaining_by_order: dict[UUID, Decimal] = {}
-        eta_by_receipt: dict[UUID, str] = {}
-        eta_return_by_order: dict[UUID, str] = {}
-        void_number_by_order: dict[UUID, str] = {}
         return_lines: dict[UUID, list[dict]] = {}
         returned_by_order_variant: dict[tuple[UUID, UUID], int] = {}
         if order_ids:
@@ -676,94 +603,26 @@ class PosReceiptReads:
                             "quantity": int(row.quantity),
                             "unit_price": str(row.unit_price),
                             "total": str(row.refund_total),
-                            # The log answers why/what-state without a detail fan-out.
-                            "reason": row.reason,
-                            "condition": row.condition,
                             "serial_codes": list(row.serial_codes or []),
                             "lot_id": str(row.lot_id) if row.lot_id else None,
                         }
                     )
-            for payment in (
+            for order_id, method in (
                 await session.execute(
-                    select(OrderPayment).where(
+                    select(OrderPayment.order_id, OrderPayment.method).where(
                         OrderPayment.tenant_id == tenant_id,
                         OrderPayment.order_id.in_(order_ids),
                     )
                 )
-            ).scalars():
-                methods = payment_methods.setdefault(payment.order_id, [])
-                if payment.method not in methods:
-                    methods.append(payment.method)
-                payments_detail.setdefault(payment.order_id, []).append(
-                    {
-                        "method": payment.method,
-                        "amount": str(payment.amount),
-                        "status": payment.status,
-                        "provider": payment.provider,
-                        "reference_last4": (
-                            str(payment.provider_ref)[-4:] if payment.provider_ref else None
-                        ),
-                    }
-                )
-            # What each invoice still owes on the customer's account (the same
-            # per-order ledger sum unpaid_on_order reads), batched.
-            from app.modules.customer_accounts.models import CustomerLedgerEntry
-
-            for order_id, total in (
-                await session.execute(
-                    select(
-                        CustomerLedgerEntry.order_id,
-                        func.coalesce(func.sum(CustomerLedgerEntry.amount), 0),
-                    )
-                    .where(
-                        CustomerLedgerEntry.tenant_id == tenant_id,
-                        CustomerLedgerEntry.order_id.in_(order_ids),
-                    )
-                    .group_by(CustomerLedgerEntry.order_id)
-                )
             ).all():
-                remaining_by_order[order_id] = max(to_money(total, "remaining"), Decimal("0.00"))
-            EInvoiceDocument = _einvoice_document()
-
-            for doc in (
-                await session.execute(
-                    select(EInvoiceDocument)
-                    .where(
-                        EInvoiceDocument.tenant_id == tenant_id,
-                        EInvoiceDocument.order_id.in_(order_ids),
-                    )
-                    .order_by(EInvoiceDocument.created_at)
-                )
-            ).scalars():
-                if doc.receipt_id:
-                    eta_by_receipt[doc.receipt_id] = doc.status
-                if doc.document_type.startswith("return"):
-                    eta_return_by_order[doc.order_id] = doc.status
-            for void_row in (
-                await session.execute(
-                    select(PosReceipt).where(
-                        PosReceipt.tenant_id == tenant_id,
-                        PosReceipt.order_id.in_(order_ids),
-                        PosReceipt.kind == "void",
-                    )
-                )
-            ).scalars():
-                void_number_by_order[void_row.order_id] = void_row.number
-            seller_ids = {r.sold_by_user_id for r in rows if r.sold_by_user_id}
-            if seller_ids:
-                User = _user_model()
-
-                sold_by_names = {
-                    u.id: u.full_name
-                    for u in (
-                        await session.execute(select(User).where(User.id.in_(list(seller_ids))))
-                    ).scalars()
-                    if u.full_name
-                }
+                methods = payment_methods.setdefault(order_id, [])
+                if method not in methods:
+                    methods.append(method)
             customer_ids = {o.customer_id for o in orders.values() if o.customer_id}
             if customer_ids:
-                customers = list(
-                    (
+                customer_names = {
+                    c.id: c.name
+                    for c in (
                         await session.execute(
                             select(Customer).where(
                                 Customer.tenant_id == tenant_id,
@@ -773,9 +632,7 @@ class PosReceiptReads:
                     )
                     .scalars()
                     .all()
-                )
-                customer_names = {c.id: c.name for c in customers}
-                customer_phones = {c.id: c.phone for c in customers if c.phone}
+                }
         out: list[dict] = []
         for r in rows:
             units, refunded = returned.get(r.order_id, (0, Decimal("0")))
@@ -802,7 +659,6 @@ class PosReceiptReads:
                     # the invoice out of sales totals, not count it as a sale.
                     "order_status": order.status if order else None,
                     "sold_by_user_id": (str(r.sold_by_user_id) if r.sold_by_user_id else None),
-                    "sold_by_name": sold_by_names.get(r.sold_by_user_id),
                     # Sales-log facts, so the log never fans out per invoice.
                     "grand_total": str(order.grand_total) if order else None,
                     "discount_total": str(order.discount_total) if order else None,
@@ -819,19 +675,6 @@ class PosReceiptReads:
                     ),
                     "fully_returned": bool(sold_pieces) and units >= sold_pieces,
                     "payment_methods": payment_methods.get(r.order_id, []),
-                    "payments": payments_detail.get(r.order_id, []),
-                    "customer_id": (
-                        str(order.customer_id) if order and order.customer_id else None
-                    ),
-                    "customer_phone": (
-                        customer_phones.get(order.customer_id)
-                        if order and order.customer_id
-                        else None
-                    ),
-                    "remaining": str(remaining_by_order.get(r.order_id, Decimal("0.00"))),
-                    "eta_status": eta_by_receipt.get(r.id),
-                    "eta_return_status": eta_return_by_order.get(r.order_id),
-                    "void_receipt_number": void_number_by_order.get(r.order_id),
                     # A return receipt carries its OWN lines; a sale/void carries
                     # the order's. Mixing them priced returns at the full sale.
                     "lines": (

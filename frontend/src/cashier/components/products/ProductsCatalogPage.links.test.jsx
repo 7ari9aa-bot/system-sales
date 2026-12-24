@@ -6,10 +6,6 @@ import { describe, expect, it, vi } from "vitest";
 // تحت /cashier. الاختبار بيثبت إن كل زابط في السجل بيروح على مسار موجود فعلًا.
 vi.mock("@/cashier/api/useCatalogList", () => ({
   PAGE_SIZE: 50,
-  useBulkUpdateProducts: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useDuplicateProduct: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useTaxonomyMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useTaxonomyOverview: () => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() }),
   useCatalogPage: () => ({
     data: {
       total: 1,

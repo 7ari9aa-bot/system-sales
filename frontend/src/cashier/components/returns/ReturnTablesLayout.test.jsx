@@ -8,7 +8,7 @@ import ReturnOriginalTable from "./ReturnOriginalTable";
 import ReturnSettlementBar from "./ReturnSettlementBar";
 import ReturnTotalsBar from "./ReturnTotalsBar";
 import ReturnHeaderBar from "./ReturnHeaderBar";
-import { RETURNS_VISIBLE_ROWS } from "./returnTableLayout";
+import { RETURNS_VISIBLE_ROWS, RETURN_TABLE_HEIGHT_PX, RETURN_TABLE_SCROLL_HEIGHT_PX } from "./returnTableLayout";
 
 const line = { key: "v1", variantId: "v1", name: "قميص", barcode: "SKU-0001-0101", code: "SKU-0001-0101", qty: 2, maxQty: 2, returnQty: 1, unitNet: 270, total: 540, size: "", color: "", restock: null };
 const wrap = (node) => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>);
@@ -40,38 +40,27 @@ describe("return tables share one 10-row layout", () => {
     expect(rowCount(h)).toBe(RETURNS_VISIBLE_ROWS);
   });
 
-  it("both tables fill their column and scroll internally, no fixed height", () => {
+  it("both tables are one fixed height with all 10 rows visible, never shrunk", () => {
     const original = wrap(<ReturnOriginalTable invoice={invoice} lines={[line]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />);
     const items = wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />);
+    expect(RETURN_TABLE_SCROLL_HEIGHT_PX).toBe((RETURNS_VISIBLE_ROWS + 2) * 32);
+    expect(RETURN_TABLE_HEIGHT_PX).toBe(40 + RETURN_TABLE_SCROLL_HEIGHT_PX);
     for (const h of [original, items]) {
-      expect(h).toContain("min-h-0 flex-1");
-      expect(h).toContain("overflow-auto scroll-slim");
-      expect(h).not.toMatch(/height:\d+px/);
+      expect(h).toContain(`height:${RETURN_TABLE_HEIGHT_PX}px`);
+      expect(h).toContain(`height:${RETURN_TABLE_SCROLL_HEIGHT_PX}px`);
+      expect(h).not.toContain("max-height");
     }
   });
 
-  it("both tables pin totals OUTSIDE the scroll area so row 10 never clips under it", () => {
+  it("both tables pin their totals row to the bottom of the scroll area", () => {
     for (const h of [
       wrap(<ReturnOriginalTable invoice={invoice} lines={[line]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />),
       wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />),
     ]) {
-      // Footer after the scroll viewport, never a sticky overlay inside it:
-      // a sticky footer clipped row 10 whenever the card height was not a
-      // whole number of rows, and left a void above it when taller.
-      expect(h.indexOf('data-testid="return-table-footer"')).toBeGreaterThan(h.indexOf("overflow-auto"));
-      expect(section(h, "tfoot")).not.toContain("sticky");
-      // <=10 rows: h-full table distributes card height across rows (no void).
-      expect(h).toContain("h-full");
-      expect(h).toContain("[scrollbar-gutter:stable]");
+      const foot = section(h, "tfoot");
+      expect(foot).toContain("sticky");
+      expect(foot).toContain("bottom-0");
     }
-  });
-
-  it("rows beyond 10 scroll inside with bottom padding, not h-full", () => {
-    const many = Array.from({ length: 12 }, (_, i) => ({ ...line, key: `v${i}` }));
-    const h = wrap(<ReturnItemsTable lines={many} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />);
-    expect(rowCount(h)).toBe(12);
-    expect(h).toContain("pb-2");
-    expect(h).toContain("[scroll-padding-bottom:0.5rem]");
   });
 
   it("the items totals row covers all 10 columns, value under الإجمالي", () => {
@@ -85,7 +74,7 @@ describe("return tables share one 10-row layout", () => {
   });
 
   it("both tables give their shared columns the same widths, so nothing is clipped differently", () => {
-    const cols = (h) => [...h.split('data-testid="return-table-footer"')[0].matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
+    const cols = (h) => [...h.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
     const original = cols(wrap(<ReturnOriginalTable invoice={invoice} lines={[line]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />));
     const items = cols(wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />));
     expect(original.length).toBe(9);
@@ -107,7 +96,7 @@ describe("return tables share one 10-row layout", () => {
       wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />),
     ]) {
       expect(h).not.toMatch(/min-w-\[\d+px\]/);
-      const cols = [...h.split('data-testid="return-table-footer"')[0].matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
+      const cols = [...h.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
       const narrow = cols.reduce((sum, c) => sum + Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0), 0);
       // 646px is the table box on a 1024 till (sidebar + voice gutter + padding);
       // the narrow columns must leave the name column at least 72px there.
@@ -128,7 +117,7 @@ describe("return tables share one 10-row layout", () => {
       wrap(<ReturnOriginalTable invoice={invoice} lines={[line]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />),
       wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />),
     ]) {
-      const cols = [...h.split('data-testid="return-table-footer"')[0].matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
+      const cols = [...h.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
       const widths = (c) => [...c.matchAll(/w-\[(\d+)px\]/g)].map((m) => Number(m[1]));
       expect(cols[2]).toBe(""); // اسم المنتج takes the flexible remainder
       // المقاس header fits at 11px in the wide set (live6-a screenshot), not «المقا…»;
@@ -171,17 +160,23 @@ describe("the settlement summary box is compact", () => {
   });
 });
 
-describe("the returns page fills the screen, tables side by side from 1024px", () => {
-  it("page and shell carry the fixed work-surface geometry", () => {
-    for (const page of ["returns.index.jsx", "exchanges.index.jsx"]) {
-      const src = readFileSync(new URL(`../../routes/_authed/${page}`, import.meta.url), "utf8");
-      expect(src).toContain("RETURNS_VISIBLE_ROWS");
-      expect(src).toContain("min-[1024px]:grid-cols-2");
-      expect(src).toContain("h-full min-h-0");
-      expect(src).not.toContain("1800px");
-    }
+describe("the returns page uses the shared row layout, not a viewport fill", () => {
+  it("the page passes the shared row count and no longer measures the viewport", () => {
+    const src = readFileSync(new URL("../../routes/_authed/returns.index.jsx", import.meta.url), "utf8");
+    expect(src).toContain("RETURNS_VISIBLE_ROWS");
+    expect(src).not.toContain("useFillRowCount");
+    // Tables never squeeze to fit the screen or the bars below them: no fixed-height
+    // page, no 1fr row splitting the available height between the two tables.
+    expect(src).not.toContain("overflow-hidden");
+    expect(src).not.toContain("grid-rows-[minmax(0,1fr)");
     const shell = readFileSync(new URL("../../../components/dashboard/DashboardLayout.jsx", import.meta.url), "utf8");
-    expect(shell).toContain("(pos|purchases|returns|exchanges)");
+    // Sell (and, since Purchases 100%, the purchases ledger) is the fixed work
+    // surface; returns AND exchanges deliberately are not:
+    // their stacked fixed-size tables overflow a laptop viewport, so the page must scroll
+    // or the complete button is clipped off-screen with no scroll to reach it.
+    expect(shell).toContain("(pos|purchases)");
+    expect(shell).not.toContain("(pos|exchanges)");
+    expect(shell).not.toContain("(pos|returns");
   });
 
   it("the page carries the invoice's real customer name, never a hardcoded cash customer", () => {

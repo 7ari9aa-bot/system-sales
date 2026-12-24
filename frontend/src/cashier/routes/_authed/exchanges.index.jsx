@@ -25,8 +25,6 @@ import { estimateRefund, returnableLines, sendReturn, setLineCondition, setLineR
 import { addReplacement, previewTotal, removeReplacement, setReplacementQty, useExchangeQuote } from "@/cashier/api/exchangeCart";
 import { differenceMinor, exchangeErrorMessage, exchangeRequest, settlementSummary } from "@/cashier/api/exchangePlan";
 import { buildTender, defaultTender } from "@/cashier/api/tenderPlan";
-import ReturnDocumentDialog from "@/cashier/components/returns/ReturnDocumentDialog";
-import { playSynthTone } from "@/lib/notificationToneSynth";
 
 
 const asInvoice = (d) => ({
@@ -84,7 +82,6 @@ function ExchangeScreen({ session }) {
   // promise made before it, and appended from the exchange's own answer.
   const [pendingRefunds, setPendingRefunds] = useState([]);
   const [dialog, setDialog] = useState(null); // cancel
-  const [documentId, setDocumentId] = useState(null);
   const intentRef = useRef(null); // one intent per deliberate exchange (+ its payment): a retry replays, never double-charges
   const intentFor = useRef("");
 
@@ -102,13 +99,6 @@ function ExchangeScreen({ session }) {
   const matches = [...local, ...(key ? remoteSales.filter((s) => !seen.has(s.id)) : [])].slice(0, 6);
   const quickPicks = sales.filter((s) => s.detail.lines.some((l) => Number(l.quantity) - Number(l.returned_qty ?? 0) > 0)).slice(0, 3);
   const variantMatches = term.trim() ? searchCatalog(catalog, term, 10).filter((v) => v.stock > 0) : [];
-  // Quick size/colour swap: siblings of the picked returned pieces (same model, in stock),
-  // so "same shirt, M not L" never starts from a catalog search.
-  const pickedVariantIds = new Set(lines.filter((l) => l.returnQty > 0).map((l) => l.variantId));
-  const pickedProductIds = new Set(catalog.filter((v) => pickedVariantIds.has(v.id)).map((v) => v.productId));
-  const swapSiblings = catalog
-    .filter((v) => v.stock > 0 && !pickedVariantIds.has(v.id) && pickedProductIds.has(v.productId))
-    .slice(0, 6);
 
   const tableLines = useMemo(() => lines.map(tableLine), [lines]);
   const pickedLines = tableLines.filter((l) => l.returnQty > 0);
@@ -255,8 +245,6 @@ function ExchangeScreen({ session }) {
       // The money is the server's answer, not the screen's arithmetic: it knows which tenders the
       // original sale collected and how much of each was still refundable.
       toast.success(`تم الاستبدال ${res.new_receipt_number}. ${settlementSummary(res)}`, { duration: 12000 });
-      playSynthTone("shared-quiet-chime");
-      if (res.new_receipt_id) setDocumentId(res.new_receipt_id);
       // Merge, never replace: an older card reversal may still be waiting for its terminal.
       setPendingRefunds((prev) => mergePendingRefunds(prev, res?.awaiting_confirmation));
       intentRef.current = null;
@@ -264,7 +252,6 @@ function ExchangeScreen({ session }) {
       await qc.invalidateQueries({ queryKey: ["cashier"] });
       resetDraft();
     } catch (e) {
-      playSynthTone("messenger-soft-ding");
       const m = exchangeErrorMessage(e);
       setError(m);
       // Next to the button the cashier just pressed, not only in the search card above.
@@ -315,7 +302,7 @@ function ExchangeScreen({ session }) {
   });
 
   return (
-    <div className="animate-fade-up flex h-full min-h-0 flex-col gap-3 bg-white">
+    <div className="animate-fade-up flex flex-col gap-3">
       <ReturnHeaderBar title="تسجيل استبدال" numberLabel="رقم الاستبدال" logTo="/cashier/exchanges/log" logLabel="سجل الاستبدال" employee={user?.full_name || user?.email || ""} />
       <PendingRefundsPanel
         sessionId={session?.id ?? null}
@@ -341,14 +328,14 @@ function ExchangeScreen({ session }) {
         onClear={resetDraft}
       />
       {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">تعذّر تحميل الفواتير</p> : null}
-      {/* HAMED: both tables side by side from 1024px, page fills the screen, no
-          whole-page scroll; each table scrolls internally, bars stay visible. */}
-      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] items-stretch gap-3 min-[1024px]:grid-cols-2 min-[1024px]:grid-rows-[minmax(0,1fr)]">
-        <div className="flex min-h-0 min-w-0 flex-col gap-3">
+      {/* Both tables are one fixed size at the same level with all 10 rows visible, exactly
+          like returns; bars below take their space below, never squeezing a table. */}
+      <div className="grid items-start gap-5 min-[1800px]:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-3">
           <ReturnOriginalTable readOnly={!session} invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={backTotals} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnTotalsBar totals={backTotals} />
         </div>
-        <div className="flex min-h-0 min-w-0 flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-3">
           <ExchangeNewItemsTable
             readOnly={!session}
             lines={newLines}
@@ -359,7 +346,6 @@ function ExchangeScreen({ session }) {
             onQtyStep={stepNewQty}
             onRemove={(l) => setNewLines((p) => removeReplacement(p, l.lineId))}
             matches={variantMatches}
-            swapSiblings={swapSiblings}
             onPick={addVariant}
             error={termError}
             totals={{ pieces: newTotals.pieces, value: shownNew || newTotals.value }}
@@ -411,7 +397,6 @@ function ExchangeScreen({ session }) {
         ) : null}
         <ExchangeActionsBar summary={{ back: backTotals.value, next: shownNew, diff: Number(fromMinor(diffMinor)) }} canComplete={canComplete} hasDraft={hasDraft} busy={busy} label="إتمام الاستبدال" onComplete={onComplete} onCancel={() => setDialog("cancel")} />
       </div>
-      <ReturnDocumentDialog receiptId={documentId} onClose={() => setDocumentId(null)} />
       <ConfirmDialog
         open={dialog === "cancel"}
         onOpenChange={(o) => setDialog(o ? "cancel" : null)}

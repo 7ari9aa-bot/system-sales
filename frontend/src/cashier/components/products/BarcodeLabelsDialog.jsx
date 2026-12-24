@@ -19,8 +19,9 @@ export default function BarcodeLabelsDialog({ open, onOpenChange, rows = [], pro
   const shopName = useShopName();
   const format = useBarcodeFormat(open);
   const dir = useOptionalLang() === "en" ? "ltr" : "rtl";
-  const { labelSize, setLabelSize, showPrice, setShowPrice, showShop, setShowShop } = usePersistedLabelChoices(open);
+  const { labelSize, setLabelSize, showPrice, setShowPrice } = usePersistedLabelChoices(open);
   const [qty, setQty] = useState(1);
+  const [showShop, setShowShop] = useState(true);
   const { printing, print } = useLabelPrinting();
 
   const perRow = Math.min(99, Math.max(1, Number(qty) || 1));

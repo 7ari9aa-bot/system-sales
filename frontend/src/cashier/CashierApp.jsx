@@ -17,6 +17,7 @@ const Page5 = lazy(() => import("./routes/_authed/inventory.movements.jsx"));
 const Page6 = lazy(() => import("./routes/_authed/inventory.stocktake.jsx"));
 const PageImport = lazy(() => import("./routes/_authed/inventory.import.jsx"));
 const PageWarehouses = lazy(() => import("./routes/_authed/inventory.warehouses.jsx"));
+const PageTransfers = lazy(() => import("./routes/_authed/inventory.transfers.jsx"));
 const PageReplenishment = lazy(() => import("./routes/_authed/inventory.replenishment.jsx"));
 const Page7 = lazy(() => import("./routes/_authed/labels.jsx"));
 const Page8 = lazy(() => import("./routes/_authed/pos.jsx"));
@@ -33,10 +34,11 @@ const Page19 = lazy(() => import("./routes/_authed/shifts.jsx"));
 const Page20 = lazy(() => import("./routes/_authed/supplier-returns.jsx"));
 const Page21 = lazy(() => import("./routes/_authed/suppliers.jsx"));
 
-// شاشات العمل: ارتفاعها ارتفاع الشاشة والصفحة لا تتمرّر، الجداول فقط تتمرّر داخليًا.
-// المرتجع والاستبدال منها بقرار حامد: الجدولان جنب بعض من 1024px، الصفحة تملأ الشاشة،
-// وكل جدول سكروله الداخلي، والبحث والإجماليات وأزرار الإتمام ظاهرة دائماً.
-const WORK_SURFACE = /^\/cashier\/(pos|purchases|returns|exchanges)\/?$/;
+// شاشة العمل (البيع): ارتفاعها ارتفاع الشاشة والصفحة لا تتمرّر، الجداول فقط تتمرّر داخليًا.
+// المرتجع والاستبدال برّه: جدولاهما ثابتا المقاس و١٠ صفوفهما ظاهرة كلها ويتكدّسان تحت
+// 1800px، والحسابات تحتهما تأخذ مساحتها في التدفق الطبيعي — الصفحة تتمرّر بدل ما الجدول
+// ينكمش أو زر الإتمام يتقصّ برّه الشاشة بلا تمرير يوصل له.
+const WORK_SURFACE = /^\/cashier\/(pos|purchases)\/?$/;
 
 function CashierLayout() {
   const { pathname } = useLocation();
@@ -48,12 +50,7 @@ function CashierLayout() {
   const dark = resolvedTheme === "dark";
   // جذر الكاشير هو حاوية بوابات Radix عشان الحوارات والقوائم تفضل جوه الجزيرة.
   const [rootEl, setRootEl] = useState(null);
-  // Fill the shell column: without flex-1/min-h-0 here, LedgerPage's
-  // h-full resolved against an auto-height root and every cashier page
-  // ended mid-screen with a void below (live 2026-12-24, 7 pages).
-  // No [&>*]:flex-1 — the Toaster is a sibling flex item and would
-  // take half the height, halving every page (measured live).
-  const className = ["cashier-root flex min-h-0 flex-1 flex-col [&>*]:min-h-0", fixed && "cashier-fixed", dark && "cashier-dark"]
+  const className = ["cashier-root", fixed && "cashier-fixed", dark && "cashier-dark"]
     .filter(Boolean)
     .join(" ");
   // الهيكل (السايدبار والتنقل) جاي من DashboardLayout في النظام الرئيسي؛ هنا بس الثيم المعزول.
@@ -85,7 +82,7 @@ export default function CashierApp() {
         <Route path="inventory/stocktake" element={<Page6 />} />
         <Route path="inventory/import" element={<PageImport />} />
         <Route path="inventory/warehouses" element={<PageWarehouses />} />
-        <Route path="inventory/transfers" element={<Navigate to="../inventory" replace />} />
+        <Route path="inventory/transfers" element={<PageTransfers />} />
         <Route path="inventory/replenishment" element={<PageReplenishment />} />
         <Route path="labels" element={<Page7 />} />
         <Route path="pos" element={<Page8 />} />

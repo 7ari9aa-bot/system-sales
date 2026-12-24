@@ -20,14 +20,14 @@ describe("live14 search AND + matched-only + beige", () => {
     const row = toProductRow(product, "بيج M");
     expect(row.variantCount).toBe(1);
     expect(row.totalVariantCount).toBe(3);
-    expect(row.stockPieces).toBeUndefined(); // quantities live in purchases, never on the products page
+    expect(row.stockPieces).toBe(4);
     expect(row.matchedOnly).toBe(true);
   });
 
   it("beige-L + grey-M is 0 matched, never whole-model totals", () => {
     const row = toProductRow({ ...product, variants: product.variants.slice(0, 2) }, "بيج M");
     expect(row.variantCount).toBe(0);
-    expect(row.stockPieces).toBeUndefined(); // quantities live in purchases, never on the products page
+    expect(row.stockPieces).toBe(0);
     expect(row.matchedOnly).toBe(true);
   });
 

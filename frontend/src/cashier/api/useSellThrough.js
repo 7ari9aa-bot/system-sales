@@ -14,8 +14,8 @@ export function shapeSellThrough(data) {
  * التصريف في فترة، مفلتر بالعلامة والموسم والخامة. نفس استعلام الربح (نهاية الفترة مفتوحة)، ونفس
  * قاعدة الـ403: صاحب المتجر، والمدير لو صاحب المتجر سمح، فالطلب مش بيتعاد. `enabled` بيخلّيه يتبعت لما تابه يتفتح.
  */
-export function useSellThrough({ period = "7d", range = null, brandId = "", season = "", material = "", enabled = true } = {}) {
-  const query = sellThroughQuery({ period, range, brandId, season, material });
+export function useSellThrough({ period = "7d", brandId = "", season = "", material = "", enabled = true } = {}) {
+  const query = sellThroughQuery({ period, brandId, season, material });
   return useQuery({
     queryKey: [...SELL_THROUGH_KEY, query],
     enabled,

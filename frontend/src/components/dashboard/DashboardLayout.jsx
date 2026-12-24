@@ -30,23 +30,22 @@ export default function DashboardLayout() {
   const isBrandMarketing = pathname === "/brand-marketing" || pathname.startsWith("/brand-marketing/");
   // The till screen (sell) is a fixed-height work surface: the page itself
   // never scrolls, only the tables inside it do. It gets the same full-viewport shell as the inbox.
-  // Returns and exchanges are work surfaces too (HAMED): the two tables sit side by side
-  // from 1024px, the page fills the screen with no whole-page scroll, each table scrolls
-  // internally, and search/totals/actions stay visible.
-  const isCashierWorkSurface = /^\/cashier\/(pos|purchases|returns|exchanges)\/?$/.test(pathname);
+  // Returns and exchanges are deliberately NOT one: their two fixed-size tables stack below
+  // 1800px, so the stacked content is taller than any laptop viewport — inside a fixed,
+  // overflow-hidden shell the settlement bars and the complete button were clipped off-screen
+  // with no way to scroll to them. Their totals flow below the tables in normal page flow
+  // (HAMED): the page scrolls rather than a table shrinking and hiding rows, and the sticky
+  // actions bar keeps the complete button on screen at every scroll position.
+  const isCashierWorkSurface = /^\/cashier\/(pos|purchases)\/?$/.test(pathname);
   const isReturns = /^\/cashier\/(returns|exchanges)\/?$/.test(pathname);
   const isFullHeight = isInbox || isAssistant || isBrandMarketing || isCashierWorkSurface;
   // HAMED rule (2026-12-24): every dashboard page except the inbox and
   // its channels is white and fills the screen. Applied at the shell
-  // so new pages inherit it automatically. Cashier work surfaces
-  // (pos/purchases/returns/exchanges) are already full-height; the
-  // other cashier pages fill too — excluding them left a beige void
-  // under every one (live 2026-12-24, 7 pages).
-  const isFillPage = !isFullHeight;
-  // Cashier pages distribute inside the viewport too (their tables
-  // scroll internally); a scrolling wrapper broke the height chain
-  // and left a void under every cashier page (live 2026-12-24).
-  const isNoScrollFill = isDashboardHome || pathname === "/customers" || pathname === "/orders" || pathname.startsWith("/cashier");
+  // so new pages inherit it automatically. Cashier keeps its own
+  // work-surface shell; assistant/brand-marketing are already
+  // full-height workspaces.
+  const isFillPage = !isFullHeight && !pathname.startsWith("/cashier");
+  const isNoScrollFill = isDashboardHome || pathname === "/customers" || pathname === "/orders";
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Mobile drawer: Esc closes + focus trap, like the settings drawer.
   useEffect(() => {

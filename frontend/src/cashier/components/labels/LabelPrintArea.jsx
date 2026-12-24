@@ -13,14 +13,6 @@ import { fmtMoney } from "@/cashier/lib/format";
  * `LabelCard` and print through this area: every label, at the paper size
  * the owner picked.
  */
-/** Exact label geometry (mm). Preview cards use this aspect ratio so what
- *  the owner sees is the label's real shape; print CSS uses the mm. */
-export const LABEL_GEOMETRY = {
-  "38x25": { widthMm: 38, heightMm: 25 },
-  "50x30": { widthMm: 50, heightMm: 30 },
-  a4: { widthMm: 63, heightMm: 34 },
-};
-
 export const PAPER_SIZES = [
   { key: "38x25", label: "ملصق حراري ٣٨ × ٢٥ مم" },
   { key: "50x30", label: "ملصق حراري ٥٠ × ٣٠ مم" },

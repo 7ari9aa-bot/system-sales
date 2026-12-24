@@ -1,4 +1,4 @@
-"""Turn a till document (sale, return, void, exchange half) into an ETA e-receipt context.
+"""Turn a till document (sale, return, exchange half) into an ETA e-receipt context.
 
 The till records goods and values, and nothing else the authority needs: no tax, no payment
 method, no registered item codes. This module is the ONE place that bridges the gap, and it never
@@ -39,12 +39,6 @@ _VAT_SUBTYPE = {"taxable": "V009", "exempt": "V003", "non_taxable": "V004"}
 _HUNDRED = Decimal(100)
 
 
-def _settings_service(session: AsyncSession, tenant_id: uuid.UUID):
-    from app.modules.settings.service import SettingsService
-
-    return SettingsService(session, tenant_id)
-
-
 class NotReady(ValueError):
     """The till document cannot become an ETA receipt yet; the message says exactly why."""
 
@@ -65,7 +59,9 @@ class EtaSettings:
 
 
 async def eta_settings(session: AsyncSession, tenant_id: uuid.UUID) -> EtaSettings:
-    svc = _settings_service(session, tenant_id)
+    from app.modules.settings.service import SettingsService
+
+    svc = SettingsService(session, tenant_id)
     return EtaSettings(
         enabled=bool(await svc.value("einvoice.eta_enabled")),
         prices_include_vat=bool(await svc.value("einvoice.prices_include_vat")),
@@ -81,7 +77,9 @@ async def eta_settings(session: AsyncSession, tenant_id: uuid.UUID) -> EtaSettin
 
 async def eta_branch(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
     """The store's registered branch, exactly as the merchant typed it (never defaulted)."""
-    svc = _settings_service(session, tenant_id)
+    from app.modules.settings.service import SettingsService
+
+    svc = SettingsService(session, tenant_id)
     return {
         "branch_code": str(await svc.value("einvoice.branch_code") or ""),
         "activity_code": str(await svc.value("einvoice.activity_code") or ""),
@@ -95,7 +93,9 @@ async def eta_branch(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
 
 
 async def _seller(session: AsyncSession, tenant_id: uuid.UUID) -> PartyInfo:
-    svc = _settings_service(session, tenant_id)
+    from app.modules.settings.service import SettingsService
+
+    svc = SettingsService(session, tenant_id)
     name = (await svc.value("business.legal_name")) or (await svc.value("business.trade_name"))
     tax_id = await svc.value("business.tax_id")
     if not tax_id:
@@ -304,7 +304,7 @@ async def build_context(
     original_uuid: str | None = None
     sold_at: datetime | None = None
     reference_less = False
-    if receipt.kind in ("return", "void"):
+    if receipt.kind == "return":
         sale = (
             await session.execute(
                 select(PosReceipt)
@@ -318,7 +318,7 @@ async def build_context(
             )
         ).scalar_one_or_none()
         if sale is None:
-            raise NotReady("the original sale receipt of this return/void was not found")
+            raise NotReady("the original sale receipt of this return was not found")
         original_number, sold_at = sale.number, sale.issued_at
         ref = (
             await session.execute(
@@ -339,25 +339,6 @@ async def build_context(
                 f"the original sale {sale.number} has no e-receipt to refer to, and it was not "
                 "sold before this shop started issuing e-receipts"
             )
-        if receipt.kind == "void":
-            # The whole sale is reversed: every original line, at what was paid for it.
-            for item in (
-                await session.execute(
-                    select(OrderItem).where(
-                        OrderItem.tenant_id == tenant_id, OrderItem.order_id == receipt.order_id
-                    )
-                )
-            ).scalars():
-                raw.append(
-                    {
-                        "variant_id": item.variant_id,
-                        "title": item.title,
-                        "sku": item.sku,
-                        "quantity": int(item.quantity),
-                        "gross_unit_price": Decimal(str(item.unit_price)),
-                        "net_paid": Decimal(str(item.total)),
-                    }
-                )
         originals = {
             r.variant_id: r
             for r in (
@@ -429,7 +410,7 @@ async def build_context(
         "store_profile": await eta_branch(session, tenant_id),
     }
     document_type = "sale_receipt"
-    if receipt.kind in ("return", "void"):
+    if receipt.kind == "return":
         document_type = "return_receipt"
         extras["sales_issued_at"] = sold_at
         extras["return_reason"] = None

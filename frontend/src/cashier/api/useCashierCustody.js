@@ -23,8 +23,8 @@ function cairoOffset(dateKey) {
  * (A bare date would be read as UTC midnight by the server and shave
  * the first hours off every period.)
  */
-export function custodyRange(period = "7d", now = new Date(), range = null) {
-  const { since, until } = range ?? periodRange(period, now);
+export function custodyRange(period = "7d", now = new Date()) {
+  const { since, until } = periodRange(period, now);
   const endKey = new Date(Date.parse(`${until}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   return {
     start: `${since}T00:00:00${cairoOffset(since)}`,
@@ -38,8 +38,8 @@ export function custodyRange(period = "7d", now = new Date(), range = null) {
  * was short — so it is asked for only while its tab is open, and a 403
  * is a sentence, not a retry loop (same rule as the profit report).
  */
-export function useCashierCustody(period, { enabled = true, range = null } = {}) {
-  const { start, end } = custodyRange(period, new Date(), range);
+export function useCashierCustody(period, { enabled = true } = {}) {
+  const { start, end } = custodyRange(period);
   return useQuery({
     queryKey: [...CUSTODY_KEY, start, end],
     enabled,

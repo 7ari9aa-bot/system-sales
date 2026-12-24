@@ -12,9 +12,10 @@ const actionsSrc = readFileSync(
 );
 
 describe("the all-shifts sales log", () => {
-  it("names each row's own cashier and shift, from the row's session", () => {
-    expect(salesSrc).toContain('header: "الكاشير · الوردية"');
+  it("shows a shift column in the all-shifts view, from each row's own session", () => {
+    expect(salesSrc).toContain('header: "الوردية"');
     expect(salesSrc).toContain("shiftById.get(inv.sessionId)");
+    expect(salesSrc).toContain("allMode");
   });
 
   it("uses neutral copy for loading, errors and the no-shifts empty state", () => {
@@ -22,8 +23,8 @@ describe("the all-shifts sales log", () => {
     expect(salesSrc).toContain("تعذّر تحميل الفواتير");
     expect(salesSrc).not.toContain("جارٍ تحميل فواتير الوردية");
     expect(salesSrc).not.toContain("تعذّر تحميل فواتير هذه الوردية");
-    expect(salesSrc).toContain("لسه مفيش ولا فاتورة بيع");
-    expect(salesSrc).toContain("أول فاتورة تتباع من الكاشير هتظهر هنا فورًا");
+    expect(salesSrc).toContain('emptyTitle={shifts.length === 0 ? "لا توجد ورديات بعد"');
+    expect(salesSrc).toContain("أول ما يتفتح يوم وتتباع أول فاتورة، هتظهر هنا.");
   });
 
   it("disables the pending-refunds panel while no shift is open", () => {
