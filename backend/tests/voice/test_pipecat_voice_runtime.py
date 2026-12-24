@@ -4150,8 +4150,10 @@ async def test_relay_discards_pre_ready_audio_instead_of_flushing_stale_speech()
 
 async def test_streamed_answer_speaks_first_sentence_before_turn_returns():
     """Real pipeline: the brain streams deltas; the first complete
-    sentence reaches Sawtak while the turn is still running, instead
-    of after the whole 6-9 s answer."""
+    PROSE sentence reaches Sawtak while the turn is still running,
+    instead of after the whole 6-9 s answer. A streamed sentence
+    carrying a figure is held for the numbers gate (Batch J): the
+    draft figure is never spoken, the gated final figure is."""
     pytest.importorskip("pipecat")
     from pipecat.frames.frames import TranscriptionFrame
     from pipecat.transcriptions.language import Language
@@ -4171,17 +4173,20 @@ async def test_streamed_answer_speaks_first_sentence_before_turn_returns():
         return httpx.Response(200, content=b"\x05\x00" * 240, headers={"x-sample-rate": "24000"})
 
     async def turn_runner(transcript: str, idempotency_key: str, *, on_delta=None) -> str:
-        await on_delta("مبيعات اليوم 450 جنيه. ")
-        # The first sentence must be synthesising BEFORE the turn ends.
+        await on_delta("مبيعات اليوم كويسة. ")
+        # The first prose sentence must be synthesising BEFORE the turn ends.
         for _ in range(50):
-            if any("450" in text for text in spoken):
+            if any("كويسة" in text for text in spoken):
                 break
             await asyncio.sleep(0.05)
-        assert any("450" in text for text in spoken)
+        assert any("كويسة" in text for text in spoken)
         assert not turn_returned.is_set()
-        await on_delta("ده أعلى من امبارح.")
+        # Draft figure: held for the numbers gate, never spoken early.
+        await on_delta("وصلت 450 جنيه. ")
+        await asyncio.sleep(0.2)
+        assert not any("450" in text for text in spoken)
         turn_returned.set()
-        return "مبيعات اليوم 450 جنيه. ده أعلى من امبارح."
+        return "مبيعات اليوم كويسة. وصلت 450 جنيه."
 
     async def send_audio(pcm: bytes):
         pass
@@ -4212,7 +4217,7 @@ async def test_streamed_answer_speaks_first_sentence_before_turn_returns():
             if len(spoken) >= 2:
                 break
             await asyncio.sleep(0.05)
-        assert spoken == ["مبيعات اليوم 450 جنيه.", "ده أعلى من امبارح."]
+        assert spoken == ["مبيعات اليوم كويسة.", "وصلت 450 جنيه."]
     finally:
         await session.close()
 
@@ -4403,8 +4408,8 @@ async def test_backchannel_does_not_interrupt_but_two_words_do():
 
 
 async def test_streamed_first_phrase_is_not_respeaken_in_final():
-    """First clause speaks early; the final answer's whole first
-    sentence is never repeated over it."""
+    """A first clause carrying a spelled figure is held for the numbers
+    gate (Batch J); the gated final speaks it once, never repeated."""
     pytest.importorskip("pipecat")
     from pipecat.frames.frames import TranscriptionFrame
     from pipecat.transcriptions.language import Language
@@ -4442,21 +4447,16 @@ async def test_streamed_first_phrase_is_not_respeaken_in_final():
             )
         )
         for _ in range(100):
-            if len(spoken) >= 3:
+            if spoken:
                 break
             await asyncio.sleep(0.05)
-        # The clause is spoken sentence-final, each chunk its own
-        # TTS generation, and the whole first sentence never repeats.
-        # (Request order may race the parallel prefetch; audio order
-        # is the pacer's queue order.)
-        assert sorted(spoken) == sorted(
-            [
-                "مبيعات النهارده أربعة آلاف جنيه.",
-                "وده أعلى من امبارح.",
-                "أكتر صنف اتباع الفستان.",
-            ]
-        )
-        assert len(spoken) == 3
+        await asyncio.sleep(0.3)
+        # Everything streamed was held behind the figure, so the gated
+        # final speaks once (grouped), with no clause repeated.
+        joined = " ".join(spoken)
+        assert joined.count("أربعة آلاف") == 1
+        assert "أكتر صنف اتباع الفستان" in joined
+        assert len(spoken) == 1
     finally:
         await session.close()
 
