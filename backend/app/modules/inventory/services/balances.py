@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.errors import NotFoundError
-from app.modules.inventory.models import InventoryBalance, InventoryChannelAllocation, Warehouse
+from app.modules.inventory.models import InventoryBalance, Warehouse
 
 
 class BalanceServiceMixin:
@@ -97,8 +97,6 @@ class BalanceServiceMixin:
         session: AsyncSession,
         tenant_id: UUID,
         variant_ids: list[UUID],
-        *,
-        channel: str | None = None,
     ) -> dict[tuple[UUID, UUID], int]:
         """Units a selling surface may promise, per (warehouse, variant).
 
@@ -111,11 +109,6 @@ class BalanceServiceMixin:
         row in an active warehouse is absent: never counted is not zero,
         and the caller decides what unknown means on its surface.
 
-        With ``channel``, each position is also capped by that channel's
-        allocation exactly as ``reserve_in_channel`` will judge it: its own
-        quota when one exists, else the unallocated pool when other
-        channels hold quotas. A surface that promised the global figure
-        would show stock its own checkout then refuses.
         """
         if not variant_ids:
             return {}
@@ -147,42 +140,11 @@ class BalanceServiceMixin:
 
         expired = await expired_quantities_for_many(session, tenant_id, variant_ids)
 
-        allocations: dict[tuple[UUID, UUID], list[InventoryChannelAllocation]] = {}
-        if channel:
-            channel = channel.strip().lower()
-            for alloc in (
-                (
-                    await session.execute(
-                        select(InventoryChannelAllocation).where(
-                            InventoryChannelAllocation.tenant_id == tenant_id,
-                            InventoryChannelAllocation.variant_id.in_(variant_ids),
-                        )
-                    )
-                )
-                .scalars()
-                .all()
-            ):
-                allocations.setdefault((alloc.warehouse_id, alloc.variant_id), []).append(alloc)
-
         available: dict[tuple[UUID, UUID], int] = {}
         for warehouse_id, variant_id, on_hand, quarantined, reserved in rows:
             sellable = max(on_hand - expired.get((warehouse_id, variant_id), 0), 0)
             pool = max(sellable - (quarantined or 0), 0)
             figure = max(pool - reserved, 0)
-            allocs = allocations.get((warehouse_id, variant_id))
-            if channel and allocs:
-                target = next((a for a in allocs if a.channel == channel), None)
-                if target is not None:
-                    figure = min(
-                        figure,
-                        max(target.allocated_quantity - target.reserved_in_channel, 0),
-                    )
-                else:
-                    unallocated = max(pool - sum(a.allocated_quantity for a in allocs), 0)
-                    unallocated_reserved = max(
-                        reserved - sum(a.reserved_in_channel for a in allocs), 0
-                    )
-                    figure = min(figure, max(unallocated - unallocated_reserved, 0))
             available[(warehouse_id, variant_id)] = figure
         return available
 

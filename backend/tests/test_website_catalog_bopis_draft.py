@@ -38,7 +38,6 @@ from app.modules.catalog import website_platform as catalog_bridge
 from app.modules.catalog.service import CatalogService
 from app.modules.inventory.models import InventoryLot, InventoryReservation, Warehouse
 from app.modules.inventory.service import (
-    ChannelAllocationService,
     InventoryReservationService,
     InventoryService,
 )
@@ -619,23 +618,20 @@ async def test_catalog_and_draft_stock_exclude_inactive_and_expired(db, tenant_c
     assert opened["pickup_points"][0]["can_fulfill"] is False
 
 
-async def test_channel_allocation_caps_catalog_and_draft_promise(db, tenant_ctx) -> None:
-    """Stock allocated to another channel is not this surface's to promise:
-    the catalog (website) and the draft link (draft_cart) read the same
-    allocation cap reserve() enforces, so neither shows units its own
-    checkout would refuse."""
+async def test_catalog_and_draft_promise_the_global_sellable_stock(db, tenant_ctx) -> None:
+    """No per-channel quota caps a surface: the catalog (website) and the draft
+    link (draft_cart) both promise the global sellable figure reserve()
+    checks, so neither shows units its own checkout would refuse — and a
+    global reservation is what takes units off both promises."""
     t = tenant_ctx.tenant_id
     product, small, _large = await _product_with_variants(db, t)
     branch = await _warehouse(db, t)
     await _stock(db, t, small.id, branch.id, 5)
-    await ChannelAllocationService.set_allocation(
-        db, t, warehouse_id=branch.id, variant_id=small.id, channel="pos", quantity=5
-    )
 
     result = await catalog_bridge.website_platform_products(key_tenant=t, db=db, limit=100)
     served = {p["id"]: p for p in result["products"]}[str(product.id)]
     by_id = {v["variant_id"]: v for v in served["variants"]}
-    assert by_id[str(small.id)]["stock"] == 0
+    assert by_id[str(small.id)]["stock"] == 5
 
     created = await _make_draft(
         db,
@@ -647,21 +643,16 @@ async def test_channel_allocation_caps_catalog_and_draft_promise(db, tenant_ctx)
         pickup_point_id=branch.id,
     )
     opened = await draft_carts.public_draft_cart(_token_of(created), db=db)
+    assert opened["items"][0]["stock"] == 5
+    point = {p["id"]: p for p in opened["pickup_points"]}[str(branch.id)]
+    assert point["can_fulfill"] is True
+
+    # Holding units globally is what removes them from every surface.
+    await InventoryService.reserve(db, t, small.id, branch.id, quantity=5)
+    opened = await draft_carts.public_draft_cart(_token_of(created), db=db)
     assert opened["items"][0]["stock"] == 0
     point = {p["id"]: p for p in opened["pickup_points"]}[str(branch.id)]
     assert point["can_fulfill"] is False
-
-    # Reallocating to the draft channel makes the promise real again.
-    await ChannelAllocationService.set_allocation(
-        db, t, warehouse_id=branch.id, variant_id=small.id, channel="pos", quantity=2
-    )
-    await ChannelAllocationService.set_allocation(
-        db, t, warehouse_id=branch.id, variant_id=small.id, channel="draft_cart", quantity=3
-    )
-    opened = await draft_carts.public_draft_cart(_token_of(created), db=db)
-    assert opened["items"][0]["stock"] == 3
-    point = {p["id"]: p for p in opened["pickup_points"]}[str(branch.id)]
-    assert point["can_fulfill"] is True
 
 
 async def test_never_counted_variant_cannot_be_promised(db, tenant_ctx) -> None:

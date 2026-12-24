@@ -12,7 +12,7 @@ import {
 const keys = (c) => clusterKeys(c);
 
 describe("registry clusters (settings v2 slice B audit homes)", () => {
-  it("shop folded: inventory 11 + orders 2, purchasing 5, catalog policy 4", () => {
+  it("shop folded: inventory 10 + orders 2, purchasing 5, catalog policy 4", () => {
     expect(keys(INVENTORY_ORDERS)).toEqual([
       "inventory.auto_reserve",
       "inventory.expiry_alert_days",
@@ -21,7 +21,6 @@ describe("registry clusters (settings v2 slice B audit homes)", () => {
       "inventory.fifo_enabled",
       "inventory.track_locations",
       "inventory.show_warehouse_transfers",
-      "inventory.show_channel_allocation",
       "inventory.quality_check_on_receipt",
       "inventory.stocktake_approval_required",
       "inventory.safety_stock_default",

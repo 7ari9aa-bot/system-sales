@@ -54,7 +54,6 @@ APPAREL_TABLES: tuple[str, ...] = (
     "identity_merge_candidates",
     "identity_merge_events",
     "inventory_balances",
-    "inventory_channel_allocations",
     "inventory_cost_layers",
     "inventory_inspection_results",
     "inventory_landed_cost_lines",

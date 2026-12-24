@@ -27,14 +27,13 @@ def test_currency_has_no_registry_key() -> None:
     assert "billing.currency" not in REGISTRY
 
 
-def test_the_apparel_preset_lists_exactly_the_eight_effective_keys() -> None:
+def test_the_apparel_preset_lists_exactly_the_seven_effective_keys() -> None:
     assert set(PRESETS["apparel_ground_shop"]) == {
         "business.vertical",
         "pos.take_payments",
         "pos.settle_payment_methods",
         "inventory.auto_reserve",
         "inventory.show_warehouse_transfers",
-        "inventory.show_channel_allocation",
         "capability.variant_matrix",
         "notifications.order_received",
     }

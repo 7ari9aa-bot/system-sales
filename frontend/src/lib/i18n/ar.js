@@ -2473,15 +2473,6 @@ export default {
   "usage.subtitle": "تكلفة المساعد في هذه الفترة، من إجماليات الخادم نفسه.",
 
   // تخصيص القنوات والتتبع (Channel Allocation & Traceability)
-  "inventory.channelAllocations": "تخصيص القنوات",
-  "inventory.channelAllocations.title": "تخصيص حصص المخزون لقنوات البيع",
-  "inventory.channelAllocations.desc": "حجز كوتة مخصصة لكل قناة بيع لضمان عدم استنفاد قناة لمخزون القنوات الأخرى",
-  "inventory.channelAllocations.new": "تخصيص كوتة جديدة",
-  "inventory.channelAllocations.channel": "قناة البيع",
-  "inventory.channelAllocations.allocated": "الكمية المخصصة (الكوتة)",
-  "inventory.channelAllocations.reserved": "المحجوز في القناة",
-  "inventory.channelAllocations.available": "المتاح للقناة",
-  "inventory.channelAllocations.empty": "لا توجد تخصيصات مسجلة حالياً.",
 
   // حركات درج النقدية وتسليم الوردية (Cash Drawer Movements & Shift Handover)
   "pos.cashMovement.title": "حركة نقدية بالدرج",
@@ -3985,7 +3976,6 @@ export default {
   "rd.reg.inventory.fifo_enabled.label": "الصرف بالأقدم أولاً (FIFO)",
   "rd.reg.inventory.track_locations.label": "تفعيل مواقع التخزين",
   "rd.reg.inventory.show_warehouse_transfers.label": "إظهار التحويلات بين المخازن",
-  "rd.reg.inventory.show_channel_allocation.label": "إظهار تخصيص المخزون للبيع أونلاين",
   "rd.reg.inventory.quality_check_on_receipt.label": "الفحص عند الاستلام",
   "rd.reg.inventory.stocktake_approval_required.label": "اعتماد الجرد قبل تطبيقه",
   "rd.reg.inventory.safety_stock_default.label": "مخزون الأمان الافتراضي",

@@ -1,6 +1,6 @@
 # Settings Registry Specification
 
-> Source of truth: `backend/app/modules/settings/registry.py` — 141 settings.
+> Source of truth: `backend/app/modules/settings/registry.py` — 140 settings.
 > This document is **generated** from the code by `backend/scripts/dev/gen_registry_spec.py`.
 > If the code and this table disagree, the code wins; run the script to regenerate.
 
@@ -99,7 +99,7 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 |---|---|---|---|---|---|---|---|---|---|---|
 | `imports.legacy_csv_endpoint` | bool | false | TENANT | normal | validated | — | — | ✅ | — | all |
 
-## Inventory (12 settings)
+## Inventory (11 settings)
 
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -110,7 +110,6 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `inventory.fifo_enabled` | bool | true | TENANT | normal | validated | — | — | ✅ | — | retail, fnb, wholesale |
 | `inventory.track_locations` | bool | false | TENANT, WAREHOUSE | normal | validated | — | — | ✅ | — | retail, fnb, wholesale |
 | `inventory.show_warehouse_transfers` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
-| `inventory.show_channel_allocation` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
 | `inventory.quality_check_on_receipt` | bool | false | TENANT, WAREHOUSE | normal | validated | — | — | ✅ | — | retail, fnb, wholesale |
 | `inventory.stocktake_approval_required` | bool | true | TENANT, WAREHOUSE | normal | validated | — | — | ✅ | — | retail, fnb, wholesale |
 | `inventory.safety_stock_default` | number | 0 | TENANT, WAREHOUSE | normal | validated | 0 | 1000000 | ✅ | — | retail, fnb, wholesale |

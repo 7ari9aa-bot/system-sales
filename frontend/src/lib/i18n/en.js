@@ -2473,15 +2473,6 @@ export default {
   "usage.subtitle": "What the assistant cost this cycle, from the server's own totals.",
 
   // Channel Allocation & Traceability
-  "inventory.channelAllocations": "Channel Allocations",
-  "inventory.channelAllocations.title": "Sales Channel Stock Allocation",
-  "inventory.channelAllocations.desc": "Reserve dedicated inventory quotas per channel to prevent stock exhaustion",
-  "inventory.channelAllocations.new": "New Allocation",
-  "inventory.channelAllocations.channel": "Channel",
-  "inventory.channelAllocations.allocated": "Allocated Quota",
-  "inventory.channelAllocations.reserved": "Reserved in Channel",
-  "inventory.channelAllocations.available": "Available to Channel",
-  "inventory.channelAllocations.empty": "No channel allocations found.",
 
   // Cash Drawer Movements & Shift Handover
   "pos.cashMovement.title": "Cash Drawer Movement",
@@ -3985,7 +3976,6 @@ export default {
   "rd.reg.inventory.fifo_enabled.label": "Issue oldest first (FIFO)",
   "rd.reg.inventory.track_locations.label": "Enable storage locations",
   "rd.reg.inventory.show_warehouse_transfers.label": "Show transfers between warehouses",
-  "rd.reg.inventory.show_channel_allocation.label": "Show stock allocated to online sales",
   "rd.reg.inventory.quality_check_on_receipt.label": "Quality check on receipt",
   "rd.reg.inventory.stocktake_approval_required.label": "Approve stocktake before applying it",
   "rd.reg.inventory.safety_stock_default.label": "Default safety stock",

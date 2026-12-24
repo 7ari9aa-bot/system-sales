@@ -293,7 +293,6 @@ class MovementServiceMixin:
         variant_id: UUID,
         warehouse_id: UUID,
         quantity: int,
-        channel: str | None = None,
     ) -> InventoryBalance:
         """Hold stock for an order: on_hand - quarantined - reserved must cover quantity."""
         quantity = _positive_int(quantity)
@@ -326,20 +325,6 @@ class MovementServiceMixin:
                 },
             )
 
-        if channel:
-            from app.modules.inventory.services.channel_allocation import (
-                ChannelAllocationService,
-            )
-
-            await ChannelAllocationService.reserve_in_channel(
-                session,
-                tenant_id,
-                warehouse_id=warehouse_id,
-                variant_id=variant_id,
-                channel=channel,
-                quantity=quantity,
-            )
-
         balance.reserved += quantity
         await MovementServiceMixin._append(
             session,
@@ -361,7 +346,6 @@ class MovementServiceMixin:
         variant_id: UUID,
         warehouse_id: UUID,
         quantity: int,
-        channel: str | None = None,
     ) -> InventoryBalance:
         """Give reserved stock back; never drops reserved below zero."""
         quantity = _positive_int(quantity)
@@ -374,20 +358,6 @@ class MovementServiceMixin:
         freed = min(quantity, balance.reserved)
         if freed == 0:
             return balance
-
-        if channel:
-            from app.modules.inventory.services.channel_allocation import (
-                ChannelAllocationService,
-            )
-
-            await ChannelAllocationService.release_from_channel(
-                session,
-                tenant_id,
-                warehouse_id=warehouse_id,
-                variant_id=variant_id,
-                channel=channel,
-                quantity=freed,
-            )
 
         balance.reserved -= freed
         await MovementServiceMixin._append_release(

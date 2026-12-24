@@ -1,8 +1,8 @@
-"""Which stock screens this shop shows: the owner's two switches.
+"""Which stock screens this shop shows: the owner's switch.
 
-Each switch only HIDES a screen. No data, route or code is removed, so turning one back on
-brings the screen back exactly as it was. Both default to shown, so a shop that never
-touched them behaves as it always has; the apparel preset is what turns them off for a
+The switch only HIDES a screen. No data, route or code is removed, so turning it back on
+brings the screen back exactly as it was. It defaults to shown, so a shop that never
+touched it behaves as it always has; the apparel preset is what turns it off for a
 one-store, walk-in-only shop.
 
 Transfers have a second condition that is not a switch: a transfer needs somewhere to go.
@@ -25,13 +25,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.inventory.models import Warehouse
 from app.modules.settings.service import SettingsService
 
-#: screen name -> the owner's switch for it. One table: a third screen is a row, not a branch.
+#: screen name -> the owner's switch for it. One table: a second screen is a row, not a branch.
 #: inventory.show_units_of_measure used to be a third row here; it was removed with its
 #: setting (settings map D13, phase 6) — it hid a screen for a units-of-measure feature
 #: that was never built.
 SCREEN_SWITCHES: dict[str, str] = {
     "warehouse_transfers": "inventory.show_warehouse_transfers",
-    "channel_allocation": "inventory.show_channel_allocation",
 }
 
 

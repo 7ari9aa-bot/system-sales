@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ALL_SHOWN, activeOrFirst, normaliseScreens, visibleTabs } from "./stockScreens";
 
-const TABS = ["receipts", "transfers", "replenishment", "locations", "valuation", "traceability", "allocations"].map((id) => ({ id }));
+const TABS = ["receipts", "transfers", "replenishment", "locations", "valuation", "traceability"].map((id) => ({ id }));
 const ids = (tabs) => tabs.map((t) => t.id);
 
 describe("normaliseScreens", () => {
@@ -11,7 +11,7 @@ describe("normaliseScreens", () => {
   it("hides only on a real false", () => {
     expect(normaliseScreens({ warehouse_transfers: false })).toEqual({ ...ALL_SHOWN, warehouse_transfers: false });
     for (const stray of [0, null, "false", "", undefined]) {
-      expect(normaliseScreens({ channel_allocation: stray }).channel_allocation).toBe(true);
+      expect(normaliseScreens({ warehouse_transfers: stray }).warehouse_transfers).toBe(true);
     }
   });
   it("ignores names it does not know", () => {
@@ -26,12 +26,6 @@ describe("visibleTabs", () => {
   });
   it("hides the transfers tab and only it", () => {
     expect(ids(visibleTabs(TABS, { warehouse_transfers: false }))).toEqual(ids(TABS).filter((i) => i !== "transfers"));
-  });
-  it("hides the online allocation tab and only it", () => {
-    expect(ids(visibleTabs(TABS, { channel_allocation: false }))).toEqual(ids(TABS).filter((i) => i !== "allocations"));
-  });
-  it("hides both and leaves the five other tabs in order", () => {
-    expect(ids(visibleTabs(TABS, { warehouse_transfers: false, channel_allocation: false }))).toEqual(["receipts", "replenishment", "locations", "valuation", "traceability"]);
   });
   it("ignores a switch the server no longer sends (units of measure was removed with its setting)", () => {
     expect(ids(visibleTabs(TABS, { units_of_measure: false }))).toEqual(ids(TABS));

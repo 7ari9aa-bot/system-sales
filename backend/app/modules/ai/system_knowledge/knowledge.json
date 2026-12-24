@@ -1,5 +1,5 @@
 {
- "version": "1.b2b6dd05dc06",
+ "version": "1.1a47a4b34029",
  "generated_by": "backend/scripts/generate_assistant_knowledge.py",
  "sources": [
   "backend/app/modules/settings/registry.py",
@@ -9,9 +9,9 @@
   "backend/scripts/assistant_knowledge_content.py (curated)"
  ],
  "counts": {
-  "chunks": 297,
-  "routes": 226,
-  "settings": 141
+  "chunks": 296,
+  "routes": 227,
+  "settings": 140
  },
  "chunks": [
   {
@@ -673,7 +673,7 @@
    "id": "settings-channels",
    "kind": "page",
    "title": "القنوات والرسائل",
-   "body": "ربط قنوات التواصل الست: فيسبوك، ماسنجر، واتساب، إنستجرام، تيليجرام، ويب شات. كل قناة لها صف بحالتها وخطوات ربطها في نفس الصفحة؛ مفيش قسم منفصل لصحة الاتصال. القنوات مش في القائمة الرئيسية؛ مكانها هنا في الإعدادات.",
+   "body": "ربط قنوات التواصل الست: فيسبوك، ماسنجر، واتساب، إنستجرام، تيليجرام، ويب شات. كل قناة لها صف بحالتها وخطوات ربطها في نفس الصفحة؛ مفيش قسم منفصل لصحة الاتصال. القنوات مش في القائمة الرئيسية؛ مكانها هنا في الإعدادات. قسم أدوات الانبوكس فيه الردود الجاهزة ورسالة الترحيب والغياب مع مواعيد العمل وتقرير فريق الرد.",
    "path": "الإعدادات ← القنوات والرسائل",
    "keywords": [
     "قنوات",
@@ -692,7 +692,8 @@
     "/settings/channels/external-integrations",
     "/settings/channels/manual-connect",
     "/settings/channels/messenger-profile",
-    "/settings/channels/whatsapp-templates"
+    "/settings/channels/whatsapp-templates",
+    "/settings/channels/inbox-tools"
    ]
   },
   {
@@ -2535,20 +2536,6 @@
    "path": "الإعدادات ← المحل والفروع",
    "keywords": [
     "Show transfers between warehouses",
-    "inventory"
-   ],
-   "routes": [
-    "/settings/shop"
-   ]
-  },
-  {
-   "id": "setting-inventory.show_channel_allocation",
-   "kind": "setting",
-   "title": "إظهار تخصيص المخزون للبيع أونلاين",
-   "body": "يُظهر شاشة تخصيص كميات للبيع عبر القنوات الإلكترونية. أطفئه لمحل بيع مباشر فقط. لا يحذف أي بيانات. القيمة الافتراضية: مفعّل. تغييره بصلاحية كتابة الإعدادات. تقدر توصله بالبحث عنه باسمه في بحث الإعدادات.",
-   "path": "الإعدادات ← المحل والفروع",
-   "keywords": [
-    "Show online stock allocation",
     "inventory"
    ],
    "routes": [

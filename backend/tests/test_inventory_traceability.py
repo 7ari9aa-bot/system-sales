@@ -11,6 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import app.modules.purchasing.models  # noqa: F401
 from app.modules.catalog.service import CatalogService
 from app.modules.errors import ConflictError, ValidationError
+from app.modules.identity.deps import TenantContext
+from app.modules.inventory.router import (
+    get_checkout_traceability,
+    mark_serials_returned,
+    mark_serials_sold,
+)
 from app.modules.inventory.service import TraceabilityService
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -137,3 +143,51 @@ async def test_serial_registration_and_lifecycle(db: AsyncSession, tenant_ctx):
     in_stock = await TraceabilityService.list_serials(db, tid, variant_id=var.id, status="in_stock")
     assert len(in_stock) == 1
     assert in_stock[0].serial_code == "SN-003"
+
+
+def _ctx(db, tenant_ctx) -> TenantContext:
+    return TenantContext(
+        session=db,
+        user=tenant_ctx.user,
+        tenant_id=tenant_ctx.tenant_id,
+        role_code="owner",
+        permission_codes={"inventory:read", "inventory:write"},
+    )
+
+
+@pytest.mark.asyncio
+async def test_checkout_traceability_and_serials_endpoints(db: AsyncSession, tenant_ctx):
+    ctx = _ctx(db, tenant_ctx)
+    tid = tenant_ctx.tenant_id
+
+    prod = await CatalogService.create_product(
+        db, tid, title="Laptop", slug=f"lap-{uuid.uuid4().hex[:6]}"
+    )
+    var = await CatalogService.add_variant(db, tid, prod.id, price="15000.00")
+
+    # Configure serial tracking
+    await TraceabilityService.set_tracking_policy(db, tid, variant_id=var.id, mode="serial")
+    await TraceabilityService.register_serials(
+        db, tid, variant_id=var.id, serial_codes=["SN-001", "SN-002"]
+    )
+
+    # Check checkout traceability
+    trace_info = await get_checkout_traceability(var.id, ctx)
+    assert trace_info["mode"] == "serial"
+    assert len(trace_info["serials"]) == 2
+    assert trace_info["serials"][0]["serial_code"] in ("SN-001", "SN-002")
+
+    # Mark SN-001 as sold
+    from app.modules.inventory.router import MarkSerialsRequest
+
+    sold_res = await mark_serials_sold(var.id, MarkSerialsRequest(serial_codes=["SN-001"]), ctx)
+    assert sold_res["ok"] is True
+
+    # Remaining in_stock serials should be 1
+    trace_info2 = await get_checkout_traceability(var.id, ctx)
+    assert len(trace_info2["serials"]) == 1
+    assert trace_info2["serials"][0]["serial_code"] == "SN-002"
+
+    # Mark returned
+    ret_res = await mark_serials_returned(var.id, MarkSerialsRequest(serial_codes=["SN-001"]), ctx)
+    assert ret_res["ok"] is True

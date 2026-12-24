@@ -1,14 +1,15 @@
-"""The owner's two screen switches: transfers between warehouses, online allocation.
+"""The owner's screen switch: transfers between warehouses.
 
-They only HIDE a screen. Every shop starts with both shown, so nothing changes for a shop that
-never touches them; the owner (or the apparel preset) turns one off and it can be turned back on.
+It only HIDES a screen. Every shop starts with it shown, so nothing changes for a shop that
+never touches it; the owner (or the apparel preset) turns it off and it can be turned back on.
 Any member of the shop may read the answer, because the till needs it to draw its menu.
 
 Transfers have a second condition that is not a switch: a transfer needs somewhere to go. A shop
 with a single warehouse never sees the transfers screen, whatever the switch says (settings map
 D26, phase 6 — hide transfers as not available until a second warehouse exists, instead of
-building warehouse CRUD). The units-of-measure switch used to be a third row here; it was removed
-with its setting (settings map D13, phase 6) — the feature behind it never existed.
+building warehouse CRUD). The units-of-measure switch used to be a second row here; it was removed
+with its setting (settings map D13, phase 6) — the feature behind it never existed. The
+channel-allocation switch went the same way, with the allocation feature itself.
 """
 
 from __future__ import annotations
@@ -35,17 +36,9 @@ def test_each_switch_is_a_tenant_bool_that_starts_shown_and_is_enforced(key: str
 
 def test_a_real_false_hides_and_nothing_else_does() -> None:
     k = SCREEN_SWITCHES["warehouse_transfers"]
-    assert decide({k: False})["warehouse_transfers"] is False
+    assert decide({k: False}) == {"warehouse_transfers": False}
     for stray in (True, None, 0, "", "false", "no", []):
         assert decide({k: stray})["warehouse_transfers"] is True, stray
-
-
-def test_the_two_screens_decide_independently() -> None:
-    off = {SCREEN_SWITCHES["channel_allocation"]: False}
-    assert decide(off) == {
-        "warehouse_transfers": True,
-        "channel_allocation": False,
-    }
 
 
 def test_one_warehouse_hides_transfers_whatever_the_switch_says() -> None:
@@ -56,7 +49,7 @@ def test_one_warehouse_hides_transfers_whatever_the_switch_says() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_shop_with_one_warehouse_shows_allocation_but_not_transfers(db, tenant_ctx) -> None:
+async def test_a_shop_with_one_warehouse_does_not_show_transfers(db, tenant_ctx) -> None:
     # A fresh tenant has no warehouse until one is bootstrapped; either way there
     # is nowhere to transfer to.
     from app.modules.inventory.service import InventoryService
@@ -64,8 +57,7 @@ async def test_a_shop_with_one_warehouse_shows_allocation_but_not_transfers(db, 
     await InventoryService.get_default_warehouse(db, tenant_ctx.tenant_id)
     got = await visible_screens(db, tenant_ctx.tenant_id)
     assert set(got) == ALL
-    assert got["channel_allocation"] is True
-    assert got["warehouse_transfers"] is False
+    assert got == {"warehouse_transfers": False}
 
 
 @pytest.mark.asyncio
@@ -83,34 +75,47 @@ async def test_a_second_warehouse_brings_transfers_back(db, tenant_ctx) -> None:
     )
     await db.flush()
     got = await visible_screens(db, tenant_ctx.tenant_id)
-    assert got == {
-        "warehouse_transfers": True,
-        "channel_allocation": True,
-    }
+    assert got == {"warehouse_transfers": True}
 
 
 @pytest.mark.asyncio
-async def test_turning_one_off_hides_only_that_one_and_back_on_restores_it(db, tenant_ctx) -> None:
+async def test_turning_it_off_hides_it_and_back_on_restores_it(db, tenant_ctx) -> None:
+    from app.modules.inventory.service import InventoryService
+
+    await InventoryService.get_default_warehouse(db, tenant_ctx.tenant_id)
+    db.add(
+        Warehouse(
+            tenant_id=tenant_ctx.tenant_id,
+            name="Second",
+            code="SECOND",
+            is_active=True,
+        )
+    )
+    await db.flush()
     svc = SettingsService(db, tenant_ctx.tenant_id)
-    await svc.set(SCREEN_SWITCHES["channel_allocation"], False)
-    got = await visible_screens(db, tenant_ctx.tenant_id)
-    assert got == {
-        "warehouse_transfers": False,
-        "channel_allocation": False,
-    }
-    await svc.set(SCREEN_SWITCHES["channel_allocation"], True)
-    got = await visible_screens(db, tenant_ctx.tenant_id)
-    assert got["channel_allocation"] is True
+    await svc.set(SCREEN_SWITCHES["warehouse_transfers"], False)
+    assert await visible_screens(db, tenant_ctx.tenant_id) == {"warehouse_transfers": False}
+    await svc.set(SCREEN_SWITCHES["warehouse_transfers"], True)
+    assert await visible_screens(db, tenant_ctx.tenant_id) == {"warehouse_transfers": True}
 
 
 @pytest.mark.asyncio
-async def test_one_shop_hiding_a_screen_does_not_hide_it_for_another(db, tenant_ctx) -> None:
+async def test_one_shop_hiding_the_screen_does_not_hide_it_for_another(db, tenant_ctx) -> None:
+    from app.modules.inventory.service import InventoryService
+
+    for tid in (tenant_ctx.tenant_id,):
+        await InventoryService.get_default_warehouse(db, tid)
+        db.add(Warehouse(tenant_id=tid, name="Second", code="SECOND", is_active=True))
+    await db.flush()
     other = uuid.uuid4()
     await SettingsService(db, tenant_ctx.tenant_id).set(
-        SCREEN_SWITCHES["channel_allocation"], False
+        SCREEN_SWITCHES["warehouse_transfers"], False
     )
-    assert (await visible_screens(db, tenant_ctx.tenant_id))["channel_allocation"] is False
-    assert (await visible_screens(db, other))["channel_allocation"] is True
+    assert (await visible_screens(db, tenant_ctx.tenant_id))["warehouse_transfers"] is False
+    # The other shop has no warehouse at all, so transfers hide for the
+    # one-warehouse reason; the switch itself was never set for it.
+    assert decide({}, warehouse_count=2)["warehouse_transfers"] is True
+    assert (await visible_screens(db, other))["warehouse_transfers"] is False
 
 
 def test_the_route_is_read_only_and_open_to_any_member_so_the_till_can_use_it() -> None:

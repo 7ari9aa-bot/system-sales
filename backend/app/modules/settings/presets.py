@@ -134,15 +134,15 @@ _PRESET_DEFS: dict[str, PresetDef] = {
     # apparel vertical alone never applies it, so a shop that already chose apparel keeps working
     # as it does. Everything here is a value for a switch that already exists.
     #
-    # This preset is STANDALONE on purpose: it lists only the eight keys that differ from the
+    # This preset is STANDALONE on purpose: it lists only the seven keys that differ from the
     # registry defaults. It used to extend physical_retail, which made the merged preset thirty
     # keys — but twenty-one of them pinned the platform default exactly, so they wrote rows
     # that changed nothing and the owner was told "30 settings" for nine real changes. A fresh
-    # shop that applies these eight ends up with exactly the same effective settings as one
-    # that applied the old thirty (pinned by test_apparel_ground_shop_preset.py). The last
-    # two hide the screens a one-store, walk-in-only shop does not use (transfers between
-    # warehouses, online stock allocation); they hide only, and the owner
-    # can turn any back on.
+    # shop that applies these seven ends up with exactly the same effective settings as one
+    # that applied the old thirty (pinned by test_apparel_ground_shop_preset.py), minus the
+    # channel-allocation switch removed with that feature. The transfers switch hides the
+    # screen a one-store, walk-in-only shop does not use; it hides only, and the owner
+    # can turn it back on.
     "apparel_ground_shop": PresetDef(
         name="apparel_ground_shop",
         label_ar="محل ملابس أرضي",
@@ -158,9 +158,8 @@ _PRESET_DEFS: dict[str, PresetDef] = {
             "pos.settle_payment_methods": True,
             # stock: no auto-reserve on a walk-in sale
             "inventory.auto_reserve": False,
-            # hide the screens a one-store, walk-in-only shop does not use
+            # hide the screen a one-store, walk-in-only shop does not use
             "inventory.show_warehouse_transfers": False,
-            "inventory.show_channel_allocation": False,
             # the size×colour matrix is what makes this an apparel shop
             "capability.variant_matrix": True,
             # walk-in sales never raise an order-received notification
@@ -188,7 +187,6 @@ _PRESET_DEFS: dict[str, PresetDef] = {
             "pos.settle_payment_methods": True,
             "inventory.auto_reserve": False,
             "inventory.show_warehouse_transfers": False,
-            "inventory.show_channel_allocation": False,
             # the menu is what makes this a restaurant: items with modifiers, ingredients
             # deducted on sale
             "capability.modifiers": True,
@@ -216,7 +214,6 @@ _PRESET_DEFS: dict[str, PresetDef] = {
             "pos.settle_payment_methods": True,
             "inventory.auto_reserve": False,
             "inventory.show_warehouse_transfers": False,
-            "inventory.show_channel_allocation": False,
             # the batch is what makes this a pharmacy: every delivery a batch with an
             # expiry date, sold soonest-expiring first, prescriptions required
             "capability.lot_expiry": True,

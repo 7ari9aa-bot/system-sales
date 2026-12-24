@@ -83,7 +83,6 @@
     "capability.modifiers": true,
     "capability.recipe_bom": true,
     "inventory.auto_reserve": false,
-    "inventory.show_channel_allocation": false,
     "inventory.show_warehouse_transfers": false,
     "notifications.order_received": true,
     "pos.return_max_days": 0,

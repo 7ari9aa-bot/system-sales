@@ -17,7 +17,6 @@ from app.modules.inventory.services import (
     MOVEMENT_REASONS,
     PHYSICAL_MOVEMENT_REASONS,
     RESERVATION_REFERENCE,
-    ChannelAllocationService,
     ConflictError,
     InsufficientStockError,
     InventoryBundleService,
@@ -48,7 +47,6 @@ InventoryService.ValuationService = ValuationService  # type: ignore[attr-define
 InventoryService.InventoryBundleService = InventoryBundleService  # type: ignore[attr-defined]
 InventoryService.TraceabilityService = TraceabilityService  # type: ignore[attr-defined]
 InventoryService.InventoryReportingService = InventoryReportingService  # type: ignore[attr-defined]
-InventoryService.ChannelAllocationService = ChannelAllocationService  # type: ignore[attr-defined]
 InventoryService.find_or_create_lot = staticmethod(find_or_create_lot)  # type: ignore[attr-defined]
 
 __all__ = [
@@ -62,7 +60,6 @@ __all__ = [
     "InventoryBundleService",
     "TraceabilityService",
     "InventoryReportingService",
-    "ChannelAllocationService",
     "ConflictError",
     "NotFoundError",
     "ValidationError",
