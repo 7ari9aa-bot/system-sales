@@ -90,16 +90,16 @@ export default function CustomerEntryReverse({ entry, customerName, balanceCents
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
-            className="absolute inset-0 bg-black/50 backdrop-blur-xs"
+            className="absolute inset-0 bg-black/50 "
             onClick={() => !busy && setOpen(false)}
           />
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="customer-entry-reverse-title"
-            className="relative w-full max-w-md space-y-4 rounded-2xl border border-border bg-card p-6 text-foreground shadow-2xl"
+            className="relative w-full max-w-md space-y-4 rounded-xl border border-border bg-card p-6 text-foreground shadow-2xl"
           >
-            <h3 id="customer-entry-reverse-title" className="font-display text-[17px] font-bold">
+            <h3 id="customer-entry-reverse-title" className="font-display text-[16px] font-bold">
               {t("customerAccount.reverse.title", { name: customerName })}
             </h3>
             <p className="text-[14px] leading-relaxed">
@@ -111,7 +111,7 @@ export default function CustomerEntryReverse({ entry, customerName, balanceCents
               })}
             </p>
             <label className="block">
-              <span className="text-[12.5px] font-medium text-muted-foreground">
+              <span className="text-[14px] font-medium text-muted-foreground">
                 {t("customerAccount.reverse.reasonLabel")}
               </span>
               <input
@@ -119,13 +119,13 @@ export default function CustomerEntryReverse({ entry, customerName, balanceCents
                 onChange={(e) => setReason(e.target.value)}
                 placeholder={t("customerAccount.reverse.reasonPlaceholder")}
                 maxLength={500}
-                className="mt-1 h-10 w-full rounded-xl border border-border bg-surface px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-primary/40"
+                className="mt-1 h-10 w-full rounded-xl border border-border bg-card px-3 text-[14px] outline-none focus:ring-2 focus:ring-primary/40"
               />
             </label>
             {error && (
               <div
                 role="alert"
-                className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive"
+                className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[14px] text-destructive"
               >
                 {error}
               </div>
@@ -135,7 +135,7 @@ export default function CustomerEntryReverse({ entry, customerName, balanceCents
                 type="button"
                 disabled={busy}
                 onClick={() => setOpen(false)}
-                className="h-9 rounded-xl border border-border px-4 text-[13px] font-medium hover:bg-surface disabled:opacity-60"
+                className="h-9 rounded-xl border border-border px-4 text-[14px] font-medium hover:bg-surface disabled:opacity-60"
               >
                 {t("customerAccount.confirm.cancel")}
               </button>
@@ -143,9 +143,9 @@ export default function CustomerEntryReverse({ entry, customerName, balanceCents
                 type="button"
                 disabled={busy}
                 onClick={confirm}
-                className="inline-flex h-9 items-center gap-2 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-2 rounded-xl bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
               >
-                {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+                {busy && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
                 {busy ? t("customerAccount.reverse.busy") : t("customerAccount.reverse.confirm")}
               </button>
             </div>

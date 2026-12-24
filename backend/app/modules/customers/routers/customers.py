@@ -43,6 +43,11 @@ from ._deps import (
 )
 
 
+async def _attach_extras(ctx, customer) -> None:
+    extras = await CustomerService.page_extras(ctx.session, ctx.tenant_id, [customer.id])
+    customer._page_extras = extras.get(customer.id)
+
+
 async def _customers_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
     """The customer engagement product is licensed, installed and active here."""
     return await workspace_gate("customer.engagement", ctx)
@@ -60,11 +65,16 @@ router = APIRouter(tags=["customers"], dependencies=[Depends(_customers_gate)])
 
 
 def _encode_customer_cursor(sort: str, row) -> str:
+    extras = getattr(row, "_page_extras", None) or {}
     value = (
         str(row.lifetime_value)
         if sort == "ltv_desc"
         else row.name
         if sort == "name_asc"
+        else str(extras.get("account_balance", "0"))
+        if sort == "balance_desc"
+        else (extras.get("nearest_due_date") or "9999-12-31")
+        if sort == "due_asc"
         else row.created_at.isoformat()
     )
     payload = json.dumps(
@@ -134,6 +144,9 @@ async def list_customers(
         before_value=before_value,
     )
     page = rows[:limit]
+    extras = await CustomerService.page_extras(ctx.session, ctx.tenant_id, [c.id for c in page])
+    for customer in page:
+        customer._page_extras = extras.get(customer.id)
     next_cursor = _encode_customer_cursor(sort, page[-1]) if len(rows) > limit and page else None
     summary = await CustomerService.summary_stats(ctx.session, ctx.tenant_id)
     return {
@@ -189,6 +202,7 @@ async def lookup_customer_by_phone(
     customer = await CustomerService.find_by_phone(ctx.session, ctx.tenant_id, phone)
     if customer is None:
         raise NotFoundError(f"no customer holds the phone number '{phone}'")
+    await _attach_extras(ctx, customer)
     return _customer_summary(customer, permission_codes=ctx.permission_codes)
 
 
@@ -417,6 +431,7 @@ async def update_customer(
         )
     # The version AFTER the write, so a client can chain its next edit.
     apply_etag(response, customer.version)
+    await _attach_extras(ctx, customer)
     return _customer_summary(customer, permission_codes=ctx.permission_codes)
 
 
@@ -511,6 +526,7 @@ async def add_customer_note(customer_id: UUID, body: NoteBody, ctx: WriteCtx):
 @router.post("/customers/{customer_id}/unarchive", response_model=schemas.CustomerSummary)
 async def unarchive_customer(customer_id: UUID, ctx: WriteCtx):
     customer = await CustomerService.unarchive(ctx.session, ctx.tenant_id, customer_id)
+    await _attach_extras(ctx, customer)
     return _customer_summary(customer, permission_codes=ctx.permission_codes)
 
 
@@ -565,4 +581,5 @@ async def update_customer_profile(customer_id: UUID, body: CustomerProfileBody, 
     customer = await CustomerService.update_profile(
         ctx.session, ctx.tenant_id, customer_id, body.model_dump(exclude_unset=True)
     )
+    await _attach_extras(ctx, customer)
     return _customer_summary(customer, permission_codes=ctx.permission_codes)

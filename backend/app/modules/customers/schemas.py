@@ -197,6 +197,21 @@ class CustomerSummary(BaseModel):
     )
     is_blocked: bool
     created_at: str | None = None
+    # List money columns (customers page 2026-12-24): signed ledger balance
+    # (+ owes the shop, - deposit held for them, 0 settled / no account),
+    # the nearest open installment due date and what remains on it, plus the
+    # row facts the table shows. Money crosses as str(Decimal) like
+    # lifetime_value. Defaults keep single-customer echoes valid before the
+    # extras query runs; list/lookup/update fill them from the ledger.
+    account_balance: str = "0"
+    has_account: bool = False
+    nearest_due_date: str | None = None
+    nearest_due_remaining: str | None = None
+    overdue_days: int | None = None
+    last_purchase_at: str | None = None
+    orders_count: int = 0
+    tags: list[str] = []
+    is_archived: bool = False
 
 
 class CustomerSummaryStats(BaseModel):
@@ -213,6 +228,13 @@ class CustomerSummaryStats(BaseModel):
     archived: int = 0
     debtors: int = 0
     overdue: int = 0
+    # Chip counts for every segment the page offers — a chip without its
+    # count read as "none" next to counted neighbours (DEFECTS #3).
+    loyal: int = 0
+    at_risk: int = 0
+    lapsed: int = 0
+    deposits: int = 0
+    due_7_days: int = 0
 
 
 class CustomerList(BaseModel):

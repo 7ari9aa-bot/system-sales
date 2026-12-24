@@ -34,7 +34,14 @@ def _customer_summary(customer, *, permission_codes: set[str] | None = None) -> 
         "created_at": customer.created_at.isoformat()
         if getattr(customer, "created_at", None)
         else None,
+        "is_archived": getattr(customer, "deleted_at", None) is not None,
     }
+    # Money/row extras (balance, nearest due, tags...) ride on the row when
+    # the caller fetched them (list page, lookup, update echo); the schema
+    # defaults cover a brand-new customer who cannot owe anything yet.
+    extras = getattr(customer, "_page_extras", None)
+    if extras:
+        raw.update(extras)
     if permission_codes is None:
         return raw
     return redact_customer(raw, permission_codes=permission_codes)

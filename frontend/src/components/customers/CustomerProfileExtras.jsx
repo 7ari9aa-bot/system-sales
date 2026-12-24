@@ -17,7 +17,7 @@ const CONSENT_ROWS = [
   { channel: "sms", purpose: "marketing", ar: "رسائل نصية — عروض", en: "SMS — offers" },
 ];
 
-export default function CustomerProfileExtras({ customerId, profileExtra, addresses: initialAddresses }) {
+export default function CustomerProfileExtras({ customerId, profileExtra, addresses: initialAddresses, canWrite = true }) {
   const { lang } = useI18n();
   const isAr = lang === "ar";
   const saved = profileExtra?.profile || {};
@@ -115,50 +115,50 @@ export default function CustomerProfileExtras({ customerId, profileExtra, addres
     } finally { setBusy(false); }
   }
 
-  const inputCls = "mt-1 h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-[13px] outline-none focus:ring-2 focus:ring-primary/40";
+  const inputCls = "mt-1 h-9 w-full rounded-lg border border-border bg-card px-2.5 text-[14px] outline-none focus:ring-2 focus:ring-primary/40";
   return (
     <div className="space-y-4">
-      {notice && <p role="status" className="text-[12.5px] text-success">{notice}</p>}
-      {error && <p role="alert" className="text-[12.5px] text-destructive">{error}</p>}
+      {notice && <p role="status" className="text-[14px] text-success">{notice}</p>}
+      {error && <p role="alert" className="text-[14px] text-destructive">{error}</p>}
 
-      <section className="rounded-2xl border border-border bg-warning-soft/60 p-4 shadow-2xs">
+      <section className="rounded-xl border border-border bg-card p-4">
         <h5 className="text-[14px] font-bold">{isAr ? "مقاسات وتفضيلات" : "Sizes & preferences"}</h5>
         <form onSubmit={saveProfile} className="mt-2 grid gap-2 sm:grid-cols-3">
           <label className="block">
-            <span className="text-[11.5px] font-medium text-muted-foreground">{isAr ? "عيد الميلاد" : "Birthday"}</span>
-            <input type="date" dir="ltr" value={birthday} onChange={(e) => setBirthday(e.target.value)} className={inputCls} />
+            <span className="text-[12px] font-medium text-muted-foreground">{isAr ? "عيد الميلاد" : "Birthday"}</span>
+            <input type="date" dir="ltr" value={birthday} onChange={(e) => setBirthday(e.target.value)} className={inputCls} disabled={!canWrite} />
           </label>
           <label className="block">
-            <span className="text-[11.5px] font-medium text-muted-foreground">{isAr ? "المقاسات (بفاصلة)" : "Sizes (comma separated)"}</span>
-            <input value={sizes} onChange={(e) => setSizes(e.target.value)} placeholder="M, 42" className={inputCls} />
+            <span className="text-[12px] font-medium text-muted-foreground">{isAr ? "المقاسات (بفاصلة)" : "Sizes (comma separated)"}</span>
+            <input value={sizes} onChange={(e) => setSizes(e.target.value)} placeholder="M, 42" className={inputCls} disabled={!canWrite} />
           </label>
           <label className="block">
-            <span className="text-[11.5px] font-medium text-muted-foreground">{isAr ? "تفضيلات" : "Preferences"}</span>
-            <input value={preferences} onChange={(e) => setPreferences(e.target.value)} maxLength={500} className={inputCls} />
+            <span className="text-[12px] font-medium text-muted-foreground">{isAr ? "تفضيلات" : "Preferences"}</span>
+            <input value={preferences} onChange={(e) => setPreferences(e.target.value)} maxLength={500} className={inputCls} disabled={!canWrite} />
           </label>
-          <button type="submit" disabled={busy}
-            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-[12.5px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50 sm:col-span-3 sm:justify-self-end">
-            {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          <button type="submit" disabled={busy || !canWrite}
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50 sm:col-span-3 sm:justify-self-end">
+            {busy && <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />}
             {isAr ? "حفظ" : "Save"}
           </button>
         </form>
       </section>
 
-      <section className="rounded-2xl border border-border bg-warning-soft/60 p-4 shadow-2xs">
+      <section className="rounded-xl border border-border bg-card p-4">
         <h5 className="flex items-center gap-2 text-[14px] font-bold">
           <MapPin className="h-4 w-4" />{isAr ? "العناوين" : "Addresses"}
         </h5>
         {addresses.length === 0 && (
-          <p className="mt-1 text-[12.5px] text-muted-foreground">{isAr ? "لا يوجد عنوان مسجل." : "No address on file."}</p>
+          <p className="mt-1 text-[14px] text-muted-foreground">{isAr ? "لا يوجد عنوان مسجل." : "No address on file."}</p>
         )}
         <ul className="mt-1 divide-y divide-border/60">
           {addresses.map((a) => (
-            <li key={a.id} className="flex items-center gap-2 py-1.5 text-[12.5px]">
+            <li key={a.id} className="flex items-center gap-2 py-1.5 text-[14px]">
               <span className="min-w-0 flex-1 truncate">
                 {[a.label, a.line1, a.city, a.region].filter(Boolean).join(" — ")}
                 {a.is_default ? (isAr ? " (الأساسي)" : " (default)") : ""}
               </span>
-              <button type="button" disabled={busy} onClick={() => removeAddress(a)}
+              <button type="button" disabled={busy || !canWrite} onClick={() => removeAddress(a)}
                 aria-label={isAr ? "حذف العنوان" : "Delete address"}
                 className="grid h-8 w-8 place-items-center rounded-lg text-destructive hover:bg-destructive/10 disabled:opacity-50">
                 <Trash2 className="h-3.5 w-3.5" />
@@ -168,21 +168,21 @@ export default function CustomerProfileExtras({ customerId, profileExtra, addres
         </ul>
         <form onSubmit={addAddress} className="mt-2 grid gap-2 sm:grid-cols-4">
           <input value={addr.label} onChange={(e) => setAddr({ ...addr, label: e.target.value })}
-            placeholder={isAr ? "البيت / الشغل" : "Home / Work"} className={inputCls} aria-label={isAr ? "اسم العنوان" : "Address label"} />
+            placeholder={isAr ? "البيت / الشغل" : "Home / Work"} className={inputCls} disabled={!canWrite} aria-label={isAr ? "اسم العنوان" : "Address label"} />
           <input value={addr.line1} onChange={(e) => setAddr({ ...addr, line1: e.target.value })} required
-            placeholder={isAr ? "العنوان" : "Address line"} className={inputCls} aria-label={isAr ? "العنوان" : "Address line"} />
+            placeholder={isAr ? "العنوان" : "Address line"} className={inputCls} disabled={!canWrite} aria-label={isAr ? "العنوان" : "Address line"} />
           <input value={addr.city} onChange={(e) => setAddr({ ...addr, city: e.target.value })}
-            placeholder={isAr ? "المدينة" : "City"} className={inputCls} aria-label={isAr ? "المدينة" : "City"} />
-          <button type="submit" disabled={busy || !addr.line1.trim()}
-            className="mt-1 inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-border px-3 text-[12.5px] font-semibold hover:bg-surface disabled:opacity-50">
+            placeholder={isAr ? "المدينة" : "City"} className={inputCls} disabled={!canWrite} aria-label={isAr ? "المدينة" : "City"} />
+          <button type="submit" disabled={busy || !canWrite || !addr.line1.trim()}
+            className="mt-1 inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-border px-3 text-[14px] font-semibold hover:bg-surface disabled:opacity-50">
             <Plus className="h-3.5 w-3.5" />{isAr ? "إضافة عنوان" : "Add address"}
           </button>
         </form>
       </section>
 
-      <section className="rounded-2xl border border-border bg-warning-soft/60 p-4 shadow-2xs">
+      <section className="rounded-xl border border-border bg-card p-4">
         <h5 className="text-[14px] font-bold">{isAr ? "موافقات التواصل" : "Contact consent"}</h5>
-        <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+        <p className="mt-0.5 text-[12px] text-muted-foreground">
           {isAr
             ? "التذكيرات والعروض لا تُرسل إلا بموافقة مسجلة، والعميل يقدر يلغيها في أي وقت."
             : "Reminders and offers go out only with recorded consent; the customer can withdraw any time."}
@@ -191,9 +191,9 @@ export default function CustomerProfileExtras({ customerId, profileExtra, addres
           {CONSENT_ROWS.map((row) => {
             const granted = latestConsent(row.channel, row.purpose)?.status === "granted";
             return (
-              <li key={`${row.channel}-${row.purpose}`} className="flex items-center justify-between gap-3 text-[12.5px]">
+              <li key={`${row.channel}-${row.purpose}`} className="flex items-center justify-between gap-3 text-[14px]">
                 <span>{isAr ? row.ar : row.en}</span>
-                <button type="button" role="switch" aria-checked={granted} disabled={busy || consents === null}
+                <button type="button" role="switch" aria-checked={granted} disabled={busy || !canWrite || consents === null}
                   onClick={() => toggleConsent(row)}
                   className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${granted ? "bg-success" : "bg-muted"}`}>
                   <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${granted ? "start-[22px]" : "start-0.5"}`} />

@@ -325,14 +325,14 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
 
 
   return (
-    <div className="flex w-full flex-col gap-3">
-      <div>
-        <h4 className="text-[15px] font-bold">{t("customerAccount.title")}</h4>
-        <p className="mt-0.5 text-[12.5px] text-muted-foreground">{t("customerAccount.subtitle")}</p>
+    <div className="grid w-full gap-3 lg:grid-cols-2">
+      <div className="lg:col-span-2">
+        <h4 className="text-[16px] font-semibold leading-6">{t("customerAccount.title")}</h4>
+        <p className="mt-0.5 text-[14px] text-muted-foreground">{t("customerAccount.subtitle")}</p>
       </div>
 
       {loadError && (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl lg:col-span-2 border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           <span>{loadError}</span>
           <button
             type="button"
@@ -344,27 +344,27 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
         </div>
       )}
       {notice && (
-        <div role="status" className="rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm text-success">
+        <div role="status" className="rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm text-success lg:col-span-2">
           {notice}
         </div>
       )}
 
       {account === undefined && !loadError && (
-        <p role="status" className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" />
+        <p role="status" className="flex items-center gap-2 text-[14px] text-muted-foreground">
+          <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
           {t("customerAccount.loadingAccount")}
         </p>
       )}
 
       {account === null && (
-        <section className="rounded-2xl border border-border bg-warning-soft/60 p-5 shadow-2xs">
+        <section className="rounded-xl border border-border bg-card p-4">
           <Wallet className="h-8 w-8 text-muted-foreground/50" />
-          <h5 className="mt-2 text-[15px] font-bold">{t("customerAccount.noAccount.title")}</h5>
-          <p className="mt-1 max-w-xl text-[13px] text-muted-foreground">
+          <h5 className="mt-2 text-[14px] font-semibold leading-5">{t("customerAccount.noAccount.title")}</h5>
+          <p className="mt-1 max-w-xl text-[14px] text-muted-foreground">
             {t("customerAccount.noAccount.body")}
           </p>
           {!canManage && (
-            <p className="mt-2 text-[13px] font-medium">{t("customerAccount.noAccount.noPermission")}</p>
+            <p className="mt-2 text-[14px] font-medium">{t("customerAccount.noAccount.noPermission")}</p>
           )}
         </section>
       )}
@@ -372,7 +372,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
       {account && (
         <section
           aria-label={t("customerAccount.balanceLabel")}
-          className="rounded-2xl border border-border bg-warning-soft/60 p-5 shadow-2xs"
+          className="rounded-xl border border-border bg-card p-4 lg:col-span-2"
         >
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -381,24 +381,24 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
               </div>
               {balance.kind === "settled" ? (
                 <>
-                  <div className="font-display text-[22px] font-bold">{t("customerAccount.balance.settled")}</div>
+                  <div className="text-[20px] font-bold leading-7">{t("customerAccount.balance.settled")}</div>
                   <div className="text-[12px] text-muted-foreground">{t("customerAccount.balance.settledHint")}</div>
                 </>
               ) : (
                 <>
                   <div
                     className={cn(
-                      "font-display text-[28px] font-bold tabular-nums",
+                      "text-[24px] font-bold leading-8 tabular-nums",
                       balance.kind === "owes" ? "text-destructive" : "text-success",
                     )}
                   >
                     {money(balance.cents)}
                   </div>
-                  <div className="text-[13px] font-semibold">{t(`customerAccount.balance.${balance.kind}`)}</div>
+                  <div className="text-[14px] font-semibold">{t(`customerAccount.balance.${balance.kind}`)}</div>
                 </>
               )}
             </div>
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-[12.5px]">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-[14px]">
               <dt className="text-muted-foreground">{t("customerAccount.creditLimit")}</dt>
               <dd className="text-end font-semibold tabular-nums">
                 {account.credit_limit != null ? money(toCents(account.credit_limit) ?? 0) : t("customerAccount.noLimit")}
@@ -423,13 +423,13 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
       )}
 
       {account !== undefined && canManage && (
-        <section className="rounded-2xl border border-border bg-warning-soft/60 p-5 shadow-2xs">
-          <h5 className="text-[15px] font-bold">
+        <section className="rounded-xl border border-border bg-card p-4">
+          <h5 className="text-[14px] font-semibold leading-5">
             {account ? t("customerAccount.terms.title") : t("customerAccount.terms.openTitle")}
           </h5>
           <form onSubmit={saveTerms} className="mt-3 flex flex-wrap items-end gap-3">
             <label className="block">
-              <span className="text-[12.5px] font-medium text-muted-foreground">
+              <span className="text-[14px] font-medium text-muted-foreground">
                 {t("customerAccount.terms.limitLabel")}
               </span>
               <input
@@ -438,43 +438,43 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
                 inputMode="decimal"
                 dir="ltr"
                 placeholder={t("customerAccount.noLimit")}
-                className="mt-1 h-10 w-40 rounded-xl border border-border bg-surface px-3 text-[13.5px] tabular-nums outline-none focus:ring-2 focus:ring-primary/40"
+                className="mt-1 h-10 w-40 rounded-xl border border-border bg-card px-3 text-[14px] tabular-nums outline-none focus:ring-2 focus:ring-primary/40"
               />
             </label>
             <label className="block min-w-52 flex-1">
-              <span className="text-[12.5px] font-medium text-muted-foreground">
+              <span className="text-[14px] font-medium text-muted-foreground">
                 {t("customerAccount.terms.noteLabel")}
               </span>
               <input
                 value={noteInput}
                 onChange={(e) => setNoteInput(e.target.value)}
                 maxLength={255}
-                className="mt-1 h-10 w-full rounded-xl border border-border bg-surface px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-primary/40"
+                className="mt-1 h-10 w-full rounded-xl border border-border bg-card px-3 text-[14px] outline-none focus:ring-2 focus:ring-primary/40"
               />
             </label>
             <label className="block">
-              <span className="text-[12.5px] font-medium text-muted-foreground">
+              <span className="text-[14px] font-medium text-muted-foreground">
                 {isAr ? "أيام الاستحقاق" : "Due days"}
               </span>
               <input
                 value={dueDaysInput}
                 onChange={(e) => setDueDaysInput(e.target.value)}
                 type="number" min="0" max="365" dir="ltr"
-                className="mt-1 h-10 w-24 rounded-xl border border-border bg-surface px-3 text-[13.5px] tabular-nums outline-none focus:ring-2 focus:ring-primary/40"
+                className="mt-1 h-10 w-24 rounded-xl border border-border bg-card px-3 text-[14px] tabular-nums outline-none focus:ring-2 focus:ring-primary/40"
               />
             </label>
             <button
               type="submit"
               disabled={termsBusy}
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
             >
-              {termsBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+              {termsBusy && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
               {account ? t("customerAccount.terms.save") : t("customerAccount.terms.open")}
             </button>
           </form>
           <p className="mt-2 text-[12px] text-muted-foreground">{t("customerAccount.terms.limitHint")}</p>
           {termsError && (
-            <div role="alert" className="mt-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive">
+            <div role="alert" className="mt-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[14px] text-destructive">
               {termsError}
             </div>
           )}
@@ -482,8 +482,8 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
       )}
 
       {account && kinds.length > 0 && (
-        <section className="rounded-2xl border border-border bg-warning-soft/60 p-5 shadow-2xs">
-          <h5 className="text-[15px] font-bold">{t("customerAccount.posting.title")}</h5>
+        <section className="rounded-xl border border-border bg-card p-4">
+          <h5 className="text-[14px] font-semibold leading-5">{t("customerAccount.posting.title")}</h5>
           <div role="tablist" aria-label={t("customerAccount.posting.title")} className="mt-3 flex flex-wrap gap-2">
             {kinds.map((k) => (
               <button
@@ -496,7 +496,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
                   setPostingError(null);
                 }}
                 className={cn(
-                  "min-h-9 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors",
+                  "min-h-9 rounded-lg px-3 py-1.5 text-[14px] font-medium transition-colors",
                   activeKind === k
                     ? "bg-primary font-semibold text-primary-foreground"
                     : "border border-border/60 bg-surface text-muted-foreground hover:text-foreground",
@@ -519,7 +519,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
                     aria-pressed={direction === d}
                     onClick={() => setDirection(d)}
                     className={cn(
-                      "min-h-10 rounded-lg px-3 text-[12.5px] font-medium",
+                      "min-h-10 rounded-lg px-3 text-[14px] font-medium",
                       direction === d
                         ? "bg-primary/10 font-semibold text-primary"
                         : "border border-border/60 bg-surface text-muted-foreground",
@@ -531,7 +531,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
               </div>
             )}
             <label className="block">
-              <span className="text-[12.5px] font-medium text-muted-foreground">
+              <span className="text-[14px] font-medium text-muted-foreground">
                 {t("customerAccount.amountLabel")}
               </span>
               <input
@@ -539,12 +539,12 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
                 onChange={(e) => setAmountInput(e.target.value)}
                 inputMode="decimal"
                 dir="ltr"
-                className="mt-1 h-10 w-40 rounded-xl border border-border bg-surface px-3 text-[13.5px] tabular-nums outline-none focus:ring-2 focus:ring-primary/40"
+                className="mt-1 h-10 w-40 rounded-xl border border-border bg-card px-3 text-[14px] tabular-nums outline-none focus:ring-2 focus:ring-primary/40"
               />
             </label>
             {activeKind === "adjustment" && (
               <label className="block min-w-52 flex-1">
-                <span className="text-[12.5px] font-medium text-muted-foreground">
+                <span className="text-[14px] font-medium text-muted-foreground">
                   {t("customerAccount.reasonLabel")}
                 </span>
                 <input
@@ -552,20 +552,20 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
                   onChange={(e) => setReason(e.target.value)}
                   placeholder={t("customerAccount.reasonPlaceholder")}
                   maxLength={500}
-                  className="mt-1 h-10 w-full rounded-xl border border-border bg-surface px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-primary/40"
+                  className="mt-1 h-10 w-full rounded-xl border border-border bg-card px-3 text-[14px] outline-none focus:ring-2 focus:ring-primary/40"
                 />
               </label>
             )}
             <button
               type="submit"
               disabled={postingBusy}
-              className="inline-flex h-10 items-center rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
+              className="inline-flex h-10 items-center rounded-xl bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
             >
               {t("customerAccount.review")}
             </button>
           </form>
           {postingError && !confirming && (
-            <div role="alert" className="mt-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive">
+            <div role="alert" className="mt-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[14px] text-destructive">
               {postingError}
             </div>
           )}
@@ -573,21 +573,23 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
       )}
 
       {account && (
+        <div className="lg:col-span-2">
         <CustomerInstallments
           customerId={customerId}
           owesCents={Math.max(balanceCents, 0)}
           canManage={canManage}
           reloadTick={reloadTick}
         />
+        </div>
       )}
 
       {account && (
-        <section className="rounded-2xl border border-border bg-warning-soft/60 shadow-2xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
-            <h5 className="text-[15px] font-bold">{t("customerAccount.statement.title")}</h5>
+        <section className="rounded-xl border border-border bg-card lg:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <h5 className="text-[14px] font-semibold leading-5">{t("customerAccount.statement.title")}</h5>
             <span className="flex items-center gap-2">
               {statement.length >= STATEMENT_LIMIT && (
-                <span className="text-[11.5px] text-muted-foreground">
+                <span className="text-[12px] text-muted-foreground">
                   {t("customerAccount.statement.latest", { n: STATEMENT_LIMIT })}
                 </span>
               )}
@@ -602,7 +604,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
             </span>
           </div>
           {statement.length === 0 ? (
-            <p className="px-5 pb-5 text-[13px] text-muted-foreground">
+            <p className="px-5 pb-5 text-[14px] text-muted-foreground">
               {t("customerAccount.statement.empty")}
             </p>
           ) : (
@@ -613,19 +615,19 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
                 return (
                   <li key={entry.id} className="flex items-start justify-between gap-3 px-5 py-3">
                     <div className="min-w-0">
-                      <div className="text-[13.5px] font-semibold">
+                      <div className="text-[14px] font-semibold">
                         {ENTRY_LABEL_KEYS[entry.entry_type]
                           ? t(ENTRY_LABEL_KEYS[entry.entry_type])
                           : entry.entry_type}
                       </div>
-                      <div className="text-[11.5px] text-muted-foreground">
+                      <div className="text-[12px] text-muted-foreground">
                         {new Date(entry.created_at).toLocaleString(
                           isAr ? "ar-EG-u-nu-latn" : "en-US",
                           { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" },
                         )}
                         {entry.reason ? ` — ${entry.reason}` : ""}
                       </div>
-                      <div className="text-[11.5px] text-muted-foreground">
+                      <div className="text-[12px] text-muted-foreground">
                         {t("customerAccount.statement.balanceAfter", {
                           balance: balancePhrase(afterCents),
                         })}
@@ -641,7 +643,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
                       {amountCents > 0 ? "+" : "−"}
                       {money(Math.abs(amountCents))}
                       {reversedIds.has(entry.id) && (
-                        <span className="mt-1 inline-block rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                        <span className="mt-1 inline-block rounded-md bg-surface px-1.5 py-0.5 text-[12px] font-semibold text-muted-foreground">
                           {t("customerAccount.reverse.reversed")}
                         </span>
                       )}
@@ -665,7 +667,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
           {statement.length >= STATEMENT_LIMIT && (
             <div className="border-t border-border p-3 text-center">
               <button type="button" disabled={statementBusy} onClick={loadOlderStatement}
-                className="min-h-9 rounded-lg border border-border px-4 text-[12.5px] font-semibold hover:bg-surface disabled:opacity-50">
+                className="min-h-9 rounded-lg border border-border px-4 text-[14px] font-semibold hover:bg-surface disabled:opacity-50">
                 {isAr ? "تحميل حركات أقدم" : "Load older entries"}
               </button>
             </div>
@@ -675,14 +677,14 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
 
       {confirming && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-xs" onClick={() => !postingBusy && setConfirming(null)} />
+          <div className="absolute inset-0 bg-black/50 " onClick={() => !postingBusy && setConfirming(null)} />
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="customer-account-confirm-title"
-            className="relative w-full max-w-md space-y-4 rounded-2xl border border-border bg-warning-soft/60 p-6 text-foreground shadow-2xl"
+            className="relative w-full max-w-md space-y-4 rounded-xl border border-border bg-card p-6 text-foreground shadow-2xl"
           >
-            <h3 id="customer-account-confirm-title" className="font-display text-[17px] font-bold">
+            <h3 id="customer-account-confirm-title" className="font-display text-[16px] font-bold">
               {t("customerAccount.confirm.title")}
             </h3>
             <p className="text-[14px] leading-relaxed">
@@ -695,12 +697,12 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
               })}
             </p>
             {confirming.kind === "adjustment" && reason.trim() && (
-              <p className="text-[12.5px] text-muted-foreground">
+              <p className="text-[14px] text-muted-foreground">
                 {t("customerAccount.reasonLabel")}: {reason.trim()}
               </p>
             )}
             {postingError && (
-              <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive">
+              <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[14px] text-destructive">
                 {postingError}
               </div>
             )}
@@ -709,7 +711,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
                 type="button"
                 disabled={postingBusy}
                 onClick={() => setConfirming(null)}
-                className="h-9 rounded-xl border border-border px-4 text-[13px] font-medium hover:bg-surface disabled:opacity-60"
+                className="h-9 rounded-xl border border-border px-4 text-[14px] font-medium hover:bg-surface disabled:opacity-60"
               >
                 {t("customerAccount.confirm.cancel")}
               </button>
@@ -717,9 +719,9 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
                 type="button"
                 disabled={postingBusy}
                 onClick={postConfirmed}
-                className="inline-flex h-9 items-center gap-2 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-2 rounded-xl bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
               >
-                {postingBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+                {postingBusy && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
                 {postingBusy ? t("customerAccount.postingBusy") : t("customerAccount.confirm.post")}
               </button>
             </div>
