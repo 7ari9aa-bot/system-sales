@@ -20,7 +20,8 @@
  *   ice breakers, persistent menu (GET/PUT/DELETE /messenger/profile*).
  * - Instagram ice breakers link to their existing home /instagram/settings.
  * - WhatsApp templates are managed here (draft, submit to Meta, sync,
- *   archive — WhatsAppTemplatesManager); Flows stay a read-only list.
+ *   archive — WhatsAppTemplatesManager); Flows + Meta catalog are managed
+ *   below them (WhatsAppFlowsCatalog: create/edit/publish, endpoint key, sync).
  * - Saved replies, greeting/away + business hours and the reply-team
  *   report live in the inbox-tools section (InboxToolsSettings).
  *
@@ -58,6 +59,7 @@ import {
 import { SettingsButton, SettingsTextInput, SettingsNotice, Field } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
 import WhatsAppTemplatesManager from "./WhatsAppTemplatesManager";
+import WhatsAppFlowsCatalog from "./WhatsAppFlowsCatalog";
 import InboxToolsSettings from "./InboxToolsSettings";
 
 /** The six channels, in the order HAMED named them. */
@@ -263,9 +265,6 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
 
   // WhatsApp Flows (read-only list, loaded on demand). Templates manage
   // themselves in WhatsAppTemplatesManager.
-  const [waFlows, setWaFlows] = React.useState(null);
-  const [waLoading, setWaLoading] = React.useState(false);
-  const [waError, setWaError] = React.useState("");
 
   const messengerConnected = Boolean(messenger?.connected);
   React.useEffect(() => {
@@ -344,21 +343,6 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
       setGreetingError(friendlyChannelError(err?.message, isAr) || t("channels.saveFailed"));
     } finally {
       setExtrasBusy("");
-    }
-  }
-
-  async function loadWhatsappFlows(force = false) {
-    if (waLoading || (waFlows && !force)) return;
-    setWaLoading(true);
-    setWaError("");
-    try {
-      const res = await api("/whatsapp/flows");
-      setWaFlows(res?.items || []);
-    } catch (err) {
-      setWaFlows([]);
-      setWaError(friendlyChannelError(err?.message, isAr) || t("channels.saveFailed"));
-    } finally {
-      setWaLoading(false);
     }
   }
 
@@ -539,10 +523,6 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
       {shownSecret === fieldId ? t("rd.channels.hideSecret") : t("rd.channels.showSecret")}
     </SettingsButton>
   );
-  // Meta template/flow states in the shop's language, never raw English.
-  const templateStatus = (status) =>
-    t(`rd.channels.whatsapp.templates.status.${String(status || "").toLowerCase()}`, status || "");
-
   if (channelParam && section === "list" && !deepLinkChannel) {
     return <Navigate to="/settings/channels" replace />;
   }
@@ -1027,39 +1007,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
       <Card title={t("rd.channels.whatsapp.templates.title")} desc={t("rd.channels.whatsapp.templates.desc")} data-testid="rd-wa-templates-flows" pad>
         <WhatsAppTemplatesManager whatsappConnected={Boolean(whatsapp?.connected)} />
         <div className="mt-4 border-t border-border/60 pt-3">
-          <h3 className="mb-2 text-[13px] font-semibold">{t("rd.channels.whatsapp.templates.flows")}</h3>
-          {!whatsapp?.connected ? (
-            <p className="text-[12px] text-muted-foreground">{t("rd.channels.whatsapp.templates.needs")}</p>
-          ) : !waFlows ? (
-            <SettingsButton type="button" variant="secondary" size="sm" onClick={() => void loadWhatsappFlows()} disabled={waLoading}>
-              {waLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {t("rd.channels.whatsapp.templates.flowsLoad")}
-            </SettingsButton>
-          ) : waFlows.length === 0 ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="text-[12.5px] text-muted-foreground">{t("rd.channels.whatsapp.templates.flowsEmpty")}</p>
-              <SettingsButton type="button" variant="secondary" size="sm" onClick={() => void loadWhatsappFlows(true)} disabled={waLoading}>
-                {waLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                {t("rd.channels.whatsapp.templates.refresh")}
-              </SettingsButton>
-            </div>
-          ) : (
-            <div className="grid gap-1 text-[12.5px]">
-              <p>
-                <SettingsButton type="button" variant="secondary" size="sm" onClick={() => void loadWhatsappFlows(true)} disabled={waLoading}>
-                  {waLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  {t("rd.channels.whatsapp.templates.refresh")}
-                </SettingsButton>
-              </p>
-              {waFlows.map((flow) => (
-                <div key={flow.id || flow.name} className="flex flex-wrap gap-x-3">
-                  <span>{flow.name}</span>
-                  <span className="text-muted-foreground">{templateStatus(flow.status)}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {waError && <SettingsNotice tone="error" className="mt-2">{waError}</SettingsNotice>}
+          <WhatsAppFlowsCatalog whatsappConnected={Boolean(whatsapp?.connected)} />
         </div>
       </Card>
       )}

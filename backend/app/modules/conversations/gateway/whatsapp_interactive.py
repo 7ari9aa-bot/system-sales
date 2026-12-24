@@ -31,6 +31,7 @@ KINDS = (
     "catalog_message",
     "location",
     "flow",
+    "order_status",
 )
 
 FOOTER_MAX = 60
@@ -308,6 +309,48 @@ def _location(spec: dict) -> dict:
     }
 
 
+#: Order-status values Meta accepts on the interactive order_status message. It updates an
+#: order_details (WhatsApp Payments) reference — it is not a generic shipping notice, and
+#: WhatsApp Payments is not offered to Egyptian numbers, so the send route gates it on a
+#: payments configuration actually existing for the tenant.
+ORDER_STATUSES = ("pending", "processing", "partially_shipped", "shipped", "completed", "cancelled")
+PAYMENT_STATUSES = ("pending", "captured", "failed")
+ORDER_REFERENCE_MAX = 60
+
+
+def _order_status(spec: dict) -> dict:
+    """Update the customer on an order_details reference: status and/or payment status."""
+    out = _common(spec, body_max=PRODUCT_BODY_MAX, text_only_header=True)
+    reference = _text(
+        spec.get("reference_id"), "reference_id", required=True, limit=ORDER_REFERENCE_MAX
+    )
+    assert reference is not None
+    if not all(c.isalnum() or c in "_-." for c in reference):
+        raise ValidationError("reference_id is letters, numbers, underscores, dashes or dots")
+    order_status = spec.get("order_status")
+    payment_status = spec.get("payment_status")
+    if order_status is not None and order_status not in ORDER_STATUSES:
+        raise ValidationError(f"order_status is one of: {', '.join(ORDER_STATUSES)}")
+    if payment_status is not None and payment_status not in PAYMENT_STATUSES:
+        raise ValidationError(f"payment_status is one of: {', '.join(PAYMENT_STATUSES)}")
+    if order_status is None and payment_status is None:
+        raise ValidationError("give order_status and/or payment_status")
+    order: dict = {}
+    if order_status is not None:
+        order["status"] = order_status
+    description = _text(spec.get("description"), "description", limit=120)
+    if description:
+        order["description"] = description
+    parameters: dict = {"reference_id": reference, "order": order}
+    if payment_status is not None:
+        parameters["payment"] = {"status": payment_status}
+    return {
+        "type": "order_status",
+        **out,
+        "action": {"name": "review_order", "parameters": parameters},
+    }
+
+
 def _flow(spec: dict) -> dict:
     """A WhatsApp Flow message. The shapes and limits live in whatsapp_flows."""
     from app.modules.conversations.gateway.whatsapp_flows import build_flow_message
@@ -335,6 +378,7 @@ _BUILDERS = {
     "catalog_message": _catalog_message,
     "location": _location,
     "flow": _flow,
+    "order_status": _order_status,
 }
 
 
@@ -370,6 +414,11 @@ def preview_text(spec: dict) -> str:
             lines.append(f"- {section.get('title') or ids}: {ids}")
     elif built["type"] == "catalog_message":
         lines.append("[ الكتالوج ]")
+    elif built["type"] == "order_status":
+        params = action["parameters"]
+        lines.append(
+            f"[ حالة الطلب {params['reference_id']}: {params['order'].get('status', '')} ]"
+        )
     elif built["type"] == "flow":
         lines.append(f"[ {built['action']['parameters']['flow_cta']} ]")
     elif built["type"] == "location_request_message":

@@ -325,13 +325,76 @@ async def list_messages(
                 # A durable private object must never fall back to its expired
                 # provider URL when signing fails.
                 media_urls[message_id] = None
+    enriched = await _enrich_carts(ctx, rows)
     return {
-        "items": _present_messages(rows, media_urls, outside_page),
+        "items": _present_messages(rows, media_urls, outside_page, enriched),
         "next_cursor": next_cursor,
     }
 
 
-def _present_messages(rows, media_urls: dict, outside_page: dict | None = None) -> list[dict]:
+async def _enrich_carts(ctx: TenantContext, rows) -> dict:
+    """Retailer ids in catalog carts -> FIHRIST name/price/stock, one query for the page.
+
+    The price shown is OUR price from the variant, never the number the customer's phone
+    sent (`shown_price` stays in the payload for reference and is labelled as theirs).
+    A retailer id we do not know stays unenriched — the card says so instead of guessing.
+    """
+    from app.modules.conversations.gateway.whatsapp_catalog import variant_id_from_retailer
+    from app.modules.conversations.gateway.whatsapp_order import parse_order
+
+    retailer_ids: set[str] = set()
+    for m in rows:
+        if m.content_type == "order" and m.direction == "inbound" and not m.deleted:
+            cart = parse_order((m.payload or {}).get("raw"))
+            if cart:
+                retailer_ids.update(i["retailer_id"] for i in cart["items"])
+    if not retailer_ids:
+        return {}
+    skus = [r for r in retailer_ids if variant_id_from_retailer(r) is None]
+    variant_ids = [v for r in retailer_ids if (v := variant_id_from_retailer(r))]
+    from sqlalchemy import text as _text
+
+    found = (
+        await ctx.session.execute(
+            _text(
+                "SELECT v.id, v.sku, v.option_values, v.price, p.title, "
+                "(SELECT url FROM product_images i WHERE i.tenant_id = :t "
+                " AND i.product_id = p.id AND (i.variant_id = v.id OR i.variant_id IS NULL) "
+                " ORDER BY (i.variant_id IS NULL), i.position LIMIT 1) AS image_url, "
+                "COALESCE((SELECT SUM(on_hand - quarantined - reserved) "
+                "FROM inventory_balances b WHERE b.tenant_id = :t AND b.variant_id = v.id), 0) "
+                "AS stock, (SELECT currency FROM tenants WHERE id = :t) AS currency "
+                "FROM product_variants v JOIN products p ON p.id = v.product_id "
+                "WHERE v.tenant_id = :t AND p.tenant_id = :t "
+                "AND (v.sku = ANY(:skus) OR v.id::text = ANY(:vids))"
+            ),
+            {"t": ctx.tenant_id, "skus": skus, "vids": variant_ids},
+        )
+    ).all()
+    out: dict = {}
+    for row in found:
+        options = row[2] or {}
+        label = " / ".join(str(v) for v in options.values() if v)
+        entry = {
+            "variant_id": str(row[0]),
+            "name": row[4],
+            "variant_label": label,
+            "price": str(row[3]),
+            "currency": row[7] or "EGP",
+            "image_url": (
+                row[5] if isinstance(row[5], str) and row[5].startswith("https://") else None
+            ),
+            "stock": int(row[6] or 0),
+        }
+        if row[1]:
+            out[row[1]] = entry
+        out[f"fihrist:{row[0]}"] = entry
+    return {r: out[r] for r in retailer_ids if r in out}
+
+
+def _present_messages(
+    rows, media_urls: dict, outside_page: dict | None = None, enriched: dict | None = None
+) -> list[dict]:
     """Shape a page of messages the way a chat client draws them.
 
     A reaction is not a message of its own: WhatsApp shows it as a small emoji
@@ -398,7 +461,7 @@ def _present_messages(rows, media_urls: dict, outside_page: dict | None = None) 
                 # The buttons / list / link button we sent (WhatsApp), for the bubble to draw.
                 "interactive": None if m.deleted else _present_interactive(m),
                 # A cart the customer sent from the catalog (WhatsApp): products and quantities.
-                "order": None if m.deleted else _present_order(m),
+                "order": None if m.deleted else _present_order(m, enriched or {}),
                 # The structured half of a WhatsApp message: a place with coordinates, a contact
                 # card, or the id of the option the customer tapped. The body keeps the one-line
                 # text the list needs; this is what a map, a card or a bot routes on.
@@ -462,7 +525,7 @@ def _present_interactive(m) -> dict | None:
         return None
 
 
-def _present_order(m) -> dict | None:
+def _present_order(m, enriched: dict | None = None) -> dict | None:
     """The cart a customer sent, re-read through the same checker that produced its summary.
 
     The stored webhook body never leaves as-is: only the checked shape does, so a hostile or
@@ -473,7 +536,24 @@ def _present_order(m) -> dict | None:
     payload = m.payload if isinstance(m.payload, dict) else {}
     from app.modules.conversations.gateway.whatsapp_order import parse_order
 
-    return parse_order(payload.get("raw"))
+    cart = parse_order(payload.get("raw"))
+    if cart is None:
+        return None
+    known = enriched or {}
+    total = 0.0
+    priced = True
+    for item in cart["items"]:
+        entry = known.get(item["retailer_id"])
+        item["product"] = entry
+        if entry is None:
+            priced = False
+        else:
+            total += float(entry["price"]) * item["quantity"]
+    cart["total"] = round(total, 2) if priced and cart["items"] else None
+    cart["currency"] = next(
+        (i["product"]["currency"] for i in cart["items"] if i.get("product")), None
+    )
+    return cart
 
 
 def _present_structured(m) -> dict | None:
@@ -732,6 +812,19 @@ async def send_message(
         from app.modules.conversations.gateway.whatsapp_interactive import preview_text
 
         interactive_text = preview_text(body.interactive)  # raises, naming the bad field
+        if body.interactive.get("kind") == "order_status":
+            # Meta's order_status updates an order_details (WhatsApp Payments) reference.
+            # Payments is not offered to Egyptian numbers, so without a payments
+            # configuration on this tenant the send would only fail at Meta — refuse here
+            # with the reason, and point at the utility template that does work.
+            from app.modules.conversations import whatsapp_channel_state as _state
+
+            state = await _state.channel_state(ctx.session, ctx.tenant_id)
+            if not state["payments_enabled"]:
+                raise ConflictError(
+                    "حالة الطلب order_status مرتبطة بـWhatsApp Payments غير المتاحة "
+                    "للأرقام المصرية — أرسل تحديث الطلب كقالب utility"
+                )
     if (
         not body.body
         and not body.template_name

@@ -1,7 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { CallBody, ChoiceBody, ContactBody, DocumentBody, InteractiveBody, LocationBody, PhotoBody, StickerBody, UnsupportedBody, VideoBody } from "./MessageBodies";
+import { CallBody, ChoiceBody, OrderBody, ContactBody, DocumentBody, InteractiveBody, LocationBody, PhotoBody, StickerBody, UnsupportedBody, VideoBody } from "./MessageBodies";
 
 const r = (el) => renderToStaticMarkup(el);
 
@@ -120,5 +120,47 @@ describe("an interactive message we sent", () => {
   test("text is escaped, not injected", () => {
     const evil = { type: "button", body: { text: "<img src=x onerror=alert(1)>" }, action: { buttons: [] } };
     expect(r(<InteractiveBody message={evil} lang="en" />)).not.toContain("<img");
+  });
+});
+
+
+describe("catalog cart enrichment", () => {
+  test("a resolved line shows our name, price and stock; no invented total", () => {
+    const out = r(
+      <OrderBody
+        lang="ar"
+        order={{
+          items: [
+            {
+              retailer_id: "DRS-M",
+              quantity: 2,
+              shown_price: 1,
+              currency: "EGP",
+              product: {
+                name: "فستان",
+                variant_label: "أحمر / M",
+                price: "900.00",
+                currency: "EGP",
+                stock: 4,
+                image_url: null,
+              },
+            },
+            { retailer_id: "UNKNOWN-1", quantity: 1, shown_price: 5, product: null },
+          ],
+          total: null,
+          currency: "EGP",
+          note: "",
+          skipped: 0,
+        }}
+      />,
+    );
+    expect(out).toContain("فستان");
+    expect(out).toContain("أحمر / M");
+    expect(out).toContain("المخزون");
+    expect(out).toContain("صنف غير معروف في منتجاتك");
+    // The customer's shown price is labelled as theirs, and no total is invented
+    // while a line is unresolved.
+    expect(out).toContain("السعر الظاهر للعميل");
+    expect(out).not.toContain('data-testid="order-total"');
   });
 });

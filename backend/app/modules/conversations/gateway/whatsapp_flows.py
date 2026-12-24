@@ -190,6 +190,7 @@ class WhatsAppFlowsClient:
         *,
         what: str,
         json_body: dict | None = None,
+        form_body: dict | None = None,
         _client: httpx.AsyncClient | None = None,
     ) -> dict:
         async def _do() -> dict:
@@ -197,7 +198,11 @@ class WhatsAppFlowsClient:
             own = _client is None
             try:
                 response = await client.request(
-                    method, url, headers={"Authorization": f"Bearer {token}"}, json=json_body
+                    method,
+                    url,
+                    headers={"Authorization": f"Bearer {token}"},
+                    json=json_body,
+                    data=form_body,
                 )
             finally:
                 if own:
@@ -216,6 +221,8 @@ class WhatsAppFlowsClient:
         *,
         name: str,
         categories: list[dict] | None = None,
+        endpoint_uri: str | None = None,
+        application_id: str | None = None,
         _client: httpx.AsyncClient | None = None,
     ) -> dict:
         """Create the Flow. Meta returns `{id, ...}`; it is a DRAFT until it is published."""
@@ -230,7 +237,12 @@ class WhatsAppFlowsClient:
             f"{self._base}/{self._waba(credentials)}/flows",
             self._token(credentials),
             what="flow create",
-            json_body={"name": check_flow_name(name), "categories": category_list},
+            json_body={
+                "name": check_flow_name(name),
+                "categories": category_list,
+                **({"endpoint_uri": endpoint_uri} if endpoint_uri else {}),
+                **({"application_id": application_id} if application_id else {}),
+            },
             _client=_client,
         )
         if not data.get("id"):
@@ -287,3 +299,112 @@ class WhatsAppFlowsClient:
             _client=_client,
         )
         return data.get("data") or []
+
+    async def get(
+        self, credentials: dict, *, flow_id: str, _client: httpx.AsyncClient | None = None
+    ) -> dict:
+        """One Flow as Meta holds it: status, endpoint, validation errors, preview."""
+        return await self._call(
+            "GET",
+            f"{self._base}/{flow_id}"
+            "?fields=id,name,status,categories,validation_errors,json_version,"
+            "data_api_version,endpoint_uri,preview.invalidate(false)",
+            self._token(credentials),
+            what="flow get",
+            _client=_client,
+        )
+
+    async def update_metadata(
+        self,
+        credentials: dict,
+        *,
+        flow_id: str,
+        name: str | None = None,
+        categories: list[dict] | None = None,
+        endpoint_uri: str | None = None,
+        application_id: str | None = None,
+        _client: httpx.AsyncClient | None = None,
+    ) -> dict:
+        """Rename / recategorise / point at our endpoint. The JSON itself goes via assets,
+        and only while DRAFT: a published Flow's JSON is frozen by Meta."""
+        body: dict[str, Any] = {}
+        if name is not None:
+            body["name"] = check_flow_name(name)
+        if categories is not None:
+            for item in categories:
+                if str(item.get("name") or "").upper() not in FLOW_CATEGORIES:
+                    raise ValidationError(
+                        "a flow category is one of: " + ", ".join(sorted(FLOW_CATEGORIES))
+                    )
+            body["categories"] = categories
+        if endpoint_uri is not None:
+            body["endpoint_uri"] = endpoint_uri
+        if application_id is not None:
+            body["application_id"] = application_id
+        if not body:
+            raise ValidationError("nothing to update on this flow")
+        return await self._call(
+            "POST",
+            f"{self._base}/{flow_id}",
+            self._token(credentials),
+            what="flow update",
+            json_body=body,
+            _client=_client,
+        )
+
+    async def deprecate(
+        self, credentials: dict, *, flow_id: str, _client: httpx.AsyncClient | None = None
+    ) -> dict:
+        """Stop new sends/opens. Irreversible at Meta; existing sessions finish."""
+        return await self._call(
+            "POST",
+            f"{self._base}/{flow_id}/deprecate",
+            self._token(credentials),
+            what="flow deprecate",
+            _client=_client,
+        )
+
+    @staticmethod
+    def _phone(credentials: dict) -> str:
+        phone = credentials.get("phone_number_id") or (credentials.get("config") or {}).get(
+            "phone_number_id"
+        )
+        if not phone:
+            raise ValidationError("the whatsapp connection has no phone number id")
+        return str(phone)
+
+    async def encryption_status(
+        self, credentials: dict, *, _client: httpx.AsyncClient | None = None
+    ) -> dict:
+        """The signed public key Meta holds for this number, and whether it still matches."""
+        data = await self._call(
+            "GET",
+            f"{self._base}/{self._phone(credentials)}/whatsapp_business_encryption",
+            self._token(credentials),
+            what="flow encryption read",
+            _client=_client,
+        )
+        return {
+            "has_public_key": bool(data.get("business_public_key")),
+            "signature_status": data.get("business_public_key_signature_status"),
+        }
+
+    async def upload_public_key(
+        self,
+        credentials: dict,
+        *,
+        public_key_pem: str,
+        _client: httpx.AsyncClient | None = None,
+    ) -> dict:
+        """Upload + sign the RSA public key. One key per number; a new upload replaces it,
+        which is why the matching private key must already be stored on our side first."""
+        if "BEGIN PUBLIC KEY" not in (public_key_pem or ""):
+            raise ValidationError("business_public_key must be a PEM public key")
+        return await self._call(
+            "POST",
+            f"{self._base}/{self._phone(credentials)}/whatsapp_business_encryption",
+            self._token(credentials),
+            what="flow encryption upload",
+            form_body={"business_public_key": public_key_pem},
+            _client=_client,
+        )

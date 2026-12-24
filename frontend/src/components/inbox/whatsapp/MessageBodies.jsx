@@ -4,8 +4,8 @@ import { fileExtension, fileNameOf, parseContact, parseLocation } from "./messag
 import { cn } from "@/lib/utils";
 
 const WORDS = {
-  ar: { orderTitle: "طلب من الكتالوج", orderQty: "الكمية", orderUnreadable: "{n} سطر لم نستطع قراءته. راجع الطلب مع العميل.", orderNote: "ملاحظة العميل", choices: "الخيارات", location: "الموقع", contact: "جهة اتصال", document: "مستند", download: "تنزيل", open: "فتح", saveAs: "حفظ باسم...", video: "فيديو", play: "تشغيل الفيديو", sticker: "ملصق", buttonReply: "ردّ بزر", listReply: "اختيار من قائمة", unsupported: "رسالة غير مدعومة. افتحها من تطبيق واتساب على الهاتف.", photoFailed: "تعذّر تحميل الصورة", mediaFailed: "تعذّر تحميل الملف", photo: "صورة", noNumber: "بدون رقم", voiceCall: "مكالمة صوتية", missedCall: "مكالمة صوتية فائتة", noAnswer: "لا رد", callRecording: "تسجيل المكالمة", callTranscript: "نص المكالمة", callAvailable: "متاح لدى Meta لفترة محدودة", callNotAnswerable: "الرد من FIHRIST غير متاح بعد", min: "دقيقة", mins: "دقائق", sec: "ثانية" },
-  en: { orderTitle: "Catalog order", orderQty: "Qty", orderUnreadable: "{n} line(s) could not be read. Check the order with the customer.", orderNote: "Customer note", choices: "Choices", location: "Location", contact: "Contact", document: "Document", download: "Download", open: "Open", saveAs: "Save as...", video: "Video", play: "Play video", sticker: "Sticker", buttonReply: "Button reply", listReply: "List choice", unsupported: "This message type is not supported. Open it in the WhatsApp app on your phone.", photoFailed: "Could not load the photo", mediaFailed: "Could not load the file", photo: "Photo", noNumber: "No number", voiceCall: "Voice call", missedCall: "Missed voice call", noAnswer: "No answer", callRecording: "Call recording", callTranscript: "Call transcript", callAvailable: "Available at Meta for a limited time", callNotAnswerable: "Answering in FIHRIST is not available yet", min: "min", mins: "min", sec: "sec" },
+  ar: { orderTitle: "طلب من الكتالوج", orderQty: "الكمية", orderUnreadable: "{n} سطر لم نستطع قراءته. راجع الطلب مع العميل.", orderNote: "ملاحظة العميل", orderTotal: "الإجمالي بسعر المحل", orderUnknown: "صنف غير معروف في منتجاتك", orderStock: "المخزون", orderShown: "السعر الظاهر للعميل", choices: "الخيارات", location: "الموقع", contact: "جهة اتصال", document: "مستند", download: "تنزيل", open: "فتح", saveAs: "حفظ باسم...", video: "فيديو", play: "تشغيل الفيديو", sticker: "ملصق", buttonReply: "ردّ بزر", listReply: "اختيار من قائمة", unsupported: "رسالة غير مدعومة. افتحها من تطبيق واتساب على الهاتف.", photoFailed: "تعذّر تحميل الصورة", mediaFailed: "تعذّر تحميل الملف", photo: "صورة", noNumber: "بدون رقم" , voiceCall: "مكالمة صوتية", missedCall: "مكالمة صوتية فائتة", noAnswer: "لا رد", callRecording: "تسجيل المكالمة", callTranscript: "نص المكالمة", callAvailable: "متاح لدى Meta لفترة محدودة", callNotAnswerable: "الرد من FIHRIST غير متاح بعد", min: "دقيقة", mins: "دقائق", sec: "ثانية" },
+  en: { orderTitle: "Catalog order", orderQty: "Qty", orderUnreadable: "{n} line(s) could not be read. Check the order with the customer.", orderNote: "Customer note", orderTotal: "Total at shop price", orderUnknown: "Not in your products", orderStock: "Stock", orderShown: "Price shown to customer", choices: "Choices", location: "Location", contact: "Contact", document: "Document", download: "Download", open: "Open", saveAs: "Save as...", video: "Video", play: "Play video", sticker: "Sticker", buttonReply: "Button reply", listReply: "List choice", unsupported: "This message type is not supported. Open it in the WhatsApp app on your phone.", photoFailed: "Could not load the photo", mediaFailed: "Could not load the file", photo: "Photo", noNumber: "No number", voiceCall: "Voice call", missedCall: "Missed voice call", noAnswer: "No answer", callRecording: "Call recording", callTranscript: "Call transcript", callAvailable: "Available at Meta for a limited time", callNotAnswerable: "Answering in FIHRIST is not available yet", min: "min", mins: "min", sec: "sec" },
 };
 const t = (lang) => WORDS[lang] || WORDS.en;
 
@@ -144,24 +144,59 @@ export function ChoiceBody({ body, kind, lang }) {
 }
 
 /**
- * A cart the customer sent from our catalog: one line per product with its quantity.
- * No prices on purpose: the number on the customer's phone is not what we charge, and showing it
- * invites the agent to quote it. `skipped` says a line was unreadable so nothing is silently short.
+ * A cart the customer sent from our catalog. Lines the server could resolve against
+ * FIHRIST products show the product name, variant, OUR price and live stock; a line we
+ * do not know stays a bare retailer id and says so. The price on the customer's phone
+ * (`shown_price`) is labelled as theirs and never used as the charge. The total only
+ * appears when every line resolved — no invented money.
  */
 export function OrderBody({ order, lang }) {
   const w = t(lang);
   const items = Array.isArray(order?.items) ? order.items : [];
+  const money = (value, currency) =>
+    `${Number(value).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB", { maximumFractionDigits: 2 })} ${currency || ""}`.trim();
   return (
-    <div data-testid="order-card" className="w-64 max-w-full">
+    <div data-testid="order-card" className="w-72 max-w-full">
       <div className="mb-1 flex items-center gap-3 font-semibold"><ListIcon size={16} />{w.orderTitle}</div>
       <ul className="divide-y divide-[color:var(--wa-divider)] rounded-lg bg-black/5">
-        {items.map((it, i) => (
-          <li key={`${it.retailer_id}-${i}`} data-testid="order-line" className="flex items-center justify-between gap-3 px-2 py-1.5 text-[13.5px]">
-            <span dir="auto" className="min-w-0 break-words [overflow-wrap:anywhere]">{it.retailer_id}</span>
-            <span dir="ltr" aria-label={`${w.orderQty} ${it.quantity}`} className="shrink-0 font-semibold">x {it.quantity}</span>
-          </li>
-        ))}
+        {items.map((it, i) => {
+          const product = it.product || null;
+          return (
+            <li key={`${it.retailer_id}-${i}`} data-testid="order-line" className="flex items-start gap-2.5 px-2 py-1.5 text-[13.5px]">
+              {product?.image_url && (
+                <img src={product.image_url} alt="" loading="lazy" className="h-10 w-10 shrink-0 rounded-md object-cover" />
+              )}
+              <span className="min-w-0 flex-1">
+                <span dir="auto" className="block break-words font-medium [overflow-wrap:anywhere]">
+                  {product ? product.name : it.retailer_id}
+                </span>
+                {product?.variant_label && (
+                  <span dir="auto" className="block text-[12px] text-[color:var(--wa-text-secondary)]">{product.variant_label}</span>
+                )}
+                {product ? (
+                  <span className="block text-[12px] text-[color:var(--wa-text-secondary)]">
+                    {money(product.price, product.currency)} · {w.orderStock}: {product.stock}
+                  </span>
+                ) : (
+                  <span className="block text-[12px] text-[color:var(--wa-warn)]">{w.orderUnknown}</span>
+                )}
+                {it.shown_price != null && product && Number(it.shown_price) !== Number(product.price) && (
+                  <span className="block text-[11.5px] text-[color:var(--wa-text-secondary)]">
+                    {w.orderShown}: {money(it.shown_price, it.currency)}
+                  </span>
+                )}
+              </span>
+              <span dir="ltr" aria-label={`${w.orderQty} ${it.quantity}`} className="shrink-0 font-semibold">x {it.quantity}</span>
+            </li>
+          );
+        })}
       </ul>
+      {order?.total != null && (
+        <div data-testid="order-total" className="mt-2 flex items-center justify-between text-[13.5px] font-semibold">
+          <span>{w.orderTotal}</span>
+          <span>{money(order.total, order.currency)}</span>
+        </div>
+      )}
       {order?.note && (
         <div data-testid="order-note" dir="auto" className="mt-2 whitespace-pre-wrap break-words text-[13px] [overflow-wrap:anywhere]">
           <span className="text-[color:var(--wa-text-secondary)]">{w.orderNote}: </span>{order.note}
@@ -196,6 +231,17 @@ export function InteractiveBody({ message, lang }) {
     rows.push({ key: "list", label: action.button, icon: <ListIcon size={16} /> });
   } else if (message?.type === "cta_url") {
     rows.push({ key: "cta", label: action.parameters?.display_text, href: action.parameters?.url, icon: <LinkOutIcon size={16} /> });
+  } else if (message?.type === "flow") {
+    rows.push({ key: "flow", label: action.parameters?.flow_cta, icon: <ListIcon size={16} /> });
+  } else if (message?.type === "order_status") {
+    const params = action.parameters || {};
+    rows.push({
+      key: "order-status",
+      label: `${params.reference_id || ""} · ${params.order?.status || ""}`.trim(),
+      icon: <ListIcon size={16} />,
+    });
+  } else if (message?.type === "catalog_message") {
+    rows.push({ key: "catalog", label: lang === "ar" ? "عرض الكتالوج" : "View catalog", icon: <ListIcon size={16} /> });
   }
   const header = message?.header?.type === "text" ? message.header.text : "";
   return (
