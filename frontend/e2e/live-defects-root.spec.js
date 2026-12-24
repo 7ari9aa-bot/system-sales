@@ -5,7 +5,7 @@ import path from "node:path";
 /**
  * Live-defect geometry (HAMED 2026-12-24): orb docked inside the
  * left sidebar, customer chips wrap fully visible, compact rows,
- * empty panels distribute real workflow. Measured on the real app
+ * orders empty is a compact centred message, rail only. Measured on the real app
  * with mocked API data — screenshots to LIVE_DEFECTS_SCREENS.
  */
 const SHOTS = process.env.LIVE_DEFECTS_SCREENS;
@@ -149,21 +149,15 @@ test("orb docked in sidebar; chips wrap; rows compact; empties distribute", asyn
   expect(cust.overflowX).toBeLessThanOrEqual(1);
   await shot(page, "customers");
 
-  // Orders empty panel fills its section
+  // Orders empty: compact centred message only — no workflow
+  // filler cards, no duplicate stage cards; the rail is the stages
+  // (HAMED 2026-12-25).
   await page.goto("/orders", { waitUntil: "domcontentloaded" });
   await expect(page.getByText("مفيش طلبات في «بانتظار التأكيد»")).toBeVisible();
-  const ord = await page.evaluate(() => {
-    const section = document.querySelector('[aria-label="طابور الطلبات"]');
-    const steps = section.querySelector("ol");
-    const shortcuts = [...section.querySelectorAll("button")].filter((b) => /طلب/.test(b.textContent));
-    return {
-      sectionH: Math.round(section.getBoundingClientRect().height),
-      stepsH: Math.round(steps.getBoundingClientRect().height),
-      shortcutCount: shortcuts.length,
-    };
-  });
-  expect(ord.stepsH).toBeGreaterThan(160);
-  expect(ord.shortcutCount).toBeGreaterThanOrEqual(6);
+  await expect(page.getByText("جهّز وغلّف")).toHaveCount(0);
+  await expect(page.getByText("سلّم أو اشحن")).toHaveCount(0);
+  await expect(page.getByTestId(/^orders-stage-/)).toHaveCount(6);
+  await expect(page.getByRole("button", { name: /عرض كل الطلبات/ })).toBeVisible();
   await shot(page, "orders");
 
   // Products cards fixed height, no quantities
