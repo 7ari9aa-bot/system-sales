@@ -33,6 +33,7 @@ from app.core.profit_report import (
     ProfitReportService,
     _parse,
     _parse_end,
+    _shop_zone,
 )
 from app.modules.catalog.apparel.matrix import color_column, size_column
 from app.modules.catalog.models import Product, ProductVariant
@@ -228,11 +229,12 @@ async def sell_through(
     brand_id: UUID | None = None,
 ) -> dict[str, Any]:
     """One row per model, colour and size: sold, left on the shelf, and the share sold."""
+    zone = await _shop_zone(ctx.session, ctx.tenant_id)
     return await SellThroughReportService.by_variant(
         ctx.session,
         ctx.tenant_id,
-        start=_parse(start, "start"),
-        end=_parse_end(end),
+        start=_parse(start, "start", zone),
+        end=_parse_end(end, zone),
         channel=channel,
         season=season,
         material=material,
