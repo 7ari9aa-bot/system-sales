@@ -28,7 +28,7 @@ import NotificationsSettings, { formatQuietTime, pieceCountLabel, saveNotificati
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
 vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: apiMock }));
-vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { id: "u-1" } }) }));
+vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { id: "u-1" } }), useOptionalAuth: () => ({ user: { id: "u-1" } }) }));
 vi.mock("./useRegistryAutosave", () => ({
   useRegistryAutosave: () => registryState,
 }));
