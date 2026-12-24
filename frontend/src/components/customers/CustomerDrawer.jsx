@@ -20,6 +20,7 @@ import {
   Calendar,
   AlertCircle,
   Loader2,
+  ArrowRight,
 } from "lucide-react";
 import ChannelIcon from "@/components/dashboard/ChannelIcon";
 import { Badge } from "@/components/dashboard/ui";
@@ -94,16 +95,29 @@ function formatDate(value, lang = "ar") {
   });
 }
 
-export default function CustomerDrawer({ customer, onClose, onCustomerUpdated }) {
+export default function CustomerDrawer({
+  customer,
+  onClose,
+  onCustomerUpdated,
+  variant = "drawer",
+  canWrite = true,
+}) {
+  const isPage = variant === "page";
   const _t = useT();
   const { lang } = useI18n();
   const isAr = lang === "ar";
   const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  // The profile opens on the account (دين/عربون): it IS the customer
-  // account now, not a separate screen (HAMED, 2026-12-23).
-  const [activeTab, setActiveTab] = useState("account"); // account | overview | orders | timeline | insights
+  // The profile opens on the account when the customer owes money (the
+  // list row carries the balance), otherwise on the overview. Unknown
+  // balance (deep link / inbox) keeps the account first — it IS the
+  // customer account, not a separate screen (HAMED, 2026-12-23).
+  const knownBalance =
+    customer?.account_balance != null ? Number(customer.account_balance) : null;
+  const [activeTab, setActiveTab] = useState(
+    knownBalance != null && knownBalance <= 0 ? "overview" : "account",
+  ); // account | overview | orders | timeline
   const [retryAttempt, setRetryAttempt] = useState(0);
 
   // Tags & Notes states
@@ -118,6 +132,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
   const [archiving, setArchiving] = useState(false);
   const [ordersLimit, setOrdersLimit] = useState(50);
   const [actionError, setActionError] = useState("");
+  const [confirming, setConfirming] = useState(null); // {kind: block|archive|tag, tag?}
   const closeRef = useRef(null);
 
   // aria-modal means keyboard behaviour too: Escape closes, focus starts
@@ -125,10 +140,29 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
   // to whatever opened it (shared hook; this drawer had return+Escape
   // but no trap, so Tab walked out behind the backdrop).
   const drawerRef = useDrawerFocus({
-    open: Boolean(customer?.id),
+    open: Boolean(customer?.id) && !isPage,
     onClose,
     initialFocusRef: closeRef,
   });
+
+  useEffect(() => {
+    if (!confirming) return undefined;
+    const onKey = (event) => {
+      if (event.key === "Escape") setConfirming(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [confirming]);
+
+  useEffect(() => {
+    if (!isPage || !customer?.id) return undefined;
+    closeRef.current?.focus?.();
+    const onKey = (event) => {
+      if (event.key === "Escape" && !confirming) onClose?.();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isPage, customer?.id, confirming, onClose]);
 
   useEffect(() => {
     if (!customer?.id) {
@@ -141,7 +175,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
     setRecord(null);
     setError(null);
     setActionError("");
-    setActiveTab("account");
+    setActiveTab(knownBalance != null && knownBalance <= 0 ? "overview" : "account");
     setNewTag("");
     setNewNote("");
     setEditing(false);
@@ -195,10 +229,6 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
   async function handleToggleBlock() {
     setActionError("");
     if (togglingBlock || !customer?.id) return;
-    const question = isBlocked
-      ? (isAr ? "فك حظر هذا العميل؟" : "Unblock this customer?")
-      : (isAr ? "حظر هذا العميل؟ لن تصله ردود المتجر." : "Block this customer? They will stop receiving store replies.");
-    if (!window.confirm(question)) return;
     setTogglingBlock(true);
     const action = isBlocked ? "unblock" : "block";
     try {
@@ -314,7 +344,6 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
 
   async function handleArchive() {
     if (archiving || !customer?.id) return;
-    if (!window.confirm(isAr ? "أرشفة هذا العميل؟ هيختفي من القائمة، وسجل طلباته يفضل محفوظ." : "Archive this customer? They leave the list; their order history stays.")) return;
     setArchiving(true);
     setActionError("");
     try {
@@ -330,41 +359,105 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
 
   const waHref = !isBlocked ? whatsappHref(profile.phone) : null;
 
+  const confirmCopy = {
+    block: {
+      title: isBlocked
+        ? isAr ? "فك حظر العميل" : "Unblock customer"
+        : isAr ? "حظر العميل" : "Block customer",
+      body: isBlocked
+        ? isAr
+          ? `هيرجع «${profile.name || ""}» يقدر يتواصل ويشتري آجلًا حسب حد ائتمانه.`
+          : `"${profile.name || ""}" can message and buy on credit again within their limit.`
+        : isAr
+          ? `هيتمنع «${profile.name || ""}» من الشراء الآجل وتتوقف ردود المتجر عليه. رصيده الحالي يفضل زي ما هو ويظهر في التقارير.`
+          : `"${profile.name || ""}" will be blocked from credit purchases and store replies. Their current balance stays and keeps showing in reports.`,
+      action: isBlocked ? (isAr ? "فك الحظر" : "Unblock") : isAr ? "حظر" : "Block",
+      run: handleToggleBlock,
+    },
+    archive: {
+      title: isAr ? "أرشفة العميل" : "Archive customer",
+      body: isAr
+        ? `هيختفي «${profile.name || ""}» من القائمة الافتراضية، وكل فواتيره وكشف حسابه يفضلوا محفوظين.`
+        : `"${profile.name || ""}" leaves the default list; every invoice and their statement stay saved.`,
+      action: isAr ? "أرشفة" : "Archive",
+      run: handleArchive,
+    },
+    tag: {
+      title: isAr ? "حذف الوسم" : "Remove tag",
+      body: isAr
+        ? `حذف وسم «${confirming?.tag || ""}» من هذا العميل؟`
+        : `Remove tag "${confirming?.tag || ""}" from this customer?`,
+      action: isAr ? "حذف" : "Remove",
+      run: () => handleRemoveTag(confirming.tag),
+    },
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-xs" />
+    <div
+      className={isPage ? "flex min-h-0 flex-1 flex-col" : "fixed inset-0 z-50 flex justify-end"}
+      onClick={isPage ? undefined : onClose}
+    >
+      {!isPage && <div className="absolute inset-0 bg-black/50" />}
       <section
         ref={drawerRef}
-        role="dialog"
-        aria-modal="true"
+        role={isPage ? undefined : "dialog"}
+        aria-modal={isPage ? undefined : "true"}
         aria-labelledby="customer-profile-title"
-        className="relative w-full max-w-2xl h-full bg-warning-soft/60 border-l border-border shadow-2xl flex flex-col overflow-hidden text-foreground"
-        onClick={(event) => event.stopPropagation()}
+        className={
+          isPage
+            ? "flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card text-foreground"
+            : "relative flex h-full w-full max-w-2xl flex-col overflow-hidden border-l border-border bg-card text-foreground shadow-2xl"
+        }
+        onClick={isPage ? undefined : (event) => event.stopPropagation()}
       >
+        {isPage && (
+          <div className="shrink-0 px-4 pt-3 sm:px-6">
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={onClose}
+              className="inline-flex h-8 items-center gap-2 rounded-lg px-2 text-[14px] font-semibold text-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+            >
+              <ArrowRight className="h-4 w-4 rtl:rotate-0 ltr:rotate-180" />
+              {isAr ? "عودة إلى العملاء" : "Back to customers"}
+            </button>
+          </div>
+        )}
         {/* Header */}
-        <div className="sticky top-0 z-20 bg-warning-soft/60 px-4 py-4 sm:px-6 border-b border-border flex items-center justify-between shrink-0">
+        <div className="sticky top-0 z-20 bg-card px-4 py-4 sm:px-6 border-b border-border flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="h-11 w-11 rounded-2xl bg-primary/10 text-primary grid place-items-center text-[15px] font-bold shrink-0">
+            <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary grid place-items-center text-[16px] font-bold shrink-0">
               {customerInitials(profile.name)}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-3">
-                <h3 id="customer-profile-title" title={profile.name || undefined} className="font-display text-[17px] font-bold truncate">
+                <h3 id="customer-profile-title" title={profile.name || undefined} className="text-[20px] font-bold leading-7">
                   {profile.name || (isAr ? "عميل غير مسمى" : "Unnamed Customer")}
                 </h3>
                 {isVip && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                     <BadgeCheck className="h-3 w-3" /> {isAr ? "عميل مميز" : "Top customer"}
                   </span>
                 )}
-                {isBlocked ? (
+                {profile.deleted_at || customer?.is_archived ? (
+                  <Badge tone="muted">{isAr ? "مؤرشف" : "Archived"}</Badge>
+                ) : isBlocked ? (
                   <Badge tone="destructive">{isAr ? "محظور" : "Blocked"}</Badge>
                 ) : (
                   <Badge tone="success">{isAr ? "نشط" : "Active"}</Badge>
                 )}
               </div>
-              <div className="text-[12px] text-muted-foreground truncate mt-0.5" dir="ltr">
-                {profile.phone || profile.email || "—"}
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] leading-[18px] text-muted-foreground">
+                <span>{profile.phone ? <bdi className="tabular-nums">{profile.phone}</bdi> : profile.email ? <bdi>{profile.email}</bdi> : isAr ? "بدون رقم هاتف" : "No phone number"}</span>
+                {profile.created_at && (
+                  <span>
+                    {isAr ? "عميل منذ " : "Customer since "}
+                    {new Date(profile.created_at).toLocaleDateString(isAr ? "ar-EG-u-nu-latn" : "en-US", { month: "long", year: "numeric", timeZone: "Africa/Cairo" })}
+                  </span>
+                )}
+                {(customer?.tags || []).map((tag) => (
+                  <span key={tag} className="rounded-full bg-muted px-2 py-0.5 font-medium">{tag}</span>
+                ))}
               </div>
             </div>
           </div>
@@ -382,10 +475,11 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                 <span>{isAr ? "واتساب" : "WhatsApp"}</span>
               </a>
             )}
+            {canWrite && (
             <button
               type="button"
               disabled={togglingBlock}
-              onClick={handleToggleBlock}
+              onClick={() => setConfirming({ kind: "block" })}
               title={isBlocked ? (isAr ? "إلغاء حظر العميل" : "Unblock customer") : (isAr ? "حظر العميل" : "Block customer")}
               className={cn(
                 "min-h-10 px-2.5 rounded-lg border text-[12px] font-medium flex items-center gap-1 transition-colors",
@@ -397,6 +491,8 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
               {isBlocked ? <ShieldCheck className="h-3.5 w-3.5" /> : <ShieldAlert className="h-3.5 w-3.5" />}
               <span>{isBlocked ? (isAr ? "فك الحظر" : "Unblock") : (isAr ? "حظر" : "Block")}</span>
             </button>
+            )}
+            {!isPage && (
             <button
               ref={closeRef}
               type="button"
@@ -406,11 +502,12 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
             >
               <X className="h-4 w-4" />
             </button>
+            )}
           </div>
         </div>
 
         {actionError && (
-          <div role="alert" className="mx-6 mt-3 flex items-start justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive">
+          <div role="alert" className="mx-6 mt-3 flex items-start justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[14px] text-destructive">
             <span>{actionError}</span>
             <button type="button" aria-label={isAr ? "إغلاق" : "Close"} onClick={() => setActionError("")} className="shrink-0 hover:opacity-70">
               <X className="h-4 w-4" />
@@ -418,54 +515,8 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
           </div>
         )}
 
-        {/* Quick KPI Strip — held whole while the 360 record loads: the lifetime value already
-            comes from the list row, so showing it next to a 0-order count (or a real count next
-            to a still-loading value) is the "spent with 0 orders" contradiction again.
-            Gross / returns / net (B12): the net alone hid a fully returned sale ("spent EGP 0"
-            with a 450 purchase and a 450 return nowhere), so the strip names the gross
-            purchase, what came back, and the net that stayed. */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-6 py-3.5 bg-surface/40 border-b border-border text-center shrink-0" aria-busy={loading}>
-          <div className="p-2 rounded-xl bg-warning-soft/60 border border-border/80">
-            <div className="text-[11px] text-muted-foreground">{isAr ? "إجمالي المشتريات" : "Gross Purchases"}</div>
-            <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
-              {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 animate-pulse rounded bg-surface"><span className="sr-only">{isAr ? "جارٍ التحميل…" : "Loading…"}</span></span> : error ? "—" : formatCurrency(gross)}
-            </div>
-            {!loading && refunded > 0 && (
-              <div className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
-                {isAr ? "مرتجعات: " : "Returns: "}{formatCurrency(-refunded)}
-              </div>
-            )}
-          </div>
-          <div className="p-2 rounded-xl bg-warning-soft/60 border border-border/80">
-            <div className="text-[11px] text-muted-foreground">{isAr ? "صافي الإنفاق" : "Net Spent"}</div>
-            <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
-              {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 animate-pulse rounded bg-surface"><span className="sr-only">{isAr ? "جارٍ التحميل…" : "Loading…"}</span></span> : error ? "—" : formatCurrency(ltv)}
-            </div>
-            {!loading && refunded > 0 && (
-              <div className="text-[11px] text-muted-foreground mt-0.5">
-                {isAr ? "بعد المرتجعات" : "after returns"}
-              </div>
-            )}
-          </div>
-          <div className="p-2 rounded-xl bg-warning-soft/60 border border-border/80">
-            <div className="text-[11px] text-muted-foreground">{isAr ? "عدد الطلبات" : "Total Orders"}</div>
-            <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
-              {/* While the 360 record is still loading the order list is empty but the
-                  lifetime value already came from the list row: printing 0 here next to
-                  real spending is the "spent with 0 orders" contradiction. */}
-              {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 animate-pulse rounded bg-surface"><span className="sr-only">{isAr ? "جارٍ التحميل…" : "Loading…"}</span></span> : error ? "—" : ordersCount}
-            </div>
-          </div>
-          <div className="p-2 rounded-xl bg-warning-soft/60 border border-border/80">
-            <div className="text-[11px] text-muted-foreground">{isAr ? "متوسط الطلب" : "Avg Order"}</div>
-            <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
-              {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 animate-pulse rounded bg-surface"><span className="sr-only">{isAr ? "جارٍ التحميل…" : "Loading…"}</span></span> : error ? "—" : formatCurrency(aov)}
-            </div>
-          </div>
-        </div>
-
         {/* Tabs Bar */}
-        <div role="tablist" aria-label={isAr ? "أقسام سجل العميل" : "Customer record sections"} className="flex items-center gap-1 overflow-x-auto px-4 sm:px-6 border-b border-border bg-warning-soft/60 text-[13px] font-medium shrink-0 scrollbar-thin">
+        <div role="tablist" aria-label={isAr ? "أقسام سجل العميل" : "Customer record sections"} className="flex items-center gap-1 overflow-x-auto px-4 sm:px-6 border-b border-border bg-card text-[14px] font-medium shrink-0 scrollbar-thin">
           <button
             type="button"
             role="tab"
@@ -507,7 +558,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
             )}
           >
             <span>{isAr ? "الطلبات" : "Orders"}</span>
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-surface font-semibold tabular-nums">{ordersCount}</span>
+            <span className="px-1.5 py-0.5 rounded-full text-[12px] bg-surface font-semibold tabular-nums">{ordersCount}</span>
           </button>
           <button
             type="button"
@@ -523,20 +574,6 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
           >
             {isAr ? "النشاط" : "Activity"}
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "insights"}
-            onClick={() => setActiveTab("insights")}
-            className={cn(
-              "whitespace-nowrap py-3 px-3 border-b-2 transition-colors",
-              activeTab === "insights"
-                ? "border-primary text-primary font-semibold"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            )}
-          >
-            {isAr ? "أرقام العميل" : "Customer numbers"}
-          </button>
         </div>
 
         {/* Tab Body */}
@@ -547,8 +584,8 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
 
           {activeTab !== "account" && loading && (
             <div className="py-16 grid place-items-center text-muted-foreground gap-3">
-              <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              <span className="text-[13px]">{isAr ? "جارٍ تحميل السجل الكامل للعميل…" : "Loading customer records…"}</span>
+              <Loader2 className="h-6 w-6 motion-safe:animate-spin text-primary" />
+              <span className="text-[14px]">{isAr ? "جارٍ تحميل السجل الكامل للعميل…" : "Loading customer records…"}</span>
             </div>
           )}
 
@@ -568,25 +605,74 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
             </div>
           )}
 
-          {!loading && !error && (
+          {!error && (
             <>
-              {/* TAB 1: OVERVIEW & IDENTITIES */}
+              {/* TAB 1: OVERVIEW & IDENTITIES — the numbers live here once;
+                  the old duplicate "أرقام العميل" tab is gone. */}
               {activeTab === "overview" && (
                 <div className="space-y-4">
+        {/* Quick KPI Strip — held whole while the 360 record loads: the lifetime value already
+            comes from the list row, so showing it next to a 0-order count (or a real count next
+            to a still-loading value) is the "spent with 0 orders" contradiction again.
+            Gross / returns / net (B12): the net alone hid a fully returned sale ("spent EGP 0"
+            with a 450 purchase and a 450 return nowhere), so the strip names the gross
+            purchase, what came back, and the net that stayed. */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-busy={loading}>
+          <div className="rounded-xl border border-border bg-card p-3">
+            <div className="text-[12px] leading-[18px] text-muted-foreground">{isAr ? "إجمالي المشتريات" : "Gross Purchases"}</div>
+            <div className="mt-0.5 text-[16px] font-bold leading-6 tabular-nums">
+              {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 motion-safe:animate-pulse rounded bg-surface"><span className="sr-only">{isAr ? "جارٍ التحميل…" : "Loading…"}</span></span> : error ? "—" : formatCurrency(gross)}
+            </div>
+            {!loading && refunded > 0 && (
+              <div className="text-[12px] leading-[18px] text-muted-foreground tabular-nums mt-0.5">
+                {isAr ? "مرتجعات: " : "Returns: "}{formatCurrency(-refunded)}
+              </div>
+            )}
+          </div>
+          <div className="rounded-xl border border-border bg-card p-3">
+            <div className="text-[12px] leading-[18px] text-muted-foreground">{isAr ? "صافي الإنفاق" : "Net Spent"}</div>
+            <div className="mt-0.5 text-[16px] font-bold leading-6 tabular-nums">
+              {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 motion-safe:animate-pulse rounded bg-surface"><span className="sr-only">{isAr ? "جارٍ التحميل…" : "Loading…"}</span></span> : error ? "—" : formatCurrency(ltv)}
+            </div>
+            {!loading && refunded > 0 && (
+              <div className="text-[12px] leading-[18px] text-muted-foreground mt-0.5">
+                {isAr ? "بعد المرتجعات" : "after returns"}
+              </div>
+            )}
+          </div>
+          <div className="rounded-xl border border-border bg-card p-3">
+            <div className="text-[12px] leading-[18px] text-muted-foreground">{isAr ? "عدد الطلبات" : "Total Orders"}</div>
+            <div className="mt-0.5 text-[16px] font-bold leading-6 tabular-nums">
+              {/* While the 360 record is still loading the order list is empty but the
+                  lifetime value already came from the list row: printing 0 here next to
+                  real spending is the "spent with 0 orders" contradiction. */}
+              {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 motion-safe:animate-pulse rounded bg-surface"><span className="sr-only">{isAr ? "جارٍ التحميل…" : "Loading…"}</span></span> : error ? "—" : ordersCount}
+            </div>
+          </div>
+          <div className="rounded-xl border border-border bg-card p-3">
+            <div className="text-[12px] leading-[18px] text-muted-foreground">{isAr ? "متوسط الطلب" : "Avg Order"}</div>
+            <div className="mt-0.5 text-[16px] font-bold leading-6 tabular-nums">
+              {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 motion-safe:animate-pulse rounded bg-surface"><span className="sr-only">{isAr ? "جارٍ التحميل…" : "Loading…"}</span></span> : error ? "—" : formatCurrency(aov)}
+            </div>
+          </div>
+        </div>
+                  {!loading && (
+                  <>
                   <CustomerProfileExtras
                     key={customer.id}
+                    canWrite={canWrite}
                     customerId={customer.id}
                     profileExtra={profile.extra}
                     addresses={record?.addresses || []}
                   />
                   {/* Edit contact details (B-25) */}
-                  <div className="rounded-2xl border border-border bg-warning-soft/60 shadow-card p-4 space-y-4">
+                  <div className="rounded-xl border border-border bg-card p-4 space-y-4">
                     <div className="flex items-center justify-between gap-3">
-                      <h4 className="text-[12.5px] font-semibold text-muted-foreground flex items-center gap-3">
+                      <h4 className="text-[14px] font-semibold text-muted-foreground flex items-center gap-3">
                         <UserRound className="h-4 w-4" />
                         <span>{isAr ? "بيانات العميل" : "Customer details"}</span>
                       </h4>
-                      {!editing && (
+                      {!editing && canWrite && (
                         <button type="button" onClick={() => { setEditForm({ name: profile.name || "", phone: profile.phone || "", email: profile.email || "" }); setEditing(true); }} className="min-h-9 rounded-lg border border-border px-3 text-[12px] font-semibold hover:bg-surface">
                           {isAr ? "تعديل" : "Edit"}
                         </button>
@@ -596,39 +682,41 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                       <form onSubmit={handleSaveEdit} className="space-y-4">
                         <label className="block space-y-1">
                           <span className="text-[12px] text-muted-foreground">{isAr ? "الاسم" : "Name"} *</span>
-                          <input required autoComplete="name" value={editForm.name} onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))} className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-[13px] outline-none focus:ring-2 focus:ring-primary/40" />
+                          <input required autoComplete="name" value={editForm.name} onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))} className="h-10 w-full rounded-xl border border-border bg-card px-3 text-[14px] outline-none focus:ring-2 focus:ring-primary/40" />
                         </label>
                         <label className="block space-y-1">
                           <span className="text-[12px] text-muted-foreground">{isAr ? "رقم الهاتف" : "Phone"}</span>
-                          <input type="tel" inputMode="tel" autoComplete="tel" dir="ltr" value={editForm.phone} onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))} className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-[13px] outline-none focus:ring-2 focus:ring-primary/40" />
+                          <input type="tel" inputMode="tel" autoComplete="tel" dir="ltr" value={editForm.phone} onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))} className="h-10 w-full rounded-xl border border-border bg-card px-3 text-[14px] outline-none focus:ring-2 focus:ring-primary/40" />
                         </label>
                         <label className="block space-y-1">
                           <span className="text-[12px] text-muted-foreground">{isAr ? "البريد الإلكتروني" : "Email"}</span>
-                          <input type="email" autoComplete="email" dir="ltr" value={editForm.email} onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))} className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-[13px] outline-none focus:ring-2 focus:ring-primary/40" />
+                          <input type="email" autoComplete="email" dir="ltr" value={editForm.email} onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))} className="h-10 w-full rounded-xl border border-border bg-card px-3 text-[14px] outline-none focus:ring-2 focus:ring-primary/40" />
                         </label>
                         <div className="flex justify-end gap-3">
-                          <button type="button" disabled={savingEdit} onClick={() => setEditing(false)} className="min-h-10 rounded-xl border border-border px-4 text-[12.5px] font-medium hover:bg-surface disabled:opacity-50">{isAr ? "إلغاء" : "Cancel"}</button>
-                          <button type="submit" disabled={savingEdit || !editForm.name.trim()} className="inline-flex min-h-10 items-center gap-3 rounded-xl bg-primary px-4 text-[12.5px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">
-                            {savingEdit && <Loader2 className="h-4 w-4 animate-spin" />}
+                          <button type="button" disabled={savingEdit} onClick={() => setEditing(false)} className="min-h-10 rounded-xl border border-border px-4 text-[14px] font-medium hover:bg-surface disabled:opacity-50">{isAr ? "إلغاء" : "Cancel"}</button>
+                          <button type="submit" disabled={savingEdit || !editForm.name.trim()} className="inline-flex min-h-10 items-center gap-3 rounded-xl bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">
+                            {savingEdit && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
                             {isAr ? "حفظ" : "Save"}
                           </button>
                         </div>
                       </form>
                     ) : (
                       <div className="flex flex-wrap items-center justify-between gap-3">
-                        <p className="text-[12.5px] text-muted-foreground">
+                        <p className="text-[14px] text-muted-foreground">
                           {isAr ? "أرشفة العميل تخفيه من القائمة ويفضل سجل طلباته محفوظ." : "Archiving hides the customer from the list; order history stays."}
                         </p>
-                        <button type="button" disabled={archiving} onClick={handleArchive} className="min-h-9 rounded-lg border border-destructive/30 bg-destructive/5 px-3 text-[12px] font-semibold text-destructive hover:bg-destructive/10 disabled:opacity-50">
+                        {canWrite && (
+                        <button type="button" disabled={archiving} onClick={() => setConfirming({ kind: "archive" })} className="min-h-9 rounded-lg border border-destructive/30 bg-destructive/5 px-3 text-[12px] font-semibold text-destructive hover:bg-destructive/10 disabled:opacity-50">
                           {archiving ? (isAr ? "جارٍ الأرشفة…" : "Archiving…") : (isAr ? "أرشفة العميل" : "Archive customer")}
                         </button>
+                        )}
                       </div>
                     )}
                   </div>
 
                   {/* Channels & Identities */}
-                  <div className="rounded-2xl border border-border bg-warning-soft/60 shadow-card p-4 space-y-4">
-                    <h4 className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-3">
+                  <div className="rounded-xl border border-border bg-card p-4 space-y-4">
+                    <h4 className="text-[14px] font-semibold text-muted-foreground flex items-center gap-3">
                       <MessageCircle className="h-4 w-4" />
                       <span>{isAr ? "قنوات التواصل" : "Contact channels"}</span>
                     </h4>
@@ -637,10 +725,10 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                         <div className="flex items-center gap-3 p-2.5 rounded-xl border border-border/80 bg-surface/50">
                           <Phone className="h-4 w-4 text-emerald-500 shrink-0" />
                           <div className="min-w-0">
-                            <div className="text-[11px] text-muted-foreground">{isAr ? "رقم الهاتف" : "Phone"}</div>
+                            <div className="text-[12px] text-muted-foreground">{isAr ? "رقم الهاتف" : "Phone"}</div>
                             {telHref(profile.phone)
-                              ? <a href={telHref(profile.phone)} className="block text-[13px] font-medium truncate hover:underline" dir="ltr">{profile.phone}</a>
-                              : <div className="text-[13px] font-medium truncate" dir="ltr">{profile.phone}</div>}
+                              ? <a href={telHref(profile.phone)} className="block text-[14px] font-medium truncate hover:underline" dir="ltr">{profile.phone}</a>
+                              : <div className="text-[14px] font-medium truncate" dir="ltr">{profile.phone}</div>}
                           </div>
                         </div>
                       )}
@@ -648,8 +736,8 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                         <div className="flex items-center gap-3 p-2.5 rounded-xl border border-border/80 bg-surface/50">
                           <Mail className="h-4 w-4 text-blue-500 shrink-0" />
                           <div className="min-w-0">
-                            <div className="text-[11px] text-muted-foreground">{isAr ? "البريد الإلكتروني" : "Email"}</div>
-                            <a href={`mailto:${profile.email}`} className="block text-[13px] font-medium truncate hover:underline" dir="ltr">{profile.email}</a>
+                            <div className="text-[12px] text-muted-foreground">{isAr ? "البريد الإلكتروني" : "Email"}</div>
+                            <a href={`mailto:${profile.email}`} className="block text-[14px] font-medium truncate hover:underline" dir="ltr">{profile.email}</a>
                           </div>
                         </div>
                       )}
@@ -657,15 +745,15 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                         <div key={item.id} className="flex items-center gap-3 p-2.5 rounded-xl border border-border/80 bg-surface/50">
                           <ChannelIcon channel={item.channel} className="h-4 w-4 shrink-0" />
                           <div className="min-w-0">
-                            <div className="text-[11px] text-muted-foreground">{channelLabel(item.channel, isAr)}</div>
-                            <div className="text-[13px] font-medium truncate" dir="auto">
+                            <div className="text-[12px] text-muted-foreground">{channelLabel(item.channel, isAr)}</div>
+                            <div className="text-[14px] font-medium truncate" dir="auto">
                               {item.username ? `@${String(item.username).replace(/^@/, "")}` : (isAr ? "حساب مرتبط" : "Linked account")}
                             </div>
                           </div>
                         </div>
                       ))}
                       {!profile.phone && !profile.email && identities.length === 0 && (
-                        <p className="text-[13px] text-muted-foreground italic col-span-2">
+                        <p className="text-[14px] text-muted-foreground italic col-span-2">
                           {isAr ? "لا توجد معرّفات قنوات مسجلة بعد." : "No channel identities recorded yet."}
                         </p>
                       )}
@@ -674,19 +762,19 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
 
                   {/* Registration — moved out of the KPI strip (B12), which now spends
                       its four cells on gross / net / orders / average. */}
-                  <div className="rounded-2xl border border-border bg-warning-soft/60 shadow-card p-4 flex items-center justify-between">
-                    <span className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-3">
+                  <div className="rounded-xl border border-border bg-card p-4 flex items-center justify-between">
+                    <span className="text-[14px] font-semibold text-muted-foreground flex items-center gap-3">
                       <Calendar className="h-4 w-4" />
                       <span>{isAr ? "تاريخ التسجيل" : "Customer Since"}</span>
                     </span>
-                    <span className="text-[13px] font-semibold text-foreground">
+                    <span className="text-[14px] font-semibold text-foreground">
                       {profile.created_at ? new Date(profile.created_at).toLocaleDateString(isAr ? "ar-EG-u-nu-latn" : "en-US", { day: "numeric", month: "short", year: "numeric" }) : "—"}
                     </span>
                   </div>
 
                   {/* Customer Tags */}
-                  <div className="rounded-2xl border border-border bg-warning-soft/60 shadow-card p-4 space-y-4">
-                    <h4 className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-3">
+                  <div className="rounded-xl border border-border bg-card p-4 space-y-4">
+                    <h4 className="text-[14px] font-semibold text-muted-foreground flex items-center gap-3">
                       <Tag className="h-4 w-4" />
                       <span>{isAr ? "وسوم العميل" : "Customer Tags"}</span>
                     </h4>
@@ -697,28 +785,31 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                           className="inline-flex items-center gap-3 px-3 py-1 rounded-lg text-[12px] font-medium bg-surface border border-border/80 text-foreground"
                         >
                           <span>{tag.name}</span>
+                          {canWrite && (
                           <button
                             type="button"
-                            onClick={() => { if (window.confirm(isAr ? `حذف وسم «${tag.name}»؟` : `Remove tag "${tag.name}"?`)) handleRemoveTag(tag.name); }}
+                            onClick={() => setConfirming({ kind: "tag", tag: tag.name })}
                             title={isAr ? "حذف الوسم" : "Remove tag"}
                             aria-label={isAr ? `حذف وسم ${tag.name}` : `Remove tag ${tag.name}`}
                             className="grid h-7 w-7 place-items-center rounded-md hover:text-destructive text-muted-foreground"
                           >
                             <X className="h-3.5 w-3.5" />
                           </button>
+                          )}
                         </span>
                       ))}
                       {tags.length === 0 && (
-                        <p className="text-[12.5px] text-muted-foreground italic">{isAr ? "لم تتم إضافة وسوم بعد." : "No tags yet."}</p>
+                        <p className="text-[14px] text-muted-foreground italic">{isAr ? "لم تتم إضافة وسوم بعد." : "No tags yet."}</p>
                       )}
                     </div>
                     {/* Add Tag Form */}
+                    {canWrite && (
                     <form onSubmit={handleAddTag} className="flex gap-3 pt-2">
                       <input
                         value={newTag}
                         onChange={(e) => setNewTag(e.target.value)}
                         placeholder={isAr ? "أضف وسماً (مثال: جملة، عميل مميز، دفع عند الاستلام)…" : "Add tag (e.g. VIP, Wholesale)…"}
-                        className="flex-1 h-8 rounded-lg border border-border bg-surface px-3 text-[12.5px] outline-none focus:ring-2 focus:ring-primary/40"
+                        className="flex-1 h-8 rounded-lg border border-border bg-card px-3 text-[14px] outline-none focus:ring-2 focus:ring-primary/40"
                       />
                       <button
                         type="submit"
@@ -729,23 +820,25 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                         <span>{isAr ? "إضافة" : "Add"}</span>
                       </button>
                     </form>
+                    )}
                   </div>
 
                   {/* Staff Internal Notes */}
-                  <div className="rounded-2xl border border-border bg-warning-soft/60 shadow-card p-4 space-y-4">
-                    <h4 className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-3">
+                  <div className="rounded-xl border border-border bg-card p-4 space-y-4">
+                    <h4 className="text-[14px] font-semibold text-muted-foreground flex items-center gap-3">
                       <FileText className="h-4 w-4" />
                       <span>{isAr ? "الملاحظات الداخلية للموظفين" : "Internal Staff Notes"}</span>
                     </h4>
 
                     {/* Add note composer */}
+                    {canWrite && (
                     <form onSubmit={handleAddNote} className="space-y-4">
                       <textarea
                         rows={2}
                         value={newNote}
                         onChange={(e) => setNewNote(e.target.value)}
                         placeholder={isAr ? "أضف ملاحظة خاصة بالعميل (مرئية للموظفين فقط)…" : "Add private note about this customer…"}
-                        className="w-full rounded-xl border border-border bg-surface p-3 text-[12.5px] outline-none focus:ring-2 focus:ring-primary/40 resize-none"
+                        className="w-full rounded-xl border border-border bg-card p-3 text-[14px] outline-none focus:ring-2 focus:ring-primary/40 resize-none"
                       />
                       <div className="flex justify-end">
                         <button
@@ -758,31 +851,34 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                         </button>
                       </div>
                     </form>
+                    )}
 
                     {/* Notes List */}
                     <div className="space-y-4 pt-2">
                       {notes.map((note) => (
-                        <div key={note.id} className="rounded-xl border border-border/80 bg-surface/50 p-3 text-[12.5px]">
+                        <div key={note.id} className="rounded-xl border border-border/80 bg-surface/50 p-3 text-[14px]">
                           <p className="text-foreground whitespace-pre-wrap">{note.body}</p>
-                          <div className="text-[11px] text-muted-foreground mt-2 flex items-center justify-between">
+                          <div className="text-[12px] text-muted-foreground mt-2 flex items-center justify-between">
                             <span>{formatDate(note.created_at, lang)}</span>
                             <span className="opacity-70">{isAr ? "ملاحظة موظف" : "Staff Note"}</span>
                           </div>
                         </div>
                       ))}
                       {notes.length === 0 && (
-                        <p className="text-[12.5px] text-muted-foreground italic">{isAr ? "لا توجد ملاحظات داخلية مسجلة بعد." : "No internal notes yet."}</p>
+                        <p className="text-[14px] text-muted-foreground italic">{isAr ? "لا توجد ملاحظات داخلية مسجلة بعد." : "No internal notes yet."}</p>
                       )}
                     </div>
                   </div>
+                  </>
+                  )}
                 </div>
               )}
 
               {/* TAB 2: ORDERS & INVOICES */}
-              {activeTab === "orders" && (
+              {activeTab === "orders" && !loading && !error && (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-3 flex-wrap">
-                    <h4 className="text-[13px] font-semibold text-muted-foreground uppercase tracking-wider">
+                    <h4 className="text-[14px] font-semibold text-muted-foreground">
                       {isAr ? `الطلبات (${ordersCount})${orders.length < ordersCount ? ` — معروض ${orders.length}` : ""}` : `Orders (${ordersCount})${orders.length < ordersCount ? ` — showing ${orders.length}` : ""}`}
                     </h4>
                     {/* B12: the old header printed the NET as a bare "الإجمالي: EGP 0" next to
@@ -800,7 +896,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                   </div>
 
                   {orders.length === 0 && returns.length === 0 ? (
-                    <div className="py-12 text-center rounded-2xl border border-dashed border-border p-6 space-y-4">
+                    <div className="py-12 text-center rounded-xl border border-dashed border-border p-6 space-y-4">
                       <Receipt className="h-8 w-8 mx-auto text-muted-foreground/60" />
                       <div className="text-[14px] font-semibold text-foreground">{isAr ? "لا توجد طلبات مسجلة بعد" : "No orders found"}</div>
                       <p className="text-[12px] text-muted-foreground">{isAr ? "الطلبات والمبيعات التي تتم عبر الكاشير أو القنوات ستظهر هنا تلقائياً." : "Orders from POS or conversation channels will appear here."}</p>
@@ -810,7 +906,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                       {orders.map((order) => (
                         <div
                           key={order.id}
-                          className="rounded-xl border border-border rounded-2xl border border-border bg-warning-soft/60 shadow-card p-4 space-y-4"
+                          className="rounded-xl border border-border bg-card p-4 space-y-4"
                         >
                           <div className="flex items-start justify-between gap-3">
                             <div>
@@ -822,16 +918,16 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                                   {orderStatusLabel(order.status, lang)}
                                 </Badge>
                               </div>
-                              <div className="text-[11.5px] text-muted-foreground mt-1 flex items-center gap-3">
+                              <div className="text-[12px] text-muted-foreground mt-1 flex items-center gap-3">
                                 <Calendar className="h-3.5 w-3.5" />
                                 <span>{formatDate(order.created_at, lang)}</span>
                               </div>
                             </div>
                             <div className="text-right">
-                              <div className="text-[15px] font-bold text-foreground tabular-nums">
+                              <div className="text-[16px] font-bold text-foreground tabular-nums">
                                 {formatCurrency(Number(order.grand_total || order.total || 0))}
                               </div>
-                              <div className="text-[11px] text-muted-foreground">
+                              <div className="text-[12px] text-muted-foreground">
                                 {order.items_count ? `${order.items_count} ${isAr ? "منتجات" : "items"}` : ""}
                               </div>
                             </div>
@@ -855,7 +951,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
 
                   {orders.length < ordersCount && (
                     <div className="text-center">
-                      <button type="button" onClick={() => setOrdersLimit((n) => n + 50)} className="min-h-10 rounded-xl border border-border px-4 text-[12.5px] font-medium hover:bg-surface">
+                      <button type="button" onClick={() => setOrdersLimit((n) => n + 50)} className="min-h-10 rounded-xl border border-border px-4 text-[14px] font-medium hover:bg-surface">
                         {isAr ? "تحميل طلبات أقدم" : "Load older orders"}
                       </button>
                     </div>
@@ -867,13 +963,13 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                       POS-RET- numbers; each names the order it came back from. */}
                   {returns.length > 0 && (
                     <div className="space-y-4 pt-2">
-                      <h4 className="text-[13px] font-semibold text-muted-foreground uppercase tracking-wider">
+                      <h4 className="text-[14px] font-semibold text-muted-foreground">
                         {isAr ? `المرتجعات (${returns.length})` : `Returns (${returns.length})`}
                       </h4>
                       {returns.map((ret) => (
                         <div
                           key={ret.id}
-                          className="rounded-xl border border-border rounded-2xl border border-border bg-warning-soft/60 shadow-card p-4 space-y-4"
+                          className="rounded-xl border border-border bg-card p-4 space-y-4"
                         >
                           <div className="flex items-start justify-between gap-3">
                             <div>
@@ -883,17 +979,17 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                                 </span>
                                 <Badge tone="muted">{isAr ? "مرتجع" : "Returned"}</Badge>
                               </div>
-                              <div className="text-[11.5px] text-muted-foreground mt-1">
+                              <div className="text-[12px] text-muted-foreground mt-1">
                                 {isAr ? "مرتجع من الطلب " : "Return of order "}
                                 <span className="font-mono">{ret.order_number}</span>
                               </div>
-                              <div className="text-[11.5px] text-muted-foreground mt-1 flex items-center gap-3">
+                              <div className="text-[12px] text-muted-foreground mt-1 flex items-center gap-3">
                                 <Calendar className="h-3.5 w-3.5" />
                                 <span>{formatDate(ret.created_at, lang)}</span>
                               </div>
                             </div>
                             <div className="text-right">
-                              <div className="text-[15px] font-bold text-foreground tabular-nums">
+                              <div className="text-[16px] font-bold text-foreground tabular-nums">
                                 {formatCurrency(-Number(ret.amount || 0))}
                               </div>
                             </div>
@@ -906,14 +1002,14 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
               )}
 
               {/* TAB 3: ACTIVITY TIMELINE */}
-              {activeTab === "timeline" && (
+              {activeTab === "timeline" && !loading && !error && (
                 <div className="space-y-4">
-                  <h4 className="text-[13px] font-semibold text-muted-foreground">
+                  <h4 className="text-[14px] font-semibold text-muted-foreground">
                     {isAr ? `أحدث ${timeline.length} نشاط` : `Latest ${timeline.length} activities`}
                   </h4>
 
                   {timeline.length === 0 ? (
-                    <p className="text-[13px] text-muted-foreground italic text-center py-10">
+                    <p className="text-[14px] text-muted-foreground italic text-center py-10">
                       {isAr ? "لا توجد أنشطة مسجلة بعد لهذا العميل." : "No recorded activity yet."}
                     </p>
                   ) : (
@@ -923,13 +1019,13 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                         return (
                           <div key={`${event.kind}-${event.ref_id || event.at}-${index}`} className="relative group">
                             {/* Dot on line */}
-                            <span className="absolute -start-[25px] top-1 h-6 w-6 rounded-full bg-warning-soft/60 border-2 border-primary text-primary grid place-items-center shadow-xs">
+                            <span className="absolute -start-[25px] top-1 h-6 w-6 rounded-full bg-card border-2 border-primary text-primary grid place-items-center">
                               <Icon className="h-3 w-3" />
                             </span>
-                            <div className="rounded-xl border border-border/80 rounded-2xl border border-border bg-warning-soft/60 shadow-card p-3 shadow-card hover:border-border transition-colors">
+                            <div className="rounded-xl border border-border bg-card p-3 hover:border-border transition-colors">
                               <div className="flex items-center justify-between gap-3">
-                                <span className="text-[13px] font-semibold text-foreground">{event.title || event.kind}</span>
-                                <span className="text-[11px] text-muted-foreground tabular-nums">{formatDate(event.at, lang)}</span>
+                                <span className="text-[14px] font-semibold text-foreground">{event.title || event.kind}</span>
+                                <span className="text-[12px] text-muted-foreground tabular-nums">{formatDate(event.at, lang)}</span>
                               </div>
                               {event.subtitle && (
                                 <p className="text-[12px] text-muted-foreground mt-1 leading-relaxed">{event.subtitle}</p>
@@ -943,49 +1039,49 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                 </div>
               )}
 
-              {/* TAB 4: REAL NUMBERS (B-08) — computed facts with definitions,
-                  no canned "AI analysis", no invented preferred channel. */}
-              {activeTab === "insights" && (
-                <div className="space-y-4">
-                  <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-                    {isAr
-                      ? "أرقام محسوبة من سجل العميل الفعلي: الطلبات والمبالغ المحصّلة والمرتجعات كما هي مسجلة في النظام."
-                      : "Numbers computed from this customer's actual record: orders, collected amounts and returns as recorded."}
-                  </p>
-                  <div className="grid grid-cols-2 gap-3 text-[13px]">
-                    {[
-                      { label: isAr ? "عدد الطلبات" : "Orders", value: ordersCount },
-                      { label: isAr ? "إجمالي المشتريات (قبل المرتجعات)" : "Gross purchases (before returns)", value: formatCurrency(gross) },
-                      { label: isAr ? "المرتجعات" : "Returns", value: formatCurrency(-refunded) },
-                      { label: isAr ? "صافي الإنفاق (بعد المرتجعات)" : "Net spent (after returns)", value: formatCurrency(ltv) },
-                      { label: isAr ? "متوسط قيمة الطلب" : "Average order value", value: ordersCount ? formatCurrency(aov) : "—" },
-                      { label: isAr ? "مبلغ متبقٍ غير محصّل" : "Outstanding balance", value: formatCurrency(Number(record?.stats?.outstanding || 0)) },
-                      { label: isAr ? "آخر طلب" : "Last order", value: record?.stats?.last_order_at ? formatDate(record.stats.last_order_at, lang) : "—" },
-                      { label: isAr ? "آخر رسالة" : "Last message", value: record?.stats?.last_message_at ? formatDate(record.stats.last_message_at, lang) : "—" },
-                      { label: isAr ? "عميل منذ" : "Customer since", value: profile.created_at ? formatDate(profile.created_at, lang) : "—" },
-                      {
-                        label: isAr ? "قنوات مرتبطة" : "Linked channels",
-                        value: identities.length
-                          ? [...new Set(identities.map((i) => channelLabel(i.channel, isAr)))].join("، ")
-                          : (isAr ? "لا توجد" : "None"),
-                      },
-                    ].map((fact) => (
-                      <div key={fact.label} className="p-3.5 rounded-xl border border-border bg-warning-soft/60">
-                        <div className="text-[11.5px] text-muted-foreground">{fact.label}</div>
-                        <div className="text-[14px] font-bold text-foreground mt-1 tabular-nums">{fact.value}</div>
-                      </div>
-                    ))}
-                  </div>
-                  {ordersCount === 0 && (
-                    <p className="text-[12.5px] text-muted-foreground">
-                      {isAr ? "لا توجد طلبات مسجلة لهذا العميل بعد، فلا توجد أرقام شراء لعرضها." : "No orders recorded for this customer yet, so there are no purchase numbers to show."}
-                    </p>
-                  )}
-                </div>
-              )}
             </>
           )}
         </div>
+
+        {confirming && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/50" onClick={() => setConfirming(null)} />
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="customer-confirm-title"
+              className="relative w-full max-w-md space-y-3 rounded-xl border border-border bg-card p-5 shadow-2xl"
+            >
+              <h3 id="customer-confirm-title" className="text-[16px] font-semibold leading-6">
+                {confirmCopy[confirming.kind].title}
+              </h3>
+              <p className="text-[14px] leading-[22px] text-muted-foreground">
+                {confirmCopy[confirming.kind].body}
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setConfirming(null)}
+                  className="h-9 rounded-lg border border-border bg-card px-4 text-[14px] font-semibold hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                >
+                  {isAr ? "رجوع" : "Back"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const run = confirmCopy[confirming.kind].run;
+                    setConfirming(null);
+                    run();
+                  }}
+                  className="h-9 rounded-lg bg-destructive px-4 text-[14px] font-semibold text-destructive-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                >
+                  {confirmCopy[confirming.kind].action}
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
       </section>
     </div>
   );

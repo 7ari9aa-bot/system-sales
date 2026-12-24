@@ -221,9 +221,13 @@ class _RecordingSession:
         # The list route also reads whole-book headline numbers
         # (CustomerService.summary_stats): one aggregate row, not Customer
         # rows. Answer it from the same fixture rows the list reads.
+        if "AS balance" in str(stmt):
+            # page_extras: per-row balance/due/tags; no rows in this harness.
+            return _Result([])
         if "customer_installments" in str(stmt):
-            # summary_stats' second aggregate: archived/debtors/overdue counts.
-            return _Result([(0, 0, 0)])
+            # summary_stats' second aggregate: archived/debtors/overdue/loyal/
+            # at_risk/lapsed/deposits/due_7_days counts.
+            return _Result([(0, 0, 0, 0, 0, 0, 0, 0)])
         if "count(customers.id)" in str(stmt):
             customers = [r for r in self._rows if isinstance(r, Customer)]
             total_ltv = sum((r.lifetime_value for r in customers), Decimal("0"))

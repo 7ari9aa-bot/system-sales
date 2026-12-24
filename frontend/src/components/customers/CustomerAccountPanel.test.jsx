@@ -171,12 +171,14 @@ test("Escape cancels the confirmation without posting", async () => {
   expect(apiMock.mock.calls.some(([, o]) => o?.method === "POST")).toBe(false);
 });
 
-test("account cards sit on the warm tinted surface, not white", async () => {
+test("account cards sit on white, not the warm tinted surface", async () => {
   const { container } = renderPanel();
   await screen.findByText("دين عليه");
   const balance = screen.getByLabelText("رصيد الحساب");
-  expect(balance.className).toContain("bg-warning-soft/60");
-  expect(container.querySelectorAll(".bg-card").length).toBe(0);
+  // HAMED 2026-12-24: white background, natural neutrals — the beige
+  // warning tint on every card is gone.
+  expect(balance.className).toContain("bg-card");
+  expect(container.innerHTML).not.toContain("bg-warning-soft");
   // No fixed scroll area: the statement grows with its rows.
   expect(container.querySelector('[class*="overflow-y-scroll"], [class*="overflow-scroll"]')).toBeNull();
 });

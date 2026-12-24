@@ -56,10 +56,25 @@ CUSTOMER_SEGMENTS = (
     "at_risk",
     "debtors",
     "overdue",
+    "due_7",
     "deposits",
     "archived",
 )
-CUSTOMER_SORTS = ("newest", "ltv_desc", "name_asc")
+CUSTOMER_SORTS = ("newest", "ltv_desc", "name_asc", "balance_desc", "due_asc")
+
+# Day boundaries are the shop's (Africa/Cairo), never the database session's
+# UTC date: an installment due "today" flipped to overdue at 02:00 Cairo
+# while the merchant still saw yesterday (function audit 2026-12-23).
+_CAIRO_TODAY = "(now() AT TIME ZONE 'Africa/Cairo')::date"
+_BALANCE_SQL = (
+    "(SELECT coalesce(sum(l.amount), 0) FROM customer_ledger l "
+    "WHERE l.tenant_id = customers.tenant_id AND l.customer_id = customers.id)"
+)
+_NEAREST_DUE_SQL = (
+    "(SELECT min(i.due_date) FROM customer_installments i "
+    "WHERE i.tenant_id = customers.tenant_id AND i.customer_id = customers.id "
+    "AND NOT i.cancelled AND i.paid_amount < i.amount)"
+)
 
 
 def _segment_clause(segment: str | None):
@@ -109,7 +124,14 @@ def _segment_clause(segment: str | None):
         return text(
             "EXISTS (SELECT 1 FROM customer_installments i "
             "WHERE i.tenant_id = customers.tenant_id AND i.customer_id = customers.id "
-            "AND NOT i.cancelled AND i.paid_amount < i.amount AND i.due_date < CURRENT_DATE)"
+            f"AND NOT i.cancelled AND i.paid_amount < i.amount AND i.due_date < {_CAIRO_TODAY})"
+        )
+    if segment == "due_7":
+        return text(
+            "EXISTS (SELECT 1 FROM customer_installments i "
+            "WHERE i.tenant_id = customers.tenant_id AND i.customer_id = customers.id "
+            "AND NOT i.cancelled AND i.paid_amount < i.amount "
+            f"AND i.due_date >= {_CAIRO_TODAY} AND i.due_date <= {_CAIRO_TODAY} + 7)"
         )
     if segment == "archived":
         return and_(Customer.deleted_at.is_not(None), Customer.merged_into_customer_id.is_(None))
@@ -355,11 +377,41 @@ class CustomerService:
             )
         elif before_id is not None and sort == "name_asc" and before_value is not None:
             stmt = stmt.where(tuple_(Customer.name, Customer.id) > tuple_(before_value, before_id))
+        elif before_id is not None and sort == "balance_desc" and before_value is not None:
+            from decimal import Decimal, InvalidOperation
+
+            try:
+                boundary = Decimal(before_value)
+            except InvalidOperation as exc:
+                raise ValidationError("invalid customer cursor") from exc
+            stmt = stmt.where(
+                text(
+                    f"({_BALANCE_SQL} < :cursor_balance OR "
+                    f"({_BALANCE_SQL} = :cursor_balance AND customers.id < :cursor_id))"
+                ).bindparams(cursor_balance=boundary, cursor_id=before_id)
+            )
+        elif before_id is not None and sort == "due_asc" and before_value is not None:
+            stmt = stmt.where(
+                text(
+                    f"(coalesce({_NEAREST_DUE_SQL}, DATE '9999-12-31') "
+                    "> CAST(:cursor_due AS date) OR "
+                    f"(coalesce({_NEAREST_DUE_SQL}, DATE '9999-12-31') "
+                    "= CAST(:cursor_due AS date) "
+                    "AND customers.id > :cursor_id))"
+                ).bindparams(cursor_due=before_value, cursor_id=before_id)
+            )
         elif before_created_at is not None and before_id is not None:
             stmt = stmt.where(
                 tuple_(Customer.created_at, Customer.id) < tuple_(before_created_at, before_id)
             )
-        if sort == "ltv_desc":
+        if sort == "balance_desc":
+            stmt = stmt.order_by(text(f"{_BALANCE_SQL} DESC"), Customer.id.desc())
+        elif sort == "due_asc":
+            stmt = stmt.order_by(
+                text(f"coalesce({_NEAREST_DUE_SQL}, DATE '9999-12-31') ASC"),
+                Customer.id.asc(),
+            )
+        elif sort == "ltv_desc":
             stmt = stmt.order_by(Customer.lifetime_value.desc(), Customer.id.desc())
         elif sort == "name_asc":
             stmt = stmt.order_by(Customer.name.asc(), Customer.id.asc())
@@ -398,10 +450,19 @@ class CustomerService:
             )
         ).one()
         total, active, blocked, vip, has_phone, total_ltv = row
-        archived_count, debtors_count, overdue_count = (
+        (
+            archived_count,
+            debtors_count,
+            overdue_count,
+            loyal_count,
+            at_risk_count,
+            lapsed_count,
+            deposits_count,
+            due_7_count,
+        ) = (
             await session.execute(
                 text(
-                    """
+                    f"""
                     SELECT
                       (SELECT count(*) FROM customers c WHERE c.tenant_id = :t
                          AND c.deleted_at IS NOT NULL
@@ -411,7 +472,39 @@ class CustomerService:
                          GROUP BY customer_id HAVING sum(amount) > 0) d) AS debtors,
                       (SELECT count(DISTINCT customer_id) FROM customer_installments
                          WHERE tenant_id = :t AND NOT cancelled
-                           AND paid_amount < amount AND due_date < CURRENT_DATE) AS overdue
+                           AND paid_amount < amount AND due_date < {_CAIRO_TODAY}) AS overdue,
+                      (SELECT count(*) FROM customers c WHERE c.tenant_id = :t
+                         AND c.deleted_at IS NULL
+                         AND (SELECT count(*) FROM orders o WHERE o.tenant_id = :t
+                                AND o.customer_id = c.id AND o.status <> 'cancelled') >= 3
+                         AND (SELECT max(o.created_at) FROM orders o WHERE o.tenant_id = :t
+                                AND o.customer_id = c.id AND o.status <> 'cancelled')
+                             >= now() - interval '90 days') AS loyal,
+                      (SELECT count(*) FROM customers c WHERE c.tenant_id = :t
+                         AND c.deleted_at IS NULL
+                         AND (SELECT count(*) FROM orders o WHERE o.tenant_id = :t
+                                AND o.customer_id = c.id AND o.status <> 'cancelled') >= 2
+                         AND (SELECT max(o.created_at) FROM orders o WHERE o.tenant_id = :t
+                                AND o.customer_id = c.id AND o.status <> 'cancelled')
+                             < now() - interval '45 days'
+                         AND (SELECT max(o.created_at) FROM orders o WHERE o.tenant_id = :t
+                                AND o.customer_id = c.id AND o.status <> 'cancelled')
+                             >= now() - interval '120 days') AS at_risk,
+                      (SELECT count(*) FROM customers c WHERE c.tenant_id = :t
+                         AND c.deleted_at IS NULL
+                         AND (SELECT count(*) FROM orders o WHERE o.tenant_id = :t
+                                AND o.customer_id = c.id AND o.status <> 'cancelled') >= 1
+                         AND (SELECT max(o.created_at) FROM orders o WHERE o.tenant_id = :t
+                                AND o.customer_id = c.id AND o.status <> 'cancelled')
+                             < now() - interval '120 days') AS lapsed,
+                      (SELECT count(*) FROM (
+                         SELECT 1 FROM customer_ledger WHERE tenant_id = :t
+                         GROUP BY customer_id HAVING sum(amount) < 0) d) AS deposits,
+                      (SELECT count(DISTINCT customer_id) FROM customer_installments
+                         WHERE tenant_id = :t AND NOT cancelled
+                           AND paid_amount < amount
+                           AND due_date >= {_CAIRO_TODAY}
+                           AND due_date <= {_CAIRO_TODAY} + 7) AS due_7_days
                     """
                 ),
                 {"t": tenant_id},
@@ -430,6 +523,91 @@ class CustomerService:
             "archived": int(archived_count or 0),
             "debtors": int(debtors_count or 0),
             "overdue": int(overdue_count or 0),
+            "loyal": int(loyal_count or 0),
+            "at_risk": int(at_risk_count or 0),
+            "lapsed": int(lapsed_count or 0),
+            "deposits": int(deposits_count or 0),
+            "due_7_days": int(due_7_count or 0),
+        }
+
+    @staticmethod
+    async def page_extras(
+        session: AsyncSession, tenant_id: UUID, customer_ids: list[UUID]
+    ) -> dict[UUID, dict]:
+        """Money/row facts for one page of the list, in ONE query.
+
+        The table's balance and nearest-due columns (customers page
+        2026-12-24) read the ledger/installments/orders/tags of OTHER
+        modules, so — like the segment predicates — this is raw SQL over
+        their tables, never an import (boundary ratchet). Balance is the
+        ledger sum (the truth; ``balance_after`` is only a cache), signed
+        + owes / - deposit. ``overdue_days`` is Cairo-dated.
+        """
+        if not customer_ids:
+            return {}
+        rows = (
+            (
+                await session.execute(
+                    text(
+                        f"""
+                    SELECT c.id,
+                      coalesce((SELECT sum(l.amount) FROM customer_ledger l
+                         WHERE l.tenant_id = :t AND l.customer_id = c.id), 0) AS balance,
+                      EXISTS (SELECT 1 FROM customer_accounts a
+                         WHERE a.tenant_id = :t AND a.customer_id = c.id) AS has_account,
+                      due.due_date AS nearest_due_date,
+                      due.remaining AS nearest_due_remaining,
+                      CASE WHEN due.due_date IS NOT NULL AND due.due_date < {_CAIRO_TODAY}
+                           THEN ({_CAIRO_TODAY} - due.due_date) END AS overdue_days,
+                      (SELECT max(o.created_at) FROM orders o
+                         WHERE o.tenant_id = :t AND o.customer_id = c.id
+                           AND o.status <> 'cancelled') AS last_purchase_at,
+                      (SELECT count(*) FROM orders o
+                         WHERE o.tenant_id = :t AND o.customer_id = c.id
+                           AND o.status <> 'cancelled') AS orders_count,
+                      coalesce((SELECT array_agg(tg.name ORDER BY tg.name)
+                         FROM customer_tags ct
+                         JOIN tags tg ON tg.id = ct.tag_id AND tg.tenant_id = :t
+                         WHERE ct.customer_id = c.id), '{{}}') AS tags
+                    FROM customers c
+                    LEFT JOIN LATERAL (
+                      SELECT i.due_date, sum(i.amount - i.paid_amount) AS remaining
+                      FROM customer_installments i
+                      WHERE i.tenant_id = :t AND i.customer_id = c.id
+                        AND NOT i.cancelled AND i.paid_amount < i.amount
+                      GROUP BY i.due_date
+                      ORDER BY i.due_date
+                      LIMIT 1
+                    ) due ON true
+                    WHERE c.tenant_id = :t AND c.id = ANY(:ids)
+                    """
+                    ),
+                    {"t": tenant_id, "ids": customer_ids},
+                )
+            )
+            .mappings()
+            .all()
+        )
+        return {
+            row["id"]: {
+                "account_balance": str(row["balance"]),
+                "has_account": bool(row["has_account"]),
+                "nearest_due_date": row["nearest_due_date"].isoformat()
+                if row["nearest_due_date"]
+                else None,
+                "nearest_due_remaining": str(row["nearest_due_remaining"])
+                if row["nearest_due_remaining"] is not None
+                else None,
+                "overdue_days": int(row["overdue_days"])
+                if row["overdue_days"] is not None
+                else None,
+                "last_purchase_at": row["last_purchase_at"].isoformat()
+                if row["last_purchase_at"]
+                else None,
+                "orders_count": int(row["orders_count"] or 0),
+                "tags": list(row["tags"] or []),
+            }
+            for row in rows
         }
 
     # ------------------------------------------------------------- crud ----

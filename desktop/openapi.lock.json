@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 859,
-    "sha256": "b3a3f6bd253ec64f8234d1fe3cfceebbff86665486674553bc81908141085700",
+    "sha256": "247668af44f14618fb37d7aeb39cef811ad26ef387e91bfbc75781a1022eace8",
     "typed_operations": 485
   },
   "spec": {
@@ -10309,6 +10309,11 @@
         "CustomerSummary": {
           "description": "The one customer shape the list, the PATCH echo and the merge echo share.",
           "properties": {
+            "account_balance": {
+              "default": "0",
+              "title": "Account Balance",
+              "type": "string"
+            },
             "created_at": {
               "anyOf": [
                 {
@@ -10331,14 +10336,35 @@
               ],
               "title": "Email"
             },
+            "has_account": {
+              "default": false,
+              "title": "Has Account",
+              "type": "boolean"
+            },
             "id": {
               "format": "uuid",
               "title": "Id",
               "type": "string"
             },
+            "is_archived": {
+              "default": false,
+              "title": "Is Archived",
+              "type": "boolean"
+            },
             "is_blocked": {
               "title": "Is Blocked",
               "type": "boolean"
+            },
+            "last_purchase_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last Purchase At"
             },
             "lifetime_value": {
               "description": "str(Decimal) (§47/ADR-053) — never parse this as a float.",
@@ -10348,6 +10374,44 @@
             "name": {
               "title": "Name",
               "type": "string"
+            },
+            "nearest_due_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nearest Due Date"
+            },
+            "nearest_due_remaining": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nearest Due Remaining"
+            },
+            "orders_count": {
+              "default": 0,
+              "title": "Orders Count",
+              "type": "integer"
+            },
+            "overdue_days": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Overdue Days"
             },
             "phone": {
               "anyOf": [
@@ -10359,6 +10423,14 @@
                 }
               ],
               "title": "Phone"
+            },
+            "tags": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Tags",
+              "type": "array"
             }
           },
           "required": [
@@ -10382,6 +10454,11 @@
               "title": "Archived",
               "type": "integer"
             },
+            "at_risk": {
+              "default": 0,
+              "title": "At Risk",
+              "type": "integer"
+            },
             "average_lifetime_value": {
               "title": "Average Lifetime Value",
               "type": "string"
@@ -10395,8 +10472,28 @@
               "title": "Debtors",
               "type": "integer"
             },
+            "deposits": {
+              "default": 0,
+              "title": "Deposits",
+              "type": "integer"
+            },
+            "due_7_days": {
+              "default": 0,
+              "title": "Due 7 Days",
+              "type": "integer"
+            },
             "has_phone": {
               "title": "Has Phone",
+              "type": "integer"
+            },
+            "lapsed": {
+              "default": 0,
+              "title": "Lapsed",
+              "type": "integer"
+            },
+            "loyal": {
+              "default": 0,
+              "title": "Loyal",
               "type": "integer"
             },
             "overdue": {
