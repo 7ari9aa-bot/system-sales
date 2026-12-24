@@ -89,7 +89,9 @@ async def test_auto_reply_injects_knowledge_context(db, tenant_ctx, monkeypatch)
     await _active_agent(db, tenant_id)
     conversation = await _conversation_with_inbound(db, tenant_id)
 
-    async def fake_search(session, tid, query, *, limit=5, visibility="customer_facing"):
+    async def fake_search(
+        session, tid, query, *, limit=5, visibility="customer_facing", max_distance=None
+    ):
         # §157: the auto-reply path speaks to the customer, so retrieval must
         # stay customer_facing-scoped even though the stub bypasses the DB.
         assert visibility == "customer_facing"
@@ -115,7 +117,9 @@ async def test_auto_reply_survives_retrieval_failure_with_warning(
     await _active_agent(db, tenant_id)
     conversation = await _conversation_with_inbound(db, tenant_id)
 
-    async def failing_search(session, tid, query, *, limit=5, visibility="customer_facing"):
+    async def failing_search(
+        session, tid, query, *, limit=5, visibility="customer_facing", max_distance=None
+    ):
         raise RuntimeError("embedding model down")
 
     monkeypatch.setattr(ai_knowledge, "search_knowledge", failing_search)

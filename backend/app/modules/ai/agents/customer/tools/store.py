@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from typing import Literal
 
@@ -9,8 +10,16 @@ from pydantic import Field
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import DomainError, ValidationError
+from app.core.errors import (
+    CircuitOpenError,
+    DomainError,
+    ExternalProviderError,
+    ValidationError,
+)
 from app.modules.ai.agents.customer.tools._shared import _money, _StrictArgs
+from app.modules.ai.budget import AIBudgetExhaustedError
+
+logger = logging.getLogger(__name__)
 
 # Kept in step with ``policies.POLICY_TITLES``: a topic the shop can write but the
 # agent cannot name is a policy the customer cannot ask about by name. "deposit" has
@@ -132,8 +141,24 @@ async def _get_store_info(
             )
             ranked_ids = [item.id for item, _distance in hits]
             ranking = "by_relevance"
-        except ValidationError:
+        except (
+            ValidationError,
+            ExternalProviderError,
+            CircuitOpenError,
+            AIBudgetExhaustedError,
+        ) as exc:
+            # Provider errors degrade the same way not-configured does
+            # (team2 customer P3-17): ranking is a bonus, the published
+            # facts are not — a vendor 503 must not fail the tool and
+            # leave the customer with no hours/returns answer at all.
+            # Said, not swallowed: ranking="unavailable" reaches the model
+            # and the log line reaches ops.
             ranking = "unavailable"
+            logger.warning(
+                "ai.store_info_ranking_unavailable tenant=%s error=%s",
+                tenant_id,
+                exc,
+            )
 
     columns = (
         KnowledgeItem.id,

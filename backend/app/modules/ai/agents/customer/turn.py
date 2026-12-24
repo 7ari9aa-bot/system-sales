@@ -224,6 +224,10 @@ class TurnInput:
     # (dialect, formality, response_language). Rides after the persona in the
     # system prompt so it colours the reply without diluting the rules.
     style_directive: str | None = None
+    # Labelled staff turns + rolling summary of older messages, built by
+    # the hook from the durable thread (agents/customer/history.py).
+    # Rides the system-owned context block, never the user message.
+    history_context: str | None = None
 
 
 @dataclass(slots=True)
@@ -328,6 +332,7 @@ def _context_lines(
     vision_failures: int = 0,
     audio_rides: bool = False,
     include_ambient: bool = True,
+    history_context: str | None = None,
 ) -> str | None:
     """The system-owned context block, or None when there is nothing to say.
 
@@ -346,6 +351,8 @@ def _context_lines(
         lines.append("النهارده " + _ARABIC_WEEKDAYS[_today_weekday(tenant_timezone)])
         if channel:
             lines.append(f"القناة: {channel}")
+    if history_context:
+        lines.append(history_context)
     if customer_name:
         line = f"اسم العميل: {customer_name}"
         if customer_locale:
@@ -542,6 +549,7 @@ async def run_customer_turn(
         vision_failures,
         audio_rides=params.audio_rides,
         include_ambient=has_content,
+        history_context=params.history_context,
     )
     user_message = _message_text(turn, bool(vision_results))
     # A held message (instruction override, another shop's data) is

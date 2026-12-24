@@ -126,9 +126,12 @@ async def test_the_named_message_is_answered_even_when_a_newer_one_exists(
 
     await maybe_auto_reply(db, tenant_id, conversation.id, inbound_message_id=first.id)
 
-    assert runner.user_messages == ["عايز الهودي"], (
+    # Batch I burst coalescing: the two fragments are 1s apart, so they
+    # are ONE thought and ride one turn together — the delayed first
+    # event answers both, never the second alone and never twice.
+    assert runner.user_messages == ["عايز الهودي\nوالبنطي؟"], (
         f"answered {runner.user_messages!r}: the delayed event for the first "
-        "message answered the second one instead"
+        "message answered the second one instead of the coalesced burst"
     )
 
 
@@ -142,7 +145,9 @@ async def test_without_a_named_message_the_newest_inbound_is_answered(db, tenant
 
     await maybe_auto_reply(db, tenant_id, conversation.id)
 
-    assert runner.user_messages == ["والبنطي؟"]
+    # Burst coalescing: the resume path answers the whole unanswered
+    # burst, not only its newest fragment.
+    assert runner.user_messages == ["عايز الهودي\nوالبنطي؟"]
 
 
 async def test_an_outbound_message_never_becomes_the_turn(db, tenant_ctx, monkeypatch):
@@ -189,6 +194,7 @@ async def test_a_message_id_from_another_conversation_is_ignored(db, tenant_ctx,
 
     await maybe_auto_reply(db, tenant_id, conversation.id, inbound_message_id=alien.id)
 
-    # Refused as a turn, but the fallback answers this conversation's newest
-    # inbound — the point is that the foreign row never becomes the prompt.
-    assert runner.user_messages == ["والبنطي؟"]
+    # Refused as a turn, but the fallback answers this conversation's
+    # unanswered burst — the point is that the foreign row never becomes
+    # the prompt.
+    assert runner.user_messages == ["عايز الهودي\nوالبنطي؟"]
