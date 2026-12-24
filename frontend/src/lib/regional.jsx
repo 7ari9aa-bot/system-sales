@@ -173,18 +173,16 @@ export function formatCurrency(n, compact = false, currency = activeCurrency) {
       String(currency).toUpperCase() === "USD" && !compact
         ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
         : opts;
-    // Rendered-bidi verified in Chromium (live21a proof): an Arabic
-    // abbreviation (ج.م) inside any isolate renders م left of ج, so
-    // the token scans "450 م.ج" — reported live three rounds running.
-    // The abbreviation is a symbol, not a word: LRO pins its glyphs
-    // ج-then-م left-to-right beside the amount ("450 ج.م") in both
-    // RTL and LTR containers, logical order untouched for copy/search.
-    // A full word (دولار) keeps the plain RTL isolate.
+    // Arabic visual order, as the cashier's own labels read ("سعر البيع
+    // (ج.م)"): the abbreviation's first letter ج is its RIGHTMOST glyph
+    // and the amount sits right of it, so an Arabic reader scanning
+    // right-to-left reads "450 ج.م". An RTL isolate (RLI) renders
+    // exactly that in RTL and LTR containers alike; an LRO pin forced
+    // the glyphs ج-then-م left-to-right, which scans reversed (م.ج)
+    // in Arabic order — reported live on homepage/customers/orders.
     // NBSP: a plain space let the label wrap alone onto the next line.
     const amount = new Intl.NumberFormat("en-US", amountOpts).format(n);
-    return label.includes(".")
-      ? `\u2066${amount}\u00A0\u202D${label}\u202C\u2069`
-      : `\u2067${amount}\u00A0${label}\u2069`;
+    return `\u2067${amount}\u00A0${label}\u2069`;
   }
   try {
     const formatted = new Intl.NumberFormat(activeLocale, {

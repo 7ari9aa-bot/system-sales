@@ -58,18 +58,18 @@ export function exactMoney(value, lang, currency) {
   const amount = `${sign}${groupInt(whole.replace("-", ""))}${trimmed ? `.${trimmed.padEnd(2, "0")}` : ""}`;
   const label = currencyLabel(currency, lang);
   if (lang === "en") return `\u2066${label}\u00A0${amount}\u2069`;
-  // Same rendered-bidi rule as lib/regional formatCurrency: an Arabic
-  // abbreviation (ج.م) in an RTL run scans reversed ("450 م.ج") and a
-  // plain space lets it wrap alone. LRI + NBSP + LRO pins amount, one
-  // space, then ج-then-م beside it in both directions.
-  return label.includes(".")
-    ? `\u2066${amount}\u00A0\u202D${label}\u202C\u2069`
-    : `\u2067${amount}\u00A0${label}\u2069`;
+  // Same rendered-bidi rule as lib/regional formatCurrency: Arabic
+  // visual order — ج is the abbreviation's rightmost glyph and the
+  // amount sits right of it, so RTL scanning reads "450 ج.م" like the
+  // cashier's labels. RLI + NBSP keeps that in both directions and
+  // stops the label wrapping alone.
+  return `\u2067${amount}\u00A0${label}\u2069`;
 }
 
-/** Pin a dotted Arabic currency abbreviation's glyph order (ج then م). */
+/** Arabic currency label as-is: inside the RTL unit span ("مليون ج.م")
+ *  natural bidi already puts ج rightmost; an LRO pin reversed it. */
 export function pinCurrencyLabel(label) {
-  return label.includes(".") ? `\u202D${label}\u202C` : label;
+  return label;
 }
 
 function trimDecimal(n, digits) {

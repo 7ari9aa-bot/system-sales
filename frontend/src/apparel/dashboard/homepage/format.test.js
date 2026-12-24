@@ -12,13 +12,13 @@ import {
 
 describe("homepage money formatting", () => {
   it("abbreviates large amounts and keeps the exact figure exact", () => {
-    expect(abbrevMoney("1284951.00", "ar", "EGP")).toEqual({ value: "1.28", unit: "مليون \u202Dج.م\u202C" });
-    expect(abbrevMoney("128500.00", "ar", "EGP")).toEqual({ value: "128.5", unit: "ألف \u202Dج.م\u202C" });
+    expect(abbrevMoney("1284951.00", "ar", "EGP")).toEqual({ value: "1.28", unit: "مليون ج.م" });
+    expect(abbrevMoney("128500.00", "ar", "EGP")).toEqual({ value: "128.5", unit: "ألف ج.م" });
     expect(abbrevMoney("412800.00", "en", "EGP")).toEqual({ value: "412.8", unit: "K EGP" });
-    expect(abbrevMoney("697.00", "ar", "EGP")).toEqual({ value: "697", unit: "\u202Dج.م\u202C" });
-    expect(exactMoney("1284951.00", "ar", "EGP")).toBe("\u20661,284,951\u00A0\u202Dج.م\u202C\u2069");
+    expect(abbrevMoney("697.00", "ar", "EGP")).toEqual({ value: "697", unit: "ج.م" });
+    expect(exactMoney("1284951.00", "ar", "EGP")).toBe("\u20671,284,951\u00A0ج.م\u2069");
     expect(exactMoney("1284951.50", "en", "EGP")).toBe("\u2066EGP\u00A01,284,951.50\u2069");
-    expect(exactMoney("-1250.00", "ar", "EGP")).toBe("\u2066-1,250\u00A0\u202Dج.م\u202C\u2069");
+    expect(exactMoney("-1250.00", "ar", "EGP")).toBe("\u2067-1,250\u00A0ج.م\u2069");
   });
 
   it("rounds sub-cent amounts (assistant cost) to cents", () => {

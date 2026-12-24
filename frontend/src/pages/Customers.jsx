@@ -59,7 +59,7 @@ function formatArabicDate(value, isAr) {
 const btnSecondary =
   "inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-[14px] font-semibold text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
 const btnPrimary =
-  "inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3.5 text-[14px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
+  "inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3.5 text-[14px] font-bold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
 
 export default function Customers() {
   const t = useT();
