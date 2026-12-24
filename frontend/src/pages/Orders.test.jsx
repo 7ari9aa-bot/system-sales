@@ -511,6 +511,14 @@ test("counter sale in all: labelled, no actions, sales-log link", async () => {
   expect(screen.queryByRole("button", { name: "بدء التجهيز" })).toBeNull();
   expect(screen.queryByText("تسجيل دفع مستلم فعليًا")).toBeNull();
   expect(screen.queryByRole("button", { name: "استرداد" })).toBeNull();
+  // A counter sale is not a delivery: no delivery wording, address,
+  // progress steps or collect/COD money language anywhere on it.
+  expect(screen.getByText(/بيع كاشير في المحل/)).toBeTruthy();
+  expect(screen.getByText("المدفوع عند الكاشير")).toBeTruthy();
+  expect(screen.queryByText("عنوان التوصيل")).toBeNull();
+  expect(screen.queryByLabelText("تقدم الطلب")).toBeNull();
+  expect(screen.queryByText("المتبقي للتحصيل")).toBeNull();
+  expect(screen.queryByText(/حصّله المندوب/)).toBeNull();
 });
 
 test("an over-cap COD amount is refused before it is sent", async () => {

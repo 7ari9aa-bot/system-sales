@@ -14,6 +14,7 @@ import {
   isCounterSale,
   isRefundablePayment,
   itemsSummaryText,
+  localizeHistoryNote,
   mayWriteOrders,
   messagePreview,
   moneyCents,
@@ -359,5 +360,15 @@ describe("write courtesy gate", () => {
     expect(mayWriteOrders({ unknown: true })).toBe(true);
     expect(mayWriteOrders({ permissions: new Set(["orders:write"]) })).toBe(true);
     expect(mayWriteOrders({ permissions: new Set(["orders:read"]) })).toBe(false);
+  });
+});
+
+describe("history note localisation", () => {
+  it("translates machine notes, passes human notes through", () => {
+    expect(localizeHistoryNote("paid via cash", true)).toBe("دفع نقدًا");
+    expect(localizeHistoryNote("paid via card", false)).toBe("Paid via card");
+    expect(localizeHistoryNote("sale recorded", true)).toBe("اتسجلت البيعة");
+    expect(localizeHistoryNote("العميل طلب التأجيل", true)).toBe("العميل طلب التأجيل");
+    expect(placeLabel({ channel: "pos" }, true)).toBe("في المحل");
   });
 });

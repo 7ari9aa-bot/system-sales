@@ -166,7 +166,9 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
 .hp-tdot.is-bad { background: var(--hp-bad); }
 .hp-tdot.is-warn { background: var(--hp-warn); }
 
-.hp-skeleton { border-radius: 12px; background: var(--hp-muted); min-height: 32px; animation: hp-pulse 1.4s ease-in-out infinite; }
+.hp-skeleton { border-radius: 12px; min-height: 32px; background: linear-gradient(100deg, var(--hp-muted) 40%, var(--hp-hover) 50%, var(--hp-muted) 60%); background-size: 200% 100%; animation: hp-shimmer 1.4s ease-in-out infinite; }
+@keyframes hp-shimmer { 0% { background-position: 120% 0; } 100% { background-position: -80% 0; } }
+@media (prefers-reduced-motion: reduce) { .hp-skeleton { animation: none; } }
 @keyframes hp-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 .hp-error { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding-block: 16px; }
 .hp-error p { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0; }

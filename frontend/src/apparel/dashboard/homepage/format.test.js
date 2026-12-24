@@ -12,20 +12,20 @@ import {
 
 describe("homepage money formatting", () => {
   it("abbreviates large amounts and keeps the exact figure exact", () => {
-    expect(abbrevMoney("1284951.00", "ar", "EGP")).toEqual({ value: "1.28", unit: "مليون ج.م" });
-    expect(abbrevMoney("128500.00", "ar", "EGP")).toEqual({ value: "128.5", unit: "ألف ج.م" });
+    expect(abbrevMoney("1284951.00", "ar", "EGP")).toEqual({ value: "1.28", unit: "مليون \u202Dج.م\u202C" });
+    expect(abbrevMoney("128500.00", "ar", "EGP")).toEqual({ value: "128.5", unit: "ألف \u202Dج.م\u202C" });
     expect(abbrevMoney("412800.00", "en", "EGP")).toEqual({ value: "412.8", unit: "K EGP" });
-    expect(abbrevMoney("697.00", "ar", "EGP")).toEqual({ value: "697", unit: "ج.م" });
-    expect(exactMoney("1284951.00", "ar", "EGP")).toBe("1,284,951 ج.م");
-    expect(exactMoney("1284951.50", "en", "EGP")).toBe("EGP 1,284,951.50");
-    expect(exactMoney("-1250.00", "ar", "EGP")).toBe("-1,250 ج.م");
+    expect(abbrevMoney("697.00", "ar", "EGP")).toEqual({ value: "697", unit: "\u202Dج.م\u202C" });
+    expect(exactMoney("1284951.00", "ar", "EGP")).toBe("\u20661,284,951\u00A0\u202Dج.م\u202C\u2069");
+    expect(exactMoney("1284951.50", "en", "EGP")).toBe("\u2066EGP\u00A01,284,951.50\u2069");
+    expect(exactMoney("-1250.00", "ar", "EGP")).toBe("\u2066-1,250\u00A0\u202Dج.م\u202C\u2069");
   });
 
   it("rounds sub-cent amounts (assistant cost) to cents", () => {
-    expect(exactMoney("0.850784", "ar", "USD")).toBe("0.85 دولار");
+    expect(exactMoney("0.850784", "ar", "USD")).toBe("\u20670.85\u00A0دولار\u2069");
     expect(abbrevMoney("0.850784", "ar", "USD")).toEqual({ value: "0.85", unit: "دولار" });
-    expect(exactMoney("0.855", "en", "USD")).toBe("USD 0.86");
-    expect(exactMoney("-0.004", "en", "USD")).toBe("USD 0");
+    expect(exactMoney("0.855", "en", "USD")).toBe("\u2066USD\u00A00.86\u2069");
+    expect(exactMoney("-0.004", "en", "USD")).toBe("\u2066USD\u00A00\u2069");
   });
 
   it("sums decimal strings in integer cents without float drift", () => {

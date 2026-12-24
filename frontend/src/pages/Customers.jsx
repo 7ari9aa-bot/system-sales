@@ -647,7 +647,7 @@ export default function Customers() {
         {!isFirstDay && (
         <div className="flex min-w-0 items-center gap-2">
           <div
-            className="scrollbar-thin flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1"
+            className="scrollbar-thin -my-1.5 flex min-w-0 flex-1 gap-2 overflow-x-auto px-0.5 py-1.5"
             role="group"
             aria-label={isAr ? "تصفية العملاء" : "Filter customers"}
           >
@@ -658,9 +658,9 @@ export default function Customers() {
                 aria-pressed={filterSegment === seg.id}
                 onClick={() => setFilterSegment(seg.id)}
                 className={cn(
-                  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[14px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+                  "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[14px] leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
                   filterSegment === seg.id
-                    ? "border-foreground bg-foreground font-semibold text-background"
+                    ? "border-primary bg-primary font-semibold text-primary-foreground"
                     : "border-border bg-card text-muted-foreground hover:bg-surface hover:text-foreground",
                 )}
               >
@@ -678,7 +678,7 @@ export default function Customers() {
               onChange={(e) => setQuery(e.target.value)}
               aria-label={t("customers.search")}
               placeholder={isAr ? "ابحث بالاسم أو رقم الهاتف" : t("customers.search")}
-              className="h-9 w-60 rounded-lg border border-border bg-card pe-8 ps-9 text-[14px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 max-sm:w-36"
+              className="h-9 w-52 rounded-lg border border-border bg-card pe-8 ps-9 text-[14px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 max-sm:w-36"
             />
             {query && (
               <button
@@ -728,7 +728,13 @@ export default function Customers() {
 
         {/* Table fills the remaining height; internal scroll only. In RTL
             the first column (العميل) is rightmost and إجراءات leftmost. */}
-        <div className="flex min-h-[240px] flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card">
+        <div
+          aria-busy={loading || undefined}
+          className={cn(
+            "flex min-h-[240px] flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card transition-opacity",
+            loading && customers !== null && "opacity-60",
+          )}
+        >
           {isFirstDay ? (
             <div className="grid flex-1 place-items-center p-8 text-center">
               <div>

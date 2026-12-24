@@ -172,7 +172,7 @@ describe("homepage command centre", () => {
     const text = container.textContent;
     expect(text).toContain("مركز قيادة المحل");
     expect(text).toContain("1.28");
-    expect(text).toContain("مليون ج.م");
+    expect(text).toContain("مليون \u202Dج.م\u202C");
     expect(text).toContain("أقل 6% من أمس في نفس الوقت");
     expect(text).toContain("176.2");
     expect(text).toContain("محمود عبد الفتاح");
@@ -196,8 +196,8 @@ describe("homepage command centre", () => {
     hero.focus();
     fireEvent.click(hero);
     const dialog = await screen.findByRole("dialog");
-    expect(dialog.textContent).toContain("1,284,951 ج.م");
-    expect(dialog.textContent).toContain("1,367,000 ج.م");
+    expect(dialog.textContent).toContain("1,284,951\u00A0\u202Dج.م\u202C");
+    expect(dialog.textContent).toContain("1,367,000\u00A0\u202Dج.م\u202C");
     const close = screen.getByRole("button", { name: "إغلاق" });
     await waitFor(() => expect(document.activeElement).toBe(close));
     const goLink = screen.getByRole("link", { name: "فتح سجل المبيعات" });
@@ -235,7 +235,7 @@ describe("homepage command centre", () => {
     expect(text).toContain("أول عملية بيع");
     expect(text).toContain("افتح أول وردية");
     expect(text).toContain("سجّل أول توريد");
-    expect(text).not.toContain("0 ج.م");
+    expect(text).not.toContain("0\u00A0\u202Dج.م");
     expect(text).not.toContain("فاتورة اليوم");
   });
 

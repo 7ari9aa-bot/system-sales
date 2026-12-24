@@ -460,6 +460,7 @@ export function addressFields(address, isAr) {
 /** One-line place for a queue row: pickup point, else city/governorate
  * when the row carries an address, else the fulfilment itself. */
 export function placeLabel(order, isAr) {
+  if (isCounterSale(order)) return isAr ? "في المحل" : "In shop";
   if (isPickup(order)) {
     return order.pickup_point_name || (isAr ? "استلام من الفرع" : "Branch pickup");
   }
@@ -515,7 +516,17 @@ export function queueCsv(rows, isAr) {
         row.customer_phone || "",
         STATUS_LABELS[row.status]?.[isAr ? 0 : 1] || row.status || "",
         CHANNEL_LABELS[row.channel]?.[isAr ? 0 : 1] || row.channel || "",
-        isPickup(row) ? (isAr ? "استلام من الفرع" : "Pickup") : isAr ? "توصيل" : "Delivery",
+        isCounterSale(row)
+          ? isAr
+            ? "بيع كاشير"
+            : "Cashier sale"
+          : isPickup(row)
+            ? isAr
+              ? "استلام من الفرع"
+              : "Pickup"
+            : isAr
+              ? "توصيل"
+              : "Delivery",
         row.pieces_count ?? "",
         row.grand_total ?? "",
         row.remaining ?? "",
@@ -624,4 +635,28 @@ export function messagePreview(order, isAr, moneyText = "") {
     default:
       return `أهلًا${name}، بخصوص طلبك ${number}:`;
   }
+}
+
+/** Machine notes the server writes into status history, in the reader's
+ * language. Unknown notes (a human typed them) pass through untouched. */
+const HISTORY_NOTES = {
+  "sale recorded": ["اتسجلت البيعة", "Sale recorded"],
+  "payment reconciled": ["اتسوت الدفعة", "Payment reconciled"],
+  "fully refunded": ["استُرد بالكامل", "Fully refunded"],
+  "fully refunded at the till": ["استُرد بالكامل عند الكاشير", "Fully refunded at the till"],
+  "carrier delivery confirmed": ["شركة الشحن أكدت التسليم", "Carrier delivery confirmed"],
+};
+
+export function localizeHistoryNote(note, isAr) {
+  const text = String(note || "").trim();
+  if (!text) return "";
+  const paid = /^paid via ([a-z_]+)$/.exec(text);
+  if (paid) {
+    const method = PAYMENT_METHOD_LABELS[paid[1]];
+    if (method) return isAr ? `دفع ${method[0]}` : `Paid via ${method[1].toLowerCase()}`;
+    return isAr ? "دفع مسجل" : text;
+  }
+  const known = HISTORY_NOTES[text];
+  if (known) return isAr ? known[0] : known[1];
+  return text;
 }
