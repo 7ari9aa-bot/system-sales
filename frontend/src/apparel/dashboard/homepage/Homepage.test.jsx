@@ -367,14 +367,91 @@ describe("homepage container", () => {
   });
 });
 
-describe("homepage short-viewport geometry (live overlap guard)", () => {
-  it("rows never shrink below their text and density steps at 1024px height", async () => {
+describe("homepage content-height geometry (live void guard 2026-12-25)", () => {
+  it("cards size to content: no viewport/row stretch, compact empty chart", async () => {
     const { readFileSync } = await import("node:fs");
     const css = readFileSync("src/apparel/dashboard/homepage/homepage.css", "utf8");
-    // min-height:0 let label+sub rows squeeze until the dues/incoming
-    // bottom lines crossed the card border at ~852px live height.
-    expect(css).toContain(".hp-card .hp-row { flex: 1 1 auto; min-height: min-content; }");
+    // Stretching rows to fill the viewport made the flat chart a
+    // void, the shift card half-empty beside the hero, and empty
+    // separator rows filler. None of those rules may return.
+    expect(css).toContain(".hp-grid { display: grid; gap: 8px; align-items: start; }");
+    expect(css).not.toContain(".hp-grid > .hp-card { height: 100%");
+    expect(css).not.toContain("flex: 1.3 1 0");
+    expect(css).not.toContain(".hp-card .hp-row { flex: 1 1 auto");
+    expect(css).not.toContain(".hp-rows { display: flex; flex-direction: column; margin-top: auto; }");
+    expect(css).toContain(".hp-chart-card .hp-chart-wrap svg { width: 100%; height: auto; }");
+    expect(css).not.toContain("height: 100px");
     expect(css).toContain("@media (max-height: 1024px)");
     expect(css).toContain("@media (max-height: 900px)");
+  });
+
+  it("empty dues/incoming/timeline/sizes collapse to one honest line, no filler rows", () => {
+    const quiet = structuredClone(BUSY);
+    quiet.dues = {
+      supplier: { total: "0.00", overdue: "0.00", documents: [] },
+      customer: { total_owed: "0.00", overdue_amount: "0.00", due_next_7_days: "0.00", items: [] },
+    };
+    quiet.incoming = { total_pieces: 0, orders: [] };
+    quiet.sizes = { low: 0, out: 0, rows: [] };
+    quiet.timeline = [];
+    quiet.today = { ...quiet.today, channels: [] };
+    const { container } = renderView(quiet);
+    const text = container.textContent;
+    for (const line of [
+      "لا مستحقات قريبة.",
+      "لا توريد قادم مسجل.",
+      "لا أحداث مسجلة اليوم بعد.",
+      "لا مقاسات تحتاج متابعة الآن.",
+      "لا فواتير اليوم بعد.",
+    ]) {
+      expect(text).toContain(line);
+    }
+    // The old value-less separator rows are gone.
+    for (const filler of ["مستحقات الموردين", "أقساط العملاء", "سجّل توريدًا قادمًا", "استلم وطابق", "بيع ومرتجع", "راجع المقاسات النافدة"]) {
+      expect(text).not.toContain(filler);
+    }
+    // No big zero headline over the dues empty line.
+    expect(text).not.toContain("ج.م قريبة");
+    expect(container.querySelectorAll(".hp-empty").length).toBe(5);
+  });
+
+  it("assistant tokens: total once when input equals total, breakdown only when distinct", () => {
+    const { container } = renderView(BUSY, "ar", {
+      usage: { days: 24, totals: { cost: "0.85", tokens_in: 1334, tokens_out: 0 }, error: "", retry: vi.fn() },
+    });
+    expect(container.textContent.split("1,334").length - 1).toBe(1);
+    expect(container.textContent).toContain("الرموز المستهلكة");
+    expect(container.textContent).not.toContain("رموز الإدخال");
+    cleanup();
+    const distinct = renderView(BUSY, "ar", {
+      usage: { days: 24, totals: { cost: "212.00", tokens_in: 900000, tokens_out: 300000 }, error: "", retry: vi.fn() },
+    });
+    expect(distinct.container.textContent).toContain("1,200,000");
+    expect(distinct.container.textContent).toContain("900,000");
+    expect(distinct.container.textContent).toContain("300,000");
+  });
+
+  it("all-zero chart is compact-labelled with a denser hour axis", () => {
+    const quiet = structuredClone(BUSY);
+    quiet.today = {
+      ...quiet.today,
+      hourly: Array.from({ length: 24 }, (_, hour) => ({
+        hour,
+        gross: "0.00",
+        refunded: "0.00",
+        net: "0.00",
+        orders: 0,
+      })),
+    };
+    const { container } = renderView(quiet);
+    const wrap = container.querySelector(".hp-chart-wrap.is-empty");
+    expect(wrap).toBeTruthy();
+    // Compact plot geometry, full width via aspect ratio.
+    expect(wrap.querySelector("svg").getAttribute("viewBox")).toBe("0 0 1280 64");
+    const axisLabels = [...wrap.querySelectorAll(".hp-chart-axis")].map((node) => node.textContent);
+    // 24 hours labelled every second hour (12) plus the zero grid
+    // label and the named now slot — not the old every-third sparse axis.
+    expect(axisLabels.length).toBeGreaterThanOrEqual(12);
+    expect(wrap.textContent).toContain("الآن");
   });
 });

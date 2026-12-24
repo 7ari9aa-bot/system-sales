@@ -30,10 +30,12 @@ import { useNotificationSounds } from "@/hooks/useNotificationSounds";
  * white surface, one prominent money card, filter chips wrap fully
  * visible (never clipped in a horizontal scroll), table fills the
  * remaining height
- * with internal scroll only. State comes from the data: the money strip
- * exists only when debt/deposit exists, first-day ≠ filtered-empty ≠
- * search-empty, and a failed receivables read is a visible error with
- * retry — never a silently missing strip.
+ * with internal scroll only. State comes from the data: a truly empty
+ * book (no live or archived customers) is a compact empty state with a
+ * single set of actions and no zero money/intro cards, first-day ≠
+ * filtered-empty ≠ search-empty (those keep chips + money context),
+ * and a failed receivables read is a visible error with retry — never
+ * a silently missing strip.
  */
 
 const IMPORT_REASONS = {
@@ -367,16 +369,33 @@ export default function Customers() {
   ];
   const activeSegment = segments.find((s) => s.id === filterSegment);
 
-  // The approved model always carries the money strip; hiding it when
-  // balances are zero left the table to stretch over the whole screen.
-  const hasMoney = Boolean(receivables);
-  const overdueAmount = Number(receivables?.overdue_amount || 0);
-
+  // Truly empty = no customers at all. summary.total excludes archived
+  // (backend), so an archived-only book is NOT first day: it keeps the
+  // filter chips (the مؤرشف chip is the way back to those customers).
+  // This is a property of the book, not of the current search/filter,
+  // so it wins over search/filter-empty below.
   const isFirstDay =
-    customers !== null && metrics?.total === 0 && !debouncedQuery && filterSegment === "all" && !error;
-  const isSearchEmpty = customers !== null && filtered.length === 0 && Boolean(debouncedQuery) && !error;
+    customers !== null &&
+    Number(metrics?.total) === 0 &&
+    Number(summary?.archived || 0) === 0 &&
+    !error;
+  const isSearchEmpty =
+    !isFirstDay && customers !== null && filtered.length === 0 && Boolean(debouncedQuery) && !error;
   const isFilteredEmpty =
-    customers !== null && filtered.length === 0 && !debouncedQuery && filterSegment !== "all" && !error;
+    !isFirstDay && customers !== null && filtered.length === 0 && !debouncedQuery && filterSegment !== "all" && !error;
+
+  // The populated page always carries the money strip. On a truly
+  // empty book an all-zero strip is four filler zero cards, so it
+  // goes; nonzero money (a ledger fact with no live customer) still
+  // shows. Gated on the customers answer too, so zero cards never
+  // flash while the book is still loading.
+  const moneyIsAllZero =
+    receivables != null &&
+    [receivables.total_owed, receivables.overdue_amount, receivables.due_next_7_days, receivables.deposits_held].every(
+      (value) => Number(value || 0) === 0,
+    );
+  const hasMoney = Boolean(receivables) && customers !== null && !(isFirstDay && moneyIsAllZero);
+  const overdueAmount = Number(receivables?.overdue_amount || 0);
   const searchLooksLikePhone = /^[+0-9][0-9 \-]{5,}$/.test(debouncedQuery);
 
   function balanceCell(customer) {
@@ -581,9 +600,13 @@ export default function Customers() {
             <h1 className="text-[20px] font-bold leading-7">{isAr ? "العملاء" : t("customers.title")}</h1>
             <p className="text-[12px] leading-[18px] text-muted-foreground">
               {isFirstDay
-                ? isAr
-                  ? "لا عملاء بعد — ابدأ بالاستيراد أو أضف أول عميل"
-                  : "No customers yet — import or add the first customer"
+                ? canWrite
+                  ? isAr
+                    ? "لا عملاء بعد — ابدأ بالاستيراد أو أضف أول عميل"
+                    : "No customers yet — import or add the first customer"
+                  : isAr
+                    ? "لا عملاء بعد"
+                    : "No customers yet"
                 : metrics
                   ? isAr
                     ? `${fmtCount(metrics.total)} عميل · الأرصدة محدثة حتى ${formatArabicDate((updatedAt || new Date()).toISOString(), isAr)} · اليوم ${formatArabicDate(new Date().toISOString(), isAr)}`
@@ -593,30 +616,35 @@ export default function Customers() {
                     : "Loading customers…"}
             </p>
           </div>
-          <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">
-            {canWrite && (
-              <button
-                type="button"
-                onClick={() => { setImportReport(null); setShowImport(true); }}
-                className={btnSecondary}
-              >
-                {isAr ? "استيراد" : "Import"}
+          {/* First day: the empty state below carries the single set
+              of actions (import/add) — no duplicate header buttons,
+              and nothing to export yet. */}
+          {!isFirstDay && (
+            <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => { setImportReport(null); setShowImport(true); }}
+                  className={btnSecondary}
+                >
+                  {isAr ? "استيراد" : "Import"}
+                </button>
+              )}
+              <button type="button" onClick={handleExport} disabled={exporting} className={cn(btnSecondary, "disabled:opacity-50")}>
+                {exporting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
+                {isAr ? "تصدير" : "Export"}
               </button>
-            )}
-            <button type="button" onClick={handleExport} disabled={exporting} className={cn(btnSecondary, "disabled:opacity-50")}>
-              {exporting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
-              {isAr ? "تصدير" : "Export"}
-            </button>
-            {canWrite && (
-              <button
-                type="button"
-                onClick={() => { setAddError(null); setShowAddForm(true); }}
-                className={btnPrimary}
-              >
-                <span>{isAr ? "إضافة عميل" : "Add Customer"}</span>
-              </button>
-            )}
-          </div>
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => { setAddError(null); setShowAddForm(true); }}
+                  className={btnPrimary}
+                >
+                  <span>{isAr ? "إضافة عميل" : "Add Customer"}</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {exportError && (
@@ -644,8 +672,8 @@ export default function Customers() {
           </div>
         )}
 
-        {/* Dynamic money strip: only when money actually exists. One
-            prominent card (overdue when present), the rest neutral. */}
+        {/* Money strip (populated page; never four zero cards on a
+            truly empty book). One prominent card, the rest neutral. */}
         {hasMoney && (
           <section aria-label={isAr ? "ملخص أموال العملاء" : "Customer money summary"}>
             <div
@@ -770,58 +798,45 @@ export default function Customers() {
         )}
 
         {/* Table fills the remaining height; internal scroll only. In RTL
-            the first column (العميل) is rightmost and إجراءات leftmost. */}
+            the first column (العميل) is rightmost and إجراءات leftmost.
+            First day is the exception: the empty card is sized to its
+            content instead of stretching into a bordered void. */}
         <div
           aria-busy={loading || undefined}
           className={cn(
-            "relative flex min-h-[240px] flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card transition-opacity",
+            "relative flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-opacity",
+            isFirstDay ? "shrink-0" : "min-h-[240px] flex-1",
             loading && customers !== null && "opacity-60",
           )}
         >
           {isFirstDay ? (
-            <div className="flex min-h-0 flex-1 flex-col justify-between gap-6 overflow-y-auto p-6 text-center sm:p-8">
-              <div className="mx-auto w-full max-w-3xl">
-                <Users className="mx-auto h-8 w-8 text-muted-foreground/50" />
-                <h2 className="mt-3 text-[16px] font-semibold leading-6">
-                  {isAr ? "أول يوم: لا عملاء بعد" : "First day: no customers yet"}
-                </h2>
-                <p className="mx-auto mt-1 max-w-md text-[14px] text-muted-foreground">
-                  {isAr
-                    ? "استورد عملاءك الحاليين من ملف، أو أضف أول عميل — وهيظهر هنا تلقائيًا أول ما يشتري من الكاشير أو يبعت رسالة."
-                    : "Import your existing customers from a file, or add the first one — they also appear here after a till purchase or a message."}
-                </p>
-                <div className="mx-auto mt-6 grid w-full max-w-3xl gap-3 text-start sm:grid-cols-3">
-                  {[
-                    isAr
-                      ? ["استورد من ملف", "Excel أو CSV: الاسم والهاتف والوسوم."]
-                      : ["Import from a file", "Excel or CSV: name, phone and tags."],
-                    isAr
-                      ? ["راجع قبل الاعتماد", "نعاين المكرر والخاطئ قبل كتابة أي شيء."]
-                      : ["Review before saving", "Duplicates and bad rows are previewed first."],
-                    isAr
-                      ? ["ابدأ التحصيل", "الأقساط القادمة والمتأخرة تظهر هنا، والتذكير بموافقتك فقط."]
-                      : ["Start collecting", "Due and overdue installments land here; reminders need your click."],
-                  ].map(([title, body], i) => (
-                    <div key={title} className="flex min-h-[132px] flex-col rounded-xl border border-border bg-card p-4">
-                      <div className="grid h-7 w-7 place-items-center rounded-full bg-primary/10 text-[12px] font-bold text-primary tabular-nums">
-                        {i + 1}
-                      </div>
-                      <h3 className="mt-2 text-[14px] font-semibold leading-5">{title}</h3>
-                      <p className="mt-0.5 text-[12px] leading-[18px] text-muted-foreground">{body}</p>
-                    </div>
-                  ))}
+            // Compact honest empty state: one message, one set of
+            // actions. No intro/step cards, no zero money cards above,
+            // no stretched void (HAMED 2026-12-25).
+            <div className="px-6 py-8 text-center">
+              <Users className="mx-auto h-8 w-8 text-muted-foreground/50" />
+              <h2 className="mt-3 text-[16px] font-semibold leading-6">
+                {isAr ? "أول يوم: لا عملاء بعد" : "First day: no customers yet"}
+              </h2>
+              <p className="mx-auto mt-1 max-w-md text-[14px] text-muted-foreground">
+                {canWrite
+                  ? isAr
+                    ? "استورد عملاءك الحاليين من ملف، أو أضف أول عميل يدويًا — وهيظهر هنا تلقائيًا أول ما يشتري من الكاشير أو يبعت رسالة."
+                    : "Import your existing customers from a file, or add the first one manually — they also appear here after a till purchase or a message."
+                  : isAr
+                    ? "هيظهر العملاء هنا أول ما يشتروا من الكاشير أو يبعتوا رسالة."
+                    : "Customers will appear here after a till purchase or a message."}
+              </p>
+              {canWrite && (
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <button type="button" onClick={() => { setImportReport(null); setShowImport(true); }} className={btnPrimary}>
+                    {isAr ? "استيراد العملاء" : "Import customers"}
+                  </button>
+                  <button type="button" onClick={() => { setAddError(null); setShowAddForm(true); }} className={btnSecondary}>
+                    {isAr ? "إضافة عميل يدويًا" : "Add manually"}
+                  </button>
                 </div>
-                {canWrite && (
-                  <div className="mt-4 flex justify-center gap-2">
-                    <button type="button" onClick={() => { setImportReport(null); setShowImport(true); }} className={btnPrimary}>
-                      {isAr ? "استيراد العملاء" : "Import customers"}
-                    </button>
-                    <button type="button" onClick={() => { setAddError(null); setShowAddForm(true); }} className={btnSecondary}>
-                      {isAr ? "إضافة عميل يدويًا" : "Add manually"}
-                    </button>
-                  </div>
-                )}
-              </div>
+              )}
             </div>
           ) : isSearchEmpty || isFilteredEmpty ? (
             <div className="flex min-h-0 flex-1 flex-col justify-between gap-6 overflow-y-auto p-6 text-center sm:p-8">

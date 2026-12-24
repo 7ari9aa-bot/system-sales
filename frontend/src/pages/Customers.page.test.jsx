@@ -172,15 +172,65 @@ test("write buttons hide without customers:write", async () => {
   expect(screen.getByRole("button", { name: /تصدير/ })).toBeTruthy();
 });
 
-test("first day: import/add steps, no zero strip", async () => {
+const EMPTY_SUMMARY = {
+  total: 0, active: 0, blocked: 0, vip: 0, has_phone: 0,
+  total_lifetime_value: "0", average_lifetime_value: "0", vip_threshold: "1000",
+  archived: 0, debtors: 0, overdue: 0, loyal: 0, at_risk: 0, lapsed: 0,
+  deposits: 0, due_7_days: 0,
+};
+const ZERO_RECEIVABLES = {
+  total_owed: "0", debtors: 0, overdue_amount: "0", overdue_count: 0,
+  due_next_7_days: "0", deposits_held: "0",
+};
+
+test("truly empty: compact state, single actions, no zero/intro cards, no void", async () => {
+  mockApi({ items: [], summary: EMPTY_SUMMARY, receivables: ZERO_RECEIVABLES });
+  const { container } = renderPage();
+  const title = await screen.findByText("أول يوم: لا عملاء بعد");
+  // No four zero money cards, no intro/step cards, nothing to filter.
+  expect(screen.queryByLabelText("ملخص أموال العملاء")).toBeNull();
+  expect(screen.queryByText("إجمالي الدين على العملاء")).toBeNull();
+  expect(screen.queryByText("استورد من ملف")).toBeNull();
+  expect(screen.queryByText("راجع قبل الاعتماد")).toBeNull();
+  expect(screen.queryByText("ابدأ التحصيل")).toBeNull();
+  expect(screen.queryByRole("group", { name: "تصفية العملاء" })).toBeNull();
+  // Exactly one import and one add (empty state only, not the header),
+  // and no export of an empty book.
+  expect(screen.getAllByRole("button", { name: /استيراد/ })).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: /إضافة عميل/ })).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: /تصدير/ })).toBeNull();
+  // The empty card is sized to its content, not stretched flex-1.
+  const card = title.parentElement.parentElement;
+  expect(card.className).toContain("shrink-0");
+  expect(card.className).not.toContain("flex-1");
+  expect(card.className).not.toContain("min-h-[240px]");
+  expect(container.querySelector("table")).toBeNull();
+});
+
+test("archived-only book is not first day: chips stay, مؤرشف is reachable", async () => {
   mockApi({
     items: [],
-    summary: { ...SUMMARY, total: 0 },
-    receivables: { total_owed: "0", debtors: 0, overdue_amount: "0", overdue_count: 0, due_next_7_days: "0", deposits_held: "0" },
+    summary: { ...EMPTY_SUMMARY, archived: 3 },
+    receivables: ZERO_RECEIVABLES,
   });
   renderPage();
-  expect(await screen.findByText("أول يوم: لا عملاء بعد")).toBeTruthy();
-  expect(screen.getByRole("button", { name: /استيراد العملاء/ })).toBeTruthy();
+  const chip = await screen.findByRole("button", { name: /مؤرشف/ });
+  expect(chip.textContent).toContain("3");
+  expect(screen.queryByText("أول يوم: لا عملاء بعد")).toBeNull();
+  expect(screen.getByRole("group", { name: "تصفية العملاء" })).toBeTruthy();
+  // Header actions stay too — this book has customers, just archived.
+  expect(screen.getByRole("button", { name: /تصدير/ })).toBeTruthy();
+});
+
+test("filtered-empty keeps chips and money context (book is not empty)", async () => {
+  mockApi({ items: [] });
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: /متأخر/ }));
+  expect(await screen.findByText(/لا يوجد عملاء في «متأخر»/)).toBeTruthy();
+  expect(screen.getByRole("group", { name: "تصفية العملاء" })).toBeTruthy();
+  expect(screen.getByLabelText("ملخص أموال العملاء")).toBeTruthy();
+  expect(screen.getByRole("button", { name: /مسح البحث والتصفية/ })).toBeTruthy();
+  expect(screen.queryByText("أول يوم: لا عملاء بعد")).toBeNull();
 });
 
 test("search-empty offers creating the customer with the typed phone", async () => {
@@ -190,6 +240,10 @@ test("search-empty offers creating the customer with the typed phone", async () 
     target: { value: "01009998877" },
   });
   expect(await screen.findByText(/لا يوجد عميل يطابق/)).toBeTruthy();
+  // Search-empty is not first day: chips + money strip context stays.
+  expect(screen.getByRole("group", { name: "تصفية العملاء" })).toBeTruthy();
+  expect(screen.getByLabelText("ملخص أموال العملاء")).toBeTruthy();
+  expect(screen.queryByText("أول يوم: لا عملاء بعد")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /إضافة عميل برقم 01009998877/ }));
   expect((await screen.findAllByDisplayValue("01009998877")).length).toBeGreaterThan(0);
 });

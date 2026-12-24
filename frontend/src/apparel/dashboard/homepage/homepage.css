@@ -33,11 +33,10 @@
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  /* Fill the shell's content column: the panel owns the whole
-     available height and its rows share the slack, so no dead
-     grey band sits under the last row on tall screens. */
-  flex: 1;
-  min-height: 0;
+  /* Height follows content (HAMED 2026-12-25): stretching rows to
+     fill the viewport turned sparse cards into voids — flat chart,
+     half-empty shift card, separator rows with no values. White
+     shell space under the last row beats filler inside a card. */
 }
 .hp .num { font-variant-numeric: tabular-nums; unicode-bidi: isolate; }
 .hp :focus-visible, .hp-drawer :focus-visible {
@@ -75,25 +74,18 @@
 .hp-status-item b { color: var(--hp-ink); font-weight: 600; }
 .hp-status-item.is-problem { color: var(--hp-bad); font-weight: 600; border-color: var(--hp-bad); }
 
-.hp-grid { display: grid; gap: 8px; min-height: 0; }
-/* Rows share only the height that exists: every row stays fully
-   visible inside the viewport, none is pushed below the fold. */
-.hp > .hp-grid { flex: 1.3 1 0; min-height: 0; }
-.hp > .hp-row-hero { flex: 0.85 1 0; min-height: 164px; }
-.hp > .hp-chart-card { flex: 0.6 1 0; min-height: 124px; }
-.hp-grid > .hp-card { height: 100%; min-height: 0; overflow: hidden; }
-/* Content distributes through the card instead of huddling at the
-   top with a void under it: rows stretch, equation cells stretch,
-   the chart plot stretches. Rows never shrink below their text:
-   with min-height:0 a short viewport squeezed label+sub rows until
-   the bottom line crossed the card border (dues/incoming, live). */
-.hp-card .hp-rows { margin-top: auto; flex: 1 1 auto; min-height: min-content; }
-.hp-card .hp-row { flex: 1 1 auto; min-height: min-content; }
-.hp-hero .hp-equation { margin-top: auto; align-items: start; }
-.hp-chart-card .hp-basis { margin-top: auto; }
-.hp-chart-card .hp-chart-wrap { flex: 1 1 0; min-height: 0; display: flex; align-items: stretch; }
-.hp-chart-card .hp-chart-wrap svg { width: 100%; height: 100%; min-height: 88px; }
-.hp-chart-card .hp-empty { margin: auto; text-align: center; }
+/* Card height follows its content: neighbours in a row size
+   independently (align-items:start), nothing stretches to match
+   the tallest card or the viewport. */
+.hp-grid { display: grid; gap: 8px; align-items: start; }
+.hp-card .hp-rows { min-height: min-content; }
+.hp-card .hp-row { min-height: min-content; }
+.hp-hero .hp-equation { align-items: start; }
+.hp-chart-card .hp-chart-wrap { display: flex; }
+/* Full width, height from the viewBox aspect (1280x100 populated,
+   1280x64 all-zero): a fixed height letterboxed the plot into the
+   centre with voids either side. */
+.hp-chart-card .hp-chart-wrap svg { width: 100%; height: auto; }
 .hp-row-hero { grid-template-columns: 7fr 5fr; }
 .hp-row-hero.is-single { grid-template-columns: 1fr; }
 .hp-row-3 { grid-template-columns: repeat(3, 1fr); }
@@ -139,14 +131,13 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
 .hp-delta svg { width: 16px; height: 16px; }
 .hp-delta.is-down { background: var(--hp-bad-bg); color: var(--hp-bad); }
 .hp-delta.is-up { background: var(--hp-ok-bg); color: var(--hp-ok); }
-.hp-equation { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: auto; padding-top: 8px; }
+.hp-equation { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding-top: 8px; }
 @media (max-width: 640px) { .hp-equation { grid-template-columns: repeat(2, 1fr); } }
 .hp-equation > span { border: 1px solid color-mix(in srgb, var(--hp-on-accent) 28%, transparent); border-radius: 8px; padding: 6px 12px; min-width: 0; }
 .hp-equation > span > span { display: block; font-size: 12px; line-height: 18px; opacity: 0.85; }
 .hp-equation b { display: block; margin-top: 2px; font-size: 14px; line-height: 22px; font-weight: 600; white-space: nowrap; }
 
-.hp-rows { display: flex; flex-direction: column; margin-top: auto; }
-.hp-row-3 .hp-rows { margin-top: 0; }
+.hp-rows { display: flex; flex-direction: column; }
 .hp-row { display: flex; align-items: center; gap: 14px; min-height: 32px; border-top: 1px solid var(--hp-line); padding-block: 4px; min-width: 0; }
 .hp-row-label { font-size: 14px; line-height: 22px; font-weight: 500; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
 .hp-row-sub { display: block; font-size: 12px; line-height: 18px; color: var(--hp-ink-2); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -165,7 +156,7 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
    current hour left); the wrapper stays LTR so the plot never flips
    twice. Every bar is hour-labelled and peak/now are named. */
 .hp-chart-wrap { direction: ltr; overflow-x: auto; scrollbar-width: thin; }
-.hp-chart-wrap svg { width: 100%; min-width: 640px; height: 100px; display: block; }
+.hp-chart-wrap svg { width: 100%; min-width: 640px; height: auto; display: block; }
 .hp-chart-axis { font-size: 12px; fill: var(--hp-ink-2); }
 .hp-chart-bar { fill: var(--hp-accent); opacity: 0.35; }
 .hp-chart-bar.is-peak { opacity: 1; }
@@ -267,7 +258,6 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
   .hp-row-sub { line-height: 16px; }
   .hp-empty { padding-block: 2px; }
   .hp-chart-card .hp-basis { display: none; }
-  .hp-chart-card .hp-chart-wrap svg { min-height: 64px; }
   .hp-equation { padding-top: 6px; }
   .hp-equation > span { padding: 4px 10px; }
 }

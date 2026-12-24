@@ -159,8 +159,10 @@ export function Drawer({ drawer, closeLabel, onClose }) {
  * 1280x100 plot, chronological left-to-right in both languages with
  * the value axis on the left, peak and current hour labelled directly
  * above their bars and the current slot named on the axis. The svg
- * scales with `meet`, never `none`, so fill height cannot stretch
- * bars or type. An all-zero day keeps grid, baseline stubs and axis.
+ * renders at full card width with height from its aspect ratio —
+ * a fixed CSS height letterboxed the plot into the card's centre
+ * with voids either side (live defect 2026-12-25). An all-zero day
+ * uses a shorter plot (64) so the flat baseline stays compact.
  */
 export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, nowLabel, emptyLabel }) {
   const rows = [...(hourly || [])].sort((a, b) => num(a.hour) - num(b.hour));
@@ -172,9 +174,9 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
   const allZero = values.every((value) => value === 0);
   const peakIndex = values.indexOf(Math.max(...values));
   const width = 1280;
-  const height = 100;
-  const base = 80;
-  const top = 16;
+  const height = allZero ? 64 : 100;
+  const base = allZero ? 44 : 80;
+  const top = allZero ? 10 : 16;
   const plotLeft = 56;
   const plotRight = width - 8;
   const slot = (plotRight - plotLeft) / rows.length;
@@ -184,7 +186,9 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
     if (value >= 0) return max > 0 ? (value / max) * (base - top) : 0;
     return min < 0 ? (value / Math.abs(min)) * (height - 12 - base) : 0;
   };
-  const labelEvery = rows.length > 16 ? 3 : rows.length > 10 ? 2 : 1;
+  // Every second hour on a full day: every third left the axis
+  // sparse against a full-width plot (live defect 2026-12-25).
+  const labelEvery = rows.length > 10 ? 2 : 1;
   const grid = allZero
     ? [
         { y: top, label: null },
@@ -207,7 +211,7 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
   };
 
   return (
-    <span className="hp-chart-wrap">
+    <span className={`hp-chart-wrap ${allZero ? "is-empty" : ""}`}>
       <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={ariaLabel}>
         {grid.map((line, index) => (
           <g key={index}>
@@ -255,7 +259,7 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
                   {peakLabel}
                 </text>
               ) : null}
-              {isNow && !isPeak ? (
+              {isNow && !isPeak && !allZero ? (
                 <text className="hp-chart-label" x={x + barWidth / 2} y={Math.max(y - 8, 12)} textAnchor="middle">
                   {nowLabel}
                 </text>

@@ -590,6 +590,40 @@ test("B1: first-day empty state uses the real counts", async () => {
   expect(screen.queryByText("جهّز وغلّف")).toBeNull();
   expect(screen.queryByText("سلّم أو اشحن")).toBeNull();
   expect(screen.getAllByTestId(/^orders-stage-/)).toHaveLength(6);
+  // The card is sized to the message, not stretched full height
+  // with a void above and below it (HAMED 2026-12-25), and the
+  // stage name lives only on the rail — no duplicate list title.
+  const queue = screen.getByTestId("orders-queue");
+  expect(queue.className).not.toContain("flex-1");
+  expect(queue.className).toContain("shrink-0");
+  const empty = screen.getByTestId("orders-queue-empty");
+  expect(empty.className).not.toContain("h-full");
+  expect(empty.className).not.toContain("py-10");
+  expect(screen.getAllByText("بانتظار التأكيد")).toHaveLength(1);
+  expect(screen.getByTestId("orders-queue-hint").textContent).toContain(
+    "اتصل أو ابعت واتساب",
+  );
+});
+
+test("populated queue: rail is the only stage list, clean separators, rows own the height", async () => {
+  renderPage();
+  await screen.findByTestId("order-row-ORD-100");
+  // No duplicate stage title under the rail; hint stays.
+  expect(screen.getAllByText("بانتظار التأكيد")).toHaveLength(1);
+  expect(screen.getByTestId("orders-queue-hint").textContent).toContain(
+    "اتصل أو ابعت واتساب",
+  );
+  // Separators are the segments' own borders — no floating
+  // chevron icons between tabs.
+  const stages = screen.getAllByTestId(/^orders-stage-/);
+  expect(stages).toHaveLength(6);
+  stages.forEach((tab, index) => {
+    expect(tab.querySelector("svg")).toBeNull();
+    if (index > 0) expect(tab.className).toContain("border-s");
+  });
+  // With rows to scroll, the card still fills the available height.
+  expect(screen.getByTestId("orders-queue").className).toContain("flex-1");
+  expect(screen.queryByTestId("orders-queue-empty")).toBeNull();
 });
 
 test("B4: mutation succeeds but re-read fails — success, reload advice, never 'nothing changed'", async () => {
