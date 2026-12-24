@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useOptionalT } from "@/lib/i18n";
 import { CARD } from "./purchaseUi";
 
-const RECEIPT_STATES = ["draft", "sent", "approved", "partially_received", "received", "closed_short", "cancelled"];
+const RECEIPT_STATES = ["draft", "sent", "partially_received", "received", "closed_short", "cancelled"];
 const PAYMENT_STATES = ["unpaid", "partial", "paid"];
 
 function Pick({ label, value, onChange, allLabel, options, className = "" }) {

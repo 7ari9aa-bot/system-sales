@@ -16,7 +16,7 @@ import { decimalToCents } from '@/shared/cents'
  * Purchasing, wired to the shop: GET suppliers (with the server's own
  * statement balance), GET purchase-orders, POST suppliers, POST
  * purchase-orders (line = a real catalog variant from pos/stock, never a
- * typed name the server cannot stock), POST …/approve, POST …/receive,
+ * typed name the server cannot stock), POST …/receive,
  * POST …/cancel, POST supplier-payments. It used to keep three invented
  * Saudi suppliers and two orders in local state that evaporated on tab
  * switch, in SAR for every shop.
@@ -62,10 +62,10 @@ interface StockRow {
 
 const STATUS_LABELS: Record<string, string> = {
   draft: 'مسودة',
-  approved: 'معتمد',
   sent: 'مرسل إلى المورد',
   partially_received: 'مستلم جزئيًا',
   received: 'مستلم',
+  closed_short: 'مغلق على ناقص',
   cancelled: 'ملغي',
 }
 
@@ -372,24 +372,7 @@ export const PurchasingView: FC<{ readonly platform: Platform }> = ({ platform }
                       <td>{PAYMENT_STATUS_LABELS[po.payment_status] ?? po.payment_status}</td>
                       <td>
                         <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                          {po.status === 'draft' && (
-                            <button
-                              type="button"
-                              className="boot__button"
-                              disabled={busy}
-                              onClick={() =>
-                                void run(
-                                  async () => {
-                                    await platform.http.request(`purchase-orders/${po.id}/approve`, { method: 'POST' })
-                                  },
-                                  'اعتُمد أمر الشراء على الخادم.',
-                                )
-                              }
-                            >
-                              اعتماد
-                            </button>
-                          )}
-                          {(po.status === 'approved' || po.status === 'sent' || po.status === 'partially_received') && (
+                          {(po.status === 'draft' || po.status === 'sent' || po.status === 'partially_received') && (
                             <button
                               type="button"
                               className="boot__button"

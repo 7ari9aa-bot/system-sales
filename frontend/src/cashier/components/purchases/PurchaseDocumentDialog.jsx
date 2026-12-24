@@ -10,9 +10,9 @@ import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { useOptionalT } from "@/lib/i18n";
 import { CARD_SOFT, ERROR_ALERT, STRIP, WARN_ALERT, useDir } from "./purchaseUi";
 
-// Only an approved (or already sent) order may go to the supplier: a draft
-// is still being decided, and a received/cancelled document is history.
-const SENDABLE = ["approved", "sent"];
+// A draft (or already sent) order may go to the supplier — there is no
+// approval step; a received/cancelled document is history.
+const SENDABLE = ["draft", "sent"];
 
 /**
  * Print / send preview for one purchase document. Totals and the WhatsApp
@@ -103,9 +103,7 @@ export function PurchaseDocumentDialog({ open, onOpenChange, order, supplierPhon
         <style>{`@media print { body * { visibility: hidden !important; } #purchase-document, #purchase-document * { visibility: visible !important; } #purchase-document { position: fixed; inset: 0; } }`}</style>
         {!sendable && (
           <p className={WARN_ALERT}>
-            {status === "draft"
-              ? t("pur.approveBeforeSend", "اعتمد الطلب أولًا قبل إرساله للمورد")
-              : t("pur.notSendable", "هذا المستند لا يُرسل للمورد في حالته الحالية")}
+            {t("pur.notSendable", "هذا المستند لا يُرسل للمورد في حالته الحالية")}
           </p>
         )}
         {sendable && !whatsappUrl && !docQuery.isLoading && <p className={WARN_ALERT}>{t("pur.noPhone", "لا رقم هاتف للمورد")}</p>}

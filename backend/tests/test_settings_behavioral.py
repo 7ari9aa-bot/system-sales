@@ -133,7 +133,7 @@ class TestSettingBehavioralChanges:
 class TestRegistryCount:
     """Verify the registry count matches documentation."""
 
-    def test_registry_has_139_keys(self):
+    def test_registry_has_138_keys(self):
         # Base e4ae6f00 carries 133, not the audit's 135 (main 08ae13b2): the
         # settings-system merge net-removed two keys on the way. 133 -> 135 with the
         # two `voice.*` keys (settings Phase 5, G9: recording mode + transcript
@@ -141,10 +141,18 @@ class TestRegistryCount:
         # (notifications layer; the count was not moved then, which is how
         # this test went red on main — Review Team 2 moved it). 140 -> 139
         # when `voice.recording_mode` was removed with the recorded-dead
-        # inbound-call layer (2026-12-22); transcript retention stays. A key
+        # inbound-call layer (2026-12-22); transcript retention stays.
+        # 139 -> 141 with the two barcode-label keys
+        # (`print.label_size` / `print.label_show_price`, wired 2026-12-24;
+        # the count was not moved then). 141 -> 140 when
+        # `inventory.show_channel_allocation` was removed with channel stock
+        # allocation (#489). 140 -> 138 when the purchase-order approval
+        # settings (`purchasing.approval_required` /
+        # `purchasing.approval_threshold`) were removed with the approval
+        # workflow (2026-12-24). A key
         # added to the registry without this number moving is how the docs
         # drift from the code.
-        assert len(REGISTRY) == 139
+        assert len(REGISTRY) == 138
 
     def test_all_keys_are_unique(self):
         keys = [d.key for d in REGISTRY.values()]

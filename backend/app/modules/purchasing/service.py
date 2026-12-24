@@ -1287,37 +1287,6 @@ class PurchaseService:
             raise ConflictError(f"supplier invoice '{ref}' is already recorded for this supplier")
 
     @staticmethod
-    async def _maybe_auto_approve(
-        session: AsyncSession,
-        tenant_id: UUID,
-        order: PurchaseOrder,
-        actor_user_id: UUID | None,
-    ) -> bool:
-        """The approval setting, applied the same way at create and draft edit.
-
-        Approval not required and the total below the threshold (or no
-        threshold): the draft is approved on the spot, ready to send.
-        Otherwise it stays draft for a manager's explicit approve. A draft
-        EDITED down under the threshold therefore leaves draft state —
-        the screen must report the returned status, not assume "draft".
-        """
-        if order.status != "draft":
-            return False
-        approval_required = await SettingsService(session, tenant_id).value(
-            "purchasing.approval_required"
-        )
-        threshold = await SettingsService(session, tenant_id).value("purchasing.approval_threshold")
-        if approval_required:
-            return False
-        if threshold and Decimal(order.total) >= Decimal(str(threshold)):
-            return False
-        order.status = "approved"
-        order.approved_at = datetime.now(UTC)
-        order.approved_by_user_id = actor_user_id
-        await session.flush()
-        return True
-
-    @staticmethod
     async def create(
         session: AsyncSession,
         tenant_id: UUID,
@@ -1500,7 +1469,6 @@ class PurchaseService:
                 order.note = (order.note or "").replace(
                     " [centralized]", ""
                 ) + " [requires HQ approval]"
-        await PurchaseService._maybe_auto_approve(session, tenant_id, order, created_by)
 
         await _record(
             session,
@@ -1597,7 +1565,7 @@ class PurchaseService:
     ) -> PurchaseOrder:
         """Edit a DRAFT order: lines, supplier, dates, invoice, terms.
 
-        Draft only — once approved/sent the document is what the supplier
+        Draft only — once sent the document is what the supplier
         was told, and once goods arrive it is history. Lines, when given,
         replace the whole set (with inline new models allowed, same rules
         as create); the total and document charges are recomputed.
@@ -1785,9 +1753,6 @@ class PurchaseService:
             base = order.supplier_invoice_date or order.order_date
             order.due_date = base + timedelta(days=order.payment_terms_days)
         await session.flush()
-        # Same approval rule as create: an edit that brings the draft
-        # under the threshold (approval not required) approves it.
-        await PurchaseService._maybe_auto_approve(session, tenant_id, order, actor_user_id)
         await _record(
             session,
             tenant_id,
@@ -1827,12 +1792,8 @@ class PurchaseService:
         ).scalar_one_or_none()
         if order is None:
             raise NotFoundError("purchase order not found")
-        if order.status not in ("approved", "sent"):
-            raise ConflictError(
-                f"only an approved order can be sent (it is {order.status}); approve it first"
-                if order.status == "draft"
-                else f"a {order.status} purchase order cannot be sent"
-            )
+        if order.status not in ("draft", "sent"):
+            raise ConflictError(f"a {order.status} purchase order cannot be sent")
         order.status = "sent"
         order.sent_at = datetime.now(UTC)
         order.sent_channel = channel
@@ -2226,57 +2187,6 @@ class PurchaseService:
         }
 
     @staticmethod
-    async def _assert_approved_for_receipt(session, tenant_id, order) -> None:
-        """A draft held by the approval setting/threshold cannot receive stock."""
-        if order.status != "draft":
-            return
-        approval_required = await SettingsService(session, tenant_id).value(
-            "purchasing.approval_required"
-        )
-        threshold = await SettingsService(session, tenant_id).value("purchasing.approval_threshold")
-        if approval_required or (threshold and Decimal(order.total) >= Decimal(str(threshold))):
-            raise ConflictError(
-                "this purchase order is still a draft awaiting approval; "
-                "it cannot be received before it is approved"
-            )
-
-    @staticmethod
-    async def approve(
-        session: AsyncSession,
-        tenant_id: UUID,
-        po_id: UUID,
-        actor_user_id: UUID | None = None,
-    ) -> PurchaseOrder:
-        """The approval transition the approval setting always promised (INV-09)."""
-        order = (
-            await session.execute(
-                select(PurchaseOrder)
-                .where(PurchaseOrder.tenant_id == tenant_id, PurchaseOrder.id == po_id)
-                .with_for_update()
-            )
-        ).scalar_one_or_none()
-        if order is None:
-            raise NotFoundError("purchase order not found")
-        if order.status != "draft":
-            raise ConflictError(
-                f"only a draft purchase order can be approved (it is {order.status})"
-            )
-        order.status = "approved"
-        order.approved_at = datetime.now(UTC)
-        order.approved_by_user_id = actor_user_id
-        await session.flush()
-        await _record(
-            session,
-            tenant_id,
-            actor_user_id,
-            "purchase_order.approved",
-            "purchase_order",
-            order.id,
-            _order_snapshot(order),
-        )
-        return order
-
-    @staticmethod
     async def receive(
         session: AsyncSession,
         tenant_id: UUID,
@@ -2299,7 +2209,6 @@ class PurchaseService:
             raise ConflictError("a cancelled purchase order cannot be received")
         if order.status == "closed_short":
             raise ConflictError("a closed-short purchase order cannot receive more goods")
-        await PurchaseService._assert_approved_for_receipt(session, tenant_id, order)
 
         lines = await PurchaseService._lines_in(session, tenant_id, order.id)
         # INV-01: a partially received order (goods receipt) still owes only
@@ -3575,7 +3484,6 @@ class GoodsReceiptService:
             raise ConflictError("cannot receive against a closed-short purchase order")
         if order.status == "received":
             raise ConflictError("this purchase order is already fully received")
-        await PurchaseService._assert_approved_for_receipt(session, tenant_id, order)
 
         clean = await GoodsReceiptService._validate_lines(session, tenant_id, order, lines)
 
@@ -3775,7 +3683,6 @@ class GoodsReceiptService:
             raise ConflictError("cannot receive against a cancelled purchase order")
         if order.status == "closed_short":
             raise ConflictError("cannot receive against a closed-short purchase order")
-        await PurchaseService._assert_approved_for_receipt(session, tenant_id, order)
         over_receipt_allowed = bool(
             await SettingsService(session, tenant_id).value("purchasing.allow_over_receipt")
         )

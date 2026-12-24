@@ -7,7 +7,7 @@ Design rules (backend design doc, phase 2):
   * A PURCHASE ORDER NEVER ADDS STOCK. Only a POSTED goods receipt does (D5): the order says
     what was ordered, the receipt says what arrived, and the stock movement references the
     receipt. A receipt may be partial, so the order walks
-    draft -> approved -> sent -> partially_received -> received -> cancelled.
+    draft -> sent -> partially_received -> received / closed_short / cancelled.
   * Stock enters/leaves only through InventoryService.move(), never by writing the ledger here
     (reason 'purchase' in, 'supplier_return' out, reference_type = the document).
   * A supplier's balance is never stored. It is computed from received orders, payments and
@@ -53,7 +53,6 @@ SUPPLIER_STATUSES: frozenset[str] = frozenset({"active", "inactive"})
 PO_STATUSES: frozenset[str] = frozenset(
     {
         "draft",
-        "approved",
         "sent",
         "partially_received",
         "received",
@@ -110,11 +109,13 @@ class PurchaseOrder(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, B
     """What was ORDERED. It never adds stock — only a posted goods receipt does (D5).
 
     allowed status values:
-      draft | approved | sent | partially_received | received | cancelled
+      draft | sent | partially_received | received | closed_short | cancelled
 
-    The lifecycle is a document's: the order is written, approved, sent to the
-    supplier, then received (in parts, so `partially_received` is a real state)
-    until it is fully `received` or cancelled.
+    The lifecycle is a document's: the order is written as a draft, sent to
+    the supplier, then received (in parts, so `partially_received` is a real
+    state) until it is fully `received`, closed short, or cancelled. There
+    is no approval step (removed 2026-12-24): a draft may be sent or
+    received directly.
 
     `received_at` is the moment the order became FULLY received — a partial
     receipt does not set it, the receipt carries that moment. The database
@@ -135,13 +136,15 @@ class PurchaseOrder(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, B
         UUID(as_uuid=True), ForeignKey("warehouses.id", ondelete="RESTRICT")
     )
     order_date: Mapped[date] = mapped_column(Date)
-    # allowed: draft | approved | sent | partially_received | received | cancelled
+    # allowed: draft | sent | partially_received | received | closed_short | cancelled
     # (payment state is derived, not stored)
     # (31 chars, not 15: `partially_received` is 18 characters long.)
     status: Mapped[str] = mapped_column(String(31), server_default="draft")
     total: Mapped[Decimal] = mapped_column(MONEY, server_default="0")
     note: Mapped[str | None] = mapped_column(String(255), nullable=True)
     received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Dormant history: the approval step was removed 2026-12-24, but orders
+    # approved before that keep who/when. Nothing writes these any more.
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     approved_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
@@ -192,8 +195,7 @@ class PurchaseOrder(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, B
     __table_args__ = (
         UniqueConstraint("tenant_id", "number", name="uq_purchase_orders_tenant_number"),
         CheckConstraint(
-            "status IN ('draft','approved','sent','partially_received','received',"
-            "'closed_short','cancelled')",
+            "status IN ('draft','sent','partially_received','received','closed_short','cancelled')",
             name="ck_purchase_orders_status",
         ),
         CheckConstraint("total >= 0", name="ck_purchase_orders_total"),

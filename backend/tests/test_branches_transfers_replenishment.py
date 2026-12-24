@@ -137,12 +137,6 @@ async def test_incoming_counts_transfers_and_open_orders_for_the_destination(
     )
     await InventoryService.ship_transfer(db, tenant_ctx.tenant_id, transfer.id)
 
-    from app.modules.settings.registry import Scope
-    from app.modules.settings.service import SettingsService
-
-    await SettingsService(db, tenant_ctx.tenant_id).set(
-        "purchasing.approval_required", True, scope=Scope.TENANT
-    )
     order = await PurchaseService.create(
         db,
         tenant_ctx.tenant_id,
@@ -151,14 +145,10 @@ async def test_incoming_counts_transfers_and_open_orders_for_the_destination(
         lines=[{"variant_id": str(variant.id), "quantity": 4, "unit_cost": "10.00"}],
         created_by=tenant_ctx.user.id,
     )
-    # A draft order is not ordered yet: not incoming until approved.
-    draft_row = await _row(db, tenant_ctx, variant, second.id)
-    assert draft_row["incoming_transfers"] == 6
-    assert draft_row["incoming_purchases"] == 0
-    assert draft_row["incoming"] == 6
-
-    await PurchaseService.approve(db, tenant_ctx.tenant_id, order.id, tenant_ctx.user.id)
+    # No approval step: a draft order is pending incoming from creation.
+    assert order.status == "draft"
     row = await _row(db, tenant_ctx, variant, second.id)
+    assert row["incoming_transfers"] == 6
     assert row["incoming_purchases"] == 4
     assert row["incoming"] == 10
     assert row["on_hand"] == 1  # incoming never inflates the shelf
@@ -249,7 +239,7 @@ async def test_generate_without_policy_and_purchase_approval_creates_draft_order
     result = await approve_reorder_suggestion(sugg.id, _ctx(db, tenant_ctx), body=None)
     assert result["source"] == "purchase"
     assert result["purchase_order_id"]
-    assert result["purchase_order_status"] in ("draft", "approved")
+    assert result["purchase_order_status"] == "draft"
 
     again = await ReplenishmentService.generate_suggestions(
         db, tenant_ctx.tenant_id, warehouse_id=first.id
@@ -346,14 +336,7 @@ async def test_draft_purchase_order_reduces_the_suggestion(db, tenant_ctx) -> No
     """A draft order partially covering the gap shrinks, not duplicates."""
     _product, variant, first = await _variant(db, tenant_ctx, stock=1)
     await StockLevelService.set_reorder_level(db, tenant_ctx.tenant_id, variant.id, 10)
-    from app.modules.settings.registry import Scope
-    from app.modules.settings.service import SettingsService
-
-    # Without approval the order auto-approves and counts as incoming, not
-    # pending; this test is about the DRAFT remainder.
-    await SettingsService(db, tenant_ctx.tenant_id).set(
-        "purchasing.approval_required", True, scope=Scope.TENANT
-    )
+    # A draft order counts as pending purchases in the projection.
     await PurchaseService.create(
         db,
         tenant_ctx.tenant_id,

@@ -352,8 +352,6 @@ export const posApi = {
   purchaseOrderBarcodeLabels: (id) => api(`/purchase-orders/${seg(id)}/barcode-labels`),
   assignMissingBarcodes: async (id, intent) =>
     post(`/purchase-orders/${seg(id)}/barcode-labels/assign-missing`, {}, needIntent(intent)),
-  approvePurchaseOrder: async (id, intent) =>
-    post(`/purchase-orders/${seg(id)}/approve`, undefined, needIntent(intent)),
   variantCost: (id) => api(`/variant-costs/${seg(id)}`),
   variantCostHistory: (id) => api(`/variant-costs/${seg(id)}/history`),
 

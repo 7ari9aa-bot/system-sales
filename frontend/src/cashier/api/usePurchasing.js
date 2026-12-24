@@ -206,8 +206,6 @@ export const useUpdatePurchaseOrder = () =>
   useIntentMutation(({ id, payload }, intent) => posApi.updatePurchaseOrder(id, payload, intent));
 export const useCloseShortPurchaseOrder = () =>
   useIntentMutation(({ id, payload }, intent) => posApi.closeShortPurchaseOrder(id, payload, intent));
-export const useApprovePurchaseOrder = () =>
-  useIntentMutation(({ id }, intent) => posApi.approvePurchaseOrder(id, intent));
 export const useAssignMissingBarcodes = () =>
   useIntentMutation(({ id }, intent) => posApi.assignMissingBarcodes(id, intent));
 export const useSendPurchaseOrder = () =>

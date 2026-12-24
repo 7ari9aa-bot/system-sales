@@ -74,7 +74,7 @@ class TestPresetComposition:
         assert merged["orders.reserve_on"] == "create"
         # Leaf (enterprise):
         assert merged["pos.max_discount_pct"] == 10.0
-        assert merged["purchasing.approval_required"] is True
+        assert merged["purchasing.centralized"] is True
 
     def test_apparel_ground_shop_is_standalone_and_holds_only_what_changes(self) -> None:
         # No parent: the preset lists only the nine keys that differ from the registry
@@ -298,7 +298,7 @@ class TestAtomicApplyWithAudit:
         # A key from the middle (omnichannel):
         assert await svc.value("inventory.auto_reserve") is True
         # A key from the leaf (enterprise):
-        assert await svc.value("purchasing.approval_required") is True
+        assert await svc.value("purchasing.centralized") is True
 
     @pytest.mark.asyncio
     async def test_apply_unknown_preset_raises(self, db) -> None:

@@ -22,7 +22,6 @@ export const RECEIPT_TONE = {
   received: TONE.done,
   closed_short: TONE.progress,
   partially_received: TONE.progress,
-  approved: TONE.waiting,
   sent: TONE.waiting,
   draft: TONE.waiting,
   cancelled: TONE.cancelled,

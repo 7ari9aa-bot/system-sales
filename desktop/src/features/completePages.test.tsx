@@ -192,7 +192,7 @@ describe('<PurchasingView> real suppliers and orders', () => {
             number: 'PO-7',
             supplier_id: 's1',
             order_date: '2026-12-10',
-            status: 'approved',
+            status: 'draft',
             total: '2000.00',
             paid: '500.00',
             balance: '1500.00',
@@ -213,6 +213,8 @@ describe('<PurchasingView> real suppliers and orders', () => {
     render(<PurchasingView platform={platform} />)
     await waitFor(() => expect(screen.getByText('PO-7')).toBeTruthy())
     expect(screen.getByText('مورد القماش')).toBeTruthy()
+    // No approval step: a draft receives directly, with no approve button.
+    expect(screen.queryByText('اعتماد')).toBeNull()
     fireEvent.click(screen.getByText('تسجيل الاستلام'))
     await waitFor(() =>
       expect(

@@ -138,8 +138,8 @@ async def test_draft_moves_nothing_then_partial_receipt_with_damaged_units(db, t
         lines=[{"variant_id": str(var.id), "quantity": 100, "unit_cost": "10.00"}],
         receive_now=False,
     )
-    # Draft (or auto-approved): ordered is not arrived.
-    assert po.status in ("draft", "approved")
+    # Draft: ordered is not arrived.
+    assert po.status == "draft"
     assert await _on_hand(db, tenant_ctx, var) == 0
     assert await CostService.get(db, tenant_ctx.tenant_id, var.id) is None
 

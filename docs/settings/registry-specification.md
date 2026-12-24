@@ -1,6 +1,6 @@
 # Settings Registry Specification
 
-> Source of truth: `backend/app/modules/settings/registry.py` — 140 settings.
+> Source of truth: `backend/app/modules/settings/registry.py` — 138 settings.
 > This document is **generated** from the code by `backend/scripts/dev/gen_registry_spec.py`.
 > If the code and this table disagree, the code wins; run the script to regenerate.
 
@@ -115,12 +115,10 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `inventory.safety_stock_default` | number | 0 | TENANT, WAREHOUSE | normal | validated | 0 | 1000000 | ✅ | — | retail, fnb, wholesale |
 | `inventory.low_stock_threshold` | number | 2 | TENANT | normal | validated | 0 | 10000 | ✅ | — | all |
 
-## Purchasing (5 settings)
+## Purchasing (3 settings)
 
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `purchasing.approval_required` | bool | false | TENANT, BRANCH | normal | validated | — | — | ✅ | — | all |
-| `purchasing.approval_threshold` | number | 0 | TENANT, BRANCH | normal | validated | 0 | — | ✅ | — | all |
 | `purchasing.allow_partial_receipt` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
 | `purchasing.allow_over_receipt` | bool | false | TENANT | normal | validated | — | — | ✅ | — | retail, fnb, wholesale |
 | `purchasing.centralized` | bool | false | TENANT | normal | validated | — | — | ✅ | — | all |

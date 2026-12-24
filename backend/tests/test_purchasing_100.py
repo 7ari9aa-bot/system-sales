@@ -117,13 +117,7 @@ async def test_draft_edit_replaces_lines_and_terms(db, tenant_ctx):
     supplier = await _supplier(db, tenant_ctx, payment_terms_days=15)
     var = await _variant(db, tenant_ctx)
     var2 = await _variant(db, tenant_ctx)
-    # Approval threshold keeps it a draft: edit is a draft-only operation.
-    from app.modules.settings.registry import Scope
-    from app.modules.settings.service import SettingsService
-
-    await SettingsService(db, tenant_ctx.tenant_id).set(
-        "purchasing.approval_required", True, scope=Scope.TENANT
-    )
+    # A created order is a draft: edit is a draft-only operation.
     order = await PurchaseService.create(
         db,
         tenant_ctx.tenant_id,
@@ -147,7 +141,10 @@ async def test_draft_edit_replaces_lines_and_terms(db, tenant_ctx):
     assert edited.due_date == date(2027, 1, 5)
     lines = await PurchaseService._lines_in(db, tenant_ctx.tenant_id, order.id)
     assert [ln.variant_id for ln in lines] == [var2.id]
-    await PurchaseService.approve(db, tenant_ctx.tenant_id, order.id, tenant_ctx.user.id)
+    # Once sent it is what the supplier was told: no longer editable.
+    await PurchaseService.mark_sent(
+        db, tenant_ctx.tenant_id, order.id, actor_user_id=tenant_ctx.user.id
+    )
     with pytest.raises(ConflictError):
         await PurchaseService.update_draft(db, tenant_ctx.tenant_id, order.id, note="too late")
 
@@ -662,7 +659,6 @@ async def test_payable_alerts_sweep_rings_owner_bell(db, tenant_ctx):
 # --- Adversarial blockers: double-pay, returns credit, charges edges ------
 
 from app.modules.purchasing.service import SupplierReturnService  # noqa: E402
-from app.modules.settings.service import SettingsService  # noqa: E402
 
 
 async def _received(db, tenant_ctx, supplier, var, qty=10, cost="100.00", **kw):
@@ -818,10 +814,8 @@ async def test_summary_reconciles_with_supplier_credit(db, tenant_ctx):
     assert summary["open_payable"] >= D("600.00")
 
 
-async def test_draft_edit_clearing_vat_freeze_and_auto_approve(db, tenant_ctx):
+async def test_draft_edit_clearing_vat_freeze(db, tenant_ctx):
     t = tenant_ctx.tenant_id
-    svc = SettingsService(db, t)
-    await svc.set("purchasing.approval_threshold", 500)
     sup, var = await _supplier(db, tenant_ctx), await _variant(db, tenant_ctx)
     order = await PurchaseService.create(
         db,
@@ -837,7 +831,7 @@ async def test_draft_edit_clearing_vat_freeze_and_auto_approve(db, tenant_ctx):
         payment_terms_days=30,
         expected_at=date(2026, 12, 20),
     )
-    assert order.status == "draft"  # over threshold
+    assert order.status == "draft"  # no approval step, whatever the total
     # Edit lines only: charged VAT amount is frozen, not re-derived.
     edited = await PurchaseService.update_draft(
         db,
@@ -846,7 +840,7 @@ async def test_draft_edit_clearing_vat_freeze_and_auto_approve(db, tenant_ctx):
         lines=[{"variant_id": str(var.id), "quantity": 8, "unit_cost": "100.00"}],
     )
     assert edited.vat_amount == D("140.00") and edited.status == "draft"
-    # Explicit nulls clear; dropping under threshold auto-approves.
+    # Explicit nulls clear; the order stays an editable draft.
     edited = await PurchaseService.update_draft(
         db,
         t,
@@ -866,7 +860,7 @@ async def test_draft_edit_clearing_vat_freeze_and_auto_approve(db, tenant_ctx):
     assert edited.supplier_id is None and edited.note is None
     assert edited.supplier_invoice_ref is None and edited.expected_at is None
     assert edited.discount_amount == D("0.00") and edited.freight_amount == D("0.00")
-    assert edited.status == "approved"
+    assert edited.status == "draft"
 
 
 async def test_return_good_only_receipt_cost_charges_and_cap(db, tenant_ctx):

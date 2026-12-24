@@ -14,7 +14,7 @@ import { useOptionalT } from "@/lib/i18n";
 import { CARD_SOFT, ERROR_ALERT, MoneyBlock, PAYMENT_TONE, Pill, RECEIPT_TONE, STRIP, methodLabel, useDir, useStateLabels } from "./purchaseUi";
 
 const ARRIVED = ["received", "partially_received", "closed_short"];
-const OPEN = ["draft", "approved", "sent", "partially_received"];
+const OPEN = ["draft", "sent", "partially_received"];
 
 /**
  * Invoice profile (deep-linked ?invoice=<id>): lines are the big surface
@@ -26,7 +26,7 @@ const OPEN = ["draft", "approved", "sent", "partially_received"];
 export default function PurchaseDetailsDialog({
   open, onOpenChange, order, onPay, onReceive, onCancel, busy, error,
   canWrite = true, canPay = true, receipts = [], receiptsState = {},
-  payments = [], paymentsState = {}, onSupplier, onEdit, onCloseShort, onApprove,
+  payments = [], paymentsState = {}, onSupplier, onEdit, onCloseShort,
   onPrintSend, onBarcode, onReversePayment,
   onPartialDraft, onPartialConfirm, onPostReceipt, onCancelReceipt,
   partialBusy = false, partialError = null, todayIso = "",
@@ -256,11 +256,6 @@ export default function PurchaseDetailsDialog({
             {error && <p role="alert" className={ERROR_ALERT}>{error}</p>}
 
             <div className="mt-auto flex flex-col gap-2">
-              {order.receipt === "draft" && onApprove && (
-                <Button className="min-h-11 font-bold" disabled={busy || !canWrite}
-                  title={canWrite ? undefined : t("pur.needsPermission", "اطلب من صاحب المحل يفتح لك صلاحية تسجيل التوريدات.")}
-                  onClick={() => onApprove(order)}>{t("pur.approve", "اعتماد الطلب")}</Button>
-              )}
               {supplierInactive && arrived && toMinor(order.balance) > 0 && (
                 <p className={`${STRIP} px-3 py-2 text-xs font-semibold text-muted-foreground`}>
                   {t("pur.supplierInactivePay", "هذا المورد موقوف — فعّله قبل تسجيل دفعة")}

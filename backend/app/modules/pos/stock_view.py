@@ -185,9 +185,10 @@ PurchaseOrderLine = table(  # noqa: N816
     column("quantity_closed_short"),
     column("removed_at"),
 )
-#: Purchase orders that are really on their way. A draft is not ordered yet and
-#: a received/cancelled order has nothing left to arrive.
-OPEN_PO_STATUSES = ("approved", "sent", "partially_received")
+#: Purchase orders with goods still to arrive. A draft is pending incoming
+#: (there is no approval step between writing and sending any more); a
+#: received/cancelled order has nothing left to arrive.
+OPEN_PO_STATUSES = ("draft", "sent", "partially_received")
 # inventory's warehouses, declared light for the same reason: a warehouse id typed into the filter
 # has to be checked against THIS shop's branches, and that is not worth a pos -> inventory.models
 # edge. Only the columns the check reads are declared.

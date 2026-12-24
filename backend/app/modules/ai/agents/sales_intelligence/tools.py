@@ -3421,7 +3421,7 @@ _PURCHASES_SQL = (
     "LEFT JOIN suppliers s ON s.id = po.supplier_id AND s.tenant_id = po.tenant_id "
     "WHERE po.tenant_id = :tenant_id "
     "AND po.status IN ('received', 'partially_received', 'closed_short',"
-    " 'draft', 'approved', 'sent') "
+    " 'draft', 'sent') "
     "AND po.order_date >= :start_date AND po.order_date < :end_date" + workspace_predicate("po")[0]
 )
 
@@ -6430,7 +6430,7 @@ async def _si_purchases(
             _sql(
                 "SELECT COALESCE(SUM(po.total) FILTER (WHERE po.status <> 'cancelled'), 0) "
                 "AS purchased, COUNT(*) FILTER (WHERE po.status <> 'cancelled') AS orders, "
-                "COUNT(*) FILTER (WHERE po.status IN ('draft', 'approved', 'sent', "
+                "COUNT(*) FILTER (WHERE po.status IN ('draft', 'sent', "
                 "'partially_received')) AS pending "
                 "FROM purchase_orders po "
                 "JOIN suppliers s ON s.id = po.supplier_id AND s.tenant_id = po.tenant_id "

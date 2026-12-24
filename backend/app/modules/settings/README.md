@@ -219,12 +219,10 @@ Seasons and collections are not settings keys: they are managed lists
 `fe2026120526`), edited in the apparel options panel, and offered by the
 product form instead of a free-text season.
 
-### `purchasing` — purchase orders and receiving (5 keys)
+### `purchasing` — purchase orders and receiving (3 keys)
 
 | Key | Label | Default | Segments |
 |---|---|---|---|
-| `purchasing.approval_required` | PO Requires Approval | `False` | |
-| `purchasing.approval_threshold` | Approval Threshold Amount | `0` | |
 | `purchasing.allow_partial_receipt` | Allow Partial Receipt | `True` | |
 | `purchasing.allow_over_receipt` | Allow Over Receipt | `False` | retail, fnb, wholesale |
 | `purchasing.centralized` | Centralized Purchasing | `False` | |

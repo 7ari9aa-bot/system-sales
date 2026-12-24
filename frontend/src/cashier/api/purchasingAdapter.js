@@ -20,7 +20,6 @@ export const RETURN_SETTLEMENTS = ["credit", "cash", "replace"];
 
 export const RECEIPT_LABEL = {
   draft: "مسودة",
-  approved: "طلب من مورد",
   sent: "طلب من مورد",
   partially_received: "استلام جزئي",
   received: "مستلمة",
@@ -682,9 +681,7 @@ export function purchasingErrorMessage(err) {
   if (/cheque_due_date cannot be before/i.test(text)) return "تاريخ استحقاق الشيك قبل تاريخ الدفع";
   if (/paid_on cannot be in the future/i.test(text)) return "تاريخ الدفع لا يمكن أن يكون في المستقبل";
   if (/did not come out of a cash drawer/i.test(text)) return "هذه الدفعة لم تخرج من درج، فلا تعود إليه";
-  if (/awaiting approval/i.test(text)) return "هذه المسودة بانتظار الاعتماد قبل الاستلام";
-  if (/only a draft purchase order can be approved/i.test(text)) return "الاعتماد للمسودات فقط";
-  if (/only an approved order can be sent/i.test(text)) return "اعتمد الطلب أولًا قبل إرساله";
+  if (/cannot be sent/i.test(text)) return "لا يُرسل هذا الطلب للمورد في حالته الحالية";
   if (/good units received/i.test(text)) return "الكمية المرتجعة أكبر من السليم المستلم على هذه الفاتورة";
   if (/open a shift|OPEN shift/i.test(text)) return "الدفع النقدي يتطلب وردية مفتوحة";
   if (/still returnable/i.test(text)) return "الكمية المرتجعة أكبر من المتاح للإرجاع على هذه الفاتورة";
