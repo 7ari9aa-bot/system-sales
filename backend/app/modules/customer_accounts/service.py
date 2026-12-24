@@ -42,6 +42,7 @@ class CustomerAccountService:
         *,
         credit_limit: object = None,
         note: str | None = None,
+        due_days: int | None = None,
     ) -> CustomerAccount:
         """Opt a customer in to credit. Calling it again edits the terms, it never duplicates."""
         limit = None
@@ -65,13 +66,19 @@ class CustomerAccountService:
         row = await CustomerAccountService._locked(session, tenant_id, customer_id)
         if row is None:
             row = CustomerAccount(
-                tenant_id=tenant_id, customer_id=customer_id, credit_limit=limit, note=note
+                tenant_id=tenant_id,
+                customer_id=customer_id,
+                credit_limit=limit,
+                note=note,
+                due_days=due_days,
             )
             session.add(row)
         else:
             row.credit_limit = limit
             if note is not None:
                 row.note = note
+            if due_days is not None:
+                row.due_days = due_days
         await session.flush()
         return row
 
@@ -110,6 +117,7 @@ class CustomerAccountService:
         customer_id: uuid.UUID,
         *,
         limit: int = 200,
+        before_seq: int | None = None,
     ) -> list[CustomerLedgerEntry]:
         rows = (
             await session.execute(
@@ -118,6 +126,7 @@ class CustomerAccountService:
                     CustomerLedgerEntry.tenant_id == tenant_id,
                     CustomerLedgerEntry.customer_id == customer_id,
                 )
+                .where(CustomerLedgerEntry.seq < before_seq if before_seq is not None else True)
                 .order_by(CustomerLedgerEntry.seq.desc())
                 .limit(max(1, min(limit, 1000)))
             )
@@ -219,7 +228,7 @@ class CustomerAccountService:
             raise ConflictError("هذا العميل لا عليه مديونية")
         if value > current:
             raise ConflictError(f"المبلغ أكبر من المديونية ({current}). سجّل الزيادة كعربون إن أردت")
-        return await CustomerAccountService._post(
+        entry = await CustomerAccountService._post(
             session,
             tenant_id,
             customer_id,
@@ -229,6 +238,10 @@ class CustomerAccountService:
             actor_user_id=actor_user_id,
             current=current,
         )
+        from app.modules.customer_accounts.installments import InstallmentService
+
+        await InstallmentService.allocate_payment(session, tenant_id, customer_id, entry, value)
+        return entry
 
     @staticmethod
     async def take_deposit(
@@ -410,7 +423,7 @@ class CustomerAccountService:
         if already is not None:
             raise ConflictError("عُكس هذا القيد بالفعل")
         current = await CustomerAccountService.balance(session, tenant_id, customer_id)
-        return await CustomerAccountService._post(
+        entry = await CustomerAccountService._post(
             session,
             tenant_id,
             customer_id,
@@ -423,6 +436,11 @@ class CustomerAccountService:
             current=current,
             already_signed=True,
         )
+        if original.entry_type == "payment":
+            from app.modules.customer_accounts.installments import InstallmentService
+
+            await InstallmentService.deallocate_entry(session, tenant_id, original.id)
+        return entry
 
     # ---- internals ----
 

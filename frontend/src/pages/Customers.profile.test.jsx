@@ -14,6 +14,9 @@ import Customers from "./Customers";
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
 vi.mock("@/lib/api", () => ({ api: apiMock, apiCached: apiMock, peekCache: () => null }));
+vi.mock("@/hooks/useNotificationSounds", () => ({
+  useNotificationSounds: () => ({ playFor: vi.fn() }),
+}));
 vi.mock("@/components/customers/CustomerDrawer", () => ({
   default: ({ customer }) =>
     customer ? <div role="dialog" aria-label="سجل العميل">{customer.name}</div> : null,

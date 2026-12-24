@@ -6,6 +6,7 @@ import { useI18n, useT } from "@/lib/i18n";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
 import { createIntentKeys } from "@/lib/intentKeys";
 import { cn } from "@/lib/utils";
+import CustomerInstallments from "./CustomerInstallments";
 import {
   ENTRY_LABEL_KEYS,
   balanceWords,
@@ -119,6 +120,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
   // ---- terms (open / edit): pos:override ----
   const [limitInput, setLimitInput] = useState("");
   const [noteInput, setNoteInput] = useState("");
+  const [dueDaysInput, setDueDaysInput] = useState("");
   const [termsBusy, setTermsBusy] = useState(false);
   const [termsError, setTermsError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -127,6 +129,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
     // a half-typed limit for one customer must never land on another.
     setLimitInput(account?.credit_limit != null ? String(account.credit_limit) : "");
     setNoteInput(account?.note || "");
+    setDueDaysInput(account?.due_days != null ? String(account.due_days) : "");
     setTermsError(null);
   }, [customerId, account?.customer_id]);
 
@@ -149,7 +152,11 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
     try {
       const saved = await api(`/customer-accounts/${customerId}`, {
         method: "PUT",
-        body: { credit_limit: creditLimit, note: noteInput.trim() || null },
+        body: {
+          credit_limit: creditLimit,
+          note: noteInput.trim() || null,
+          due_days: dueDaysInput.trim() === "" ? null : Number(dueDaysInput),
+        },
       });
       setAccount(saved);
       setNotice(t("customerAccount.terms.saved"));
@@ -260,6 +267,80 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
     }
   }
 
+  const reversedIds = new Set(statement.map((e) => e.reverses_entry_id).filter(Boolean));
+  const [statementBusy, setStatementBusy] = useState(false);
+
+  async function loadOlderStatement() {
+    const last = statement[statement.length - 1];
+    if (!last || statementBusy) return;
+    setStatementBusy(true);
+    try {
+      const rows = await api(
+        `/customer-accounts/${customerId}/statement?limit=${STATEMENT_LIMIT}&before_seq=${last.seq}`,
+      );
+      if (Array.isArray(rows)) setStatement((prev) => [...prev, ...rows]);
+    } catch (err) {
+      setLoadError(err?.message || t("customerAccount.error.loadAccount"));
+    } finally {
+      setStatementBusy(false);
+    }
+  }
+
+  function downloadStatementCsv() {
+    const lines = [["date", "type", "amount", "balance_after", "reason"]];
+    for (const e of statement) {
+      lines.push([e.created_at, e.entry_type, e.amount, e.balance_after,
+        `"${String(e.reason || "").replaceAll('"', '""')}"`]);
+    }
+    const blob = new Blob(["\ufeff" + lines.map((l) => l.join(",")).join("\n")],
+      { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `statement-${customerName}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function printStatement() {
+    const rows = statement.map((e) =>
+      `<tr><td>${new Date(e.created_at).toLocaleString(isAr ? "ar-EG-u-nu-latn" : "en-US")}</td>` +
+      `<td>${ENTRY_LABEL_KEYS[e.entry_type] ? t(ENTRY_LABEL_KEYS[e.entry_type]) : e.entry_type}</td>` +
+      `<td dir="ltr">${e.amount}</td><td dir="ltr">${e.balance_after}</td>` +
+      `<td>${String(e.reason || "").replaceAll("<", "&lt;")}</td></tr>`).join("");
+    const win = window.open("", "_blank");
+    if (!win) return;
+    win.document.write(
+      `<!doctype html><html dir="${isAr ? "rtl" : "ltr"}" lang="${lang}"><head><meta charset="utf-8">` +
+      `<title>${t("customerAccount.statement.title")} — ${customerName.replaceAll("<", "&lt;")}</title>` +
+      `<style>body{font-family:system-ui;padding:24px}table{width:100%;border-collapse:collapse}` +
+      `td,th{border-bottom:1px solid #ddd;padding:6px;text-align:start}</style></head><body>` +
+      `<h2>${t("customerAccount.statement.title")} — ${customerName.replaceAll("<", "&lt;")}</h2>` +
+      `<p>${balancePhrase(balanceCents)}</p><table><tbody>${rows}</tbody></table>` +
+      `<script>window.print()</script></body></html>`,
+    );
+    win.document.close();
+  }
+
+  async function reverseEntry(entry) {
+    const reason = window.prompt(
+      isAr ? "سبب عكس القيد؟ هيتسجل قيد عكسي بنفس القيمة." : "Reason for reversing? An equal opposite entry is posted.",
+    );
+    if (!reason?.trim() || statementBusy) return;
+    setStatementBusy(true);
+    try {
+      await api(`/customer-accounts/entries/${entry.id}/reverse`, {
+        method: "POST", body: { reason: reason.trim() },
+      });
+      setNotice(isAr ? "اتعكس القيد" : "Entry reversed");
+      setReloadTick((n) => n + 1);
+    } catch (err) {
+      setLoadError(err?.message || (isAr ? "تعذر عكس القيد" : "Could not reverse the entry"));
+    } finally {
+      setStatementBusy(false);
+    }
+  }
+
   return (
     <div className="flex w-full flex-col gap-3">
       <div>
@@ -293,7 +374,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
       )}
 
       {account === null && (
-        <section className="rounded-2xl border border-border bg-card p-5 shadow-2xs">
+        <section className="rounded-2xl border border-border bg-warning-soft/60 p-5 shadow-2xs">
           <Wallet className="h-8 w-8 text-muted-foreground/50" />
           <h5 className="mt-2 text-[15px] font-bold">{t("customerAccount.noAccount.title")}</h5>
           <p className="mt-1 max-w-xl text-[13px] text-muted-foreground">
@@ -308,7 +389,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
       {account && (
         <section
           aria-label={t("customerAccount.balanceLabel")}
-          className="rounded-2xl border border-border bg-card p-5 shadow-2xs"
+          className="rounded-2xl border border-border bg-warning-soft/60 p-5 shadow-2xs"
         >
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -359,7 +440,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
       )}
 
       {account !== undefined && canManage && (
-        <section className="rounded-2xl border border-border bg-card p-5 shadow-2xs">
+        <section className="rounded-2xl border border-border bg-warning-soft/60 p-5 shadow-2xs">
           <h5 className="text-[15px] font-bold">
             {account ? t("customerAccount.terms.title") : t("customerAccount.terms.openTitle")}
           </h5>
@@ -388,6 +469,17 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
                 className="mt-1 h-10 w-full rounded-xl border border-border bg-surface px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-primary/40"
               />
             </label>
+            <label className="block">
+              <span className="text-[12.5px] font-medium text-muted-foreground">
+                {isAr ? "أيام الاستحقاق" : "Due days"}
+              </span>
+              <input
+                value={dueDaysInput}
+                onChange={(e) => setDueDaysInput(e.target.value)}
+                type="number" min="0" max="365" dir="ltr"
+                className="mt-1 h-10 w-24 rounded-xl border border-border bg-surface px-3 text-[13.5px] tabular-nums outline-none focus:ring-2 focus:ring-primary/40"
+              />
+            </label>
             <button
               type="submit"
               disabled={termsBusy}
@@ -407,7 +499,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
       )}
 
       {account && kinds.length > 0 && (
-        <section className="rounded-2xl border border-border bg-card p-5 shadow-2xs">
+        <section className="rounded-2xl border border-border bg-warning-soft/60 p-5 shadow-2xs">
           <h5 className="text-[15px] font-bold">{t("customerAccount.posting.title")}</h5>
           <div role="tablist" aria-label={t("customerAccount.posting.title")} className="mt-3 flex flex-wrap gap-2">
             {kinds.map((k) => (
@@ -498,14 +590,33 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
       )}
 
       {account && (
-        <section className="rounded-2xl border border-border bg-card shadow-2xs">
-          <div className="flex items-center justify-between px-5 py-4">
+        <CustomerInstallments
+          customerId={customerId}
+          owesCents={Math.max(balanceCents, 0)}
+          canManage={canManage}
+          reloadTick={reloadTick}
+        />
+      )}
+
+      {account && (
+        <section className="rounded-2xl border border-border bg-warning-soft/60 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
             <h5 className="text-[15px] font-bold">{t("customerAccount.statement.title")}</h5>
-            {statement.length >= STATEMENT_LIMIT && (
-              <span className="text-[11.5px] text-muted-foreground">
-                {t("customerAccount.statement.latest", { n: STATEMENT_LIMIT })}
-              </span>
-            )}
+            <span className="flex items-center gap-2">
+              {statement.length >= STATEMENT_LIMIT && (
+                <span className="text-[11.5px] text-muted-foreground">
+                  {t("customerAccount.statement.latest", { n: STATEMENT_LIMIT })}
+                </span>
+              )}
+              <button type="button" onClick={printStatement}
+                className="min-h-8 rounded-lg border border-border px-2.5 text-[12px] font-semibold hover:bg-surface">
+                {isAr ? "طباعة" : "Print"}
+              </button>
+              <button type="button" onClick={downloadStatementCsv}
+                className="min-h-8 rounded-lg border border-border px-2.5 text-[12px] font-semibold hover:bg-surface">
+                CSV
+              </button>
+            </span>
           </div>
           {statement.length === 0 ? (
             <p className="px-5 pb-5 text-[13px] text-muted-foreground">
@@ -546,11 +657,25 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
                     >
                       {amountCents > 0 ? "+" : "−"}
                       {money(Math.abs(amountCents))}
+                      {canManage && entry.entry_type !== "reversal" && !reversedIds.has(entry.id) && (
+                        <button type="button" disabled={statementBusy} onClick={() => reverseEntry(entry)}
+                          className="mt-1 block text-[11.5px] font-semibold text-destructive hover:underline disabled:opacity-50">
+                          {isAr ? "عكس القيد" : "Reverse"}
+                        </button>
+                      )}
                     </div>
                   </li>
                 );
               })}
             </ul>
+          )}
+          {statement.length >= STATEMENT_LIMIT && (
+            <div className="border-t border-border p-3 text-center">
+              <button type="button" disabled={statementBusy} onClick={loadOlderStatement}
+                className="min-h-9 rounded-lg border border-border px-4 text-[12.5px] font-semibold hover:bg-surface disabled:opacity-50">
+                {isAr ? "تحميل حركات أقدم" : "Load older entries"}
+              </button>
+            </div>
           )}
         </section>
       )}
@@ -562,7 +687,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
             role="dialog"
             aria-modal="true"
             aria-labelledby="customer-account-confirm-title"
-            className="relative w-full max-w-md space-y-4 rounded-2xl border border-border bg-card p-6 text-foreground shadow-2xl"
+            className="relative w-full max-w-md space-y-4 rounded-2xl border border-border bg-warning-soft/60 p-6 text-foreground shadow-2xl"
           >
             <h3 id="customer-account-confirm-title" className="font-display text-[17px] font-bold">
               {t("customerAccount.confirm.title")}

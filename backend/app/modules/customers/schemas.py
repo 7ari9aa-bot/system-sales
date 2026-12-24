@@ -210,6 +210,9 @@ class CustomerSummaryStats(BaseModel):
     total_lifetime_value: str
     average_lifetime_value: str
     vip_threshold: str
+    archived: int = 0
+    debtors: int = 0
+    overdue: int = 0
 
 
 class CustomerList(BaseModel):
@@ -540,3 +543,39 @@ class MetaOAuthStartOut(BaseModel):
     frontend consumes is the Meta-owned dialog URL it navigates to."""
 
     authorize_url: str
+
+
+class AddressBody(BaseModel):
+    label: str | None = Field(default=None, max_length=63)
+    line1: str = Field(min_length=1, max_length=255)
+    line2: str | None = Field(default=None, max_length=255)
+    city: str | None = Field(default=None, max_length=127)
+    region: str | None = Field(default=None, max_length=127)
+    postal_code: str | None = Field(default=None, max_length=31)
+    country: str | None = Field(default=None, max_length=2)
+    is_default: bool = False
+
+
+class CustomerProfileBody(BaseModel):
+    """Apparel clienteling facts; null clears a field."""
+
+    birthday: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    sizes: list[str] | None = Field(default=None, max_length=12)
+    preferences: str | None = Field(default=None, max_length=500)
+
+
+class ImportBody(BaseModel):
+    content: str = Field(min_length=1, max_length=2_000_000)
+    dry_run: bool = True
+
+
+class ImportErrorRow(BaseModel):
+    line: int
+    reason: str
+
+
+class ImportReport(BaseModel):
+    total: int
+    created: int
+    duplicates: int
+    errors: list[ImportErrorRow]

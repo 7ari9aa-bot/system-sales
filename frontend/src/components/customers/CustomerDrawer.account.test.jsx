@@ -73,4 +73,9 @@ test("the profile opens on the account: balance, statement, settlement", async (
 
   // And nothing links out to the old separate account screen.
   expect(document.querySelector('a[href^="/customers/account"]')).toBeNull();
+
+  // Scroll only when data overflows: auto, never a fixed scroll area.
+  expect(document.querySelector('[class*="overflow-y-scroll"], [class*="overflow-scroll"]')).toBeNull();
+  const body = document.querySelector(".overflow-y-auto");
+  expect(body).toBeTruthy();
 });

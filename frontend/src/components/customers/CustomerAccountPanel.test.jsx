@@ -52,6 +52,7 @@ function mockApi({ account = ACCOUNT, statement = STATEMENT } = {}) {
       return Promise.resolve(account);
     }
     if (p.startsWith("/customer-accounts/c-1/statement")) return Promise.resolve(statement);
+    if (p === "/customer-accounts/c-1/installments") return Promise.resolve([]);
     if (opts.method === "PUT") return Promise.resolve({ ...ACCOUNT, credit_limit: opts.body.credit_limit });
     if (opts.method === "POST") {
       return Promise.resolve({ id: "e-3", entry_type: "payment", amount: "-100.00", balance_after: "150.00" });
@@ -168,4 +169,14 @@ test("Escape cancels the confirmation without posting", async () => {
   fireEvent.keyDown(document, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(apiMock.mock.calls.some(([, o]) => o?.method === "POST")).toBe(false);
+});
+
+test("account cards sit on the warm tinted surface, not white", async () => {
+  const { container } = renderPanel();
+  await screen.findByText("دين عليه");
+  const balance = screen.getByLabelText("رصيد الحساب");
+  expect(balance.className).toContain("bg-warning-soft/60");
+  expect(container.querySelectorAll(".bg-card").length).toBe(0);
+  // No fixed scroll area: the statement grows with its rows.
+  expect(container.querySelector('[class*="overflow-y-scroll"], [class*="overflow-scroll"]')).toBeNull();
 });

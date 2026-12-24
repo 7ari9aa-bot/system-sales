@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Search,
   Loader2,
@@ -13,12 +13,13 @@ import {
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { PageHeader, Badge } from "@/components/dashboard/ui";
 import { formatCurrency } from "@/lib/dashboardData";
-import { api, apiCached, peekCache } from "@/lib/api";
+import { api, apiCached, apiUrl, peekCache } from "@/lib/api";
 import { useI18n, useT } from "@/lib/i18n";
 import CustomerDrawer from "@/components/customers/CustomerDrawer";
 import { whatsappHref } from "@/lib/phoneLinks";
 import { customerInitials, isTopCustomer } from "@/lib/customerIdentity";
 import { cn } from "@/lib/utils";
+import { useNotificationSounds } from "@/hooks/useNotificationSounds";
 
 export default function Customers() {
   const t = useT();
@@ -38,6 +39,29 @@ export default function Customers() {
   const [reloadAttempt, setReloadAttempt] = useState(0);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [receivables, setReceivables] = useState(null);
+  const [dueList, setDueList] = useState([]);
+  const { playFor } = useNotificationSounds();
+  const overdueSeenRef = useRef(null);
+  useEffect(() => {
+    let alive = true;
+    Promise.all([
+      api("/customer-accounts/receivables/summary").catch(() => null),
+      api("/customer-accounts/installments/due?within_days=7").catch(() => []),
+    ]).then(([summary, due]) => {
+      if (!alive) return;
+      setReceivables(summary);
+      setDueList(Array.isArray(due) ? due : []);
+      const overdue = summary?.overdue_count ?? 0;
+      // Sound axis: ring the shared chime (user's sound setting + quiet
+      // hours honoured inside playFor) only when overdue grows.
+      if (overdueSeenRef.current !== null && overdue > overdueSeenRef.current) {
+        playFor({ kind: "customer_installment_overdue" });
+      }
+      overdueSeenRef.current = overdue;
+    });
+    return () => { alive = false; };
+  }, [reloadAttempt]);
 
   // Add-customer form (B12): the page had no way to create a customer at all — the
   // only path was entering name+phone in the POS during a sale. The form posts to
@@ -48,6 +72,61 @@ export default function Customers() {
   const [newEmail, setNewEmail] = useState("");
   const [savingCustomer, setSavingCustomer] = useState(false);
   const [addError, setAddError] = useState(null);
+  const [importReport, setImportReport] = useState(null);
+  const [importContent, setImportContent] = useState("");
+  const [importBusy, setImportBusy] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+
+  async function handleImportFile(file) {
+    if (!file) return;
+    const content = await file.text();
+    setImportContent(content);
+    setImportBusy(true);
+    try {
+      setImportReport(await api("/customers/import", { method: "POST", body: { content, dry_run: true } }));
+    } catch (err) {
+      setImportReport({ error: err?.message || (isAr ? "تعذر قراءة الملف" : "Could not read the file") });
+    } finally { setImportBusy(false); }
+  }
+
+  async function confirmImport() {
+    if (!importContent || importBusy) return;
+    setImportBusy(true);
+    try {
+      const report = await api("/customers/import", { method: "POST", body: { content: importContent, dry_run: false } });
+      setImportReport(report);
+      setImportContent("");
+      setReloadAttempt((a) => a + 1);
+    } catch (err) {
+      setImportReport({ error: err?.message || (isAr ? "تعذر الاستيراد" : "Import failed") });
+    } finally { setImportBusy(false); }
+  }
+
+  async function handleExport() {
+    const params = new URLSearchParams();
+    if (filterSegment !== "all") params.set("segment", filterSegment);
+    if (debouncedQuery) params.set("search", debouncedQuery);
+    // api() is JSON-only; the CSV is fetched with the session cookie and
+    // handed to the browser as a file (same pattern as import errors).
+    const res = await fetch(apiUrl(`/customers/export.csv?${params.toString()}`), {
+      credentials: "include",
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = new Blob(["\ufeff", await res.blob()], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "customers.csv"; a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleRestore(customer) {
+    try {
+      await api(`/customers/${customer.id}/unarchive`, { method: "POST" });
+      setReloadAttempt((a) => a + 1);
+    } catch (err) {
+      setError(err?.message || (isAr ? "تعذر استعادة العميل" : "Could not restore the customer"));
+    }
+  }
 
   // Escape closes the add-customer dialog (unless a save is in flight, same
   // rule as the backdrop click).
@@ -189,10 +268,18 @@ export default function Customers() {
           <div className="flex items-center gap-2">
             <a
               href="/customers/merge-review"
-              className="inline-flex items-center h-9 px-3.5 rounded-xl border border-border bg-card text-[13px] font-semibold text-foreground hover:bg-surface transition-colors"
+              className="inline-flex items-center h-9 px-3.5 rounded-xl border border-border bg-warning-soft/60 text-[13px] font-semibold text-foreground hover:bg-surface transition-colors"
             >
               {isAr ? "مراجعة دمج الهويات" : "Identity merge review"}
             </a>
+            <button type="button" onClick={() => { setImportReport(null); setShowImport(true); }}
+              className="inline-flex h-9 items-center rounded-xl border border-border bg-warning-soft/60 px-3.5 text-[13px] font-semibold hover:bg-surface">
+              {isAr ? "استيراد CSV" : "Import CSV"}
+            </button>
+            <button type="button" onClick={handleExport}
+              className="inline-flex h-9 items-center rounded-xl border border-border bg-warning-soft/60 px-3.5 text-[13px] font-semibold hover:bg-surface">
+              {isAr ? "تصدير" : "Export"}
+            </button>
             <button
               type="button"
               onClick={() => { setAddError(null); setShowAddForm(true); }}
@@ -205,8 +292,42 @@ export default function Customers() {
         }
       />
 
+      {receivables && (Number(receivables.total_owed) > 0 || Number(receivables.deposits_held) > 0) && (
+        <section aria-label={isAr ? "ملخص التحصيل" : "Receivables summary"}
+          className="rounded-2xl border border-border bg-warning-soft/60 px-4 py-3 shadow-2xs">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-[12.5px]">
+            <span><span className="text-muted-foreground">{isAr ? "إجمالي الدين " : "Total owed "}</span>
+              <strong className="tabular-nums text-destructive">{formatCurrency(Number(receivables.total_owed))}</strong>
+              <span className="text-muted-foreground"> ({receivables.debtors} {isAr ? "عميل" : "customers"})</span></span>
+            <span><span className="text-muted-foreground">{isAr ? "متأخر " : "Overdue "}</span>
+              <strong className="tabular-nums text-destructive">{formatCurrency(Number(receivables.overdue_amount))}</strong>
+              <span className="text-muted-foreground"> ({receivables.overdue_count} {isAr ? "قسط" : "installments"})</span></span>
+            <span><span className="text-muted-foreground">{isAr ? "مستحق خلال 7 أيام " : "Due in 7 days "}</span>
+              <strong className="tabular-nums">{formatCurrency(Number(receivables.due_next_7_days))}</strong></span>
+            <span><span className="text-muted-foreground">{isAr ? "عربون محتجَز " : "Deposits held "}</span>
+              <strong className="tabular-nums text-success">{formatCurrency(Number(receivables.deposits_held))}</strong></span>
+          </div>
+          {dueList.length > 0 && (
+            <ul className="mt-2 flex flex-wrap gap-1.5">
+              {dueList.slice(0, 8).map((d) => (
+                <li key={d.installment_id}>
+                  <button type="button" onClick={() => setSelected({ id: d.customer_id, name: d.customer_name })}
+                    className={cn("min-h-8 rounded-lg px-2.5 text-[12px] font-medium",
+                      d.overdue ? "bg-destructive/10 text-destructive" : "bg-surface text-foreground")}>
+                    {d.customer_name} · {formatCurrency(Number(d.remaining))} ·{" "}
+                    {d.overdue
+                      ? (isAr ? `متأخر ${d.days_overdue} يوم` : `${d.days_overdue}d overdue`)
+                      : d.due_date}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       {/* Toolbar & Filters */}
-      <div className="rounded-2xl border border-border bg-card p-4 space-y-4 shadow-2xs">
+      <div className="rounded-2xl border border-border bg-warning-soft/60 p-4 space-y-4 shadow-2xs">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           {/* Search */}
           <div className="relative flex-1">
@@ -253,6 +374,13 @@ export default function Customers() {
             { id: "active", label: isAr ? "النشطون" : "Active", count: metrics?.active },
             { id: "blocked", label: isAr ? "المحظورون" : "Blocked", count: metrics?.blocked },
             { id: "has_phone", label: isAr ? "لديهم هاتف مسجل" : "With Phone" },
+            { id: "loyal", label: isAr ? "أوفياء" : "Loyal" },
+            { id: "at_risk", label: isAr ? "معرضون للفقد" : "At risk" },
+            { id: "lapsed", label: isAr ? "منقطعون" : "Lapsed" },
+            { id: "debtors", label: isAr ? "عليهم دين" : "Owe money", count: summary?.debtors },
+            { id: "overdue", label: isAr ? "أقساط متأخرة" : "Overdue installments", count: summary?.overdue },
+            { id: "deposits", label: isAr ? "لهم عربون" : "Hold deposits" },
+            { id: "archived", label: isAr ? "المؤرشفون" : "Archived", count: summary?.archived },
           ].map((seg) => (
             <button
               key={seg.id}
@@ -299,9 +427,9 @@ export default function Customers() {
       )}
 
       {/* Rich Table */}
-      <div className="rounded-2xl bg-card border border-border overflow-hidden shadow-2xs">
+      <div className="rounded-2xl bg-warning-soft/60 border border-border overflow-hidden shadow-2xs">
         {/* B-15: cards on mobile — the 760px table cut contact/status/actions off-screen. */}
-        <div className="max-h-[680px] divide-y divide-border overflow-y-auto sm:hidden">
+        <div className="max-h-[680px] divide-y divide-border overflow-y-auto scrollbar-thin sm:hidden">
           {filtered.map((customer) => {
             const wa = !customer.is_blocked ? whatsappHref(customer.phone) : null;
             return (
@@ -330,7 +458,7 @@ export default function Customers() {
             );
           })}
         </div>
-        <div className="hidden overflow-auto sm:block">
+        <div className="hidden overflow-auto scrollbar-thin sm:block">
           <table className="w-full min-w-[760px] table-fixed text-left">
             <colgroup>
               <col style={{ width: "44px" }} />
@@ -426,13 +554,20 @@ export default function Customers() {
                     {/* Actions */}
                     <td className="px-5 py-3.5 text-center" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => setSelected(customer)}
-                          className="min-h-10 px-2.5 rounded-lg border border-border bg-card hover:bg-surface text-[11.5px] font-semibold text-foreground transition-colors"
-                        >
-                          {isAr ? "سجل العميل" : "Customer record"}
-                        </button>
+                        {filterSegment === "archived" ? (
+                          <button type="button" onClick={() => handleRestore(customer)}
+                            className="min-h-10 px-2.5 rounded-lg border border-border bg-warning-soft/60 hover:bg-surface text-[11.5px] font-semibold">
+                            {isAr ? "استعادة" : "Restore"}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setSelected(customer)}
+                            className="min-h-10 px-2.5 rounded-lg border border-border bg-warning-soft/60 hover:bg-surface text-[11.5px] font-semibold text-foreground transition-colors"
+                          >
+                            {isAr ? "سجل العميل" : "Customer record"}
+                          </button>
+                        )}
                         {!customer.is_blocked && whatsappHref(customer.phone) && (
                           <a
                             href={whatsappHref(customer.phone)}
@@ -522,7 +657,7 @@ export default function Customers() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="add-customer-title"
-            className="relative w-full max-w-md rounded-2xl bg-card border border-border shadow-2xl p-6 space-y-4 text-foreground"
+            className="relative w-full max-w-md rounded-2xl bg-warning-soft/60 border border-border shadow-2xl p-6 space-y-4 text-foreground"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -615,6 +750,53 @@ export default function Customers() {
                 </button>
               </div>
             </form>
+          </section>
+        </div>
+      )}
+
+      {showImport && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => !importBusy && setShowImport(false)}>
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-xs" />
+          <section role="dialog" aria-modal="true" aria-labelledby="import-customers-title"
+            className="relative w-full max-w-md space-y-3 rounded-2xl border border-border bg-warning-soft/60 p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}>
+            <h3 id="import-customers-title" className="font-display text-[16px] font-bold">
+              {isAr ? "استيراد عملاء من CSV" : "Import customers from CSV"}
+            </h3>
+            <p className="text-[12.5px] text-muted-foreground">
+              {isAr
+                ? "الأعمدة: name, phone, email, tags (أو الاسم، الهاتف، البريد، وسوم). هنعاين الأول ونقولك المكرر والغلط قبل ما نكتب أي حاجة."
+                : "Columns: name, phone, email, tags. We preview first and report duplicates and bad rows before writing anything."}
+            </p>
+            <input type="file" accept=".csv,text/csv" aria-label={isAr ? "ملف CSV" : "CSV file"}
+              onChange={(e) => handleImportFile(e.target.files?.[0])}
+              className="w-full text-[13px]" />
+            {importBusy && <p role="status" className="text-[12.5px] text-muted-foreground">{isAr ? "جارٍ المعالجة…" : "Working…"}</p>}
+            {importReport?.error && <p role="alert" className="text-[12.5px] text-destructive">{importReport.error}</p>}
+            {importReport && !importReport.error && (
+              <div role="status" className="rounded-xl bg-surface px-3 py-2 text-[12.5px]">
+                {isAr
+                  ? `إجمالي ${importReport.total} · هيتضاف ${importReport.created} · مكرر ${importReport.duplicates} · أخطاء ${importReport.errors.length}`
+                  : `Total ${importReport.total} · to add ${importReport.created} · duplicates ${importReport.duplicates} · errors ${importReport.errors.length}`}
+                {importReport.errors.slice(0, 5).map((e) => (
+                  <div key={e.line} className="text-destructive">
+                    {isAr ? `سطر ${e.line}: ${e.reason}` : `Line ${e.line}: ${e.reason}`}
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={importBusy} onClick={() => setShowImport(false)}
+                className="h-9 rounded-xl border border-border px-4 text-[13px] font-medium hover:bg-surface disabled:opacity-50">
+                {isAr ? "إغلاق" : "Close"}
+              </button>
+              {importContent && importReport && !importReport.error && (
+                <button type="button" disabled={importBusy || importReport.created === 0} onClick={confirmImport}
+                  className="h-9 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">
+                  {isAr ? `استيراد ${importReport.created}` : `Import ${importReport.created}`}
+                </button>
+              )}
+            </div>
           </section>
         </div>
       )}
