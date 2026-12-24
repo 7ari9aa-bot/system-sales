@@ -119,6 +119,7 @@ class PipecatRelayCall:
         user_id,
         send_audio: AudioSender,
         send_transcript: TranscriptSender | None = None,
+        voice_config: dict | None = None,
         redis_client=None,
         ready_timeout_seconds: float = READY_TIMEOUT_SECONDS,
         generation: str | None = None,
@@ -133,6 +134,8 @@ class PipecatRelayCall:
         self.generation = generation or new_generation()
         self._tenant_id = tenant_id
         self._user_id = user_id
+        #: Shop carrier config (dialect/shop/greeting), announced to the unit.
+        self._voice_config = voice_config
         self._send_audio = send_audio
         self._send_transcript = send_transcript
         self._redis = redis_client if redis_client is not None else make_voice_redis()
@@ -202,6 +205,7 @@ class PipecatRelayCall:
                 tenant_id=self._tenant_id,
                 user_id=self._user_id,
                 generation=self.generation,
+                voice_config=self._voice_config,
             )
         )
 
@@ -600,6 +604,7 @@ async def build_pipecat_call(
     user_id,
     send_audio: AudioSender,
     send_transcript: TranscriptSender | None = None,
+    voice_config: dict | None = None,
 ) -> PipecatRelayCall:
     """Open one relayed call and return it ready (or raise, honestly)."""
     call = PipecatRelayCall(
@@ -608,6 +613,7 @@ async def build_pipecat_call(
         user_id=user_id,
         send_audio=send_audio,
         send_transcript=send_transcript,
+        voice_config=voice_config,
     )
     await call.start()
     return call

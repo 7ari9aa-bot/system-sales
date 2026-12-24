@@ -417,3 +417,94 @@ async def shop_voice_settings(session, tenant_id, agent_id=None) -> ShopVoiceSet
 def call_config_for(settings: ShopVoiceSettings) -> dict[str, str]:
     """The session config a call is opened with: one voice, and a persona that is never empty."""
     return session_start_config(resolve_voice_profile(settings))
+
+
+#: The opening line the Pipecat carrier SPEAKS (Sawtak synthesis, not a model
+#: generation), per shop dialect. The carrier used to speak one fixed فصحى
+#: sentence for every shop — an Egyptian shop heard «أهلًا بك في فهرست، تفضّل
+#: بسؤالك» from an assistant whose brain then answered in Egyptian. The line
+#: is composed here, where the shop's dialect and name are known, and rides
+#: the relay announcement to the workers unit. Gender-neutral by construction
+#: (no جاهز/جاهزة): the Sawtak voice is operator-chosen and its presentation
+#: is not in any catalog this code may guess from.
+PIPECAT_GREETINGS: dict[ArabicDialect, str] = {
+    ArabicDialect.EGYPTIAN: "أهلاً بيك{shop}، معاك مساعدك الصوتي، قولّي أقدر أساعدك في إيه؟",
+    ArabicDialect.GULF: "هلا والله{shop}، معك مساعدك الصوتي، وش أقدر أساعدك فيه؟",
+    ArabicDialect.LEVANTINE: "أهلاً وسهلاً{shop}، معك مساعدك الصوتي، شو بقدر ساعدك فيه؟",
+    ArabicDialect.MOROCCAN: "مرحباً بيك{shop}، معاك المساعد الصوتي ديالك، شنو نقدر نعاونك فيه؟",
+    ArabicDialect.MODERN_STANDARD: "أهلاً بك{shop}، معك مساعدك الصوتي، كيف أستطيع مساعدتك؟",
+}
+
+#: The same carrier lines when a turn or the transcription fails, per
+#: dialect — a failure announced in فصحى to an Egyptian shop is the same
+#: defect as the fixed greeting, at the worst moment.
+PIPECAT_FAILURE_SENTENCES: dict[ArabicDialect, str] = {
+    ArabicDialect.EGYPTIAN: "معلش، مقدرتش أكمّل الإجابة دلوقتي، جرّب تسألني تاني.",
+    ArabicDialect.GULF: "عذراً، ما قدرت أكمّل الإجابة الحين، جرّب تسألني مرة ثانية.",
+    ArabicDialect.LEVANTINE: "عفواً، ما قدرت كمّل الإجابة هلق، جرّب تسألني مرة تانية.",
+    ArabicDialect.MOROCCAN: "سمح ليا، ما قدرتش نكمّل الجواب دابا، عاود سولني.",
+    ArabicDialect.MODERN_STANDARD: "عذرًا، تعذّر إتمام الإجابة الآن. يمكنك إعادة السؤال.",
+}
+PIPECAT_STT_FAILURE_SENTENCES: dict[ArabicDialect, str] = {
+    ArabicDialect.EGYPTIAN: "معلش، مسمعتكش كويس دلوقتي، قولّي تاني.",
+    ArabicDialect.GULF: "عذراً، ما سمعتك زين الحين، قولّي مرة ثانية.",
+    ArabicDialect.LEVANTINE: "عفواً، ما سمعتك منيح هلق، قولّي مرة تانية.",
+    ArabicDialect.MOROCCAN: "سمح ليا، ما سمعتكش مزيان دابا، عاود قولّيا.",
+    ArabicDialect.MODERN_STANDARD: "عذرًا، تعذّر سماع ما قلتَه الآن. يمكنك إعادة المحاولة.",
+}
+
+
+def _clean_shop_name(name: str) -> str:
+    """One line, bounded: the name is spoken and rides the relay bus."""
+    return " ".join(str(name or "").split())[:80]
+
+
+def pipecat_call_config(settings: ShopVoiceSettings) -> dict[str, str]:
+    """What the Pipecat carrier needs from the shop, and nothing else.
+
+    Dialect, language, shop name and the composed greeting. The personality
+    block deliberately does NOT ride the bus: the brain turn runs in the
+    workers process and composes personality + dialect there exactly as chat
+    does, so sending a second copy would only let the two drift. The agent's
+    stored ``voice_id`` does not ride either — it names a GPT-Live catalog
+    voice, and no honest mapping to a Sawtak voice exists; the Sawtak voice
+    stays the operator's ``SAWTAK_VOICE_ID`` until a per-shop Sawtak catalog
+    is a real setting.
+    """
+    profile = resolve_voice_profile(
+        # The carrier config must never fail on a stale GPT-Live voice id:
+        # it carries no voice, so resolve without one.
+        ShopVoiceSettings(
+            country_code=settings.country_code,
+            language=settings.language,
+            dialect=settings.dialect,
+            shop_name=settings.shop_name,
+        )
+    )
+    dialect = profile.dialect or ArabicDialect.EGYPTIAN
+    shop = _clean_shop_name(settings.shop_name)
+    greeting = PIPECAT_GREETINGS[dialect].format(shop=f" في {shop}" if shop else "")
+    return {
+        "dialect": dialect.value,
+        "language": profile.language,
+        "shop_name": shop,
+        "greeting": greeting,
+    }
+
+
+def carrier_sentences(dialect: str | None) -> tuple[str, str, str]:
+    """(greeting, failure, stt_failure) for a dialect key off the bus.
+
+    An unknown or missing dialect falls back to Egyptian, not فصحى: the
+    reviewed STT setting is ``ar-EG`` and the default shop is Egyptian, so
+    Egyptian is the carrier's honest default register.
+    """
+    try:
+        resolved = ArabicDialect(str(dialect or ""))
+    except ValueError:
+        resolved = ArabicDialect.EGYPTIAN
+    return (
+        PIPECAT_GREETINGS[resolved].format(shop=""),
+        PIPECAT_FAILURE_SENTENCES[resolved],
+        PIPECAT_STT_FAILURE_SENTENCES[resolved],
+    )

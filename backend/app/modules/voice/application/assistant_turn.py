@@ -51,6 +51,7 @@ async def run_voice_turn(
     on_delta=None,
     prefetched_context: str | None = None,
     prefetched_numbers: tuple[str, ...] = (),
+    turn_metrics: dict | None = None,
 ) -> AssistantTurnResult:
     """Answer one spoken turn on the thread its voice session belongs to.
 
@@ -184,6 +185,12 @@ async def run_voice_turn(
                 voice_session_id=session_id,
                 messages=messages,
                 completion_reason=getattr(result, "status", None),
+                latency_breakdown=dict(turn_metrics) if turn_metrics else None,
+                interruption_state=(
+                    str(turn_metrics.get("interruption_reason"))
+                    if turn_metrics and turn_metrics.get("interrupted")
+                    else None
+                ),
             )
             await session.flush()
     except Exception:  # noqa: BLE001 - the answer outranks the bookkeeping

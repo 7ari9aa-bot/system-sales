@@ -63,6 +63,13 @@ LIVE: dict[str, str] = {
     "app.modules.voice.application.client_delegation": "client-side tool delegation from the loop",
     "app.modules.voice.application.transport": "transport abstraction used by the stream",
     "app.modules.voice.application.voice_profile": "shop persona -> provider session config",
+    "app.modules.voice.application.turn_metrics": (
+        "per-turn latency/confidence persistence + p50/p95 + carrier-minute pricing, "
+        "written by the workers unit, read by GET /voice/metrics"
+    ),
+    "app.modules.voice.application.readiness": (
+        "voice readiness checklist behind GET /voice/readiness (flag both services, keys, origin)"
+    ),
     "app.modules.voice.runtime.selector": (
         "VOICE_RUNTIME resolution: off by default, gpt_live reversible, pipecat on workers"
     ),

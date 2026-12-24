@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 845,
-    "sha256": "063ea09233b23517191ff2c1c44f2c6566cdeb48f5ff7187b02ea9d4f8d77e36",
-    "typed_operations": 474
+    "operations": 847,
+    "sha256": "023d4b1e6831318846f13cb0655c484d7e8a033a333f7cf8d78174ae6d21096b",
+    "typed_operations": 476
   },
   "spec": {
     "components": {
@@ -124119,6 +124119,216 @@
           "summary": "Set Variant Price",
           "tags": [
             "catalog"
+          ]
+        }
+      },
+      "/api/v1/voice/metrics": {
+        "get": {
+          "description": "Per-turn latency p50/p95, interruptions and STT confidence, this shop.\n\nReads the persisted ``voice_turns.latency_breakdown`` rows the carrier\nnow writes — the numbers used to live only in log lines, so \"how slow\nis voice\" had no answer a screen could show.",
+          "operationId": "voice_metrics_api_v1_voice_metrics_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "days",
+              "required": false,
+              "schema": {
+                "default": 7,
+                "title": "Days",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "additionalProperties": true,
+                    "title": "Response Voice Metrics Api V1 Voice Metrics Get",
+                    "type": "object"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Voice Metrics",
+          "tags": [
+            "voice"
+          ]
+        }
+      },
+      "/api/v1/voice/readiness": {
+        "get": {
+          "description": "One checklist proving the voice path before a call tries it.\n\nFlag on both services (workers presence over Redis), provider config\nrefusals named, kill switch, relay bus, frontend origin. Booleans and\nrefusal names only — no secret ever leaves through here, and no paid\nsession is opened to answer it.",
+          "operationId": "voice_readiness_api_v1_voice_readiness_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "additionalProperties": true,
+                    "title": "Response Voice Readiness Api V1 Voice Readiness Get",
+                    "type": "object"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Voice Readiness",
+          "tags": [
+            "voice"
           ]
         }
       },

@@ -49,6 +49,7 @@ import uuid
 from collections import deque
 from collections.abc import Awaitable, Callable
 
+from app.modules.voice.application.voice_profile import carrier_sentences
 from app.workers.voice.sawtak_tts import (
     MAX_SENTENCE_CHARS,
     SawtakClient,
@@ -67,29 +68,20 @@ WIRE_RATE = 24000
 #: Silero VAD + Deepgram STT rate inside the pipeline.
 PIPELINE_RATE = 16000
 
-#: What the caller hears when the brain could not finish. A failure
-#: announcement, not an answer: it claims no figure and promises no
-#: retry — the owner decides whether to ask again. Silence after a
-#: question is the failure users report as a dead agent.
-FAILURE_SENTENCE = "عذرًا، تعذّر إتمام الإجابة الآن. يمكنك إعادة السؤال."
-#: What the caller hears when transcription itself failed. Without it
-#: an STT error is an ErrorFrame nobody speaks: the caller said
-#: something, heard silence, and concludes the agent is dead.
-STT_FAILURE_SENTENCE = "عذرًا، تعذّر سماع ما قلتَه الآن. يمكنك إعادة المحاولة."
+#: Carrier sentences (greeting, turn failure, STT failure) are composed
+#: per shop dialect in ``voice_profile`` and ride the relay announcement
+#: into ``build_call_session`` — one fixed فصحى line for every shop was
+#: the Batch J defect. These defaults are the Egyptian forms (the
+#: reviewed STT register is ar-EG and the default shop is Egyptian),
+#: used only when no shop config reached the unit. A failure
+#: announcement claims no figure and promises no retry — the owner
+#: decides whether to ask again; silence after a question is the
+#: failure users report as a dead agent.
+GREETING_SENTENCE, FAILURE_SENTENCE, STT_FAILURE_SENTENCE = carrier_sentences("egyptian")
 #: Repeated transcription failures do not repeat the announcement
 #: back-to-back; one spoken failure per window is information, a loop
 #: of them is noise billed per sentence.
 STT_FAILURE_COOLDOWN_SECONDS = 10.0
-#: The first sound of a Pipecat call. A silent open reads as a broken
-#: call (HAMED, 2026-12-18: «مفيش صوت»): the caller must hear that the
-#: assistant is present and be invited to speak, exactly as the
-#: GPT-Live path greets on open. Gender-neutral فصحى, so it stays true
-#: whichever Sawtak voice the operator selected.
-# One utterance, one synthesis request: as two sentences the second
-# request only started after the first had streamed at ~1x realtime,
-# leaving a 77 ms margin before the caller heard a gap (production
-# 2026-12-19) — any jitter turned that margin into chopped speech.
-GREETING_SENTENCE = "أهلًا بك في فهرست، تفضّل بسؤالك."
 #: If Deepgram never confirms finalization after VAD stop, pending
 #: final chunks flush as one turn after this bound instead of being
 #: silently discarded by the next speech start. Finalization normally
@@ -126,6 +118,63 @@ BARGE_IN_MIN_WORDS = 2
 #: transcripts lag or never reach the word floor (STT hiccup): a
 #: cough does not last this long, a person talking over the bot does.
 BARGE_IN_SUSTAINED_SECONDS = 1.2
+
+#: One-word Egyptian stop commands. The two-word floor above exists for
+#: backchannels («تمام», «أيوه»), but «استنى» over an answer is not a
+#: backchannel — it is the caller telling the bot to stop, and making
+#: them say a second word (or wait out the sustained bound) while the
+#: answer keeps playing is the complaint. A closed set, matched on the
+#: whole normalised utterance only: «خلاص كده» already passes the word
+#: floor, and a stop word inside a longer sentence is not this rule.
+BARGE_IN_STOP_WORDS = frozenset(
+    {
+        "استنى",
+        "استني",
+        "وقف",
+        "وقفي",
+        "خلاص",
+        "بس",
+        "لا",
+        "لأ",
+        "ثانيه",
+        "لحظه",
+        "اسمعني",
+        "اسمعيني",
+        "stop",
+        "wait",
+    }
+)
+
+_STOP_WORD_MARKS = "ًٌٍَُِّْٰـ"
+_STOP_WORD_FOLD = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ة": "ه", "ى": "ي"})
+
+
+def is_stop_word_utterance(text: str) -> bool:
+    """True when the whole utterance is one Egyptian stop command."""
+    cleaned = "".join(char for char in (text or "") if char not in _STOP_WORD_MARKS)
+    cleaned = cleaned.translate(_STOP_WORD_FOLD).strip(" .!؟?،,؛;:«»\"'")
+    words = cleaned.split()
+    return len(words) == 1 and words[0].lower() in BARGE_IN_STOP_WORDS
+
+
+def sentence_carries_numeral(text: str) -> bool:
+    """True when a streamed sentence states a figure in any spelling.
+
+    Streamed deltas are a DRAFT: the numbers gate (grounding) judges the
+    final answer, and a draft sentence already spoken cannot be
+    unspoken. So a sentence carrying a numeral — digits (Western or
+    Arabic-Indic), spelled Arabic («خمسمية»), spelled English — is held
+    for the gated final text, while number-free prose streams for
+    latency. The spelled readers are the grounding gate's own, so the
+    carrier and the gate agree on what a figure is.
+    """
+    if any(char.isdigit() for char in text or ""):
+        return True
+    from app.modules.ai.arabic_numbers import spelled_values
+    from app.modules.ai.english_numbers import english_values
+
+    return bool(spelled_values(text or "") or english_values(text or ""))
+
 
 #: The analyzers the probe constructed, kept for the first pipeline
 #: build to consume. Probing used to construct, throw away, and let
@@ -825,6 +874,7 @@ class PipecatCallSession:
         tts=None,
         output=None,
         pending_input=None,
+        usage=None,
     ) -> None:
         self._worker = worker
         self._runner = runner
@@ -835,6 +885,11 @@ class PipecatCallSession:
         #: Shared with InputProcessor: caller bytes queued but not yet
         #: consumed, the bound that keeps Pipecat's own queues finite.
         self._pending_input = pending_input if pending_input is not None else {"bytes": 0}
+        #: Carrier usage in PCM bytes, shared with the output processor:
+        #: caller audio in (Deepgram bills the streamed duration) and
+        #: answer audio out (Sawtak synthesis). The service books the
+        #: minutes into ai_usage when the call ends.
+        self._usage = usage if usage is not None else {"stt_bytes": 0, "tts_bytes": 0}
         self._dropped_input_frames = 0
         self._session_id = str(session_id)
         self._run_task: asyncio.Task | None = None
@@ -850,6 +905,11 @@ class PipecatCallSession:
         """Wait until a provider failure ends this call; returns why."""
         await self._fatal.wait()
         return self.fatal_reason or "pipeline_failed"
+
+    def usage_seconds(self) -> tuple[float, float]:
+        """(stt_seconds, tts_seconds) of carrier audio this call moved."""
+        rate = WIRE_RATE * 2  # PCM16 mono bytes per second
+        return self._usage["stt_bytes"] / rate, self._usage["tts_bytes"] / rate
 
     async def greet(self) -> None:
         """Opening greeting, called by the unit after ready commits."""
@@ -968,6 +1028,8 @@ class PipecatCallSession:
                         self._dropped_input_frames,
                     )
                 continue
+            # Only admitted audio reaches Deepgram, so only it books.
+            self._usage["stt_bytes"] += len(chunk)
             self._pending_input["bytes"] += len(chunk)
             await self._worker.queue_frame(
                 InputAudioRawFrame(audio=chunk, sample_rate=WIRE_RATE, num_channels=1)
@@ -1079,6 +1141,8 @@ def build_call_session(
     send_transcript: TranscriptSink | None = None,
     stt_service=None,
     turn_analyzer=None,
+    voice_config: dict | None = None,
+    on_turn_metrics=None,
 ) -> PipecatCallSession:
     """Assemble the pipeline. Imports Pipecat — call only for a real call.
 
@@ -1154,6 +1218,14 @@ def build_call_session(
     # Caller bytes queued into the pipeline but not yet consumed by
     # InputProcessor; PipecatCallSession.queue_audio bounds it.
     pending_input: dict[str, int] = {"bytes": 0}
+    # Carrier audio bytes (STT in / TTS out) for budget booking.
+    usage: dict[str, int] = {"stt_bytes": 0, "tts_bytes": 0}
+    # Shop carrier sentences: the greeting the API composed for this
+    # shop's dialect/name wins; failure lines follow the same dialect.
+    _config = voice_config or {}
+    _dialect = str(_config.get("dialect") or "egyptian")
+    _greeting_default, _failure_sentence, _stt_failure_sentence = carrier_sentences(_dialect)
+    _greeting_sentence = str(_config.get("greeting") or "").strip() or _greeting_default
 
     class InputProcessor(FrameProcessor):
         """24 kHz -> 16 kHz for Silero/STT, nothing else.
@@ -1430,6 +1502,13 @@ def build_call_session(
             #: stops. A one-word backchannel («تمام») never does.
             self._interruption_candidate = False
             self._candidate_task: asyncio.Task | None = None
+            #: Deepgram confidences of the current utterance's final
+            #: chunks, averaged into the turn's persisted metrics.
+            self._stt_confidences: list[float] = []
+            #: The running turn's metrics dict (shared with the runner),
+            #: so a barge-in can stamp the interruption onto the turn it
+            #: actually interrupted.
+            self._active_turn_metrics: dict | None = None
 
         def cancel_turn(self) -> None:
             # Prefetched synthesis belongs to the interrupted answer:
@@ -1473,6 +1552,9 @@ def build_call_session(
         async def _barge_in(self, *, reason: str) -> None:
             """Stop the bot for a real interruption, by name."""
             self._clear_candidate()
+            if self._active_turn_metrics is not None:
+                self._active_turn_metrics["interrupted"] = True
+                self._active_turn_metrics["interruption_reason"] = reason
             logger.info("voice.pipecat_barge_in session=%s reason=%s", session_id, reason)
             self.cancel_turn()
             if self.on_barge_in is not None:
@@ -1494,6 +1576,7 @@ def build_call_session(
         def discard_pending_transcript(self) -> None:
             """Drop unfinalized chunks so they cannot leak into a turn."""
             self._pending_transcript = []
+            self._stt_confidences = []
             self._awaiting_late_finalize = False
             if self._pending_flush_task is not None:
                 self._pending_flush_task.cancel()
@@ -1555,7 +1638,7 @@ def build_call_session(
                     # "speech over silence".
                     self._note_chunk_pushed()
                     await self.push_frame(LLMFullResponseStartFrame())
-                    await self.push_frame(LLMTextFrame(GREETING_SENTENCE + " "))
+                    await self.push_frame(LLMTextFrame(_greeting_sentence + " "))
                     await self.push_frame(LLMFullResponseEndFrame())
                 except BaseException:
                     self._note_chunk_failed()
@@ -1594,7 +1677,7 @@ def build_call_session(
                 self._note_chunk_pushed()
                 try:
                     await self.push_frame(LLMFullResponseStartFrame())
-                    await self.push_frame(LLMTextFrame(STT_FAILURE_SENTENCE + " "))
+                    await self.push_frame(LLMTextFrame(_stt_failure_sentence + " "))
                     await self.push_frame(LLMFullResponseEndFrame())
                 except BaseException:
                     self._note_chunk_failed()
@@ -1690,11 +1773,19 @@ def build_call_session(
                 interim_text = (frame.text or "").strip()
                 if (
                     self._interruption_candidate
-                    and len(interim_text.split()) >= BARGE_IN_MIN_WORDS
                     and not self._closed
                     and not self._handed_off
+                    and (
+                        len(interim_text.split()) >= BARGE_IN_MIN_WORDS
+                        # One-word Egyptian stop command («استنى»): the
+                        # caller is telling the bot to stop, not
+                        # backchannelling — interrupt on the word itself.
+                        or is_stop_word_utterance(interim_text)
+                    )
                 ):
-                    await self._barge_in(reason="min_words")
+                    await self._barge_in(
+                        reason="stop_word" if is_stop_word_utterance(interim_text) else "min_words"
+                    )
                 if (
                     interim_text
                     and interim_text != self._last_interim_text
@@ -1770,12 +1861,15 @@ def build_call_session(
                         self._awaiting_late_finalize = False
                     return
                 if text:
+                    confidence = _transcript_confidence(frame)
+                    if confidence is not None:
+                        self._stt_confidences.append(confidence)
                     logger.info(
                         "voice.pipecat_stt_final_chunk session=%s chars=%s "
                         "confidence=%s finalized=%s",
                         session_id,
                         len(text),
-                        _transcript_confidence(frame),
+                        confidence,
                         bool(getattr(frame, "finalized", False)),
                     )
                     self._pending_transcript.append(text)
@@ -1832,6 +1926,7 @@ def build_call_session(
                 self._pending_flush_task = None
             chunks = self._pending_transcript
             self._pending_transcript = []
+            confidences, self._stt_confidences = self._stt_confidences, []
             self._last_interim_text = ""
             text = " ".join(chunks).strip()
             if not text or self._handed_off or self._closed:
@@ -1844,8 +1939,13 @@ def build_call_session(
                 # (If the bot has since finished, the same word may
                 # be an answer to its question: it becomes a turn.)
                 # At/over the floor, interim never fired (STT lag):
-                # interrupt now, then run the turn.
-                if len(text.split()) < BARGE_IN_MIN_WORDS and self._bot_audible():
+                # interrupt now, then run the turn. A one-word stop
+                # command is never a backchannel, floor or not.
+                if (
+                    len(text.split()) < BARGE_IN_MIN_WORDS
+                    and not is_stop_word_utterance(text)
+                    and self._bot_audible()
+                ):
                     logger.info(
                         "voice.pipecat_backchannel_discarded session=%s words=%s",
                         session_id,
@@ -1853,10 +1953,14 @@ def build_call_session(
                     )
                     self._clear_candidate()
                     return
-                await self._barge_in(reason="min_words_final")
+                await self._barge_in(
+                    reason="stop_word_final" if is_stop_word_utterance(text) else "min_words_final"
+                )
             now = time.perf_counter()
             marks["transcript_at"] = now
             marks["first_audio_ms"] = None
+            marks["vad_stop_to_first_audio_ms"] = None
+            marks["latency_total_ms"] = None
             ended_at = marks["speech_ended_at"]
             vad_stop_at = marks["vad_stop_at"]
             logger.info(
@@ -1870,22 +1974,43 @@ def build_call_session(
             )
             self.cancel_turn()
             self._turn_number += 1
+            # Per-turn metrics, persisted on the turn row (initially by
+            # the brain's record, completed by the carrier after the
+            # answer) — latency/confidence/interruption used to live
+            # only in the log lines above.
+            metrics: dict = {
+                "runtime": "pipecat",
+                "dialect": _dialect,
+                "stt_confidence": (
+                    round(sum(confidences) / len(confidences), 3) if confidences else None
+                ),
+                "speech_end_to_final_ms": (
+                    max(0, int((now - ended_at) * 1000)) if ended_at is not None else None
+                ),
+                "interrupted": False,
+            }
             self._turn_task = asyncio.create_task(
-                self._run_turn(text, self._turn_number), name="pipecat-turn"
+                self._run_turn(text, self._turn_number, metrics), name="pipecat-turn"
             )
 
-        async def _run_turn(self, transcript: str, turn_number: int) -> None:
+        async def _run_turn(
+            self, transcript: str, turn_number: int, metrics: dict | None = None
+        ) -> None:
             """One brain turn, spoken as it is written.
 
             The answer round streams (on_delta): each complete sentence
             goes to TTS the moment the model finishes it, and the next
             sentence prefetches while the current one plays. Waiting
             for the whole answer before speaking was 6.4-9.3 s of
-            silence per turn (production 2026-12-19). The numbers gate
-            still judges the FINAL answer before it is stored; a draft
-            sentence already spoken cannot be unspoken, so a final that
-            diverges from the streamed draft is logged by name and only
-            its unspoken sentences are added — never a repeat.
+            silence per turn (production 2026-12-19). But the numbers
+            gate judges the FINAL answer, and a draft sentence already
+            spoken cannot be unspoken — so streamed prose speaks at
+            once, while the first streamed sentence carrying a numeral
+            (and everything after it, to keep order) is HELD until the
+            gated final text arrives and reconciliation speaks it from
+            there. A final that diverges from the streamed prose is
+            logged by name and only its unspoken sentences are added —
+            never a repeat.
             """
             started = time.perf_counter()
             buffer = ""
@@ -1895,6 +2020,39 @@ def build_call_session(
             first_sentence_ms: int | None = None
             first_delta_ms: int | None = None
             first_tool_result_ms: int | None = None
+            held_for_gate = 0
+            holding = False
+            metrics = metrics if metrics is not None else {"runtime": "pipecat"}
+            self._active_turn_metrics = metrics
+
+            async def finish_metrics() -> None:
+                """Complete + persist this turn's metrics; never raises."""
+                metrics.update(
+                    {
+                        "first_delta_ms": first_delta_ms,
+                        "first_sentence_ms": first_sentence_ms,
+                        "first_tool_result_ms": first_tool_result_ms,
+                        "transcript_to_first_audio_ms": marks["first_audio_ms"],
+                        "vad_stop_to_first_audio_ms": marks.get("vad_stop_to_first_audio_ms"),
+                        "latency_total_ms": marks.get("latency_total_ms"),
+                        "turn_ms": int((time.perf_counter() - started) * 1000),
+                        "held_for_numbers_gate": held_for_gate,
+                        "streamed_sentences": len(spoken),
+                    }
+                )
+                if self._active_turn_metrics is metrics:
+                    self._active_turn_metrics = None
+                if on_turn_metrics is not None:
+                    try:
+                        await on_turn_metrics(dict(metrics))
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:  # noqa: BLE001 - metrics never break a call
+                        logger.warning(
+                            "voice.pipecat_turn_metrics_failed session=%s",
+                            session_id,
+                            exc_info=True,
+                        )
 
             async def speaker() -> None:
                 async with self._push_lock:
@@ -1926,10 +2084,25 @@ def build_call_session(
                     finally:
                         self._speaking = False
 
-            def enqueue_sentence(sentence: str) -> None:
-                nonlocal speaker_task, first_sentence_ms
+            def enqueue_sentence(sentence: str, *, streamed: bool = False) -> None:
+                nonlocal speaker_task, first_sentence_ms, held_for_gate, holding
                 sentence = sentence.strip()
                 if not sentence:
+                    return
+                if streamed and (holding or sentence_carries_numeral(sentence)):
+                    # Draft figure: held for the numbers gate. The
+                    # gated final text speaks it (reconciliation below)
+                    # or the gate has already removed it — either way
+                    # the ear only hears figures the gate passed.
+                    # Everything streamed after it holds too, so order
+                    # is never scrambled around the held sentence.
+                    if not holding:
+                        logger.info(
+                            "voice.pipecat_streamed_held_for_numbers_gate session=%s",
+                            session_id,
+                        )
+                    holding = True
+                    held_for_gate += 1
                     return
                 if first_sentence_ms is None:
                     first_sentence_ms = int((time.perf_counter() - started) * 1000)
@@ -1969,7 +2142,7 @@ def build_call_session(
                 buffer += delta
                 sentences, buffer = extract_complete_sentences(buffer)
                 for sentence in sentences:
-                    enqueue_sentence(sentence)
+                    enqueue_sentence(sentence, streamed=True)
                 if not spoken:
                     # First sound waits for the first CLAUSE, not the
                     # first full sentence: Sawtak synthesises one
@@ -1978,7 +2151,7 @@ def build_call_session(
                     # the rest of its sentence.
                     phrase, buffer = extract_first_phrase(buffer)
                     if phrase:
-                        enqueue_sentence(phrase)
+                        enqueue_sentence(phrase, streamed=True)
                 else:
                     # A long clause at an Arabic comma can speak while
                     # the model writes the rest of a later sentence;
@@ -1986,7 +2159,7 @@ def build_call_session(
                     # against the final text, so nothing repeats.
                     comma = buffer.rfind("،")
                     if comma >= 24 and len(buffer) >= 48:
-                        enqueue_sentence(buffer[: comma + 1])
+                        enqueue_sentence(buffer[: comma + 1], streamed=True)
                         buffer = buffer[comma + 1 :].strip()
                 if len(buffer) > MAX_SENTENCE_CHARS:
                     # An unpunctuated run must not hold speech hostage
@@ -1994,7 +2167,7 @@ def build_call_session(
                     cut = buffer.rfind(" ", 0, MAX_SENTENCE_CHARS)
                     if cut <= 0:
                         cut = MAX_SENTENCE_CHARS
-                    enqueue_sentence(buffer[:cut])
+                    enqueue_sentence(buffer[:cut], streamed=True)
                     buffer = buffer[cut:].strip()
 
             import inspect
@@ -2006,9 +2179,14 @@ def build_call_session(
             accepts_partial = "on_partial" in params or any(
                 param.kind is inspect.Parameter.VAR_KEYWORD for param in params.values()
             )
+            accepts_metrics = "turn_metrics" in params or any(
+                param.kind is inspect.Parameter.VAR_KEYWORD for param in params.values()
+            )
             try:
+                extra = {"on_partial": on_partial} if accepts_partial else {}
+                if accepts_metrics:
+                    extra["turn_metrics"] = metrics
                 if accepts_delta:
-                    extra = {"on_partial": on_partial} if accepts_partial else {}
                     answer = await turn_runner(
                         transcript,
                         f"pipecat:{session_id}:{turn_number}:{uuid.uuid4().hex[:8]}",
@@ -2019,12 +2197,16 @@ def build_call_session(
                     answer = await turn_runner(
                         transcript,
                         f"pipecat:{session_id}:{turn_number}:{uuid.uuid4().hex[:8]}",
+                        **extra,
                     )
             except asyncio.CancelledError:
                 logger.info("voice.pipecat_turn_cancelled session=%s", session_id)
+                metrics["interrupted"] = True
+                metrics.setdefault("interruption_reason", "cancelled")
                 sawtak_client.cancel_prefetches()
                 if speaker_task is not None:
                     speaker_task.cancel()
+                await finish_metrics()
                 raise
             except Exception:  # noqa: BLE001 - spoken failure, never silence
                 logger.exception("voice.pipecat_turn_failed session=%s", session_id)
@@ -2032,8 +2214,9 @@ def build_call_session(
             if self._closed or self._handed_off:
                 if speaker_task is not None:
                     speaker_task.cancel()
+                await finish_metrics()
                 return
-            sentences = split_sentences(answer or "") or [FAILURE_SENTENCE]
+            sentences = split_sentences(answer or "") or [_failure_sentence]
             # The streamed head may be a first PHRASE/clause plus
             # sentence fragments, not whole sentences: reconcile on
             # joined text first, so a clause already spoken is never
@@ -2081,6 +2264,7 @@ def build_call_session(
             if speaker_task is not None:
                 queue.put_nowait(None)
                 await speaker_task
+            await finish_metrics()
             # Renew the read-only preparation for the NEXT turn while
             # this answer plays: a long call must not fall off the
             # prefetch TTL and pay identity+snapshot inline again.
@@ -2127,6 +2311,11 @@ def build_call_session(
                         (time.perf_counter() - marks["transcript_at"]) * 1000
                     )
                     vad_stop_at = marks["vad_stop_at"]
+                    marks["vad_stop_to_first_audio_ms"] = (
+                        int((time.perf_counter() - vad_stop_at) * 1000)
+                        if vad_stop_at is not None
+                        else None
+                    )
                     logger.info(
                         "voice.pipecat_ttfa session=%s transcript_to_first_audio_ms=%s "
                         "vad_stop_to_first_audio_ms=%s",
@@ -2180,6 +2369,7 @@ def build_call_session(
                 return
             if isinstance(frame, OutputAudioRawFrame) and direction is FrameDirection.DOWNSTREAM:
                 if frame.audio:
+                    usage["tts_bytes"] += len(frame.audio)
                     # Backpressure, not dropping: a full pacer queue
                     # waits here. Barge-in does not wait behind this —
                     # interrupt()/on_barge_in flush the pacer directly,
@@ -2229,6 +2419,8 @@ def build_call_session(
 
     @latency_observer.event_handler("on_latency_breakdown")
     async def _log_latency_breakdown(observer, breakdown):
+        # Persisted on the turn row via finish_metrics, not only logged.
+        marks["latency_total_ms"] = int(breakdown.total_secs * 1000)
         contributions = " ".join(
             f"{c.key}={int(c.duration_secs * 1000)}ms" for c in breakdown.contributions
         )
@@ -2267,6 +2459,7 @@ def build_call_session(
         tts=tts,
         output=output,
         pending_input=pending_input,
+        usage=usage,
     )
 
 
