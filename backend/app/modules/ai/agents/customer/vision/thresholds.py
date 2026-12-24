@@ -10,6 +10,7 @@ config change, not a code change; the corpus run lands them in one commit.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import ClassVar
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,8 +30,16 @@ class VisionThresholds:
     # Embedding agreement: the reranked winner must sit in the embedding's
     # top-N for the two retrievers to count as agreeing.
     agreement_top_n: int = 3
+    # E20 gate: False until the labelled corpus run (§12.2/§23.7) measures
+    # these numbers. While False the decision engine caps at MEDIUM — a
+    # clear-looking match on placeholder thresholds is presented with
+    # uncertainty, never as a confident identification. The corpus run
+    # flips this in the same commit that lands the measured values.
+    calibrated: bool = False
 
-    DEFAULT: VisionThresholds | None = None  # set below; frozen dataclass singleton
+    # ClassVar, not a field: as a field it became a read-only slot once
+    # assigned below, so no calibrated instance could ever be constructed.
+    DEFAULT: ClassVar[VisionThresholds]
 
 
 VisionThresholds.DEFAULT = VisionThresholds()

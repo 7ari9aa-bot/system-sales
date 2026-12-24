@@ -458,11 +458,19 @@ class AgentRunner:
             from app.modules.ai.marketing_control_tool import (
                 TOOL_NAME as _MKT_TOOL,
             )
+
+            # Flag off: neither marketing tool is offered. si_marketing
+            # rides the persisted default rows, so without this strip the
+            # model was shown a surface whose handler can only refuse.
             from app.modules.ai.marketing_control_tool import (
                 marketing_control_enabled,
                 register_marketing_control_tool,
+                strip_marketing_tools_when_off,
             )
 
+            agent_tools = strip_marketing_tools_when_off(
+                agent_tools, enabled=marketing_control_enabled()
+            )
             if marketing_control_enabled():
                 register_marketing_control_tool()
                 if _MKT_TOOL not in {tool.name for tool in agent_tools}:
@@ -1304,6 +1312,15 @@ class AgentRunner:
                 inbound_message_id=inbound_message_id,
             )
             messages.extend(turns)
+            if image_key and (vision_state or {}).get("suppress_image"):
+                # The sensitive-image classifier failed on this photo: it
+                # was never judged safe, so it does not ride to the model
+                # and no tool receives its URL (P3-18).
+                logger.warning(
+                    "ai.customer_image_suppressed_unclassified conversation=%s",
+                    conversation_id,
+                )
+                image_key = None
             if image_key:
                 # §7.1.3: the CURRENT turn rides the photo as a real content
                 # part (the multimodal model reads image_url parts); older

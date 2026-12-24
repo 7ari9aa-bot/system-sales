@@ -42,6 +42,15 @@ def _conversation_models():
     return models
 
 
+#: How long a customer-requested handover holds the AI off when nobody has
+#: replied yet. The generic re-arm (below) exists for handovers the SYSTEM
+#: created and nobody picked up; a handover the CUSTOMER asked for is
+#: different — the agent jumping back in on the next message undoes the
+#: one thing they explicitly requested. It holds until a staff reply (or
+#: resolution), or this visible timeout, after which the agent re-arms
+#: rather than leaving the customer in silence for days (Oct-18 shape).
+CUSTOMER_REQUEST_HOLD_HOURS = 24
+
 KNOWLEDGE_SNIPPETS = 3
 HISTORY_MESSAGES = 10
 
@@ -168,6 +177,25 @@ async def _handover_commitment_active(
     ).first()
     if staff_reply is not None:
         return True, handover.created_at.isoformat()
+    if handover.reason == "customer_request":
+        # The customer asked for a human and none has answered: the AI
+        # does not re-arm on their next message. Only the visible timeout
+        # (CUSTOMER_REQUEST_HOLD_HOURS, logged at re-arm) dissolves it.
+        from datetime import timedelta
+
+        try:
+            age = customer_message_at - handover.created_at
+        except TypeError:  # naive/aware mix from a test double: hold, don't crash
+            return True, handover.created_at.isoformat()
+        if age < timedelta(hours=CUSTOMER_REQUEST_HOLD_HOURS):
+            return True, handover.created_at.isoformat()
+        logger.info(
+            "ai.customer_request_hold_expired conversation=%s handover=%s "
+            "age_hours=%.1f — re-arming after the visible timeout",
+            conversation_id,
+            handover.created_at.isoformat(),
+            age.total_seconds() / 3600,
+        )
     return False, handover.created_at.isoformat()
 
 
@@ -712,6 +740,62 @@ async def _do_auto_reply(
             reason,
             sent,
         )
+
+    # Deterministic human-request floor (P1-4): an explicit "عايز أكلم حد"
+    # is not the model's choice to honour. Before any model call, hand the
+    # conversation over with a fixed ack; the model never gets to talk the
+    # customer out of the person they asked for. Handoff disabled in
+    # settings keeps the honest no-human fallback — no promise either way.
+    from app.modules.ai.agents.customer.human_request import explicit_human_request
+
+    if not synthetic_body and explicit_human_request(body or transcript):
+        handoff_enabled = await SettingsService(session, tenant_id).value(
+            "customer_agent.handoff_enabled"
+        )
+        if not handoff_enabled:
+            await send_fallback("customer_request")
+            return
+        ack = (
+            "تمام، حوّلتك لفريقنا وهما هيتابعوا معاك هنا في أقرب وقت."
+            if fallback_language == "ar"
+            else "Done — I've passed you to our team and they'll continue with you here shortly."
+        )
+        try:
+            ack_message = await ConversationService.add_message(
+                session,
+                tenant_id,
+                conversation_id=conversation_id,
+                direction="outbound",
+                sender_type="ai",
+                body=ack,
+                reply_to_message_id=last_inbound.id,
+            )
+        except OutboundBlockedError:
+            ack_message = None
+        if ack_message is not None:
+            await add_outbox_event(
+                session,
+                aggregate_type="message",
+                aggregate_id=ack_message.id,
+                event_type="message.outbound",
+                tenant_id=tenant_id,
+                payload={
+                    "message_id": str(ack_message.id),
+                    "conversation_id": str(conversation_id),
+                },
+                aggregate_version=1,
+            )
+        await handover(
+            "customer_request",
+            f"customer explicitly asked for a human: {(body or transcript or '')[:200]}",
+            None,
+        )
+        logger.info(
+            "ai.human_request_floor conversation=%s — explicit request handed over "
+            "deterministically, no model turn",
+            conversation_id,
+        )
+        return
 
     try:
         # §settings: build the style directive from customer_agent settings

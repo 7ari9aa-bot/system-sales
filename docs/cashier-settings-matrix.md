@@ -95,7 +95,7 @@
 | `customer_agent.enabled` | 1 | 3 | 1 | `app/modules/ai/hooks.py:232` | منطق + واجهة |
 | `customer_agent.formality` | 2 | 3 | 0 | `app/modules/ai/hooks.py:571` | مخرج + واجهة |
 | `customer_agent.response_language` | 2 | 3 | 0 | `app/modules/ai/hooks.py:572` | مخرج + واجهة |
-| `customer_agent.handoff_enabled` | 3 | 3 | 3 | `app/modules/ai/agents/customer/tools/support.py:251` | منطق + واجهة |
+| `customer_agent.handoff_enabled` | 4 | 3 | 4 | `app/modules/ai/agents/customer/tools/support.py:251` | منطق + واجهة |
 | `customer_agent.max_turns_before_handoff` | 1 | 3 | 1 | `app/modules/ai/hooks.py:602` | منطق + واجهة |
 | `customer_agent.show_prices` | 4 | 3 | 3 | `app/modules/ai/agents/customer/tools/catalog.py:298` | منطق + واجهة |
 | `customer_agent.show_stock` | 4 | 3 | 3 | `app/modules/ai/agents/customer/tools/catalog.py:299` | منطق + واجهة |

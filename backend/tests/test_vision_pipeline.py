@@ -47,8 +47,11 @@ async def test_result_carries_business_fields_only(monkeypatch):
     dumped = repr(result.candidates)
     assert "http" not in dumped, "no URLs in the model-visible result (§12.3)"
     assert "score" not in dumped and "distance" not in dumped and "image" not in dumped
-    # Clear winner at 0.9 with a 0.3 gap, winner inside the embedding top-3.
-    assert result.confidence is Confidence.HIGH
+    # Clear winner at 0.9 with a 0.3 gap, winner inside the embedding top-3 —
+    # but thresholds are uncalibrated (E20 gate), so MEDIUM is the ceiling
+    # until the labelled corpus run lands measured values.
+    assert result.confidence is Confidence.MEDIUM
+    assert result.reason == "clear_match_uncalibrated_thresholds"
     assert [c["title"] for c in result.candidates] == ["Product 2", "Product 1"]
     assert all(c["verified"] and c["available_variants"] == 2 for c in result.candidates)
     assert result.as_of

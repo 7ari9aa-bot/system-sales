@@ -47,6 +47,7 @@ __all__ = [
     "MarketingControlArgs",
     "is_marketing_control_authorized",
     "marketing_control_enabled",
+    "strip_marketing_tools_when_off",
     "marketing_control_spec",
     "register_marketing_control_tool",
     "set_marketing_control_executor",
@@ -90,6 +91,22 @@ def marketing_control_enabled(raw: str | None = None, *, kill_switch: bool | Non
     if mode not in ("off", "shadow", "on"):
         raise ValueError(f"MARKETING_BRAND_WORKSPACE={raw!r} is not one of off|shadow|on")
     return mode in ("shadow", "on")
+
+
+#: Both marketing tools: the read half rides the SI default tool rows, so
+#: flag-off must strip it too — offering a tool whose handler can only
+#: refuse teaches the model a surface that does not exist (E9).
+MARKETING_TOOL_NAMES = frozenset({"si_marketing", TOOL_NAME})
+
+
+def strip_marketing_tools_when_off(agent_tools, *, enabled: bool | None = None):
+    """Drop the marketing tools from the offered set while the feature is
+    off (flag off or kill switch). ``enabled=None`` reads the live flag."""
+    if enabled is None:
+        enabled = marketing_control_enabled()
+    if enabled:
+        return agent_tools
+    return [tool for tool in agent_tools if tool.name not in MARKETING_TOOL_NAMES]
 
 
 def is_marketing_control_authorized(agent_kind: str | None, tool_name: str) -> bool:
