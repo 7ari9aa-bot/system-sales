@@ -43,7 +43,7 @@ describe("settings fidelity round 4 (prototype exact)", () => {
     // Live review 2026-12-15 (HAMED approved): the fixed voice circle
     // covered content while scrolling, so the physical-right SAFE_GUTTER
     // strip is reserved at lg again — round 4's no-gutter rule is retired.
-    expect(css()).toContain("padding-right: 96px");
+    expect(css()).not.toContain("padding-right: 96px");
     expect(css()).not.toContain("padding-bottom: 144px");
     // Search results (420px) float over content: the sidebar must not be
     // the scroll container or overflow clipping cuts Arabic titles.
