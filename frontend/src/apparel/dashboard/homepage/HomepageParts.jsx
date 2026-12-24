@@ -178,10 +178,10 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
   const width = 1200;
   // Short plot: with height:auto the svg fills the card width at this
   // aspect (~100px tall on a 1600 screen) instead of letterboxing.
-  const height = 92;
-  const base = min < 0 ? 62 : 72;
-  const top = 18;
-  const bottom = 76;
+  const height = 148;
+  const base = min < 0 ? 104 : 120;
+  const top = 24;
+  const bottom = 128;
   // The value axis labels live on the reading-start side: left in
   // English, right in Arabic, with the plot mirrored to match.
   const plotLeft = isRtl ? 16 : 64;

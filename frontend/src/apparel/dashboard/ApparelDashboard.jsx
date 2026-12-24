@@ -9,7 +9,7 @@ import Homepage from "./homepage/Homepage";
  */
 export default function ApparelDashboard() {
   return (
-    <div className="animate-fade-in" data-testid="apparel-dashboard">
+    <div className="animate-fade-in flex min-h-0 flex-1 flex-col" data-testid="apparel-dashboard">
       <Homepage />
     </div>
   );

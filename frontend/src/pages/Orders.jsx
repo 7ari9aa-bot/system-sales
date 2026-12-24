@@ -544,8 +544,8 @@ export default function Orders() {
   // White page surface, full-bleed over the shell's grey canvas and
   // padding; the inner column re-adds the voice-circle gutter.
   const pageShell =
-    "relative -m-4 -mb-28 bg-card text-foreground sm:-m-6 sm:-mb-28 md:-mr-24 lg:-ml-8 lg:-mr-24 lg:-mt-8 lg:-mb-28 print:m-0";
-  const pageInner = "mx-auto w-full max-w-[1020px] px-4 py-5 sm:px-6 lg:pl-8 lg:pr-24 print:p-0";
+    "relative -m-4 -mb-28 flex min-h-0 flex-1 flex-col bg-card text-foreground sm:-m-6 sm:-mb-28 md:-mr-24 lg:-ml-8 lg:-mr-24 lg:-mt-8 lg:-mb-8 print:m-0";
+  const pageInner = "flex min-h-0 w-full flex-1 flex-col px-4 py-5 sm:px-6 lg:pl-8 lg:pr-24 print:p-0";
 
   if (knownNonApparel) {
     return (

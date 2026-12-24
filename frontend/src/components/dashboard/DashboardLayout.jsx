@@ -127,7 +127,11 @@ export default function DashboardLayout() {
           // Cards with comfortable spacing (HAMED 2026-12-10): normal page
           // padding around separated cards; below lg the circle is a
           // dismissible FAB and the bottom padding clears the page end.
-          !isFullHeight && "flex flex-1 flex-col p-4 pb-28 sm:p-6 sm:pb-28 md:pr-24 lg:py-8 lg:pl-8 lg:pr-24 lg:pb-28"
+          !isFullHeight && "flex flex-1 flex-col p-4 pb-28 sm:p-6 sm:pb-28 md:pr-24 lg:py-8 lg:pl-8 lg:pr-24 lg:pb-28",
+          // Homepage fills the viewport: the voice circle already has
+          // its right gutter, so the 112px bottom reserve would only
+          // leave a dead band under the command centre.
+          (isDashboardHome || pathname === "/customers" || pathname === "/orders") && "lg:pb-8"
         )}>
           {/* The shell (sidebar/header) never unmounts for a route chunk:
               only the content area shows a skeleton while the page code
