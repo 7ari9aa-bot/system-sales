@@ -57,6 +57,7 @@ async def set_variant_price(variant_id: UUID, body: SetPriceRequest, ctx: WriteC
             body.unit_price,
             currency=body.currency,
             min_quantity=body.min_quantity,
+            actor_user_id=ctx.user.id,
         )
     except ValueError as exc:
         raise ValidationError(str(exc)) from exc
@@ -72,5 +73,7 @@ async def set_variant_price(variant_id: UUID, body: SetPriceRequest, ctx: WriteC
 @router.patch("/variants/{variant_id}")
 async def update_variant(variant_id: UUID, body: UpdateVariantRequest, ctx: WriteCtx):
     fields = body.model_dump(exclude_unset=True)
-    variant = await CatalogService.update_variant(ctx.session, ctx.tenant_id, variant_id, **fields)
+    variant = await CatalogService.update_variant(
+        ctx.session, ctx.tenant_id, variant_id, actor_user_id=ctx.user.id, **fields
+    )
     return _variant_out(variant)

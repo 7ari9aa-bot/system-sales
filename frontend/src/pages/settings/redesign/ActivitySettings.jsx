@@ -11,6 +11,7 @@
  * back to the key itself rather than rendering blank.
  */
 import React from "react";
+import { Link } from "react-router-dom";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell from "@/components/settings/SettingsShell";
@@ -177,6 +178,11 @@ export function ActivitySettings({ embedded = false } = {}) {
           ) : null}
           <p className="px-4 py-3 text-[12px] leading-relaxed text-muted-foreground">
             {t("rd.activity.note")}
+          </p>
+          <p className="px-4 pb-3">
+            <Link to="/cashier/activity-log" className="text-[13px] font-semibold text-primary underline">
+              {t("cashier.activity.pageTitle", "سجل العمليات")}
+            </Link>
           </p>
         </div>
         </SectionRail>

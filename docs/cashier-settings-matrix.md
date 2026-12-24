@@ -93,6 +93,7 @@
 | `print.invoice_prefix` | 2 | 8 | 2 | `app/modules/pos/receipt_settings.py:39` | منطق + واجهة |
 | `notifications.low_stock_alert` | 3 | 11 | 2 | `app/modules/settings/presets.py:72` | منطق + واجهة |
 | `notifications.order_received` | 6 | 10 | 4 | `app/modules/orders/service.py:834` | منطق + واجهة |
+| `notifications.exception_digest` | 1 | 0 | 1 | `app/workers/scheduler_worker.py:1940` | منطق |
 | `customer_agent.enabled` | 2 | 3 | 2 | `app/modules/ai/hooks.py:232` | منطق + واجهة |
 | `customer_agent.formality` | 2 | 3 | 0 | `app/modules/ai/hooks.py:571` | مخرج + واجهة |
 | `customer_agent.response_language` | 2 | 3 | 0 | `app/modules/ai/hooks.py:572` | مخرج + واجهة |

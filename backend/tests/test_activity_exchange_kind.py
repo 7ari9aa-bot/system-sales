@@ -68,7 +68,7 @@ async def test_an_exchange_is_one_row_worth_the_difference(db, tenant_ctx) -> No
     assert row["kind"] == "exchange"
     # 40.00 traded for 25.00: the owner collected 15.00, not 40.00 and not 25.00.
     assert Decimal(row["amount"]) == Decimal("15.00")
-    assert row["detail"].startswith("استبدال")
+    assert row["detail"] == "exchange" and row["before_value"]
 
 
 async def test_neither_half_is_listed_again_as_a_sale_or_a_return(db, tenant_ctx) -> None:

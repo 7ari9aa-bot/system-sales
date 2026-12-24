@@ -74,11 +74,12 @@ export const navGroups = [
     ],
   },
   {
-    title: "التقارير وسجل العمليات",
-    titleKey: "nav.reportsAndLogs",
+    // سجل العمليات مش بند في السايدبار الرئيسي (قرار حامد 2026-12-23): الدخول من
+    // التقارير ومن الإعدادات > النشاط، والمسار نفسه ثابت /cashier/activity-log.
+    title: "التقارير",
+    titleKey: "nav.reports",
     items: [
       { to: "/reports", label: "التقارير", labelKey: "nav.reports", icon: BarChart3 },
-      { to: "/activity-log", label: "سجل العمليات", labelKey: "nav.activityLog", icon: ClipboardList },
     ],
   },
 ];
@@ -152,6 +153,7 @@ export function pageTitle(pathname) {
   if (pathname === "/inventory/transfers") return "تحويلات الفروع";
   if (pathname === "/inventory/replenishment") return "إعادة التموين";
   if (pathname === "/returns/log") return "سجل المرتجعات";
+  if (pathname === "/activity-log") return "سجل العمليات";
   if (pathname === "/exchanges/log") return "سجل الاستبدال";
   const match = flatNav
     .filter((item) => pathname === item.to || pathname.startsWith(`${item.to}/`))

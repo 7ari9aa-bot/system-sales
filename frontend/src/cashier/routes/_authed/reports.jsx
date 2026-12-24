@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/cashier/components/ui/tabs";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
 import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
@@ -249,6 +249,13 @@ export default function ReportsPage() {
               {L(`tab.${report.key}`, report.label)}
             </TabsTrigger>
           ))}
+          {/* سجل العمليات يعيش تحت التقارير (مش في السايدبار الرئيسي) */}
+          <Link
+            to="/cashier/activity-log"
+            className="rounded-md px-3 py-1.5 text-[12px] font-semibold text-primary transition-colors hover:bg-primary-soft"
+          >
+            {localize(t, "cashier.activity.pageTitle", "سجل العمليات")}
+          </Link>
         </TabsList>
 
         <TabsContent value="sales" className="mt-0">

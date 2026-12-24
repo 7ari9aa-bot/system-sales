@@ -385,6 +385,7 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         # confirm_sale, create_shipment, set_shipment_status
         "orders.deduct_stock_on",  # orders/service.py
         "notifications.low_stock_alert",  # scheduler_worker
+        "notifications.exception_digest",  # scheduler_worker (operations log)
         "notifications.order_received",  # orders/service.py
         "customer_agent.enabled",  # ai/hooks.py::maybe_auto_reply
         "customer_agent.formality",  # ai/hooks.py (style_directive)
@@ -1884,6 +1885,28 @@ _reg(
         label_en="Low Stock Alert",
         description_ar="تنبيهك عندما ينخفض رصيد صنف عن حده الأدنى.",
         description_en="Alert you when an item's stock falls below its minimum.",
+    )
+)
+_reg(
+    SettingDef(
+        key="notifications.exception_digest",
+        page="notification-rules",
+        domain="notifications",
+        type=SettingType.BOOL,
+        default=True,
+        scopes=(Scope.TENANT,),
+        label_ar="ملخص استثناءات سجل العمليات اليومي",
+        label_en="Daily Operations-Log Exception Digest",
+        description_ar=(
+            "ملخص واحد في اليوم لصاحب المحل عن استثناءات سجل العمليات فوق الحد: "
+            "إلغاء فواتير، خصومات كبيرة، تغيير أسعار أو صلاحيات، وعجز درج. "
+            "لا تنبيه فوري لكل عملية."
+        ),
+        description_en=(
+            "One daily summary for the owner of operations-log exceptions above "
+            "threshold: voids, large discounts, price or permission changes, "
+            "drawer variance. No instant alert per event."
+        ),
     )
 )
 _reg(

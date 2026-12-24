@@ -151,6 +151,13 @@ export default function ShiftProfile({ open, onOpenChange, shift, employees = {}
           </DialogDescription>
         </DialogHeader>
 
+        <Link
+          to={`/cashier/activity-log?group=drawer${shift.employeeId ? `&actor=${encodeURIComponent(shift.employeeId)}` : ""}`}
+          className="text-[12.5px] font-semibold text-primary hover:underline print:hidden"
+        >
+          عمليات الدرج والورديات في سجل العمليات
+        </Link>
+
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <StatusBadge kind="shift" value={shift.status} />
           {r?.session?.force_closed ? (

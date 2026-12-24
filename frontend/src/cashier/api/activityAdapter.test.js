@@ -141,3 +141,56 @@ describe("employeesIn", () => {
     expect(employeesIn(rows)).toEqual([{ id: "u2", name: "ياسر" }, { id: "u1", name: "منى" }].sort((a, b) => a.name.localeCompare(b.name, "ar")));
   });
 });
+
+describe("operations log structured rows", () => {
+  it("a discount row carries percent, subject, severity and link", async () => {
+    const { activityFromApi, detailText } = await import("./activityAdapter");
+    const row = activityFromApi(ev({
+      kind: "discount", amount: "20.00", detail: "discount", value_pct: "20.00",
+      subject: "أحمد", subject_id: "c1", subject_type: "customer",
+      before_value: "100.00", after_value: "80.00", severity: "exception",
+      link: "/cashier/sales/r1",
+    }));
+    expect(row.severity).toBe("exception");
+    expect(row.valuePct).toBe("20.00");
+    expect(row.link).toBe("/cashier/sales/r1");
+    expect(detailText(row, "ar")).toContain("20.00%");
+    expect(detailText(row, "en")).toContain("Invoice discount");
+  });
+  it("a price change reads old to new in both languages", async () => {
+    const { activityFromApi, detailText } = await import("./activityAdapter");
+    const row = activityFromApi(ev({
+      kind: "price_change", amount: "80.00", detail: "price_change",
+      subject: "تيشيرت", before_value: "100.00", after_value: "80.00",
+      severity: "exception",
+    }));
+    expect(detailText(row, "ar")).toContain("100.00");
+    expect(detailText(row, "en")).toContain("80.00");
+  });
+  it("groupByDay subtotals exceptions per day", async () => {
+    const { groupByDay } = await import("./activityAdapter");
+    const groups = groupByDay([
+      { date: "2026-12-24T10:00:00Z", severity: "exception" },
+      { date: "2026-12-24T09:00:00Z", severity: "normal" },
+      { date: "2026-12-23T09:00:00Z", severity: "exception" },
+    ]);
+    expect(groups.map((g) => [g.day, g.exceptions])).toEqual([
+      ["2026-12-24", 1],
+      ["2026-12-23", 1],
+    ]);
+  });
+  it("presetRange and exception/amount filters reach the query", async () => {
+    const { activityQuery, presetRange } = await import("./activityAdapter");
+    expect(presetRange("today", new Date(2026, 11, 24))).toEqual({
+      from: "2026-12-24", to: "2026-12-24",
+    });
+    expect(presetRange("week", new Date(2026, 11, 24)).from).toBe("2026-12-18");
+    const q = new URLSearchParams(activityQuery({
+      kinds: "void,discount", exceptionsOnly: true, amountMin: "50", amountMax: "500",
+    }));
+    expect(q.get("kinds")).toBe("void,discount");
+    expect(q.get("exceptions_only")).toBe("true");
+    expect(q.get("amount_min")).toBe("50");
+    expect(q.get("amount_max")).toBe("500");
+  });
+});

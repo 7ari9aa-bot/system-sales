@@ -80,4 +80,10 @@ describe("the cashier sidebar", () => {
     expect(isNavItemActive(productsItem, "/cashier/products/p1/edit", allItems)).toBe(true);
     expect(isNavItemActive(newProductItem, "/cashier/products/p1/edit", allItems)).toBe(false);
   });
+
+  it("keeps the operations log out of the main sidebar (Reports/Settings doors)", () => {
+    const all = navGroups.flatMap((g) => g.items.flatMap((i) => [i, ...(i.children || [])]));
+    expect(all.some((i) => i.to === "/activity-log")).toBe(false);
+    expect(all.some((i) => i.to === "/reports")).toBe(true);
+  });
 });

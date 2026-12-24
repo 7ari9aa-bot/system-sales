@@ -333,6 +333,19 @@ class TenantService:
                     role_id=new_role.id,
                     actor_user_id=actor_user_id,
                 )
+        # Operations log: a permission change is an exception event, old role -> new.
+        from app.modules.identity.services._common import _record_audit
+
+        await _record_audit(
+            session,
+            tenant_id,
+            actor_user_id,
+            "team.role_changed",
+            "user",
+            user_id,
+            before={"role": effective_code},
+            after={"role": role_code},
+        )
 
     @staticmethod
     async def _sync_workspace_grant(
@@ -459,6 +472,18 @@ class TenantService:
             {"uid": user_id, "tid": tenant_id},
         )
         await session.flush()
+        from app.modules.identity.services._common import _record_audit
+
+        await _record_audit(
+            session,
+            tenant_id,
+            actor_user_id,
+            "team.member_removed",
+            "user",
+            user_id,
+            before={"role": current_code},
+            after={"role": None},
+        )
 
     @staticmethod
     async def revoke_invitation(
