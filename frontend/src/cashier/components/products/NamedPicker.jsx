@@ -3,7 +3,7 @@ import { Input } from "@/cashier/components/ui/input";
 import { Button } from "@/cashier/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/cashier/components/ui/select";
 import { INPUT, SELECT_TRIGGER } from "@/cashier/components/products/formStyles";
-import { useT } from "@/lib/i18n";
+import { useOptionalT } from "@/lib/i18n";
 
 const NONE = "__none__";
 
@@ -13,7 +13,7 @@ const NONE = "__none__";
  * `value` is the record id ("" = none); `onCreate(name)` resolves to the new record.
  */
 export default function NamedPicker({ items, value, onChange, onCreate, loading, noneLabel, addLabel, placeholder }) {
-  const t = useT();
+  const t = useOptionalT();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
