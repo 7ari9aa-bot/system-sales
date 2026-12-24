@@ -868,128 +868,54 @@ export default function Orders() {
 }
 
 function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch, counts, onSelectStage }) {
-  // The empty panel distributes the real workflow over its full
-  // height — stage steps, then every stage's live count as a way
-  // into that queue — instead of three small cards centred in a
-  // void (HAMED 2026-12-24).
-  const steps = isAr
-    ? [
-        ["اتصل أو ابعت واتساب", "أكّد المقاس واللون والعنوان مع العميل قبل أي تجهيز.", "بانتظار التأكيد", ["المقاس واللون متاحين فعلًا", "العنوان ورقم الموبايل صح", "الإجمالي وطريقة الدفع واضحة"]],
-        ["جهّز وغلّف", "اجمع القطع من الرف بالمقاس واللون، وراجعها قبل القفل.", "التجهيز والتغليف", ["كل قطعة بالمقاس واللون المطلوب", "مراجعة أخيرة قبل قفل الكيس", "فاتورة الطلب جوه الشحنة"]],
-        ["سلّم أو اشحن", "استلام من الفرع أو تسليم لشركة الشحن، وتحصيل COD عند الاستلام.", "جاهز للخروج", ["استلام فرع أو مندوب شحن", "تحصيل COD عند الاستلام", "المشاكل والمرتجع لها مرحلتها"]],
-      ]
-    : [
-        ["Call or WhatsApp", "Confirm size, colour and address before preparing anything.", "Awaiting confirmation", ["Size and colour really available", "Address and phone correct", "Total and payment method clear"]],
-        ["Pick and pack", "Collect the pieces by size and colour and check them before sealing.", "Picking and packing", ["Every piece in the ordered size/colour", "Final check before sealing", "Order invoice inside the parcel"]],
-        ["Hand over or ship", "Branch pickup or courier handover, COD collected on delivery.", "Ready to leave", ["Branch pickup or courier", "COD collected on delivery", "Problems and returns have their stage"]],
-      ];
-  const stageShortcuts = (
-    <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-      {ORDER_STAGES.map((entry) => (
-        <button
-          key={entry.id}
-          type="button"
-          onClick={() => onSelectStage?.(entry.id)}
-          aria-current={entry.id === stage.id ? "page" : undefined}
-          className={cn(
-            "flex min-h-[92px] flex-col justify-between rounded-[12px] border px-4 py-3 text-start transition-colors hover:bg-muted/60",
-            entry.id === stage.id ? "border-primary/60 bg-accent-soft/60" : "border-border bg-card",
-            focusRing,
-          )}
-        >
-          <span className="text-[24px] font-bold leading-8 tabular-nums">
-            {counts?.[entry.id] ?? "—"}
-            <span className="ms-1.5 text-[12px] font-normal text-muted-foreground">{isAr ? "طلب" : "orders"}</span>
-          </span>
-          <span className="text-[13px] font-semibold leading-5">{isAr ? entry.labelAr : entry.labelEn}</span>
-        </button>
-      ))}
-    </div>
-  );
-  const workflow = (
-    <ol className="grid min-h-0 w-full flex-1 gap-3 text-start sm:grid-cols-3">
-      {steps.map(([title, body, stageName, checks], i) => (
-        <li key={title} className="flex min-h-[132px] flex-col justify-between rounded-[12px] border border-border px-4 py-3">
-          <span>
-            <span className="grid h-7 w-7 place-items-center rounded-full bg-primary/10 text-[12px] font-bold text-primary tabular-nums">{i + 1}</span>
-            <p className="mt-2 text-[14px] font-semibold leading-[22px]">{title}</p>
-            <p className={secondary}>{body}</p>
-            <ul className="mt-4 flex flex-1 flex-col justify-evenly gap-2">
-              {checks.map((check) => (
-                <li key={check} className="flex items-center gap-2 text-[13px] leading-5 text-muted-foreground">
-                  <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary/60" />
-                  {check}
-                </li>
-              ))}
-            </ul>
-          </span>
-          <p className="mt-3 text-[12px] font-semibold leading-[18px] text-muted-foreground">{stageName}</p>
-        </li>
-      ))}
-    </ol>
-  );
-  if (query) {
-    return (
-      <div className="flex h-full w-full flex-col justify-between gap-5 px-4 py-5 sm:px-6">
-        <div className="text-center">
-          <p className="text-[16px] font-semibold leading-6">
-            {isAr ? "مفيش طلبات مطابقة للبحث" : "No orders match this search"}
-          </p>
-          <p className={cn(secondary, "mx-auto mt-1 max-w-md")}>
-            {isAr
-              ? `لا نتيجة عن «${query}» في مرحلة ${stage.labelAr}. جرّب رقم أو اسم أو موبايل تاني، أو ابحث في «الكل».`
-              : `Nothing for “${query}” in ${stage.labelEn}. Try another number, name or phone, or search in All.`}
-          </p>
-          <button type="button" onClick={onClearSearch} className={cn(btnGhost, "mt-4")}>
-            {isAr ? "مسح البحث" : "Clear search"}
-          </button>
-        </div>
-        {workflow}
-        {stageShortcuts}
-      </div>
-    );
-  }
-  if (firstDay) {
-    return (
-      <div className="flex h-full w-full flex-col justify-between gap-5 px-4 py-5 sm:px-6">
-        <div className="text-center">
-          <p className="text-[16px] font-semibold leading-6">
-            {isAr ? "لسه مفيش طلبات" : "No orders yet"}
-          </p>
-          <p className={cn(secondary, "mx-auto mt-1 max-w-md")}>
-            {isAr
-              ? "أول طلب هيظهر هنا في مرحلة «بانتظار التأكيد» أول ما يوصل من قناة مربوطة، أو لما تسجّله من محادثة في الرسائل."
-              : "Your first order will appear here under Awaiting confirmation as soon as it arrives from a connected channel, or when you create it from a conversation in the inbox."}
-          </p>
-          <Link to="/inbox" className={cn(btnGhost, "mt-4")}>
-            {isAr ? "فتح الرسائل" : "Open the inbox"}
-          </Link>
-        </div>
-        {workflow}
-        {stageShortcuts}
-      </div>
-    );
-  }
+  // Compact centred message only. The stage rail above is the
+  // workflow; repeating it as cards (and workflow filler cards)
+  // under the empty state was duplication HAMED rejected
+  // 2026-12-25.
   const allCount = Number(counts?.all || 0);
+  let title;
+  let body;
+  let action = null;
+  if (query) {
+    title = isAr ? "مفيش طلبات مطابقة للبحث" : "No orders match this search";
+    body = isAr
+      ? `لا نتيجة عن «${query}» في مرحلة ${stage.labelAr}. جرّب رقم أو اسم أو موبايل تاني، أو ابحث في «الكل».`
+      : `Nothing for “${query}” in ${stage.labelEn}. Try another number, name or phone, or search in All.`;
+    action = (
+      <button type="button" onClick={onClearSearch} className={cn(btnGhost, "mt-4")}>
+        {isAr ? "مسح البحث" : "Clear search"}
+      </button>
+    );
+  } else if (firstDay) {
+    title = isAr ? "لسه مفيش طلبات" : "No orders yet";
+    body = isAr
+      ? "أول طلب هيظهر هنا في مرحلة «بانتظار التأكيد» أول ما يوصل من قناة مربوطة، أو لما تسجّله من محادثة في الرسائل."
+      : "Your first order will appear here under Awaiting confirmation as soon as it arrives from a connected channel, or when you create it from a conversation in the inbox.";
+    action = (
+      <Link to="/inbox" className={cn(btnGhost, "mt-4")}>
+        {isAr ? "فتح الرسائل" : "Open the inbox"}
+      </Link>
+    );
+  } else {
+    title = isAr ? `مفيش طلبات في «${stage.labelAr}»` : `Nothing in ${stage.labelEn}`;
+    body = isAr
+      ? `${stage.hintAr}. لما طلب يوصل المرحلة دي هيظهر هنا، الأقدم أولًا.`
+      : `${stage.hintEn}. When an order reaches this stage it will appear here, oldest first.`;
+    if (allCount > 0 && stage.id !== "all") {
+      action = (
+        <button type="button" onClick={() => onSelectStage?.("all")} className={cn(btnGhost, "mt-4")}>
+          {isAr ? `عرض كل الطلبات (${allCount})` : `View all orders (${allCount})`}
+        </button>
+      );
+    }
+  }
   return (
-    <div className="flex h-full w-full flex-col justify-between gap-5 px-4 py-5 sm:px-6">
-      <div className="text-center">
-        <p className="text-[16px] font-semibold leading-6">
-          {isAr ? `مفيش طلبات في «${stage.labelAr}»` : `Nothing in ${stage.labelEn}`}
-        </p>
-        <p className={cn(secondary, "mx-auto mt-2 max-w-md")}>
-          {isAr
-            ? `${stage.hintAr}. لما طلب يوصل المرحلة دي هيظهر هنا، الأقدم أولًا.`
-            : `${stage.hintEn}. When an order reaches this stage it will appear here, oldest first.`}
-        </p>
-        {allCount > 0 && stage.id !== "all" && (
-          <button type="button" onClick={() => onSelectStage?.("all")} className={cn(btnGhost, "mt-4")}>
-            {isAr ? `عرض كل الطلبات (${allCount})` : `View all orders (${allCount})`}
-          </button>
-        )}
+    <div className="flex h-full w-full items-center justify-center px-4 py-10 sm:px-6">
+      <div className="max-w-md text-center">
+        <p className="text-[16px] font-semibold leading-6">{title}</p>
+        <p className={cn(secondary, "mx-auto mt-2")}>{body}</p>
+        {action}
       </div>
-      {workflow}
-      {stageShortcuts}
     </div>
   );
 }

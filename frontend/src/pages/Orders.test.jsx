@@ -584,6 +584,12 @@ test("B1: first-day empty state uses the real counts", async () => {
   listRows = [];
   renderPage();
   await screen.findByText("لسه مفيش طلبات");
+  // Empty state is a compact centred message: no workflow filler
+  // cards and no duplicate stage cards under it — the rail only
+  // (HAMED 2026-12-25).
+  expect(screen.queryByText("جهّز وغلّف")).toBeNull();
+  expect(screen.queryByText("سلّم أو اشحن")).toBeNull();
+  expect(screen.getAllByTestId(/^orders-stage-/)).toHaveLength(6);
 });
 
 test("B4: mutation succeeds but re-read fails — success, reload advice, never 'nothing changed'", async () => {
