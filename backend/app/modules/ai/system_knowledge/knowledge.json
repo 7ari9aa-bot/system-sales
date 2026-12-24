@@ -1,5 +1,5 @@
 {
- "version": "1.675a6138ccb7",
+ "version": "1.b2b6dd05dc06",
  "generated_by": "backend/scripts/generate_assistant_knowledge.py",
  "sources": [
   "backend/app/modules/settings/registry.py",
@@ -9,9 +9,9 @@
   "backend/scripts/assistant_knowledge_content.py (curated)"
  ],
  "counts": {
-  "chunks": 295,
+  "chunks": 297,
   "routes": 226,
-  "settings": 139
+  "settings": 141
  },
  "chunks": [
   {
@@ -2899,6 +2899,34 @@
    "path": "الإعدادات ← الفاتورة والضريبة",
    "keywords": [
     "Barcode Format",
+    "print"
+   ],
+   "routes": [
+    "/settings/receipt"
+   ]
+  },
+  {
+   "id": "setting-print.label_size",
+   "kind": "setting",
+   "title": "مقاس ملصق الباركود",
+   "body": "مقاس ملصق الباركود الذي تفتح عليه شاشات طباعة الملصقات. القيمة الافتراضية: 38x25. الاختيارات: 38x25، 50x30، a4. تغييره بصلاحية كتابة الإعدادات. تقدر توصله بالبحث عنه باسمه في بحث الإعدادات.",
+   "path": "الإعدادات ← الفاتورة والضريبة",
+   "keywords": [
+    "Barcode Label Size",
+    "print"
+   ],
+   "routes": [
+    "/settings/receipt"
+   ]
+  },
+  {
+   "id": "setting-print.label_show_price",
+   "kind": "setting",
+   "title": "إظهار السعر على الملصق",
+   "body": "إظهار سعر الصنف على ملصق الباركود المطبوع. القيمة الافتراضية: مفعّل. تغييره بصلاحية كتابة الإعدادات. تقدر توصله بالبحث عنه باسمه في بحث الإعدادات.",
+   "path": "الإعدادات ← الفاتورة والضريبة",
+   "keywords": [
+    "Show Price on Label",
     "print"
    ],
    "routes": [

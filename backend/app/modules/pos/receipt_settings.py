@@ -34,6 +34,8 @@ _KEYS = (
     "print.copies",
     "print.show_tax_detail",
     "print.barcode_format",
+    "print.label_size",
+    "print.label_show_price",
     "print.invoice_prefix",
     "pos.exchange_max_days",
     "pos.return_max_days",
@@ -114,6 +116,12 @@ async def receipt_settings(
         "copies": _whole(v["print.copies"], default=1, low=1, high=5),
         "show_tax_detail": v["print.show_tax_detail"] is True,
         "barcode_format": _text(v["print.barcode_format"]) or "ean13",
+        # Label printing opens on the shop's saved size and price choice;
+        # an unknown stored value falls back to what it always opened on.
+        "label_size": (
+            v["print.label_size"] if v["print.label_size"] in ("38x25", "50x30", "a4") else "38x25"
+        ),
+        "label_show_price": v["print.label_show_price"] is not False,
         "invoice_prefix": _text(v["print.invoice_prefix"]) or None,
         # 0 = "no exchanges": the receipt says nothing about exchange instead of promising 0 days.
         "exchange_days": _whole(v["pos.exchange_max_days"], default=0, low=0, high=365),

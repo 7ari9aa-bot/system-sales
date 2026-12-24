@@ -7,9 +7,12 @@ import SeasonPicker from "@/cashier/components/products/SeasonPicker";
 import { useBrands, useCategories, useCreateBrand, useCreateCategory } from "@/cashier/api/useCatalogWrite";
 import { useShopOptions } from "@/cashier/api/useShopOptions";
 import { resolveSizePreset, sizePresetChoices } from "@/cashier/lib/shopOptions";
+import { useOptionalT } from "@/lib/i18n";
 
-// بيانات الموديل الأساسية: الاسم، الفئة، العلامة، الموسم، نظام المقاسات، والجنس.
+// بيانات الموديل الأساسية: الاسم، الفئة، العلامة، الموسم، نظام المقاسات، والجنس،
+// والخامة والوصف الاختياريين (بيوصلوا للكتالوج والبحث والمتجر؛ كانوا في قاعدة البيانات من غير إدخال).
 export default function ProductBasicsSection({ form, onPatch, sizePreset, onSizePresetChange }) {
+  const t = useOptionalT();
   const { options } = useShopOptions();
   const sizeChoices = sizePresetChoices(options.sizeSets);
   const categories = useCategories();
@@ -85,6 +88,17 @@ export default function ProductBasicsSection({ form, onPatch, sizePreset, onSize
           </Select>
         </FormField>
 
+        <FormField label={t("products.material", "الخامة")}>
+          <Input
+            value={form.material ?? ""}
+            onChange={(e) => onPatch({ material: e.target.value })}
+            placeholder={t("products.materialPlaceholder", "مثال: قطن، كتان، جينز (اختياري)")}
+            aria-label={t("products.material", "الخامة")}
+            maxLength={60}
+            className={INPUT}
+          />
+        </FormField>
+
         <FormField label="الجنس">
           <Select
             value={form.targetGender || "all"}
@@ -102,6 +116,19 @@ export default function ProductBasicsSection({ form, onPatch, sizePreset, onSize
               <SelectItem value="girls">بناتي</SelectItem>
             </SelectContent>
           </Select>
+        </FormField>
+      </div>
+
+      <div className="mt-3">
+        <FormField label={t("products.description", "وصف المنتج")}>
+          <textarea
+            value={form.description ?? ""}
+            onChange={(e) => onPatch({ description: e.target.value })}
+            placeholder={t("products.descriptionPlaceholder", "وصف اختياري يظهر للعملاء ويساعد في البحث")}
+            aria-label={t("products.description", "وصف المنتج")}
+            rows={3}
+            className="w-full resize-y rounded-xl border border-border bg-background px-3 py-2 text-[13px] leading-6 outline-none focus:ring-2 focus:ring-primary/30"
+          />
         </FormField>
       </div>
     </div>

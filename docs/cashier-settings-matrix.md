@@ -4,7 +4,7 @@
 
 **الحكم** مشروع من القياس: `منطق` = القيمة بتدخل شرط فبتغيّر السلوك؛ `مخرج` = القيمة بتدخل مخرج (مستند/برومبت/إيصال) وده أثر حقيقي برضه، ومسجّل بسبب مكتوب تحت. `+ واجهة` = ليها قراءة في `frontend/src`.
 
-إجمالي المفاتيح: **132** · لها قراءة في الخادم: **132** · بتغيّر مسار التنفيذ: **125** · بتدخل مخرج بس: **7** · ليها قراءة في الواجهة: **87**
+إجمالي المفاتيح: **134** · لها قراءة في الخادم: **134** · بتغيّر مسار التنفيذ: **127** · بتدخل مخرج بس: **7** · ليها قراءة في الواجهة: **89**
 
 | المفتاح | قراءات الخادم | الواجهة | قراءات فيها شرط | أول موقع قراءة | الحكم |
 |---|---|---|---|---|---|
@@ -42,8 +42,8 @@
 | `pos.cash_movement_limit` | 1 | 8 | 1 | `app/modules/pos/service.py:487` | منطق + واجهة |
 | `pos.max_discount_pct` | 4 | 11 | 3 | `app/modules/pos/service.py:1201` | منطق + واجهة |
 | `pos.allow_hold_cart` | 2 | 5 | 1 | `app/modules/pos/service.py:3397` | منطق + واجهة |
-| `pos.return_max_days` | 13 | 11 | 9 | `app/modules/pos/receipt_settings.py:39` | منطق + واجهة |
-| `pos.exchange_max_days` | 8 | 5 | 7 | `app/modules/pos/receipt_settings.py:38` | منطق + واجهة |
+| `pos.return_max_days` | 13 | 11 | 9 | `app/modules/pos/receipt_settings.py:41` | منطق + واجهة |
+| `pos.exchange_max_days` | 8 | 5 | 7 | `app/modules/pos/receipt_settings.py:40` | منطق + واجهة |
 | `pos.return_restock_default` | 2 | 5 | 2 | `app/modules/pos/service.py:1092` | منطق + واجهة |
 | `pos.refund_cash_only` | 1 | 5 | 1 | `app/modules/pos/service.py:4438` | منطق + واجهة |
 | `pos.return_reasons` | 4 | 8 | 4 | `app/modules/pos/service.py:1093` | منطق + واجهة |
@@ -86,10 +86,12 @@
 | `print.show_logo` | 2 | 7 | 1 | `app/modules/pos/receipt_settings.py:31` | منطق + واجهة |
 | `print.header_text` | 3 | 8 | 2 | `app/modules/pos/receipt_settings.py:32` | منطق + واجهة |
 | `print.footer_text` | 3 | 9 | 2 | `app/modules/pos/receipt_settings.py:33` | منطق + واجهة |
-| `print.copies` | 5 | 14 | 4 | `app/modules/pos/receipt_settings.py:34` | منطق + واجهة |
-| `print.show_tax_detail` | 2 | 8 | 2 | `app/modules/pos/receipt_settings.py:35` | منطق + واجهة |
-| `print.barcode_format` | 2 | 16 | 2 | `app/modules/pos/receipt_settings.py:36` | منطق + واجهة |
-| `print.invoice_prefix` | 2 | 10 | 2 | `app/modules/pos/receipt_settings.py:37` | منطق + واجهة |
+| `print.copies` | 5 | 14 | 3 | `app/modules/pos/receipt_settings.py:34` | منطق + واجهة |
+| `print.show_tax_detail` | 2 | 8 | 1 | `app/modules/pos/receipt_settings.py:35` | منطق + واجهة |
+| `print.barcode_format` | 2 | 17 | 2 | `app/modules/pos/receipt_settings.py:36` | منطق + واجهة |
+| `print.label_size` | 2 | 7 | 2 | `app/modules/pos/receipt_settings.py:37` | منطق + واجهة |
+| `print.label_show_price` | 2 | 7 | 2 | `app/modules/pos/receipt_settings.py:38` | منطق + واجهة |
+| `print.invoice_prefix` | 2 | 10 | 2 | `app/modules/pos/receipt_settings.py:39` | منطق + واجهة |
 | `notifications.low_stock_alert` | 3 | 11 | 2 | `app/modules/settings/presets.py:72` | منطق + واجهة |
 | `notifications.order_received` | 6 | 10 | 4 | `app/modules/orders/service.py:834` | منطق + واجهة |
 | `customer_agent.enabled` | 1 | 3 | 1 | `app/modules/ai/hooks.py:232` | منطق + واجهة |

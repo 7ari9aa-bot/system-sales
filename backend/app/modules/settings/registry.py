@@ -424,6 +424,8 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         # Phase 8 wiring — keys read by their consumers but not yet listed.
         "print.invoice_prefix",  # pos/receipt_settings.py::receipt_settings
         "print.barcode_format",  # pos/receipt_settings.py::receipt_settings
+        "print.label_size",  # pos/receipt_settings.py::receipt_settings + label dialogs
+        "print.label_show_price",  # pos/receipt_settings.py::receipt_settings + label dialogs
         "print.show_logo",  # pos/receipt_settings.py::receipt_settings
         # core/organization_settings.py::organization_config resolves these
         # (workspace row beats tenant row) for the UI/reports.
@@ -1863,6 +1865,35 @@ _reg(
         label_en="Barcode Format",
         description_ar="صيغة الباركود المطبوع على الإيصال والملصقات.",
         description_en="The barcode format printed on receipts and labels.",
+    )
+)
+_reg(
+    SettingDef(
+        key="print.label_size",
+        domain="print",
+        type=SettingType.ENUM,
+        # The size label printing has always opened on; persisting it must
+        # not change any shop's first print.
+        default="38x25",
+        scopes=(Scope.TENANT,),
+        allowed_values=("38x25", "50x30", "a4"),
+        label_ar="مقاس ملصق الباركود",
+        label_en="Barcode Label Size",
+        description_ar="مقاس ملصق الباركود الذي تفتح عليه شاشات طباعة الملصقات.",
+        description_en="The barcode label size label printing opens on.",
+    )
+)
+_reg(
+    SettingDef(
+        key="print.label_show_price",
+        domain="print",
+        type=SettingType.BOOL,
+        default=True,
+        scopes=(Scope.TENANT,),
+        label_ar="إظهار السعر على الملصق",
+        label_en="Show Price on Label",
+        description_ar="إظهار سعر الصنف على ملصق الباركود المطبوع.",
+        description_en="Show the item price on the printed barcode label.",
     )
 )
 _reg(

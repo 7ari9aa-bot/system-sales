@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import UploadStep from "@/cashier/components/imports/UploadStep";
 import ImageZipCard from "@/cashier/components/imports/ImageZipCard";
 import PasteRowsCard from "@/cashier/components/imports/PasteRowsCard";
+import RecentImportsCard from "@/cashier/components/imports/RecentImportsCard";
 import MappingStep, { shownPolicy } from "@/cashier/components/imports/MappingStep";
 import ReviewStep from "@/cashier/components/imports/ReviewStep";
 import RunStep from "@/cashier/components/imports/RunStep";
@@ -17,6 +18,7 @@ import {
   useSaveMapping,
   useImageZip,
   usePasteImport,
+  useRecentImports,
   useStartImport,
   useUploadImport,
   useValidateImport,
@@ -31,6 +33,7 @@ export default function InventoryImportPage() {
   const [error, setError] = useState("");
 
   const query = useImportSession(id);
+  const recent = useRecentImports({ enabled: !id });
   const session = query.data;
   const step = stepOf(session);
   const preview = useImportPreview(id, step === "review" || step === "run");
@@ -124,6 +127,7 @@ export default function InventoryImportPage() {
             error=""
             onUpload={(file) => images.mutateAsync(file).catch(() => null)}
           />
+          <RecentImportsCard query={recent} onOpen={(sessionId) => setParams({ s: sessionId })} />
           <PasteRowsCard
             busy={paste.isPending}
             error=""

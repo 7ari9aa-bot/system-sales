@@ -2,12 +2,14 @@
  * Advanced — barcode (الباركود وأجهزة الكاشير).
  *
  * Barcode format (print.barcode_format — read by label printing via
- * useBarcodeFormat/BarcodeBars and by the receipt) and auto-generating
- * a barcode for a new product.
+ * useBarcodeFormat/BarcodeBars and by the receipt), the label size and
+ * show-price choices label printing opens on (print.label_size,
+ * print.label_show_price — read and saved back by the label dialogs),
+ * and auto-generating a barcode for a new product.
  * (catalog.barcode_auto_generate — it generates the code; it does not
- * print a label). Label size, show-price-on-label and auto-print-label
- * have NO registry key or endpoint, so they are NOT rendered: a control
- * with no reader is a dead control (third research, corrected rule).
+ * print a label). Auto-print-label still has NO registry key or
+ * endpoint, so it is NOT rendered: a control with no reader is a dead
+ * control (third research, corrected rule).
  *
  * INTEGRATION (W2, resolved on resume): registers/devices compose here
  * via RegistersDevicesPanel.jsx — W2's re-export of the existing
@@ -25,7 +27,7 @@ import { RegistersDevicesPanel } from "./RegistersDevicesPanel";
 import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
 import SettingsSubNav from "@/components/settings/redesign/SettingsSubNav";
 
-const BARCODE_KEYS = ["print.barcode_format", "catalog.barcode_auto_generate"];
+const BARCODE_KEYS = ["print.barcode_format", "print.label_size", "print.label_show_price", "catalog.barcode_auto_generate"];
 
 /** The registry's allowed values for print.barcode_format, in order. */
 export const BARCODE_FORMATS = Object.freeze([
@@ -85,6 +87,30 @@ export function AdvancedBarcodeSettings({ page = "barcode" }) {
               </option>
             ))}
           </select>
+        </SettingRow>
+        <SettingRow label={t("rd.barcode.labelSize")} desc={t("rd.barcode.labelSize.desc")}>
+          <select
+            aria-label={t("rd.barcode.labelSize")}
+            data-testid="rd-barcode-label-size"
+            value={store.values["print.label_size"] || "38x25"}
+            disabled={store.loading || !store.loaded}
+            onChange={(event) => void saveKey("print.label_size", event.target.value)}
+            className="rs-inline-input"
+          >
+            <option value="38x25">38 × 25 mm</option>
+            <option value="50x30">50 × 30 mm</option>
+            <option value="a4">A4</option>
+          </select>
+        </SettingRow>
+        <SettingRow label={t("rd.barcode.labelShowPrice")} desc={t("rd.barcode.labelShowPrice.desc")}>
+          <ToggleStateWord on={Boolean(store.values["print.label_show_price"] ?? true)} />
+          <Switch
+            aria-label={t("rd.barcode.labelShowPrice")}
+            data-testid="rd-barcode-label-show-price"
+            checked={Boolean(store.values["print.label_show_price"] ?? true)}
+            disabled={store.loading || !store.loaded}
+            onCheckedChange={(value) => void saveKey("print.label_show_price", value)}
+          />
         </SettingRow>
         <SettingRow
           label={t("rd.barcode.autoGenerate")}

@@ -61,7 +61,7 @@ describe("the dead-stock tab", () => {
 describe("the other tabs are untouched", () => {
   it("every earlier tab is still registered, in order", () => {
     const keys = [...page.matchAll(/\{ key: "(\w+)", label:/g)].map((m) => m[1]);
-    expect(keys).toEqual(["sales", "products", "inventory", "profit", "sellthrough", "deadstock", "stockage", "reorder", "zreport"]);
+    expect(keys).toEqual(["sales", "products", "inventory", "profit", "sellthrough", "deadstock", "stockage", "reorder", "custody", "zreport"]);
   });
 });
 

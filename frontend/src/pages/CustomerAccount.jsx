@@ -8,6 +8,7 @@ import { useI18n, useT } from "@/lib/i18n";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
 import { createIntentKeys } from "@/lib/intentKeys";
 import { customerInitials } from "@/lib/customerIdentity";
+import CustomerEntryReverse from "@/components/customers/CustomerEntryReverse";
 import { cn } from "@/lib/utils";
 import {
   ENTRY_LABEL_KEYS,
@@ -662,6 +663,12 @@ export default function CustomerAccount() {
                   {statement.map((entry) => {
                     const amountCents = toCents(entry.amount) ?? 0;
                     const afterCents = toCents(entry.balance_after) ?? 0;
+                    // An entry a later reversal cancels, and a reversal
+                    // itself, offer no reverse button — the server refuses
+                    // both, so the screen must not promise them.
+                    const alreadyReversed = statement.some(
+                      (row) => row.reverses_entry_id === entry.id,
+                    );
                     return (
                       <li key={entry.id} className="flex items-start justify-between gap-3 px-5 py-3">
                         <div className="min-w-0">
@@ -682,6 +689,26 @@ export default function CustomerAccount() {
                               balance: balancePhrase(afterCents),
                             })}
                           </div>
+                          {alreadyReversed && (
+                            <span className="mt-1 inline-block rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                              {t("customerAccount.reverse.reversed")}
+                            </span>
+                          )}
+                          {canManage && !alreadyReversed && entry.entry_type !== "reversal" && (
+                            <div>
+                              <CustomerEntryReverse
+                                entry={entry}
+                                customerName={customerName}
+                                balanceCents={balanceCents}
+                                onDone={() => {
+                                  setNotice(
+                                    t("customerAccount.reverse.done", { name: customerName }),
+                                  );
+                                  setReloadTick((n) => n + 1);
+                                }}
+                              />
+                            </div>
+                          )}
                         </div>
                         <div
                           className={cn(
