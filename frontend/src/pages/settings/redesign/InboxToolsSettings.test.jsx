@@ -91,12 +91,12 @@ test("the three cards render with real data and warm non-white surfaces", async 
     </I18nProvider>
   );
   expect(await screen.findByText("الشحن")).toBeTruthy();
-  expect(screen.getByText(/اتستخدم 7 مرة/)).toBeTruthy();
-  expect(await screen.findByText("المحل مفتوح دلوقتي · Africa/Cairo")).toBeTruthy();
+  expect(screen.getByText(/استُخدم 7 مرة/)).toBeTruthy();
+  expect(await screen.findByText("المتجر مفتوح الآن · Africa/Cairo")).toBeTruthy();
   expect(await screen.findByText("سارة")).toBeTruthy();
   expect(screen.getByText("5 دقيقة")).toBeTruthy();
   for (const testId of ["inbox-tools-saved-replies", "inbox-tools-automation", "inbox-tools-report"]) {
-    expect(screen.getByTestId(testId).className).toContain("bg-[#fdf9f0]");
+    expect(screen.getByTestId(testId).className).toContain("bg-[var(--warm-bg-soft)]");
   }
 });
 
@@ -139,5 +139,5 @@ test("enabling the greeting and saving PUTs the automation", async () => {
     expect(put[1].body.greeting_text).toBe("أهلًا بيك في محلنا");
     expect(put[1].body.send_when_agent_enabled).toBe(false);
   });
-  expect(await screen.findByText(/اتحفظ/)).toBeTruthy();
+  expect(await screen.findByText(/حُفظ/)).toBeTruthy();
 });

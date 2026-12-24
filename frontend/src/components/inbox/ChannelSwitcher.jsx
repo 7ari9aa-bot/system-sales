@@ -31,7 +31,7 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
   const connectedCount = channels.filter((ch) => ch.connected).length;
   const totalUnread = Object.values(unreadByChannel).reduce((sum, v) => sum + (Number(v) || 0), 0);
   return (
-    <div className="flex min-h-0 w-full flex-1 flex-col bg-[#faf5ea] dark:bg-card" data-testid="channel-rail">
+    <div className="flex min-h-0 w-full flex-1 flex-col bg-[var(--warm-bg)] dark:bg-card" data-testid="channel-rail">
     <nav aria-label={t("inbox.title")} className="scrollbar-thin flex flex-col items-center gap-1.5 overflow-y-auto overflow-x-hidden px-1 py-2">
       {channels.map((ch) => {
         const Icon = ICONS[ch.icon] || MessageCircle;
@@ -57,7 +57,7 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
                 ? "text-muted-foreground/60 cursor-not-allowed"
                 : isActive
                   ? "text-white shadow-sm"
-                  : "text-muted-foreground hover:bg-[#f3ead8] hover:text-foreground dark:hover:bg-surface"
+                  : "text-muted-foreground hover:bg-[var(--warm-hover)] hover:text-foreground dark:hover:bg-surface"
             )}
             style={isActive && !locked ? { background: ch.accent } : undefined}
           >
@@ -72,7 +72,7 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
             ) : locked ? (
               <Lock aria-hidden="true" className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full bg-background p-px opacity-75" />
             ) : (
-              <span aria-hidden="true" data-testid={`channel-status-${ch.id}`} className="absolute bottom-1 right-1 h-2 w-2 rounded-full bg-[#2e9e5b] ring-2 ring-[#faf5ea] dark:ring-card" />
+              <span aria-hidden="true" data-testid={`channel-status-${ch.id}`} className="absolute bottom-1 right-1 h-2 w-2 rounded-full bg-[var(--warm-success-dot)] ring-2 ring-[var(--warm-bg)] dark:ring-card" />
             )}
             {unread > 0 && (
               <span aria-label={`${unread} unread`} className="absolute -right-0.5 -top-0.5 min-w-[17px] rounded-full bg-[var(--tg-accent)] px-1 text-center text-[9px] font-semibold leading-[17px] tabular-nums text-white shadow-sm">
@@ -83,8 +83,8 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
         );
       })}
     </nav>
-    <div className="mt-auto flex flex-col items-center gap-2 border-t border-[#e9dec9] px-1 py-2.5 text-center dark:border-border">
-      <span data-testid="rail-connected-count" title={t("inboxTools.rail.connected", { count: connectedCount })} className="text-[10px] font-semibold leading-4 text-[#7a6238] dark:text-muted-foreground">
+    <div className="mt-auto flex flex-col items-center gap-2 border-t border-[var(--warm-border-rail)] px-1 py-2.5 text-center dark:border-border">
+      <span data-testid="rail-connected-count" title={t("inboxTools.rail.connected", { count: connectedCount })} className="text-[10px] font-semibold leading-4 text-[var(--warm-text)] dark:text-muted-foreground">
         {connectedCount}/{channels.length}
         <span className="block font-normal">{t("channels.connected")}</span>
       </span>
@@ -92,12 +92,12 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
         <span data-testid="rail-total-unread" className="min-w-[20px] rounded-full bg-[var(--tg-accent)] px-1.5 text-[10px] font-semibold leading-[18px] tabular-nums text-white">{totalUnread}</span>
       )}
       {openNow !== null && (
-        <span data-testid="rail-open-now" title={openNow ? t("inboxTools.openNow") : t("inboxTools.closedNow")} className={cn("flex items-center gap-1 text-[10px] font-medium leading-4", openNow ? "text-[#35694f]" : "text-[#9a6a2f]")}>
-          <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", openNow ? "bg-[#2e9e5b]" : "bg-[#c98a2d]")} />
+        <span data-testid="rail-open-now" title={openNow ? t("inboxTools.openNow") : t("inboxTools.closedNow")} className={cn("flex items-center gap-1 text-[10px] font-medium leading-4", openNow ? "text-[var(--warm-success)]" : "text-[var(--warm-warning)]")}>
+          <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", openNow ? "bg-[var(--warm-success-dot)]" : "bg-[var(--warm-warning-dot)]")} />
           {openNow ? t("inboxTools.rail.open") : t("inboxTools.rail.closed")}
         </span>
       )}
-      <Link to="/settings/channels/inbox-tools" data-testid="rail-inbox-tools" title={t("inboxTools.rail.tools")} aria-label={t("inboxTools.rail.tools")} className="grid h-9 w-9 place-items-center rounded-xl text-[#7a6238] transition-colors hover:bg-[#f3ead8] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-muted-foreground dark:hover:bg-surface">
+      <Link to="/settings/channels/inbox-tools" data-testid="rail-inbox-tools" title={t("inboxTools.rail.tools")} aria-label={t("inboxTools.rail.tools")} className="grid h-9 w-9 place-items-center rounded-xl text-[var(--warm-text)] transition-colors hover:bg-[var(--warm-hover)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-muted-foreground dark:hover:bg-surface">
         <SlidersHorizontal className="h-[17px] w-[17px]" />
       </Link>
     </div>

@@ -426,7 +426,7 @@ export default function InboxWorkspace({ embedded = false }) {
         </div>
       </div>
       </div>
-      {!embedded && <aside className="z-10 flex min-h-0 min-w-0 flex-col items-center border-l border-[#e9dec9] bg-[#faf5ea] dark:border-border dark:bg-card" aria-label={t("inbox.title")}>
+      {!embedded && <aside className="z-10 flex min-h-0 min-w-0 flex-col items-center border-l border-[var(--warm-border-rail)] bg-[var(--warm-bg)] dark:border-border dark:bg-card" aria-label={t("inbox.title")}>
         <ChannelSwitcher
           lang={lang}
           channels={channels}

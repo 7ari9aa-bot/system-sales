@@ -16,13 +16,13 @@ const CHANNELS = ["whatsapp", "instagram", "messenger", "telegram", "webchat"];
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 const cardClass =
-  "rounded-2xl border border-[#e6dbc6] bg-[#fdf9f0] p-4 shadow-sm dark:border-border dark:bg-card";
+  "rounded-2xl border border-[var(--warm-border)] bg-[var(--warm-bg-soft)] p-4 shadow-sm dark:border-border dark:bg-card";
 const inputClass =
-  "w-full rounded-lg border border-[#e3d9c8] bg-white/70 px-3 py-2 text-[13px] outline-none focus:border-primary dark:border-border dark:bg-background";
+  "w-full rounded-lg border border-[var(--warm-border-strong)] bg-white/70 px-3 py-2 text-[13px] outline-none focus:border-primary dark:border-border dark:bg-background";
 const primaryBtn =
   "inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-[13px] font-semibold text-primary-foreground disabled:opacity-60";
 const ghostBtn =
-  "inline-flex items-center gap-1.5 rounded-xl border border-[#e3d9c8] bg-white/70 px-3 py-2 text-[12.5px] font-semibold disabled:opacity-60 dark:border-border dark:bg-background";
+  "inline-flex items-center gap-1.5 rounded-xl border border-[var(--warm-border-strong)] bg-white/70 px-3 py-2 text-[12.5px] font-semibold disabled:opacity-60 dark:border-border dark:bg-background";
 
 function Card({ title, desc, children, testId }) {
   return (
@@ -74,7 +74,7 @@ function ChannelChecks({ value, onChange, t }) {
               "rounded-full border px-3 py-1 text-[12px] font-medium transition-colors " +
               (active
                 ? "border-primary bg-primary text-primary-foreground"
-                : "border-[#e3d9c8] bg-white/70 hover:bg-[#f3ead8] dark:border-border dark:bg-background")
+                : "border-[var(--warm-border-strong)] bg-white/70 hover:bg-[var(--warm-hover)] dark:border-border dark:bg-background")
             }
           >
             {t(`channel.${channel}`, channel)}
@@ -150,14 +150,14 @@ function SavedRepliesCard({ t }) {
         onRetry={() => void load()}
       />
       {items?.length > 0 && (
-        <ul className="scrollbar-thin max-h-80 divide-y divide-[#eee2cc] overflow-y-auto dark:divide-border">
+        <ul className="scrollbar-thin max-h-80 divide-y divide-[var(--warm-divider)] overflow-y-auto dark:divide-border">
           {items.map((item) => (
             <li key={item.id} className="flex items-start gap-3 py-2.5">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-[13px] font-semibold">
                   {item.title}
                   {item.shortcut && (
-                    <span dir="ltr" className="rounded bg-[#efe4cf] px-1.5 py-0.5 text-[10.5px] text-[#7a6238] dark:bg-surface">
+                    <span dir="ltr" className="rounded bg-[var(--warm-chip)] px-1.5 py-0.5 text-[10.5px] text-[var(--warm-text)] dark:bg-surface">
                       /{item.shortcut}
                     </span>
                   )}
@@ -178,7 +178,7 @@ function SavedRepliesCard({ t }) {
         </ul>
       )}
       {form ? (
-        <div className="mt-3 grid gap-2.5 rounded-2xl border border-[#e6dbc6] bg-[#faf3e3] p-3 dark:border-border dark:bg-surface/40">
+        <div className="mt-3 grid gap-2.5 rounded-2xl border border-[var(--warm-border)] bg-[var(--warm-panel)] p-3 dark:border-border dark:bg-surface/40">
           <div className="grid gap-2.5 sm:grid-cols-2">
             <label className="text-[12.5px] font-medium">
               {t("inboxTools.savedReplies.titleField")}
@@ -282,12 +282,12 @@ function AutomationCard({ t }) {
 
   return (
     <Card title={t("inboxTools.automation")} desc={t("inboxTools.automation.desc")} testId="inbox-tools-automation">
-      <p className="mb-3 inline-flex rounded-full bg-[#efe4cf] px-3 py-1 text-[12px] font-semibold text-[#7a6238] dark:bg-surface dark:text-foreground">
+      <p className="mb-3 inline-flex rounded-full bg-[var(--warm-chip)] px-3 py-1 text-[12px] font-semibold text-[var(--warm-text)] dark:bg-surface dark:text-foreground">
         {value.open_now ? t("inboxTools.openNow") : t("inboxTools.closedNow")}
         {value.timezone ? ` · ${value.timezone}` : ""}
       </p>
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-[#e6dbc6] bg-[#faf3e3] p-3 dark:border-border dark:bg-surface/40">
+        <div className="rounded-2xl border border-[var(--warm-border)] bg-[var(--warm-panel)] p-3 dark:border-border dark:bg-surface/40">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-[13.5px] font-bold">{t("inboxTools.greeting")}</p>
@@ -309,7 +309,7 @@ function AutomationCard({ t }) {
             aria-label={t("inboxTools.greeting")}
           />
         </div>
-        <div className="rounded-2xl border border-[#e6dbc6] bg-[#faf3e3] p-3 dark:border-border dark:bg-surface/40">
+        <div className="rounded-2xl border border-[var(--warm-border)] bg-[var(--warm-panel)] p-3 dark:border-border dark:bg-surface/40">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-[13.5px] font-bold">{t("inboxTools.away")}</p>
@@ -338,7 +338,7 @@ function AutomationCard({ t }) {
         {DAYS.map((day) => {
           const interval = dayHours(day);
           return (
-            <div key={day} className="flex flex-wrap items-center gap-2 rounded-xl bg-[#faf3e3] px-3 py-1.5 dark:bg-surface/40">
+            <div key={day} className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--warm-panel)] px-3 py-1.5 dark:bg-surface/40">
               <span className="w-20 text-[12.5px] font-semibold">{t(`inboxTools.day.${day}`)}</span>
               <Switch
                 aria-label={`${t(`inboxTools.day.${day}`)} ${t("inboxTools.closed")}`}
@@ -347,9 +347,9 @@ function AutomationCard({ t }) {
               />
               {interval ? (
                 <span dir="ltr" className="flex items-center gap-1.5">
-                  <input type="time" value={interval[0]} aria-label={t(`inboxTools.day.${day}`)} className="rounded-lg border border-[#e3d9c8] bg-white/70 px-2 py-1 text-[12.5px] dark:border-border dark:bg-background" onChange={(e) => setDay(day, [e.target.value, interval[1]])} />
+                  <input type="time" value={interval[0]} aria-label={t(`inboxTools.day.${day}`)} className="rounded-lg border border-[var(--warm-border-strong)] bg-white/70 px-2 py-1 text-[12.5px] dark:border-border dark:bg-background" onChange={(e) => setDay(day, [e.target.value, interval[1]])} />
                   <span aria-hidden="true">–</span>
-                  <input type="time" value={interval[1]} aria-label={t(`inboxTools.day.${day}`)} className="rounded-lg border border-[#e3d9c8] bg-white/70 px-2 py-1 text-[12.5px] dark:border-border dark:bg-background" onChange={(e) => setDay(day, [interval[0], e.target.value])} />
+                  <input type="time" value={interval[1]} aria-label={t(`inboxTools.day.${day}`)} className="rounded-lg border border-[var(--warm-border-strong)] bg-white/70 px-2 py-1 text-[12.5px] dark:border-border dark:bg-background" onChange={(e) => setDay(day, [interval[0], e.target.value])} />
                 </span>
               ) : (
                 <span className="text-[12.5px] text-muted-foreground">{t("inboxTools.closed")}</span>
@@ -364,7 +364,7 @@ function AutomationCard({ t }) {
           <p className="mb-1.5 text-[12.5px] font-medium">{t("inboxTools.savedReplies.channels")}</p>
           <ChannelChecks t={t} value={value.channels || []} onChange={(channels) => set({ channels })} />
         </div>
-        <div className="flex items-start justify-between gap-3 rounded-xl bg-[#faf3e3] px-3 py-2 dark:bg-surface/40">
+        <div className="flex items-start justify-between gap-3 rounded-xl bg-[var(--warm-panel)] px-3 py-2 dark:bg-surface/40">
           <div>
             <p className="text-[13px] font-semibold">{t("inboxTools.agentBoth")}</p>
             <p className="text-[12px] leading-5 text-muted-foreground">{t("inboxTools.agentBoth.desc")}</p>
@@ -385,7 +385,7 @@ function AutomationCard({ t }) {
         <button type="button" disabled={busy} className={primaryBtn} onClick={() => void save()}>
           {t("inboxTools.save")}
         </button>
-        {saved && <span role="status" className="text-[12.5px] font-semibold text-[#35694f]">✓ {t("inboxTools.saved")}</span>}
+        {saved && <span role="status" className="text-[12.5px] font-semibold text-[var(--warm-success)]">✓ {t("inboxTools.saved")}</span>}
       </div>
     </Card>
   );
@@ -474,7 +474,7 @@ function ReportCard({ t, lang }) {
     if (!win) return;
     win.document.write(
       `<!doctype html><html lang="${lang}" dir="${lang === "ar" ? "rtl" : "ltr"}"><head><meta charset="utf-8"><title>${escapeHtml(t("inboxTools.report"))}</title>` +
-        `<style>body{font-family:system-ui,sans-serif;padding:24px;color:#222}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border:1px solid #ddd;padding:6px 10px;text-align:start}.tiles{display:flex;flex-wrap:wrap;gap:12px}.tile{border:1px solid #e6dbc6;background:#fdf9f0;border-radius:12px;padding:12px 16px}.tile b{display:block;font-size:22px}</style></head><body>` +
+        `<style>body{font-family:system-ui,sans-serif;padding:24px;color:black}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border:1px solid silver;padding:6px 10px;text-align:start}.tiles{display:flex;flex-wrap:wrap;gap:12px}.tile{border:1px solid silver;background:whitesmoke;border-radius:12px;padding:12px 16px}.tile b{display:block;font-size:22px}</style></head><body>` +
         `<h1>${escapeHtml(t("inboxTools.report"))} — ${escapeHtml(t("inboxTools.report.days", { days }))}</h1>` +
         `<div class="tiles">${tiles.map(([label, value]) => `<div class="tile"><b>${escapeHtml(value)}</b>${escapeHtml(label)}</div>`).join("")}</div>` +
         `<h2>${escapeHtml(t("inboxTools.report.byChannel"))}</h2><table>${report.by_channel.map((r) => `<tr><td>${escapeHtml(t(`channel.${r.channel}`, r.channel))}</td><td>${r.inbound}</td><td>${r.replies}</td></tr>`).join("")}</table>` +
@@ -513,7 +513,7 @@ function ReportCard({ t, lang }) {
               "rounded-full border px-3 py-1 text-[12px] font-medium " +
               (days === value
                 ? "border-primary bg-primary text-primary-foreground"
-                : "border-[#e3d9c8] bg-white/70 dark:border-border dark:bg-background")
+                : "border-[var(--warm-border-strong)] bg-white/70 dark:border-border dark:bg-background")
             }
           >
             {t("inboxTools.report.days", { days: value })}
@@ -533,7 +533,7 @@ function ReportCard({ t, lang }) {
         <>
           <div className="flex flex-wrap gap-2">
             {tiles.map(([label, value]) => (
-              <div key={label} className="min-w-[118px] flex-1 rounded-2xl border border-[#e6dbc6] bg-[#faf3e3] px-3 py-2.5 dark:border-border dark:bg-surface/40">
+              <div key={label} className="min-w-[118px] flex-1 rounded-2xl border border-[var(--warm-border)] bg-[var(--warm-panel)] px-3 py-2.5 dark:border-border dark:bg-surface/40">
                 <div className="text-[20px] font-bold leading-6 tabular-nums">{value}</div>
                 <div className="text-[11.5px] text-muted-foreground">{label}</div>
               </div>
@@ -545,11 +545,11 @@ function ReportCard({ t, lang }) {
             <div className="mt-3 grid gap-3 lg:grid-cols-2">
               <div>
                 <h4 className="mb-1.5 text-[13px] font-bold">{t("inboxTools.report.byChannel")}</h4>
-                <div className="scrollbar-thin max-h-56 overflow-y-auto rounded-xl border border-[#e6dbc6] dark:border-border">
+                <div className="scrollbar-thin max-h-56 overflow-y-auto rounded-xl border border-[var(--warm-border)] dark:border-border">
                   <table className="w-full text-[12.5px]">
                     <tbody>
                       {report.by_channel.map((row) => (
-                        <tr key={row.channel} className="border-b border-[#f0e6d2] last:border-0 dark:border-border">
+                        <tr key={row.channel} className="border-b border-[var(--warm-border-soft)] last:border-0 dark:border-border">
                           <td className="px-3 py-2 font-medium">{t(`channel.${row.channel}`, row.channel)}</td>
                           <td className="px-3 py-2 tabular-nums">{row.inbound}</td>
                           <td className="px-3 py-2 tabular-nums">{row.replies}</td>
@@ -561,7 +561,7 @@ function ReportCard({ t, lang }) {
               </div>
               <div>
                 <h4 className="mb-1.5 text-[13px] font-bold">{t("inboxTools.report.byAgent")}</h4>
-                <div className="scrollbar-thin max-h-56 overflow-y-auto rounded-xl border border-[#e6dbc6] dark:border-border">
+                <div className="scrollbar-thin max-h-56 overflow-y-auto rounded-xl border border-[var(--warm-border)] dark:border-border">
                   <table className="w-full text-[12.5px]">
                     <thead>
                       <tr className="text-muted-foreground">
@@ -572,7 +572,7 @@ function ReportCard({ t, lang }) {
                     </thead>
                     <tbody>
                       {report.by_agent.map((row) => (
-                        <tr key={row.user_id} className="border-t border-[#f0e6d2] dark:border-border">
+                        <tr key={row.user_id} className="border-t border-[var(--warm-border-soft)] dark:border-border">
                           <td className="px-3 py-2 font-medium">{row.name}</td>
                           <td className="px-3 py-2 tabular-nums">{row.replies}</td>
                           <td className="px-3 py-2 tabular-nums">{row.conversations}</td>

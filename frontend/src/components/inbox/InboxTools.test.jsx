@@ -92,18 +92,18 @@ test("saved reply inserts into the composer, it does not send", async () => {
 test("product card sends only after variant pick + explicit confirm", async () => {
   wrap(<ProductCardPicker conversation={conversation} lang="ar" />);
   fireEvent.click(screen.getByTestId("product-card-picker"));
-  fireEvent.change(screen.getByLabelText(/دوّر باسم المنتج/), { target: { value: "فستان" } });
+  fireEvent.change(screen.getByLabelText(/ابحث باسم المنتج/), { target: { value: "فستان" } });
   fireEvent.click(await screen.findByRole("button", { name: /M/ }));
   expect(apiMock.mock.calls.some(([path]) => path.endsWith("/product-card"))).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "إرسال البطاقة" }));
-  expect(await screen.findByText("اتبعتت بطاقة المنتج")).toBeTruthy();
+  expect(await screen.findByText("أُرسلت بطاقة المنتج")).toBeTruthy();
   const post = apiMock.mock.calls.find(([path]) => path.endsWith("/product-card"));
   expect(post[1].body).toMatchObject({ variant_id: "v-1", lang: "ar" });
 });
 
 test("consent chip shows none, records a grant with its method", async () => {
   wrap(<ConsentChip conversation={conversation} />);
-  expect(await screen.findByText("مفيش موافقة تسويق متسجلة")).toBeTruthy();
+  expect(await screen.findByText("لا توجد موافقة تسويق مسجلة")).toBeTruthy();
   fireEvent.click(screen.getByTestId("consent-chip"));
   fireEvent.click(screen.getByRole("button", { name: "تسجيل موافقة" }));
   expect(await screen.findByText("موافق على رسائل التسويق")).toBeTruthy();
@@ -132,5 +132,5 @@ test("channel rail shows status, unread, connected count, open-now and tools doo
   expect(await screen.findByTestId("rail-open-now")).toBeTruthy();
   expect(screen.getByTestId("rail-inbox-tools").getAttribute("href")).toBe("/settings/channels/inbox-tools");
   // The rail is warm-tinted, never plain white, and its list scrolls thin.
-  expect(screen.getByTestId("channel-rail").className).toContain("bg-[#faf5ea]");
+  expect(screen.getByTestId("channel-rail").className).toContain("bg-[var(--warm-bg)]");
 });
