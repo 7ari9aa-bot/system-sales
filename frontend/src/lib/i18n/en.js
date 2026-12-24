@@ -4663,6 +4663,7 @@ export default {
   // cashier returns + shared till chrome (live-review round 3)
   "cashier.shared.confirm": "Confirm",
   "cashier.shared.cancel": "Cancel",
+  "cashier.shared.duplicateName": "This name already exists in the list",
   "cashier.shared.searchFilters": "Search filters",
   "cashier.shared.clearFilters": "Clear filters",
   "cashier.shared.prev": "Previous",

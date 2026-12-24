@@ -3,6 +3,7 @@ import { Input } from "@/cashier/components/ui/input";
 import { Button } from "@/cashier/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/cashier/components/ui/select";
 import { INPUT, SELECT_TRIGGER } from "@/cashier/components/products/formStyles";
+import { useT } from "@/lib/i18n";
 
 const NONE = "__none__";
 
@@ -12,6 +13,7 @@ const NONE = "__none__";
  * `value` is the record id ("" = none); `onCreate(name)` resolves to the new record.
  */
 export default function NamedPicker({ items, value, onChange, onCreate, loading, noneLabel, addLabel, placeholder }) {
+  const t = useT();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -24,7 +26,7 @@ export default function NamedPicker({ items, value, onChange, onCreate, loading,
     // same name under a parent is a different shelf (D27), and a top-level
     // create never lands under a parent, so it is not one.
     if (items.some((i) => i.name.trim().toLowerCase() === clean.toLowerCase() && (i.parent_id ?? null) === null)) {
-      setError("هذا الاسم موجود بالفعل في القائمة");
+      setError(t("cashier.shared.duplicateName", "هذا الاسم موجود بالفعل في القائمة"));
       return;
     }
     setBusy(true);
@@ -48,7 +50,7 @@ export default function NamedPicker({ items, value, onChange, onCreate, loading,
           <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={placeholder} className={`${INPUT} min-w-0 flex-1 basis-32`}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }} />
           <Button type="button" onClick={submit} disabled={busy || !name.trim()}>{busy ? "…" : "حفظ"}</Button>
-          <Button type="button" variant="outline" onClick={() => { setAdding(false); setError(""); }}>إلغاء</Button>
+          <Button type="button" variant="outline" onClick={() => { setAdding(false); setError(""); }}>{t("cashier.shared.cancel", "إلغاء")}</Button>
         </div>
         {error ? <p role="alert" className="text-xs font-semibold text-rose-600">{error}</p> : null}
       </div>

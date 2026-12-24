@@ -30,6 +30,7 @@ const TEST_USER = {
 
 vi.mock("@/lib/AuthContext", () => ({
   useAuth: () => ({ user: TEST_USER }),
+  useOptionalAuth: () => ({ user: TEST_USER }),
 }));
 
 vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
