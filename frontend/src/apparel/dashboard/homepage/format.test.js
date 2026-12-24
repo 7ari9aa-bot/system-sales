@@ -21,6 +21,13 @@ describe("homepage money formatting", () => {
     expect(exactMoney("-1250.00", "ar", "EGP")).toBe("-1,250 ج.م");
   });
 
+  it("rounds sub-cent amounts (assistant cost) to cents", () => {
+    expect(exactMoney("0.850784", "ar", "USD")).toBe("0.85 دولار");
+    expect(abbrevMoney("0.850784", "ar", "USD")).toEqual({ value: "0.85", unit: "دولار" });
+    expect(exactMoney("0.855", "en", "USD")).toBe("USD 0.86");
+    expect(exactMoney("-0.004", "en", "USD")).toBe("USD 0");
+  });
+
   it("sums decimal strings in integer cents without float drift", () => {
     expect(addMoney(["5000.00", "176200.10", "-52800.20"])).toBe("128399.90");
     expect(addMoney(["0.10", "0.20"])).toBe("0.30");

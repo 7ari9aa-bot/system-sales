@@ -503,6 +503,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
               nowLabel={t("home.command.chart.now", {
                 value: nowHour ? abbrevNumber(nowHour.net, lang) : "",
               })}
+              emptyLabel={t("home.command.chart.empty")}
             />
             <span className="hp-basis">
               {t("home.command.chart.basis", { time: formatTime(data.as_of, timeZone) })}
