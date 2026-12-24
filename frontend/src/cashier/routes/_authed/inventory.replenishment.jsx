@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeftRight, RefreshCw, ShoppingBag } from "lucide-react";
+import { RefreshCw, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
@@ -175,12 +175,6 @@ export default function ReplenishmentPage() {
           >
             <RefreshCw className="h-4 w-4 shrink-0 !text-foreground" />
             <span className="!text-foreground font-medium">{t("cashier.branch.generateSuggestions", "توليد الاقتراحات")}</span>
-          </Button>
-          <Button asChild className={BTN}>
-            <Link to="/cashier/inventory/transfers">
-              <ArrowLeftRight className="h-4 w-4 shrink-0 !text-foreground" />
-              <span className="!text-foreground font-medium">{t("cashier.branch.transfersTitle", "تحويلات الفروع")}</span>
-            </Link>
           </Button>
         </PageHero>
       }

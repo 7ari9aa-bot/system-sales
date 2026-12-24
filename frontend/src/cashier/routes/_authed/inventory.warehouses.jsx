@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeftRight, Boxes, MapPin, Plus } from "lucide-react";
+import { Boxes, MapPin, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
@@ -158,14 +158,8 @@ export default function WarehousesPage() {
           image={HERO_IMAGE}
           imageAlt={t("cashier.branch.heroAlt", "صناديق وملابس على رفوف المخزن")}
           title={t("cashier.branch.warehousesTitle", "الفروع والمخازن")}
-          description={t("cashier.branch.warehousesDesc", "كل فرع أو مخزن له رصيده وحدّ إعادة طلبه وواردُه. أضف فرعًا ثانيًا لتفتح تحويلات الفروع وإعادة التموين بين الفروع. بيانات الفرع وساعات عمله في إعدادات المتجر.")}
+          description={t("cashier.branch.warehousesDesc", "مخزن واحد مشترك افتراضيًا بين الفروع، وفرع يقدر يسجّل مخزنه أو فرعان يتشاركا مخزنًا. بيانات الفرع وساعات عمله في إعدادات المتجر.")}
         >
-          <Button asChild className={BTN}>
-            <Link to="/cashier/inventory/transfers">
-              <ArrowLeftRight className="h-4 w-4 shrink-0 !text-foreground" />
-              <span className="!text-foreground font-medium">{t("cashier.branch.transfersTitle", "تحويلات الفروع")}</span>
-            </Link>
-          </Button>
           <Button asChild className={BTN}>
             <Link to="/settings/shop/branches">
               <span className="!text-foreground font-medium">{t("cashier.branch.branchSettingsLink", "بيانات الفروع وساعات العمل")}</span>
@@ -209,7 +203,7 @@ export default function WarehousesPage() {
                     className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                       w.is_active
                         ? "bg-success/10 text-success"
-                        : "bg-muted text-muted-foreground"
+                        : "bg-white text-muted-foreground"
                     }`}
                   >
                     {w.is_active ? t("cashier.branch.active", "نشط") : t("cashier.branch.retired", "موقوف")}
@@ -337,7 +331,7 @@ export default function WarehousesPage() {
         <h2 className="text-[14px] font-bold">{t("cashier.branch.addBranchTitle", "إضافة فرع أو مخزن")}</h2>
         <p className="mt-1 text-[12.5px] text-muted-foreground">
           {activeCount < 2
-            ? t("cashier.branch.oneBranchNote", "لديك فرع نشط واحد؛ بإضافة فرع ثانٍ تُفتح تحويلات الفروع والتموين من فائض فرع آخر.")
+            ? t("cashier.branch.oneBranchNote", "لديك فرع نشط واحد على المخزن المشترك؛ فرع ثانٍ يقدر يشارك نفس المخزن أو يسجّل مخزنه.")
             : t("cashier.branch.newBranchNote", "كل فرع جديد يبدأ برصيد صفر، وتنقل إليه البضاعة بتحويل أو توريد.")}
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
