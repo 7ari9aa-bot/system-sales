@@ -1833,6 +1833,7 @@ function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null,
         onCopy={(msg) => { void navigator.clipboard?.writeText(msg.text || ""); }}
         onReact={onReact && !m.unsaved ? (emoji) => { void onReact(_conversation.id, m.id, emoji, m.myReaction || ""); } : undefined}
         media={["image", "video", "document"].includes(kind)}
+        bare={kind === "sticker"}
       >{media}</WhatsAppBubble>;
   }
 
@@ -1995,11 +1996,7 @@ export function VoiceBubble({ m, out, time, status, checkmarks, isWhatsApp = fal
           <span data-testid="voice-duration" dir={failed ? "auto" : "ltr"}>{shown}</span>
           <span dir="ltr" className="flex items-center gap-1">
             <span>{time}</span>
-            {out && checkmarks && (
-              status === "read"
-                ? <CheckCheck className="h-3 w-3 text-[var(--wa-ticks-read)]" />
-                : <Check className="h-3 w-3" />
-            )}
+{out && checkmarks && <MessageStatus status={status} lang="ar" />}
           </span>
         </div>
       </div>

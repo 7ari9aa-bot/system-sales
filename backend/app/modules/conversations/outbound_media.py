@@ -23,11 +23,12 @@ MB = 1024 * 1024
 # allowed up to 100 MB by Meta; we stop at our storage cap (25 MB) instead.
 MAX_BYTES = {
     "image": 5 * MB,
-    "sticker": 100 * 1024,  # a static WebP sticker; an animated one is 500 KB
+    "sticker": 100 * 1024,  # static WebP; animated stickers get ANIMATED_STICKER_MAX_BYTES
     "audio": 16 * MB,
     "video": 16 * MB,
     "document": 25 * MB,
 }
+ANIMATED_STICKER_MAX_BYTES = 500 * 1024  # Meta's ceiling for an animated WebP sticker
 ABSOLUTE_MAX_BYTES = max(MAX_BYTES.values())
 
 # Only the types WhatsApp itself delivers. Anything else (SVG, HTML, executables,
@@ -56,6 +57,24 @@ _KIND_BY_MIME = {
 
 def _riff_webp(d: bytes) -> bool:
     return len(d) >= 12 and d[:4] == b"RIFF" and d[8:12] == b"WEBP"
+
+
+def is_animated_webp(d: bytes) -> bool:
+    """True when the WebP carries an ANIM chunk (Meta's 500 KB sticker class).
+
+    Walks the RIFF chunk table instead of scanning for the bytes ``ANIM``,
+    which can occur inside compressed frame data of a static sticker.
+    """
+    if not _riff_webp(d):
+        return False
+    offset = 12
+    while offset + 8 <= len(d):
+        chunk = d[offset : offset + 4]
+        size = int.from_bytes(d[offset + 4 : offset + 8], "little")
+        if chunk == b"ANIM":
+            return True
+        offset += 8 + size + (size % 2)
+    return False
 
 
 def _ftyp(d: bytes) -> bool:
@@ -151,6 +170,8 @@ def check_outbound_media(
             )
         kind = "sticker"
     limit = MAX_BYTES[kind]
+    if kind == "sticker" and is_animated_webp(data):
+        limit = ANIMATED_STICKER_MAX_BYTES
     if len(data) > limit:
         raise ValidationError(
             f"a {kind} can be at most {limit // 1024} KB on WhatsApp"

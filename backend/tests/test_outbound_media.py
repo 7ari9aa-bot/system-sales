@@ -108,6 +108,20 @@ def test_a_sticker_must_be_a_small_webp():
     with pytest.raises(ValidationError) as e:
         check("image/webp", WEBP + b"0" * (101 * 1024), as_sticker=True)
     assert e.value.details["reason"] == "too_large"
+    assert e.value.details["max_bytes"] == 100 * 1024
+
+
+def test_an_animated_sticker_gets_metas_500kb_ceiling():
+    # RIFF header + a real ANIM chunk, then padding past the static ceiling.
+    animated = b"RIFF\x00\x00\x00\x00WEBP" + b"ANIM\x06\x00\x00\x00" + b"\x00" * 6
+    assert check("image/webp", animated + b"0" * (200 * 1024), as_sticker=True).kind == "sticker"
+    with pytest.raises(ValidationError) as e:
+        check("image/webp", animated + b"0" * (501 * 1024), as_sticker=True)
+    assert e.value.details["max_bytes"] == 500 * 1024
+    # The bytes ANIM inside a static frame's data do not earn the bigger ceiling.
+    static = b"RIFF\x00\x00\x00\x00WEBP" + b"VP8 \x08\x00\x00\x00ANIMANIM"
+    with pytest.raises(ValidationError):
+        check("image/webp", static + b"0" * (101 * 1024), as_sticker=True)
 
 
 def test_the_stored_content_type_matches_what_inbound_uses():

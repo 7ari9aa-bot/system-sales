@@ -135,7 +135,7 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
 
       <div className="flex-1 overflow-y-auto scrollbar-thin pb-4">
         <Section className="flex flex-col items-center gap-1 py-6">
-          <div className="grid h-[80px] w-[80px] max-w-full place-items-center rounded-full text-[color:#c2185b]" style={{ background: "#ffdae7" }} aria-hidden="true">
+          <div className="grid h-[80px] w-[80px] max-w-full place-items-center rounded-full text-[color:var(--wa-text-icon)]" style={{ background: "var(--wa-bg-hover)" }} aria-hidden="true">
             <UserIcon size={44} />
           </div>
           <h4 dir="auto" data-testid="contact-name" className="mt-3 text-[22px] text-[color:var(--wa-text)]">{conversation.customer}</h4>

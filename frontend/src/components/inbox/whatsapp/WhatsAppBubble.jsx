@@ -74,7 +74,7 @@ function Meta({ m, out, lang }) {
 
 // One WhatsApp bubble. `children` carries media rendered by the caller (voice
 // player, image) so existing players are reused rather than duplicated.
-export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, onCopy, onReact, mine = "", media = false }) {
+export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, onCopy, onReact, mine = "", media = false, bare = false }) {
   const out = m.side === "out";
   const [menuOpen, setMenuOpen] = useState(false);
   const hasMenu = Boolean(onReply || onCopy || onReact) && !m.deleted;
@@ -87,10 +87,12 @@ export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, 
         data-testid="whatsapp-bubble"
         data-direction={out ? "out" : "in"}
         onContextMenu={hasMenu ? (e) => { e.preventDefault(); setMenuOpen(true); } : undefined}
-        className={cn("relative max-w-[82%] rounded-lg text-[14.2px] leading-[19px] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] sm:max-w-[72%] lg:max-w-[65%]", media ? "p-[3px]" : "px-[9px] py-[6px]")}
-        style={{ background: out ? th.out : th.in, color: out ? th.outText : th.inText, fontFamily: WHATSAPP_FONT }}
+        // A sticker stands bare on the wallpaper in WhatsApp: no bubble, no
+        // tail, no shadow; only its time pill (rendered by the caller).
+        className={cn("relative max-w-[82%] rounded-lg text-[14.2px] leading-[19px] sm:max-w-[72%] lg:max-w-[65%]", !bare && "shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]", bare ? "p-0" : media ? "p-[3px]" : "px-[9px] py-[6px]")}
+        style={{ background: bare ? "transparent" : out ? th.out : th.in, color: out ? th.outText : th.inText, fontFamily: WHATSAPP_FONT }}
       >
-        {th.tail && (
+        {th.tail && !bare && (
           <span
             aria-hidden="true"
             className={cn("absolute top-0 h-[13px] w-2", out ? "-end-2" : "-start-2")}
