@@ -6,7 +6,7 @@ domain reads and the DB Plan store:
 - ``purchase.plan_draft`` (Phase 4C preparer, flag
   ``AI_V2_OPERATIONS_PURCHASE_DRAFT``): low-stock balances in the
   caller's branch warehouses + replenishment policy + preferred
-  supplier + moving-average cost + open incoming (approved/sent/
+  supplier + moving-average cost + open incoming (draft/sent/
   partially-received purchase orders and in-transit transfers).
 - ``stock.adjustment_prepare`` (Phase 9B preparer, flag
   ``AI_V2_OPERATIONS_STOCK_ADJUSTMENT``): the variant's exact balance
@@ -51,8 +51,9 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 #: Purchase-order states whose open quantity is genuinely incoming.
-#: Draft is not yet an order; received/cancelled have nothing open.
-_OPEN_PO_STATUSES = ("approved", "sent", "partially_received")
+#: A draft is pending incoming (no approval step); received/cancelled
+#: have nothing open.
+_OPEN_PO_STATUSES = ("draft", "sent", "partially_received")
 #: Transfer states with goods shipped toward the destination.
 _IN_TRANSIT_STATUSES = ("in_transit", "partially_received")
 

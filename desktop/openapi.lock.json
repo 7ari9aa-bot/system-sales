@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 853,
-    "sha256": "2437efed600e560363b8b46d30a8afddc3db603e08329e57e9ccd9e4d9d6d21c",
-    "typed_operations": 482
+    "operations": 852,
+    "sha256": "f3cbcf5af145f3227c1f1110965a51e66700a95d9f621b4599acc3e4a0bf1bc7",
+    "typed_operations": 481
   },
   "spec": {
     "components": {
@@ -111214,7 +111214,7 @@
               "schema": {
                 "anyOf": [
                   {
-                    "pattern": "^(draft|approved|sent|received|partially_received|closed_short|cancelled)$",
+                    "pattern": "^(draft|sent|received|partially_received|closed_short|cancelled)$",
                     "type": "string"
                   },
                   {
@@ -111539,7 +111539,7 @@
               "schema": {
                 "anyOf": [
                   {
-                    "pattern": "^(draft|approved|sent|received|partially_received|closed_short|cancelled)$",
+                    "pattern": "^(draft|sent|received|partially_received|closed_short|cancelled)$",
                     "type": "string"
                   },
                   {
@@ -112022,113 +112022,6 @@
             }
           },
           "summary": "Update Purchase Order Draft",
-          "tags": [
-            "purchasing"
-          ]
-        }
-      },
-      "/api/v1/purchase-orders/{order_id}/approve": {
-        "post": {
-          "operationId": "approve_purchase_order_api_v1_purchase_orders__order_id__approve_post",
-          "parameters": [
-            {
-              "in": "path",
-              "name": "order_id",
-              "required": true,
-              "schema": {
-                "format": "uuid",
-                "title": "Order Id",
-                "type": "string"
-              }
-            },
-            {
-              "in": "header",
-              "name": "x-tenant-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Tenant-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "x-workspace-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Workspace-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "x-location-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Location-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "authorization",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Authorization"
-              }
-            }
-          ],
-          "responses": {
-            "200": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/PoOut"
-                  }
-                }
-              },
-              "description": "Successful Response"
-            },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/HTTPValidationError"
-                  }
-                }
-              },
-              "description": "Validation Error"
-            }
-          },
-          "summary": "Approve Purchase Order",
           "tags": [
             "purchasing"
           ]

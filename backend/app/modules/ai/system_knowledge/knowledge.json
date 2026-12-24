@@ -1,5 +1,5 @@
 {
- "version": "1.1a47a4b34029",
+ "version": "1.9051ac7eef08",
  "generated_by": "backend/scripts/generate_assistant_knowledge.py",
  "sources": [
   "backend/app/modules/settings/registry.py",
@@ -9,9 +9,9 @@
   "backend/scripts/assistant_knowledge_content.py (curated)"
  ],
  "counts": {
-  "chunks": 296,
+  "chunks": 294,
   "routes": 227,
-  "settings": 140
+  "settings": 138
  },
  "chunks": [
   {
@@ -2593,34 +2593,6 @@
    "keywords": [
     "Default Low-Stock Threshold",
     "inventory"
-   ],
-   "routes": [
-    "/settings/shop"
-   ]
-  },
-  {
-   "id": "setting-purchasing.approval_required",
-   "kind": "setting",
-   "title": "اعتماد أمر الشراء",
-   "body": "إلزام اعتماد أمر الشراء قبل إرساله للمورد. القيمة الافتراضية: مقفول. تغييره بصلاحية كتابة الإعدادات. تقدر توصله بالبحث عنه باسمه في بحث الإعدادات.",
-   "path": "الإعدادات ← المحل والفروع",
-   "keywords": [
-    "PO Requires Approval",
-    "purchasing"
-   ],
-   "routes": [
-    "/settings/shop"
-   ]
-  },
-  {
-   "id": "setting-purchasing.approval_threshold",
-   "kind": "setting",
-   "title": "حد مبلغ الاعتماد",
-   "body": "المبلغ الذي يلزم اعتماد أمر الشراء إذا تجاوزه. القيمة الافتراضية: 0. الحد المسموح من 0 إلى None. تغييره بصلاحية كتابة الإعدادات. تقدر توصله بالبحث عنه باسمه في بحث الإعدادات.",
-   "path": "الإعدادات ← المحل والفروع",
-   "keywords": [
-    "Approval Threshold Amount",
-    "purchasing"
    ],
    "routes": [
     "/settings/shop"

@@ -6,7 +6,7 @@ Deterministic replenishment policies:
 
 Arithmetic:
   1. incoming = in-transit transfers to the branch + open purchase orders
-     (approved / sent / partially received) still to arrive there; pending =
+     (sent / partially received) still to arrive there; pending =
      goods a real document already promises but has not shipped/ordered yet
      (the unshipped remainder of an open transfer, a draft purchase order).
      Both are already spoken for: counting only the shipped part of a
@@ -184,8 +184,8 @@ class ReplenishmentService:
         """Goods already spoken for at this branch, by source and state.
 
         ``transfers`` / ``purchases`` are INCOMING («وارد»): shipped transfers
-        not yet received, and open purchase orders (approved / sent /
-        partially received) still to arrive. ``pending_transfers`` /
+        not yet received, and open purchase orders (sent / partially
+        received) still to arrive. ``pending_transfers`` /
         ``pending_purchases`` are promised by a real document but not on
         their way yet: the unshipped remainder of an open transfer (a
         partially shipped transfer still owes its remainder — ignoring it
@@ -230,7 +230,7 @@ class ReplenishmentService:
                 text(
                     "SELECT "
                     "COALESCE(SUM(CASE WHEN o.status IN "
-                    "('approved', 'sent', 'partially_received') "
+                    "('sent', 'partially_received') "
                     "THEN l.quantity - l.quantity_received "
                     "- l.quantity_closed_short ELSE 0 END), 0), "
                     "COALESCE(SUM(CASE WHEN o.status = 'draft' "
@@ -239,7 +239,7 @@ class ReplenishmentService:
                     "JOIN purchase_orders o ON o.id = l.purchase_order_id "
                     "WHERE l.tenant_id = :t AND o.tenant_id = :t AND l.removed_at IS NULL "
                     "AND l.variant_id = :v AND o.warehouse_id = :w "
-                    "AND o.status IN ('draft', 'approved', 'sent', 'partially_received')"
+                    "AND o.status IN ('draft', 'sent', 'partially_received')"
                 ),
                 {"t": tenant_id, "v": variant_id, "w": warehouse_id},
             )

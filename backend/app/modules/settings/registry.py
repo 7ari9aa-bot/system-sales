@@ -377,8 +377,6 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "inventory.auto_reserve",  # orders/service.py::OrderService.checkout
         "inventory.fifo_enabled",  # inventory/services/valuation.py::record_sale
         "inventory.stocktake_approval_required",  # inventory/services/stocktakes.py::approve
-        "purchasing.approval_required",  # purchasing/service.py::PurchaseService.create
-        "purchasing.approval_threshold",  # purchasing/service.py::PurchaseService.create
         "purchasing.centralized",  # purchasing/service.py::PurchaseService.create
         "inventory.track_locations",  # inventory/services/locations.py::create_location
         "inventory.quality_check_on_receipt",  # purchasing/service.py::PurchaseService.receive
@@ -1530,36 +1528,6 @@ _reg(
 
 # ============================== PURCHASING ================================
 
-_reg(
-    SettingDef(
-        key="purchasing.approval_required",
-        domain="purchasing",
-        type=SettingType.BOOL,
-        default=False,
-        scopes=(Scope.TENANT, Scope.BRANCH),
-        audit=True,
-        label_ar="اعتماد أمر الشراء",
-        label_en="PO Requires Approval",
-        description_ar="إلزام اعتماد أمر الشراء قبل إرساله للمورد.",
-        description_en="Require a purchase order to be approved before it goes to the supplier.",
-        impact_level="high",
-    )
-)
-_reg(
-    SettingDef(
-        key="purchasing.approval_threshold",
-        domain="purchasing",
-        type=SettingType.NUMBER,
-        default=0,
-        scopes=(Scope.TENANT, Scope.BRANCH),
-        min_value=0,
-        label_ar="حد مبلغ الاعتماد",
-        label_en="Approval Threshold Amount",
-        description_ar="المبلغ الذي يلزم اعتماد أمر الشراء إذا تجاوزه.",
-        description_en="The amount above which a purchase order needs approval.",
-        impact_level="high",
-    )
-)
 _reg(
     SettingDef(
         key="purchasing.allow_partial_receipt",
@@ -2873,12 +2841,11 @@ _PAGE_OVERRIDES: dict[str, str] = {
     "pos.variance_reason_required": "shifts",
     "pos.variance_approval_threshold": "shifts",
     "pos.cash_movement_limit": "cash-movement",
-    # Purchasing: five keys over three pages. What a receipt may do is not the same decision as
-    # who may approve an order, so neither lives on the general purchasing page.
+    # Purchasing: three keys over two pages. What a receipt may do is not the
+    # same decision as where orders are placed, so it does not live on the
+    # general purchasing page.
     "purchasing.allow_partial_receipt": "receiving-and-inspection",
     "purchasing.allow_over_receipt": "receiving-and-inspection",
-    "purchasing.approval_required": "approval-limits",
-    "purchasing.approval_threshold": "approval-limits",
     # Section 07's three pricing pages were empty because nothing was behind them. The pricing
     # module now is, and these seven keys are what it reads: a price list is a document, but
     # whether lists are used at all, whether tiers stack, and what an offer may take off the

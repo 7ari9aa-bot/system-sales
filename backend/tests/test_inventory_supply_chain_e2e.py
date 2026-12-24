@@ -38,7 +38,6 @@ from app.modules.purchasing.service import (
     PurchaseService,
     SupplierService,
 )
-from app.modules.settings.service import SettingsService
 
 # ───────────────────────────── helpers ──────────────────────────────
 
@@ -89,11 +88,7 @@ async def test_supply_chain_end_to_end(db: AsyncSession, tenant_ctx):
     # ─── 2. Create supplier ───
     supplier = await SupplierService.create(db, tid, name=f"Acme-{uuid.uuid4().hex[:6]}")
 
-    # A PO is auto-approved under the threshold when purchasing.approval_required is off; this
-    # walk needs the draft a human still has to approve, so the shop asks for that path.
-    await SettingsService(db, tid).set("purchasing.approval_required", True, scope="tenant")
-
-    # ─── 3. Create purchase order with 2 lines ───
+    # ─── 3. Create purchase order with 2 lines (a draft; no approval step) ───
     po = await PurchaseService.create(
         db,
         tid,
@@ -107,18 +102,9 @@ async def test_supply_chain_end_to_end(db: AsyncSession, tenant_ctx):
     )
     assert po.status == "draft"
 
-    # A draft held by the approval setting cannot receive stock: the walk
-    # approves it the way a manager would, instead of receiving around it.
-    with pytest.raises(ConflictError):
-        await GoodsReceiptService.create(
-            db,
-            tid,
-            purchase_order_id=po.id,
-            lines=[{"variant_id": str(var_a.id), "quantity": 1, "unit_cost": "10.00"}],
-            actor_user_id=uid,
-        )
-    po = await PurchaseService.approve(db, tid, po.id, actor_user_id=uid)
-    assert po.status == "approved"
+    # A draft is sent to the supplier directly — no approval in between.
+    po = await PurchaseService.mark_sent(db, tid, po.id, actor_user_id=uid)
+    assert po.status == "sent"
 
     # Fetch PO lines
     po_lines = list(

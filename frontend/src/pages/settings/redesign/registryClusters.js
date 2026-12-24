@@ -2,7 +2,7 @@
  * Registry clusters that had no designed home (completeness audit
  * 2026-12-08, §A1) — declarative field specs rendered as folded sections
  * on their natural pages (slice B):
- *   shop folded:    inventory 10 + orders 2, purchasing 5, catalog policy 4
+ *   shop folded:    inventory 10 + orders 2, purchasing 3, catalog policy 4
  *   returns folded: pricing policy 4
  *   staff:          team policy 3 (incl. require_2fa — previously NO UI),
  *                   reports.managers_see_profit, branch/shift 4
@@ -56,8 +56,6 @@ export const INVENTORY_ORDERS = [
 ];
 
 export const PURCHASING = [
-  tog("purchasing.approval_required", "اعتماد أمر الشراء قبل تنفيذه", false, "reg-purchasing-approval-required"),
-  n("purchasing.approval_threshold", "حد مبلغ الاعتماد", 0, 0, 100000000, "", "أوامر الشراء الأكبر من هذا المبلغ تحتاج إلى اعتماد.", "reg-purchasing-approval-threshold"),
   tog("purchasing.allow_partial_receipt", "السماح بالاستلام الجزئي", true, "reg-purchasing-allow-partial-receipt"),
   tog("purchasing.allow_over_receipt", "السماح باستلام أكثر من المطلوب", false, "reg-purchasing-allow-over-receipt"),
   tog("purchasing.centralized", "شراء مركزي لكل الفروع", false, "reg-purchasing-centralized"),

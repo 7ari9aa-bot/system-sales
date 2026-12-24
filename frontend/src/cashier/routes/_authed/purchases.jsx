@@ -18,7 +18,7 @@ import { mayPurchase, usePermissions } from "@/cashier/lib/usePermissions";
 import { filterOrders, orderFromApi, purchasingErrorMessage } from "@/cashier/api/purchasingAdapter";
 import { posApi } from "@/cashier/api/posApi";
 import {
-  useApprovePurchaseOrder, useCancelGoodsReceipt, useCancelPurchaseOrder, useCloseShortPurchaseOrder,
+  useCancelGoodsReceipt, useCancelPurchaseOrder, useCloseShortPurchaseOrder,
   useConfirmGoodsReceipt, useCreateGoodsReceipt, useCreatePurchaseOrder, useGoodsReceipts,
   usePaySupplier, usePayablesAging, usePostGoodsReceipt, usePurchaseOrder, usePurchaseOrders,
   usePurchasesSummary, usePurchasingCatalog, useReceivePurchaseOrder, useReverseSupplierPayment,
@@ -77,7 +77,6 @@ export default function PurchasesPage() {
   const sessionId = working?.status === "open" ? (working.session?.id ?? null) : null;
 
   const createOrder = useCreatePurchaseOrder();
-  const approveOrder = useApprovePurchaseOrder();
   const updateOrder = useUpdatePurchaseOrder();
   const receiveOrder = useReceivePurchaseOrder();
   const cancelOrder = useCancelPurchaseOrder();
@@ -165,11 +164,7 @@ export default function PurchasesPage() {
           onSuccess: (order) => {
             setFormOpen(false);
             setEditing(null);
-            // An edit can auto-approve (approval not required / under
-            // threshold): report the status the server returned.
-            toast.success(order.status === "approved"
-              ? t("pur.toastApproved", { number: order.number, _fallback: "حُفظ التعديل واعتُمد الطلب {number}" })
-              : t("pur.toastEdited", { number: order.number, _fallback: "حُفظ تعديل المسودة {number}" }));
+            toast.success(t("pur.toastEdited", { number: order.number, _fallback: "حُفظ تعديل المسودة {number}" }));
           },
         },
       );
@@ -183,9 +178,7 @@ export default function PurchasesPage() {
           if (prefillProductId) setSearchParams({}, { replace: true });
           toast.success(payload.receive_now
             ? t("pur.toastReceived", { number: order.number, amount: fmtMoney(order.grand_total ?? order.total), _fallback: "وصلت البضاعة: فاتورة التوريد {number} بقيمة {amount} دخلت المخزن" })
-            : order.status === "approved"
-              ? t("pur.toastApproved", { number: order.number, _fallback: "اعتُمد الطلب {number} وجاهز للإرسال" })
-              : t("pur.toastDraft", { number: order.number, amount: fmtMoney(order.grand_total ?? order.total), _fallback: "حُفظت مسودة طلب {number} بقيمة {amount}" }));
+            : t("pur.toastDraft", { number: order.number, amount: fmtMoney(order.grand_total ?? order.total), _fallback: "حُفظت مسودة طلب {number} بقيمة {amount}" }));
           if (payload.receive_now) setBarcodeOrder(orderFromApi(order, { suppliers: names }));
         },
       },
@@ -194,7 +187,7 @@ export default function PurchasesPage() {
 
   const partialBusy = createReceipt.isPending || confirmReceipt.isPending || postReceipt.isPending || cancelReceipt.isPending;
   const partialError = [createReceipt.error, confirmReceipt.error, postReceipt.error, cancelReceipt.error].find(Boolean);
-  const actionError = [receiveOrder.error, cancelOrder.error, closeShort.error, approveOrder.error].find(Boolean);
+  const actionError = [receiveOrder.error, cancelOrder.error, closeShort.error].find(Boolean);
 
   const [exporting, setExporting] = useState(false);
   async function exportPurchasesCsv() {
@@ -373,7 +366,7 @@ export default function PurchasesPage() {
         canWrite={canWrite}
         canPay={canPay}
         todayIso={todayIso}
-        busy={receiveOrder.isPending || cancelOrder.isPending || closeShort.isPending || approveOrder.isPending}
+        busy={receiveOrder.isPending || cancelOrder.isPending || closeShort.isPending}
         error={actionError ? purchasingErrorMessage(actionError) : null}
         partialBusy={partialBusy}
         partialError={partialError ? purchasingErrorMessage(partialError) : null}
@@ -383,10 +376,6 @@ export default function PurchasesPage() {
         paymentsState={{ loading: profileOpen && payments.isLoading, error: payments.error }}
         onSupplier={(o) => setParam("supplier", o.supplierId)}
         onEdit={(o) => { setEditing(o); setFormOpen(true); }}
-        onApprove={(o) => canWrite
-          ? approveOrder.mutate({ slot: `approve:${o.id}`, id: o.id },
-              { onSuccess: () => toast.success(t("pur.toastApproved", { number: o.number, _fallback: "اعتُمد الطلب {number} وجاهز للإرسال" })) })
-          : refuseWrite()}
         onPrintSend={(o) => setDocumentOrder(o)}
         onBarcode={(o) => setBarcodeOrder(o)}
         onReversePayment={(p) => (canPay ? setReversing(p) : refusePay())}

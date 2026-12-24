@@ -231,7 +231,7 @@ async def test_manager_cannot_touch_an_owner_only_key_anywhere(db, tenant_ctx) -
     for scope, sid in ((Scope.TENANT, None), (Scope.BRANCH, shop.branch_a)):
         with pytest.raises(PermissionDeniedError):
             await svc.set(
-                "purchasing.approval_required",
+                "pos.allow_sale_on_account",
                 True,
                 scope=scope,
                 scope_id=sid,

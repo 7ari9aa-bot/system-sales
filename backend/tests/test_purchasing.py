@@ -255,26 +255,17 @@ async def test_receiving_twice_is_refused_and_changes_nothing(db, tenant_ctx) ->
 
 
 async def test_a_draft_moves_nothing_until_it_is_received(db, tenant_ctx) -> None:
-    # purchasing.approval_required defaults to False, so PurchaseService.create auto-approves a
-    # PO and the row is never a draft: this test is about the draft stage, so it asks for the
-    # approval gate instead of assuming the default. Without it the test read "approved" and
-    # failed on the status word, not on the invariant it exists to pin.
-    from app.modules.settings.registry import Scope
-    from app.modules.settings.service import SettingsService
-
-    await SettingsService(db, tenant_ctx.tenant_id).set(
-        "purchasing.approval_required", True, scope=Scope.TENANT
-    )
+    # No approval step: a created order is a draft, and a draft may be sent
+    # or received directly. Until then it moves nothing.
     sup, var = await _supplier(db, tenant_ctx), await _variant(db, tenant_ctx)
     po = await _po(db, tenant_ctx, sup, var, receive=False)
     assert po.status == "draft" and po.received_at is None
     assert await _on_hand(db, tenant_ctx, var) == 0
     assert await CostService.get(db, tenant_ctx.tenant_id, var.id) is None
-    # INV-09: approval_required now actually gates receipt — approve first.
-    with pytest.raises(ConflictError, match="approval"):
-        await PurchaseService.receive(db, tenant_ctx.tenant_id, po.id)
-    await PurchaseService.approve(db, tenant_ctx.tenant_id, po.id)
+    sent = await PurchaseService.mark_sent(db, tenant_ctx.tenant_id, po.id)
+    assert sent.status == "sent" and sent.sent_count == 1
     await PurchaseService.receive(db, tenant_ctx.tenant_id, po.id)
+    assert po.status == "received"
     assert await _on_hand(db, tenant_ctx, var) == 10
 
 

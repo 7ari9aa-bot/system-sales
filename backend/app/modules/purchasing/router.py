@@ -305,7 +305,7 @@ class PoOut(BaseModel):
     supplier_status: str | None = None
     warehouse_id: str
     order_date: str
-    status: str  # draft|approved|sent|partially_received|received|closed_short|cancelled
+    status: str  # draft|sent|partially_received|received|closed_short|cancelled
     total: str
     grand_total: str = "0.00"
     paid: str
@@ -315,6 +315,7 @@ class PoOut(BaseModel):
     note: str | None
     received_at: str | None
     expected_at: str | None = None
+    # Dormant history from before the approval step was removed.
     approved_at: str | None = None
     approved_by_user_id: str | None = None
     sent_at: str | None = None
@@ -488,7 +489,7 @@ async def list_purchase_orders(
     supplier_id: uuid.UUID | None = None,
     status: Annotated[
         str | None,
-        Query(pattern="^(draft|approved|sent|received|partially_received|closed_short|cancelled)$"),
+        Query(pattern="^(draft|sent|received|partially_received|closed_short|cancelled)$"),
     ] = None,
     search: Annotated[str | None, Query(max_length=255)] = None,
     date_from: date | None = None,
@@ -540,7 +541,7 @@ async def export_purchase_orders_csv(
     supplier_id: uuid.UUID | None = None,
     status: Annotated[
         str | None,
-        Query(pattern="^(draft|approved|sent|received|partially_received|closed_short|cancelled)$"),
+        Query(pattern="^(draft|sent|received|partially_received|closed_short|cancelled)$"),
     ] = None,
     search: Annotated[str | None, Query(max_length=255)] = None,
     date_from: date | None = None,
@@ -699,14 +700,6 @@ async def update_purchase_order_draft(order_id: uuid.UUID, body: PoPatch, ctx: W
         ctx.session, ctx.tenant_id, order_id, actor_user_id=ctx.user.id, **fields
     )
     return await _po_out(ctx, order)
-
-
-@router.post("/purchase-orders/{order_id}/approve", response_model=PoOut)
-async def approve_purchase_order(order_id: uuid.UUID, ctx: WriteCtx):
-    return await _po_out(
-        ctx,
-        await PurchaseService.approve(ctx.session, ctx.tenant_id, order_id, ctx.user.id),
-    )
 
 
 class PoSendIn(BaseModel):
