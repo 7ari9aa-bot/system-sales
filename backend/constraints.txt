@@ -39,7 +39,7 @@ docstring-parser==0.18.0
 email-validator==2.3.0
 et-xmlfile==2.0.0
 execnet==2.1.2
-fakeredis==2.39.0
+fakeredis==2.41.0
 fastapi==0.142.2
 flatbuffers==26.12.11
 fonttools==4.69.1
