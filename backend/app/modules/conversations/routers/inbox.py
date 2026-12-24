@@ -403,9 +403,33 @@ def _present_messages(rows, media_urls: dict, outside_page: dict | None = None) 
                 # card, or the id of the option the customer tapped. The body keeps the one-line
                 # text the list needs; this is what a map, a card or a bot routes on.
                 "structured": None if m.deleted else _present_structured(m),
+                # A WhatsApp call event, drawn as the call bubble the real
+                # app shows instead of a system pill.
+                "call": None if m.deleted else _present_call(m),
             }
         )
     return items
+
+
+_CALL_EVENTS = {"connect", "terminate", "call_recording_available", "call_transcription_available"}
+
+
+def _present_call(m) -> dict | None:
+    """The checked call shape; anything else falls back to the note text."""
+    meta = m.provider_metadata if isinstance(m.provider_metadata, dict) else {}
+    call = meta.get("whatsapp_call")
+    if not isinstance(call, dict) or call.get("event") not in _CALL_EVENTS:
+        return None
+    out = {
+        "event": call["event"],
+        "direction": "outbound" if call.get("direction") == "outbound" else "inbound",
+    }
+    duration = call.get("duration")
+    if isinstance(duration, int) and 0 < duration <= 86400:
+        out["duration"] = duration
+    if isinstance(call.get("status"), str) and call["status"][:32].isprintable():
+        out["status"] = call["status"][:32]
+    return out
 
 
 def _message_source(m) -> str | None:

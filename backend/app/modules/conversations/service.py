@@ -550,6 +550,15 @@ class ConversationService:
             )
             if attachment is not None and attachment.storage_key and not message.media_url:
                 message.media_url = f"s3://{attachment.storage_key}"
+            if (
+                attachment is not None
+                and attachment.scan_status == "failed"
+                and not message.body
+                and not message.media_url
+            ):
+                # The bytes could not be kept (policy, storage): the bubble
+                # must say so instead of rendering an empty message.
+                message.body = "[وسائط تعذر حفظها]"
         return message
 
     @staticmethod

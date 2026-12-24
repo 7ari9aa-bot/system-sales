@@ -15,7 +15,7 @@
  * before a Meta review is spent on it.
  */
 import React from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Upload } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import {
@@ -627,6 +627,31 @@ function TemplateForm({ draft, isNew, errors, saving, lang, t, onChange, onCance
 }
 
 function MediaFields({ idPrefix, media, error, t, onChange }) {
+  const [uploading, setUploading] = React.useState(false);
+  const [uploadError, setUploadError] = React.useState("");
+  const [picked, setPicked] = React.useState(null);
+  async function pick(file) {
+    if (!file || uploading) return;
+    setPicked({ name: file.name, preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : "" });
+    setUploading(true);
+    setUploadError("");
+    try {
+      // The server uploads to Meta's Resumable Upload API and returns the
+      // asset handle template review wants; the merchant never pastes one.
+      const res = await api("/message-templates/header-media", {
+        method: "POST",
+        body: file,
+        rawBody: true,
+        contentType: file.type || "application/octet-stream",
+        headers: { "X-Filename": encodeURIComponent(file.name || "file") },
+      });
+      onChange({ ...media, format: res.format || media.format, handle: res.handle || "" });
+    } catch (err) {
+      setUploadError(err?.message || t(`${K}mediaUploadError`));
+    } finally {
+      setUploading(false);
+    }
+  }
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <Field label={t(`${K}mediaFormat`)} htmlFor={`${idPrefix}-format`}>
@@ -642,7 +667,39 @@ function MediaFields({ idPrefix, media, error, t, onChange }) {
           ))}
         </select>
       </Field>
-      <Field label={t(`${K}mediaHandle`)} htmlFor={`${idPrefix}-handle`} hint={t(`${K}mediaHandleHint`)} error={error}>
+      <Field
+        label={t(`${K}mediaUpload`)}
+        htmlFor={`${idPrefix}-file`}
+        hint={uploading ? t(`${K}mediaUploading`) : t(`${K}mediaUploadHint`)}
+        error={uploadError || error}
+      >
+        {/* WhatsApp Manager's own shape: an upload button, then the picked
+            file with its preview — never the browser's native file box. */}
+        <div className="flex items-center gap-3">
+          {picked?.preview && (
+            <img src={picked.preview} alt="" className="h-14 w-14 shrink-0 rounded-[6px] object-cover" />
+          )}
+          <label
+            htmlFor={`${idPrefix}-file`}
+            className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-[var(--st-border)] px-4 text-[13px] font-medium hover:bg-black/5"
+          >
+            {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+            {uploading ? t(`${K}mediaUploading`) : t(`${K}mediaUpload`)}
+          </label>
+          {picked?.name && (
+            <span dir="auto" className="min-w-0 truncate text-[12.5px] text-muted-foreground">{picked.name}</span>
+          )}
+          <input
+            id={`${idPrefix}-file`}
+            type="file"
+            accept="image/jpeg,image/png,video/mp4,application/pdf"
+            className="sr-only"
+            disabled={uploading}
+            onChange={(e) => void pick(e.target.files?.[0])}
+          />
+        </div>
+      </Field>
+      <Field label={t(`${K}mediaHandle`)} htmlFor={`${idPrefix}-handle`} hint={t(`${K}mediaHandleHint`)}>
         <input
           id={`${idPrefix}-handle`}
           dir="ltr"

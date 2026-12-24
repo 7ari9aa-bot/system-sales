@@ -234,6 +234,7 @@ async def evaluate_outbound_consent(
 __all__ = [
     "consent_signal",
     "record_customer_consent_signal",
+    "record_whatsapp_marketing_preference",
     "CONSENT_PURPOSES",
     "CONSENT_REQUIRED_PURPOSES",
     "MARKETING_PURPOSE",
@@ -357,3 +358,79 @@ async def record_customer_consent_signal(
         },
     )
     return signal
+
+
+async def record_whatsapp_marketing_preference(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    customer_id: uuid.UUID,
+    value: str,
+    occurred_at,
+    detail: str | None = None,
+) -> str | None:
+    """A ``user_preferences`` webhook: the customer stopped/resumed marketing in WhatsApp.
+
+    ``stop`` always lands as a revocation — even with no prior grant on record,
+    because the suppression must outrank a later staff-side grant made in
+    ignorance of it. ``resume`` only lifts a revocation WE recorded: it must
+    never manufacture a marketing consent for someone who never opted in here.
+    The row is stamped with Meta's event time, so an out-of-order delivery
+    (stop, then an older resume) still resolves to the newest decision, and an
+    exact replay writes nothing twice.
+    """
+    from datetime import UTC, datetime
+
+    if value not in ("stop", "resume"):
+        return None
+    status = "revoked" if value == "stop" else "granted"
+    when = occurred_at if isinstance(occurred_at, datetime) else datetime.now(UTC)
+    latest = (
+        await session.execute(
+            text(
+                """
+                SELECT status, GREATEST(captured_at, COALESCE(revoked_at, captured_at)) AS at,
+                       source
+                  FROM consents
+                 WHERE tenant_id = :tenant_id AND customer_id = :customer_id
+                   AND channel = 'whatsapp' AND purpose = :purpose
+                 ORDER BY at DESC, (status = 'revoked') DESC
+                 LIMIT 1
+                """
+            ),
+            {"tenant_id": tenant_id, "customer_id": customer_id, "purpose": MARKETING_PURPOSE},
+        )
+    ).first()
+    if latest is not None:
+        latest_at = latest.at
+        if latest_at is not None and latest_at.tzinfo is None:
+            latest_at = latest_at.replace(tzinfo=UTC)
+        if latest.status == status and latest_at is not None and latest_at >= when:
+            return None  # replay, or an older copy of a decision already recorded
+        if value == "resume" and latest.status != "revoked":
+            return None  # nothing of ours to lift; do not manufacture consent
+    elif value == "resume":
+        return None
+    await session.execute(
+        text(
+            """
+            INSERT INTO consents
+                (id, tenant_id, customer_id, channel, purpose, status, source,
+                 proof, captured_at, revoked_at, created_at)
+            VALUES
+                (:id, :tenant_id, :customer_id, 'whatsapp', :purpose, :status,
+                 'whatsapp_user_preferences', CAST(:proof AS jsonb), :captured_at,
+                 CASE WHEN :status = 'revoked' THEN :captured_at END, now())
+            """
+        ),
+        {
+            "id": uuid.uuid4(),
+            "tenant_id": tenant_id,
+            "customer_id": customer_id,
+            "purpose": MARKETING_PURPOSE,
+            "status": status,
+            "proof": json.dumps({"value": value, "detail": detail}),
+            "captured_at": when,
+        },
+    )
+    return status

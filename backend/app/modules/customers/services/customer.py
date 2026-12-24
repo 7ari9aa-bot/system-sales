@@ -1189,6 +1189,29 @@ class CustomerService:
         return await CustomerService._resolve_by_identity(session, tenant_id, channel, external_id)
 
     @staticmethod
+    async def find_by_bsuid_alias(
+        session: AsyncSession, tenant_id: UUID, bsuid: str
+    ) -> Customer | None:
+        """The customer whose WhatsApp identity carries this BSUID as its alias.
+
+        A phone-keyed identity records the BSUID in ``extra``; events that
+        name only the BSUID (a marketing stop) must still find that person
+        instead of splitting them into a second customer.
+        """
+        customer_id = (
+            await session.execute(
+                select(CustomerIdentity.customer_id).where(
+                    CustomerIdentity.tenant_id == tenant_id,
+                    CustomerIdentity.channel == "whatsapp",
+                    CustomerIdentity.extra["bsuid"].astext == bsuid,
+                )
+            )
+        ).scalar_one_or_none()
+        if customer_id is None:
+            return None
+        return await CustomerService.get_for_tenant(session, tenant_id, customer_id)
+
+    @staticmethod
     async def _resolve_by_identity(
         session: AsyncSession, tenant_id: UUID, channel: str, external_id: str
     ) -> Customer | None:

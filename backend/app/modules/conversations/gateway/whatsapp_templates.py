@@ -543,11 +543,16 @@ def build_send_components(template_vars: dict | None) -> list[dict]:
             raise ValidationError("header_media must be an object")
         kind = str(header_media.get("type") or "").lower()
         link = str(header_media.get("link") or "").strip()
+        media_id = str(header_media.get("id") or "").strip()
         if kind not in HEADER_MEDIA_TYPES:
             raise ValidationError("header_media.type must be image, video or document")
-        if not link.startswith("https://"):
+        # A send-time header asset is either a public link or a Graph media id
+        # from POST /{phone-number-id}/media — exactly one, never both.
+        if link and not link.startswith("https://"):
             raise ValidationError("header_media.link must be an https link")
-        media: dict[str, Any] = {"link": link}
+        if bool(link) == bool(media_id):
+            raise ValidationError("header_media needs exactly one of an https link or id")
+        media: dict[str, Any] = {"id": media_id} if media_id else {"link": link}
         if kind == "document" and header_media.get("filename"):
             media["filename"] = str(header_media["filename"])
         components.append({"type": "header", "parameters": [{"type": kind, kind: media}]})

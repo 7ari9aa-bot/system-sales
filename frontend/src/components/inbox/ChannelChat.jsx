@@ -62,7 +62,7 @@ import IgAttachPreview from "./instagram/IgAttachPreview";
 import ChannelAttachPreview from "./ChannelAttachPreview";
 import { checkFile as checkChannelFile, mimeOf as mimeOfChannelFile } from "./channelAttachments";
 import { uploadMedia } from "@/lib/inboxSend";
-import { ChoiceBody, ContactBody, DocumentBody, InteractiveBody, LocationBody, OrderBody, PhotoBody, StickerBody, UnsupportedBody, VideoBody } from "./whatsapp/MessageBodies";
+import { CallBody, ChoiceBody, ContactBody, DocumentBody, InteractiveBody, LocationBody, OrderBody, PhotoBody, StickerBody, UnsupportedBody, VideoBody } from "./whatsapp/MessageBodies";
 import { InstagramBubble } from "./instagram/InstagramBubble";
 import { friendlySendError } from "@/pages/settings/channels/channelHelpers";
 import { instagramQuoteText } from "./instagram/messageKind";
@@ -1663,6 +1663,20 @@ function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null,
   const mediaUrl = safeMediaUrl(m.mediaUrl);
 
   if (isWhatsApp) {
+    if (m.call) {
+      // A call sits in the thread as WhatsApp's own call bubble on the
+      // caller's side, never as a centred system pill.
+      return (
+        <WhatsAppBubble m={m} th={th} lang={_lang}>
+          <div>
+            <CallBody call={m.call} lang={_lang} />
+            <div className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-[var(--wa-text-secondary)]" dir="ltr">
+              <span>{m.time}</span>
+            </div>
+          </div>
+        </WhatsAppBubble>
+      );
+    }
     if (m.senderType === "system") {
       return (
         <div className="flex justify-center py-1">
@@ -1686,22 +1700,49 @@ function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null,
         {out && <MessageStatus status={m.status} lang={_lang} error={m.error || null} errorCode={m.errorCode ?? null} />}
       </div>
     );
-    const withCaption = (body, text = caption) => (
-      <div className="space-y-4">
-        {body}
-        {text && !text.startsWith("blob:") && <div dir="auto" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{text}</div>}
-        {time}
-      </div>
+    const metaFloat = (
+      <span className="float-end ms-3 mt-1.5 inline-flex translate-y-1 items-center gap-1 whitespace-nowrap align-bottom text-[11px] leading-none text-[var(--wa-text-secondary)]" dir="ltr">
+        <span>{m.time}</span>
+        <MessageSource m={m} lang={_lang} />
+        {out && <MessageStatus status={m.status} lang={_lang} error={m.error || null} errorCode={m.errorCode ?? null} />}
+      </span>
     );
+    const withCaption = (body, text = caption, overlay = false) => {
+      const hasText = Boolean(text && !text.startsWith("blob:"));
+      if (!hasText && overlay) {
+        return (
+          <div className="relative">
+            {body}
+            <span className="pointer-events-none absolute bottom-1.5 end-2 inline-flex items-center gap-1 text-[11px] leading-none text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.7)]" dir="ltr">
+              <span>{m.time}</span>
+              {out && <MessageStatus status={m.status} lang={_lang} error={m.error || null} errorCode={m.errorCode ?? null} />}
+            </span>
+          </div>
+        );
+      }
+      return (
+        <div>
+          {body}
+          {hasText ? (
+            <div dir="auto" className="whitespace-pre-wrap break-words px-[6px] pb-[2px] pt-[6px] [overflow-wrap:anywhere]">
+              {text}
+              {metaFloat}
+            </div>
+          ) : (
+            <div className="px-[6px] pb-[2px] pt-1">{time}</div>
+          )}
+        </div>
+      );
+    };
     let media = null;
     if (kind === "voice") {
       media = <VoiceBubble m={m} out={out} time={m.time} status={m.status} checkmarks={th.checkmarks} isWhatsApp />;
     } else if (kind === "image" && mediaUrl) {
-      media = withCaption(<PhotoBody src={mediaUrl} caption={caption} lang={_lang} onOpen={onOpenImage && !m.deleted ? () => onOpenImage(m.id) : undefined} />);
+      media = withCaption(<PhotoBody src={mediaUrl} caption={caption} lang={_lang} onOpen={onOpenImage && !m.deleted ? () => onOpenImage(m.id) : undefined} />, caption, true);
     } else if (kind === "sticker" && mediaUrl) {
       media = <div>{<StickerBody src={mediaUrl} lang={_lang} />}{time}</div>;
     } else if (kind === "video" && mediaUrl) {
-      media = withCaption(<VideoBody src={mediaUrl} caption={caption} lang={_lang} />);
+      media = withCaption(<VideoBody src={mediaUrl} caption={caption} lang={_lang} />, caption, true);
     } else if (kind === "document") {
       // The server's file name wins; for older messages a bare file name in the
       // text is the label and any other text is the caption.
@@ -1728,6 +1769,7 @@ function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null,
         onReply={onReply}
         onCopy={(msg) => { void navigator.clipboard?.writeText(msg.text || ""); }}
         onReact={onReact && !m.unsaved ? (emoji) => { void onReact(_conversation.id, m.id, emoji, m.myReaction || ""); } : undefined}
+        media={["image", "video", "document"].includes(kind)}
       >{media}</WhatsAppBubble>;
   }
 
@@ -1850,22 +1892,22 @@ export function VoiceBubble({ m, out, time, status, checkmarks, isWhatsApp = fal
         aria-label={playing ? "Pause voice note" : "Play voice note"}
         data-testid="voice-toggle"
         className={cn(
-          "h-9 w-9 rounded-full flex items-center justify-center shrink-0 shadow-xs transition-transform hover:scale-105",
+          "h-10 w-10 rounded-full flex items-center justify-center shrink-0 transition-transform hover:scale-105",
           (!src || failed) && "opacity-50",
           isWhatsApp
-            ? "bg-[var(--wa-green)] text-white"
+            ? "text-[color:var(--wa-text-icon)]"
             : out
             ? "bg-primary-foreground text-primary"
             : "bg-primary text-primary-foreground"
         )}
       >
-        {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 fill-current ml-0.5" />}
+        {playing ? <Pause className="h-6 w-6" /> : <Play className="h-7 w-7 fill-current ml-0.5" />}
       </button>
 
       <div className="flex-1 space-y-1">
         {/* The wave is the progress bar: bars fill up to where playback actually is. */}
         <div
-          className="flex items-center gap-0.5 h-5 cursor-pointer"
+          className="relative flex items-center gap-[2px] h-6 cursor-pointer"
           onClick={seek}
           data-testid="voice-progress"
           role="presentation"
@@ -1874,16 +1916,19 @@ export function VoiceBubble({ m, out, time, status, checkmarks, isWhatsApp = fal
             <span
               key={i}
               className={cn(
-                "w-1 rounded-full transition-colors",
+                "w-[3px] shrink-0 rounded-full transition-colors",
                 i / all.length <= ratio
-                  ? isWhatsApp ? "bg-[var(--wa-green)]" : out ? "bg-primary-foreground" : "bg-primary"
-                  : isWhatsApp ? "bg-[var(--wa-text-faint)]" : out ? "bg-primary-foreground/40" : "bg-foreground/30"
+                  ? isWhatsApp ? "bg-[var(--wa-text-faint)]" : out ? "bg-primary-foreground" : "bg-primary"
+                  : isWhatsApp ? "bg-[var(--wa-text-faint)]/45" : out ? "bg-primary-foreground/40" : "bg-foreground/30"
               )}
               style={{ height: `${h}px` }}
             />
           ))}
+          {isWhatsApp && (
+            <span aria-hidden="true" className="absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full bg-[var(--wa-green)] shadow-[0_1px_2px_rgba(11,20,26,0.3)]" style={{ insetInlineStart: `calc(${Math.min(100, ratio * 100)}% - 6px)` }} />
+          )}
         </div>
-        <div className="flex items-center justify-between text-[10.5px] opacity-80 tabular-nums">
+        <div className="flex items-center justify-between text-[11px] text-[color:var(--wa-text-secondary)] tabular-nums">
           <span data-testid="voice-duration" dir={failed ? "auto" : "ltr"}>{shown}</span>
           <span dir="ltr" className="flex items-center gap-1">
             <span>{time}</span>

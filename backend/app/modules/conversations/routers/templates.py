@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from app.core.errors import ConflictError, PermissionDeniedError
+from app.core.errors import ConflictError, PermissionDeniedError, ValidationError
 from app.modules.conversations.routers._deps import TenantContext, require_permission
 from app.modules.conversations.routers.inbox import (
     _allowed_channels,
@@ -121,6 +121,49 @@ async def list_templates(
         ctx.session, ctx.tenant_id, status=status, provider=provider
     )
     return {"items": [_template_out(t) for t in rows]}
+
+
+@templates_router.post("/header-media", status_code=201)
+async def upload_template_header_media(
+    request: Request,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    """Upload a template header file to Meta and return its asset handle.
+
+    The raw file is the request body (like the inbox media upload). Meta
+    wants the Resumable Upload handle in ``header_handle`` at template
+    creation — a /media id is rejected there — so the merchant picks a file
+    here instead of pasting a handle they had to obtain elsewhere.
+    """
+    from app.modules.conversations.gateway.base import ProviderCredentials
+    from app.modules.conversations.gateway.whatsapp import whatsapp_adapter
+    from app.modules.conversations.outbound_media import ABSOLUTE_MAX_BYTES, check_outbound_media
+
+    credentials = await _whatsapp_credentials(ctx)
+    chunks = bytearray()
+    async for chunk in request.stream():
+        chunks.extend(chunk)
+        if len(chunks) > ABSOLUTE_MAX_BYTES:
+            raise ValidationError("the file is too large for a template header")
+    from urllib.parse import unquote
+
+    filename = unquote(request.headers.get("x-filename") or "") or None
+    spec = check_outbound_media(
+        content_type=request.headers.get("content-type"), data=bytes(chunks), filename=filename
+    )
+    if spec.kind not in ("image", "video", "document"):
+        raise ValidationError("a template header must be an image, a video or a document")
+    handle = await whatsapp_adapter.upload_template_header_handle(
+        ProviderCredentials(credentials),
+        data=bytes(chunks),
+        mime=spec.mime,
+        filename=spec.filename,
+    )
+    return {
+        "handle": handle,
+        "format": {"image": "IMAGE", "video": "VIDEO", "document": "DOCUMENT"}[spec.kind],
+        "filename": spec.filename,
+    }
 
 
 @templates_router.post("", status_code=201)

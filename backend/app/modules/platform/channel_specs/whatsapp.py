@@ -78,7 +78,9 @@ class WhatsAppConnectionSpec(ConnectionSpec):
         "من Meta Developer Console: على كائن WhatsApp Business Account سجّل Webhook URL "
         "التالي مع Verify Token من إعدادات الخادم: /api/v1/webhooks/whatsapp وفعّل الحقول: "
         "messages, account_update, phone_number_quality_update, "
-        "message_template_status_update, history, smb_app_state_sync, smb_message_echoes"
+        "message_template_status_update, history, smb_app_state_sync, smb_message_echoes, "
+        "message_template_quality_update, template_category_update, "
+        "phone_number_name_update, security, user_preferences, calls"
     )
 
     async def verify(

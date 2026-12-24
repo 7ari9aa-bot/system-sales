@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 860,
-    "sha256": "7779ec37fd0c939c924f42fe3b0962d0dd9b6ee4425980b6afa90517f2e25918",
+    "operations": 861,
+    "sha256": "45eaccaeb6169a88dc7d8d082872be6d173a6651c269239ba5bce1139efb8b31",
     "typed_operations": 485
   },
   "spec": {
@@ -89369,6 +89369,102 @@
             }
           },
           "summary": "Create Template",
+          "tags": [
+            "templates"
+          ]
+        }
+      },
+      "/api/v1/message-templates/header-media": {
+        "post": {
+          "description": "Upload a template header file to Meta and return its asset handle.\n\nThe raw file is the request body (like the inbox media upload). Meta\nwants the Resumable Upload handle in ``header_handle`` at template\ncreation — a /media id is rejected there — so the merchant picks a file\nhere instead of pasting a handle they had to obtain elsewhere.",
+          "operationId": "upload_template_header_media_api_v1_message_templates_header_media_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Upload Template Header Media",
           "tags": [
             "templates"
           ]

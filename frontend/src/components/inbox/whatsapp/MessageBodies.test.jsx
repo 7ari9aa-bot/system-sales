@@ -1,7 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { ChoiceBody, ContactBody, DocumentBody, InteractiveBody, LocationBody, PhotoBody, StickerBody, UnsupportedBody, VideoBody } from "./MessageBodies";
+import { CallBody, ChoiceBody, ContactBody, DocumentBody, InteractiveBody, LocationBody, PhotoBody, StickerBody, UnsupportedBody, VideoBody } from "./MessageBodies";
 
 const r = (el) => renderToStaticMarkup(el);
 
@@ -35,10 +35,19 @@ describe("message bodies", () => {
     expect(r(<PhotoBody src="https://x/p.jpg" lang="en" />)).toContain('loading="lazy"');
     expect(r(<StickerBody src="https://x/s.webp" lang="en" />)).toContain('data-testid="sticker"');
   });
-  test("a video waits for a tap before loading anything", () => {
+  test("a video shows its own first frame and waits for a tap to play", () => {
     const out = r(<VideoBody src="https://x/v.mp4" lang="en" />);
     expect(out).toContain('data-testid="play-video"');
-    expect(out).not.toContain("<video");
+    // The thumbnail is metadata only: muted, no controls, nothing plays.
+    expect(out).toContain('preload="metadata"');
+    expect(out).not.toContain("controls");
+    expect(out).not.toContain("autoplay");
+  });
+  test("a call reads as WhatsApp's call bubble: missed, length, no answer", () => {
+    expect(r(<CallBody call={{ event: "terminate", direction: "inbound" }} lang="en" />)).toContain("Missed voice call");
+    expect(r(<CallBody call={{ event: "terminate", direction: "outbound", duration: 180 }} lang="en" />)).toContain("3 min");
+    expect(r(<CallBody call={{ event: "terminate", direction: "outbound" }} lang="en" />)).toContain("No answer");
+    expect(r(<CallBody call={{ event: "connect", direction: "inbound" }} lang="ar" />)).toContain("غير متاح بعد");
   });
   test("a button tap and a list choice are labelled as the customer's choice", () => {
     expect(r(<ChoiceBody body="Yes, confirm" kind="buttons" lang="en" />)).toContain("Button reply");

@@ -91,6 +91,15 @@ class InboundMessage:
     # one handle.
     identity_type: str = "phone"  # phone | bsuid | username
     username: str | None = None
+    #: The BSUID even when a phone number is also present: Meta sends both for
+    #: most customers now, and dropping the alias when the phone won meant the
+    #: identity row never learned it (user_preferences and BSUID replies key on it).
+    bsuid: str | None = None
+    #: WhatsApp media arrives as an ID, not a URL: ingest resolves it to bytes
+    #: (GET /{media-id} then the short-lived download URL) before storing.
+    provider_media_id: str | None = None
+    media_mime_type: str | None = None
+    media_filename: str | None = None
     #: The BSUID of the business account this identity belongs to, when the provider sends one.
     parent_ref: str | None = None
     raw: dict = field(default_factory=dict)

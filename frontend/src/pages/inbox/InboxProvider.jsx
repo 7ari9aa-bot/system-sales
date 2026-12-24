@@ -114,6 +114,7 @@ function toMessage(message, lang = "ar") {
     quickReplies: Array.isArray(message.quick_replies) ? message.quick_replies : [],
     interactive: message.interactive || null,
     order: message.order || null,
+    call: message.call || null,
   };
 }
 

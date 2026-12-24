@@ -14,7 +14,7 @@ import httpx
 
 from app.core.circuit_breaker import PROVIDER_WHATSAPP, get_breaker
 from app.core.config import get_settings
-from app.core.errors import ExternalProviderError
+from app.core.errors import ExternalProviderError, ValidationError
 from app.modules.conversations.gateway.base import (
     ChannelAdapter,
     InboundMessage,
@@ -26,6 +26,7 @@ from app.modules.conversations.gateway.base import (
 )
 from app.modules.conversations.gateway.whatsapp_coexistence import (
     extract_content,
+    extract_media,
     parse_history_batches,
     parse_message_echoes,
     parse_state_sync_batches,
@@ -61,6 +62,13 @@ def _short(value: object, limit: int = 60) -> str:
     if not isinstance(value, (str, int)) or isinstance(value, bool):
         return ""
     return "".join(ch for ch in str(value) if ch.isprintable())[:limit].strip()
+
+
+def _safe_json(response: httpx.Response) -> object:
+    try:
+        return response.json()
+    except ValueError:
+        return response.text[:200]
 
 
 def _restriction_detail(event: str, value: dict) -> str:
@@ -177,8 +185,28 @@ class WhatsAppAdapter(ChannelAdapter):
     ACCOUNT_UPDATE_FIELD = "account_update"
     QUALITY_UPDATE_FIELD = "phone_number_quality_update"
     #: Every field whose envelope is placed by business account rather than by phone number.
+    #: Fields Meta added after the first seven. `calls`/`user_preferences`
+    #: usually carry metadata.phone_number_id, but the rest name only the
+    #: business account — without them here those deliveries resolved to no
+    #: tenant and were ACKed into the void.
+    CALLS_FIELD = "calls"
+    TEMPLATE_QUALITY_FIELD = "message_template_quality_update"
+    TEMPLATE_CATEGORY_FIELD = "template_category_update"
+    NAME_UPDATE_FIELD = "phone_number_name_update"
+    SECURITY_FIELD = "security"
+    USER_PREFERENCES_FIELD = "user_preferences"
     ACCOUNT_LEVEL_FIELDS = frozenset(
-        {TEMPLATE_STATUS_FIELD, ACCOUNT_UPDATE_FIELD, QUALITY_UPDATE_FIELD}
+        {
+            TEMPLATE_STATUS_FIELD,
+            ACCOUNT_UPDATE_FIELD,
+            QUALITY_UPDATE_FIELD,
+            CALLS_FIELD,
+            TEMPLATE_QUALITY_FIELD,
+            TEMPLATE_CATEGORY_FIELD,
+            NAME_UPDATE_FIELD,
+            SECURITY_FIELD,
+            USER_PREFERENCES_FIELD,
+        }
     )
     #: `account_update` events that mean Meta has limited or switched off the account.
     RESTRICTING_EVENTS = frozenset({"ACCOUNT_RESTRICTION", "DISABLED_UPDATE", "ACCOUNT_VIOLATION"})
@@ -347,8 +375,11 @@ class WhatsAppAdapter(ChannelAdapter):
                     # rather than collapsed into one blank identity shared by every such message.
                     customer_ref = wa_id or bsuid
                     contact = contacts.get(customer_ref, {})
+                    # The BSUID alias may ride only on the contact, not the message.
+                    bsuid = bsuid or str(contact.get("user_id") or "").strip()
                     profile_name = (contact.get("profile") or {}).get("name")
                     body, media_url, media_type, content_type = self._extract_content(msg)
+                    media_facts = extract_media(msg) or {}
                     raw = msg
                     referral = msg.get("referral")
                     if isinstance(referral, dict) and referral:
@@ -375,6 +406,10 @@ class WhatsAppAdapter(ChannelAdapter):
                             customer_ref=customer_ref,
                             identity_type=("phone" if wa_id else ("bsuid" if bsuid else "unknown")),
                             username=(contact.get("username") or None),
+                            bsuid=bsuid or None,
+                            provider_media_id=media_facts.get("provider_media_id"),
+                            media_mime_type=media_facts.get("mime_type"),
+                            media_filename=media_facts.get("filename"),
                             parent_ref=(str(msg.get("from_parent_user_id") or "").strip() or None),
                             customer_name=profile_name,
                             body=body,
@@ -455,6 +490,12 @@ class WhatsAppAdapter(ChannelAdapter):
         """Messages Meta could not hand over (131060) — a known gap, not a broken channel."""
         return parse_unsupported_notices(payload)
 
+    def parse_whatsapp_events(self, payload: dict) -> list[dict]:
+        """calls / template quality+category / name / security / user_preferences."""
+        from app.modules.conversations.gateway.whatsapp_events import parse_whatsapp_events
+
+        return parse_whatsapp_events(payload)
+
     def has_coexistence_payload(self, payload: dict) -> bool:
         """True when the envelope carries any of the three coexistence fields."""
         return any(
@@ -514,6 +555,21 @@ class WhatsAppAdapter(ChannelAdapter):
 
         await whatsapp_throughput.acquire(str(phone_number_id))
 
+        # A file we hold (an agent's upload) goes up through Graph media upload
+        # and is sent by id: Meta then serves its own copy instead of fetching
+        # our signed link, which could expire or be unreachable from Meta's
+        # network. A public https media_url (a product photo) still sends by link.
+        media_bytes = message.meta.get("media_bytes")
+        if media_bytes and not message.template_name:
+            media_id = await self.upload_media(
+                credentials,
+                data=bytes(media_bytes),
+                mime=str(message.meta.get("media_mime") or "application/octet-stream"),
+                filename=str(message.meta.get("filename") or "file"),
+                _client=_client,
+            )
+            message.meta = {**message.meta, "provider_media_id": media_id}
+            message.meta.pop("media_bytes", None)
         body_payload = self._build_send_payload(message)
 
         async def _post() -> str:
@@ -561,6 +617,225 @@ class WhatsAppAdapter(ChannelAdapter):
         # breaker raises CircuitOpenError; deciding whether that retries, defers or
         # fails is the caller's job, not the adapter's.
         return await get_breaker(PROVIDER_WHATSAPP).call(_post)
+
+    @staticmethod
+    def _addressee(message: OutboundMessage) -> dict:
+        """How Meta wants this customer addressed.
+
+        A phone number goes in ``to``; a BSUID-only customer (username, no
+        shared number) goes in ``recipient`` with NO ``to`` — putting the
+        BSUID in ``to`` is what Meta rejects, and sending both makes ``to``
+        win, so the BSUID is only used when there is no phone to send to.
+        The worker marks that case with ``meta["bsuid"]``.
+        """
+        bsuid = str(message.meta.get("bsuid") or "").strip()
+        if bsuid:
+            return {"recipient": bsuid}
+        return {"to": message.customer_ref}
+
+    # ---------- media: resolve inbound ids, upload outbound bytes ----------
+
+    #: Our storage cap; a larger provider file is refused before download.
+    MAX_MEDIA_BYTES = 25 * 1024 * 1024
+
+    async def resolve_media(
+        self,
+        credentials: ProviderCredentials,
+        media_id: str,
+        _client: httpx.AsyncClient | None = None,
+    ) -> tuple[bytes, str | None]:
+        """Media id -> (bytes, mime). GET /{media-id} then its download URL.
+
+        Both hops need the bearer token; the download URL is short-lived and
+        is used here and never stored or logged (it is a bearer-equivalent
+        for the file while it lives).
+        """
+        from urllib.parse import quote, urlsplit
+
+        token = credentials.get("access_token")
+        if not token:
+            raise ExternalProviderError("whatsapp integration missing credentials")
+        clean_id = str(media_id or "").strip()
+        if not clean_id or any(ch in clean_id for ch in "/?# \t"):
+            raise ExternalProviderError("whatsapp media: unusable media id")
+
+        async def _run(client: httpx.AsyncClient) -> tuple[bytes, str | None]:
+            headers = {"Authorization": f"Bearer {token}"}
+            meta_resp = await client.get(
+                f"{GRAPH_BASE}/{quote(clean_id, safe='')}", headers=headers
+            )
+            if meta_resp.status_code >= 400:
+                raise ExternalProviderError(
+                    provider_error_text(
+                        "whatsapp media lookup", meta_resp.status_code, _safe_json(meta_resp)
+                    )
+                )
+            meta = parse_provider_body(meta_resp, "whatsapp media lookup")
+            if isinstance(meta.get("error"), dict):
+                raise ExternalProviderError(
+                    provider_error_text("whatsapp media lookup", meta_resp.status_code, meta)
+                )
+            url = str(meta.get("url") or "")
+            parts = urlsplit(url)
+            if parts.scheme != "https" or not parts.netloc:
+                raise ExternalProviderError("whatsapp media lookup: no download url")
+            declared_size = meta.get("file_size")
+            if isinstance(declared_size, int) and declared_size > self.MAX_MEDIA_BYTES:
+                raise ExternalProviderError("whatsapp media exceeds the size limit")
+            download = await client.get(url, headers=headers)
+            if download.status_code >= 400:
+                raise ExternalProviderError(
+                    f"whatsapp media download failed: HTTP {download.status_code}"
+                )
+            if len(download.content) > self.MAX_MEDIA_BYTES:
+                raise ExternalProviderError("whatsapp media exceeds the size limit")
+            mime = str(meta.get("mime_type") or "").strip() or download.headers.get("content-type")
+            return download.content, mime
+
+        if _client is not None:
+            return await _run(_client)
+        async with httpx.AsyncClient(timeout=30) as client:
+            return await _run(client)
+
+    async def upload_media(
+        self,
+        credentials: ProviderCredentials,
+        *,
+        data: bytes,
+        mime: str,
+        filename: str = "file",
+        _client: httpx.AsyncClient | None = None,
+    ) -> str:
+        """POST /{phone-number-id}/media -> the media id a send references.
+
+        The id lives ~30 days on Meta; we upload at send time, so expiry is
+        not a concern and no id is cached across sends.
+        """
+        phone_number_id = credentials.get("phone_number_id")
+        token = credentials.get("access_token")
+        if not phone_number_id or not token:
+            raise ExternalProviderError("whatsapp integration missing credentials")
+        if not data:
+            raise ValidationError("the file is empty")
+        if len(data) > self.MAX_MEDIA_BYTES:
+            raise ValidationError("the file is too large to send on WhatsApp")
+
+        async def _post() -> str:
+            url = f"{GRAPH_BASE}/{phone_number_id}/media"
+            headers = {"Authorization": f"Bearer {token}"}
+            files = {"file": (filename or "file", data, mime)}
+            form = {"messaging_product": "whatsapp", "type": mime}
+            if _client is not None:
+                response = await _client.post(url, headers=headers, data=form, files=files)
+            else:
+                async with httpx.AsyncClient(timeout=60) as client:
+                    response = await client.post(url, headers=headers, data=form, files=files)
+            if response.status_code >= 400:
+                raise ExternalProviderError(
+                    provider_error_text(
+                        "whatsapp media upload", response.status_code, _safe_json(response)
+                    )
+                )
+            payload = parse_provider_body(response, "whatsapp media upload")
+            media_id = str(payload.get("id") or "").strip()
+            if not media_id:
+                raise ExternalProviderError(
+                    f"whatsapp media upload: no id in response: {str(payload)[:200]}"
+                )
+            return media_id
+
+        return await get_breaker(PROVIDER_WHATSAPP).call(_post)
+
+    async def upload_template_header_handle(
+        self,
+        credentials: ProviderCredentials,
+        *,
+        data: bytes,
+        mime: str,
+        filename: str = "file",
+        _client: httpx.AsyncClient | None = None,
+    ) -> str:
+        """Resumable Upload API -> the ``header_handle`` a template definition needs.
+
+        This is NOT the /media upload: a media id in ``header_handle`` is
+        rejected by template review. The resumable flow opens a session on
+        the APP (POST /{app-id}/uploads) and posts the bytes to it with an
+        ``OAuth`` header; the ``h`` it returns is the handle. Needs the Meta
+        app id (settings or credentials); without one this fails honestly
+        instead of inventing a handle.
+        """
+        token = credentials.get("access_token")
+        app_id = str(credentials.get("app_id") or get_settings().meta_app_id or "").strip()
+        if not token:
+            raise ExternalProviderError("whatsapp integration missing credentials")
+        if not app_id:
+            raise ExternalProviderError(
+                "template header upload needs the Meta app id (META_APP_ID) configured"
+            )
+        clean_mime = (mime or "").split(";")[0].strip().lower()
+        if clean_mime not in {
+            "image/jpeg",
+            "image/jpg",
+            "image/png",
+            "video/mp4",
+            "application/pdf",
+        }:
+            raise ValidationError(
+                "a template header file must be a JPEG/PNG image, an MP4 video or a PDF"
+            )
+        if not data:
+            raise ValidationError("the file is empty")
+        if len(data) > self.MAX_MEDIA_BYTES:
+            raise ValidationError("the file is too large")
+
+        async def _run(client: httpx.AsyncClient) -> str:
+            session = await client.post(
+                f"{GRAPH_BASE}/{app_id}/uploads",
+                headers={"Authorization": f"Bearer {token}"},
+                params={
+                    "file_name": filename or "file",
+                    "file_length": str(len(data)),
+                    "file_type": clean_mime,
+                },
+            )
+            if session.status_code >= 400:
+                raise ExternalProviderError(
+                    provider_error_text(
+                        "whatsapp resumable upload session",
+                        session.status_code,
+                        _safe_json(session),
+                    )
+                )
+            session_body = parse_provider_body(session, "whatsapp resumable upload session")
+            upload_id = str(session_body.get("id") or "").strip()
+            if not upload_id:
+                raise ExternalProviderError("whatsapp resumable upload: no session id")
+            from urllib.parse import quote
+
+            done = await client.post(
+                f"{GRAPH_BASE}/{quote(upload_id, safe=':')}",
+                headers={"Authorization": f"OAuth {token}", "file_offset": "0"},
+                content=data,
+            )
+            if done.status_code >= 400:
+                raise ExternalProviderError(
+                    provider_error_text(
+                        "whatsapp resumable upload", done.status_code, _safe_json(done)
+                    )
+                )
+            done_body = parse_provider_body(done, "whatsapp resumable upload")
+            handle = str(done_body.get("h") or "").strip()
+            if not handle:
+                raise ExternalProviderError("whatsapp resumable upload: no handle returned")
+            return handle
+
+        async def _call() -> str:
+            if _client is not None:
+                return await _run(_client)
+            async with httpx.AsyncClient(timeout=60) as client:
+                return await _run(client)
+
+        return await get_breaker(PROVIDER_WHATSAPP).call(_call)
 
     @staticmethod
     def build_read_signal(provider_message_id: str, *, typing: bool) -> dict:
@@ -634,7 +909,7 @@ class WhatsAppAdapter(ChannelAdapter):
             return {
                 "messaging_product": "whatsapp",
                 "recipient_type": "individual",
-                "to": message.customer_ref,
+                **self._addressee(message),
                 "type": "reaction",
                 "reaction": {
                     "message_id": message.meta["reaction_to_provider_id"],
@@ -653,7 +928,7 @@ class WhatsAppAdapter(ChannelAdapter):
         base = {
             "messaging_product": "whatsapp",
             "recipient_type": "individual",
-            "to": message.customer_ref,
+            **self._addressee(message),
         }
         # An interactive message (buttons, list, link button). The spec was validated when the
         # agent composed it; it is built again here so that what reaches Meta is always a freshly
@@ -673,9 +948,13 @@ class WhatsAppAdapter(ChannelAdapter):
                     "components": components,
                 },
             }
-        if message.media_url:
+        if message.media_url or message.meta.get("provider_media_id"):
             media_type = message.meta.get("media_type", "image")
-            media_block: dict = {"link": message.media_url}
+            media_block: dict = (
+                {"id": str(message.meta["provider_media_id"])}
+                if message.meta.get("provider_media_id")
+                else {"link": message.media_url}
+            )
             if media_type == "document":
                 media_block["filename"] = message.meta.get("filename", "file")
             # The Cloud API takes the caption INSIDE the media object, and only
