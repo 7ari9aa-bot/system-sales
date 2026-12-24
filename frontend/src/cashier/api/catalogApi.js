@@ -291,6 +291,62 @@ export const catalogApi = {
     }
   },
 
+  /* ---- products page (HAMED model 2026-12-24): bulk, duplicate, export,
+     taxonomy. Quantities never ride these calls — purchases own stock. ---- */
+  bulkPricePreview: ({ productIds, operation, value }) =>
+    post("/products/bulk-price/preview", {
+      product_ids: productIds,
+      operation,
+      value: value === "" || value == null ? null : String(value),
+    }),
+  bulkUpdate: ({ productIds, action, operation, value, categoryId, season, idempotencyKey }) =>
+    post(
+      "/products/bulk",
+      {
+        product_ids: productIds,
+        action,
+        operation: operation ?? null,
+        value: value === "" || value == null ? null : String(value),
+        category_id: categoryId || null,
+        season: season ?? null,
+      },
+      idempotencyKey ? { headers: { "Idempotency-Key": String(idempotencyKey) } } : undefined,
+    ),
+  duplicateProduct: (id, { copyImages = false, idempotencyKey } = {}) =>
+    post(
+      `/products/${seg(id)}/duplicate`,
+      { copy_images: Boolean(copyImages) },
+      idempotencyKey ? { headers: { "Idempotency-Key": String(idempotencyKey) } } : undefined,
+    ),
+  /** The filtered catalog as a file body (CSV or printable price list). */
+  exportProducts: async ({ format = "csv", scope = "product", term, status, categoryId, brandId, season } = {}) => {
+    const params = new URLSearchParams({ format, scope });
+    if (term?.trim()) params.set("q", term.trim());
+    if (status) params.set("status", status);
+    if (categoryId) params.set("category_id", categoryId);
+    if (brandId) params.set("brand_id", brandId);
+    if (season) params.set("season", season);
+    const textBody = await api(`/products/export?${params.toString()}`, { responseType: "text" });
+    return {
+      text: textBody,
+      filename: format === "price_list" ? "price-list.html" : "products.csv",
+      type: format === "price_list" ? "text/html;charset=utf-8" : "text/csv;charset=utf-8",
+    };
+  },
+  taxonomyOverview: () => api("/taxonomy/overview"),
+  renameTaxonomy: (kind, id, name) =>
+    patch(`/${kind === "category" ? "categories" : kind === "brand" ? "brands" : "seasons"}/${seg(id)}`, { name }),
+  mergeTaxonomy: (kind, id, targetId) =>
+    post(`/${kind === "category" ? "categories" : kind === "brand" ? "brands" : "seasons"}/${seg(id)}/merge`, {
+      target_id: targetId,
+    }),
+  mergeLooseSeason: (sourceName, targetId) =>
+    post("/seasons/merge-name", { source_name: sourceName, target_id: targetId }),
+  deleteTaxonomy: (kind, id) =>
+    api(`/${kind === "category" ? "categories" : kind === "brand" ? "brands" : "seasons"}/${seg(id)}`, {
+      method: "DELETE",
+    }),
+
   updateProduct: (id, fields) => patch(`/products/${seg(id)}`, fields),
   setVariantPrice: (variantId, price) => patch(`/variants/${seg(variantId)}`, { price: toWire(price) }),
   setVariantActive: (variantId, isActive) => patch(`/variants/${seg(variantId)}`, { is_active: !!isActive }),

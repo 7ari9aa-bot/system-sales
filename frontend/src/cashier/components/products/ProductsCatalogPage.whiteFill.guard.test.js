@@ -17,8 +17,10 @@ describe("products page white fill-screen model", () => {
 
   it("keeps the hero image shrunk and integrated, without the dark PageHero", () => {
     expect(page).toContain("src={HERO_IMAGE}");
-    expect(page).toContain('alt="رف ملابس في المحل"');
-    expect(page).toContain("h-[72px] w-[112px]");
+    // Alt text is translated (catalog.heroAlt); the hero shrinks at lg so
+    // the header fits 1366 and reaches the model 112x72 at xl.
+    expect(page).toContain('t("catalog.heroAlt"');
+    expect(page).toContain("xl:h-[72px] xl:w-[112px]");
     expect(page).not.toContain("PageHero");
     expect(page).not.toContain("rgba(51,50,46");
   });

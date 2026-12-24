@@ -1,7 +1,9 @@
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
+  Copy,
+  Download,
   Image as ImageIcon,
   Layers,
   Loader2,
@@ -10,15 +12,25 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Tags,
   X,
   TableProperties,
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useBrands, useCategories } from "@/cashier/api/useCatalogWrite";
-import { PAGE_SIZE, useCatalogPage, useSetProductStatus } from "@/cashier/api/useCatalogList";
+import {
+  PAGE_SIZE,
+  useBulkUpdateProducts,
+  useCatalogPage,
+  useDuplicateProduct,
+  useSetProductStatus,
+  useTaxonomyMutation,
+  useTaxonomyOverview,
+} from "@/cashier/api/useCatalogList";
+import { catalogApi } from "@/cashier/api/catalogApi";
 import { useStockSeasons } from "@/cashier/api/useStock";
-import { PRODUCT_STATUS, priceRangeLabel } from "@/cashier/lib/productRows";
+import { PRODUCT_STATUS, formatPriceValue, priceRangeLabel } from "@/cashier/lib/productRows";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { newProductHref } from "@/products/intake/intakeDraft";
 import { arabicCount, fmtInt, fmtNumber } from "@/cashier/lib/format";
@@ -32,14 +44,14 @@ const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ff
 // تبحث، تفلتر، تفتح للتعديل، تأرشف، أو ترجّع للبيع. عرض كروت مع مكان مخصص للصورة وعرض جدول بديل.
 
 const PRIMARY =
-  "inline-flex h-11 items-center gap-3 rounded-xl border px-5 text-[14px] font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0d5c52] border-[#17242b] bg-[#17242b] text-white! hover:bg-[#24333d] hover:border-[#24333d]";
+  "inline-flex h-9 items-center gap-3 rounded-lg border px-4 text-[14px] font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0d5c52] border-[#17242b] bg-[#17242b] text-white! hover:bg-[#24333d] hover:border-[#24333d]";
 const GHOST =
-  "inline-flex h-11 items-center gap-3 rounded-xl border px-4 text-[14px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary";
+  "inline-flex h-9 items-center gap-3 rounded-lg border px-3 text-[14px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary";
 const FIELD =
-  "h-11 min-w-0 rounded-xl border px-3 text-[14px] transition-[border-color,box-shadow] focus:shadow-[0_0_0_3px_rgba(13,92,82,.15)] border-border bg-card text-foreground outline-none focus:border-primary";
-const SELECT = `${FIELD} min-w-[150px] flex-1 basis-[160px] truncate appearance-none pe-9 bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23666%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[position:left_0.75rem_center] bg-no-repeat`;
+  "h-9 min-w-0 rounded-lg border px-3 text-[14px] transition-[border-color,box-shadow] focus:shadow-[0_0_0_3px_rgba(13,92,82,.15)] border-border bg-card text-foreground outline-none focus:border-primary";
+const SELECT = `${FIELD} text-start [text-align:start] min-w-[150px] flex-1 basis-[160px] truncate appearance-none pe-9 bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23666%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[position:left_0.75rem_center] bg-no-repeat`;
 const TH = "h-8 px-2.5 py-0 text-[12px] font-semibold text-start text-muted-foreground";
-const TD = "h-[34px] px-2.5 py-0 text-[13px] align-middle text-start text-foreground";
+const TD = "h-[44px] px-3 py-1 text-[13px] align-middle text-start text-foreground";
 
 const STATUS_ORDER = ["", "active", "draft", "archived"];
 // The one default view. Clearing filters returns HERE — it used to jump to
@@ -127,6 +139,15 @@ export default function ProductsCatalogPage() {
   const brands = useBrands();
   const seasons = useStockSeasons();
   const setStatus = useSetProductStatus();
+  const bulkUpdate = useBulkUpdateProducts();
+  const duplicate = useDuplicateProduct();
+  const taxonomyMutation = useTaxonomyMutation();
+  const navigate = useNavigate();
+  // Selection is page-scoped: changing filters/page clears it (model), so a
+  // bulk edit can never touch products the merchant no longer sees.
+  const [selected, setSelected] = useState(() => new Set());
+  const [dialog, setDialog] = useState(null); // taxonomy|export|bulkPrice|bulkCategory|bulkSeason
+  const taxonomy = useTaxonomyOverview(dialog === "taxonomy");
   const access = usePermissions();
   const canWrite = mayWrite(access, PRODUCTS_WRITE);
   const writeTitle = canWrite ? undefined : t("catalog.writeGate", "اطلب من صاحب المتجر أن يفتح لك صلاحية إضافة المنتجات وأرشفتها");
@@ -160,12 +181,25 @@ export default function ProductsCatalogPage() {
   const patch = (next) => {
     setFilters((f) => ({ ...f, ...next }));
     setPage(0);
+    setSelected(new Set());
   };
+  const goPage = (next) => {
+    setPage(next);
+    setSelected(new Set());
+  };
+  const toggleSelected = (id, on) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
   const clearFilters = () => {
     setTyped("");
     setFilters(DEFAULT_FILTERS);
     setPage(0);
+    setSelected(new Set());
   };
   const isFiltered = Boolean(filters.term || filters.categoryId || filters.brandId || filters.season || filters.status !== DEFAULT_FILTERS.status);
 
@@ -206,6 +240,49 @@ export default function ProductsCatalogPage() {
     }
   }
 
+  const selectedIds = [...selected];
+  const intentKey = (prefix) =>
+    `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+  async function runBulk(input, successText) {
+    try {
+      const out = await bulkUpdate.mutateAsync({
+        productIds: selectedIds,
+        idempotencyKey: intentKey(`bulk-${input.action}`),
+        ...input,
+      });
+      toast.success(successText(out));
+      setSelected(new Set());
+      setDialog(null);
+      return out;
+    } catch (e) {
+      toast.error(e?.message ?? t("catalog.bulkError", "تعذّر تنفيذ التعديل الجماعي"));
+      return null;
+    }
+  }
+
+  async function duplicateRow(row) {
+    if (!canWrite) return;
+    try {
+      const copy = await duplicate.mutateAsync({
+        id: row.id,
+        copyImages: false,
+        idempotencyKey: intentKey(`duplicate-${row.id}`),
+      });
+      toast.success(
+        t("catalog.toastDuplicated", {
+          title: row.title,
+          _fallback: `نُسخ «${row.title}» كمسودة بأكواد وباركود جدد — عدّل الاسم والصورة ثم انشر`,
+        }),
+      );
+      if (copy?.id) navigate(`/cashier/products/${copy.id}/edit`);
+    } catch (e) {
+      toast.error(e?.message ?? t("catalog.duplicateError", "تعذّر نسخ المنتج"));
+    }
+  }
+
+  const stale = rows.length > 0 && products.isError;
+
   return (
     <div
       // Model page (HAMED 2026-12-24): white canvas, no grey/beige, fills
@@ -224,16 +301,16 @@ export default function ProductsCatalogPage() {
         <header className="flex shrink-0 flex-wrap items-center gap-4">
           <img
             src={HERO_IMAGE}
-            alt="رف ملابس في المحل"
+            alt={t("catalog.heroAlt", "رف ملابس في المحل")}
             loading="eager"
             fetchPriority="high"
             decoding="async"
-            className="hidden h-[72px] w-[112px] shrink-0 rounded-xl border border-border object-cover object-center sm:block"
+            className="hidden h-[56px] w-[88px] shrink-0 rounded-xl border border-border object-cover object-center sm:block xl:h-[72px] xl:w-[112px]"
           />
           <div className="min-w-0 flex-1">
             <h1 className="font-heading text-[20px] font-bold leading-snug text-foreground">{t("products.title", "المنتجات")}</h1>
             <p className="mt-1 line-clamp-2 max-w-[620px] text-[13px] leading-relaxed text-muted-foreground">
-              {countsPending ? t("catalog.loading", "جارٍ تحميل المنتجات…") : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })} · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}
+              {countsPending ? t("catalog.loading", "جارٍ تحميل المنتجات…") : total === 0 ? t("catalog.summaryEmpty", "لا منتجات بعد — ابدأ بتعريف أول منتج") : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })} · يُعرض ${fmtInt(from)}–${fmtInt(to)} · الكميات تُسجَّل من المشتريات` })}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -267,13 +344,31 @@ export default function ProductsCatalogPage() {
                 <span>{t("catalog.table", "جدول")}</span>
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => setDialog("taxonomy")}
+              disabled={!canWrite}
+              title={writeTitle}
+              className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-50`}
+            >
+              <Tags className="h-4 w-4" /> {t("catalog.taxonomy", "التصنيفات والعلامات")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDialog("export")}
+              disabled={!canWrite}
+              title={writeTitle}
+              className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-50`}
+            >
+              <Download className="h-4 w-4" /> {t("catalog.export", "تصدير")}
+            </button>
             <Link
               to="/cashier/inventory/import"
               className={`${GHOST} ${canWrite ? "" : "pointer-events-none opacity-50"}`}
               aria-disabled={!canWrite}
               title={writeTitle}
             >
-              <Upload className="h-4 w-4" /> {t("catalog.importExcel", "استيراد من ملف Excel")}
+              <Upload className="h-4 w-4" /> {t("catalog.importExcel", "استيراد Excel")}
             </Link>
             <Link
               to={addHref}
@@ -287,8 +382,8 @@ export default function ProductsCatalogPage() {
           </div>
         </header>
 
-        <div className="shrink-0 rounded-[18px] border p-3 shadow-[0_1px_2px_rgba(23,36,43,.05)] border-border bg-card">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="shrink-0">
+          <div className="scrollbar-thin flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
             <div className="relative min-w-[240px] flex-[2_1_300px]">
               <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input
@@ -334,13 +429,61 @@ export default function ProductsCatalogPage() {
               <option value="newest">{t("catalog.sortNewest", "الأحدث أولًا")}</option>
               <option value="oldest">{t("catalog.sortOldest", "الأقدم أولًا")}</option>
               <option value="name">{t("catalog.sortNameAsc", "الاسم (أ – ي)")}</option>
-              <option value="name_desc">{t("catalog.sortNameDesc", "الاسم (ي – أ)")}</option>
+              <option value="price">{t("catalog.sortPriceAsc", "السعر (الأقل)")}</option>
+              <option value="price_desc">{t("catalog.sortPriceDesc", "السعر (الأعلى)")}</option>
             </select>
           </div>
         </div>
 
         <div aria-busy={refreshing || pagePending} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-border bg-card shadow-[0_1px_2px_rgba(23,36,43,.05)]">
-          {refreshing && (
+          {stale && (
+            <div role="alert" className="flex shrink-0 flex-wrap items-center gap-3 border-b border-[#e8c9c9] bg-[#fde7e7] px-4 py-2 text-[13px] font-semibold text-[#b3261e]">
+              <span>{t("catalog.stale", "تعذّر تحديث قائمة المنتجات — المعروض قديم.")}</span>
+              <span className="font-normal">{t("catalog.staleBody", "المنتجات موجودة، التحميل توقف.")}</span>
+              <button type="button" onClick={() => products.refetch()} className="ms-auto inline-flex h-8 items-center gap-2 rounded-lg border border-border bg-card px-3 text-[12px] font-semibold text-foreground">
+                <RotateCcw className="h-3.5 w-3.5" /> {t("catalog.retry", "حاول مرة أخرى")}
+              </button>
+            </div>
+          )}
+          {selected.size > 0 && (
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-[#eef4f3] px-4 py-2" role="region" aria-label={t("catalog.bulkBar", "إجراءات جماعية")}>
+              <span className="text-[13px] font-bold">
+                {t("catalog.bulkSelected", { n: fmtInt(selected.size), _fallback: "محدد: {n} منتجًا" })}
+              </span>
+              <button type="button" disabled={!canWrite || bulkUpdate.isPending} title={writeTitle} onClick={() => setDialog("bulkPrice")} className={`${GHOST} h-8 px-3 text-[12px] disabled:opacity-50`}>
+                {t("catalog.bulkPrice", "تعديل السعر")}
+              </button>
+              <button type="button" disabled={!canWrite || bulkUpdate.isPending} title={writeTitle} onClick={() => setDialog("bulkCategory")} className={`${GHOST} h-8 px-3 text-[12px] disabled:opacity-50`}>
+                {t("catalog.bulkCategory", "نقل لتصنيف")}
+              </button>
+              <button type="button" disabled={!canWrite || bulkUpdate.isPending} title={writeTitle} onClick={() => setDialog("bulkSeason")} className={`${GHOST} h-8 px-3 text-[12px] disabled:opacity-50`}>
+                {t("catalog.bulkSeason", "تغيير الموسم")}
+              </button>
+              <Link
+                to={`/cashier/labels?products=${selectedIds.join(",")}`}
+                className={`${GHOST} h-8 px-3 text-[12px]`}
+              >
+                {t("catalog.bulkLabels", "طباعة ملصقات")}
+              </Link>
+              <button
+                type="button"
+                disabled={!canWrite || bulkUpdate.isPending}
+                title={writeTitle}
+                onClick={() =>
+                  runBulk({ action: "archive" }, (out) =>
+                    t("catalog.toastBulkArchived", { n: fmtInt(out.product_count), _fallback: "أُرشف {n} منتجًا — يمكن إعادتها من فلتر «مؤرشف»" }),
+                  )
+                }
+                className="inline-flex h-8 items-center rounded-lg border border-border bg-card px-3 text-[12px] font-semibold text-[#b3261e] disabled:opacity-50"
+              >
+                {t("catalog.archive", "أرشفة")}
+              </button>
+              <button type="button" onClick={() => setSelected(new Set())} className={`${GHOST} ms-auto h-8 px-3 text-[12px]`}>
+                {t("catalog.bulkClear", "إلغاء التحديد")}
+              </button>
+            </div>
+          )}
+          {refreshing && !stale && (
             <div role="status" className="flex shrink-0 items-center gap-2 border-b border-border bg-muted/60 px-4 py-2 text-[12px] font-semibold text-muted-foreground">
               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
               {t("catalog.refreshing", "جارٍ تحديث النتائج…")}
@@ -359,16 +502,16 @@ export default function ProductsCatalogPage() {
               </button>
             </div>
           ) : pagePending ? (
-            <div className="scrollbar-thin grid min-h-0 flex-1 auto-rows-max content-start grid-cols-2 gap-3 overflow-y-auto p-4 lg:grid-cols-4 xl:grid-cols-5" role="status" aria-label={t("catalog.loading", "جارٍ تحميل المنتجات…")}>
+            <div className="scrollbar-thin grid min-h-0 flex-1 auto-rows-max content-start grid-cols-[repeat(auto-fill,minmax(218px,1fr))] gap-3 overflow-y-auto p-4" role="status" aria-label={t("catalog.loading", "جارٍ تحميل المنتجات…")}>
               {Array.from({ length: 10 }).map((_, i) => (
                 <div key={i} aria-hidden="true" className="overflow-hidden rounded-2xl border border-border">
-                  <div className="aspect-[4/3] animate-pulse bg-muted" />
+                  <div className="h-[104px] animate-pulse bg-muted" />
                   <div className="space-y-2 p-4"><div className="h-4 w-3/4 animate-pulse rounded bg-muted" /><div className="h-3 w-1/2 animate-pulse rounded bg-muted" /></div>
                 </div>
               ))}
             </div>
           ) : rows.length === 0 && viewMode !== "table" ? (
-            <div className="flex min-h-0 flex-1 flex-col justify-between gap-5 overflow-y-auto p-4 text-center sm:p-6">
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto p-6 text-center">
               {(() => {
                 // First use and filtered-out are different empties: the
                 // default status filter is "active", so a shop whose
@@ -400,14 +543,14 @@ export default function ProductsCatalogPage() {
                         </>
                       )}
                     </div>
-                    <ol className="grid w-full flex-1 gap-3 text-start sm:grid-cols-2 xl:grid-cols-4">
+                    {!filtered && (
+                    <ol className="grid w-full max-w-[760px] gap-3 text-start sm:grid-cols-3">
                       {[
-                        ["عرّف الموديل", "الاسم والتصنيف والعلامة وسعر البيع."],
-                        ["المقاسات والألوان", "كل تركيبة لها كودها وسعرها."],
-                        ["الكميات من المشتريات", "إدخال البضاعة وعدد القطع في صفحة المشتريات فقط."],
-                        ["اطبع الباركود وبِع", "ملصقات لكل تركيبة، ثم البيع من الكاشير."],
+                        [t("catalog.stepDefine", "عرّف منتجاتك"), t("catalog.stepDefineBody", "الاسم والصورة وسعر البيع والألوان × المقاسات — من غير كميات.")],
+                        [t("catalog.stepStock", "سجّل البضاعة"), t("catalog.stepStockBody", "الكميات تدخل من المشتريات «وصلت بضاعة» فقط.")],
+                        [t("catalog.stepLabels", "اطبع الملصقات"), t("catalog.stepLabelsBody", "باركود لكل تركيبة من صفحة طباعة الباركود.")],
                       ].map(([title, body], i) => (
-                        <li key={title} className="flex min-h-[120px] flex-col justify-between rounded-2xl border border-border bg-card px-4 py-3">
+                        <li key={title} className="rounded-xl border border-border bg-card px-4 py-3">
                           <span>
                             <span className="grid h-7 w-7 place-items-center rounded-full bg-primary/10 text-[12px] font-bold text-primary tabular-nums">{i + 1}</span>
                             <p className="mt-2 text-[14px] font-semibold leading-5">{title}</p>
@@ -416,17 +559,18 @@ export default function ProductsCatalogPage() {
                         </li>
                       ))}
                     </ol>
+                    )}
                   </>
                 );
               })()}
             </div>
           ) : viewMode === "cards" ? (
             /* عرض البطاقات مع مساحة بارزة للصورة */
-            <div className={`scrollbar-thin grid min-h-0 flex-1 auto-rows-[304px] content-start grid-cols-2 gap-3 overflow-y-auto p-4 transition-opacity lg:grid-cols-4 xl:grid-cols-5 ${refreshing ? "opacity-60" : ""}`}>
+            <div className={`scrollbar-thin grid min-h-0 flex-1 auto-rows-max content-start grid-cols-[repeat(auto-fill,minmax(218px,1fr))] gap-3 overflow-y-auto p-4 transition-opacity ${refreshing ? "opacity-60" : ""}`}>
               {rows.map((row, index) => (
                 <div
                   key={row.id}
-                  className="group relative flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,36,43,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_10px_24px_-8px_rgba(23,36,43,.12)]"> {/* مكان الصورة المخصص للمنتج */} <Link to={`/cashier/products/${row.id}/edit`} className="relative block h-[124px] w-full shrink-0 overflow-hidden border-b border-border bg-[#f1f4f5]"
+                  className={`group relative flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card transition-colors hover:bg-[#f7fafa] ${selected.has(row.id) ? "border-[#0d5c52] shadow-[inset_0_0_0_1px_#0d5c52]" : "border-border hover:border-[#cfdadd]"}`}> {/* مكان الصورة المخصص للمنتج */} <Link to={`/cashier/products/${row.id}/edit`} className="relative block h-[104px] w-full shrink-0 overflow-hidden border-b border-border bg-[#f1f4f5]"
                     title={t("catalog.editProduct", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: `تعديل ${row.title || "المنتج"}` })}
                   >
                     <ProductCardImage key={row.imageUrl || "none"} row={row} t={t} priority={index < 10} pending={products.isFetching} />
@@ -441,48 +585,51 @@ export default function ProductsCatalogPage() {
                     </span>
 
                   </Link>
+                  <input
+                    type="checkbox"
+                    checked={selected.has(row.id)}
+                    onChange={(e) => toggleSelected(row.id, e.target.checked)}
+                    aria-label={t("catalog.selectProduct", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تحديد {title}" })}
+                    className="absolute end-2 top-2 h-[22px] w-[22px] cursor-pointer accent-[#0d5c52]"
+                  />
 
                   {/* تفاصيل الموديل الأساسية */}
-                  <div className="flex flex-1 flex-col justify-between p-4">
+                  <div className="flex flex-1 flex-col p-3">
                     <div>
                       <Link
                         to={`/cashier/products/${row.id}/edit`}
-                        className="line-clamp-1 font-heading text-[15px] font-bold text-foreground transition-colors hover:text-primary"
+                        className="line-clamp-2 min-h-[40px] text-[14px] font-bold leading-5 text-foreground transition-colors hover:text-primary"
                         title={row.title || t("catalog.unnamed", "بلا اسم")}
                       >
                         {row.title || t("catalog.unnamed", "بلا اسم")}
                       </Link>
 
-                      <div className="mt-1.5 flex flex-col gap-0.5 text-[12px] text-muted-foreground">
-                        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-medium" title={row.skus.join("، ")}>
+                      <div className="mt-1 flex flex-col gap-0.5 text-[12px] leading-[18px] text-muted-foreground">
+                        <span className="flex items-center gap-1 truncate font-medium" title={row.skus.join("، ")}>
                           {row.skus[0] ? (
                             <>
-                              <span className="shrink-0 whitespace-nowrap">{t("catalog.variantSku", "كود تركيبة:")}</span>
-                              <bdi className="min-w-0 break-all font-mono">{row.skus[0]}</bdi>
-                              {row.skus.length > 1 && (
-                                <span className="shrink-0 whitespace-nowrap rounded-full bg-muted px-1.5 py-px text-[10.5px] font-bold">
-                                  {t("catalog.moreSkus", { n: fmtInt(row.skus.length - 1), _fallback: "+{n} كود تركيبة آخر" })}
-                                </span>
-                              )}
+                              <span className="whitespace-nowrap">{t("catalog.variantSku", "كود تركيبة:")} </span>
+                              <bdi className="font-mono">{row.skus[0]}</bdi>
                             </>
                           ) : t("catalog.noSku", "لا كود تركيبة بعد")}
                         </span>
-                        {row.barcodes?.[0] && (
-                          <span className="num block break-all text-[11px]" title={row.barcodes[0]}><bdi>{row.barcodes[0]}</bdi></span>
-                        )}
-                        {[categoryName.get(row.categoryId), brandName.get(row.brandId), [row.season, row.material].filter(Boolean).join(" / ")].filter(Boolean).length > 0 && (
-                          <span className="truncate" title={[categoryName.get(row.categoryId), brandName.get(row.brandId), [row.season, row.material].filter(Boolean).join(" / ")].filter(Boolean).join(" · ")}>
-                            {[categoryName.get(row.categoryId), brandName.get(row.brandId), [row.season, row.material].filter(Boolean).join(" / ")].filter(Boolean).join(" · ")}
-                          </span>
-                        )}
+                        {(() => {
+                          const parts = [
+                            (categoryName.get(row.categoryId) ?? "").replace(/^ملابس /, ""),
+                            brandName.get(row.brandId),
+                            row.season,
+                          ].filter(Boolean);
+                          return parts.length ? (
+                            <span className="truncate" title={parts.join(" · ")}>{parts.join(" · ")}</span>
+                          ) : null;
+                        })()}
                       </div>
                     </div>
 
-<div className="mt-4 flex flex-wrap items-baseline justify-between gap-3 border-t border-border pt-3">
+<div className="mt-auto flex flex-wrap items-baseline justify-between gap-2 border-t border-border pt-2">
                       <div className="flex items-baseline gap-1.5">
-                        <span className="whitespace-nowrap text-[11px] font-medium text-muted-foreground">{t("catalog.priceLabel", "السعر:")}</span>
-                        <span className="font-heading whitespace-nowrap text-[15px] font-bold text-foreground">
-                          {priceRangeLabel(row, (n) => fmtNumber(n, 2))}
+                        <span className="whitespace-nowrap text-[16px] font-bold leading-6 tabular-nums text-foreground">
+                          {priceRangeLabel(row, (n) => formatPriceValue(fmtNumber, n))}
                         </span>
                       </div>
                       <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
@@ -492,13 +639,13 @@ export default function ProductsCatalogPage() {
                             {t("catalog.matchedOnlyBadge", { n: fmtInt(row.variantCount), total: fmtInt(row.totalVariantCount), _fallback: "المطابق فقط: {n} من {total}" })}
                           </span>
                         )}
-                        <span className="whitespace-nowrap">{arabicCount(row.variantCount, { zero: "لا تركيبات", one: "تركيبة واحدة", two: "تركيبتان", few: "تركيبات", many: "تركيبة" })}</span>
+                        <span className="whitespace-nowrap">{t("catalog.variantsCount", { n: fmtInt(row.variantCount), _fallback: arabicCount(row.variantCount, { zero: "لا تركيبات", one: "تركيبة واحدة", two: "تركيبتان", few: "تركيبات", many: "تركيبة" }) })}</span>
                       </span>
                     </div>
                   </div>
 
                   {/* الإجراءات السريعة */}
-                  <div className="flex items-center gap-3 border-border px-3.5 py-2.5 border-t bg-card">
+                  <div className="flex items-center gap-2 px-3 pb-3 bg-card">
                     <Link
                       to={`/cashier/products/${row.id}/edit`}
                       className="inline-flex min-h-9 flex-1 items-center justify-center gap-3 rounded-lg border py-1.5 text-[12px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary"
@@ -506,6 +653,16 @@ export default function ProductsCatalogPage() {
                       <Pencil className="h-3.5 w-3.5" />
                       {t("catalog.edit", "تعديل")}
                     </Link>
+                    <button
+                      type="button"
+                      disabled={!canWrite || duplicate.isPending}
+                      title={canWrite ? t("catalog.duplicate", "نسخ كمنتج جديد (أكواد جديدة، بلا كميات)") : writeTitle}
+                      aria-label={t("catalog.duplicateLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "نسخ {title}" })}
+                      onClick={() => duplicateRow(row)}
+                      className="inline-flex min-h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:opacity-50"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
                     {row.status === "archived" ? (
                       <button
                         type="button"
@@ -541,7 +698,15 @@ export default function ProductsCatalogPage() {
               <table className="w-full min-w-[900px] border-collapse">
                 <thead className="sticky top-0 z-10 border-b border-border bg-card">
                   <tr>
-                    <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center text-[12px] font-semibold text-muted-foreground">{t("cashier.returns.colIndex", "م")}</th>
+                    <th scope="col" className="h-8 w-10 px-3 py-0 text-start">
+                      <input
+                        type="checkbox"
+                        checked={rows.length > 0 && rows.every((r) => selected.has(r.id))}
+                        onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())}
+                        aria-label={t("catalog.selectAll", "تحديد الكل")}
+                        className="h-[18px] w-[18px] cursor-pointer accent-[#0d5c52]"
+                      />
+                    </th>
                     <th className={TH}>{t("catalog.colProduct", "المنتج")}</th>
                     <th className={TH}>{t("catalog.category", "التصنيف")}</th>
                     <th className={TH}>{t("catalog.brand", "العلامة التجارية")}</th>
@@ -549,32 +714,35 @@ export default function ProductsCatalogPage() {
                     <th className={TH}>{t("catalog.colVariants", "التركيبات")}</th>
                     <th className={TH}>{t("catalog.colPrice", "السعر")}</th>
                     <th className={TH}>{t("catalog.status", "الحالة")}</th>
-                    <th className={TH}>{t("catalog.colActions", "إجراءات")}</th>
+                    <th className={`${TH} text-end`}>{t("catalog.colActions", "إجراءات")}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row, index) => (
+                  {rows.map((row) => (
                     <tr key={row.id} className="border-b border-border hover:bg-[#f7fafa]">
-                      <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{from + index}</td>
+                      <td className="h-[44px] px-3 py-1">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(row.id)}
+                          onChange={(e) => toggleSelected(row.id, e.target.checked)}
+                          aria-label={t("catalog.selectProduct", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تحديد {title}" })}
+                          className="h-[18px] w-[18px] cursor-pointer accent-[#0d5c52]"
+                        />
+                      </td>
                       <td className={TD}>
                         <div className="flex items-center gap-3">
                           {row.imageUrl ? (
-                            <img src={row.imageUrl} alt="" loading="lazy" className="h-8 w-8 shrink-0 rounded-md bg-muted object-cover object-center" />
+                            <img src={row.imageUrl} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-lg bg-muted object-cover object-center" />
                           ) : (
-                            <span title={t("catalog.noImage", "لا توجد صورة")} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"><ImageIcon className="h-4 w-4" /></span>
+                            <span title={t("catalog.noImage", "لا توجد صورة")} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"><ImageIcon className="h-4 w-4" /></span>
                           )}
                           <div className="min-w-0">
-                            <p className="truncate font-semibold text-foreground">{row.title || t("catalog.unnamed", "بلا اسم")}</p>
+                            <p className="line-clamp-2 max-w-[340px] font-semibold leading-5 text-foreground" title={row.title || t("catalog.unnamed", "بلا اسم")}>{row.title || t("catalog.unnamed", "بلا اسم")}</p>
                             <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-relaxed text-muted-foreground" title={row.skus.join("، ")}>
                               {row.skus[0] ? (
                                 <>
                                   <span className="shrink-0 whitespace-nowrap">{t("catalog.variantSku", "كود تركيبة:")}</span>
                                   <bdi className="min-w-0 break-all font-mono">{row.skus[0]}</bdi>
-                                  {row.skus.length > 1 && (
-                                    <span className="shrink-0 whitespace-nowrap rounded-full bg-muted px-1.5 py-px font-bold">
-                                      {t("catalog.moreSkus", { n: fmtInt(row.skus.length - 1), _fallback: "+{n} كود تركيبة آخر" })}
-                                    </span>
-                                  )}
                                 </>
                               ) : t("catalog.noSku", "لا كود تركيبة بعد")}
                               {row.barcodes?.[0] && <span className="whitespace-nowrap">· <bdi>{row.barcodes[0]}</bdi></span>}
@@ -593,17 +761,27 @@ export default function ProductsCatalogPage() {
                           </span>
                         )}
                       </td>
-                      <td className={`${TD} num whitespace-nowrap`}>{priceRangeLabel(row, (n) => fmtNumber(n, 2))}</td>
+                      <td className={`${TD} num whitespace-nowrap`}>{priceRangeLabel(row, (n) => formatPriceValue(fmtNumber, n))}</td>
                       <td className={TD}>
                         <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold ${(PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).tone}`}>
                           {t((PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).labelKey, (PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).label)}
                         </span>
                       </td>
                       <td className={TD}>
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center justify-end gap-2">
                           <Link to={`/cashier/products/${row.id}/edit`} className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold border-border text-foreground hover:border-primary hover:text-primary">
                             <Pencil className="h-3.5 w-3.5" /> {t("catalog.edit", "تعديل")}
                           </Link>
+                          <button
+                            type="button"
+                            disabled={!canWrite || duplicate.isPending}
+                            title={canWrite ? t("catalog.duplicate", "نسخ كمنتج جديد (أكواد جديدة، بلا كميات)") : writeTitle}
+                            aria-label={t("catalog.duplicateLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "نسخ {title}" })}
+                            onClick={() => duplicateRow(row)}
+                            className="inline-flex items-center justify-center rounded-lg border border-border px-2 py-1.5 text-muted-foreground hover:border-primary hover:text-primary disabled:opacity-50"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </button>
                           {row.status === "archived" ? (
                             <button type="button" disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "active")} className="inline-flex items-center gap-1 rounded-lg border border-[#a9d8bc] bg-[#e2f3e8] px-2.5 py-1.5 text-[12px] font-semibold text-[#177245] hover:border-[#177245]">
                               <RotateCcw className="h-3.5 w-3.5" /> {confirming === row.id ? t("catalog.confirmRestore", "تأكيد الرجوع؟") : t("catalog.restore", "إعادته إلى البيع")}
@@ -644,37 +822,15 @@ export default function ProductsCatalogPage() {
             )}
             </>
           )}
-          {rows.length > 0 && rows.length <= 5 && (
-            <section aria-label="شغل الكتالوج" className="grid shrink-0 gap-3 border-t border-border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
-              {[
-                { value: fmtInt(rows.filter((row) => !row.imageUrl).length), label: "منتج بلا صورة في هذه الصفحة", href: null },
-                { value: fmtInt(rows.reduce((sum, row) => sum + (row.variantCount || 0), 0)), label: "تركيبة مقاس ولون في هذه الصفحة", href: null },
-                { value: "المشتريات", label: "إدخال الكميات والتوريد من هناك", href: "/cashier/purchases" },
-                { value: "الباركود", label: "اطبع ملصقات التركيبات الجاهزة", href: "/cashier/labels" },
-              ].map((card) => {
-                const inner = (
-                  <>
-                    <span className="block text-[20px] font-bold leading-7 tabular-nums">{card.value}</span>
-                    <span className="mt-1 block text-[12px] leading-[18px] text-muted-foreground">{card.label}</span>
-                  </>
-                );
-                return card.href ? (
-                  <Link key={card.label} to={card.href} className="rounded-2xl border border-border bg-card px-4 py-3 transition-colors hover:border-primary/40">{inner}</Link>
-                ) : (
-                  <div key={card.label} className="rounded-2xl border border-border bg-card px-4 py-3">{inner}</div>
-                );
-              })}
-            </section>
-          )}
           {total > 0 && (
-            <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-8 gap-y-2 px-4 py-3 border-t border-border bg-card">
+            <div className="flex shrink-0 flex-wrap items-center gap-3 px-4 py-2 border-t border-border bg-card">
               <p className="text-[12px] text-muted-foreground">
                 {t("catalog.rangeOf", { from: fmtInt(from), to: fmtInt(to), total: fmtInt(total), _fallback: `${fmtInt(from)}–${fmtInt(to)} من ${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })}` })}
               </p>
               <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  onClick={() => goPage(Math.max(0, page - 1))}
                   disabled={page === 0}
                   className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-40`}
                 >
@@ -685,7 +841,7 @@ export default function ProductsCatalogPage() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => setPage((p) => p + 1)}
+                  onClick={() => goPage(page + 1)}
                   disabled={!products.data?.hasMore}
                   className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-40`}
                 >
@@ -696,6 +852,517 @@ export default function ProductsCatalogPage() {
           )}
         </div>
       </div>
+      {dialog === "bulkPrice" && (
+        <BulkPriceDialog
+          t={t}
+          count={selected.size}
+          pending={bulkUpdate.isPending}
+          onClose={() => setDialog(null)}
+          onPreview={(operation, value) =>
+            catalogApi.bulkPricePreview({ productIds: selectedIds, operation, value })
+          }
+          onApply={(operation, value) =>
+            runBulk({ action: "price", operation, value }, (out) =>
+              t("catalog.toastBulkPrice", {
+                n: fmtInt(out.product_count),
+                _fallback: "طُبّق تعديل السعر على {n} منتجًا وسُجّل في سجل العمليات",
+              }),
+            )
+          }
+        />
+      )}
+      {dialog === "bulkCategory" && (
+        <BulkPickDialog
+          t={t}
+          title={t("catalog.bulkCategoryTitle", "نقل المحدد لتصنيف")}
+          count={selected.size}
+          pending={bulkUpdate.isPending}
+          options={(categories.data ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
+          noneLabel={t("catalog.noCategory", "بدون تصنيف")}
+          onClose={() => setDialog(null)}
+          onApply={(categoryId) =>
+            runBulk({ action: "category", categoryId }, (out) =>
+              t("catalog.toastBulkCategory", { n: fmtInt(out.product_count), _fallback: "نُقل {n} منتجًا للتصنيف الجديد" }),
+            )
+          }
+        />
+      )}
+      {dialog === "bulkSeason" && (
+        <BulkPickDialog
+          t={t}
+          title={t("catalog.bulkSeasonTitle", "تغيير موسم المحدد")}
+          count={selected.size}
+          pending={bulkUpdate.isPending}
+          options={(seasons.data ?? []).map((name) => ({ value: name, label: name }))}
+          noneLabel={t("catalog.noSeason", "بدون موسم")}
+          allowNew
+          newLabel={t("catalog.newSeason", "موسم جديد")}
+          onClose={() => setDialog(null)}
+          onApply={(season) =>
+            runBulk({ action: "season", season: season || null }, (out) =>
+              t("catalog.toastBulkSeason", { n: fmtInt(out.product_count), _fallback: "غُيّر موسم {n} منتجًا" }),
+            )
+          }
+        />
+      )}
+      {dialog === "export" && (
+        <ExportDialog
+          t={t}
+          total={total}
+          onClose={() => setDialog(null)}
+          onExport={async ({ format, scope }) => {
+            const file = await catalogApi.exportProducts({
+              format,
+              scope,
+              term: typed,
+              status: filters.status,
+              categoryId: filters.categoryId,
+              brandId: filters.brandId,
+              season: filters.season,
+            });
+            const blob = new Blob([file.text], { type: file.type });
+            const href = URL.createObjectURL(blob);
+            if (format === "price_list") {
+              const opened = window.open(href, "_blank");
+              if (!opened) {
+                const a = document.createElement("a");
+                a.href = href;
+                a.download = file.filename;
+                a.click();
+              }
+            } else {
+              const a = document.createElement("a");
+              a.href = href;
+              a.download = file.filename;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+            }
+            window.setTimeout(() => URL.revokeObjectURL(href), 4000);
+            toast.success(t("catalog.toastExported", "نُزّل ملف التصدير وسُجّل في سجل العمليات"));
+            setDialog(null);
+          }}
+        />
+      )}
+      {dialog === "taxonomy" && (
+        <TaxonomyDialog
+          t={t}
+          query={taxonomy}
+          mutation={taxonomyMutation}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
+  );
+}
+
+function DialogShell({ t, title, basis, onClose, children, wide = false }) {
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="presentation">
+      <button
+        type="button"
+        aria-label={t("catalog.close", "إغلاق")}
+        onClick={onClose}
+        className="absolute inset-0 cursor-default bg-[rgba(23,36,43,.44)]"
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={`relative max-h-[calc(100dvh-48px)] w-full overflow-y-auto rounded-xl bg-white p-5 shadow-[0_0_40px_rgba(20,35,40,.18)] ${wide ? "max-w-[640px]" : "max-w-[560px]"}`}
+      >
+        <h2 className="text-[16px] font-bold leading-6">{title}</h2>
+        {basis && <p className="mb-4 mt-1 text-[12px] leading-[18px] text-muted-foreground">{basis}</p>}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const DIALOG_ACTIONS = "mt-5 flex gap-2";
+const NOTE = "mt-4 rounded-lg border border-border bg-[#eef4f3] p-3 text-[12px] leading-[18px]";
+
+function BulkPriceDialog({ t, count, pending, onClose, onPreview, onApply }) {
+  const [operation, setOperation] = useState("percent");
+  const [value, setValue] = useState("10");
+  const [preview, setPreview] = useState(null);
+  const [previewError, setPreviewError] = useState("");
+  useEffect(() => {
+    let live = true;
+    const id = window.setTimeout(() => {
+      onPreview(operation, operation === "round" ? null : value)
+        .then((out) => {
+          if (live) {
+            setPreview(out);
+            setPreviewError("");
+          }
+        })
+        .catch((e) => {
+          if (live) {
+            setPreview(null);
+            setPreviewError(e?.message ?? "");
+          }
+        });
+    }, 250);
+    return () => {
+      live = false;
+      window.clearTimeout(id);
+    };
+    // onPreview is rebuilt per render; operation/value are the real inputs.
+  }, [operation, value]);
+  const sample = Array.isArray(preview?.products) ? preview.products.find((p) => p.before_min != null) : null;
+  return (
+    <DialogShell
+      t={t}
+      title={t("catalog.bulkPriceTitle", "تعديل أسعار المحدد")}
+      basis={t("catalog.bulkPriceBasis", {
+        n: fmtInt(count),
+        _fallback: "سيُعدَّل سعر {n} منتجًا. المعاينة قبل التطبيق، والتغيير يُسجَّل قبل/بعد.",
+      })}
+      onClose={onClose}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-1 text-[12px] font-semibold text-muted-foreground">
+          {t("catalog.bulkOperation", "العملية")}
+          <select value={operation} onChange={(e) => setOperation(e.target.value)} className={FIELD}>
+            <option value="percent">{t("catalog.bulkPercent", "زيادة / تخفيض بنسبة %")}</option>
+            <option value="fixed">{t("catalog.bulkFixed", "تعيين سعر موحّد")}</option>
+            <option value="round">{t("catalog.bulkRound", "تقريب الأسعار لأقرب ٥")}</option>
+          </select>
+        </label>
+        <label className="grid gap-1 text-[12px] font-semibold text-muted-foreground">
+          {t("catalog.bulkValue", "القيمة")}
+          <input
+            value={value}
+            disabled={operation === "round"}
+            onChange={(e) => setValue(e.target.value)}
+            inputMode="decimal"
+            dir="ltr"
+            className={`${FIELD} text-start tabular-nums disabled:opacity-50`}
+          />
+        </label>
+      </div>
+      <p className={NOTE} role="status">
+        {previewError
+          ? previewError
+          : sample
+            ? t("catalog.bulkPreviewSample", {
+                title: sample.title,
+                before: formatPriceValue(fmtNumber, sample.before_min),
+                after: formatPriceValue(fmtNumber, sample.after_min),
+                changed: fmtInt(preview.changed_variants),
+                variants: fmtInt(preview.variant_count),
+                _fallback:
+                  "مثال: «{title}» {before} ← {after} ج.م · ستتغير {changed} من {variants} تركيبة.",
+              })
+            : t("catalog.bulkPreviewLoading", "جارٍ حساب المعاينة…")}
+      </p>
+      <div className={DIALOG_ACTIONS}>
+        <button
+          type="button"
+          disabled={pending || Boolean(previewError) || !preview}
+          onClick={() => onApply(operation, operation === "round" ? null : value)}
+          className={`${PRIMARY} disabled:opacity-50`}
+        >
+          {t("catalog.bulkApply", "تطبيق على المحدد")}
+        </button>
+        <button type="button" onClick={onClose} className={GHOST}>
+          {t("catalog.cancel", "إلغاء")}
+        </button>
+      </div>
+    </DialogShell>
+  );
+}
+
+function BulkPickDialog({ t, title, count, pending, options, noneLabel, allowNew, newLabel, onClose, onApply }) {
+  const [value, setValue] = useState("");
+  const [fresh, setFresh] = useState("");
+  return (
+    <DialogShell
+      t={t}
+      title={title}
+      basis={t("catalog.bulkPickBasis", { n: fmtInt(count), _fallback: "سيشمل {n} منتجًا محددًا، ويُسجَّل في سجل العمليات." })}
+      onClose={onClose}
+    >
+      <div className="grid gap-3">
+        <select value={value} onChange={(e) => setValue(e.target.value)} className={FIELD} aria-label={title}>
+          <option value="">{noneLabel}</option>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+          {allowNew && <option value="__new">{newLabel}</option>}
+        </select>
+        {allowNew && value === "__new" && (
+          <input
+            value={fresh}
+            onChange={(e) => setFresh(e.target.value)}
+            placeholder={newLabel}
+            aria-label={newLabel}
+            className={FIELD}
+          />
+        )}
+      </div>
+      <div className={DIALOG_ACTIONS}>
+        <button
+          type="button"
+          disabled={pending || (value === "__new" && !fresh.trim())}
+          onClick={() => onApply(value === "__new" ? fresh.trim() : value)}
+          className={`${PRIMARY} disabled:opacity-50`}
+        >
+          {t("catalog.bulkApply", "تطبيق على المحدد")}
+        </button>
+        <button type="button" onClick={onClose} className={GHOST}>
+          {t("catalog.cancel", "إلغاء")}
+        </button>
+      </div>
+    </DialogShell>
+  );
+}
+
+function ExportDialog({ t, total, onClose, onExport }) {
+  const [format, setFormat] = useState("csv");
+  const [scope, setScope] = useState("product");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <DialogShell
+      t={t}
+      title={t("catalog.exportTitle", "تصدير المنتجات")}
+      basis={t("catalog.exportBasis", {
+        n: fmtInt(total),
+        _fallback: "سيُصدَّر {n} منتجًا مطابقًا للبحث والفلاتر الظاهرة.",
+      })}
+      onClose={onClose}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-1 text-[12px] font-semibold text-muted-foreground">
+          {t("catalog.exportFormat", "الصيغة")}
+          <select value={format} onChange={(e) => setFormat(e.target.value)} className={FIELD}>
+            <option value="csv">{t("catalog.exportCsv", "CSV — Excel")}</option>
+            <option value="price_list">{t("catalog.exportPriceList", "قائمة أسعار للطباعة")}</option>
+          </select>
+        </label>
+        <label className="grid gap-1 text-[12px] font-semibold text-muted-foreground">
+          {t("catalog.exportScope", "المحتوى")}
+          <select value={scope} onChange={(e) => setScope(e.target.value)} className={FIELD}>
+            <option value="product">{t("catalog.exportPerProduct", "منتج لكل صف")}</option>
+            <option value="variant">{t("catalog.exportPerVariant", "تركيبة لكل صف (SKU وباركود)")}</option>
+          </select>
+        </label>
+      </div>
+      <p className={NOTE}>
+        {t(
+          "catalog.exportNote",
+          "التصدير يطابق البحث والفلاتر الظاهرة، ويُسجَّل في سجل العمليات باسم من صدّره. لا كميات في الملف — الكميات من المخزون.",
+        )}
+      </p>
+      {error && (
+        <p role="alert" className="mt-3 text-[13px] font-semibold text-[#b3261e]">
+          {error}
+        </p>
+      )}
+      <div className={DIALOG_ACTIONS}>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError("");
+            try {
+              await onExport({ format, scope });
+            } catch (e) {
+              setError(e?.message ?? t("catalog.exportError", "تعذّر التصدير"));
+            } finally {
+              setBusy(false);
+            }
+          }}
+          className={`${PRIMARY} disabled:opacity-50`}
+        >
+          {format === "price_list" ? t("catalog.exportPrint", "فتح قائمة الأسعار") : t("catalog.exportDownload", "تنزيل الملف")}
+        </button>
+        <button type="button" onClick={onClose} className={GHOST}>
+          {t("catalog.cancel", "إلغاء")}
+        </button>
+      </div>
+    </DialogShell>
+  );
+}
+
+function TaxonomyDialog({ t, query, mutation, onClose }) {
+  const [editing, setEditing] = useState(null); // {kind,id,name}
+  const [merging, setMerging] = useState(null); // {kind,id,name}
+  const [mergeTarget, setMergeTarget] = useState("");
+  const data = query.data ?? { categories: [], brands: [], seasons: [] };
+  const groups = [
+    ["category", t("catalog.category", "التصنيف"), data.categories],
+    ["brand", t("catalog.brand", "العلامة التجارية"), data.brands],
+    ["season", t("catalog.season", "الموسم"), data.seasons],
+  ];
+  async function run(input, success) {
+    try {
+      await mutation.mutateAsync(input);
+      toast.success(success);
+      setEditing(null);
+      setMerging(null);
+      query.refetch();
+    } catch (e) {
+      toast.error(e?.message ?? t("catalog.taxonomyError", "تعذّر تنفيذ العملية"));
+    }
+  }
+  return (
+    <DialogShell
+      t={t}
+      wide
+      title={t("catalog.taxonomyTitle", "التصنيفات والعلامات والمواسم")}
+      basis={t("catalog.taxonomyBasis", "إعادة تسمية أو دمج أو حذف — الحذف ممنوع إن كان مستخدمًا في منتجات.")}
+      onClose={onClose}
+    >
+      {query.isLoading ? (
+        <p role="status" className="text-[13px] text-muted-foreground">
+          {t("catalog.filterLoading", "جارٍ التحميل…")}
+        </p>
+      ) : query.isError ? (
+        <div role="alert" className="flex items-center gap-3 text-[13px] font-semibold text-[#b3261e]">
+          {t("catalog.taxonomyLoadError", "تعذّر تحميل التصنيفات والعلامات.")}
+          <button type="button" onClick={() => query.refetch()} className={GHOST}>
+            {t("catalog.retry", "حاول مرة أخرى")}
+          </button>
+        </div>
+      ) : (
+        <div className="grid gap-4">
+          {groups.map(([kind, label, rows]) => (
+            <section key={kind} aria-label={label}>
+              <h3 className="mb-1 text-[12px] font-bold text-muted-foreground">{label}</h3>
+              {rows.length === 0 && (
+                <p className="py-1 text-[13px] text-muted-foreground">{t("catalog.taxonomyEmpty", "لا شيء بعد")}</p>
+              )}
+              {rows.map((row) => (
+                <div key={`${kind}-${row.id ?? row.name}`} className="flex flex-wrap items-center gap-2 border-b border-border py-2">
+                  <span className="min-w-0 flex-1 truncate text-[14px]" title={row.name}>
+                    {row.name}
+                    <span className="ms-2 text-[12px] text-muted-foreground tabular-nums">
+                      {t("catalog.taxonomyCount", { n: fmtInt(row.products), _fallback: "· {n} منتجًا" })}
+                    </span>
+                  </span>
+                  {editing?.kind === kind && editing.id === row.id ? (
+                    <>
+                      <input
+                        value={editing.name}
+                        onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                        aria-label={t("catalog.rename", "إعادة تسمية")}
+                        className={`${FIELD} w-44`}
+                      />
+                      <button
+                        type="button"
+                        disabled={mutation.isPending || !editing.name.trim()}
+                        onClick={() =>
+                          run(
+                            { op: "rename", kind, id: row.id, name: editing.name.trim() },
+                            t("catalog.toastRenamed", "أُعيدت التسمية وانعكست على كل المنتجات"),
+                          )
+                        }
+                        className={`${PRIMARY} h-8 px-3 text-[12px] disabled:opacity-50`}
+                      >
+                        {t("catalog.save", "حفظ")}
+                      </button>
+                      <button type="button" onClick={() => setEditing(null)} className={`${GHOST} h-8 px-3 text-[12px]`}>
+                        {t("catalog.cancel", "إلغاء")}
+                      </button>
+                    </>
+                  ) : merging?.kind === kind && merging.id === (row.id ?? row.name) ? (
+                    <>
+                      <select
+                        value={mergeTarget}
+                        onChange={(e) => setMergeTarget(e.target.value)}
+                        aria-label={t("catalog.mergeInto", "دمج في")}
+                        className={`${FIELD} w-44`}
+                      >
+                        <option value="">{t("catalog.mergeInto", "دمج في…")}</option>
+                        {rows
+                          .filter((other) => other.id && other.id !== row.id)
+                          .map((other) => (
+                            <option key={other.id} value={other.id}>
+                              {other.name}
+                            </option>
+                          ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={mutation.isPending || !mergeTarget}
+                        onClick={() =>
+                          run(
+                            merging.loose
+                              ? { op: "mergeLooseSeason", kind, name: row.name, targetId: mergeTarget }
+                              : { op: "merge", kind, id: row.id, targetId: mergeTarget },
+                            t("catalog.toastMerged", "دُمج ونُقلت المنتجات للهدف"),
+                          )
+                        }
+                        className={`${PRIMARY} h-8 px-3 text-[12px] disabled:opacity-50`}
+                      >
+                        {t("catalog.merge", "دمج")}
+                      </button>
+                      <button type="button" onClick={() => setMerging(null)} className={`${GHOST} h-8 px-3 text-[12px]`}>
+                        {t("catalog.cancel", "إلغاء")}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={!row.id}
+                        title={!row.id ? t("catalog.taxonomyLoose", "موسم مكتوب على المنتجات فقط — ادمجه من منتجاته أو عرّفه أولًا") : undefined}
+                        onClick={() => setEditing({ kind, id: row.id, name: row.name })}
+                        className={`${GHOST} h-8 px-3 text-[12px] disabled:opacity-50`}
+                      >
+                        {t("catalog.rename", "إعادة تسمية")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMerging({ kind, id: row.id ?? row.name, name: row.name, loose: !row.id });
+                          setMergeTarget("");
+                        }}
+                        className={`${GHOST} h-8 px-3 text-[12px] disabled:opacity-50`}
+                      >
+                        {t("catalog.merge", "دمج")}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!row.id || row.products > 0 || mutation.isPending}
+                        title={
+                          row.products > 0
+                            ? t("catalog.deleteUsed", "مستخدم في منتجات — انقلها أو ادمجه أولًا")
+                            : undefined
+                        }
+                        onClick={() =>
+                          run({ op: "delete", kind, id: row.id }, t("catalog.toastTaxonomyDeleted", "حُذف"))
+                        }
+                        className="inline-flex h-8 items-center rounded-lg border border-border bg-card px-3 text-[12px] font-semibold text-[#b3261e] disabled:opacity-50"
+                      >
+                        {t("catalog.delete", "حذف")}
+                      </button>
+                    </>
+                  )}
+                </div>
+              ))}
+            </section>
+          ))}
+        </div>
+      )}
+      <div className={DIALOG_ACTIONS}>
+        <button type="button" onClick={onClose} className={GHOST}>
+          {t("catalog.close", "إغلاق")}
+        </button>
+      </div>
+    </DialogShell>
   );
 }
