@@ -299,6 +299,37 @@ class IngestService:
                 logger.warning("ingest.telegram_media_failed tenant=%s", tenant_id, exc_info=True)
                 if not message.body:
                     message.body = "[وسائط تيليجرام تعذر تحميلها]"
+        if message.channel == "whatsapp" and getattr(message, "provider_media_id", None):
+            # A live WhatsApp webhook carries a media ID, not a link. Resolve
+            # and download NOW (the id expires in ~7 days, the URL in hours)
+            # and hand BYTES to the media pipeline, exactly like Telegram:
+            # the download URL must never be stored. A failure is a bonus
+            # lost, never the message: the caption (or an honest placeholder)
+            # still lands, with the media id kept for forensics.
+            provider_metadata = {
+                **(provider_metadata or {}),
+                "whatsapp_media": {
+                    "provider_media_id": message.provider_media_id,
+                    "mime_type": message.media_mime_type,
+                },
+                **({"filename": message.media_filename} if message.media_filename else {}),
+            }
+            try:
+                from app.modules.conversations.gateway.base import ProviderCredentials
+                from app.modules.conversations.gateway.registry import get_adapter
+
+                creds = await _channel_credentials(session, tenant_id, "whatsapp") or {}
+                adapter = get_adapter("whatsapp")
+                inbound_media_bytes = await adapter.resolve_media(
+                    ProviderCredentials(creds), str(message.provider_media_id)
+                )
+                if not inbound_media_bytes[1] and message.media_mime_type:
+                    inbound_media_bytes = (inbound_media_bytes[0], message.media_mime_type)
+            except Exception:  # noqa: BLE001 - media is a bonus, message is not
+                logger.warning("ingest.whatsapp_media_failed tenant=%s", tenant_id, exc_info=True)
+                provider_metadata["whatsapp_media"]["download_failed"] = True
+                if not message.body:
+                    message.body = "[وسائط واتساب تعذر تحميلها]"
         created = await ConversationService.add_message(
             session,
             tenant_id,
@@ -379,7 +410,7 @@ class IngestService:
                 "customer_id": str(customer.id),
                 "channel": message.channel,
                 "body": message.body,
-                "media_url": message.media_url,
+                "media_url": created.media_url or message.media_url,
                 "media_type": message.media_type,
             },
             # Literal: Message is append-only (AppendOnlyCreatedAtMixin) with
@@ -452,6 +483,10 @@ class IngestService:
             # A BSUID is worth recording: it is the only handle a number-less customer has, and
             # support needs to know that this thread is not tied to a phone at all.
             extra["identity_type"] = identity_type
+        if getattr(message, "bsuid", None):
+            # The alias even when the phone is the identity: user_preferences
+            # and BSUID replies key on it, and Meta may stop sharing the number.
+            extra["bsuid"] = message.bsuid
         if getattr(message, "username", None):
             extra["username"] = message.username
         if getattr(message, "parent_ref", None):
@@ -597,6 +632,7 @@ class IngestService:
         sender_type: str,
         source: str,
         status: str,
+        inbound_media_bytes: tuple[bytes, str | None] | None = None,
     ) -> int:
         """Write one already-sent message from the app's history or echoes, at its real time.
 
@@ -652,6 +688,13 @@ class IngestService:
             else None
         )
         provider_metadata = {"imported_from": source}
+        if item.get("provider_media_id"):
+            provider_metadata["whatsapp_media"] = {
+                "provider_media_id": item["provider_media_id"],
+                "mime_type": item.get("media_mime_type"),
+            }
+        if item.get("media_filename"):
+            provider_metadata["filename"] = item["media_filename"]
         if reply_ref:
             provider_metadata["reply_to_provider_id"] = reply_ref
         # F22: the import path stores media_url raw, bypassing add_message's
@@ -659,25 +702,47 @@ class IngestService:
         # Drop unsafe URLs to None; the message (and its body) still imports.
         raw_media_url = item.get("media_url")
         media_url = raw_media_url if is_safe_media_url(raw_media_url) else None
-        session.add(
-            Message(
-                tenant_id=tenant_id,
-                conversation_id=conversation.id,
-                channel=channel,
-                direction=direction,
-                sender_type=sender_type,
-                body=item.get("body"),
-                media_url=media_url,
-                media_type=item.get("media_type"),
-                content_type=item.get("content_type") or "text",
-                channel_message_id=mid,
-                status=status,
-                reply_to_message_id=reply_to_uuid,
-                payload={"raw": item.get("raw") or {}, "imported_from": source},
-                provider_metadata=provider_metadata,
-                created_at=when,
-            )
+        imported = Message(
+            tenant_id=tenant_id,
+            conversation_id=conversation.id,
+            channel=channel,
+            direction=direction,
+            sender_type=sender_type,
+            body=item.get("body"),
+            media_url=media_url,
+            media_type=item.get("media_type"),
+            content_type=item.get("content_type") or "text",
+            channel_message_id=mid,
+            status=status,
+            reply_to_message_id=reply_to_uuid,
+            payload={"raw": item.get("raw") or {}, "imported_from": source},
+            provider_metadata=provider_metadata,
+            created_at=when,
         )
+        session.add(imported)
+        if inbound_media_bytes:
+            # An echo's media, resolved while its id is still alive: store the
+            # bytes durably and point the row at our object, like a live message.
+            import hashlib
+
+            from app.core.storage import FetchedMedia
+            from app.modules.conversations.media import MediaService
+
+            await session.flush()
+            data, mime = inbound_media_bytes
+            attachment = await MediaService.ingest_inbound_media(
+                session,
+                tenant_id,
+                message=imported,
+                declared_media_type=item.get("media_type"),
+                fetched=FetchedMedia(
+                    data=data,
+                    content_type=mime or item.get("media_mime_type"),
+                    checksum=hashlib.sha256(data).hexdigest(),
+                ),
+            )
+            if attachment is not None and attachment.storage_key and not imported.media_url:
+                imported.media_url = f"s3://{attachment.storage_key}"
         if conversation.last_message_at is None or when > conversation.last_message_at:
             conversation.last_message_at = when
         if direction == "inbound" and (
@@ -944,6 +1009,27 @@ class IngestService:
         stored = 0
         for echo in echoes:
             mid = echo.get("channel_message_id")
+            echo_media = None
+            if echo.get("provider_media_id") and not echo.get("media_url"):
+                # The merchant sent a photo/voice from the phone: its media id
+                # is alive now, so resolve it like a live inbound message or
+                # the thread shows a caption with no file behind it.
+                try:
+                    from app.modules.conversations.gateway.base import ProviderCredentials
+                    from app.modules.conversations.gateway.registry import get_adapter
+
+                    creds = await _channel_credentials(session, tenant_id, channel) or {}
+                    echo_media = await get_adapter(channel).resolve_media(
+                        ProviderCredentials(creds), str(echo["provider_media_id"])
+                    )
+                    if not echo_media[1] and echo.get("media_mime_type"):
+                        echo_media = (echo_media[0], echo["media_mime_type"])
+                except Exception:  # noqa: BLE001 - media is a bonus, the echo is not
+                    logger.warning(
+                        "ingest.whatsapp_echo_media_failed tenant=%s", tenant_id, exc_info=True
+                    )
+                    if not echo.get("body"):
+                        echo = {**echo, "body": "[وسائط واتساب تعذر تحميلها]"}
             wrote = await IngestService._store_imported_message(
                 session,
                 tenant_id,
@@ -952,6 +1038,7 @@ class IngestService:
                 direction="outbound",
                 sender_type="agent",
                 source="whatsapp_business_app",
+                inbound_media_bytes=echo_media,
                 status="sent",
             )
             stored += wrote
@@ -1100,6 +1187,398 @@ class IngestService:
             )
             recorded += 1
         return recorded
+
+    @staticmethod
+    async def apply_whatsapp_events(
+        session: AsyncSession, tenant_id: uuid.UUID, channel: str, events: list[dict]
+    ) -> int:
+        """Act on Meta's non-message WhatsApp news; returns events handled.
+
+        Each kind lands where the merchant already looks: a marketing stop in
+        the consent ledger the send gate reads, a call as a system note on the
+        customer's thread, template quality/category on the template row and
+        the channel health, a name decision and a PIN event on the channel
+        health — with an owner notification for the ones that cost money or
+        signal risk (RED quality, a move to MARKETING, a rejected name, a PIN
+        reset). Nothing here loosens anything: a resume only lifts our own
+        recorded revocation, a category only moves to what Meta completed.
+        """
+        handled = 0
+        for event in events:
+            kind = event.get("kind")
+            if kind == "user_preference":
+                handled += await IngestService._apply_user_preference(session, tenant_id, event)
+            elif kind in ("call", "call_status"):
+                handled += await IngestService._apply_call_event(session, tenant_id, channel, event)
+            elif kind in ("template_quality", "template_category"):
+                handled += await IngestService._apply_template_event(
+                    session, tenant_id, channel, event
+                )
+            elif kind in ("name_update", "security"):
+                handled += await IngestService._apply_channel_event(
+                    session, tenant_id, channel, event
+                )
+        return handled
+
+    @staticmethod
+    async def _apply_user_preference(session, tenant_id: uuid.UUID, event: dict) -> int:
+        if event.get("category") != "marketing_messages" or event.get("value") not in (
+            "stop",
+            "resume",
+        ):
+            return 0
+        wa_id, bsuid = event.get("wa_id"), event.get("bsuid")
+        if not wa_id and not bsuid:
+            return 0
+        # Resolve by phone, then by BSUID identity, then by the BSUID alias on
+        # a phone identity — the same person must not split over which handle
+        # Meta chose to share this time.
+        customer = None
+        for ref in (wa_id, bsuid):
+            if ref:
+                customer = await CustomerService.find_by_identity(
+                    session, tenant_id, "whatsapp", ref
+                )
+                if customer is not None:
+                    break
+        if customer is None and bsuid:
+            customer = await CustomerService.find_by_bsuid_alias(session, tenant_id, bsuid)
+        if customer is None:
+            if event["value"] == "resume":
+                return 0  # nobody we know; a resume manufactures no consent
+            # A stop from a stranger still matters: record the suppression on a
+            # fresh identity so a later import/campaign cannot mail them.
+            customer = await CustomerService.get_or_create_by_identity(
+                session,
+                tenant_id,
+                channel="whatsapp",
+                external_id=wa_id or bsuid,
+                name=None,
+                phone=wa_id,
+                identity_extra={
+                    "identity_type": "phone" if wa_id else "bsuid",
+                    **({"bsuid": bsuid} if bsuid else {}),
+                },
+            )
+        from app.core.consent import record_whatsapp_marketing_preference
+
+        occurred = (
+            datetime.fromtimestamp(event["timestamp"], tz=UTC)
+            if event.get("timestamp")
+            else datetime.now(UTC)
+        )
+        recorded = await record_whatsapp_marketing_preference(
+            session,
+            tenant_id,
+            customer_id=customer.id,
+            value=event["value"],
+            occurred_at=occurred,
+            detail=event.get("detail"),
+        )
+        return 1 if recorded else 0
+
+    @staticmethod
+    async def _apply_call_event(session, tenant_id: uuid.UUID, channel: str, event: dict) -> int:
+        """A call as a thread note. FIHRIST does not answer Calling API calls
+        yet, and the note says so instead of pretending the call was handled."""
+        call_id, name = event.get("call_id"), event.get("event")
+        if not call_id or not name:
+            return 0
+        # Ringing/accepted/rejected statuses are transient stages of a call
+        # whose connect/terminate notes already tell the story.
+        if event.get("kind") == "call_status":
+            return 0
+        customer_ref = event.get("customer_ref")
+        if not customer_ref:
+            return 0
+        note_id = f"call:{call_id}:{name}"
+        already = (
+            await session.execute(
+                select(Message.id)
+                .where(Message.tenant_id == tenant_id, Message.channel_message_id == note_id)
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if already is not None:
+            return 0
+        customer = await CustomerService.get_or_create_by_identity(
+            session,
+            tenant_id,
+            channel=channel,
+            external_id=customer_ref,
+            name=None,
+            phone=customer_ref if event.get("identity_type") == "phone" else None,
+            identity_extra={
+                "identity_type": event.get("identity_type") or "phone",
+                **({"bsuid": event["bsuid"]} if event.get("bsuid") else {}),
+            },
+        )
+        conversation = await ConversationService.get_or_create(
+            session, tenant_id, customer_id=customer.id, channel=channel
+        )
+        inbound = event.get("direction") != "BUSINESS_INITIATED"
+        if name == "connect":
+            body = (
+                "مكالمة واتساب واردة عبر واجهة المكالمات — الرد على المكالمات من داخل "
+                "FIHRIST غير متاح بعد، والمكالمة تظهر في تطبيق واتساب."
+                if inbound
+                else "بدأت مكالمة واتساب صادرة عبر واجهة المكالمات."
+            )
+        elif name == "terminate":
+            duration = event.get("duration")
+            body = "انتهت مكالمة واتساب" + (
+                f" — المدة {duration} ثانية." if duration else " دون رد أو قبل الاتصال."
+            )
+        elif name in ("call_recording_available", "call_transcription_available"):
+            body = (
+                "تسجيل مكالمة واتساب متاح لدى Meta لفترة محدودة."
+                if name == "call_recording_available"
+                else "نص مكالمة واتساب متاح لدى Meta لفترة محدودة."
+            )
+        else:
+            body = f"حدث مكالمة واتساب: {name}"
+        note = Message(
+            tenant_id=tenant_id,
+            conversation_id=conversation.id,
+            channel=channel,
+            direction="inbound" if inbound else "outbound",
+            sender_type="system",
+            body=body,
+            content_type="unsupported",
+            channel_message_id=note_id,
+            status="received" if inbound else "sent",
+            payload={"whatsapp_call": {k: v for k, v in event.items() if v is not None}},
+            provider_metadata={
+                "imported_from": "whatsapp_call_event",
+                # The checked shape the thread draws as WhatsApp's own call
+                # bubble; the body stays for the list preview and search.
+                "whatsapp_call": {
+                    "event": name,
+                    "direction": "outbound" if not inbound else "inbound",
+                    **({"duration": event["duration"]} if event.get("duration") else {}),
+                    **({"status": event["status"]} if event.get("status") else {}),
+                },
+            },
+        )
+        session.add(note)
+        await session.flush()
+        now = datetime.now(UTC)
+        conversation.last_message_at = now
+        if inbound and name == "connect":
+            conversation.unread_count += 1
+            await add_outbox_event(
+                session,
+                aggregate_type="message",
+                aggregate_id=note.id,
+                event_type="message.received",
+                tenant_id=tenant_id,
+                payload={
+                    "conversation_id": str(conversation.id),
+                    "message_id": str(note.id),
+                    "customer_id": str(customer.id),
+                    "channel": channel,
+                    "body": body,
+                    "content_type": "unsupported",
+                    "sender_type": "system",
+                    "agent_should_reply": False,
+                },
+                aggregate_version=1,
+            )
+        return 1
+
+    @staticmethod
+    async def _whatsapp_integration(session, tenant_id: uuid.UUID, channel: str):
+        return (
+            await session.execute(
+                select(Integration)
+                .where(
+                    Integration.tenant_id == tenant_id,
+                    Integration.provider == channel,
+                    Integration.kind == "channel",
+                )
+                .order_by(
+                    case((Integration.status.in_(("active", "connected")), 0), else_=1),
+                    Integration.id,
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+
+    @staticmethod
+    async def _notify_owners(session, tenant_id, *, kind, title_ar, body_ar, dedup_key):
+        try:
+            from app.modules.notifications.service import NotificationService
+
+            async with session.begin_nested():
+                await NotificationService.notify_roles(
+                    session,
+                    tenant_id,
+                    roles=("owner",),
+                    kind=kind,
+                    title=title_ar,
+                    title_ar=title_ar,
+                    body=body_ar,
+                    body_ar=body_ar,
+                    action_url="/settings/channels",
+                    dedup_key=dedup_key,
+                    priority="important",
+                )
+        except Exception:  # noqa: BLE001 - the bell never rolls back the fact
+            logger.warning(
+                "ingest.whatsapp_event_notify_failed tenant=%s", tenant_id, exc_info=True
+            )
+
+    @staticmethod
+    async def _apply_template_event(
+        session, tenant_id: uuid.UUID, channel: str, event: dict
+    ) -> int:
+        from app.modules.conversations.models import MessageTemplate
+
+        template = None
+        if event.get("template_id"):
+            template = (
+                await session.execute(
+                    select(MessageTemplate).where(
+                        MessageTemplate.tenant_id == tenant_id,
+                        MessageTemplate.provider_template_id == event["template_id"],
+                    )
+                )
+            ).scalar_one_or_none()
+        if template is None and event.get("name"):
+            template = (
+                await session.execute(
+                    select(MessageTemplate).where(
+                        MessageTemplate.tenant_id == tenant_id,
+                        MessageTemplate.name == event["name"],
+                        MessageTemplate.language == (event.get("language") or "ar"),
+                    )
+                )
+            ).scalar_one_or_none()
+        label = event.get("name") or (template.name if template else "قالب")
+        integration = await IngestService._whatsapp_integration(session, tenant_id, channel)
+        health = dict((integration.webhook_health if integration else None) or {})
+        now = datetime.now(UTC).isoformat()
+        if event["kind"] == "template_quality":
+            quality = dict(health.get("template_quality") or {})
+            quality[f"{label}:{event.get('language') or ''}"] = {
+                "previous": event.get("previous_quality"),
+                "score": event.get("new_quality"),
+                "at": now,
+            }
+            health["template_quality"] = quality
+            if (event.get("new_quality") or "").upper() == "RED":
+                await IngestService._notify_owners(
+                    session,
+                    tenant_id,
+                    kind="whatsapp_template_quality",
+                    title_ar="جودة قالب واتساب انخفضت",
+                    body_ar=f"قالب «{label}» وصل لجودة RED عند Meta وقد يُوقف مؤقتًا.",
+                    dedup_key=f"wa-tpl-quality:{label}:{event.get('language')}:RED:{now[:10]}",
+                )
+        else:
+            impending = bool(event.get("correct_category")) and not event.get("previous_category")
+            if impending:
+                health["template_category_pending"] = {
+                    "name": label,
+                    "language": event.get("language"),
+                    "correct_category": event["correct_category"],
+                    "effective_at": event.get("category_update_timestamp"),
+                    "at": now,
+                }
+                await IngestService._notify_owners(
+                    session,
+                    tenant_id,
+                    kind="whatsapp_template_category",
+                    title_ar="Meta ستغيّر تصنيف قالب",
+                    body_ar=(
+                        f"قالب «{label}» سيُعاد تصنيفه إلى {event['correct_category']} "
+                        "خلال نحو ٢٤ ساعة، وقد يتغيّر سعر إرساله."
+                    ),
+                    dedup_key=f"wa-tpl-cat-pending:{label}:{event['correct_category']}",
+                )
+            elif event.get("new_category"):
+                # Completed: Meta's word is the category now, on our row too —
+                # the send gate and pricing read it from here.
+                if template is not None:
+                    template.category = str(event["new_category"]).upper()[:15]
+                health.pop("template_category_pending", None)
+                health["template_category"] = {
+                    "name": label,
+                    "language": event.get("language"),
+                    "previous": event.get("previous_category"),
+                    "category": event["new_category"],
+                    "at": now,
+                }
+                await IngestService._notify_owners(
+                    session,
+                    tenant_id,
+                    kind="whatsapp_template_category",
+                    title_ar="Meta غيّرت تصنيف قالب",
+                    body_ar=(
+                        f"قالب «{label}» أصبح {event['new_category']} بدل "
+                        f"{event.get('previous_category') or 'تصنيفه السابق'}."
+                    ),
+                    dedup_key=(
+                        f"wa-tpl-cat:{label}:{event.get('previous_category')}"
+                        f"->{event['new_category']}"
+                    ),
+                )
+        if integration is not None:
+            integration.webhook_health = health
+        await session.flush()
+        return 1
+
+    @staticmethod
+    async def _apply_channel_event(session, tenant_id: uuid.UUID, channel: str, event: dict) -> int:
+        integration = await IngestService._whatsapp_integration(session, tenant_id, channel)
+        health = dict((integration.webhook_health if integration else None) or {})
+        now = datetime.now(UTC).isoformat()
+        if event["kind"] == "name_update":
+            health["display_name"] = {
+                "decision": event.get("decision"),
+                "requested_verified_name": event.get("requested_verified_name"),
+                "rejection_reason": event.get("rejection_reason"),
+                "at": now,
+            }
+            if (event.get("decision") or "").upper() == "REJECTED":
+                await IngestService._notify_owners(
+                    session,
+                    tenant_id,
+                    kind="whatsapp_name_update",
+                    title_ar="Meta رفضت اسم العرض",
+                    body_ar=(
+                        f"اسم «{event.get('requested_verified_name') or ''}» رُفض"
+                        + (
+                            f": {event['rejection_reason']}"
+                            if event.get("rejection_reason")
+                            else "."
+                        )
+                    ),
+                    dedup_key=f"wa-name:{event.get('requested_verified_name')}:REJECTED:{now[:10]}",
+                )
+        else:
+            health["security"] = {
+                "event": event.get("event"),
+                "requester": event.get("requester"),
+                "at": now,
+            }
+            if event.get("event") in ("PIN_RESET_REQUEST", "PIN_CHANGED"):
+                await IngestService._notify_owners(
+                    session,
+                    tenant_id,
+                    kind="whatsapp_security",
+                    title_ar="حدث أمان على رقم واتساب",
+                    body_ar=(
+                        "طُلبت إعادة تعيين الرقم السري للتحقق بخطوتين لرقم واتساب."
+                        if event["event"] == "PIN_RESET_REQUEST"
+                        else "تغيّر الرقم السري للتحقق بخطوتين لرقم واتساب."
+                    ),
+                    dedup_key=f"wa-security:{event['event']}:{now[:13]}",
+                )
+        if integration is not None:
+            integration.webhook_health = health
+        await session.flush()
+        return 1
 
     @staticmethod
     async def apply_edits(
@@ -1408,6 +1887,16 @@ class IngestService:
                 signals = parse_signals(payload)
                 if signals:
                     await _apply_account_signals(session, tenant_id, channel, signals)
+            # calls / template quality+category / name / security /
+            # user_preferences: read by nobody before, so a marketing stop, a
+            # RED template and a PIN reset all vanished into an ACK.
+            parse_events = getattr(adapter, "parse_whatsapp_events", None)
+            if callable(parse_events):
+                wa_events = parse_events(payload)
+                if wa_events:
+                    await IngestService.apply_whatsapp_events(
+                        session, tenant_id, channel, wa_events
+                    )
             await session.execute(
                 sa_update(WebhookEvent)
                 .where(WebhookEvent.id == event_id)

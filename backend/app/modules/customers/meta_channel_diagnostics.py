@@ -98,6 +98,15 @@ DASHBOARD_FIELDS = {
         "history",
         "smb_app_state_sync",
         "smb_message_echoes",
+        # The rest of Meta's catalogue that FIHRIST now handles: template
+        # quality/category (price and pause risk), the display-name decision,
+        # two-step PIN security events, marketing stop/resume, and call events.
+        "message_template_quality_update",
+        "template_category_update",
+        "phone_number_name_update",
+        "security",
+        "user_preferences",
+        "calls",
     ),
 }
 
@@ -120,7 +129,10 @@ WHATSAPP_WEBHOOK_FIELDS = DASHBOARD_FIELDS["whatsapp_business_account"]
 REQUIRED_FIELDS = {
     "page": ("messages", "message_echoes", "messaging_handovers"),
     "instagram": ("messages", "comments"),
-    "whatsapp_business_account": WHATSAPP_WEBHOOK_FIELDS,
+    # `calls` is ticked like the rest but never required as evidence: it only
+    # delivers when Calling is enabled on the number, so demanding a seen
+    # delivery would warn forever on every shop that does not take API calls.
+    "whatsapp_business_account": tuple(f for f in WHATSAPP_WEBHOOK_FIELDS if f != "calls"),
 }
 
 #: The Graph host an Instagram Login token belongs to. The Facebook host rejects it.

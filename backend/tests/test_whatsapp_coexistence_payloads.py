@@ -206,7 +206,8 @@ def test_a_historical_voice_note_is_a_voice_note_not_a_file() -> None:
     message = wa.parse_history_batches(_envelope("history", value))[0]["messages"][0]
     assert message["content_type"] == "voice"
     assert message["media_type"] == "audio"
-    assert message["media_url"] == "media-1"
+    assert message["media_url"] is None  # an id is not a URL
+    assert message["provider_media_id"] == "media-1"
 
 
 def test_the_original_timestamp_is_kept() -> None:
@@ -385,7 +386,8 @@ def test_a_media_only_echo_is_not_dropped() -> None:
         )
     )
     assert echoes[0]["content_type"] == "image"
-    assert echoes[0]["media_url"] == "media-2"
+    assert echoes[0]["media_url"] is None
+    assert echoes[0]["provider_media_id"] == "media-2"
     assert echoes[0]["body"] is None
 
 

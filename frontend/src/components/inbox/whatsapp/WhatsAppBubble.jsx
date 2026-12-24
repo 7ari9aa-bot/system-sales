@@ -74,7 +74,7 @@ function Meta({ m, out, lang }) {
 
 // One WhatsApp bubble. `children` carries media rendered by the caller (voice
 // player, image) so existing players are reused rather than duplicated.
-export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, onCopy, onReact, mine = "" }) {
+export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, onCopy, onReact, mine = "", media = false }) {
   const out = m.side === "out";
   const [menuOpen, setMenuOpen] = useState(false);
   const hasMenu = Boolean(onReply || onCopy || onReact) && !m.deleted;
@@ -87,7 +87,7 @@ export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, 
         data-testid="whatsapp-bubble"
         data-direction={out ? "out" : "in"}
         onContextMenu={hasMenu ? (e) => { e.preventDefault(); setMenuOpen(true); } : undefined}
-        className="relative max-w-[82%] rounded-lg px-[9px] py-[6px] text-[14.2px] leading-[19px] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] sm:max-w-[72%] lg:max-w-[65%]"
+        className={cn("relative max-w-[82%] rounded-lg text-[14.2px] leading-[19px] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] sm:max-w-[72%] lg:max-w-[65%]", media ? "p-[3px]" : "px-[9px] py-[6px]")}
         style={{ background: out ? th.out : th.in, color: out ? th.outText : th.inText, fontFamily: WHATSAPP_FONT }}
       >
         {th.tail && (

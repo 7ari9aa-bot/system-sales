@@ -183,9 +183,16 @@ def test_app_level_webhook_fields_cover_both_modes() -> None:
         "history",
         "smb_app_state_sync",
         "smb_message_echoes",
+        "message_template_quality_update",
+        "template_category_update",
+        "phone_number_name_update",
+        "security",
+        "user_preferences",
+        "calls",
     }
     assert set(DASHBOARD_FIELDS["whatsapp_business_account"]) == expected
-    assert set(REQUIRED_FIELDS["whatsapp_business_account"]) == expected
+    # calls only delivers with Calling enabled; ticked, never required evidence.
+    assert set(REQUIRED_FIELDS["whatsapp_business_account"]) == expected - {"calls"}
     assert WEBHOOK_OBJECT["whatsapp"] == (
         "whatsapp_business_account",
         "/api/v1/webhooks/whatsapp",

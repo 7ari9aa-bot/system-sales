@@ -1,11 +1,11 @@
 import React, { useState } from "react";
-import { BlockedIcon, FileIcon, LinkOutIcon, ListIcon, PinIcon, PlayIcon, UserIcon } from "./icons";
+import { BlockedIcon, FileIcon, LinkOutIcon, ListIcon, PhoneIcon, PinIcon, PlayIcon, UserIcon } from "./icons";
 import { fileExtension, fileNameOf, parseContact, parseLocation } from "./messageKind";
 import { cn } from "@/lib/utils";
 
 const WORDS = {
-  ar: { orderTitle: "طلب من الكتالوج", orderQty: "الكمية", orderUnreadable: "{n} سطر لم نستطع قراءته. راجع الطلب مع العميل.", orderNote: "ملاحظة العميل", choices: "الخيارات", location: "الموقع", contact: "جهة اتصال", document: "مستند", download: "تنزيل", open: "فتح", saveAs: "حفظ باسم...", video: "فيديو", play: "تشغيل الفيديو", sticker: "ملصق", buttonReply: "ردّ بزر", listReply: "اختيار من قائمة", unsupported: "رسالة غير مدعومة. افتحها من تطبيق واتساب على الهاتف.", photoFailed: "تعذّر تحميل الصورة", mediaFailed: "تعذّر تحميل الملف", photo: "صورة", noNumber: "بدون رقم" },
-  en: { orderTitle: "Catalog order", orderQty: "Qty", orderUnreadable: "{n} line(s) could not be read. Check the order with the customer.", orderNote: "Customer note", choices: "Choices", location: "Location", contact: "Contact", document: "Document", download: "Download", open: "Open", saveAs: "Save as...", video: "Video", play: "Play video", sticker: "Sticker", buttonReply: "Button reply", listReply: "List choice", unsupported: "This message type is not supported. Open it in the WhatsApp app on your phone.", photoFailed: "Could not load the photo", mediaFailed: "Could not load the file", photo: "Photo", noNumber: "No number", },
+  ar: { orderTitle: "طلب من الكتالوج", orderQty: "الكمية", orderUnreadable: "{n} سطر لم نستطع قراءته. راجع الطلب مع العميل.", orderNote: "ملاحظة العميل", choices: "الخيارات", location: "الموقع", contact: "جهة اتصال", document: "مستند", download: "تنزيل", open: "فتح", saveAs: "حفظ باسم...", video: "فيديو", play: "تشغيل الفيديو", sticker: "ملصق", buttonReply: "ردّ بزر", listReply: "اختيار من قائمة", unsupported: "رسالة غير مدعومة. افتحها من تطبيق واتساب على الهاتف.", photoFailed: "تعذّر تحميل الصورة", mediaFailed: "تعذّر تحميل الملف", photo: "صورة", noNumber: "بدون رقم", voiceCall: "مكالمة صوتية", missedCall: "مكالمة صوتية فائتة", noAnswer: "لا رد", callRecording: "تسجيل المكالمة", callTranscript: "نص المكالمة", callAvailable: "متاح لدى Meta لفترة محدودة", callNotAnswerable: "الرد من FIHRIST غير متاح بعد", min: "دقيقة", mins: "دقائق", sec: "ثانية" },
+  en: { orderTitle: "Catalog order", orderQty: "Qty", orderUnreadable: "{n} line(s) could not be read. Check the order with the customer.", orderNote: "Customer note", choices: "Choices", location: "Location", contact: "Contact", document: "Document", download: "Download", open: "Open", saveAs: "Save as...", video: "Video", play: "Play video", sticker: "Sticker", buttonReply: "Button reply", listReply: "List choice", unsupported: "This message type is not supported. Open it in the WhatsApp app on your phone.", photoFailed: "Could not load the photo", mediaFailed: "Could not load the file", photo: "Photo", noNumber: "No number", voiceCall: "Voice call", missedCall: "Missed voice call", noAnswer: "No answer", callRecording: "Call recording", callTranscript: "Call transcript", callAvailable: "Available at Meta for a limited time", callNotAnswerable: "Answering in FIHRIST is not available yet", min: "min", mins: "min", sec: "sec" },
 };
 const t = (lang) => WORDS[lang] || WORDS.en;
 
@@ -21,11 +21,11 @@ export function PhotoBody({ src, caption, lang, onOpen, className }) {
       </div>
     );
   }
-  const img = <img src={src} alt={caption || w.photo} loading="lazy" onError={() => setFailed(true)} className={cn("max-h-64 w-full rounded-lg object-cover", className)} />;
+  const img = <img src={src} alt={caption || w.photo} loading="lazy" onError={() => setFailed(true)} className={cn("max-h-[330px] w-full rounded-[6px] object-cover", className)} />;
   return (
-    <div className="max-w-[280px] overflow-hidden rounded-lg">
+    <div className="w-[330px] max-w-full overflow-hidden rounded-[6px]">
       {onOpen ? (
-        <button type="button" data-testid="open-image" onClick={onOpen} aria-label={w.photo} className="block w-full cursor-zoom-in rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]">{img}</button>
+        <button type="button" data-testid="open-image" onClick={onOpen} aria-label={w.photo} className="block w-full cursor-zoom-in rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]">{img}</button>
       ) : img}
     </div>
   );
@@ -43,21 +43,33 @@ export function VideoBody({ src, caption, lang }) {
   const w = t(lang);
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [duration, setDuration] = useState(0);
   if (failed) {
     return (
       <div data-testid="media-failed" className="flex h-24 w-56 max-w-full items-center justify-center gap-3 rounded-lg bg-[var(--wa-bg-hover)] text-[13px] text-[color:var(--wa-text-secondary)]"><BlockedIcon size={18} />{w.mediaFailed}</div>
     );
   }
+  if (playing) {
+    return (
+      <div className="w-[330px] max-w-full overflow-hidden rounded-[6px] bg-black">
+        <video data-testid="video" src={src} controls autoPlay preload="metadata" onError={() => setFailed(true)} className="max-h-[330px] w-full" aria-label={caption || w.video} />
+      </div>
+    );
+  }
+  // The real app shows the video's own first frame, its length at the
+  // start corner, and one translucent play disc in the middle.
   return (
-    <div className="max-w-[280px] overflow-hidden rounded-lg bg-black">
-      {playing ? (
-        <video data-testid="video" src={src} controls autoPlay preload="metadata" onError={() => setFailed(true)} className="max-h-64 w-full" aria-label={caption || w.video} />
-      ) : (
-        <button type="button" data-testid="play-video" onClick={() => setPlaying(true)} aria-label={w.play} className="grid h-40 w-64 max-w-full place-items-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]">
-          <span className="grid h-12 w-12 place-items-center rounded-full bg-[var(--wa-bg-hover)]5"><PlayIcon size={26} /></span>
-        </button>
+    <button type="button" data-testid="play-video" onClick={() => setPlaying(true)} aria-label={w.play} className="relative block w-[330px] max-w-full overflow-hidden rounded-[6px] bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]">
+      <video src={src} muted playsInline preload="metadata" onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)} onError={() => setFailed(true)} className="max-h-[330px] w-full object-cover" aria-hidden="true" tabIndex={-1} />
+      <span className="absolute inset-0 grid place-items-center">
+        <span className="grid h-[54px] w-[54px] place-items-center rounded-full bg-black/45 text-white"><PlayIcon size={26} /></span>
+      </span>
+      {duration > 0 && (
+        <span dir="ltr" className="absolute bottom-1.5 start-2 text-[11px] font-medium text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.7)]">
+          {Math.floor(duration / 60)}:{String(Math.round(duration % 60)).padStart(2, "0")}
+        </span>
       )}
-    </div>
+    </button>
   );
 }
 
@@ -67,12 +79,12 @@ export function DocumentBody({ src, label, lang, out }) {
   const ext = fileExtension(name);
   // The real app: a card, then two plain text actions under it, split by a hairline.
   return (
-    <div data-testid="document" className="w-64 max-w-full">
+    <div data-testid="document" className="w-[330px] max-w-full">
       <div className={cn("flex items-center gap-3 rounded-lg p-2.5", out ? "bg-[var(--wa-bubble-out-inner)]" : "bg-[var(--wa-bg-hover)]")}>
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--wa-attach-doc)]/15 text-[var(--wa-attach-doc)]"><FileIcon size={22} /></span>
         <span className="min-w-0 flex-1">
-          <span dir="auto" className="block truncate text-[13.5px] font-medium">{name}</span>
-          {ext && <span className="block text-[11.5px] text-[color:var(--wa-text-secondary)]">{ext}</span>}
+          <span className="block truncate text-start text-[14px] font-medium"><bdi>{name}</bdi></span>
+          {ext && <span dir="ltr" className="block text-start text-[11.5px] text-[color:var(--wa-text-secondary)]">{ext}</span>}
         </span>
       </div>
       {src && (
@@ -234,6 +246,41 @@ export function InteractiveBody({ message, lang }) {
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * A WhatsApp call, drawn as the real app draws it in the thread: a bubble on
+ * the caller's side, phone disc, "Voice call" / "Missed voice call", and the
+ * length or "No answer" under it. The one honest deviation: an incoming
+ * connect says answering in FIHRIST is not available yet, where the real app
+ * would offer tap-to-call-back — we cannot place that call.
+ */
+export function CallBody({ call, lang }) {
+  const w = t(lang);
+  const missed = call.event === "terminate" && call.direction === "inbound" && !call.duration;
+  const title =
+    call.event === "call_recording_available" ? w.callRecording
+    : call.event === "call_transcription_available" ? w.callTranscript
+    : missed ? w.missedCall : w.voiceCall;
+  let sub = "";
+  if (call.event === "connect" && call.direction === "inbound") sub = w.callNotAnswerable;
+  else if (call.event === "terminate") {
+    if (call.duration) {
+      const mins = Math.round(call.duration / 60);
+      sub = call.duration < 60 ? `${call.duration} ${w.sec}` : `${mins} ${mins === 1 ? w.min : w.mins}`;
+    } else sub = w.noAnswer;
+  } else if (call.event !== "connect") sub = w.callAvailable;
+  return (
+    <div data-testid="call-bubble" className="flex items-center gap-3 py-0.5 pe-2">
+      <span className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-full", missed ? "bg-[var(--wa-danger-bg)] text-[var(--wa-danger)]" : "bg-[var(--wa-bg-hover)] text-[color:var(--wa-text-icon)]")}>
+        <PhoneIcon size={20} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span dir="auto" className="block truncate text-[14.2px] font-medium leading-[19px]">{title}</span>
+        {sub && <span dir="auto" className="block truncate text-[12.5px] leading-[17px] text-[color:var(--wa-text-secondary)]">{sub}</span>}
+      </span>
     </div>
   );
 }

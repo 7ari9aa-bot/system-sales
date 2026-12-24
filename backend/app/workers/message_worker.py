@@ -34,6 +34,7 @@ processors can never mutate one conversation concurrently.
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -208,6 +209,25 @@ def uploaded_media_meta(media_type: str | None, provider_metadata: dict | None) 
         "filename": meta.get("filename") or "file",
         "media_size_bytes": meta.get("media_size_bytes"),
     }
+
+
+def whatsapp_bsuid_meta(channel: str, identity) -> dict:
+    """``{"bsuid": ...}`` when this WhatsApp customer has no phone to address.
+
+    The identity row says so (``extra.identity_type == "bsuid"``); the shape
+    check covers rows written before that was recorded. A phone identity
+    returns nothing — Meta delivers to ``to`` when both are present, and a
+    stale alias must never break a send the phone would have carried.
+    """
+    if channel != "whatsapp" or identity is None:
+        return {}
+    extra = identity.extra if isinstance(getattr(identity, "extra", None), dict) else {}
+    external = str(getattr(identity, "external_id", "") or "")
+    if extra.get("identity_type") == "bsuid" or re.fullmatch(
+        r"[A-Z]{2}\.(ENT\.)?[A-Za-z0-9]+", external
+    ):
+        return {"bsuid": external}
+    return {}
 
 
 def outbound_meta(message: Message, *, media_meta: dict, reply_to_provider_id: str | None) -> dict:
@@ -870,13 +890,38 @@ class MessageWorker(StreamWorker):
             # to download from, and its kind and name are passed along.
             from app.modules.conversations.outbound_media_service import OutboundMediaService
 
+            media_meta = uploaded_media_meta(message.media_type, message.provider_metadata)
             try:
-                media_url = OutboundMediaService.link_for_provider(media_url[len("s3://") :])
+                if conversation.channel == "whatsapp":
+                    # WhatsApp gets the BYTES: the adapter uploads them through
+                    # Graph media upload and sends by id, so delivery never
+                    # depends on Meta fetching our signed link in time.
+                    from app.core.storage import get_storage
+
+                    fetched = await get_storage().read_object(media_url[len("s3://") :])
+                    # The attachment row holds the mime the upload was
+                    # validated as; storage may only know octet-stream.
+                    attachment_mime = (
+                        await session.execute(
+                            select(Attachment.mime_type).where(
+                                Attachment.tenant_id == tenant_id,
+                                Attachment.message_id == message.id,
+                            )
+                        )
+                    ).scalar_one_or_none()
+                    media_meta = {
+                        **media_meta,
+                        "media_bytes": fetched.data,
+                        "media_mime": attachment_mime
+                        or fetched.content_type
+                        or "application/octet-stream",
+                    }
+                else:
+                    media_url = OutboundMediaService.link_for_provider(media_url[len("s3://") :])
             except Exception as exc:  # noqa: BLE001
                 message.status = "failed"
                 message.error = "the uploaded file could not be read from storage"
                 raise PermanentError("uploaded file unavailable") from exc
-            media_meta = uploaded_media_meta(message.media_type, message.provider_metadata)
         return _SendPlan(
             adapter=adapter,
             credentials=ProviderCredentials(config=credentials_config),
@@ -891,9 +936,12 @@ class MessageWorker(StreamWorker):
                 # not actually be delivered even when one was required.
                 template_name=message.template_name,
                 template_vars=message.template_vars or {},
-                meta=outbound_meta(
-                    message, media_meta=media_meta, reply_to_provider_id=reply_to_provider_id
-                ),
+                meta={
+                    **outbound_meta(
+                        message, media_meta=media_meta, reply_to_provider_id=reply_to_provider_id
+                    ),
+                    **whatsapp_bsuid_meta(conversation.channel, identity),
+                },
             ),
             set_channel_message_id=conversation.channel != "webchat",
         )

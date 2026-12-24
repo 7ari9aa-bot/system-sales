@@ -53,9 +53,19 @@ def extract_content(msg: dict) -> tuple[str | None, str | None, str | None, str]
         return msg.get("text", {}).get("body"), None, None, "text"
     if msg_type in CANONICAL_MEDIA_CONTENT:
         media = msg.get(msg_type, {}) or {}
+        # Meta puts the caption INSIDE the media object (`image.caption`), never
+        # beside it, and a live webhook carries a media `id`, not a `link`: the
+        # bytes are fetched with GET /{media-id} (see WhatsAppAdapter.resolve_media).
+        # Returning the id as media_url fed a bare number to the stored-URL
+        # allowlist, which dropped it and then refused the whole message for
+        # having neither body nor media — a customer's photo killed its ingest.
+        # Only a real link (history/echo shapes that carry one) is a media_url;
+        # the id travels separately via extract_media().
+        caption = media.get("caption") or msg.get("caption")
+        link = media.get("link")
         return (
-            msg.get("caption"),
-            media.get("link") or media.get("id"),
+            caption,
+            link if isinstance(link, str) and link.startswith("https://") else None,
             msg_type,
             CANONICAL_MEDIA_CONTENT[msg_type],
         )
@@ -114,6 +124,35 @@ def extract_content(msg: dict) -> tuple[str | None, str | None, str | None, str]
     # A type this reader does not know: keep the raw JSON for forensics and be honest about it
     # instead of claiming it was text.
     return (json.dumps(msg)[:500] if msg else None, None, None, "unsupported")
+
+
+def extract_media(msg: dict) -> dict | None:
+    """The provider media facts beside the content tuple, or None for non-media.
+
+    ``provider_media_id`` is what GET /{media-id} resolves to a short-lived
+    download URL; ``mime_type``/``filename`` are Meta's own labels (a document
+    keeps the name the customer sent it under). Values are clipped and the
+    filename is reduced to its basename: all three are sender-controlled and
+    end up on a stored row the inbox renders.
+    """
+    msg_type = msg.get("type")
+    if msg_type not in CANONICAL_MEDIA_CONTENT:
+        return None
+    media = msg.get(msg_type, {}) or {}
+    if not isinstance(media, dict):
+        return None
+    media_id = str(media.get("id") or "").strip()
+    mime = str(media.get("mime_type") or "").strip()[:127] or None
+    filename = str(media.get("filename") or "").strip().replace("\\", "/").rsplit("/", 1)[-1]
+    filename = "".join(ch for ch in filename if ch.isprintable())[:255] or None
+    if not media_id and not mime and not filename:
+        return None
+    return {
+        "provider_media_id": media_id or None,
+        "mime_type": mime,
+        "filename": filename,
+        "voice": media.get("voice") is True,
+    }
 
 
 def contact_body(contacts: list | None) -> str | None:
@@ -252,7 +291,13 @@ def _normalize_thread_message(
     if not sender and business_number and str(msg.get("from") or "").strip() == business_number:
         direction = "outbound"
     body, media_url, media_type, content_type = extract_content(msg)
-    if not body and not media_url and content_type != "unsupported":
+    media_facts = extract_media(msg) or {}
+    if (
+        not body
+        and not media_url
+        and not media_facts.get("provider_media_id")
+        and content_type != "unsupported"
+    ):
         return None
     msg_parent = (
         str(msg.get("from_parent_user_id") or msg.get("parent_user_id") or "").strip() or parent_ref
@@ -272,6 +317,9 @@ def _normalize_thread_message(
         "media_url": media_url,
         "media_type": media_type,
         "content_type": content_type,
+        "provider_media_id": media_facts.get("provider_media_id"),
+        "media_mime_type": media_facts.get("mime_type"),
+        "media_filename": media_facts.get("filename"),
         "reply_to_message_id": reply_context(msg),
         "raw": msg,
     }
@@ -532,6 +580,7 @@ def parse_message_echoes(payload: dict) -> list[dict]:
             if not customer_ref:
                 continue
             body, media_url, media_type, content_type = extract_content(msg)
+            media_facts = extract_media(msg) or {}
             echoes.append(
                 {
                     "channel_message_id": str(msg.get("id") or "").strip() or None,
@@ -545,6 +594,9 @@ def parse_message_echoes(payload: dict) -> list[dict]:
                     "media_url": media_url,
                     "media_type": media_type,
                     "content_type": content_type,
+                    "provider_media_id": media_facts.get("provider_media_id"),
+                    "media_mime_type": media_facts.get("mime_type"),
+                    "media_filename": media_facts.get("filename"),
                     "reply_to_message_id": reply_context(msg),
                     "source": "whatsapp_business_app",
                     "raw": msg,
