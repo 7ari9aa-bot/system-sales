@@ -28,7 +28,7 @@ from app.modules.customers.meta_whatsapp_signup import WhatsAppSignupCompleteBod
 def test_every_gated_feature_is_declared_with_evidence_and_an_action():
     rows = roadmap.roadmap()
     keys = {row["key"] for row in rows}
-    assert {"coexistence", "calls", "groups", "marketing_messages"} == keys
+    assert {"coexistence", "calls", "groups", "marketing_messages", "direct_send"} == keys
     for row in rows:
         assert row["state"] in STATES, row["key"]
         assert row["eligibility"] and row["evidence"] and row["action"], row["key"]

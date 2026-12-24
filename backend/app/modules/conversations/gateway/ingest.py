@@ -1208,6 +1208,19 @@ class IngestService:
             kind = event.get("kind")
             if kind == "user_preference":
                 handled += await IngestService._apply_user_preference(session, tenant_id, event)
+            elif kind == "group":
+                await IngestService._notify_owners(
+                    session,
+                    tenant_id,
+                    kind="whatsapp_group",
+                    title_ar="حدث مجموعة واتساب",
+                    body_ar=(
+                        f"{event.get('subject') or event.get('group_id') or 'مجموعة'}"
+                        f": {event.get('field')}"
+                    ),
+                    dedup_key=f"wa-group:{event.get('group_id')}:{event.get('field')}:{event.get('event')}",
+                )
+                handled += 1
             elif kind in ("call", "call_status"):
                 handled += await IngestService._apply_call_event(session, tenant_id, channel, event)
             elif kind in ("template_quality", "template_category"):
@@ -1279,8 +1292,8 @@ class IngestService:
 
     @staticmethod
     async def _apply_call_event(session, tenant_id: uuid.UUID, channel: str, event: dict) -> int:
-        """A call as a thread note. FIHRIST does not answer Calling API calls
-        yet, and the note says so instead of pretending the call was handled."""
+        """A call as a thread note; a ringing inbound call also parks its SDP
+        offer in Redis (90s) so the inbox can answer it over WebRTC."""
         call_id, name = event.get("call_id"), event.get("event")
         if not call_id or not name:
             return 0
@@ -1288,6 +1301,21 @@ class IngestService:
         # whose connect/terminate notes already tell the story.
         if event.get("kind") == "call_status":
             return 0
+        if name == "connect" and event.get("sdp"):
+            try:
+                import json as _json
+
+                from app.core.redis import get_redis_or_none
+
+                _redis = get_redis_or_none()
+                if _redis is not None:
+                    await _redis.set(
+                        f"wa:call:pending:{tenant_id}:{call_id}",
+                        _json.dumps({k: v for k, v in event.items() if v is not None}),
+                        ex=90,
+                    )
+            except Exception:  # noqa: BLE001 - ringing UI is best-effort
+                pass
         customer_ref = event.get("customer_ref")
         if not customer_ref:
             return 0
@@ -1319,8 +1347,7 @@ class IngestService:
         inbound = event.get("direction") != "BUSINESS_INITIATED"
         if name == "connect":
             body = (
-                "مكالمة واتساب واردة عبر واجهة المكالمات — الرد على المكالمات من داخل "
-                "FIHRIST غير متاح بعد، والمكالمة تظهر في تطبيق واتساب."
+                "مكالمة واتساب واردة — رد من الإنبوكس."
                 if inbound
                 else "بدأت مكالمة واتساب صادرة عبر واجهة المكالمات."
             )
@@ -1347,7 +1374,9 @@ class IngestService:
             content_type="unsupported",
             channel_message_id=note_id,
             status="received" if inbound else "sent",
-            payload={"whatsapp_call": {k: v for k, v in event.items() if v is not None}},
+            payload={
+                "whatsapp_call": {k: v for k, v in event.items() if v is not None and k != "sdp"}
+            },
             provider_metadata={
                 "imported_from": "whatsapp_call_event",
                 # The checked shape the thread draws as WhatsApp's own call

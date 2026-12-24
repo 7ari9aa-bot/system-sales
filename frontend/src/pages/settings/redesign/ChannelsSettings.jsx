@@ -60,7 +60,8 @@ import { SettingsButton, SettingsTextInput, SettingsNotice, Field } from "@/comp
 import { Switch } from "@/components/ui/switch";
 import WhatsAppTemplatesManager from "./WhatsAppTemplatesManager";
 import WhatsAppFlowsCatalog from "./WhatsAppFlowsCatalog";
-import WhatsAppBusinessProfile from "./WhatsAppBusinessProfile";import InboxToolsSettings from "./InboxToolsSettings";
+import WhatsAppBusinessProfile from "./WhatsAppBusinessProfile";
+import WhatsAppPlatform from "./WhatsAppPlatform";import InboxToolsSettings from "./InboxToolsSettings";
 
 /** The six channels, in the order HAMED named them. */
 export const CHANNEL_ORDER = ["facebook", "messenger", "whatsapp", "instagram", "telegram", "webchat"];
@@ -1021,6 +1022,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
       {section === "whatsapp-profile" && (
       <Card title={t("rd.channels.whatsapp.profile.title")} desc={t("rd.channels.whatsapp.profile.desc")} data-testid="rd-wa-profile" pad>
         <WhatsAppBusinessProfile whatsappConnected={Boolean(whatsapp?.connected)} />
+        <WhatsAppPlatform whatsappConnected={Boolean(whatsapp?.connected)} />
       </Card>
       )}
 

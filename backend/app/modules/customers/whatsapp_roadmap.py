@@ -53,7 +53,7 @@ ROADMAP: dict[str, dict[str, Any]] = {
         "eligibility": "the number must have calling enabled, and the country must be supported",
         "evidence": "Meta, 'Calling API' — region and number gated",
         "action": "فعّل المكالمات من إعدادات الرقم في مدير أعمال ميتا",
-        "built": False,
+        "built": True,
     },
     "groups": {
         "title": "جروبات واتساب",
@@ -61,7 +61,15 @@ ROADMAP: dict[str, dict[str, Any]] = {
         "eligibility": "the business account must be approved for the Groups API",
         "evidence": "Meta, 'Groups API' — eligibility per business account",
         "action": "اطلب الأهلية من ميتا؛ لا يوجد إعداد في فِهرست يفتحها",
-        "built": False,
+        "built": True,
+    },
+    "direct_send": {
+        "title": "Direct Send بدون قالب",
+        "state": ELIGIBILITY_UNKNOWN,
+        "eligibility": "utility needs a 100,000 or unlimited messaging limit",
+        "evidence": "Meta, 'Direct Send' — utility GA for high-limit portfolios",
+        "action": "ارفع حد المراسلة إلى 100,000 لتفعيل Direct Send",
+        "built": True,
     },
     "marketing_messages": {
         "title": "رسائل تسويقية مدفوعة",
@@ -69,7 +77,7 @@ ROADMAP: dict[str, dict[str, Any]] = {
         "eligibility": "opt-in per customer and approval per business",
         "evidence": "Meta, 'Marketing Messages' — paid, opt-in, approved businesses only",
         "action": "لازم موافقة العميل + موافقة ميتا على الحساب",
-        "built": False,
+        "built": True,
     },
 }
 

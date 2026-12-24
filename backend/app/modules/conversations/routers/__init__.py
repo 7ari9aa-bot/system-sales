@@ -75,6 +75,9 @@ from app.modules.conversations.routers.whatsapp_commerce import (
     router as _whatsapp_commerce_router,
 )
 from app.modules.conversations.routers.whatsapp_flows import router as _whatsapp_flows_router
+from app.modules.conversations.routers.whatsapp_platform import (
+    router as _whatsapp_platform_router,
+)
 
 # Combine inbox and stream routes into the canonical conversations `router`
 router = APIRouter(tags=["inbox"])
@@ -86,6 +89,7 @@ router.routes.extend(_messenger_profile_router.routes)
 router.routes.extend(_whatsapp_flows_router.routes)
 router.routes.extend(_whatsapp_commerce_router.routes)
 router.routes.extend(_whatsapp_account_router.routes)
+router.routes.extend(_whatsapp_platform_router.routes)
 
 __all__ = [
     "AssignRequest",
