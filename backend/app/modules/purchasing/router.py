@@ -291,6 +291,8 @@ class PoLineOut(BaseModel):
     product_name: str | None = None
     color: str | None = None
     size: str | None = None
+    # NULL until the supplier decides; then how many of this line they took.
+    accepted_quantity: int | None = None
     sku: str | None = None
     barcode: str | None = None
     selling_price: str | None = None
@@ -1229,9 +1231,20 @@ class ReturnIn(BaseModel):
     note: str | None = Field(default=None, max_length=255)
 
 
+class ReturnAcceptLine(BaseModel):
+    variant_id: uuid.UUID
+    accepted_quantity: int = Field(ge=0)
+
+
 class ReturnAccept(BaseModel):
-    # Kept for compatibility: naming a shift is refused, a refund is a record only.
+    # Cash settlement only: the open shift whose drawer the refund enters.
     session_id: uuid.UUID | None = None
+    # Partial acceptance: accepted quantity per variant. Omitted = all.
+    lines: list[ReturnAcceptLine] | None = Field(default=None, max_length=200)
+
+
+class ReturnReplacement(BaseModel):
+    purchase_order_id: uuid.UUID | None = None
 
 
 class ReturnLineOut(BaseModel):
@@ -1254,11 +1267,13 @@ class ReturnOut(BaseModel):
     warehouse_id: str | None = None
     created_by_user_id: str | None = None
     settlement: str
-    status: str  # review | accepted | rejected
+    status: str  # review | accepted | partial | rejected | cancelled
     total: str
     return_date: str
     note: str | None
     decided_at: str | None
+    created_at: str | None = None
+    replacement_purchase_order_id: str | None = None
     lines: list[ReturnLineOut]
 
 
@@ -1278,6 +1293,8 @@ async def _return_out(ctx, ret) -> ReturnOut:
         return_date=ret.return_date.isoformat(),
         note=ret.note,
         decided_at=ret.decided_at.isoformat() if ret.decided_at else None,
+        created_at=ret.created_at.isoformat() if ret.created_at else None,
+        replacement_purchase_order_id=_id(ret.replacement_purchase_order_id),
         lines=[
             ReturnLineOut(
                 variant_id=str(ln.variant_id),
@@ -1287,6 +1304,7 @@ async def _return_out(ctx, ret) -> ReturnOut:
                 product_name=labels.get(str(ln.variant_id), {}).get("product_name"),
                 color=labels.get(str(ln.variant_id), {}).get("color"),
                 size=labels.get(str(ln.variant_id), {}).get("size"),
+                accepted_quantity=ln.accepted_quantity,
             )
             for ln in lines
         ],
@@ -1297,7 +1315,12 @@ async def _return_out(ctx, ret) -> ReturnOut:
 async def list_supplier_returns(
     ctx: ReadCtx,
     supplier_id: uuid.UUID | None = None,
-    status: Annotated[str | None, Query(pattern="^(review|accepted|rejected)$")] = None,
+    status: Annotated[
+        str | None, Query(pattern="^(review|accepted|partial|rejected|cancelled)$")
+    ] = None,
+    settlement: Annotated[str | None, Query(pattern="^(cash|credit|replace)$")] = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
@@ -1306,6 +1329,9 @@ async def list_supplier_returns(
         ctx.tenant_id,
         supplier_id=supplier_id,
         status=status,
+        settlement=settlement,
+        date_from=date_from,
+        date_to=date_to,
         limit=limit,
         offset=offset,
     )
@@ -1338,9 +1364,42 @@ async def get_supplier_return(return_id: uuid.UUID, ctx: ReadCtx):
 @router.post("/supplier-returns/{return_id}/accept", response_model=ReturnOut)
 async def accept_supplier_return(return_id: uuid.UUID, body: ReturnAccept, ctx: WriteCtx):
     ret = await SupplierReturnService.accept(
-        ctx.session, ctx.tenant_id, return_id, session_id=body.session_id, decided_by=ctx.user.id
+        ctx.session,
+        ctx.tenant_id,
+        return_id,
+        session_id=body.session_id,
+        decided_by=ctx.user.id,
+        accepted_lines=(
+            [ln.model_dump(mode="json") for ln in body.lines] if body.lines is not None else None
+        ),
     )
     return await _return_out(ctx, ret)
+
+
+@router.post("/supplier-returns/{return_id}/cancel", response_model=ReturnOut)
+async def cancel_supplier_return(return_id: uuid.UUID, ctx: WriteCtx):
+    return await _return_out(
+        ctx,
+        await SupplierReturnService.cancel(
+            ctx.session, ctx.tenant_id, return_id, cancelled_by=ctx.user.id
+        ),
+    )
+
+
+@router.patch("/supplier-returns/{return_id}/replacement", response_model=ReturnOut)
+async def link_supplier_return_replacement(
+    return_id: uuid.UUID, body: ReturnReplacement, ctx: WriteCtx
+):
+    return await _return_out(
+        ctx,
+        await SupplierReturnService.link_replacement(
+            ctx.session,
+            ctx.tenant_id,
+            return_id,
+            purchase_order_id=body.purchase_order_id,
+            linked_by=ctx.user.id,
+        ),
+    )
 
 
 @router.post("/supplier-returns/{return_id}/reject", response_model=ReturnOut)

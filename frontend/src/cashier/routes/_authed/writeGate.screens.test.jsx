@@ -74,7 +74,7 @@ describe("purchases and supplier returns honour inventory:write (deep-audit D-06
   });
 
   it("money/stock decisions confirm first instead of firing on one click (D-13)", () => {
-    expect(returns).toContain("setConfirming({ ret: r, accepted: true })");
+    expect(returns).toContain('setConfirming({ ret: r, action: "accept", acceptedLines: null })');
     const details = read("cashier/components/purchases/PurchaseDetailsDialog.jsx");
     expect(details).toContain('setConfirming("receive")');
     expect(details).toContain('setConfirming("cancel")');
