@@ -34,8 +34,8 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
           inside while the header and the totals footer stay pinned. Columns carry narrow
           container widths, so a narrow screen fits the whole table instead of scrolling it
           sideways or truncating headers. */}
-      <div className="@container min-h-0 flex-1 overflow-auto scroll-slim">
-        <table className="ret-table w-full table-fixed border-collapse text-[13px]">
+      <div className={`@container min-h-0 flex-1 overflow-auto scroll-slim [scroll-padding-bottom:0.5rem] [scrollbar-gutter:stable] ${rows.length > RETURNS_VISIBLE_ROWS ? "pb-2" : ""}`}>
+        <table className={`ret-table w-full table-fixed border-collapse text-[13px] ${rows.length <= RETURNS_VISIBLE_ROWS ? "h-full" : ""}`}>
           <colgroup>
             <col className="w-[36px] @min-[860px]:w-[46px]" />
             <col className="w-[68px] @min-[860px]:w-[120px]" />
@@ -140,8 +140,31 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
               );
             })}
           </tbody>
+        </table>
+      </div>
+      {/* Totals footer pinned OUTSIDE the scroll viewport: row 10 can never
+          slide under it or clip against it, and no void opens between the
+          last row and the footer when the card is taller than 10 rows
+          (the h-full table distributes that height across the rows). */}
+      <div className="@container shrink-0 pe-[6px]" data-testid="return-table-footer">
+        <table className="ret-table w-full table-fixed border-collapse text-[13px]">
+          <colgroup>
+            <col className="w-[36px] @min-[860px]:w-[46px]" />
+            <col className="w-[68px] @min-[860px]:w-[120px]" />
+            <col />
+            <col className="w-[48px] @min-[860px]:w-[52px]" />
+            <col className="w-[52px] @min-[860px]:w-[84px]" />
+            <col className="w-[96px] @max-[560px]:w-[76px] @min-[860px]:w-[98px]" />
+            <col className="w-[64px] @min-[860px]:w-[92px]" />
+            <col className="w-[64px] @min-[860px]:w-[92px]" />
+            <col className="w-[108px] @max-[560px]:w-[78px] @min-[860px]:w-[118px]" />
+                      {/* Delete: 36 narrow still fits the 24px button + 4px cell padding, and
+                          keeps the narrow total inside the 646px box with the name column >= 72px
+                          after the size column widened to 48. */}
+            <col className="w-[36px] @min-[860px]:w-[44px]" />
+          </colgroup>
 
-          <tfoot className="sticky bottom-0 z-10">
+          <tfoot>
             <tr className="h-8 font-bold">
               <td colSpan={5} className={cn(HCELL, "px-2.5 text-start")}>
                 {t("cashier.returns.itemsTotal", "إجمالي الأصناف المرتجعة")}

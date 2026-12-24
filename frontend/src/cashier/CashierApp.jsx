@@ -48,7 +48,12 @@ function CashierLayout() {
   const dark = resolvedTheme === "dark";
   // جذر الكاشير هو حاوية بوابات Radix عشان الحوارات والقوائم تفضل جوه الجزيرة.
   const [rootEl, setRootEl] = useState(null);
-  const className = ["cashier-root", fixed && "cashier-fixed", dark && "cashier-dark"]
+  // Fill the shell column: without flex-1/min-h-0 here, LedgerPage's
+  // h-full resolved against an auto-height root and every cashier page
+  // ended mid-screen with a void below (live 2026-12-24, 7 pages).
+  // No [&>*]:flex-1 — the Toaster is a sibling flex item and would
+  // take half the height, halving every page (measured live).
+  const className = ["cashier-root flex min-h-0 flex-1 flex-col [&>*]:min-h-0", fixed && "cashier-fixed", dark && "cashier-dark"]
     .filter(Boolean)
     .join(" ");
   // الهيكل (السايدبار والتنقل) جاي من DashboardLayout في النظام الرئيسي؛ هنا بس الثيم المعزول.

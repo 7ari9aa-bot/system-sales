@@ -24,8 +24,11 @@ export default function LabelFilters({
 }) {
   const t = useOptionalT();
   const { labelSize, setLabelSize, showPrice, setShowPrice, showShop, setShowShop } = choices;
+  // التصنيفات مشتقة من منتجات عليها تصنيف فعلًا؛ فراغها حالة حقيقية
+  // تُقال وتُشرح، لا قائمة فيها «الكل» فقط كأنها اختيار.
+  const noCategories = categories.length === 0;
   return (
-    <section aria-label={t("lbl.controls", "مصدر الملصقات وإعداداتها")} className="flex flex-wrap items-end gap-x-4 gap-y-3 rounded-xl border border-border bg-white px-4 py-3">
+    <section aria-label={t("lbl.controls", "مصدر الملصقات وإعداداتها")} className="flex flex-wrap items-start gap-x-4 gap-y-3 rounded-xl border border-border bg-white px-4 py-3">
       <div>
         <span className={FIELD_LABEL}>{t("lbl.source", "المصدر")}</span>
         <div className={SEG} role="group" aria-label={t("lbl.source", "المصدر")}>
@@ -41,7 +44,7 @@ export default function LabelFilters({
       </div>
 
       {source === "invoice" ? (
-        <div className="min-w-64 flex-1 sm:max-w-md">
+        <div className="min-w-64 flex-[2_1_320px]">
           <Label className={FIELD_LABEL} htmlFor="lbl-invoice">{t("lbl.invoice", "فاتورة التوريد (المستلمة كليًا أو جزئيًا)")}</Label>
           <Select value={poId || "none"} onValueChange={onPo}>
             <SelectTrigger id="lbl-invoice" className={cn(CONTROL, "w-full")}>
@@ -59,29 +62,40 @@ export default function LabelFilters({
         </div>
       ) : (
         <>
-          <div className="min-w-56 flex-1 sm:max-w-sm">
+          <div className="min-w-56 flex-[2_1_280px]">
             <Label className={FIELD_LABEL} htmlFor="lbl-search">{t("lbl.search", "بحث بالاسم أو الكود أو الباركود")}</Label>
             <Input id="lbl-search" value={term} onChange={(e) => onTerm(e.target.value)}
               placeholder={t("lbl.searchPlaceholder", "تيشيرت، كود الصنف، الباركود…")} className={CONTROL} />
           </div>
-          <div className="min-w-40">
+          <div className="min-w-48 flex-[1_1_220px]">
             <Label className={FIELD_LABEL} htmlFor="lbl-category">{t("lbl.category", "التصنيف")}</Label>
-            <Select value={category || "all"} onValueChange={onCategory}>
-              <SelectTrigger id="lbl-category" className={cn(CONTROL, "w-full")}>
-                <SelectValue placeholder={t("lbl.allCategories", "كل التصنيفات")} />
+            <Select value={category || "all"} onValueChange={onCategory} disabled={noCategories}>
+              <SelectTrigger id="lbl-category" disabled={noCategories}
+                title={noCategories ? t("lbl.noCategoriesHint", "لا منتج عليه تصنيف بعد — أسند تصنيفًا لمنتجاتك من صفحة المنتجات بزر «التصنيفات والعلامات» وسيظهر هنا للتصفية.") : undefined}
+                className={cn(CONTROL, "w-full", noCategories && "cursor-not-allowed opacity-60")}>
+                {/* النص صريح داخل الزر: الاعتماد على نص العنصر المختار ترك
+                    الزر فارغًا بصريًا عندما لا تصنيفات (الفراغ المُبلَّغ). */}
+                <SelectValue placeholder={noCategories ? t("lbl.noCategories", "لا تصنيفات بعد") : t("lbl.allCategories", "كل التصنيفات")}>
+                  {noCategories ? t("lbl.noCategories", "لا تصنيفات بعد") : category || t("lbl.allCategories", "كل التصنيفات")}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">{t("lbl.allCategories", "كل التصنيفات")}</SelectItem>
+                <SelectItem value="all">{noCategories ? t("lbl.noCategories", "لا تصنيفات بعد") : t("lbl.allCategories", "كل التصنيفات")}</SelectItem>
                 {categories.map((c) => (
                   <SelectItem key={c} value={c}>{c}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {noCategories && (
+              <p className="mt-1 text-[12px] leading-[18px] text-muted-foreground">
+                {t("lbl.noCategoriesHint", "لا منتج عليه تصنيف بعد — أسند تصنيفًا لمنتجاتك من صفحة المنتجات بزر «التصنيفات والعلامات» وسيظهر هنا للتصفية.")}
+              </p>
+            )}
           </div>
         </>
       )}
 
-      <div className="hidden h-10 w-px bg-border lg:block" aria-hidden="true" />
+      <div className="hidden h-14 w-px self-center bg-border lg:block" aria-hidden="true" />
 
       <div>
         <span className={FIELD_LABEL}>{t("lbl.size", "مقاس الملصق")}</span>
@@ -95,15 +109,20 @@ export default function LabelFilters({
         </div>
       </div>
 
-      <label className="flex h-9 cursor-pointer items-center gap-2 text-[13px] font-semibold">
-        <Switch checked={showPrice} onCheckedChange={setShowPrice} aria-label={t("lbl.showPrice", "السعر")} />
-        {t("lbl.showPrice", "السعر")}
-      </label>
-      <label className="flex h-9 cursor-pointer items-center gap-2 text-[13px] font-semibold">
-        <Switch checked={showShop} onCheckedChange={setShowShop} aria-label={t("lbl.showShop", "اسم المحل")} />
-        {t("lbl.showShop", "اسم المحل")}
-      </label>
-      <span className="pb-2 text-[12px] text-muted-foreground">{t("lbl.savedNote", "يتحفظان للمحل")}</span>
+      <div>
+        <span className={FIELD_LABEL}>{t("lbl.onLabel", "على الملصق")}</span>
+        <div className="flex h-9 items-center gap-4">
+          <label className="flex cursor-pointer items-center gap-2 text-[13px] font-semibold">
+            <Switch checked={showPrice} onCheckedChange={setShowPrice} aria-label={t("lbl.showPrice", "السعر")} />
+            {t("lbl.showPrice", "السعر")}
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 text-[13px] font-semibold">
+            <Switch checked={showShop} onCheckedChange={setShowShop} aria-label={t("lbl.showShop", "اسم المحل")} />
+            {t("lbl.showShop", "اسم المحل")}
+          </label>
+        </div>
+        <p className="mt-1 text-[12px] text-muted-foreground">{t("lbl.savedNote", "يتحفظان للمحل")}</p>
+      </div>
     </section>
   );
 }

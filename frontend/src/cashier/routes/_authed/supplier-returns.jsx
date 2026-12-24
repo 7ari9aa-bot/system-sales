@@ -245,28 +245,82 @@ export default function SupplierReturnsPage() {
       ) : null}
 
       {firstDay ? (
-        <section className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-          <h2 className="text-base font-semibold">{t("sret.firstDayTitle", "لا توجد مرتجعات للموردين بعد")}</h2>
-          <p className="max-w-md text-sm text-muted-foreground">
-            {t("sret.firstDayBody", "أول بضاعة ترجع لمورد تُسجَّل هنا بمستند واحد، وتخرج من المخزن فورًا.")}
-          </p>
-          <div className="mt-2 flex flex-wrap justify-center gap-3">
+        <section className="flex min-h-0 flex-1 flex-col gap-4 rounded-xl border border-border bg-white p-4">
+          <div className="flex shrink-0 flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold">{t("sret.firstDayTitle", "لا توجد مرتجعات للموردين بعد")}</h2>
+              <p className="mt-1 max-w-xl text-sm leading-6 text-muted-foreground">
+                {t("sret.firstDayBody", "أول بضاعة ترجع لمورد تُسجَّل هنا بمستند واحد، وتخرج من المخزن فورًا.")}
+              </p>
+            </div>
+            {canWrite ? (
+              <Button className="font-bold" onClick={() => setDialogOpen(true)}>
+                <Plus className="h-4 w-4" />{t("sret.createTitle", "تسجيل مرتجع للمورد")}
+              </Button>
+            ) : null}
+          </div>
+          {/* Real readiness, from the shop's own records: what a first return
+              can be recorded against right now. */}
+          <dl className="grid shrink-0 gap-3 sm:grid-cols-3">
+            {[
+              [t("pur.suppliersWord", "الموردين"), (suppliers.data ?? []).length],
+              [t("pur.countShown", "عدد فواتير التوريد المعروضة"), (orders.data ?? []).length],
+              [t("pur.catalogWord", "كتالوج الأصناف"), (catalog.data ?? []).length],
+            ].map(([label, count]) => (
+              <div key={label} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-white px-4 py-3">
+                <dt className="text-[12px] font-semibold text-muted-foreground">{label}</dt>
+                <dd className="num text-[15px] font-bold">{fmtInt(count)}</dd>
+              </div>
+            ))}
+          </dl>
+          {/* The workflow itself, distributed over the full remaining height. */}
+          <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-3">
             {[
               [t("sret.step1Title", "١ — سجّل المرتجع"), t("sret.step1Body", "اختر المورد وفاتورة التوريد إن وُجدت، وأضف البنود لونًا ومقاسًا. البضاعة تخرج من المخزن فورًا.")],
               [t("sret.step2Title", "٢ — ابعث إذن الإرجاع"), t("sret.step2Body", "اطبع الإذن أو انسخ رسالة واتساب من تفاصيل المرتجع. لا إرسال تلقائي أبدًا.")],
               [t("sret.step3Title", "٣ — سجّل قرار المورد"), t("sret.step3Body", "قبول كلي أو جزئي أو رفض. عندها فقط يتحرك المال أو ترجع البضاعة للرف.")],
             ].map(([title, body]) => (
-              <div key={title} className="max-w-[260px] rounded-xl border border-border bg-white p-4 text-start">
-                <b className="block">{title}</b>
-                <span className="mt-1 block text-[12px] leading-[18px] text-muted-foreground">{body}</span>
+              <div key={title} className="flex min-h-0 flex-col justify-between gap-3 rounded-xl border border-border bg-white p-4 text-start">
+                <b className="block text-sm">{title}</b>
+                <span className="block text-[12px] leading-[18px] text-muted-foreground">{body}</span>
               </div>
             ))}
           </div>
-          {canWrite ? (
-            <Button className="mt-2 font-bold" onClick={() => setDialogOpen(true)}>
-              <Plus className="h-4 w-4" />{t("sret.createTitle", "تسجيل مرتجع للمورد")}
+        </section>
+      ) : !returns.isLoading && !returns.error && rows.length === 0 ? (
+        <section className="flex min-h-0 flex-1 flex-col justify-between gap-4 rounded-xl border border-border bg-white p-4">
+          <div>
+            <h2 className="text-base font-semibold">{t("sret.emptyFiltered", "لا توجد مرتجعات مطابقة")}</h2>
+            <p className="mt-1 max-w-xl text-sm leading-6 text-muted-foreground">
+              {t("sret.emptyFilteredBody", "غيّر الفلاتر أو وسّع نطاق التاريخ.")}
+            </p>
+          </div>
+          {/* The filters that produced this empty result, spread over the
+              height so the owner sees exactly what to widen. */}
+          <ul className="flex min-h-0 flex-1 flex-col">
+            {[
+              [t("sret.searchLabel", "بحث برقم المرتجع أو المورد أو الصنف"), term],
+              [t("sret.supplier", "المورد"), names[supplierId] ?? ""],
+              [t("sret.settlement", "التسوية"), SETTLEMENT_LABEL[settlement] ?? ""],
+              [t("sret.decision", "قرار المورد"), RETURN_STATUS_LABEL[status] ?? ""],
+              [t("sret.dateFrom", "من تاريخ"), dateFrom],
+              [t("sret.dateTo", "إلى تاريخ"), dateTo],
+            ].map(([label, value]) => (
+              <li key={label} className="flex min-h-[34px] flex-1 items-center justify-between gap-3 border-b border-border/70 py-1.5 last:border-b-0">
+                <span className="text-[12px] font-semibold">{label}</span>
+                <span className="num text-[12px] text-muted-foreground">{value || "—"}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="num text-[12px] text-muted-foreground">
+              {fmtInt(records.length)} {t("sret.shownWord", "مرتجعًا معروضًا")}
+            </p>
+            <Button variant="outline" className="bg-white"
+              onClick={() => { setTerm(""); setSupplierId(""); setSettlement(""); setStatus(""); setDateFrom(""); setDateTo(""); }}>
+              {t("sret.reset", "إعادة تعيين")}
             </Button>
-          ) : null}
+          </div>
         </section>
       ) : (
         <DataTable

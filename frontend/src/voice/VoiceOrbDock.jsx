@@ -18,7 +18,10 @@ export default function VoiceOrbDock({ collapsed = false, className = "" }) {
       data-testid="voice-orb-dock"
       dir="ltr"
       className={cn(
-        "flex shrink-0 items-center gap-3 border-t border-sidebar-border px-3 py-2.5",
+        // py-3.5 + overflow-visible: the dismiss badge (-top-1) and the
+        // orb glow extend past the 44px mount; tighter padding clipped
+        // them against the nav/profile borders on cashier surfaces.
+        "flex shrink-0 items-center gap-3 overflow-visible border-t border-sidebar-border px-3 py-3.5",
         collapsed && "lg:justify-center lg:px-2",
         className,
       )}

@@ -153,7 +153,7 @@ export default function LabelsPage() {
   );
 
   return (
-    <div dir={dir} className="-m-4 flex h-[calc(100%+2rem)] min-h-0 flex-col gap-3 bg-white p-4 text-foreground [--background:0_0%_100%] [--foreground:215_25%_13%] [--card:0_0%_100%] [--card-foreground:215_25%_13%] [--muted:210_14%_96%] [--muted-foreground:210_9%_40%] [--border:210_14%_88%] [--primary:174_62%_26%] sm:-m-6 sm:h-[calc(100%+3rem)] sm:p-5 lg:-m-8 lg:h-[calc(100%+4rem)]">
+    <div dir={dir} className="-m-4 flex h-[calc(100%+2rem)] min-h-0 flex-col gap-3 bg-white p-4 text-foreground [--background:0_0%_100%] [--foreground:215_25%_13%] [--card:0_0%_100%] [--card-foreground:215_25%_13%] [--muted:210_14%_96%] [--muted-foreground:210_9%_40%] [--border:210_14%_88%] [--primary:174_62%_26%] sm:-m-6 sm:h-[calc(100%+3rem)] sm:p-5 lg:-m-7 lg:h-[calc(100%+3.5rem)]">
       <header className="flex flex-wrap items-end gap-3">
         <Image src={HERO_IMAGE} alt="" className="h-11 w-16 shrink-0 overflow-hidden rounded-lg border border-border object-cover" />
         <div className="min-w-0">

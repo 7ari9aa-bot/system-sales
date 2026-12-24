@@ -10,7 +10,12 @@ describe("products page white fill-screen model", () => {
   it("is white and bounded to the viewport so only the catalog scrolls", () => {
     expect(page).toContain("bg-white");
     expect(page).toContain('height: "calc(100dvh - var(--products-shell-offset))"');
-    expect(page).toContain("scrollbar-thin grid min-h-0 flex-1 auto-rows-max content-start");
+    expect(page).toContain("scrollbar-thin grid min-h-0 flex-1 auto-rows-[minmax(min-content,1fr)]");
+    expect(page).toContain("grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))]");
+    // Few products: the photo area grows to fill, no content-start void
+    // under the cards and no stretched empty card body.
+    expect(page).not.toContain("content-start");
+    expect(page).toContain("min-h-[132px] w-full flex-1 overflow-hidden");
     expect(page).toContain("overflow-y-auto");
     expect(page).not.toContain("bg-muted text-foreground");
   });

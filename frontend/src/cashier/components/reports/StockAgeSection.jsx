@@ -1,4 +1,4 @@
-import ReportTable from "@/cashier/components/reports/ReportTable";
+import ReportTable, { ReportEmptyState } from "@/cashier/components/reports/ReportTable";
 import { toneClass } from "@/cashier/components/reports/ProfitReportSection";
 import {
   stockAgeBucketColumns,
@@ -37,14 +37,13 @@ export default function StockAgeSection({ buckets = [], rows = [], rowsTruncated
 
   if (!hasStock) {
     return (
-      <div className="border border-border bg-card">
-        <div className="border-b border-border px-3.5 py-2">
-          <h2 className="font-heading text-[13px] font-bold text-foreground">{localize(t, "cashier.reports.ageTitle", "عمر المخزون")}</h2>
-        </div>
-        <p className="p-4 text-[12px] text-center text-muted-foreground" role="status">
-          {localize(t, "cashier.reports.ageEmpty", "لا يوجد مخزون قابل للبيع على الرف حالياً، فلا عمر يُحسب.")}
-        </p>
-      </div>
+      <ReportEmptyState
+        title={localize(t, "cashier.reports.ageTitle", "عمر المخزون")}
+        description={localize(t, "cashier.reports.ageDesc", "عدد القطع وقيمتها بالتكلفة في كل شريحة عمر، الأحدث أولًا")}
+        message={localize(t, "cashier.reports.ageEmpty", "لا يوجد مخزون قابل للبيع على الرف حالياً، فلا عمر يُحسب.")}
+        columns={draw(stockAgeBucketColumns(t))}
+        footnote={localize(t, "cashier.reports.ageFootnote", "العمر من أول مرة دخل فيها المقاس المخزن (عمر المقاس على الرف، لا كل قطعة على حدة)، والمخزون القابل للبيع فقط، والقيمة بالتكلفة المتوسطة.")}
+      />
     );
   }
 

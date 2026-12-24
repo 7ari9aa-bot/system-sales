@@ -1,4 +1,4 @@
-import ReportTable from "@/cashier/components/reports/ReportTable";
+import ReportTable, { ReportEmptyState } from "@/cashier/components/reports/ReportTable";
 import { toneClass } from "@/cashier/components/reports/ProfitReportSection";
 import {
   costGapWarning,
@@ -36,7 +36,7 @@ export default function DeadStockSection({ days = null, rows = [], totals = null
   const header = deadStockHeader(days, t);
 
   return (
-    <div>
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       {warning && list.length > 0 && (
         <p
           className="border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-[11.5px] font-medium text-amber-800"
@@ -46,14 +46,13 @@ export default function DeadStockSection({ days = null, rows = [], totals = null
         </p>
       )}
       {list.length === 0 ? (
-        <div className="border border-border bg-card">
-          <div className="border-b border-border px-3.5 py-2">
-            <h2 className="font-heading text-[13px] font-bold text-foreground">{localize(t, "cashier.reports.deadTitle", "المخزون الراكد")}</h2>
-          </div>
-          <p className="p-4 text-[12px] text-center text-muted-foreground" role="status">
-            {days ? localize(t, "cashier.reports.deadEmptyDays", "لا يوجد مقاس له رصيد ولم يُبع منذ {n} يوم. وهذه المدة من إعدادات المتجر.", { n: fmtInt(days) }) : localize(t, "cashier.reports.deadEmpty", "لا يوجد مخزون راكد حالياً.")}
-          </p>
-        </div>
+        <ReportEmptyState
+          title={localize(t, "cashier.reports.deadTitle", "المخزون الراكد")}
+          description={header || localize(t, "cashier.reports.deadDescFallback", "مقاسات فيها رصيد ولم تُبع منذ فترة")}
+          message={days ? localize(t, "cashier.reports.deadEmptyDays", "لا يوجد مقاس له رصيد ولم يُبع منذ {n} يوم. وهذه المدة من إعدادات المتجر.", { n: fmtInt(days) }) : localize(t, "cashier.reports.deadEmpty", "لا يوجد مخزون راكد حالياً.")}
+          columns={columns}
+          footnote={localize(t, "cashier.reports.deadFootnote", "المدة من إعدادات المتجر، والقيمة بسعر الشراء. وما لم يُبع قط يُحتسب من أول مرة دخل المخزن.")}
+        />
       ) : (
         <ReportTable
           title={localize(t, "cashier.reports.deadTitle", "المخزون الراكد")}

@@ -1,4 +1,4 @@
-import ReportTable from "@/cashier/components/reports/ReportTable";
+import ReportTable, { ReportEmptyState } from "@/cashier/components/reports/ReportTable";
 import { toneClass } from "@/cashier/components/reports/ProfitReportSection";
 import {
   sellThroughColumns,
@@ -41,14 +41,13 @@ export default function SellThroughSection({ rows = [], totals = null }) {
 
   if (list.length === 0) {
     return (
-      <div className="border border-border bg-card">
-        <div className="border-b border-border px-3.5 py-2">
-          <h2 className="font-heading text-[13px] font-bold text-foreground">{localize(t, "cashier.reports.sellTitle", "نسبة البيع حسب الصنف")}</h2>
-        </div>
-        <p className="p-4 text-[12px] text-center text-muted-foreground" role="status">
-          {localize(t, "cashier.reports.sellEmpty", "لا توجد مبيعات ولا رصيد في هذه الفترة بالفلتر المختار. اختر فترة أطول أو أزل فلتر العلامة أو الموسم أو الخامة.")}
-        </p>
-      </div>
+      <ReportEmptyState
+        title={localize(t, "cashier.reports.sellTitle", "نسبة البيع حسب الصنف")}
+        description={localize(t, "cashier.reports.sellDescFallback", "المباع والمتبقي من كل موديل ولون ومقاس، الأعلى نسبة أولًا")}
+        message={localize(t, "cashier.reports.sellEmpty", "لا توجد مبيعات ولا رصيد في هذه الفترة بالفلتر المختار. اختر فترة أطول أو أزل فلتر العلامة أو الموسم أو الخامة.")}
+        columns={columns}
+        footnote={localize(t, "cashier.reports.sellFootnote", "النسبة = ما بيع ÷ (ما بيع + المتبقي)، والمبيعات بعد المرتجعات كما في تقرير الربح.")}
+      />
     );
   }
 

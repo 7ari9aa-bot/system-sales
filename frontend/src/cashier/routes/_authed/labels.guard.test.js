@@ -26,6 +26,15 @@ describe("barcode page contract", () => {
     expect(filters).toContain("sourceInvoice");
   });
 
+  it("empty category list is a stated, disabled state, not a blank void", () => {
+    expect(filters).toContain("noCategories");
+    expect(filters).toContain("disabled={noCategories}");
+    expect(filters).toContain("lbl.noCategoriesHint");
+    // controls share the card width instead of packing to one side
+    expect(filters).not.toContain("sm:max-w-md");
+    expect(filters).not.toContain("sm:max-w-sm");
+  });
+
   it("preview uses exact label aspect geometry", () => {
     expect(preview).toContain("LABEL_GEOMETRY");
     expect(preview).toContain("aspectRatio");

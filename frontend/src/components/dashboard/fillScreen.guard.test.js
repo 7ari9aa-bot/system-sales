@@ -8,13 +8,13 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 describe("white fill-screen shell rule", () => {
   const layout = read("./DashboardLayout.jsx");
 
-  it("fill applies to all pages except inbox/channels and cashier", () => {
+  it("fill applies to all pages except inbox/channels (cashier included)", () => {
     expect(layout).toContain('pathname.startsWith("/inbox/")');
     expect(layout).toContain('pathname.startsWith("/instagram/")');
     expect(layout).toContain('pathname.startsWith("/facebook/")');
-    expect(layout).toContain(
-      'const isFillPage = !isFullHeight && !pathname.startsWith("/cashier")',
-    );
+    // Cashier work surfaces are full-height already; excluding the
+    // other cashier pages left a beige void under each (live 7 pages).
+    expect(layout).toContain("const isFillPage = !isFullHeight;");
   });
 
   it("shell is white and exactly viewport-height on desktop", () => {

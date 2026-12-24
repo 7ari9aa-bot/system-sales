@@ -2,12 +2,15 @@ import { useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { cn } from "@/cashier/lib/utils";
 
-// 44px rows, sticky head, the table scrolls inside its card only (thin
-// scrollbar) and fills whatever height the page gives it. First column is
-// the invoice (far right in RTL), actions last (far left).
+// Rows carry their sublines (items, ETA, net), sticky head, the table
+// scrolls inside its card only (thin scrollbar) and fills whatever height
+// the page gives it. First column is the invoice (far right in RTL),
+// actions last (far left). Sticky lives on the th cells, not the thead:
+// sticky thead + border-collapse clips the header and lets rows slide
+// over it; border-separate + a shadow seal keep it opaque and unclipped.
 const TH =
-  "whitespace-nowrap border-b border-[var(--ds-line)] bg-white px-2.5 py-2 text-start text-[12px] font-semibold leading-[18px] text-[var(--ds-ink-muted)]";
-const TD = "h-11 whitespace-nowrap border-b border-[var(--ds-line)] px-2 py-1 align-middle text-[13px] xl:px-2.5 xl:text-[14px] leading-[22px]";
+  "sticky top-0 z-10 whitespace-nowrap border-b border-[var(--ds-line)] bg-white px-2 py-2 text-start text-[12px] font-semibold leading-[18px] text-[var(--ds-ink-muted)] shadow-[0_1px_0_var(--ds-line)] xl:px-2.5";
+const TD = "h-11 whitespace-nowrap border-b border-[var(--ds-line)] px-2 py-2 align-middle text-[13px] xl:px-2.5 xl:text-[14px] leading-[22px]";
 
 export default function SalesLogTable({
   columns,
@@ -59,9 +62,9 @@ export default function SalesLogTable({
         {!isLoading && rows.length === 0 && empty ? (
           empty
         ) : (
-          <table className="w-full min-w-[850px] table-fixed border-collapse">
+          <table className="w-full min-w-[920px] table-fixed border-separate border-spacing-0">
             <colgroup>{columns.map((col) => <col key={col.key} style={col.width ? { width: col.width } : undefined} />)}</colgroup>
-            <thead className="sticky top-0 z-10">
+            <thead>
               <tr>
                 {columns.map((col) => (
                   <th
@@ -70,23 +73,25 @@ export default function SalesLogTable({
                     className={cn(TH, col.align === "end" && "text-end", col.align === "center" && "text-center")}
                   >
                     {col.sortable === false || isLoading ? (
-                      col.header
+                      <span className="block truncate" title={typeof col.header === "string" ? col.header : undefined}>
+                        {col.header}
+                      </span>
                     ) : (
                       <button
                         type="button"
                         onClick={() => toggleSort(col.key)}
-                        className="inline-flex items-center gap-1 hover:text-[var(--ds-ink)]"
+                        className="flex max-w-full items-center gap-1 hover:text-[var(--ds-ink)]"
                         aria-label={`فرز حسب ${typeof col.header === "string" ? col.header : col.key}`}
                       >
-                        {col.header}
+                        <span className="truncate">{col.header}</span>
                         {sort?.key === col.key ? (
                           sort.dir === "asc" ? (
-                            <ArrowUp className="h-3 w-3" aria-hidden="true" />
+                            <ArrowUp className="h-3 w-3 shrink-0" aria-hidden="true" />
                           ) : (
-                            <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                            <ArrowDown className="h-3 w-3 shrink-0" aria-hidden="true" />
                           )
                         ) : (
-                          <ArrowUpDown className="h-3 w-3 opacity-40" aria-hidden="true" />
+                          <ArrowUpDown className="h-3 w-3 shrink-0 opacity-40" aria-hidden="true" />
                         )}
                       </button>
                     )}
