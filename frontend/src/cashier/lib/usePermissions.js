@@ -23,6 +23,26 @@ export const CUSTOMERS_WRITE = "customers:write";
 export const ORDERS_WRITE = "orders:write";
 // تخفيض الموسم على `pos:override` في الخادم (core/profit_report.py ProfitGate).
 export const POS_OVERRIDE = "pos:override";
+// Purchases 100%: mirror purchasing/router.py EXACTLY — read is
+// purchasing:read OR inventory:write, write is inventory:write, pay is
+// purchasing:pay alone. There is no purchasing:write code server-side,
+// and inventory:write does NOT imply pay (that was the old FE-only rule
+// that enabled a pay button the server then 403'd).
+export const PURCHASING_READ = "purchasing:read";
+export const PURCHASING_PAY = "purchasing:pay";
+
+/**
+ * May this member do `action` ("read" | "write" | "pay") in purchasing?
+ * Unknown access stays permissive (server 403 decides), same rule as mayWrite.
+ */
+export function mayPurchase(access, action) {
+  if (!access || access.unknown) return true;
+  const has = (code) => Boolean(access.permissions?.has?.(code));
+  if (action === "read") return has(PURCHASING_READ) || has(INVENTORY_WRITE);
+  if (action === "write") return has(INVENTORY_WRITE);
+  if (action === "pay") return has(PURCHASING_PAY);
+  return false;
+}
 
 /**
  * May this member perform `code`? Pure, so the rule is testable without a browser.

@@ -3329,13 +3329,99 @@ class SIPurchasingArgs(_StrictArgs):
     limit: int = Field(default=8, ge=1, le=25)
 
 
+#: The received value of one purchase order (`po`), EXACTLY as
+#: SupplierService.received_value computes it for the statement screen:
+#: posted receipt lines that entered stock (good/quarantine) at receipt
+#: cost, plus direct-received quantity at order cost, plus document
+#: charges (VAT unless included, freight, minus discount) pro-rated by
+#: kept goods at ORDER prices (quantity share for free goods; an
+#: all-rejected delivery owes no charges). The old formula
+#: (SUM(po.total) for fully received orders) disagreed with the
+#: statement on every partial delivery, damaged line and
+#: receipt-price difference.
+_PO_LEGACY_SQL = (
+    "(po.status = 'received'"
+    " AND NOT EXISTS (SELECT 1 FROM goods_receipts gr"
+    "   JOIN goods_receipt_lines grl ON grl.goods_receipt_id = gr.id"
+    "   WHERE gr.purchase_order_id = po.id AND gr.tenant_id = po.tenant_id"
+    "     AND gr.status = 'posted')"
+    " AND NOT EXISTS (SELECT 1 FROM purchase_order_lines pol0"
+    "   WHERE pol0.purchase_order_id = po.id AND pol0.tenant_id = po.tenant_id"
+    "     AND pol0.removed_at IS NULL AND pol0.quantity_received > 0))"
+)
+# Kept quantity on one order line `pol`: good/quarantine receipt units
+# plus direct-received units (quantity_received minus every receipt unit).
+_POL_KEPT_QTY_SQL = (
+    "(COALESCE((SELECT SUM(grl.quantity) FROM goods_receipt_lines grl"
+    "   JOIN goods_receipts gr ON gr.id = grl.goods_receipt_id"
+    "     AND gr.tenant_id = grl.tenant_id"
+    "   WHERE grl.purchase_order_line_id = pol.id"
+    "     AND grl.tenant_id = po.tenant_id"
+    "     AND gr.purchase_order_id = po.id AND gr.status = 'posted'"
+    "     AND grl.condition IN ('good', 'quarantine')), 0)"
+    " + GREATEST(0, pol.quantity_received - COALESCE("
+    "     (SELECT SUM(grl.quantity) FROM goods_receipt_lines grl"
+    "      JOIN goods_receipts gr ON gr.id = grl.goods_receipt_id"
+    "        AND gr.tenant_id = grl.tenant_id"
+    "      WHERE grl.purchase_order_line_id = pol.id"
+    "        AND grl.tenant_id = po.tenant_id"
+    "        AND gr.purchase_order_id = po.id AND gr.status = 'posted'), 0)))"
+)
+_POL_FROM_SQL = (
+    " FROM purchase_order_lines pol"
+    " WHERE pol.purchase_order_id = po.id AND pol.tenant_id = po.tenant_id"
+    "   AND pol.removed_at IS NULL"
+)
+_RECEIVED_VALUE_SQL = (
+    "(CASE WHEN po.status NOT IN ('partially_received', 'received', 'closed_short')"
+    " THEN 0 ELSE ROUND("
+    "  (CASE WHEN " + _PO_LEGACY_SQL + " THEN po.total"
+    "   ELSE COALESCE((SELECT SUM("
+    "     COALESCE((SELECT SUM(grl.quantity * grl.unit_cost)"
+    "       FROM goods_receipt_lines grl"
+    "       JOIN goods_receipts gr ON gr.id = grl.goods_receipt_id"
+    "         AND gr.tenant_id = grl.tenant_id"
+    "       WHERE grl.purchase_order_line_id = pol.id"
+    "         AND grl.tenant_id = po.tenant_id"
+    "         AND gr.purchase_order_id = po.id AND gr.status = 'posted'"
+    "         AND grl.condition IN ('good', 'quarantine')), 0)"
+    "     + GREATEST(0, pol.quantity_received - COALESCE("
+    "         (SELECT SUM(grl.quantity) FROM goods_receipt_lines grl"
+    "          JOIN goods_receipts gr ON gr.id = grl.goods_receipt_id"
+    "            AND gr.tenant_id = grl.tenant_id"
+    "          WHERE grl.purchase_order_line_id = pol.id"
+    "            AND grl.tenant_id = po.tenant_id"
+    "            AND gr.purchase_order_id = po.id AND gr.status = 'posted'), 0))"
+    "       * pol.unit_cost)" + _POL_FROM_SQL + "), 0)"
+    "   END)"
+    "  + ((CASE WHEN po.vat_included THEN 0 ELSE po.vat_amount END)"
+    "     + po.freight_amount - po.discount_amount)"
+    "    * (CASE WHEN " + _PO_LEGACY_SQL + " THEN 1"
+    "        WHEN po.total > 0 THEN LEAST(1,"
+    "          COALESCE((SELECT SUM("
+    + _POL_KEPT_QTY_SQL
+    + " * pol.unit_cost)"
+    + _POL_FROM_SQL
+    + "), 0) / po.total)"
+    "        WHEN COALESCE((SELECT SUM(pol.quantity)" + _POL_FROM_SQL + "), 0) > 0"
+    "        THEN LEAST(1,"
+    "          COALESCE((SELECT SUM(" + _POL_KEPT_QTY_SQL + ")" + _POL_FROM_SQL + "), 0)"
+    "          / (SELECT SUM(pol.quantity)" + _POL_FROM_SQL + "))"
+    "        ELSE 0 END)"
+    " , 2) END)"
+)
+
 #: Purchases in the window are RECEIVED orders only. A draft is not bought until it arrives.
 _PURCHASES_SQL = (
-    "SELECT po.status AS status, po.total AS total, s.name AS supplier, "
-    "po.order_date AS order_date "
+    "SELECT po.status AS status, "
+    " CASE WHEN po.status IN ('partially_received', 'received', 'closed_short')"
+    "  THEN " + _RECEIVED_VALUE_SQL + " ELSE po.total END AS total, "
+    "s.name AS supplier, po.order_date AS order_date "
     "FROM purchase_orders po "
-    "JOIN suppliers s ON s.id = po.supplier_id AND s.tenant_id = po.tenant_id "
-    "WHERE po.tenant_id = :tenant_id AND po.status IN ('received', 'draft') "
+    "LEFT JOIN suppliers s ON s.id = po.supplier_id AND s.tenant_id = po.tenant_id "
+    "WHERE po.tenant_id = :tenant_id "
+    "AND po.status IN ('received', 'partially_received', 'closed_short',"
+    " 'draft', 'approved', 'sent') "
     "AND po.order_date >= :start_date AND po.order_date < :end_date" + workspace_predicate("po")[0]
 )
 
@@ -3344,9 +3430,10 @@ _PURCHASES_SQL = (
 #: A standing balance, so it does not depend on the window.
 _OWED_SQL = (
     "SELECT s.name AS supplier, "
-    " COALESCE((SELECT SUM(po.total) FROM purchase_orders po"
+    " COALESCE((SELECT SUM(" + _RECEIVED_VALUE_SQL + ") FROM purchase_orders po"
     "  WHERE po.supplier_id = s.id AND po.tenant_id = s.tenant_id"
-    "  AND po.status = 'received'" + workspace_predicate("po")[0] + "), 0)"
+    + workspace_predicate("po")[0]
+    + "), 0)"
     " - COALESCE((SELECT SUM(CASE WHEN sp.reverses_payment_id IS NULL"
     "  THEN sp.amount ELSE -sp.amount END) FROM supplier_payments sp"
     "  WHERE sp.supplier_id = s.id AND sp.tenant_id = s.tenant_id"
@@ -3375,18 +3462,22 @@ _OWED_SQL = (
 _SUPPLIERS_SQL = (
     "SELECT s.id AS supplier_id, s.name AS name, s.company AS company,"
     " s.contact_name AS contact_name, s.phone AS phone, s.city AS city, s.status AS status,"
-    " COALESCE((SELECT SUM(po.total) FROM purchase_orders po"
+    " COALESCE((SELECT SUM(" + _RECEIVED_VALUE_SQL + ") FROM purchase_orders po"
     "  WHERE po.supplier_id = s.id AND po.tenant_id = s.tenant_id"
-    "  AND po.status = 'received'" + workspace_predicate("po")[0] + "), 0) AS purchases_total,"
+    + workspace_predicate("po")[0]
+    + "), 0) AS purchases_total,"
     " (SELECT COUNT(*) FROM purchase_orders po"
     "  WHERE po.supplier_id = s.id AND po.tenant_id = s.tenant_id"
-    "  AND po.status = 'received'" + workspace_predicate("po")[0] + ") AS received_orders,"
+    "  AND po.status IN ('partially_received', 'received', 'closed_short')"
+    + workspace_predicate("po")[0]
+    + ") AS received_orders,"
     " (SELECT MAX(po.received_at) FROM purchase_orders po"
     "  WHERE po.supplier_id = s.id AND po.tenant_id = s.tenant_id"
     "  AND po.status = 'received'" + workspace_predicate("po")[0] + ") AS last_purchase_at,"
-    " COALESCE((SELECT SUM(po.total) FROM purchase_orders po"
+    " COALESCE((SELECT SUM(" + _RECEIVED_VALUE_SQL + ") FROM purchase_orders po"
     "  WHERE po.supplier_id = s.id AND po.tenant_id = s.tenant_id"
-    "  AND po.status = 'received'" + workspace_predicate("po")[0] + "), 0)"
+    + workspace_predicate("po")[0]
+    + "), 0)"
     " - COALESCE((SELECT SUM(CASE WHEN sp.reverses_payment_id IS NULL"
     "  THEN sp.amount ELSE -sp.amount END) FROM supplier_payments sp"
     "  WHERE sp.supplier_id = s.id AND sp.tenant_id = s.tenant_id"
@@ -3559,10 +3650,11 @@ async def _si_purchasing_summary(
     by_supplier: dict[str, Decimal] = {}
     for r in rows:
         total = Decimal(str(r.total))
-        if r.status == "received":
+        if r.status in ("received", "partially_received", "closed_short"):
             purchased += total
             received += 1
-            by_supplier[r.supplier] = by_supplier.get(r.supplier, Decimal(0)) + total
+            name = r.supplier or "بدون مورد"
+            by_supplier[name] = by_supplier.get(name, Decimal(0)) + total
         else:
             pending += 1
             pending_value += total
@@ -6414,7 +6506,7 @@ async def _si_purchases(
                     "JOIN product_variants v ON v.id = pol.variant_id "
                     "AND v.tenant_id = pol.tenant_id "
                     "JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id "
-                    "WHERE pol.tenant_id = :tenant_id "
+                    "WHERE pol.tenant_id = :tenant_id AND pol.removed_at IS NULL "
                     "AND pol.purchase_order_id = ANY(CAST(:po_ids AS uuid[])) "
                     "ORDER BY pol.position"
                 ),

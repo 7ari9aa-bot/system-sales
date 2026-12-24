@@ -170,10 +170,11 @@ describe("the returns page uses the shared row layout, not a viewport fill", () 
     expect(src).not.toContain("overflow-hidden");
     expect(src).not.toContain("grid-rows-[minmax(0,1fr)");
     const shell = readFileSync(new URL("../../../components/dashboard/DashboardLayout.jsx", import.meta.url), "utf8");
-    // Sell alone is the fixed work surface; returns AND exchanges deliberately are not:
+    // Sell (and, since Purchases 100%, the purchases ledger) is the fixed work
+    // surface; returns AND exchanges deliberately are not:
     // their stacked fixed-size tables overflow a laptop viewport, so the page must scroll
     // or the complete button is clipped off-screen with no scroll to reach it.
-    expect(shell).toContain("(pos)");
+    expect(shell).toContain("(pos|purchases)");
     expect(shell).not.toContain("(pos|exchanges)");
     expect(shell).not.toContain("(pos|returns");
   });

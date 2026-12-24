@@ -10,6 +10,12 @@ vi.mock("@/cashier/components/ui/dialog", () => ({
   DialogDescription: ({ children }) => <div>{children}</div>,
 }));
 
+// The dialog reads server aging through react-query; this test is about the
+// credit figure, so stub the hook instead of standing up a QueryClient.
+vi.mock("@/cashier/api/usePurchasing", () => ({
+  usePayablesAging: () => ({ data: null }),
+}));
+
 import SupplierHistoryDialog from "./SupplierHistoryDialog";
 
 const supplier = (credit) => ({ id: "sup-1", name: "نيل تكستايل", company: "نيل", phone: "0100", agent: "أحمد", total: 5000, paid: 3000, credit, balance: 2000 });
@@ -33,6 +39,7 @@ describe("SupplierHistoryDialog normal rows (not a drawn table)", () => {
   it("shows no filler rows in either table when empty", () => {
     const html = draw(0);
     expect((html.match(/data-filler-row/g) || []).length).toBe(0);
-    expect((html.match(/max-height:372px/g) || []).length).toBe(2);
+    // Purchases 100%: one tab table fills the profile; no 372px capped tables.
+    expect(html).not.toContain("372px");
   });
 });

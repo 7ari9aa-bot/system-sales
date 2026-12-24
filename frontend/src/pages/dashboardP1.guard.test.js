@@ -39,7 +39,7 @@ describe("P1 declutter — navigation", () => {
 
 describe("P1 declutter — ledger summary strips", () => {
   const LEDGER_PAGES = [
-    "purchases", "suppliers", "expenses", "shifts",
+    "suppliers", "expenses", "shifts",
     "activity-log", "labels", "inventory.movements",
   ];
   it.each(LEDGER_PAGES)("%s: summary strip renders above the table", (page) => {
@@ -48,6 +48,15 @@ describe("P1 declutter — ledger summary strips", () => {
     expect(source.indexOf('<LedgerStats variant="strip"')).toBeLessThan(
       source.indexOf("<DataTable")
     );
+  });
+
+  it("purchases: its own summary strip (owed biggest, aging + alerts) renders above the table", () => {
+    // Purchases 100% replaced the shared LedgerStats strip with a bespoke
+    // one (server summary + aging + overdue alerts); the P1 decision —
+    // one summary strip above the table, never a card grid — still holds.
+    const source = SRC("../cashier/routes/_authed/purchases.jsx");
+    expect(source).toContain("Summary ONCE");
+    expect(source.indexOf("Summary ONCE")).toBeLessThan(source.indexOf("<DataTable"));
   });
 
   it("returns/exchanges logs keep the old card grid — untouched this round", () => {

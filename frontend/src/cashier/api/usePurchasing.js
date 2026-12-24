@@ -4,7 +4,9 @@ import { posApi } from "./posApi";
 import { createIntentStore } from "./intentStore";
 import { CATALOG_KEY } from "./usePosSale";
 import { SHIFTS_KEY, SHIFT_STATE_KEY } from "./useShifts";
-import { orderFromApi, returnFromApi, supplierFromApi } from "./purchasingAdapter";
+import {
+  agingFromApi, barcodeLabelsFromApi, orderFromApi, returnFromApi, summaryFromApi, supplierFromApi,
+} from "./purchasingAdapter";
 import { buildCatalog } from "./catalogAdapter";
 import { fetchAllProducts, fetchAllStock, withBarcodes } from "./sessionCatalog";
 
@@ -12,6 +14,8 @@ export const SUPPLIERS_KEY = ["cashier", "suppliers"];
 export const ORDERS_KEY = ["cashier", "purchase-orders"];
 export const RETURNS_KEY = ["cashier", "supplier-returns"];
 export const PAYMENTS_KEY = ["cashier", "supplier-payments"];
+export const SUMMARY_KEY = ["cashier", "purchase-orders-summary"];
+export const AGING_KEY = ["cashier", "supplier-payments-aging"];
 
 /**
  * Variants a purchase/return may name: active AND draft products (goods often
@@ -42,24 +46,89 @@ export function useSuppliers() {
 }
 
 /** `variants` maps variant id -> catalog entry (names/colour/size); `suppliers` maps supplier id -> name. */
-export function usePurchaseOrders({ suppliers = {}, variants = {}, enabled = true } = {}) {
+export function usePurchaseOrders({ suppliers = {}, variants = {}, enabled = true, supplierId = "" } = {}) {
   return useQuery({
-    queryKey: [...ORDERS_KEY, Object.keys(suppliers).length, Object.keys(variants).length],
-    queryFn: async () => ((await posApi.listPurchaseOrders()) ?? []).map((o) => orderFromApi(o, { suppliers, variants })),
+    queryKey: [...ORDERS_KEY, supplierId, Object.keys(suppliers).length, Object.keys(variants).length],
+    queryFn: async () =>
+      ((await posApi.listPurchaseOrders(supplierId ? `supplier_id=${encodeURIComponent(supplierId)}` : "")) ?? [])
+        .map((o) => orderFromApi(o, { suppliers, variants })),
     enabled,
   });
 }
 
-export function useSupplierReturns({ suppliers = {}, variants = {}, orders = {}, enabled = true } = {}) {
+/** One order by id: the deep link must not depend on the list page. */
+export function usePurchaseOrder(orderId, { suppliers = {}, enabled = true } = {}) {
   return useQuery({
-    queryKey: [...RETURNS_KEY, Object.keys(suppliers).length, Object.keys(variants).length, Object.keys(orders).length],
-    queryFn: async () => ((await posApi.listSupplierReturns()) ?? []).map((r) => returnFromApi(r, { suppliers, variants, orders })),
+    queryKey: [...ORDERS_KEY, "one", orderId],
+    queryFn: async () => orderFromApi(await posApi.getPurchaseOrder(orderId), { suppliers }),
+    enabled: enabled && Boolean(orderId),
+  });
+}
+
+export function useSupplier(supplierId, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: [...SUPPLIERS_KEY, "one", supplierId],
+    queryFn: async () => supplierFromApi(await posApi.getSupplier(supplierId)),
+    enabled: enabled && Boolean(supplierId),
+  });
+}
+
+/** Server summary (reconciled ledger figures), never a client re-sum. */
+export function usePurchasesSummary({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: SUMMARY_KEY,
+    queryFn: async () => summaryFromApi(await posApi.purchaseOrdersSummary()),
     enabled,
   });
 }
 
-export function useSupplierPayments() {
-  return useQuery({ queryKey: PAYMENTS_KEY, queryFn: async () => (await posApi.listSupplierPayments()) ?? [] });
+/** Server payables aging (net FIFO balances), optionally one supplier. */
+export function usePayablesAging({ supplierId = "", enabled = true } = {}) {
+  return useQuery({
+    queryKey: [...AGING_KEY, supplierId],
+    queryFn: async () => agingFromApi(await posApi.supplierPaymentsAging(supplierId)),
+    enabled,
+  });
+}
+
+/** Barcode labels for one order: copies = GOOD quantity, server-counted. */
+export function useBarcodeLabels(orderId, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["cashier", "barcode-labels", orderId],
+    queryFn: async () => barcodeLabelsFromApi(await posApi.purchaseOrderBarcodeLabels(orderId)),
+    enabled: enabled && Boolean(orderId),
+  });
+}
+
+/** The order document as the server renders it (totals, WhatsApp text). */
+export function usePurchaseDocument(orderId, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["cashier", "purchase-document", orderId],
+    queryFn: () => posApi.purchaseOrderDocument(orderId),
+    enabled: enabled && Boolean(orderId),
+  });
+}
+
+export function useSupplierReturns({ suppliers = {}, variants = {}, orders = {}, enabled = true, supplierId = "" } = {}) {
+  return useQuery({
+    queryKey: [...RETURNS_KEY, supplierId, Object.keys(suppliers).length, Object.keys(variants).length, Object.keys(orders).length],
+    queryFn: async () =>
+      ((await posApi.listSupplierReturns(supplierId ? `supplier_id=${encodeURIComponent(supplierId)}` : "")) ?? [])
+        .map((r) => returnFromApi(r, { suppliers, variants, orders })),
+    enabled,
+  });
+}
+
+export function useSupplierPayments({ enabled = true, supplierId = "", purchaseOrderId = "" } = {}) {
+  const query = [
+    supplierId ? `supplier_id=${encodeURIComponent(supplierId)}` : "",
+    purchaseOrderId ? `purchase_order_id=${encodeURIComponent(purchaseOrderId)}` : "",
+  ].filter(Boolean).join("&");
+  return useQuery({
+    queryKey: [...PAYMENTS_KEY, supplierId, purchaseOrderId],
+    queryFn: async () => (await posApi.listSupplierPayments(query)) ?? [],
+    enabled,
+  });
 }
 
 function useRefresh() {
@@ -67,7 +136,7 @@ function useRefresh() {
   // Receiving changes stock and a payment/refund changes the drawer, so everything derived from them is re-read.
   return () =>
     Promise.all(
-      [SUPPLIERS_KEY, ORDERS_KEY, RETURNS_KEY, PAYMENTS_KEY, CATALOG_KEY, SHIFTS_KEY, SHIFT_STATE_KEY, ["cashier", "goods-receipts"]].map((queryKey) =>
+      [SUPPLIERS_KEY, ORDERS_KEY, RETURNS_KEY, PAYMENTS_KEY, SUMMARY_KEY, AGING_KEY, CATALOG_KEY, SHIFTS_KEY, SHIFT_STATE_KEY, ["cashier", "goods-receipts"], ["cashier", "barcode-labels"], ["cashier", "purchase-document"]].map((queryKey) =>
         qc.invalidateQueries({ queryKey }),
       ),
     );
@@ -133,6 +202,18 @@ export const useConfirmGoodsReceipt = () =>
 export const useCancelPurchaseOrder = () => useIntentMutation(({ id }, intent) => posApi.cancelPurchaseOrder(id, intent));
 export const useReceivePurchaseOrder = () => useIntentMutation(({ id }, intent) => posApi.receivePurchaseOrder(id, intent));
 export const usePaySupplier = () => useIntentMutation(({ payload }, intent) => posApi.createSupplierPayment(payload, intent));
+export const useUpdatePurchaseOrder = () =>
+  useIntentMutation(({ id, payload }, intent) => posApi.updatePurchaseOrder(id, payload, intent));
+export const useCloseShortPurchaseOrder = () =>
+  useIntentMutation(({ id, payload }, intent) => posApi.closeShortPurchaseOrder(id, payload, intent));
+export const useApprovePurchaseOrder = () =>
+  useIntentMutation(({ id }, intent) => posApi.approvePurchaseOrder(id, intent));
+export const useAssignMissingBarcodes = () =>
+  useIntentMutation(({ id }, intent) => posApi.assignMissingBarcodes(id, intent));
+export const useSendPurchaseOrder = () =>
+  useIntentMutation(({ id, payload }, intent) => posApi.sendPurchaseOrder(id, payload, intent));
+export const useReverseSupplierPayment = () =>
+  useIntentMutation(({ id, payload }, intent) => posApi.reverseSupplierPayment(id, payload, intent));
 export const useCreateSupplierReturn = () => useIntentMutation(({ payload }, intent) => posApi.createSupplierReturn(payload, intent));
 export const useAcceptSupplierReturn = () =>
   useIntentMutation(({ id, payload = {} }, intent) => posApi.acceptSupplierReturn(id, payload, intent));

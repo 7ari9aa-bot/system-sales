@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 848,
-    "sha256": "1d19f86c8458813a7de138bf59f0772f1f6196cda3e177e5c246f82e5c3a7475",
-    "typed_operations": 477
+    "operations": 860,
+    "sha256": "3580fe1541ce9148ca590d2eba78953a77c9d6ad11ab0ac9552d5d75387b4199",
+    "typed_operations": 488
   },
   "spec": {
     "components": {
@@ -1635,6 +1635,167 @@
             "tool_policy"
           ],
           "title": "AgentVersionOut",
+          "type": "object"
+        },
+        "AgingDocumentOut": {
+          "properties": {
+            "balance": {
+              "title": "Balance",
+              "type": "string"
+            },
+            "bucket": {
+              "title": "Bucket",
+              "type": "string"
+            },
+            "days_overdue": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Days Overdue"
+            },
+            "due_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Due Date"
+            },
+            "number": {
+              "title": "Number",
+              "type": "string"
+            },
+            "order_date": {
+              "title": "Order Date",
+              "type": "string"
+            },
+            "purchase_order_id": {
+              "title": "Purchase Order Id",
+              "type": "string"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "supplier_id": {
+              "title": "Supplier Id",
+              "type": "string"
+            },
+            "supplier_invoice_ref": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Invoice Ref"
+            },
+            "supplier_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Name"
+            }
+          },
+          "required": [
+            "purchase_order_id",
+            "number",
+            "supplier_id",
+            "status",
+            "order_date",
+            "balance",
+            "bucket"
+          ],
+          "title": "AgingDocumentOut",
+          "type": "object"
+        },
+        "AgingOut": {
+          "properties": {
+            "as_of": {
+              "title": "As Of",
+              "type": "string"
+            },
+            "suppliers": {
+              "items": {
+                "$ref": "#/components/schemas/AgingSupplierOut"
+              },
+              "title": "Suppliers",
+              "type": "array"
+            },
+            "totals": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "title": "Totals",
+              "type": "object"
+            }
+          },
+          "required": [
+            "as_of",
+            "totals",
+            "suppliers"
+          ],
+          "title": "AgingOut",
+          "type": "object"
+        },
+        "AgingSupplierOut": {
+          "properties": {
+            "buckets": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "title": "Buckets",
+              "type": "object"
+            },
+            "documents": {
+              "items": {
+                "$ref": "#/components/schemas/AgingDocumentOut"
+              },
+              "title": "Documents",
+              "type": "array"
+            },
+            "supplier_id": {
+              "title": "Supplier Id",
+              "type": "string"
+            },
+            "supplier_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Name"
+            },
+            "total": {
+              "title": "Total",
+              "type": "string"
+            }
+          },
+          "required": [
+            "supplier_id",
+            "buckets",
+            "total",
+            "documents"
+          ],
+          "title": "AgingSupplierOut",
           "type": "object"
         },
         "AlertDestination": {
@@ -3335,6 +3496,106 @@
             }
           },
           "title": "BackfillRequest",
+          "type": "object"
+        },
+        "BarcodeLabelOut": {
+          "properties": {
+            "barcode": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Barcode"
+            },
+            "color": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Color"
+            },
+            "copies": {
+              "title": "Copies",
+              "type": "integer"
+            },
+            "needs_barcode": {
+              "title": "Needs Barcode",
+              "type": "boolean"
+            },
+            "product_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Id"
+            },
+            "product_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Name"
+            },
+            "selling_price": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Selling Price"
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size"
+            },
+            "sku": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sku"
+            },
+            "variant_id": {
+              "title": "Variant Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "variant_id",
+            "needs_barcode",
+            "copies"
+          ],
+          "title": "BarcodeLabelOut",
           "type": "object"
         },
         "BarcodesOut": {
@@ -14024,6 +14285,30 @@
               "title": "Condition",
               "type": "string"
             },
+            "lot_code": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lot Code"
+            },
+            "lot_expires_at": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lot Expires At"
+            },
             "note": {
               "anyOf": [
                 {
@@ -14069,6 +14354,28 @@
         },
         "GoodsReceiptLineOut": {
           "properties": {
+            "barcode": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Barcode"
+            },
+            "color": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Color"
+            },
             "condition": {
               "title": "Condition",
               "type": "string"
@@ -14081,6 +14388,61 @@
               "title": "Line Total",
               "type": "string"
             },
+            "lot_code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lot Code"
+            },
+            "lot_expires_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lot Expires At"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "product_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Id"
+            },
+            "product_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Name"
+            },
             "purchase_order_line_id": {
               "title": "Purchase Order Line Id",
               "type": "string"
@@ -14088,6 +14450,39 @@
             "quantity": {
               "title": "Quantity",
               "type": "integer"
+            },
+            "selling_price": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Selling Price"
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size"
+            },
+            "sku": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sku"
             },
             "unit_cost": {
               "title": "Unit Cost",
@@ -14157,6 +14552,17 @@
               ],
               "title": "Received At"
             },
+            "received_by_user_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Received By User Id"
+            },
             "status": {
               "title": "Status",
               "type": "string"
@@ -14177,6 +14583,38 @@
             "received_at"
           ],
           "title": "GoodsReceiptOut",
+          "type": "object"
+        },
+        "GoodsReceiptPatch": {
+          "properties": {
+            "lines": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/GoodsReceiptLineIn"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lines"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "maxLength": 2000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            }
+          },
+          "title": "GoodsReceiptPatch",
           "type": "object"
         },
         "GrantIn": {
@@ -19501,6 +19939,173 @@
           "title": "MyAccessOut",
           "type": "object"
         },
+        "NewModelIn": {
+          "properties": {
+            "brand_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Brand Id"
+            },
+            "category_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            },
+            "material": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Material"
+            },
+            "season": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Season"
+            },
+            "slug": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Slug"
+            },
+            "title": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Title",
+              "type": "string"
+            },
+            "unit_cost": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Unit Cost"
+            },
+            "variants": {
+              "items": {
+                "$ref": "#/components/schemas/NewModelVariantIn"
+              },
+              "maxItems": 500,
+              "minItems": 1,
+              "title": "Variants",
+              "type": "array"
+            }
+          },
+          "required": [
+            "title",
+            "variants"
+          ],
+          "title": "NewModelIn",
+          "type": "object"
+        },
+        "NewModelVariantIn": {
+          "properties": {
+            "auto_barcode": {
+              "default": false,
+              "title": "Auto Barcode",
+              "type": "boolean"
+            },
+            "barcode": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Barcode"
+            },
+            "option_values": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "title": "Option Values",
+              "type": "object"
+            },
+            "quantity": {
+              "maxLength": 10,
+              "minLength": 1,
+              "title": "Quantity",
+              "type": "string"
+            },
+            "selling_price": {
+              "maxLength": 20,
+              "minLength": 1,
+              "title": "Selling Price",
+              "type": "string"
+            },
+            "sku": {
+              "anyOf": [
+                {
+                  "maxLength": 63,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sku"
+            },
+            "unit_cost": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Unit Cost"
+            }
+          },
+          "required": [
+            "quantity",
+            "selling_price"
+          ],
+          "title": "NewModelVariantIn",
+          "type": "object"
+        },
         "NoteBody": {
           "properties": {
             "body": {
@@ -21073,8 +21678,20 @@
               "title": "Amount",
               "type": "string"
             },
+            "cheque_due_date": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cheque Due Date"
+            },
             "method": {
-              "pattern": "^(cash|card|wallet|bank_transfer)$",
+              "pattern": "^(cash|card|wallet|bank_transfer|cheque)$",
               "title": "Method",
               "type": "string"
             },
@@ -21113,6 +21730,18 @@
                 }
               ],
               "title": "Purchase Order Id"
+            },
+            "reference": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reference"
             },
             "session_id": {
               "anyOf": [
@@ -21216,6 +21845,28 @@
               "title": "Amount",
               "type": "string"
             },
+            "cheque_due_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cheque Due Date"
+            },
+            "created_by_user_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created By User Id"
+            },
             "id": {
               "title": "Id",
               "type": "string"
@@ -21249,6 +21900,28 @@
                 }
               ],
               "title": "Purchase Order Id"
+            },
+            "reference": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reference"
+            },
+            "reverses_payment_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reverses Payment Id"
             },
             "session_id": {
               "anyOf": [
@@ -21342,6 +22015,17 @@
               "title": "Amount",
               "type": "string"
             },
+            "cheque_due_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cheque Due Date"
+            },
             "created_by_user_id": {
               "anyOf": [
                 {
@@ -21386,6 +22070,17 @@
                 }
               ],
               "title": "Purchase Order Id"
+            },
+            "reference": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reference"
             },
             "reverses_payment_id": {
               "anyOf": [
@@ -22297,15 +22992,398 @@
           "title": "PlatformInvitation",
           "type": "object"
         },
+        "PoCloseShortIn": {
+          "properties": {
+            "reason": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Reason",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "title": "PoCloseShortIn",
+          "type": "object"
+        },
+        "PoDocumentLineOut": {
+          "properties": {
+            "barcode": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Barcode"
+            },
+            "color": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Color"
+            },
+            "line_total": {
+              "title": "Line Total",
+              "type": "string"
+            },
+            "product_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Id"
+            },
+            "product_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Name"
+            },
+            "quantity": {
+              "title": "Quantity",
+              "type": "integer"
+            },
+            "quantity_closed_short": {
+              "title": "Quantity Closed Short",
+              "type": "integer"
+            },
+            "quantity_received": {
+              "title": "Quantity Received",
+              "type": "integer"
+            },
+            "selling_price": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Selling Price"
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size"
+            },
+            "sku": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sku"
+            },
+            "unit_cost": {
+              "title": "Unit Cost",
+              "type": "string"
+            },
+            "variant_id": {
+              "title": "Variant Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "variant_id",
+            "quantity",
+            "quantity_received",
+            "quantity_closed_short",
+            "unit_cost",
+            "line_total"
+          ],
+          "title": "PoDocumentLineOut",
+          "type": "object"
+        },
+        "PoDocumentOut": {
+          "properties": {
+            "discount_amount": {
+              "title": "Discount Amount",
+              "type": "string"
+            },
+            "due_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Due Date"
+            },
+            "expected_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expected At"
+            },
+            "freight_amount": {
+              "title": "Freight Amount",
+              "type": "string"
+            },
+            "goods_total": {
+              "title": "Goods Total",
+              "type": "string"
+            },
+            "grand_total": {
+              "title": "Grand Total",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "lines": {
+              "items": {
+                "$ref": "#/components/schemas/PoDocumentLineOut"
+              },
+              "title": "Lines",
+              "type": "array"
+            },
+            "message_text": {
+              "title": "Message Text",
+              "type": "string"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "number": {
+              "title": "Number",
+              "type": "string"
+            },
+            "order_date": {
+              "title": "Order Date",
+              "type": "string"
+            },
+            "payment_terms_days": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Payment Terms Days"
+            },
+            "sent_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sent At"
+            },
+            "sent_channel": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sent Channel"
+            },
+            "sent_count": {
+              "title": "Sent Count",
+              "type": "integer"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "supplier": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier"
+            },
+            "supplier_invoice_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Invoice Date"
+            },
+            "supplier_invoice_ref": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Invoice Ref"
+            },
+            "vat_amount": {
+              "title": "Vat Amount",
+              "type": "string"
+            },
+            "vat_included": {
+              "title": "Vat Included",
+              "type": "boolean"
+            },
+            "vat_rate": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vat Rate"
+            },
+            "whatsapp_url": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Whatsapp Url"
+            }
+          },
+          "required": [
+            "id",
+            "number",
+            "status",
+            "order_date",
+            "lines",
+            "goods_total",
+            "vat_amount",
+            "vat_included",
+            "discount_amount",
+            "freight_amount",
+            "grand_total",
+            "sent_count",
+            "message_text"
+          ],
+          "title": "PoDocumentOut",
+          "type": "object"
+        },
         "PoIn": {
           "properties": {
+            "discount_amount": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Discount Amount"
+            },
+            "due_date": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Due Date"
+            },
+            "expected_at": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expected At"
+            },
+            "freight_amount": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Freight Amount"
+            },
             "lines": {
               "items": {
                 "$ref": "#/components/schemas/PoLineIn"
               },
               "maxItems": 200,
-              "minItems": 1,
               "title": "Lines",
+              "type": "array"
+            },
+            "new_models": {
+              "items": {
+                "$ref": "#/components/schemas/NewModelIn"
+              },
+              "maxItems": 50,
+              "title": "New Models",
               "type": "array"
             },
             "note": {
@@ -22332,6 +23410,19 @@
               ],
               "title": "Order Date"
             },
+            "payment_terms_days": {
+              "anyOf": [
+                {
+                  "maximum": 3650.0,
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Payment Terms Days"
+            },
             "receive_now": {
               "default": false,
               "title": "Receive Now",
@@ -22349,6 +23440,30 @@
               ],
               "title": "Supplier Id"
             },
+            "supplier_invoice_date": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Invoice Date"
+            },
+            "supplier_invoice_ref": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Invoice Ref"
+            },
             "supplier_name": {
               "anyOf": [
                 {
@@ -22360,6 +23475,35 @@
                 }
               ],
               "title": "Supplier Name"
+            },
+            "vat_amount": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vat Amount"
+            },
+            "vat_included": {
+              "default": false,
+              "title": "Vat Included",
+              "type": "boolean"
+            },
+            "vat_rate": {
+              "anyOf": [
+                {
+                  "maxLength": 10,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vat Rate"
             },
             "warehouse_id": {
               "anyOf": [
@@ -22374,9 +23518,6 @@
               "title": "Warehouse Id"
             }
           },
-          "required": [
-            "lines"
-          ],
           "title": "PoIn",
           "type": "object"
         },
@@ -22410,6 +23551,17 @@
         },
         "PoLineOut": {
           "properties": {
+            "barcode": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Barcode"
+            },
             "color": {
               "anyOf": [
                 {
@@ -22436,6 +23588,17 @@
               "title": "Line Total",
               "type": "string"
             },
+            "product_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Id"
+            },
             "product_name": {
               "anyOf": [
                 {
@@ -22451,10 +23614,31 @@
               "title": "Quantity",
               "type": "integer"
             },
+            "quantity_closed_short": {
+              "default": 0,
+              "title": "Quantity Closed Short",
+              "type": "integer"
+            },
             "quantity_received": {
               "default": 0,
               "title": "Quantity Received",
               "type": "integer"
+            },
+            "quantity_received_good": {
+              "default": 0,
+              "title": "Quantity Received Good",
+              "type": "integer"
+            },
+            "selling_price": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Selling Price"
             },
             "size": {
               "anyOf": [
@@ -22466,6 +23650,17 @@
                 }
               ],
               "title": "Size"
+            },
+            "sku": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sku"
             },
             "unit_cost": {
               "title": "Unit Cost",
@@ -22487,9 +23682,64 @@
         },
         "PoOut": {
           "properties": {
+            "approved_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approved At"
+            },
+            "approved_by_user_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approved By User Id"
+            },
             "balance": {
               "title": "Balance",
               "type": "string"
+            },
+            "cancelled_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cancelled At"
+            },
+            "close_short_reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Close Short Reason"
+            },
+            "closed_short_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Closed Short At"
             },
             "created_by_user_id": {
               "anyOf": [
@@ -22502,9 +23752,51 @@
               ],
               "title": "Created By User Id"
             },
+            "discount_amount": {
+              "default": "0.00",
+              "title": "Discount Amount",
+              "type": "string"
+            },
+            "due_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Due Date"
+            },
+            "expected_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expected At"
+            },
+            "freight_amount": {
+              "default": "0.00",
+              "title": "Freight Amount",
+              "type": "string"
+            },
+            "grand_total": {
+              "default": "0.00",
+              "title": "Grand Total",
+              "type": "string"
+            },
             "id": {
               "title": "Id",
               "type": "string"
+            },
+            "is_overdue": {
+              "default": false,
+              "title": "Is Overdue",
+              "type": "boolean"
             },
             "lines": {
               "items": {
@@ -22540,6 +23832,17 @@
               "title": "Payment Status",
               "type": "string"
             },
+            "payment_terms_days": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Payment Terms Days"
+            },
             "received_at": {
               "anyOf": [
                 {
@@ -22550,6 +23853,33 @@
                 }
               ],
               "title": "Received At"
+            },
+            "sent_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sent At"
+            },
+            "sent_channel": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sent Channel"
+            },
+            "sent_count": {
+              "default": 0,
+              "title": "Sent Count",
+              "type": "integer"
             },
             "status": {
               "title": "Status",
@@ -22566,9 +23896,74 @@
               ],
               "title": "Supplier Id"
             },
+            "supplier_invoice_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Invoice Date"
+            },
+            "supplier_invoice_ref": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Invoice Ref"
+            },
+            "supplier_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Name"
+            },
+            "supplier_status": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Status"
+            },
             "total": {
               "title": "Total",
               "type": "string"
+            },
+            "vat_amount": {
+              "default": "0.00",
+              "title": "Vat Amount",
+              "type": "string"
+            },
+            "vat_included": {
+              "default": false,
+              "title": "Vat Included",
+              "type": "boolean"
+            },
+            "vat_rate": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vat Rate"
             },
             "warehouse_id": {
               "title": "Warehouse Id",
@@ -22592,6 +23987,319 @@
             "lines"
           ],
           "title": "PoOut",
+          "type": "object"
+        },
+        "PoPatch": {
+          "properties": {
+            "discount_amount": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Discount Amount"
+            },
+            "due_date": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Due Date"
+            },
+            "expected_at": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expected At"
+            },
+            "freight_amount": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Freight Amount"
+            },
+            "lines": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/PoLineIn"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lines"
+            },
+            "new_models": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/NewModelIn"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "New Models"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "order_date": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Order Date"
+            },
+            "payment_terms_days": {
+              "anyOf": [
+                {
+                  "maximum": 3650.0,
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Payment Terms Days"
+            },
+            "supplier_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Id"
+            },
+            "supplier_invoice_date": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Invoice Date"
+            },
+            "supplier_invoice_ref": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Invoice Ref"
+            },
+            "supplier_name": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Name"
+            },
+            "vat_amount": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vat Amount"
+            },
+            "vat_included": {
+              "default": false,
+              "title": "Vat Included",
+              "type": "boolean"
+            },
+            "vat_rate": {
+              "anyOf": [
+                {
+                  "maxLength": 10,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vat Rate"
+            },
+            "warehouse_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warehouse Id"
+            }
+          },
+          "title": "PoPatch",
+          "type": "object"
+        },
+        "PoSendIn": {
+          "properties": {
+            "channel": {
+              "default": "manual",
+              "pattern": "^(whatsapp|email|print|manual)$",
+              "title": "Channel",
+              "type": "string"
+            }
+          },
+          "title": "PoSendIn",
+          "type": "object"
+        },
+        "PoSummaryOut": {
+          "properties": {
+            "balance": {
+              "default": "0.00",
+              "title": "Balance",
+              "type": "string"
+            },
+            "counts_by_status": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "title": "Counts By Status",
+              "type": "object"
+            },
+            "credit_returns": {
+              "default": "0.00",
+              "title": "Credit Returns",
+              "type": "string"
+            },
+            "due_next_7_days": {
+              "title": "Due Next 7 Days",
+              "type": "string"
+            },
+            "invoices_total": {
+              "default": 0,
+              "title": "Invoices Total",
+              "type": "integer"
+            },
+            "open_payable": {
+              "title": "Open Payable",
+              "type": "string"
+            },
+            "overdue": {
+              "title": "Overdue",
+              "type": "string"
+            },
+            "paid": {
+              "default": "0.00",
+              "title": "Paid",
+              "type": "string"
+            },
+            "partial_pending_orders": {
+              "default": 0,
+              "title": "Partial Pending Orders",
+              "type": "integer"
+            },
+            "partial_pending_quantity": {
+              "default": 0,
+              "title": "Partial Pending Quantity",
+              "type": "integer"
+            },
+            "partial_pending_value": {
+              "default": "0.00",
+              "title": "Partial Pending Value",
+              "type": "string"
+            },
+            "pieces_received": {
+              "default": 0,
+              "title": "Pieces Received",
+              "type": "integer"
+            },
+            "supplier_credit": {
+              "default": "0.00",
+              "title": "Supplier Credit",
+              "type": "string"
+            },
+            "total_received": {
+              "default": "0.00",
+              "title": "Total Received",
+              "type": "string"
+            },
+            "unallocated": {
+              "default": "0.00",
+              "title": "Unallocated",
+              "type": "string"
+            },
+            "unpaid_count": {
+              "default": 0,
+              "title": "Unpaid Count",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "counts_by_status",
+            "open_payable",
+            "overdue",
+            "due_next_7_days"
+          ],
+          "title": "PoSummaryOut",
           "type": "object"
         },
         "PolicyList": {
@@ -26085,6 +27793,17 @@
         },
         "ReturnOut": {
           "properties": {
+            "created_by_user_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created By User Id"
+            },
             "decided_at": {
               "anyOf": [
                 {
@@ -26152,6 +27871,17 @@
             "total": {
               "title": "Total",
               "type": "string"
+            },
+            "warehouse_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warehouse Id"
             }
           },
           "required": [
@@ -30063,6 +31793,18 @@
               ],
               "title": "Contact Name"
             },
+            "email": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Email"
+            },
             "name": {
               "maxLength": 255,
               "minLength": 1,
@@ -30081,6 +31823,19 @@
               ],
               "title": "Notes"
             },
+            "payment_terms_days": {
+              "anyOf": [
+                {
+                  "maximum": 3650.0,
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Payment Terms Days"
+            },
             "phone": {
               "anyOf": [
                 {
@@ -30092,6 +31847,18 @@
                 }
               ],
               "title": "Phone"
+            },
+            "tax_registration_number": {
+              "anyOf": [
+                {
+                  "maxLength": 31,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tax Registration Number"
             }
           },
           "required": [
@@ -30146,6 +31913,17 @@
               ],
               "title": "Contact Name"
             },
+            "email": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Email"
+            },
             "id": {
               "title": "Id",
               "type": "string"
@@ -30164,6 +31942,17 @@
                 }
               ],
               "title": "Notes"
+            },
+            "payment_terms_days": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Payment Terms Days"
             },
             "phone": {
               "anyOf": [
@@ -30189,6 +31978,17 @@
             "status": {
               "title": "Status",
               "type": "string"
+            },
+            "tax_registration_number": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tax Registration Number"
             }
           },
           "required": [
@@ -30255,6 +32055,18 @@
               ],
               "title": "Contact Name"
             },
+            "email": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Email"
+            },
             "name": {
               "anyOf": [
                 {
@@ -30280,6 +32092,19 @@
               ],
               "title": "Notes"
             },
+            "payment_terms_days": {
+              "anyOf": [
+                {
+                  "maximum": 3650.0,
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Payment Terms Days"
+            },
             "phone": {
               "anyOf": [
                 {
@@ -30303,6 +32128,18 @@
                 }
               ],
               "title": "Status"
+            },
+            "tax_registration_number": {
+              "anyOf": [
+                {
+                  "maxLength": 31,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tax Registration Number"
             }
           },
           "title": "SupplierPatch",
@@ -63198,6 +65035,343 @@
             }
           },
           "summary": "Get Goods Receipt",
+          "tags": [
+            "purchasing"
+          ]
+        },
+        "patch": {
+          "operationId": "update_goods_receipt_draft_api_v1_goods_receipts__receipt_id__patch",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "receipt_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Receipt Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoodsReceiptPatch"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/GoodsReceiptOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Update Goods Receipt Draft",
+          "tags": [
+            "purchasing"
+          ]
+        }
+      },
+      "/api/v1/goods-receipts/{receipt_id}/barcode-labels": {
+        "get": {
+          "operationId": "goods_receipt_barcode_labels_api_v1_goods_receipts__receipt_id__barcode_labels_get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "receipt_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Receipt Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "items": {
+                      "$ref": "#/components/schemas/BarcodeLabelOut"
+                    },
+                    "title": "Response Goods Receipt Barcode Labels Api V1 Goods Receipts  Receipt Id  Barcode Labels Get",
+                    "type": "array"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Goods Receipt Barcode Labels",
+          "tags": [
+            "purchasing"
+          ]
+        }
+      },
+      "/api/v1/goods-receipts/{receipt_id}/barcode-labels/assign-missing": {
+        "post": {
+          "operationId": "goods_receipt_assign_barcodes_api_v1_goods_receipts__receipt_id__barcode_labels_assign_missing_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "receipt_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Receipt Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "items": {
+                      "$ref": "#/components/schemas/BarcodeLabelOut"
+                    },
+                    "title": "Response Goods Receipt Assign Barcodes Api V1 Goods Receipts  Receipt Id  Barcode Labels Assign Missing Post",
+                    "type": "array"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Goods Receipt Assign Barcodes",
           "tags": [
             "purchasing"
           ]
@@ -108341,7 +110515,7 @@
               "schema": {
                 "anyOf": [
                   {
-                    "pattern": "^(draft|approved|sent|received|partially_received|cancelled)$",
+                    "pattern": "^(draft|approved|sent|received|partially_received|closed_short|cancelled)$",
                     "type": "string"
                   },
                   {
@@ -108349,6 +110523,67 @@
                   }
                 ],
                 "title": "Status"
+              }
+            },
+            {
+              "in": "query",
+              "name": "search",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 255,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Search"
+              }
+            },
+            {
+              "in": "query",
+              "name": "date_from",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Date From"
+              }
+            },
+            {
+              "in": "query",
+              "name": "date_to",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Date To"
+              }
+            },
+            {
+              "in": "query",
+              "name": "overdue_only",
+              "required": false,
+              "schema": {
+                "default": false,
+                "title": "Overdue Only",
+                "type": "boolean"
               }
             },
             {
@@ -108576,6 +110811,301 @@
           ]
         }
       },
+      "/api/v1/purchase-orders/export.csv": {
+        "get": {
+          "description": "The purchases list as CSV (same filters as the list endpoint).\n\nEvery matching row, walked in pages — the old single limit=1000 read\nsilently truncated the export. Balances are the NET document\nbalances (FIFO pool settled), same as the screen.",
+          "operationId": "export_purchase_orders_csv_api_v1_purchase_orders_export_csv_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "supplier_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Supplier Id"
+              }
+            },
+            {
+              "in": "query",
+              "name": "status",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "pattern": "^(draft|approved|sent|received|partially_received|closed_short|cancelled)$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Status"
+              }
+            },
+            {
+              "in": "query",
+              "name": "search",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 255,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Search"
+              }
+            },
+            {
+              "in": "query",
+              "name": "date_from",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Date From"
+              }
+            },
+            {
+              "in": "query",
+              "name": "date_to",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Date To"
+              }
+            },
+            {
+              "in": "query",
+              "name": "payment",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "pattern": "^(unpaid|partial|paid)$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payment"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Export Purchase Orders Csv",
+          "tags": [
+            "purchasing"
+          ]
+        }
+      },
+      "/api/v1/purchase-orders/summary": {
+        "get": {
+          "operationId": "purchase_orders_summary_api_v1_purchase_orders_summary_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/PoSummaryOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Purchase Orders Summary",
+          "tags": [
+            "purchasing"
+          ]
+        }
+      },
       "/api/v1/purchase-orders/{order_id}": {
         "get": {
           "operationId": "get_purchase_order_api_v1_purchase_orders__order_id__get",
@@ -108678,6 +111208,121 @@
             }
           },
           "summary": "Get Purchase Order",
+          "tags": [
+            "purchasing"
+          ]
+        },
+        "patch": {
+          "operationId": "update_purchase_order_draft_api_v1_purchase_orders__order_id__patch",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoPatch"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/PoOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Update Purchase Order Draft",
           "tags": [
             "purchasing"
           ]
@@ -108790,6 +111435,228 @@
           ]
         }
       },
+      "/api/v1/purchase-orders/{order_id}/barcode-labels": {
+        "get": {
+          "operationId": "purchase_order_barcode_labels_api_v1_purchase_orders__order_id__barcode_labels_get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "items": {
+                      "$ref": "#/components/schemas/BarcodeLabelOut"
+                    },
+                    "title": "Response Purchase Order Barcode Labels Api V1 Purchase Orders  Order Id  Barcode Labels Get",
+                    "type": "array"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Purchase Order Barcode Labels",
+          "tags": [
+            "purchasing"
+          ]
+        }
+      },
+      "/api/v1/purchase-orders/{order_id}/barcode-labels/assign-missing": {
+        "post": {
+          "operationId": "purchase_order_assign_barcodes_api_v1_purchase_orders__order_id__barcode_labels_assign_missing_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "items": {
+                      "$ref": "#/components/schemas/BarcodeLabelOut"
+                    },
+                    "title": "Response Purchase Order Assign Barcodes Api V1 Purchase Orders  Order Id  Barcode Labels Assign Missing Post",
+                    "type": "array"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Purchase Order Assign Barcodes",
+          "tags": [
+            "purchasing"
+          ]
+        }
+      },
       "/api/v1/purchase-orders/{order_id}/cancel": {
         "post": {
           "operationId": "cancel_purchase_order_api_v1_purchase_orders__order_id__cancel_post",
@@ -108892,6 +111759,230 @@
             }
           },
           "summary": "Cancel Purchase Order",
+          "tags": [
+            "purchasing"
+          ]
+        }
+      },
+      "/api/v1/purchase-orders/{order_id}/close-short": {
+        "post": {
+          "operationId": "close_short_purchase_order_api_v1_purchase_orders__order_id__close_short_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoCloseShortIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/PoOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Close Short Purchase Order",
+          "tags": [
+            "purchasing"
+          ]
+        }
+      },
+      "/api/v1/purchase-orders/{order_id}/document": {
+        "get": {
+          "operationId": "purchase_order_document_api_v1_purchase_orders__order_id__document_get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/PoDocumentOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Purchase Order Document",
           "tags": [
             "purchasing"
           ]
@@ -109225,6 +112316,124 @@
             }
           },
           "summary": "Receive Purchase Order",
+          "tags": [
+            "purchasing"
+          ]
+        }
+      },
+      "/api/v1/purchase-orders/{order_id}/send": {
+        "post": {
+          "description": "Record the merchant's send tap; the system itself sends nothing.",
+          "operationId": "send_purchase_order_api_v1_purchase_orders__order_id__send_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoSendIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/PoOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Send Purchase Order",
           "tags": [
             "purchasing"
           ]
@@ -118062,6 +121271,137 @@
             }
           },
           "summary": "Create Supplier Payment",
+          "tags": [
+            "purchasing"
+          ]
+        }
+      },
+      "/api/v1/supplier-payments/aging": {
+        "get": {
+          "operationId": "supplier_payables_aging_api_v1_supplier_payments_aging_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "as_of",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "As Of"
+              }
+            },
+            {
+              "in": "query",
+              "name": "supplier_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Supplier Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/AgingOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Supplier Payables Aging",
           "tags": [
             "purchasing"
           ]

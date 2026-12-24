@@ -17,6 +17,19 @@ for (const route of SCREENS) {
     await page.setViewportSize({ width: 1024, height: 700 });
     await mockCashierDay(page);
     await page.goto(route, { waitUntil: "networkidle" });
+    if (route === "/cashier/purchases") {
+      // Purchases 100% replaced the collapsible FilterPanel with one always-visible
+      // filter line (search + supplier/receipt/payment picks, all h-9); there is no
+      // "فلاتر البحث" toggle to measure, so measure that line's controls instead.
+      await expect(page.locator('[role="search"]')).toBeVisible({ timeout: 8000 });
+      const sizes = await page.evaluate(() =>
+        [...document.querySelectorAll('[role="search"] button, [role="search"] input')]
+          .map((b) => { const r = b.getBoundingClientRect(); return { name: (b.getAttribute("aria-label") || b.textContent).trim().slice(0, 14), h: Math.round(r.height), w: Math.round(r.width) }; }),
+      );
+      expect(sizes.length, `${route}: no filter control found, so this screen is not being checked`).toBeGreaterThan(0);
+      for (const s of sizes) expect(s.h, `${route}: "${s.name}" is ${s.w}x${s.h}`).toBeGreaterThanOrEqual(MIN);
+      return;
+    }
     // networkidle can settle before the lazy screen chunk paints its filter panel
     await expect(page.getByRole("button", { name: /فلاتر البحث|Search filters/ }).first()).toBeVisible({ timeout: 8000 });
     const sizes = await page.evaluate(() =>
