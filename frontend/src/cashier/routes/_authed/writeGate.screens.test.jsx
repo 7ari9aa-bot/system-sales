@@ -55,7 +55,7 @@ describe("the suppliers screen honours inventory:write", () => {
   });
 
   it("refuses a supplier payment before it is sent", () => {
-    const payGuard = suppliers.indexOf('if (!canWrite) {\n      toast.error("اطلب من صاحب المحل يفتح لك صلاحية سداد الموردين');
+    const payGuard = suppliers.indexOf('if (!mayPurchase(access, "pay")) {\n      toast.error("اطلب من صاحب المحل يفتح لك صلاحية سداد الموردين');
     expect(payGuard).toBeGreaterThan(-1);
     expect(payGuard).toBeLessThan(suppliers.indexOf("paySupplier.mutate"));
   });
@@ -66,7 +66,8 @@ describe("purchases and supplier returns honour inventory:write (deep-audit D-06
   const returns = read("cashier/routes/_authed/supplier-returns.jsx");
 
   it("both screens read the code the purchasing routes require", () => {
-    expect(purchases).toMatch(/mayWrite\(access, INVENTORY_WRITE\)/);
+    expect(purchases).toMatch(/mayPurchase\(access, "write"\)/);
+    expect(purchases).toMatch(/mayPurchase\(access, "pay"\)/);
     expect(returns).toMatch(/mayWrite\(access, INVENTORY_WRITE\)/);
     expect(purchases).toContain('data-testid={canWrite ? undefined : "purchase-create-readonly"}');
     expect(returns).toContain('data-testid={canWrite ? undefined : "supplier-return-create-readonly"}');

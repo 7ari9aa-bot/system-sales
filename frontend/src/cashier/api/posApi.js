@@ -326,6 +326,31 @@ export const posApi = {
   createSupplierReturn: async (payload, intent) => post("/supplier-returns", payload, needIntent(intent)),
   acceptSupplierReturn: async (id, body, intent) => post(`/supplier-returns/${seg(id)}/accept`, body ?? {}, needIntent(intent)),
   rejectSupplierReturn: async (id, intent) => post(`/supplier-returns/${seg(id)}/reject`, undefined, needIntent(intent)),
+  // Purchases 100% (SPEC 2026-12-23): draft edit, close-short, mark-sent
+  // (the send itself is the person's tap in WhatsApp/print — never auto),
+  // and payment reversal. Same intent discipline as every money call.
+  updatePurchaseOrder: async (id, payload, intent) =>
+    api(`/purchase-orders/${seg(id)}`, { method: "PATCH", body: payload, headers: needIntent(intent) }),
+  closeShortPurchaseOrder: async (id, payload, intent) =>
+    post(`/purchase-orders/${seg(id)}/close-short`, payload ?? {}, needIntent(intent)),
+  sendPurchaseOrder: async (id, payload, intent) =>
+    post(`/purchase-orders/${seg(id)}/send`, payload ?? {}, needIntent(intent)),
+  reverseSupplierPayment: async (id, payload, intent) =>
+    post(`/supplier-payments/${seg(id)}/reverse`, payload ?? {}, needIntent(intent)),
+  // Purchases 100% read models: the server summary/aging/document/labels
+  // are the truth — the screens must not re-derive them from a list page.
+  getPurchaseOrder: (id) => api(`/purchase-orders/${seg(id)}`),
+  purchaseOrdersSummary: () => api("/purchase-orders/summary"),
+  supplierPaymentsAging: (supplierId = "") =>
+    api(`/supplier-payments/aging${supplierId ? `?supplier_id=${seg(supplierId)}` : ""}`),
+  exportPurchaseOrdersCsv: (query = "") =>
+    api(`/purchase-orders/export.csv${query ? `?${query}` : ""}`, { responseType: "text" }),
+  purchaseOrderDocument: (id) => api(`/purchase-orders/${seg(id)}/document`),
+  purchaseOrderBarcodeLabels: (id) => api(`/purchase-orders/${seg(id)}/barcode-labels`),
+  assignMissingBarcodes: async (id, intent) =>
+    post(`/purchase-orders/${seg(id)}/barcode-labels/assign-missing`, {}, needIntent(intent)),
+  approvePurchaseOrder: async (id, intent) =>
+    post(`/purchase-orders/${seg(id)}/approve`, undefined, needIntent(intent)),
   variantCost: (id) => api(`/variant-costs/${seg(id)}`),
   variantCostHistory: (id) => api(`/variant-costs/${seg(id)}/history`),
 

@@ -1599,6 +1599,16 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
   };
   const supplier = await api("POST", "/suppliers", { name: `Supplier ${sfx}` });
   expect(await onHand(), "mk() put 10 on the shelf").toBe(10);
+  // A credit return settles payable and cannot exceed it (Purchases 100%):
+  // receive 5 x 40 from this supplier first, so 200 is owed and the shelf
+  // holds 15 — the returns below (2 x 40, then 3 x 40) settle against it.
+  await api("POST", "/purchase-orders", {
+    supplier_id: supplier.id,
+    warehouse_id: wh.id,
+    lines: [{ variant_id: vA.id, quantity: "5", unit_cost: "40" }],
+    receive_now: true,
+  });
+  expect(await onHand(), "the received invoice puts 5 more on the shelf").toBe(15);
 
   await page.goto("/cashier/supplier-returns", { waitUntil: "networkidle" });
   const main = page.locator("main:has(.cashier-root)");
@@ -1621,9 +1631,9 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
   await expect
     .poll(onHand, {
       message:
-        "the goods left the shelf the moment the return was recorded: 10 -> 8",
+        "the goods left the shelf the moment the return was recorded: 15 -> 13",
     })
-    .toBe(8);
+    .toBe(13);
   await expect(
     main,
     "the return waits for the supplier's decision",
@@ -1633,9 +1643,9 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
   await page.getByRole("alertdialog").getByRole("button", { name: "رفض المرتجع" }).click();
   await expect
     .poll(onHand, {
-      message: "a refusal puts the goods back on the shelf: 8 -> 10",
+      message: "a refusal puts the goods back on the shelf: 13 -> 15",
     })
-    .toBe(10);
+    .toBe(15);
 
   // A second return, this time the supplier ACCEPTS: the goods stay gone and the money moves.
   await main.getByRole("button", { name: /تسجيل مرتجع للمورد/ }).first().click();
@@ -1653,15 +1663,15 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
   await second.getByPlaceholder("0.00").fill("40");
   await second.getByRole("button", { name: "تسجيل المرتجع" }).click();
   await expect
-    .poll(onHand, { message: "3 more left the shelf: 10 -> 7" })
-    .toBe(7);
+    .poll(onHand, { message: "3 more left the shelf: 15 -> 12" })
+    .toBe(12);
   await main.getByRole("button", { name: "قبول" }).first().click();
   await page.getByRole("alertdialog").getByRole("button", { name: "قبول المرتجع" }).click();
   await expect(main, "accepted: the supplier owes 3 x 40 = 120").toContainText(
     "120.00",
     { timeout: 10000 },
   );
-  expect(await onHand(), "an acceptance must NOT put the goods back").toBe(7);
+  expect(await onHand(), "an acceptance must NOT put the goods back").toBe(12);
   expect(errs).toEqual([]);
 });
 
@@ -1771,7 +1781,11 @@ test("a purchase on the screen: scanned barcode, 5 x 30 received, the shelf grow
     .first()
     .click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox").first().click();
+  // Purchases 100%: the supplier is a mode first (existing / new name / none,
+  // default none) — the supplier picker only exists under «موجود», and the
+  // first combobox in the dialog is now the warehouse.
+  await dialog.getByRole("radio", { name: "موجود" }).click();
+  await dialog.getByRole("combobox", { name: "المورد" }).click();
   await page.getByRole("option", { name: `Supplier ${sfx}` }).click();
   await dialog.getByPlaceholder("ابحث بالاسم أو الباركود أو الكود").fill(bcA); // the shop scans the box
   await dialog

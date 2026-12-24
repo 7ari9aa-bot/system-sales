@@ -209,7 +209,11 @@ class DbPurchaseDraftReader:
                 select(
                     PurchaseOrderLine.variant_id,
                     PurchaseOrder.warehouse_id,
-                    func.sum(PurchaseOrderLine.quantity - PurchaseOrderLine.quantity_received),
+                    func.sum(
+                        PurchaseOrderLine.quantity
+                        - PurchaseOrderLine.quantity_received
+                        - PurchaseOrderLine.quantity_closed_short
+                    ),
                 )
                 .join(
                     PurchaseOrder,
@@ -217,6 +221,7 @@ class DbPurchaseDraftReader:
                 )
                 .where(
                     PurchaseOrderLine.tenant_id == tenant_id,
+                    PurchaseOrderLine.removed_at.is_(None),
                     PurchaseOrder.tenant_id == tenant_id,
                     PurchaseOrder.warehouse_id.in_(warehouse_ids),
                     PurchaseOrder.status.in_(_OPEN_PO_STATUSES),

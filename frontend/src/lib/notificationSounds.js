@@ -36,7 +36,8 @@ export const SOUND_DEFAULTS = Object.freeze({
 export const SOUND_CHANNELS = Object.freeze(["whatsapp", "messenger", "instagram"]);
 export const SHARED_TONE_ID = "shared-quiet-chime";
 
-/** Urgent kinds: a new order, low stock, a return requested. */
+/** Urgent kinds: a new order, low stock, a return requested, a supplier
+ * payment already overdue (money late). Due-soon/partial are reminders. */
 export const URGENT_KINDS = Object.freeze([
   "order_received",
   "low_stock",
@@ -44,6 +45,7 @@ export const URGENT_KINDS = Object.freeze([
   // The POS return producer writes kind "return" today; the return-requested
   // producer the backend worker adds uses "return_requested". Both repeat.
   "return",
+  "supplier_payment_overdue",
 ]);
 
 /** Urgent repeats: every 60s, at most 5 times, then silence even if unread. */

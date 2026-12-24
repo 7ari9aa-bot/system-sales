@@ -71,11 +71,11 @@ export default function DataTable({
   }
 
   return (
-    <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border shadow-card border-border bg-card", className)}>
+    <div className={cn("relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border shadow-card border-border bg-card", className)}>
       {toolbar && <div className={cn("border-b border-border px-2.5 py-1.5", toolbarClassName)}>{toolbar}</div>}
 
       <div
-        className="min-h-0 flex-1 overflow-auto scroll-slim"
+        className="relative min-h-0 flex-1 overflow-auto scroll-slim"
         style={{ maxHeight: minRows > 0 && sorted.length > minRows ? TABLE_SCROLL_MAX_HEIGHT_PX : undefined }}
         data-testid={isLoading ? "data-table-loading" : undefined}
         role={isLoading ? "status" : undefined}
@@ -181,7 +181,13 @@ export default function DataTable({
       </div>
 
       {isEmpty && (
-        <EmptyState compact icon={Inbox} title={shownEmptyTitle} description={shownEmptyDescription} action={emptyAction} />
+        // Centered inside the table surface (below the sticky head), not
+        // stranded under a tall white void.
+        <div className="pointer-events-none absolute inset-x-0 bottom-9 top-8 flex items-center justify-center">
+          <div className="pointer-events-auto">
+            <EmptyState compact icon={Inbox} title={shownEmptyTitle} description={shownEmptyDescription} action={emptyAction} />
+          </div>
+        </div>
       )}
 
       <div className={cn("flex flex-wrap items-center justify-between gap-2 border-t border-border px-2.5 py-1.5", footerClassName)}>

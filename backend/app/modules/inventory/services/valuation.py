@@ -464,7 +464,8 @@ class ValuationService:
                         await session.execute(
                             text(
                                 "SELECT variant_id, quantity, unit_cost FROM purchase_order_lines "
-                                "WHERE tenant_id = :tenant_id AND purchase_order_id = :po_id"
+                                "WHERE tenant_id = :tenant_id AND purchase_order_id = :po_id "
+                                "AND removed_at IS NULL"
                             ),
                             {"tenant_id": tenant_id, "po_id": doc.purchase_order_id},
                         )

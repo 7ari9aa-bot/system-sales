@@ -790,6 +790,10 @@ EXTRA_PERMISSIONS = [
     # supplier balances to every manager. They start owner-only; the owner grants them on.
     ("finance", "read", "finance:read"),
     ("purchasing", "read", "purchasing:read"),
+    # Paying a supplier is separate from receiving goods (inventory:write):
+    # a manager can receive a delivery without being able to pay for it.
+    # Owner-only by default, like purchasing:read; the owner grants it on.
+    ("purchasing", "pay", "purchasing:pay"),
     # Sensitive settings (team.require_2fa, security.*, billing.*) are masked in
     # read/history/override endpoints unless the caller holds this. Owner-only
     # by default so a manager with settings:read still sees the key but not the value.
@@ -814,6 +818,7 @@ ROLE_MATRIX: dict[str, list[str]] = {
         "pos:override",
         "finance:read",
         "purchasing:read",
+        "purchasing:pay",
         "settings:branch_write",
         "settings:read_sensitive",
         "settings:emergency_bypass",

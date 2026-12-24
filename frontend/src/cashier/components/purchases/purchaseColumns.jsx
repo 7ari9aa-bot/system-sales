@@ -1,145 +1,77 @@
 import { Eye } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
-import { BTN, CELL_ACCENT, CELL_EMPTY, CELL_NUM, CELL_SUB, TD, TH } from "@/cashier/components/ui-kit/ledgerStyles";
 import { toMinor } from "@/cashier/api/money";
-import { PAYMENT_LABEL, RECEIPT_LABEL } from "@/cashier/api/purchasingAdapter";
-import { fmtInt, fmtMoney } from "@/cashier/lib/format";
-import { fmtDateLong } from "@/cashier/lib/fmtDateLong";
+import { orderOwes } from "@/cashier/api/purchasingAdapter";
+import { fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { PAYMENT_TONE, Pill, RECEIPT_TONE } from "./purchaseUi";
 
-// One literal per tone, shared by both state pills: repeating the class
-// string per status grew the design-guard literal ratchet without
-// changing a single colour on screen.
-const TONE = {
-  done: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  progress: "bg-sky-50 text-sky-700 border-sky-200",
-  waiting: "bg-amber-50 text-amber-700 border-amber-200",
-  cancelled: "bg-stone-100 text-stone-500 border-stone-200",
-};
-const RECEIPT_TONE = {
-  received: TONE.done,
-  partially_received: TONE.progress,
-  approved: TONE.waiting,
-  sent: TONE.waiting,
-  draft: TONE.waiting,
-  cancelled: TONE.cancelled,
-};
-const PAYMENT_TONE = {
-  paid: TONE.done,
-  partial: TONE.progress,
-  unpaid: TONE.waiting,
-};
+// ~40px rows: number+date stacked tight, supplier name opens the supplier
+// profile, receipt and payment stay two separate pills, due date shows
+// only when money is actually owed against it.
+const TD = "px-2.5 py-1";
+const TH = "h-8 px-2.5 py-0 text-[11px] font-semibold";
+const NUM = "num text-[12px]";
+const ARRIVED = ["received", "partially_received", "closed_short"];
 
-function Pill({ tone, children }) {
-  return <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${tone}`}>{children}</span>;
-}
-
-// أعمدة جدول المشتريات. الاستلام والدفع حالتين منفصلتين: ممكن تستلم البضاعة النهارده وتدفع بعد شهر.
-export default function purchaseColumns({ onDetails, t = (k, f) => (typeof f === "string" ? f : f?._fallback ?? k) }) {
+export default function purchaseColumns({ onDetails, onSupplier, labels, t, todayIso }) {
+  const arrivedWithSupplier = (r) => ARRIVED.includes(r.receipt) && r.supplierId;
   return [
     {
-      key: "number",
-      header: "رقم الفاتورة",
-      headerClassName: TH,
-      className: TD,
+      key: "number", header: t("pur.colNumber", "رقم الفاتورة"), headerClassName: TH, className: TD,
+      sortValue: (r) => r.date ?? "",
       render: (r) => (
-        <span>
+        <span className="block leading-tight">
           <span className={`num block text-[12px] font-semibold ${r.receipt === "cancelled" ? "text-muted-foreground line-through" : "text-foreground"}`}>{r.number}</span>
-          <span className={`mt-0.5 block ${CELL_SUB}`}>{fmtDateLong(r.date)}</span>
+          <span className="num block text-[11px] text-muted-foreground">{fmtDate(r.date)}</span>
         </span>
       ),
     },
     {
-      key: "supplierName",
-      header: "المورد",
-      headerClassName: TH,
-      className: TD,
-      render: (r) => <span className="block max-w-[200px] truncate text-[12px] font-semibold text-foreground">{r.supplierName}</span>,
+      key: "supplierName", header: t("pur.colSupplier", "المورد"), headerClassName: TH, className: TD,
+      render: (r) =>
+        r.supplierId && onSupplier ? (
+          <button type="button" className="block max-w-[200px] truncate text-start text-[12px] font-semibold text-primary underline-offset-2 hover:underline"
+            aria-label={t("pur.openSupplier", { name: r.supplierName, _fallback: "ملف المورد {name}" })}
+            onClick={(e) => { e.stopPropagation(); onSupplier(r); }}>
+            {r.supplierName}
+          </button>
+        ) : (
+          <span className="block max-w-[200px] truncate text-[12px] text-muted-foreground">{r.supplierName}</span>
+        ),
     },
-    {
-      key: "items",
-      header: "عدد البنود",
-      headerClassName: TH,
-      className: TD,
-      sortable: false,
-      align: "center",
-      render: (r) => <span className={CELL_NUM}>{fmtInt(r.items.length)}</span>,
-    },
-    {
-      key: "pieces",
-      header: "عدد القطع",
-      headerClassName: TH,
-      className: TD,
-      align: "center",
-      render: (r) => <span className={`${CELL_NUM} font-semibold`}>{fmtInt(r.pieces)}</span>,
-    },
-    {
-      key: "total",
-      header: "إجمالي الفاتورة",
-      headerClassName: TH,
-      className: TD,
-      align: "end",
-      sortValue: (r) => toMinor(r.total),
-      render: (r) => <span className={`${CELL_NUM} font-semibold`}>{fmtMoney(r.total)}</span>,
-    },
-    {
-      key: "paid",
-      header: "المدفوع",
-      headerClassName: TH,
-      className: TD,
-      align: "end",
+    { key: "items", header: t("pur.colLines", "البنود"), headerClassName: TH, className: TD, sortable: false, align: "center",
+      render: (r) => <span className={NUM}>{fmtInt(r.items.length)}</span> },
+    { key: "pieces", header: t("pur.colPieces", "القطع"), headerClassName: TH, className: TD, align: "center",
+      render: (r) => <span className={`${NUM} font-semibold`}>{fmtInt(r.pieces)}</span> },
+    { key: "total", header: t("pur.colTotal", "الإجمالي"), headerClassName: TH, className: TD, align: "end",
+      sortValue: (r) => toMinor(r.total), render: (r) => <span className={`${NUM} font-semibold`}>{fmtMoney(r.total)}</span> },
+    { key: "paid", header: t("pur.colPaid", "المدفوع"), headerClassName: TH, className: TD, align: "end",
       sortValue: (r) => toMinor(r.paid),
-      // A draft/cancelled invoice has no real paid/balance yet (D-12).
-      render: (r) =>
-        (r.receipt === "received" || r.receipt === "partially_received") && r.supplierId ? (
-          <span className={`${CELL_NUM} text-emerald-600`}>{fmtMoney(r.paid)}</span>
-        ) : (
-          <span className={CELL_EMPTY}>—</span>
-        ),
-    },
-    {
-      key: "balance",
-      header: "المستحق",
-      headerClassName: TH,
-      className: TD,
-      align: "end",
+      render: (r) => (arrivedWithSupplier(r) ? <span className={`${NUM} text-success`}>{fmtMoney(r.paid)}</span> : <span className={`${NUM} text-muted-foreground`}>—</span>) },
+    { key: "balance", header: t("pur.colBalance", "المستحق"), headerClassName: TH, className: TD, align: "end",
       sortValue: (r) => toMinor(r.balance),
-      render: (r) =>
-        (r.receipt === "received" || r.receipt === "partially_received") && r.supplierId ? (
-          <span className={toMinor(r.balance) > 0 ? CELL_ACCENT : CELL_EMPTY}>{fmtMoney(r.balance)}</span>
-        ) : (
-          <span className={CELL_EMPTY}>—</span>
-        ),
-    },
-    {
-      key: "receipt",
-      header: "الاستلام",
-      headerClassName: TH,
-      className: TD,
-      align: "center",
-      render: (r) => <Pill tone={RECEIPT_TONE[r.receipt]}>{RECEIPT_LABEL[r.receipt]}</Pill>,
-    },
-    {
-      key: "payment",
-      header: "الدفع",
-      headerClassName: TH,
-      className: TD,
-      align: "center",
-      // A draft or cancelled invoice has nothing to pay yet.
-      render: (r) => ((r.receipt === "received" || r.receipt === "partially_received") && r.supplierId ? <Pill tone={PAYMENT_TONE[r.payment]}>{PAYMENT_LABEL[r.payment]}</Pill> : <span className={CELL_EMPTY}>—</span>),
-    },
-    {
-      key: "actions",
-      header: "الإجراءات",
-      headerClassName: TH,
-      className: TD,
-      sortable: false,
-      align: "center",
+      render: (r) => (arrivedWithSupplier(r)
+        ? <span className={toMinor(r.balance) > 0 ? `${NUM} font-bold text-primary` : `${NUM} text-muted-foreground`}>{fmtMoney(r.balance)}</span>
+        : <span className={`${NUM} text-muted-foreground`}>—</span>) },
+    { key: "dueDate", header: t("pur.colDue", "الاستحقاق"), headerClassName: TH, className: TD, align: "center",
+      sortValue: (r) => r.dueDate ?? "9999",
+      render: (r) => {
+        if (!r.dueDate || !orderOwes(r)) return <span className={`${NUM} text-muted-foreground`}>—</span>;
+        const overdue = todayIso && r.dueDate < todayIso;
+        return <span className={`${NUM} text-[11px] ${overdue ? "font-bold text-destructive" : "text-muted-foreground"}`}>{fmtDate(r.dueDate)}</span>;
+      } },
+    { key: "receipt", header: t("pur.colReceipt", "الاستلام"), headerClassName: TH, className: TD, align: "center",
+      render: (r) => <Pill tone={RECEIPT_TONE[r.receipt]}>{labels.receipt(r.receipt)}</Pill> },
+    { key: "payment", header: t("pur.colPayment", "الدفع"), headerClassName: TH, className: TD, align: "center",
+      render: (r) => (arrivedWithSupplier(r) ? <Pill tone={PAYMENT_TONE[r.payment]}>{labels.payment(r.payment)}</Pill> : <span className={`${NUM} text-muted-foreground`}>—</span>) },
+    { key: "actions", header: "", headerClassName: TH, className: TD, sortable: false, align: "center",
       render: (r) => (
-        <Button className={`${BTN} min-h-9`} aria-label={t("pur.detailsLabel", { number: r.number, _fallback: "تفاصيل فاتورة {number}" })} onClick={() => onDetails(r)}>
-          <Eye />
-          التفاصيل
+        <Button variant="ghost" className="h-8 px-2 text-[12px]"
+          aria-label={t("pur.detailsLabel", { number: r.number, _fallback: "تفاصيل فاتورة {number}" })}
+          onClick={(e) => { e.stopPropagation(); onDetails(r); }}>
+          <Eye className="h-3.5 w-3.5" />
+          {t("pur.details", "التفاصيل")}
         </Button>
-      ),
-    },
+      ) },
   ];
 }

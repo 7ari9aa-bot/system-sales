@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Bell, Check, CheckCheck, MessageSquare, Package, RotateCcw, Settings2,
+  Bell, CalendarClock, Check, CheckCheck, MessageSquare, Package, PackageCheck, RotateCcw, Settings2,
   ShieldAlert, ShoppingBag, Sparkles, TriangleAlert, UserPlus, Wallet,
 } from "lucide-react";
 import { api } from "@/lib/api";
@@ -40,6 +40,9 @@ const KIND_ICONS = {
   ai_budget_soft_cap: Sparkles,
   automation_notify: Sparkles,
   daily_sales_summary: Sparkles,
+  supplier_payment_overdue: Wallet,
+  supplier_payment_due_soon: CalendarClock,
+  purchase_partial_pending: PackageCheck,
   delivery_failed: TriangleAlert,
   health: TriangleAlert,
   security: ShieldAlert,

@@ -12,7 +12,6 @@ import {
   parsePayment,
   parseQuantity,
   piecesOf,
-  purchasesSummary,
   purchasingErrorMessage,
   returnFromApi,
   returnsSummary,
@@ -251,18 +250,6 @@ describe("mapping", () => {
 });
 
 describe("summaries count only what is real", () => {
-  const rows = [
-    orderFromApi(api({ id: "a", total: "0.10", paid: "0.00", balance: "0.10", payment_status: "unpaid" })),
-    orderFromApi(api({ id: "b", total: "0.20", paid: "0.00", balance: "0.20", payment_status: "unpaid" })),
-    orderFromApi(api({ id: "c", status: "cancelled", total: "9999.00", paid: "0.00", balance: "0.00", payment_status: "unpaid" })),
-    orderFromApi(api({ id: "d", status: "draft", total: "5000.00", paid: "0.00", balance: "0.00", payment_status: "unpaid" })),
-  ];
-  const s = purchasesSummary(rows);
-  it("0.1 + 0.2 is 0.30 (no float drift)", () => expect(s.total).toBe("0.30"));
-  it("a cancelled or draft order is not supplied goods and owes nothing", () => {
-    expect(s).toMatchObject({ count: 4, receivedCount: 2, balance: "0.30" });
-  });
-  it("an empty list is zero, not NaN", () => expect(purchasesSummary([])).toMatchObject({ total: "0.00", balance: "0.00", pieces: 0 }));
   it("suppliers: debt and credit are kept apart, not netted into a misleading number", () => {
     const sup = suppliersSummary([
       { status: "active", total: "100.00", balance: "300.00" },
@@ -433,16 +420,5 @@ describe("supplierless and partially received orders in mapping and summary", ()
     expect(o.supplierId).toBeNull();
     expect(o.supplierName).toBe("بدون مورد");
     expect(o.items[0]).toMatchObject({ lineId: "l1", quantityReceived: 70, remaining: 30 });
-  });
-  it("summary counts arrived pieces and never calls a supplierless order unpaid", () => {
-    const rows = [
-      { receipt: "partially_received", supplierId: "s1", payment: "partial", total: "1000.00", paid: "200.00", balance: "400.00", pieces: 100, items: [{ quantityReceived: 60 }] },
-      { receipt: "received", supplierId: null, payment: "unpaid", total: "500.00", paid: "0.00", balance: "0.00", pieces: 10, items: [{ quantityReceived: 10 }] },
-      { receipt: "draft", supplierId: "s1", payment: "unpaid", total: "900.00", paid: "0.00", balance: "0.00", pieces: 90, items: [] },
-    ];
-    const sum = purchasesSummary(rows);
-    expect(sum.pieces).toBe(70);
-    expect(sum.balance).toBe("400.00");
-    expect(sum.unpaidCount).toBe(1);
   });
 });

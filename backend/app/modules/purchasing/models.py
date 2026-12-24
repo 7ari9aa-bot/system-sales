@@ -24,6 +24,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -50,11 +51,22 @@ from app.core.model_kit import (
 
 SUPPLIER_STATUSES: frozenset[str] = frozenset({"active", "inactive"})
 PO_STATUSES: frozenset[str] = frozenset(
-    {"draft", "approved", "sent", "partially_received", "received", "cancelled"}
+    {
+        "draft",
+        "approved",
+        "sent",
+        "partially_received",
+        "received",
+        "closed_short",
+        "cancelled",
+    }
 )
+# Statuses in which goods have arrived and a payable can exist.
+PO_ARRIVED_STATUSES: frozenset[str] = frozenset({"partially_received", "received", "closed_short"})
+SEND_CHANNELS: frozenset[str] = frozenset({"whatsapp", "email", "print", "manual"})
 GOODS_RECEIPT_STATUSES: frozenset[str] = frozenset({"draft", "posted", "rejected", "cancelled"})
 GOODS_RECEIPT_CONDITIONS: frozenset[str] = frozenset({"good", "quarantine", "reject"})
-PAYMENT_METHODS: frozenset[str] = frozenset({"cash", "card", "wallet", "bank_transfer"})
+PAYMENT_METHODS: frozenset[str] = frozenset({"cash", "card", "wallet", "bank_transfer", "cheque"})
 RETURN_STATUSES: frozenset[str] = frozenset({"review", "accepted", "rejected"})
 RETURN_SETTLEMENTS: frozenset[str] = frozenset({"cash", "credit", "replace"})
 
@@ -73,11 +85,23 @@ class Supplier(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
     city: Mapped[str | None] = mapped_column(String(80), nullable=True)
     address: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The supplier's tax registration (الرقم الضريبي) as printed on their
+    # invoices; recorded, never validated against the authority here.
+    tax_registration_number: Mapped[str | None] = mapped_column(String(31), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Default payment terms in days (Net 30 = 30). NULL = no standing terms;
+    # each order then carries its own due date or none.
+    payment_terms_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # allowed: active | inactive. A supplier with history is never deleted, only deactivated.
     status: Mapped[str] = mapped_column(String(15), server_default="active")
 
     __table_args__ = (
         CheckConstraint("status IN ('active','inactive')", name="ck_suppliers_status"),
+        CheckConstraint(
+            "payment_terms_days IS NULL OR "
+            "(payment_terms_days >= 0 AND payment_terms_days <= 3650)",
+            name="ck_suppliers_payment_terms_days",
+        ),
         Index("ix_suppliers_tenant_status", "tenant_id", "status"),
     )
 
@@ -126,6 +150,41 @@ class PurchaseOrder(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, B
     # The day the supplier promised the goods. NULL = no promise made.
     expected_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The supplier's own invoice for this document. The pair (supplier, ref)
+    # is unique per tenant (partial index in the migration): entering the
+    # same invoice twice is a double payable, refused at the database too.
+    supplier_invoice_ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    supplier_invoice_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # VAT on the supplier invoice: rate as a percent (14.00 = 14%) and the
+    # amount as charged. `vat_included` says the amount already sits inside
+    # the line prices, so it is recorded but never added to the payable
+    # twice. Freight/discount are document charges: the payable is
+    # goods + VAT (unless included) + freight - discount, pro-rated by the
+    # goods that actually arrived (see SupplierService.received_value).
+    vat_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    vat_amount: Mapped[Decimal] = mapped_column(MONEY, server_default="0")
+    vat_included: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    discount_amount: Mapped[Decimal] = mapped_column(MONEY, server_default="0")
+    freight_amount: Mapped[Decimal] = mapped_column(MONEY, server_default="0")
+    # Payment terms agreed for THIS order (copied from the supplier at
+    # creation, editable on the draft) and the day the money is due.
+    # due_date is stored, not derived on read: it is what was agreed, and
+    # aging must not move when the supplier's default terms change later.
+    payment_terms_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # How the order document last left the shop (whatsapp|email|print|manual)
+    # and how many times. Sending is always a person's tap; the system
+    # records it, it never sends by itself.
+    sent_channel: Mapped[str | None] = mapped_column(String(15), nullable=True)
+    sent_count: Mapped[int] = mapped_column(Integer, server_default="0")
+    # Closed short: the remainder will never arrive. The gap stays on the
+    # lines (quantity_closed_short) and in history; only arrived goods are
+    # owed. Distinct from cancelled, which means nothing arrived at all.
+    closed_short_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_short_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    close_short_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -133,7 +192,8 @@ class PurchaseOrder(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, B
     __table_args__ = (
         UniqueConstraint("tenant_id", "number", name="uq_purchase_orders_tenant_number"),
         CheckConstraint(
-            "status IN ('draft','approved','sent','partially_received','received','cancelled')",
+            "status IN ('draft','approved','sent','partially_received','received',"
+            "'closed_short','cancelled')",
             name="ck_purchase_orders_status",
         ),
         CheckConstraint("total >= 0", name="ck_purchase_orders_total"),
@@ -144,6 +204,24 @@ class PurchaseOrder(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, B
         ),
         Index("ix_purchase_orders_tenant_supplier", "tenant_id", "supplier_id"),
         Index("ix_purchase_orders_tenant_date", "tenant_id", "order_date"),
+        Index("ix_purchase_orders_tenant_due_date", "tenant_id", "due_date"),
+        CheckConstraint("vat_amount >= 0", name="ck_purchase_orders_vat_amount"),
+        CheckConstraint(
+            "vat_rate IS NULL OR (vat_rate >= 0 AND vat_rate <= 100)",
+            name="ck_purchase_orders_vat_rate",
+        ),
+        CheckConstraint("discount_amount >= 0", name="ck_purchase_orders_discount_amount"),
+        CheckConstraint("freight_amount >= 0", name="ck_purchase_orders_freight_amount"),
+        CheckConstraint(
+            "payment_terms_days IS NULL OR "
+            "(payment_terms_days >= 0 AND payment_terms_days <= 3650)",
+            name="ck_purchase_orders_payment_terms_days",
+        ),
+        CheckConstraint("sent_count >= 0", name="ck_purchase_orders_sent_count"),
+        CheckConstraint(
+            "(status = 'closed_short') = (closed_short_at IS NOT NULL)",
+            name="ck_purchase_orders_closed_short_at",
+        ),
     )
 
 
@@ -169,6 +247,14 @@ class PurchaseOrderLine(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMix
     )
     quantity: Mapped[int] = mapped_column(Integer)
     quantity_received: Mapped[int] = mapped_column(Integer, server_default="0")
+    # Ordered units the supplier confirmed will never arrive (close-short).
+    # quantity - quantity_received - quantity_closed_short = still expected.
+    quantity_closed_short: Mapped[int] = mapped_column(Integer, server_default="0")
+    # Draft-edit tombstone: DELETE on this table is revoked from the app
+    # role (append-only hardening), so a line removed while the order is
+    # still a draft is marked, not deleted. Every reader filters it out;
+    # the audit row for the edit says what changed.
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     unit_cost: Mapped[Decimal] = mapped_column(MONEY)
     line_total: Mapped[Decimal] = mapped_column(MONEY)
     position: Mapped[int] = mapped_column(
@@ -181,6 +267,9 @@ class PurchaseOrderLine(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMix
         CheckConstraint("quantity > 0", name="ck_po_lines_quantity"),
         CheckConstraint("unit_cost >= 0", name="ck_po_lines_unit_cost"),
         CheckConstraint("quantity_received >= 0", name="ck_purchase_order_lines_quantity_received"),
+        CheckConstraint(
+            "quantity_closed_short >= 0", name="ck_purchase_order_lines_quantity_closed_short"
+        ),
         # The database itself refuses a line whose total is not quantity x cost.
         CheckConstraint("line_total = quantity * unit_cost", name="ck_po_lines_total"),
         Index("ix_po_lines_order", "tenant_id", "purchase_order_id"),
@@ -263,6 +352,9 @@ class GoodsReceiptLine(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixi
     # expiry). Optional: a line without a code makes exactly the layer it always did.
     lot_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     lot_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # What the receiver saw on THIS line (damaged cartons, wrong colour…).
+    # The API always accepted it; it used to be silently dropped.
+    note: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     __table_args__ = (
         UniqueConstraint(
@@ -311,6 +403,11 @@ class SupplierPayment(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin
         UUID(as_uuid=True), ForeignKey("supplier_payments.id", ondelete="RESTRICT"), nullable=True
     )
     note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Transfer/cheque reference as written on the document.
+    reference: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # A postdated cheque is a payment method with its own due date: the debt
+    # is settled on paper today, the money leaves on this day.
+    cheque_due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -318,7 +415,12 @@ class SupplierPayment(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin
     __table_args__ = (
         CheckConstraint("amount > 0", name="ck_supplier_payments_amount"),
         CheckConstraint(
-            "method IN ('cash','card','wallet','bank_transfer')", name="ck_supplier_payments_method"
+            "method IN ('cash','card','wallet','bank_transfer','cheque')",
+            name="ck_supplier_payments_method",
+        ),
+        CheckConstraint(
+            "cheque_due_date IS NULL OR method = 'cheque'",
+            name="ck_supplier_payments_cheque_due",
         ),
         CheckConstraint(
             "session_id IS NULL OR method = 'cash'",
@@ -389,7 +491,12 @@ class SupplierReturnLine(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMi
         UUID(as_uuid=True), ForeignKey("product_variants.id", ondelete="RESTRICT")
     )
     quantity: Mapped[int] = mapped_column(Integer)
-    unit_cost: Mapped[Decimal] = mapped_column(MONEY)
+    # Goods cost per unit at receipt prices (weighted across arrival
+    # segments, hence 4 places). line_total is the CREDIT for the line:
+    # goods value plus the document-charges share, so it is deliberately
+    # not quantity * unit_cost when the invoice carried VAT/freight/
+    # discount — the old equality check made an honest credit unwritable.
+    unit_cost: Mapped[Decimal] = mapped_column(COST)
     line_total: Mapped[Decimal] = mapped_column(MONEY)
     position: Mapped[int] = mapped_column(Integer)
 
@@ -400,7 +507,7 @@ class SupplierReturnLine(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMi
         CheckConstraint("position > 0", name="ck_sr_lines_position"),
         CheckConstraint("quantity > 0", name="ck_sr_lines_quantity"),
         CheckConstraint("unit_cost >= 0", name="ck_sr_lines_unit_cost"),
-        CheckConstraint("line_total = quantity * unit_cost", name="ck_sr_lines_total"),
+        CheckConstraint("line_total >= 0", name="ck_sr_lines_total"),
         Index("ix_sr_lines_return", "tenant_id", "supplier_return_id"),
     )
 

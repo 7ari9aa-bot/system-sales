@@ -5,7 +5,7 @@ import { Input } from "@/cashier/components/ui/input";
 import { Label } from "@/cashier/components/ui/label";
 import { useOptionalT } from "@/lib/i18n";
 
-const blank = { name: "", company: "", agent: "", phone: "", city: "", address: "", notes: "", status: "active" };
+const blank = { name: "", company: "", agent: "", phone: "", city: "", address: "", notes: "", status: "active", taxId: "", email: "", paymentTermsDays: "" };
 
 // إضافة مورد أو تعديل بياناته. المورد اللي له تعاملات ما بيتمسحش: بيتوقف بس.
 export default function SupplierFormDialog({ open, onOpenChange, supplier, onSubmit, pending, error }) {
@@ -15,7 +15,7 @@ export default function SupplierFormDialog({ open, onOpenChange, supplier, onSub
 
   useEffect(() => {
     if (!open) return;
-    setForm(supplier ? { name: supplier.name, company: supplier.company, agent: supplier.agent, phone: supplier.phone, city: supplier.city, address: supplier.address ?? "", notes: supplier.notes ?? "", status: supplier.status } : blank);
+    setForm(supplier ? { name: supplier.name, company: supplier.company, agent: supplier.agent, phone: supplier.phone, city: supplier.city, address: supplier.address ?? "", notes: supplier.notes ?? "", status: supplier.status, taxId: supplier.taxId ?? "", email: supplier.email ?? "", paymentTermsDays: supplier.paymentTermsDays ?? "" } : blank);
     setLocalError("");
   }, [open, supplier]);
 
@@ -35,6 +35,9 @@ export default function SupplierFormDialog({ open, onOpenChange, supplier, onSub
       city: form.city.trim() || null,
       address: form.address.trim() || null,
       notes: form.notes.trim() || null,
+      tax_registration_number: form.taxId.trim() || null,
+      email: form.email.trim() || null,
+      payment_terms_days: String(form.paymentTermsDays).trim() === "" ? null : Number(form.paymentTermsDays),
       ...(supplier ? { status: form.status } : {}),
     });
   }
@@ -61,6 +64,9 @@ export default function SupplierFormDialog({ open, onOpenChange, supplier, onSub
           {field("الهاتف", "phone", { maxLength: 31, inputMode: "tel", className: "num" })}
           {field("المدينة", "city", { maxLength: 80 })}
           <div className="sm:col-span-2">{field(t("sup.address", "العنوان"), "address", { maxLength: 2000 })}</div>
+          {field(t("pur.taxId", "الرقم الضريبي"), "taxId", { maxLength: 31, className: "num" })}
+          {field(t("pur.email", "البريد الإلكتروني"), "email", { maxLength: 255, inputMode: "email", className: "num" })}
+          {field(t("pur.termsDays", "أجل الدفع (أيام)"), "paymentTermsDays", { inputMode: "numeric", className: "num" })}
           <div className="sm:col-span-2">{field("ملاحظات", "notes", { maxLength: 2000 })}</div>
           {supplier && (
             <div className="sm:col-span-2">

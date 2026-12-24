@@ -21,6 +21,7 @@ export default function ConfirmDialog({
   cancelLabel,
   tone = "danger",
   onConfirm,
+  children,
 }) {
   const t = useOptionalT();
   const dir = useOptionalLang() === "ar" ? "rtl" : "ltr";
@@ -31,6 +32,7 @@ export default function ConfirmDialog({
           <AlertDialogTitle className="font-heading text-base">{title}</AlertDialogTitle>
           {description && <AlertDialogDescription className="leading-relaxed">{description}</AlertDialogDescription>}
         </AlertDialogHeader>
+        {children}
         <AlertDialogFooter className="gap-2">
           <AlertDialogCancel className="mt-0">{cancelLabel ?? t("cashier.shared.cancel", "إلغاء")}</AlertDialogCancel>
           <AlertDialogAction
