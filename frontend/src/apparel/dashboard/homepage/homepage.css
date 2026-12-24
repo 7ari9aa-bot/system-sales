@@ -75,12 +75,20 @@
 .hp-status-item.is-problem { color: var(--hp-bad); font-weight: 600; border-color: var(--hp-bad); }
 
 .hp-grid { display: grid; gap: 8px; min-height: 0; }
-.hp > .hp-grid { flex: 1 1 0; }
-.hp > .hp-chart-card { flex: 1.15 1 0; min-height: 0; }
-.hp-grid > .hp-card { height: 100%; min-height: 0; }
-.hp-card .hp-rows { flex: 1; justify-content: space-evenly; }
-.hp-chart-card .hp-chart-wrap { flex: 1; min-height: 0; display: flex; }
-.hp-chart-card .hp-chart-wrap svg { margin-block: auto; }
+/* Rows share only the height that exists: every row stays fully
+   visible inside the viewport, none is pushed below the fold. */
+.hp > .hp-grid { flex: 1 1 0; min-height: 0; }
+.hp > .hp-chart-card { flex: 1.05 1 0; min-height: 0; }
+.hp-grid > .hp-card { height: 100%; min-height: 0; overflow: hidden; }
+/* Content distributes through the card instead of huddling at the
+   top with a void under it: rows stretch, equation cells stretch,
+   the chart plot stretches. */
+.hp-card .hp-rows { flex: 1 1 0; min-height: 0; }
+.hp-card .hp-row { flex: 1 1 0; min-height: 0; }
+.hp-hero .hp-equation { flex: 1 1 0; min-height: 0; align-items: stretch; }
+.hp-equation > span { display: flex; flex-direction: column; justify-content: center; }
+.hp-chart-card .hp-chart-wrap { flex: 1 1 0; min-height: 0; display: flex; }
+.hp-chart-card .hp-chart-wrap svg { height: 100%; }
 .hp-row-hero { grid-template-columns: 7fr 5fr; }
 .hp-row-hero.is-single { grid-template-columns: 1fr; }
 .hp-row-3 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
@@ -151,7 +159,7 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
    current hour left); the wrapper stays LTR so the plot never flips
    twice. Every bar is hour-labelled and peak/now are named. */
 .hp-chart-wrap { direction: ltr; overflow-x: auto; scrollbar-width: thin; }
-.hp-chart-wrap svg { width: 100%; min-width: 640px; height: auto; display: block; }
+.hp-chart-wrap svg { width: 100%; min-width: 640px; height: 100%; display: block; }
 .hp-chart-axis { font-size: 12px; fill: var(--hp-ink-2); }
 .hp-chart-bar { fill: var(--hp-accent); opacity: 0.35; }
 .hp-chart-bar.is-peak { opacity: 1; }
@@ -233,7 +241,8 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
 .hp-hero .hp-row-sub { color: var(--hp-on-accent); opacity: 0.85; }
 
 @media (max-height: 960px) {
-  .hp { padding: 8px 12px; gap: 4px; }
+  .hp { padding: 8px 12px; gap: 6px; }
+  .hp-header h1 { font-size: 18px; line-height: 24px; }
   .hp-btn { height: 32px; }
   .hp-status { display: none; }
   .hp-card { padding: 6px 12px; gap: 2px; }

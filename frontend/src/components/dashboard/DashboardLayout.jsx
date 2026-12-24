@@ -21,7 +21,7 @@ export default function DashboardLayout() {
   const { pathname } = useLocation();
   const { lang } = useI18n();
   const isDashboardHome = pathname === "/dashboard";
-  const isInbox = pathname === "/inbox" || pathname === "/instagram" || pathname.startsWith("/instagram/") || pathname === "/facebook" || pathname.startsWith("/facebook/");
+  const isInbox = pathname === "/inbox" || pathname.startsWith("/inbox/") || pathname === "/instagram" || pathname.startsWith("/instagram/") || pathname === "/facebook" || pathname.startsWith("/facebook/");
   // The assistant is a full-screen chat workspace (like ChatGPT): the page never scrolls, the thread
   // sidebar and the conversation each scroll on their own, edge to edge.
   const isAssistant = pathname === "/sales-assistant";
@@ -39,6 +39,13 @@ export default function DashboardLayout() {
   const isCashierWorkSurface = /^\/cashier\/(pos|purchases)\/?$/.test(pathname);
   const isReturns = /^\/cashier\/(returns|exchanges)\/?$/.test(pathname);
   const isFullHeight = isInbox || isAssistant || isBrandMarketing || isCashierWorkSurface;
+  // HAMED rule (2026-12-24): every dashboard page except the inbox and
+  // its channels is white and fills the screen. Applied at the shell
+  // so new pages inherit it automatically. Cashier keeps its own
+  // work-surface shell; assistant/brand-marketing are already
+  // full-height workspaces.
+  const isFillPage = !isFullHeight && !pathname.startsWith("/cashier");
+  const isNoScrollFill = isDashboardHome || pathname === "/customers" || pathname === "/orders";
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Mobile drawer: Esc closes + focus trap, like the settings drawer.
   useEffect(() => {
@@ -88,9 +95,9 @@ export default function DashboardLayout() {
     <Suspense fallback={null}>
       <CommandPalette />
     </Suspense>
-    <div data-dashboard-theme-scope className="min-h-screen bg-background">
+    <div data-dashboard-theme-scope className={cn("min-h-screen", isFillPage ? "bg-card" : "bg-background")}>
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} collapsed={collapsed} onToggleCollapse={toggleCollapsed} />
-      <div className={cn("flex min-h-dvh flex-col transition-[padding] duration-300", collapsed ? "lg:pl-[68px]" : "lg:pl-[248px]")}>
+      <div className={cn("flex min-h-dvh flex-col transition-[padding] duration-300", isFillPage && "lg:h-dvh lg:overflow-hidden", collapsed ? "lg:pl-[68px]" : "lg:pl-[248px]")}>
         {isDashboardHome ? (
           <Header onMenu={() => setSidebarOpen(true)} menuOpen={sidebarOpen} />
         ) : (
@@ -131,7 +138,10 @@ export default function DashboardLayout() {
           // Homepage fills the viewport: the voice circle already has
           // its right gutter, so the 112px bottom reserve would only
           // leave a dead band under the command centre.
-          (isDashboardHome || pathname === "/customers" || pathname === "/orders") && "lg:pb-8"
+          // Fill pages own exactly the viewport height on desktop:
+          // content distributes inside, nothing clips below the fold
+          // and no grey band survives under it (white canvas).
+          isFillPage && "min-h-0 bg-card lg:overflow-hidden lg:py-4 lg:pb-4"
         )}>
           {/* The shell (sidebar/header) never unmounts for a route chunk:
               only the content area shows a skeleton while the page code
@@ -150,7 +160,13 @@ export default function DashboardLayout() {
                 the skeleton sits in the same full-width column so
                 chunk-wait geometry equals final geometry. */}
             {isFullHeight ? <Outlet /> : (
-              <div className="flex w-full min-w-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:flex-1">
+              <div className={cn(
+                "flex w-full min-w-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:flex-1",
+                // Long pages scroll inside the filled white screen
+                // instead of stretching the shell past the viewport;
+                // the three command pages distribute without scroll.
+                isFillPage && !isNoScrollFill && "scrollbar-thin min-h-0 overflow-y-auto [&>*]:min-h-full",
+              )}>
                 <Outlet />
               </div>
             )}

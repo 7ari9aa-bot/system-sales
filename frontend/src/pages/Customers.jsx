@@ -534,7 +534,7 @@ export default function Customers() {
       // minus that padding so the table scrolls internally and the page
       // itself never does. Offsets mirror DashboardLayout's main classes.
       style={{ height: "calc(100dvh - var(--customers-shell-offset))", flex: "0 0 auto" }}
-      className="flex min-h-0 w-full flex-col gap-3 bg-card p-4 [--customers-shell-offset:176px] motion-safe:animate-fade-in sm:[--customers-shell-offset:136px] lg:[--customers-shell-offset:64px]"
+      className="flex min-h-0 w-full flex-col gap-3 bg-card p-4 [--customers-shell-offset:176px] motion-safe:animate-fade-in sm:[--customers-shell-offset:136px] lg:[--customers-shell-offset:32px]"
     >
       {/* Profile replaces the list inside the same page; the list stays
           mounted (hidden) so scroll/filters survive the round trip. */}
@@ -915,7 +915,7 @@ export default function Customers() {
                           if (e.target.closest("a,button")) return;
                           openProfile(customer, e);
                         }}
-                        className="cursor-pointer transition-colors hover:bg-surface/60 [content-visibility:auto]"
+                        className="cursor-pointer transition-colors hover:bg-surface/60 [content-visibility:auto] [&_td]:py-3.5"
                       >
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-3">

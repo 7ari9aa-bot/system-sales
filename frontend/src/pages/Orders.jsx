@@ -811,7 +811,7 @@ export default function Orders() {
             {/* Queue */}
             <section
               className={cn(
-                "mt-3 rounded-[12px] border border-border bg-card transition-opacity",
+                "mt-3 flex min-h-0 flex-1 flex-col rounded-[12px] border border-border bg-card transition-opacity",
                 loading && visibleOrders !== null && "opacity-60",
               )}
               aria-busy={loading || undefined}
@@ -861,12 +861,13 @@ export default function Orders() {
               </div>
 
               {visibleOrders === null ? (
-                <div className="space-y-3 p-4 sm:p-6" aria-busy="true">
+                <div className="min-h-0 flex-1 space-y-3 overflow-hidden p-4 sm:p-6" aria-busy="true">
                   {[0, 1, 2, 3].map((row) => (
                     <Skeleton key={row} className="h-16 w-full" />
                   ))}
                 </div>
               ) : visibleOrders.length === 0 ? (
+                <div className="grid min-h-0 flex-1 place-items-center">
                 <QueueEmpty
                   isAr={isAr}
                   stage={stage}
@@ -880,8 +881,9 @@ export default function Orders() {
                   }
                   onClearSearch={() => setQuery("")}
                 />
+                </div>
               ) : (
-                <ul className="divide-y divide-border">
+                <ul className="scrollbar-thin min-h-0 flex-1 divide-y divide-border overflow-y-auto">
                   {visibleOrders.map((order) => (
                     <QueueRow
                       key={order.id}

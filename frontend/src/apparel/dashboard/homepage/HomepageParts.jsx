@@ -214,7 +214,7 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
 
   return (
     <span className="hp-chart-wrap">
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={ariaLabel}>
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={ariaLabel}>
         {grid.map((line, index) => (
           <g key={index}>
             <line className="hp-chart-grid" x1={plotLeft} x2={plotRight} y1={line.y} y2={line.y} />
