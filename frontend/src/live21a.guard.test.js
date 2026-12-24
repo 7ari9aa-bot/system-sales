@@ -9,10 +9,11 @@ describe("live21-a dashboard truth",()=>{
    const cashier=read("./cashier/lib/format.js");
    expect(cashier).toContain("\\u202D${sign}\\u202C");
  });
- it("attention card never vanishes",()=>{
-   const s=read("./apparel/dashboard/components/ApparelNeedsAttention.jsx");
+ it("homepage cards never vanish into a false all-clear",()=>{
+   const s=read("./apparel/dashboard/homepage/Homepage.jsx");
    expect(s).not.toContain("return null");
-   expect(s).toContain("لا توجد موافقات أو رسائل تحتاج إلى قرارك");
+   expect(s).not.toContain("home.attention");
+   expect(s).toContain("home.command.timeline.title");
  });
  it("header greeting reserved, notifications one counts snapshot",()=>{
    const h=read("./components/dashboard/Header.jsx");

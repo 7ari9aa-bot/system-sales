@@ -27,13 +27,13 @@ Metrics and findings: the semantic metric layer, retention, evidence-backed answ
 - `schemas.py`
 - `semantic.py`
 - `service.py`
-- `services/`
+- `services/` — incl. `services/homepage.py`, the `GET /analytics/homepage` command-centre read model (tenant-day today vs yesterday-same-time, shift, dues, selling low/out sizes, incoming, timeline; sections permission-gated to null)
 - `timekit.py`
 - `validators.py`
 
 ## HTTP
 
-11 endpoints. Route prefixes: `/analytics`. Registered in `app/main.py`.
+12 endpoints. Route prefixes: `/analytics`. Registered in `app/main.py`.
 
 ## Tables
 

@@ -112,8 +112,9 @@ describe("P1 declutter — coming-soon and dead code", () => {
     expect(customers).toContain("count: metrics?.vips");
   });
 
-  it("home AI figures are one strip, not two KPI cards", () => {
-    const pulse = SRC("../apparel/dashboard/components/ApparelPulse.jsx");
-    expect(pulse).toContain("apparel-ai-strip");
+  it("home AI figures live in one assistant card", () => {
+    const home = SRC("../apparel/dashboard/homepage/Homepage.jsx");
+    expect(home).toContain("home.command.assistant.cost");
+    expect(home).not.toContain("apparel-ai-strip");
   });
 });

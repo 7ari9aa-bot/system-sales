@@ -23,6 +23,7 @@ from ._common import (
     resolve_report_timezone,
     tenant_timezone,
 )
+from .homepage import homepage
 from .metrics import (
     METRIC_HANDLERS,
     ai_resolution_rate,
@@ -64,6 +65,7 @@ __all__ = [
     "bind_instant",
     "bind_window",
     "compute_metric",
+    "homepage",
     "conversion_rate",
     "daily_revenue_series",
     "first_response_time_avg",

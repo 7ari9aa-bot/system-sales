@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 858,
-    "sha256": "c99156c679afb2156efe502ffa3da2ef995aa8274db572ea565eddb8531b70e4",
-    "typed_operations": 484
+    "operations": 859,
+    "sha256": "b3a3f6bd253ec64f8234d1fe3cfceebbff86665486674553bc81908141085700",
+    "typed_operations": 485
   },
   "spec": {
     "components": {
@@ -16017,6 +16017,743 @@
             "items"
           ],
           "title": "HoldCartRequest",
+          "type": "object"
+        },
+        "HomepageChannelOut": {
+          "description": "Today's orders and net money for one channel ('unknown' = unrecorded).",
+          "properties": {
+            "channel": {
+              "title": "Channel",
+              "type": "string"
+            },
+            "net": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Net",
+              "type": "string"
+            },
+            "orders": {
+              "title": "Orders",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "channel",
+            "orders",
+            "net"
+          ],
+          "title": "HomepageChannelOut",
+          "type": "object"
+        },
+        "HomepageCustomerDueOut": {
+          "properties": {
+            "customer_id": {
+              "title": "Customer Id",
+              "type": "string"
+            },
+            "customer_name": {
+              "title": "Customer Name",
+              "type": "string"
+            },
+            "due_date": {
+              "description": "ISO date the installment falls due.",
+              "title": "Due Date",
+              "type": "string"
+            },
+            "overdue": {
+              "title": "Overdue",
+              "type": "boolean"
+            },
+            "remaining": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Remaining",
+              "type": "string"
+            }
+          },
+          "required": [
+            "customer_id",
+            "customer_name",
+            "remaining",
+            "due_date",
+            "overdue"
+          ],
+          "title": "HomepageCustomerDueOut",
+          "type": "object"
+        },
+        "HomepageCustomerDuesOut": {
+          "description": "Receivables: ledger total owed; dated buckets from installments.",
+          "properties": {
+            "due_next_7_days": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Due Next 7 Days",
+              "type": "string"
+            },
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/HomepageCustomerDueOut"
+              },
+              "title": "Items",
+              "type": "array"
+            },
+            "overdue_amount": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Overdue Amount",
+              "type": "string"
+            },
+            "total_owed": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Total Owed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "total_owed",
+            "overdue_amount",
+            "due_next_7_days",
+            "items"
+          ],
+          "title": "HomepageCustomerDuesOut",
+          "type": "object"
+        },
+        "HomepageDuesOut": {
+          "description": "Either side is null when the caller lacks its permission.",
+          "properties": {
+            "customer": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/HomepageCustomerDuesOut"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "supplier": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/HomepageSupplierDuesOut"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "supplier",
+            "customer"
+          ],
+          "title": "HomepageDuesOut",
+          "type": "object"
+        },
+        "HomepageHourOut": {
+          "description": "One elapsed merchant-local hour of today (0..current hour).",
+          "properties": {
+            "gross": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Gross",
+              "type": "string"
+            },
+            "hour": {
+              "description": "Merchant-local hour the bucket starts at.",
+              "maximum": 23.0,
+              "minimum": 0.0,
+              "title": "Hour",
+              "type": "integer"
+            },
+            "net": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Net",
+              "type": "string"
+            },
+            "orders": {
+              "title": "Orders",
+              "type": "integer"
+            },
+            "refunded": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Refunded",
+              "type": "string"
+            }
+          },
+          "required": [
+            "hour",
+            "gross",
+            "refunded",
+            "net",
+            "orders"
+          ],
+          "title": "HomepageHourOut",
+          "type": "object"
+        },
+        "HomepageIncomingOrderOut": {
+          "properties": {
+            "expected_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO date the supplier promised, or null.",
+              "title": "Expected At"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "number": {
+              "title": "Number",
+              "type": "string"
+            },
+            "pieces": {
+              "description": "Ordered pieces minus closed-short.",
+              "title": "Pieces",
+              "type": "integer"
+            },
+            "received_pieces": {
+              "title": "Received Pieces",
+              "type": "integer"
+            },
+            "status": {
+              "description": "'sent' or 'partially_received'.",
+              "title": "Status",
+              "type": "string"
+            },
+            "supplier_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Name"
+            },
+            "total": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Total",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "number",
+            "supplier_name",
+            "status",
+            "expected_at",
+            "total",
+            "pieces",
+            "received_pieces"
+          ],
+          "title": "HomepageIncomingOrderOut",
+          "type": "object"
+        },
+        "HomepageIncomingOut": {
+          "properties": {
+            "orders": {
+              "items": {
+                "$ref": "#/components/schemas/HomepageIncomingOrderOut"
+              },
+              "title": "Orders",
+              "type": "array"
+            },
+            "total_pieces": {
+              "description": "Pieces still to arrive across every open order.",
+              "title": "Total Pieces",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total_pieces",
+            "orders"
+          ],
+          "title": "HomepageIncomingOut",
+          "type": "object"
+        },
+        "HomepageOut": {
+          "description": "``GET /analytics/homepage`` — the command centre in one call.\n\n``business_date`` is today in the tenant's timezone. A section is null\nwhen the caller lacks the permission that section answers to (shift:\norders:read; supplier dues + incoming: purchasing:read or\ninventory:write; customer dues: customers:read; sizes:\ninventory:read) — null is \"not yours to see\", never \"nothing there\".\n``first_day`` is true when the shop has never sold and has no active\nproduct.",
+          "properties": {
+            "as_of": {
+              "description": "ISO 8601 instant, offset-carrying (the exact text the query bound).",
+              "title": "As Of",
+              "type": "string"
+            },
+            "business_date": {
+              "description": "ISO date: today in the tenant's timezone.",
+              "title": "Business Date",
+              "type": "string"
+            },
+            "currency": {
+              "title": "Currency",
+              "type": "string"
+            },
+            "dues": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/HomepageDuesOut"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "first_day": {
+              "title": "First Day",
+              "type": "boolean"
+            },
+            "incoming": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/HomepageIncomingOut"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "shift": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/HomepageShiftOut"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sizes": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/HomepageSizesOut"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "timeline": {
+              "items": {
+                "$ref": "#/components/schemas/HomepageTimelineEventOut"
+              },
+              "title": "Timeline",
+              "type": "array"
+            },
+            "timezone": {
+              "title": "Timezone",
+              "type": "string"
+            },
+            "today": {
+              "$ref": "#/components/schemas/HomepageTodayOut"
+            }
+          },
+          "required": [
+            "as_of",
+            "timezone",
+            "currency",
+            "business_date",
+            "first_day",
+            "today",
+            "shift",
+            "dues",
+            "sizes",
+            "incoming",
+            "timeline"
+          ],
+          "title": "HomepageOut",
+          "type": "object"
+        },
+        "HomepageShiftOut": {
+          "description": "Open shifts and drawer cash crossed. No expected-cash figure, ever:\na blind count stays blind.",
+          "properties": {
+            "cash_in": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Cash In",
+              "type": "string"
+            },
+            "cash_out": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Cash Out",
+              "type": "string"
+            },
+            "open_count": {
+              "title": "Open Count",
+              "type": "integer"
+            },
+            "sessions": {
+              "items": {
+                "$ref": "#/components/schemas/HomepageShiftSessionOut"
+              },
+              "title": "Sessions",
+              "type": "array"
+            }
+          },
+          "required": [
+            "open_count",
+            "sessions",
+            "cash_in",
+            "cash_out"
+          ],
+          "title": "HomepageShiftOut",
+          "type": "object"
+        },
+        "HomepageShiftSessionOut": {
+          "properties": {
+            "cashier_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cashier Name"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "opened_at": {
+              "description": "ISO 8601 instant, offset-carrying (the exact text the query bound).",
+              "title": "Opened At",
+              "type": "string"
+            },
+            "opening_float": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Opening Float",
+              "type": "string"
+            },
+            "register_name": {
+              "title": "Register Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "opened_at",
+            "opening_float",
+            "cashier_name",
+            "register_name"
+          ],
+          "title": "HomepageShiftSessionOut",
+          "type": "object"
+        },
+        "HomepageSizeOut": {
+          "description": "One low/out size, ranked by the revenue it brought in over 7 days.\n\n``on_hand`` is sellable pieces (physical minus quarantined).",
+          "properties": {
+            "color": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Color"
+            },
+            "incoming": {
+              "description": "Pieces still to arrive on sent/partial purchase orders.",
+              "title": "Incoming",
+              "type": "integer"
+            },
+            "on_hand": {
+              "title": "On Hand",
+              "type": "integer"
+            },
+            "product_name": {
+              "title": "Product Name",
+              "type": "string"
+            },
+            "revenue_7d": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Revenue 7D",
+              "type": "string"
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size"
+            },
+            "sold_7d": {
+              "title": "Sold 7D",
+              "type": "integer"
+            },
+            "status": {
+              "description": "'low' or 'out', by the stock screen's rule.",
+              "title": "Status",
+              "type": "string"
+            },
+            "variant_id": {
+              "title": "Variant Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "variant_id",
+            "product_name",
+            "size",
+            "color",
+            "on_hand",
+            "sold_7d",
+            "revenue_7d",
+            "incoming",
+            "status"
+          ],
+          "title": "HomepageSizeOut",
+          "type": "object"
+        },
+        "HomepageSizesOut": {
+          "properties": {
+            "low": {
+              "title": "Low",
+              "type": "integer"
+            },
+            "out": {
+              "title": "Out",
+              "type": "integer"
+            },
+            "rows": {
+              "items": {
+                "$ref": "#/components/schemas/HomepageSizeOut"
+              },
+              "title": "Rows",
+              "type": "array"
+            }
+          },
+          "required": [
+            "low",
+            "out",
+            "rows"
+          ],
+          "title": "HomepageSizesOut",
+          "type": "object"
+        },
+        "HomepageSupplierDocumentOut": {
+          "properties": {
+            "balance": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Balance",
+              "type": "string"
+            },
+            "days_overdue": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Whole days past due, clamped at 0; null when no due date was agreed.",
+              "title": "Days Overdue"
+            },
+            "due_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO date, or null when no due date was agreed.",
+              "title": "Due Date"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "number": {
+              "title": "Number",
+              "type": "string"
+            },
+            "supplier_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Name"
+            }
+          },
+          "required": [
+            "id",
+            "number",
+            "supplier_name",
+            "balance",
+            "due_date",
+            "days_overdue"
+          ],
+          "title": "HomepageSupplierDocumentOut",
+          "type": "object"
+        },
+        "HomepageSupplierDuesOut": {
+          "description": "Payables from purchasing's own ledger: total owed and the overdue part.",
+          "properties": {
+            "documents": {
+              "items": {
+                "$ref": "#/components/schemas/HomepageSupplierDocumentOut"
+              },
+              "title": "Documents",
+              "type": "array"
+            },
+            "overdue": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Overdue",
+              "type": "string"
+            },
+            "total": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Total",
+              "type": "string"
+            }
+          },
+          "required": [
+            "total",
+            "overdue",
+            "documents"
+          ],
+          "title": "HomepageSupplierDuesOut",
+          "type": "object"
+        },
+        "HomepageTimelineEventOut": {
+          "properties": {
+            "amount": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Amount",
+              "type": "string"
+            },
+            "at": {
+              "description": "ISO 8601 instant, offset-carrying (the exact text the query bound).",
+              "title": "At",
+              "type": "string"
+            },
+            "kind": {
+              "description": "'sale', 'return' (amount signed negative) or 'receipt'.",
+              "title": "Kind",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "at",
+            "kind",
+            "amount",
+            "label"
+          ],
+          "title": "HomepageTimelineEventOut",
+          "type": "object"
+        },
+        "HomepageTodayOut": {
+          "description": "Today so far in the tenant's day, against yesterday at the same time.\n\n``aov`` is net/orders, matching the net hero. ``delta_pct`` is a\none-decimal string, or null when yesterday's same-time net was not\npositive. Gross/refunded/net are the analytics revenue definitions.",
+          "properties": {
+            "aov": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Aov",
+              "type": "string"
+            },
+            "channels": {
+              "items": {
+                "$ref": "#/components/schemas/HomepageChannelOut"
+              },
+              "title": "Channels",
+              "type": "array"
+            },
+            "delta_pct": {
+              "anyOf": [
+                {
+                  "pattern": "^-?\\d+\\.\\d$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Percent change vs yesterday at the same elapsed time; null if that base was not positive.",
+              "title": "Delta Pct"
+            },
+            "gross": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Gross",
+              "type": "string"
+            },
+            "hourly": {
+              "items": {
+                "$ref": "#/components/schemas/HomepageHourOut"
+              },
+              "title": "Hourly",
+              "type": "array"
+            },
+            "net": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Net",
+              "type": "string"
+            },
+            "orders": {
+              "title": "Orders",
+              "type": "integer"
+            },
+            "previous_same_time_net": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Previous Same Time Net",
+              "type": "string"
+            },
+            "refunded": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Refunded",
+              "type": "string"
+            }
+          },
+          "required": [
+            "gross",
+            "refunded",
+            "net",
+            "orders",
+            "aov",
+            "previous_same_time_net",
+            "delta_pct",
+            "hourly",
+            "channels"
+          ],
+          "title": "HomepageTodayOut",
           "type": "object"
         },
         "IceBreakersRequest": {
@@ -50140,6 +50877,104 @@
             }
           },
           "summary": "Dashboard",
+          "tags": [
+            "analytics"
+          ]
+        }
+      },
+      "/api/v1/analytics/homepage": {
+        "get": {
+          "description": "Today, the shift, dues, selling sizes, incoming goods, timeline.",
+          "operationId": "analytics_homepage_api_v1_analytics_homepage_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HomepageOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Analytics Homepage",
           "tags": [
             "analytics"
           ]

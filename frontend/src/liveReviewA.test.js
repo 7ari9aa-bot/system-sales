@@ -27,12 +27,8 @@ describe("live-review A", () => {
   });
 
   it("dashboard chart fills the stretched card (no bottom void)", () => {
-    for (const rel of [
-      "./apparel/dashboard/components/ApparelSalesPerformance.jsx",
-      "./components/dashboard/sections/SalesPerformance.jsx",
-    ]) {
-      expect(read(rel)).toContain('"min-h-[200px] flex-1"');
-    }
+    expect(read("./components/dashboard/sections/SalesPerformance.jsx")).toContain('"min-h-[200px] flex-1"');
+    expect(read("./apparel/dashboard/homepage/homepage.css")).toContain(".hp-chart-wrap svg");
     expect(read("./components/dashboard/ui.jsx")).toContain("flex min-h-0 flex-1 flex-col px-4 pb-4");
   });
 
