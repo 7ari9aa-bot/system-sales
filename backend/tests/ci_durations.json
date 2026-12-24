@@ -462,7 +462,6 @@
  "tests/test_inventory_adjust_reserved.py": 0.41,
  "tests/test_inventory_and_purchasing_routes.py": 0.58,
  "tests/test_inventory_balances_filter.py": 23.94,
- "tests/test_inventory_channel_allocation.py": 0.76,
  "tests/test_inventory_gates.py": 19.69,
  "tests/test_inventory_ledger_invariant.py": 0.82,
  "tests/test_inventory_ledger_paging.py": 0.41,

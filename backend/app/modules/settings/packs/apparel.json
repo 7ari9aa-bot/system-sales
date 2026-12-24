@@ -75,7 +75,6 @@
     "business.vertical": "apparel",
     "capability.variant_matrix": true,
     "inventory.auto_reserve": false,
-    "inventory.show_channel_allocation": false,
     "inventory.show_warehouse_transfers": false,
     "notifications.order_received": false,
     "pos.settle_payment_methods": true,

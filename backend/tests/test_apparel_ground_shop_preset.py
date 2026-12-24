@@ -89,17 +89,13 @@ async def test_the_preset_keeps_the_low_stock_alert_and_the_size_colour_matrix_o
     assert (await svc.resolve("inventory.stocktake_approval_required")).value is True
 
 
-def test_the_preset_hides_transfers_and_online_allocation() -> None:
-    """A one-store, walk-in-only shop does not use these two screens, and each has a switch.
+def test_the_preset_hides_transfers() -> None:
+    """A one-store, walk-in-only shop does not use the transfers screen, and it has a switch.
 
-    The third screen the old test named here — units of measure — was removed with its
-    setting (settings map D13, phase 6): the feature behind the switch never existed.
+    The other screens the old test named here — units of measure, channel allocation — were
+    removed with their settings: the first feature never existed, the second held no rows.
     """
-    for key in (
-        "inventory.show_warehouse_transfers",
-        "inventory.show_channel_allocation",
-    ):
-        assert PRESETS[NAME][key] is False, key
+    assert PRESETS[NAME]["inventory.show_warehouse_transfers"] is False
 
 
 def test_the_older_presets_are_unchanged() -> None:
@@ -223,24 +219,24 @@ async def test_the_apply_route_applies_it_and_refuses_a_cashier(db, tenant_ctx) 
     assert ok.json()["applied_count"] == len(PRESETS[NAME])
 
 
-# The preset holds exactly the eight keys that change anything against the registry defaults.
-# The other twenty-one keys the old preset listed pinned the platform default exactly, so
-# applying them wrote rows that changed nothing; the owner was told "30 settings" for eight
-# real changes. See _OLD_APPAREL_VALUES below: a fresh shop that applies this trimmed preset
-# ends up with exactly the same effective settings as one that applied the old thirty-key one.
+# The preset holds exactly the seven keys that change anything against the registry defaults.
+# The other keys the old preset listed pinned the platform default exactly, so
+# applying them wrote rows that changed nothing; the owner was told "30 settings" for a handful
+# of real changes. See _OLD_APPAREL_VALUES below: a fresh shop that applies this trimmed preset
+# ends up with exactly the same effective settings as one that applied the old one (minus the
+# channel-allocation switch removed with that feature).
 _EXPECTED = {
     "business.vertical": "apparel",
     "pos.take_payments": True,
     "pos.settle_payment_methods": True,
     "inventory.auto_reserve": False,
     "inventory.show_warehouse_transfers": False,
-    "inventory.show_channel_allocation": False,
     "capability.variant_matrix": True,
     "notifications.order_received": False,
 }
 
 
-# What the old thirty-key preset (physical_retail + apparel own values, merged) held, as the
+# What the old preset (physical_retail + apparel own values, merged) held, as the
 # contract for the equivalence test below. If this table is wrong, the equivalence test fails
 # against the OLD preset too — it is a copy of the values the audit verified key by key.
 _OLD_APPAREL_VALUES = {
@@ -260,7 +256,6 @@ _OLD_APPAREL_VALUES = {
     "inventory.fifo_enabled": True,
     "inventory.stocktake_approval_required": True,
     "inventory.show_warehouse_transfers": False,
-    "inventory.show_channel_allocation": False,
     "capability.serial_tracking": False,
     "capability.lot_expiry": False,
     "capability.fefo_picking": False,
@@ -285,11 +280,9 @@ def test_the_preset_holds_exactly_these_values_and_no_others() -> None:
 
 
 @pytest.mark.asyncio
-async def test_applying_the_trimmed_preset_matches_the_old_thirty_key_preset(
-    db, tenant_ctx
-) -> None:
-    """The trim must be behaviour-identical: a fresh shop that applies the nine-key preset ends
-    up with exactly the same effective settings on all thirty keys the old preset listed."""
+async def test_applying_the_trimmed_preset_matches_the_old_preset(db, tenant_ctx) -> None:
+    """The trim must be behaviour-identical: a fresh shop that applies the seven-key preset ends
+    up with exactly the same effective settings on all keys the old preset listed."""
     svc = SettingsService(db, tenant_ctx.tenant_id)
     await svc.apply_preset(NAME, user_id=tenant_ctx.user.id, permissions=OWNER)
     for key, value in _OLD_APPAREL_VALUES.items():

@@ -265,14 +265,13 @@ books 120 of cost against the sale, and the remaining layers are 8 at 20.
 **Exit criterion:** selling a bundle decrements each component exactly once and
 never lets the bundle sell past its components' availability.
 
-### Phase 7 — Channel allocation & checkout traceability
+### Phase 7 — Checkout traceability
 
-- **7.1** `InventoryChannelAllocation` model, service, and DB migration (`inventory_channel_allocations`).
-- **7.2** Reserve/release per-channel quota enforcement in `movements.py` and `orders/service.py`.
-- **7.3** Checkout traceability integration in POS cashier (`TraceabilityDialog`, serial scanning, FEFO batch selection).
-- **7.4** Supply Chain & Inventory UI tab for channel allocations in `frontend/src/pages/Inventory.jsx`.
+- **7.1** Checkout traceability integration in POS cashier (`TraceabilityDialog`, serial scanning, FEFO batch selection).
 
-**Exit criterion:** A channel cannot reserve or sell past its allocated quota; checkout enforces serial numbers and lot selection according to tracking policies.
+**Exit criterion:** Checkout enforces serial numbers and lot selection according to tracking policies.
+
+(Channel stock allocation — per-channel quotas — was removed: production held zero allocation rows, so availability is the global sellable figure on every surface.)
 
 ---
 

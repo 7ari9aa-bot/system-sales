@@ -81,7 +81,6 @@
     "capability.lot_expiry": true,
     "capability.prescription_required": true,
     "inventory.auto_reserve": false,
-    "inventory.show_channel_allocation": false,
     "inventory.show_warehouse_transfers": false,
     "notifications.order_received": false,
     "pos.return_max_days": 0,

@@ -120,24 +120,6 @@ export const supplyChainApi = {
       `/inventory/reports/apparel-insights?days=${days}${warehouseId ? `&warehouse_id=${warehouseId}` : ""}`,
     ),
 
-  // Channel Allocation
-  listChannelAllocations: ({ warehouseId = "", variantId = "", channel = "" } = {}) => {
-    const params = new URLSearchParams();
-    if (warehouseId) params.set("warehouse_id", warehouseId);
-    if (variantId) params.set("variant_id", variantId);
-    if (channel) params.set("channel", channel);
-    const qs = params.toString();
-    return api(`/inventory/channel-allocations${qs ? `?${qs}` : ""}`);
-  },
-  setChannelAllocation: (body) =>
-    api("/inventory/channel-allocations", { method: "POST", body }),
-  deleteChannelAllocation: (allocationId) =>
-    api(`/inventory/channel-allocations/${allocationId}`, { method: "DELETE" }),
-  getChannelAvailability: ({ warehouseId, variantId, channel }) =>
-    api(
-      `/inventory/channel-availability?warehouse_id=${warehouseId}&variant_id=${variantId}&channel=${encodeURIComponent(channel)}`,
-    ),
-
   // Checkout Traceability
   getCheckoutTraceability: (variantId) =>
     api(`/inventory/variants/${variantId}/checkout-traceability`),

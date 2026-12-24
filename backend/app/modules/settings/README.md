@@ -127,7 +127,6 @@ variance), `pos/receipt_settings.py` (exchange window on receipts).
 | `inventory.fifo_enabled` | Enable FIFO Costing | `True` | retail, fnb, wholesale |
 | `inventory.track_locations` | Track Warehouse Locations | `False` | retail, fnb, wholesale |
 | `inventory.show_warehouse_transfers` | Show transfers between warehouses | `True` | |
-| `inventory.show_channel_allocation` | Show online stock allocation | `True` | |
 | `inventory.quality_check_on_receipt` | Quality Check on Receipt | `False` | retail, fnb, wholesale |
 | `inventory.stocktake_approval_required` | Stocktake Requires Approval | `True` | retail, fnb, wholesale |
 | `inventory.safety_stock_default` | Default Safety Stock | `0` | retail, fnb, wholesale |
@@ -362,7 +361,7 @@ Five presets ship out of the box, each a `{key: value}` dict applied at tenant s
 | `ecommerce` | 12 | Online-only. Auto-reserve with 24h TTL, FIFO, orders reserve on create. |
 | `omnichannel` | 12 | POS + online. Auto-reserve 24h, FIFO, no location tracking. |
 | `enterprise` | 17 | Multi-branch chain. Centralised purchasing with approval, location tracking, quality checks, stocktake approval. |
-| `apparel_ground_shop` | 9 | Single apparel store, walk-in cash. Lists only the 9 keys that differ from the platform defaults: cash till + card settlement, no auto-reserve, hides transfers/channel/UoM screens, size×colour matrix on, order-received notification off. |
+| `apparel_ground_shop` | 7 | Single apparel store, walk-in cash. Lists only the 7 keys that differ from the platform defaults: cash till + card settlement, no auto-reserve, hides the transfers screen, size×colour matrix on, order-received notification off. |
 
 > **Note**: `ecommerce`, `omnichannel` and `enterprise` set `inventory.reserve_ttl_minutes`
 > to 1440 (24h). The registry default is 15, so a shop that applies no preset is unchanged.

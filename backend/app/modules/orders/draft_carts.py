@@ -126,7 +126,7 @@ async def _variant_stock(db: AsyncSession, tenant_id: UUID, variant_ids: list[UU
     if not variant_ids:
         return {}
     by_warehouse = await _inventory_service().sellable_available_by_warehouse(
-        db, tenant_id, variant_ids, channel="draft_cart"
+        db, tenant_id, variant_ids
     )
     stock: dict[UUID, int] = {}
     for (_warehouse_id, variant_id), available in by_warehouse.items():
@@ -161,7 +161,7 @@ async def _pickup_points(
     # at a point is absent there and cannot be promised: checkout reserves
     # atomically and would refuse it, so can_fulfill says so up front.
     available = await _inventory_service().sellable_available_by_warehouse(
-        db, tenant_id, variant_ids, channel="draft_cart"
+        db, tenant_id, variant_ids
     )
     for point in points:
         warehouse_id = UUID(point["id"])

@@ -317,7 +317,6 @@ tenant (النطاق الجذري — لا scope_id)
 | `inventory.fifo_enabled` | bool | `True` | tenant, branch | retail,fnb,wholesale | ✅ | inventory/valuation.py |
 | `inventory.track_locations` | bool | `False` | tenant, branch | retail,fnb,wholesale | ✅ | inventory/locations.py |
 | `inventory.show_warehouse_transfers` | bool | `True` | tenant | — | ✅ | inventory/screens.py |
-| `inventory.show_channel_allocation` | bool | `True` | tenant | — | ✅ | inventory/screens.py |
 | `inventory.show_units_of_measure` | bool | `True` | tenant | — | ✅ | inventory/screens.py |
 | `inventory.quality_check_on_receipt` | bool | `False` | tenant, branch | retail,fnb,wholesale | ✅ | purchasing/service.py |
 | `inventory.stocktake_approval_required` | bool | `True` | tenant, branch | retail,fnb,wholesale | ✅ | inventory/stocktakes.py |

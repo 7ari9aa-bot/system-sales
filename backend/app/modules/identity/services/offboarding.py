@@ -268,7 +268,6 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.incoming_stock", "delete"),
     ("public.integrations", "delete"),
     ("public.inventory_balances", "delete"),
-    ("public.inventory_channel_allocations", "delete"),
     ("public.inventory_cost_layers", "delete"),
     ("public.inventory_inspection_results", "delete"),
     ("public.inventory_landed_cost_lines", "delete"),

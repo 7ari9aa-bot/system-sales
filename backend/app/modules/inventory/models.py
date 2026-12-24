@@ -1173,50 +1173,6 @@ class VariantTrackingPolicy(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Id
 
 
 # ---------------------------------------------------------------------------
-# Channel Allocation (§4 Phase 7): per-channel stock quotas.
-# ---------------------------------------------------------------------------
-
-
-class InventoryChannelAllocation(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
-    """Stock quota per sales channel (e.g. pos, website, whatsapp).
-
-    Prevents channels from overselling shared inventory.
-    """
-
-    __tablename__ = "inventory_channel_allocations"
-
-    warehouse_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("warehouses.id", ondelete="CASCADE")
-    )
-    variant_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("product_variants.id", ondelete="CASCADE")
-    )
-    channel: Mapped[str] = mapped_column(String(31))
-    allocated_quantity: Mapped[int] = mapped_column(Integer, server_default="0")
-    reserved_in_channel: Mapped[int] = mapped_column(Integer, server_default="0")
-
-    __table_args__ = (
-        UniqueConstraint(
-            "tenant_id",
-            "warehouse_id",
-            "variant_id",
-            "channel",
-            name="uq_inventory_channel_allocations_wh_var_ch",
-        ),
-        CheckConstraint(
-            "allocated_quantity >= 0",
-            name="ck_channel_allocations_allocated_qty",
-        ),
-        CheckConstraint(
-            "reserved_in_channel >= 0",
-            name="ck_channel_allocations_reserved_qty",
-        ),
-        Index("ix_channel_allocations_variant", "tenant_id", "variant_id"),
-        Index("ix_channel_allocations_warehouse", "tenant_id", "warehouse_id"),
-    )
-
-
-# ---------------------------------------------------------------------------
 # Stockout episodes: when a size actually ran out, and for how long.
 # ---------------------------------------------------------------------------
 

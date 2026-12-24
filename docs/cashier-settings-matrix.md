@@ -63,7 +63,6 @@
 | `inventory.fifo_enabled` | 4 | 2 | 1 | `app/modules/inventory/services/valuation.py:225` | منطق |
 | `inventory.track_locations` | 3 | 2 | 1 | `app/modules/inventory/services/locations.py:72` | منطق |
 | `inventory.show_warehouse_transfers` | 4 | 2 | 4 | `app/modules/inventory/services/screens.py:33` | منطق |
-| `inventory.show_channel_allocation` | 4 | 2 | 4 | `app/modules/inventory/services/screens.py:34` | منطق |
 | `inventory.quality_check_on_receipt` | 3 | 2 | 1 | `app/modules/purchasing/service.py:632` | منطق |
 | `inventory.stocktake_approval_required` | 2 | 2 | 1 | `app/modules/inventory/services/stocktakes.py:349` | منطق |
 | `inventory.safety_stock_default` | 3 | 2 | 3 | `app/modules/inventory/services/replenishment.py:95` | منطق |

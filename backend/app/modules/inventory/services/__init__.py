@@ -19,7 +19,6 @@ from ._common import (
 )
 from .balances import BalanceServiceMixin
 from .bundles import InventoryBundleService
-from .channel_allocation import ChannelAllocationService
 from .locations import WarehouseLocationService
 from .movements import MovementServiceMixin
 from .quality import QualityInspectionService
@@ -56,7 +55,6 @@ __all__ = [
     "InventoryBundleService",
     "TraceabilityService",
     "InventoryReportingService",
-    "ChannelAllocationService",
     "WarehouseService",
     "ConflictError",
     "NotFoundError",

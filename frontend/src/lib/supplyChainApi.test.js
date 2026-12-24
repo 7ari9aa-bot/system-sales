@@ -175,26 +175,7 @@ describe("supplyChainApi client", () => {
     );
   });
 
-  it("calls channel allocations and checkout traceability endpoints", async () => {
-    vi.mocked(api).mockResolvedValueOnce([]);
-    await supplyChainApi.listChannelAllocations({ warehouseId: "wh1", channel: "pos" });
-    expect(api).toHaveBeenCalledWith("/inventory/channel-allocations?warehouse_id=wh1&channel=pos");
-
-    vi.mocked(api).mockResolvedValueOnce({ id: "ca1" });
-    await supplyChainApi.setChannelAllocation({ warehouse_id: "wh1", variant_id: "v1", channel: "pos", quantity: 5 });
-    expect(api).toHaveBeenCalledWith("/inventory/channel-allocations", {
-      method: "POST",
-      body: { warehouse_id: "wh1", variant_id: "v1", channel: "pos", quantity: 5 },
-    });
-
-    vi.mocked(api).mockResolvedValueOnce({ ok: true });
-    await supplyChainApi.deleteChannelAllocation("ca1");
-    expect(api).toHaveBeenCalledWith("/inventory/channel-allocations/ca1", { method: "DELETE" });
-
-    vi.mocked(api).mockResolvedValueOnce({ available_quantity: 5 });
-    await supplyChainApi.getChannelAvailability({ warehouseId: "wh1", variantId: "v1", channel: "pos" });
-    expect(api).toHaveBeenCalledWith("/inventory/channel-availability?warehouse_id=wh1&variant_id=v1&channel=pos");
-
+  it("calls checkout traceability endpoints", async () => {
     vi.mocked(api).mockResolvedValueOnce({ mode: "serial", serials: [] });
     await supplyChainApi.getCheckoutTraceability("v1");
     expect(api).toHaveBeenCalledWith("/inventory/variants/v1/checkout-traceability");

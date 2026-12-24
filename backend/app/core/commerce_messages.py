@@ -321,7 +321,6 @@ MESSAGES: dict[str, str] = {
     "received_quantity must be positive": "الكمية المستلمة يجب أن تكون موجبة",
     "kind must be one of {sorted(_VALID_KINDS)}": "النوع يجب أن يكون واحدًا من الأنواع المسجّلة",
     "channel cannot be empty": "القناة لا يجوز أن تكون فارغة",
-    "channel allocation {allocation_id} not found": "توزيع القناة {0} غير موجود",
     "finding {finding_id} not found": "الملاحظة {0} غير موجودة",
     "finding {finding_id} is already {finding.status}": "الملاحظة {0} في حالة {1} بالفعل",
     "history revision {history_id} not found": "نسخة السجل {0} غير موجودة",
@@ -463,8 +462,6 @@ MESSAGES: dict[str, str] = {
     "insufficient stock to settle this sale": "لا تتوفر الكمية المطلوبة لإتمام هذه البيعة",
     "some of this stock is reserved for orders": "جزء من هذا المخزون محجوز لطلبات قائمة",
     "some of this stock is quarantined and not sellable": "جزء من هذا المخزون محجوز للفحص وغير متاح للبيع",
-    "insufficient stock allocated to this channel": "لا تتوفر الكمية المطلوبة لهذه القناة حاليًا",
-    "channel allocations would exceed sellable stock": "تخصيصات القنوات تتجاوز المخزون المتاح للبيع",
     "insufficient stock for a bundle component": "لا تتوفر الكمية المطلوبة من أحد مكوّنات الحزمة",
     "insufficient cost layers for this variant": "لا تتوفر طبقات تكلفة كافية لهذا الصنف",
 }

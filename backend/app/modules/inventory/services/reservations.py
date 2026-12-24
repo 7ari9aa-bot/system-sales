@@ -11,24 +11,9 @@ from app.modules.inventory.models import InventoryMovement, InventoryReservation
 
 from ._common import _now, check_physical_settlement
 from .balances import BalanceServiceMixin
-from .channel_allocation import ChannelAllocationService
 from .movements import MovementServiceMixin
 from .stockouts import sellable_of, sync_stockout
 from .valuation import ValuationService
-
-
-async def _order_channel(session: AsyncSession, tenant_id: UUID, order_id: UUID) -> str | None:
-    """The sales channel an order came in on, or None when it has none.
-
-    A read of one column, kept as SQL (not an orders import) so inventory takes no new
-    dependency on the orders module.
-    """
-    return (
-        await session.execute(
-            text("SELECT channel FROM orders WHERE tenant_id = :tid AND id = :oid"),
-            {"tid": tenant_id, "oid": order_id},
-        )
-    ).scalar_one_or_none()
 
 
 class InventoryReservationService:
@@ -215,19 +200,6 @@ class InventoryReservationService:
             reservation.status = "CONVERTED"
             reservation.converted_at = _now()
 
-        # Deduct channel allocations if the order has an associated sales channel
-        order_channel = await _order_channel(session, tenant_id, order_id)
-        if order_channel:
-            for (variant_id, warehouse_id), quantity in demand.items():
-                await ChannelAllocationService.deduct_channel_allocation(
-                    session,
-                    tenant_id,
-                    warehouse_id=warehouse_id,
-                    variant_id=variant_id,
-                    channel=order_channel,
-                    quantity=quantity,
-                )
-
         return len(pending) or len(demand)
 
     @staticmethod
@@ -237,8 +209,7 @@ class InventoryReservationService:
         """The (variant, warehouse) demand of an order that was never reserved.
 
         Reads the order's lines and its warehouse from the orders tables with
-        raw SQL, the same pattern ``_order_channel`` uses below, so inventory
-        takes no new dependency on the orders module. Returns {} when the
+        raw SQL, so inventory takes no new dependency on the orders module. Returns {} when the
         order was already deducted (its ``out``/``sale`` movement exists) or
         has no lines — in both cases there is nothing to settle.
         """
@@ -351,30 +322,6 @@ class InventoryReservationService:
         The balance-level stock release itself stays the caller's job
         (InventoryService.release) — this only flips the durable rows.
         """
-        active_reservations = list(
-            (
-                await session.execute(
-                    select(InventoryReservation).where(
-                        InventoryReservation.tenant_id == tenant_id,
-                        InventoryReservation.order_id == order_id,
-                        InventoryReservation.status == "ACTIVE",
-                    )
-                )
-            ).scalars()
-        )
-        if active_reservations:
-            channel = await _order_channel(session, tenant_id, order_id)
-            if channel:
-                for res in active_reservations:
-                    await ChannelAllocationService.release_from_channel(
-                        session,
-                        tenant_id,
-                        warehouse_id=res.warehouse_id,
-                        variant_id=res.variant_id,
-                        channel=channel,
-                        quantity=res.quantity,
-                    )
-
         result = await session.execute(
             update(InventoryReservation)
             .where(
@@ -482,7 +429,6 @@ class InventoryReservationService:
                 variant_id,
                 warehouse_id,
                 shortfall,
-                channel=order_row.channel,
             )
             await MovementServiceMixin.create_reservation(
                 session,

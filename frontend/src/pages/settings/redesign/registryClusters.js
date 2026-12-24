@@ -2,7 +2,7 @@
  * Registry clusters that had no designed home (completeness audit
  * 2026-12-08, §A1) — declarative field specs rendered as folded sections
  * on their natural pages (slice B):
- *   shop folded:    inventory 11 + orders 2, purchasing 5, catalog policy 4
+ *   shop folded:    inventory 10 + orders 2, purchasing 5, catalog policy 4
  *   returns folded: pricing policy 4
  *   staff:          team policy 3 (incl. require_2fa — previously NO UI),
  *                   reports.managers_see_profit, branch/shift 4
@@ -41,7 +41,6 @@ export const INVENTORY_ORDERS = [
   tog("inventory.fifo_enabled", "الصرف بالأقدم أولاً (FIFO)", true, "reg-inventory-fifo-enabled"),
   tog("inventory.track_locations", "تفعيل مواقع التخزين", false, "reg-inventory-track-locations"),
   tog("inventory.show_warehouse_transfers", "إظهار التحويلات بين المخازن", true, "reg-inventory-show-warehouse-transfers"),
-  tog("inventory.show_channel_allocation", "إظهار تخصيص المخزون للبيع أونلاين", true, "reg-inventory-show-channel-allocation"),
   tog("inventory.quality_check_on_receipt", "الفحص عند الاستلام", false, "reg-inventory-quality-check-on-receipt"),
   tog("inventory.stocktake_approval_required", "اعتماد الجرد قبل تطبيقه", true, "reg-inventory-stocktake-approval-required"),
   n("inventory.safety_stock_default", "مخزون الأمان الافتراضي", 0, 0, 1000000, "قطعة", "reg-inventory-safety-stock-default"),

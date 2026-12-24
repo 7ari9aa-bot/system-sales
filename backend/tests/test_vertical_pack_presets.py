@@ -1,7 +1,7 @@
 """The vertical presets: the preset mechanism extended, not replaced.
 
 Five presets existed; the packs add two more — one per new vertical. The apparel preset is
-unchanged (eight keys, all enforced). Each new preset mirrors its pack file's ``preset_keys``
+unchanged (seven keys, all enforced). Each new preset mirrors its pack file's ``preset_keys``
 exactly; the pack is the product-facing definition, this dict is the applicable one.
 """
 
@@ -23,14 +23,13 @@ def test_seven_presets_now_five_business_plus_two_vertical() -> None:
     }
 
 
-def test_the_apparel_preset_is_still_exactly_the_eight_enforced_keys() -> None:
+def test_the_apparel_preset_is_still_exactly_the_seven_enforced_keys() -> None:
     assert set(PRESETS["apparel_ground_shop"]) == {
         "business.vertical",
         "pos.take_payments",
         "pos.settle_payment_methods",
         "inventory.auto_reserve",
         "inventory.show_warehouse_transfers",
-        "inventory.show_channel_allocation",
         "capability.variant_matrix",
         "notifications.order_received",
     }

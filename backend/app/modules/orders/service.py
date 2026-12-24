@@ -1093,7 +1093,7 @@ class OrderService:
             for variant, quantity, _price, _pct in sorted(prepared, key=lambda item: item[0].id):
                 try:
                     await InventoryService.reserve(
-                        session, tenant_id, variant.id, warehouse.id, quantity, channel=channel
+                        session, tenant_id, variant.id, warehouse.id, quantity
                     )
                 except ConflictError:
                     raise
@@ -1857,8 +1857,6 @@ class OrderService:
             session, tenant_id, order.id
         )
         for variant_id, warehouse_id, quantity in active:
-            # No channel here: cancel_for_order releases the channel quota,
-            # and releasing it in both places freed it twice.
             await InventoryService.release(
                 session, tenant_id, variant_id, warehouse_id, int(quantity)
             )
@@ -2245,7 +2243,6 @@ class OrderService:
                             item.variant_id,
                             warehouse_id,
                             item.quantity,
-                            channel=order.channel,
                         )
                         promised = (
                             order.fulfillment_type == "pickup" or order.channel == "draft_cart"

@@ -23,7 +23,6 @@ from app.modules.inventory.service import (
     MOVEMENT_DIRECTION_PATTERN,
     MOVEMENT_REASON_FILTER_PATTERN,
     MOVEMENT_REASON_PATTERN,
-    ChannelAllocationService,
     InventoryReportingService,
     InventoryService,
     QualityInspectionService,
@@ -1455,42 +1454,11 @@ async def get_apparel_insights(
     )
 
 
-# ------------------------------------------------ channel allocations ----
-
-
-class ChannelAllocationIn(BaseModel):
-    warehouse_id: uuid.UUID
-    variant_id: uuid.UUID
-    channel: str = Field(min_length=1, max_length=31)
-    quantity: int = Field(ge=0)
-
-
-class ChannelAllocationOut(BaseModel):
-    id: uuid.UUID
-    warehouse_id: uuid.UUID
-    variant_id: uuid.UUID
-    channel: str
-    allocated_quantity: int
-    reserved_in_channel: int
-
-
-class ChannelAvailabilityOut(BaseModel):
-    variant_id: uuid.UUID
-    warehouse_id: uuid.UUID
-    channel: str
-    available_quantity: int
-    allocated_quantity: int | None = None
-    reserved_in_channel: int = 0
-    global_available: int
-
-
-class MarkSerialsRequest(BaseModel):
-    serial_codes: list[str] = Field(min_length=1)
+# ------------------------------------------------ stock screens ----
 
 
 class VisibleScreensOut(BaseModel):
     warehouse_transfers: bool
-    channel_allocation: bool
 
 
 @router.get("/screens", response_model=VisibleScreensOut)
@@ -1500,87 +1468,11 @@ async def get_visible_screens(ctx: TenantCtxDep) -> dict[str, bool]:
     return await visible_screens(ctx.session, ctx.tenant_id)
 
 
-@router.get("/channel-allocations", response_model=list[ChannelAllocationOut])
-async def list_channel_allocations(
-    ctx: TenantCtxDep,
-    warehouse_id: uuid.UUID | None = None,
-    variant_id: uuid.UUID | None = None,
-    channel: str | None = None,
-):
-    rows = await ChannelAllocationService.list_allocations(
-        ctx.session,
-        ctx.tenant_id,
-        warehouse_id=warehouse_id,
-        variant_id=variant_id,
-        channel=channel,
-    )
-    return [
-        ChannelAllocationOut(
-            id=r.id,
-            warehouse_id=r.warehouse_id,
-            variant_id=r.variant_id,
-            channel=r.channel,
-            allocated_quantity=r.allocated_quantity,
-            reserved_in_channel=r.reserved_in_channel,
-        )
-        for r in rows
-    ]
-
-
-@router.post("/channel-allocations", response_model=ChannelAllocationOut, status_code=201)
-async def set_channel_allocation(
-    body: ChannelAllocationIn,
-    ctx: TenantContext = Depends(require_permission("inventory:write")),
-):
-    alloc = await ChannelAllocationService.set_allocation(
-        ctx.session,
-        ctx.tenant_id,
-        warehouse_id=body.warehouse_id,
-        variant_id=body.variant_id,
-        channel=body.channel,
-        quantity=body.quantity,
-    )
-    return ChannelAllocationOut(
-        id=alloc.id,
-        warehouse_id=alloc.warehouse_id,
-        variant_id=alloc.variant_id,
-        channel=alloc.channel,
-        allocated_quantity=alloc.allocated_quantity,
-        reserved_in_channel=alloc.reserved_in_channel,
-    )
-
-
-@router.delete("/channel-allocations/{allocation_id}", status_code=200)
-async def delete_channel_allocation(
-    allocation_id: uuid.UUID,
-    ctx: TenantContext = Depends(require_permission("inventory:write")),
-):
-    await ChannelAllocationService.delete_allocation(
-        ctx.session,
-        ctx.tenant_id,
-        allocation_id=allocation_id,
-    )
-    return {"ok": True}
-
-
-@router.get("/channel-availability", response_model=ChannelAvailabilityOut)
-async def get_channel_availability(
-    ctx: TenantCtxDep,
-    warehouse_id: uuid.UUID,
-    variant_id: uuid.UUID,
-    channel: str,
-):
-    res = await ChannelAllocationService.get_channel_availability(
-        ctx.session,
-        ctx.tenant_id,
-        warehouse_id=warehouse_id,
-        variant_id=variant_id,
-        channel=channel,
-    )
-    return ChannelAvailabilityOut(**res)
-
-
 # ------------------------------------------------ checkout traceability ----
+
+
+class MarkSerialsRequest(BaseModel):
+    serial_codes: list[str] = Field(min_length=1)
 
 
 @router.get("/variants/{variant_id}/checkout-traceability")
