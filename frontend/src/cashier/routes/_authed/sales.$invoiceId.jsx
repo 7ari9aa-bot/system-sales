@@ -68,6 +68,11 @@ export default function InvoiceDetailPage() {
           <History className="h-4 w-4" />
           سجل العمليات
         </Button>
+        <Button asChild variant="ghost" className="gap-3 text-muted-foreground">
+          <Link to={`/cashier/activity-log?q=${encodeURIComponent(invoice.number)}`}>
+            في سجل عمليات المحل
+          </Link>
+        </Button>
         <Button variant="outline" className="gap-3" onClick={() => setReceipt(invoice)}>
           <Printer className="h-4 w-4" />
           طباعة الفاتورة

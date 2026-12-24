@@ -247,6 +247,7 @@ class PricingService:
         variant_id: uuid.UUID,
         unit_price: Decimal | str | int,
         min_quantity: int = 1,
+        actor_user_id: uuid.UUID | None = None,
     ) -> PriceListItem:
         """Put one price in one list. The same (list, variant, tier) is replaced, not duplicated."""
         await self._list_or_404(list_id)
@@ -277,6 +278,18 @@ class PricingService:
             row.unit_price = price
         await self.session.flush()
         if old_price != price:
+            from app.core.audit import write_audit_row
+
+            await write_audit_row(
+                self.session,
+                self.tenant_id,
+                actor_user_id,
+                "pricing.price_changed",
+                "variant",
+                str(variant_id),
+                before={"price": str(old_price) if old_price is not None else None},
+                after={"price": str(price), "field": "price_list"},
+            )
             from app.core.config import get_settings
 
             if get_settings().marketing_catalog_events_enabled:

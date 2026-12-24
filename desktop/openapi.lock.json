@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 855,
-    "sha256": "46665e21fc91e217348b008e64a877a053f01ed2144b1ea753484ef5e11bf662",
-    "typed_operations": 482
+    "operations": 858,
+    "sha256": "c99156c679afb2156efe502ffa3da2ef995aa8274db572ea565eddb8531b70e4",
+    "typed_operations": 484
   },
   "spec": {
     "components": {
@@ -357,6 +357,17 @@
               ],
               "title": "Actor Name"
             },
+            "after_value": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After Value"
+            },
             "amount": {
               "anyOf": [
                 {
@@ -367,6 +378,39 @@
                 }
               ],
               "title": "Amount"
+            },
+            "approver_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approver Id"
+            },
+            "approver_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approver Name"
+            },
+            "before_value": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Value"
             },
             "detail": {
               "anyOf": [
@@ -391,13 +435,94 @@
               "title": "Kind",
               "type": "string"
             },
+            "link": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Link"
+            },
             "occurred_at": {
               "title": "Occurred At",
               "type": "string"
             },
+            "quantity": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Quantity"
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reason"
+            },
             "ref_id": {
               "title": "Ref Id",
               "type": "string"
+            },
+            "severity": {
+              "title": "Severity",
+              "type": "string"
+            },
+            "subject": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subject"
+            },
+            "subject_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subject Id"
+            },
+            "subject_type": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subject Type"
+            },
+            "value_pct": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Value Pct"
             }
           },
           "required": [
@@ -407,11 +532,191 @@
             "event_key",
             "doc",
             "amount",
+            "quantity",
             "actor_id",
             "actor_name",
-            "detail"
+            "approver_id",
+            "approver_name",
+            "subject",
+            "subject_id",
+            "subject_type",
+            "before_value",
+            "after_value",
+            "reason",
+            "detail",
+            "value_pct",
+            "severity",
+            "link"
           ],
           "title": "ActivityOut",
+          "type": "object"
+        },
+        "ActorExceptionsOut": {
+          "properties": {
+            "actor_id": {
+              "title": "Actor Id",
+              "type": "string"
+            },
+            "actor_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor Name"
+            },
+            "discount_rate_pct": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Discount Rate Pct"
+            },
+            "discounts_count": {
+              "title": "Discounts Count",
+              "type": "integer"
+            },
+            "discounts_value": {
+              "title": "Discounts Value",
+              "type": "string"
+            },
+            "drawer_variance": {
+              "title": "Drawer Variance",
+              "type": "string"
+            },
+            "exceptions": {
+              "title": "Exceptions",
+              "type": "integer"
+            },
+            "is_manager": {
+              "title": "Is Manager",
+              "type": "boolean"
+            },
+            "rate_hidden": {
+              "title": "Rate Hidden",
+              "type": "boolean"
+            },
+            "returns_count": {
+              "title": "Returns Count",
+              "type": "integer"
+            },
+            "returns_value": {
+              "title": "Returns Value",
+              "type": "string"
+            },
+            "role_code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role Code"
+            },
+            "sales_count": {
+              "title": "Sales Count",
+              "type": "integer"
+            },
+            "sales_value": {
+              "title": "Sales Value",
+              "type": "string"
+            },
+            "stock_adjustments": {
+              "title": "Stock Adjustments",
+              "type": "integer"
+            },
+            "voids": {
+              "title": "Voids",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "actor_id",
+            "actor_name",
+            "role_code",
+            "is_manager",
+            "sales_count",
+            "sales_value",
+            "voids",
+            "returns_count",
+            "returns_value",
+            "discounts_count",
+            "discounts_value",
+            "discount_rate_pct",
+            "rate_hidden",
+            "drawer_variance",
+            "stock_adjustments",
+            "exceptions"
+          ],
+          "title": "ActorExceptionsOut",
+          "type": "object"
+        },
+        "ActorOut": {
+          "properties": {
+            "actor_id": {
+              "title": "Actor Id",
+              "type": "string"
+            },
+            "actor_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor Name"
+            },
+            "events": {
+              "title": "Events",
+              "type": "integer"
+            },
+            "is_member": {
+              "title": "Is Member",
+              "type": "boolean"
+            },
+            "last_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last At"
+            },
+            "role_code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role Code"
+            }
+          },
+          "required": [
+            "actor_id",
+            "actor_name",
+            "role_code",
+            "is_member",
+            "events",
+            "last_at"
+          ],
+          "title": "ActorOut",
           "type": "object"
         },
         "AddIdentifierRequest": {
@@ -13268,6 +13573,39 @@
             "data_quality"
           ],
           "title": "EvidencePack",
+          "type": "object"
+        },
+        "ExceptionsOut": {
+          "properties": {
+            "actors": {
+              "items": {
+                "$ref": "#/components/schemas/ActorExceptionsOut"
+              },
+              "title": "Actors",
+              "type": "array"
+            },
+            "min_sales_for_rate": {
+              "title": "Min Sales For Rate",
+              "type": "integer"
+            },
+            "shop_discount_rate_pct": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Shop Discount Rate Pct"
+            }
+          },
+          "required": [
+            "actors",
+            "shop_discount_rate_pct",
+            "min_sales_for_rate"
+          ],
+          "title": "ExceptionsOut",
           "type": "object"
         },
         "ExchangeLine": {
@@ -37712,6 +38050,16 @@
               "title": "Counts",
               "type": "object"
             },
+            "exceptions": {
+              "default": 0,
+              "title": "Exceptions",
+              "type": "integer"
+            },
+            "exceptions_today": {
+              "default": 0,
+              "title": "Exceptions Today",
+              "type": "integer"
+            },
             "last_at": {
               "anyOf": [
                 {
@@ -38901,6 +39249,35 @@
           "operationId": "feed_api_v1_activity_get",
           "parameters": [
             {
+              "in": "query",
+              "name": "cursor",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 400,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cursor"
+              }
+            },
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 50,
+                "maximum": 200,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
               "description": "comma separated; default all",
               "in": "query",
               "name": "kinds",
@@ -38988,31 +39365,54 @@
             },
             {
               "in": "query",
-              "name": "cursor",
+              "name": "exceptions_only",
+              "required": false,
+              "schema": {
+                "default": false,
+                "title": "Exceptions Only",
+                "type": "boolean"
+              }
+            },
+            {
+              "in": "query",
+              "name": "amount_min",
               "required": false,
               "schema": {
                 "anyOf": [
                   {
-                    "maxLength": 400,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                     "type": "string"
                   },
                   {
                     "type": "null"
                   }
                 ],
-                "title": "Cursor"
+                "title": "Amount Min"
               }
             },
             {
               "in": "query",
-              "name": "limit",
+              "name": "amount_max",
               "required": false,
               "schema": {
-                "default": 50,
-                "maximum": 200,
-                "minimum": 1,
-                "title": "Limit",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Amount Max"
               }
             },
             {
@@ -39503,6 +39903,483 @@
           "summary": "Skip Activity Setup"
         }
       },
+      "/api/v1/activity/actors": {
+        "get": {
+          "operationId": "actors_api_v1_activity_actors_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "items": {
+                      "$ref": "#/components/schemas/ActorOut"
+                    },
+                    "title": "Response Actors Api V1 Activity Actors Get",
+                    "type": "array"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Actors",
+          "tags": [
+            "activity"
+          ]
+        }
+      },
+      "/api/v1/activity/exceptions": {
+        "get": {
+          "operationId": "exceptions_api_v1_activity_exceptions_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "date_from",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Date From"
+              }
+            },
+            {
+              "in": "query",
+              "name": "date_to",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Date To"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ExceptionsOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Exceptions",
+          "tags": [
+            "activity"
+          ]
+        }
+      },
+      "/api/v1/activity/export.csv": {
+        "get": {
+          "description": "Server-side CSV of ALL filtered rows (not just the loaded page), hard-capped.",
+          "operationId": "export_csv_api_v1_activity_export_csv_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "locale",
+              "required": false,
+              "schema": {
+                "default": "ar",
+                "pattern": "^(ar|en)$",
+                "title": "Locale",
+                "type": "string"
+              }
+            },
+            {
+              "description": "comma separated; default all",
+              "in": "query",
+              "name": "kinds",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "comma separated; default all",
+                "title": "Kinds"
+              }
+            },
+            {
+              "in": "query",
+              "name": "actor_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Actor Id"
+              }
+            },
+            {
+              "in": "query",
+              "name": "date_from",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Date From"
+              }
+            },
+            {
+              "in": "query",
+              "name": "date_to",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Date To"
+              }
+            },
+            {
+              "in": "query",
+              "name": "q",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 80,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Q"
+              }
+            },
+            {
+              "in": "query",
+              "name": "exceptions_only",
+              "required": false,
+              "schema": {
+                "default": false,
+                "title": "Exceptions Only",
+                "type": "boolean"
+              }
+            },
+            {
+              "in": "query",
+              "name": "amount_min",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Amount Min"
+              }
+            },
+            {
+              "in": "query",
+              "name": "amount_max",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Amount Max"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Export Csv",
+          "tags": [
+            "activity"
+          ]
+        }
+      },
       "/api/v1/activity/summary": {
         "get": {
           "operationId": "summary_api_v1_activity_summary_get",
@@ -39591,6 +40468,58 @@
                   }
                 ],
                 "title": "Q"
+              }
+            },
+            {
+              "in": "query",
+              "name": "exceptions_only",
+              "required": false,
+              "schema": {
+                "default": false,
+                "title": "Exceptions Only",
+                "type": "boolean"
+              }
+            },
+            {
+              "in": "query",
+              "name": "amount_min",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Amount Min"
+              }
+            },
+            {
+              "in": "query",
+              "name": "amount_max",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Amount Max"
               }
             },
             {

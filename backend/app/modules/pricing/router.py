@@ -273,7 +273,7 @@ async def set_item(
     ctx: WriteCtx,
 ) -> PriceListItemOut:
     svc = PricingService(ctx.session, ctx.tenant_id)
-    row = await svc.set_item(list_id=list_id, **body.model_dump())
+    row = await svc.set_item(list_id=list_id, actor_user_id=ctx.user.id, **body.model_dump())
     return _item_out(row)
 
 

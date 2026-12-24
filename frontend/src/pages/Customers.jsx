@@ -449,6 +449,7 @@ export default function Customers() {
                 </button>
                 <div className="flex gap-3 ps-[46px]">
                   <button type="button" onClick={() => setSelected(customer)} className="min-h-9 rounded-lg border border-border px-3 text-[12px] font-semibold">{isAr ? "سجل العميل" : "Customer record"}</button>
+                  <button type="button" onClick={() => navigate(`/cashier/activity-log?q=${encodeURIComponent(customer.name || "")}`)} className="min-h-9 rounded-lg border border-border px-3 text-[12px] font-semibold">{isAr ? "في سجل العمليات" : "In operations log"}</button>
                   {wa && (
                     <a href={wa} target="_blank" rel="noreferrer" aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`} className="grid h-9 w-9 place-items-center rounded-lg bg-success/10 text-success"><MessageCircle className="h-4 w-4" /></a>
                   )}

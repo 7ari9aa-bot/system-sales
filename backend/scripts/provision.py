@@ -809,6 +809,11 @@ EXTRA_PERMISSIONS = [
     # typed. Owner-only, like finance:read — a manager does not receive PII by being a
     # manager; staff stay redacted by design.
     ("pii", "read", "pii:read"),
+    # The operations log (سجل العمليات) is an audit surface — voids, discounts,
+    # price/role/settings changes, logins. Owner/admin only; export separate so
+    # reading the screen is not automatically taking the file. fe2026122418.
+    ("activity", "read", "activity:read"),
+    ("activity", "export", "activity:export"),
 ]
 
 ROLE_MATRIX: dict[str, list[str]] = {
@@ -823,6 +828,8 @@ ROLE_MATRIX: dict[str, list[str]] = {
         "settings:read_sensitive",
         "settings:emergency_bypass",
         "pii:read",
+        "activity:read",
+        "activity:export",
     ],
     "manager": [
         f"{r}:{a}"
@@ -848,6 +855,8 @@ ROLE_MATRIX: dict[str, list[str]] = {
         "settings:branch_write",
         "settings:write",
         "settings:read_sensitive",
+        "activity:read",
+        "activity:export",
     ],
     "staff": [
         "customers:read",

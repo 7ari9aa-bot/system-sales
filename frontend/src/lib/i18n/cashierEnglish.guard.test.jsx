@@ -197,6 +197,10 @@ function cashierArabicBaseline() {
       let txt = readFileSync(path, "utf8");
       txt = txt.replace(/\/\/[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
       txt = txt.replace(/\bt\("[^"]+",\s*"(?:[^"\\]|\\.)*"\)/g, "t()");
+      // L("key", "fallback") / localize(t, "key", "fallback") are the same
+      // dictionary-backed pattern with a prefixed key (activity log).
+      txt = txt.replace(/\bL\("[^"]+",\s*"(?:[^"\\]|\\.)*"(?:\s*,\s*\{[^}]*\})?\)/g, "L()");
+      txt = txt.replace(/\blocalize\(t,\s*"[^"]+",\s*"(?:[^"\\]|\\.)*"\)/g, "localize()");
       txt = txt.replace(/_fallback:\s*"(?:[^"\\]|\\.)*"/g, "");
       for (const m of txt.matchAll(/["'`]([^"'`\n]*[؀-ۿ][^"'`\n]*)["'`]/g)) found.add(m[1].trim());
       for (const m of txt.matchAll(/>([^<>{}]*[؀-ۿ][^<>{}]*)</g)) found.add(m[1].trim());
@@ -211,7 +215,7 @@ describe("whole-cashier Arabic ratchet (round-3 audit)", () => {
   it("hardcoded Arabic strings never grow past the audited baseline", () => {
     // Baseline measured 2026-12-08 after the returns conversion. Lower
     // it as surfaces are translated; never raise it.
-    const BASELINE = 2285; // re-measured 2026-12-16 after settings split/realtime additions on main; ratchet from here
+    const BASELINE = 2147; // re-measured 2026-12-24: L()/localize() dictionary fallbacks excluded like t(); ratchet from here
     expect(cashierArabicBaseline()).toBeLessThanOrEqual(BASELINE);
   });
 });

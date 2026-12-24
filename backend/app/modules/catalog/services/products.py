@@ -452,6 +452,18 @@ class ProductServiceMixin:
                 variant.sku = sku
             await session.flush()
             if old_price != amount:
+                from app.core.audit import write_audit_row
+
+                await write_audit_row(
+                    session,
+                    tenant_id,
+                    None,
+                    "pricing.price_changed",
+                    "variant",
+                    str(variant.id),
+                    before={"price": str(old_price) if old_price is not None else None},
+                    after={"price": str(amount), "field": "price", "sku": variant.sku},
+                )
                 from app.core.config import get_settings
 
                 if get_settings().marketing_catalog_events_enabled:

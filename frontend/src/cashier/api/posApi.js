@@ -11,7 +11,7 @@
  *  3. SHAPE: obviously-wrong input (empty cart, qty <= 0)
  *     is rejected locally with a clear message.
  */
-import { api as apiBase } from "@/lib/api";
+import { api as apiBase, apiUrl, fetchWithTimeout } from "@/lib/api";
 import { validReceiptEmail } from "./receiptEmail";
 import { toWire } from "./money";
 import { managerPinGrantHeaders } from "./managerPinGrant";
@@ -322,9 +322,28 @@ export const posApi = {
   /* ---- stock ledger (backend/app/modules/inventory, GET /inventory/movements): read-only here ---- */
   movements: (query = "") => api(`/inventory/movements${query ? `?${query}` : ""}`),
 
-  /* ---- activity (backend/app/modules/activity): a read-only timeline, never written ---- */
+  /* ---- activity (backend/app/modules/activity): the operations log ---- */
   activityFeed: (query = "") => api(`/activity${query ? `?${query}` : ""}`),
   activitySummary: (query = "") => api(`/activity/summary${query ? `?${query}` : ""}`),
+  activityActors: () => api("/activity/actors"),
+  activityExceptions: (query = "") => api(`/activity/exceptions${query ? `?${query}` : ""}`),
+  // Server-side CSV of ALL filtered rows; fetched with the session cookie and handed
+  // to the browser as a file (a plain link would not carry the cookie cross-origin).
+  activityExportCsv: async (query = "") => {
+    const res = await fetchWithTimeout(apiUrl(`/activity/export.csv${query ? `?${query}` : ""}`), {
+      credentials: "include",
+    });
+    if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
+    const blob = await res.blob();
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = "operations-log.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(href);
+  },
 
   /* ---- purchasing (backend/app/modules/purchasing) ---- */
   listSuppliers: () => api("/suppliers"),

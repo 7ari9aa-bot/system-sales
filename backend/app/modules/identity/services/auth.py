@@ -1415,6 +1415,12 @@ class AuthService:
             user_agent=user_agent,
             known_device=known_device,
         )
+        if tenant_id is not None:
+            # audit_logs RLS only accepts a row naming the bound tenant (google path).
+            await bind_tenant(session, tenant_id)
+            await AuthService._audit(
+                session, user.id, "auth.login", "user", str(user.id), tenant_id=tenant_id
+            )
         return pair, user, tenant_id
 
     @staticmethod
@@ -1644,6 +1650,16 @@ class AuthService:
             # shared machine. Expiring the row closes that door without touching
             # rotation: a rotated row keeps its original expiry.
             row.expires_at = now
+            if row.tenant_id is not None:
+                await bind_tenant(session, row.tenant_id)
+                await AuthService._audit(
+                    session,
+                    row.user_id,
+                    "auth.logout",
+                    "user",
+                    str(row.user_id),
+                    tenant_id=row.tenant_id,
+                )
 
     @staticmethod
     async def request_password_reset(session, *, email: str) -> None:

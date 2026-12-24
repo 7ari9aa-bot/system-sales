@@ -162,6 +162,9 @@ RECURRING_JOBS: dict[str, tuple[timedelta, dict]] = {
     "notifications.digest_send": (timedelta(hours=1), {}),
     # Gap 12: one in-app sales summary per day, in plain Arabic, to owners.
     "notifications.daily_sales_summary": (timedelta(days=1), {}),
+    # Operations log: one daily exception digest to owner/admin (never instant
+    # per-event spam); thresholds live in activity.service.
+    "activity.exception_digest": (timedelta(days=1), {}),
 }
 
 
@@ -1918,3 +1921,93 @@ async def _handle_daily_sales_summary(session, tenant_id, payload: dict) -> dict
 
 
 register_job_handler("notifications.daily_sales_summary", _handle_daily_sales_summary)
+
+
+async def _handle_activity_exception_digest(session, tenant_id, payload: dict) -> dict:
+    """Daily operations-log exception digest to owner/admin.
+
+    Counts only exceptions above the documented threshold (activity.service:
+    voids, discounts over DISCOUNT_ALERT_PCT, price/permission changes, drawer
+    variance at least VARIANCE_ALERT_AMOUNT). A quiet day writes nothing.
+    Deduped per tenant-local day; sound/channels/quiet hours follow the global
+    notification routing in ``create`` — the log page itself makes no sound.
+    """
+    from app.modules.activity.service import ActivityService
+    from app.modules.identity.models import Tenant
+    from app.modules.notifications.service import NotificationService, role_user_ids
+    from app.modules.settings.service import SettingsService
+
+    enabled = await SettingsService(session, tenant_id).value("notifications.exception_digest")
+    if enabled is False:
+        return {"skipped": True, "reason": "exception_digest disabled"}
+    _tz_row = (
+        await session.execute(
+            select(Tenant.timezone, Tenant.country_code).where(Tenant.id == tenant_id)
+        )
+    ).first()
+    from app.core.shop_timezone import shop_timezone
+
+    tenant_timezone = shop_timezone(_tz_row[0], _tz_row[1]) if _tz_row else None
+    today, start, end = daily_summary_window(datetime.now(UTC), tenant_timezone)
+    counts = await ActivityService.digest_counts(session, tenant_id, date_from=start, date_to=end)
+    alerting = (
+        counts["voids"]
+        + counts["big_discounts"]
+        + counts["price_changes"]
+        + counts["permission_changes"]
+        + counts["drawer_variances"]
+    )
+    if alerting == 0:
+        return {"exceptions": counts["exceptions"], "notifications": 0}
+    parts_ar = []
+    if counts["voids"]:
+        parts_ar.append(f"إلغاء فواتير: {counts['voids']}")
+    if counts["big_discounts"]:
+        parts_ar.append(f"خصومات كبيرة: {counts['big_discounts']}")
+    if counts["price_changes"]:
+        parts_ar.append(f"تغيير أسعار: {counts['price_changes']}")
+    if counts["permission_changes"]:
+        parts_ar.append(f"تغيير صلاحيات: {counts['permission_changes']}")
+    if counts["drawer_variances"]:
+        parts_ar.append(f"عجز/زيادة درج: {counts['drawer_variances']}")
+    created = 0
+    for uid in await role_user_ids(session, tenant_id, ("owner", "admin")):
+        already = (
+            await session.execute(
+                text(
+                    "SELECT 1 FROM notifications WHERE tenant_id = :tid "
+                    "AND user_id = :uid AND dedup_key = :key LIMIT 1"
+                ),
+                {
+                    "tid": str(tenant_id),
+                    "uid": str(uid),
+                    "key": f"activity_exception_digest:{today}",
+                },
+            )
+        ).first()
+        if already is not None:
+            continue
+        await NotificationService.create(
+            session,
+            tenant_id,
+            uid,
+            kind="activity_exception_digest",
+            title=f"Operations-log exceptions — {today}",
+            title_ar=f"استثناءات سجل العمليات — {today}",
+            body="; ".join(parts_ar),
+            body_ar="؛ ".join(parts_ar) + ". افتح سجل العمليات للمراجعة.",
+            action_url="/cashier/activity-log?exceptions=1",
+            payload={"date": today, "counts": counts},
+            dedup_key=f"activity_exception_digest:{today}",
+        )
+        created += 1
+    logger.info(
+        "scheduler.activity_exception_digest tenant=%s alerting=%d notifications=%d",
+        tenant_id,
+        alerting,
+        created,
+    )
+    return {"exceptions": counts["exceptions"], "notifications": created}
+
+
+register_job_handler("activity.exception_digest", _handle_activity_exception_digest)

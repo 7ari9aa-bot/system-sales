@@ -41,10 +41,22 @@ async def _expense(db, tenant_ctx, shift, amount="10.00", desc="x"):
 
 def test_routes_are_mounted_and_read_only() -> None:
     paths = create_app().openapi()["paths"]
-    assert {"/api/v1/activity", "/api/v1/activity/summary"} <= set(paths)
-    # nothing but GET: the timeline can never write
-    assert set(paths["/api/v1/activity"]) == {"get"}
-    assert set(paths["/api/v1/activity/summary"]) == {"get"}
+    assert {
+        "/api/v1/activity",
+        "/api/v1/activity/summary",
+        "/api/v1/activity/actors",
+        "/api/v1/activity/exceptions",
+        "/api/v1/activity/export.csv",
+    } <= set(paths)
+    # nothing but GET: the log itself is never written through its own routes
+    for path in (
+        "/api/v1/activity",
+        "/api/v1/activity/summary",
+        "/api/v1/activity/actors",
+        "/api/v1/activity/exceptions",
+        "/api/v1/activity/export.csv",
+    ):
+        assert set(paths[path]) == {"get"}
 
 
 async def test_every_kind_runs_alone_and_together(db, tenant_ctx) -> None:
@@ -69,7 +81,7 @@ async def test_a_shift_and_an_expense_show_up_newest_first(db, tenant_ctx) -> No
     e = next(r for r in rows if r["kind"] == "expense")
     assert e["doc"] == exp.number and e["amount"] == Decimal("45.50")
     assert e["actor_id"] is None or isinstance(e["actor_id"], str)
-    assert "أكياس" in e["detail"]
+    assert "أكياس" in e["subject"]  # structured: description is the subject, detail a token
 
 
 async def test_a_voided_expense_is_marked_not_hidden(db, tenant_ctx) -> None:
@@ -79,7 +91,8 @@ async def test_a_voided_expense_is_marked_not_hidden(db, tenant_ctx) -> None:
         db, tenant_ctx.tenant_id, exp.id, reason="غلط", voided_by=tenant_ctx.user.id
     )
     rows, _ = await ActivityService.feed(db, tenant_ctx.tenant_id, kinds=("expense",))
-    assert len(rows) == 1 and "ملغي" in rows[0]["detail"]
+    assert len(rows) == 1 and rows[0]["detail"] == "voided"
+    assert rows[0]["severity"] == "exception"
 
 
 async def test_filters_narrow_by_kind_actor_window_and_search(db, tenant_ctx) -> None:
@@ -89,7 +102,7 @@ async def test_filters_narrow_by_kind_actor_window_and_search(db, tenant_ctx) ->
     only_exp, _ = await ActivityService.feed(db, tenant_ctx.tenant_id, kinds=("expense",))
     assert len(only_exp) == 2 and {r["kind"] for r in only_exp} == {"expense"}
     hit, _ = await ActivityService.feed(db, tenant_ctx.tenant_id, search="ورق")
-    assert [r["detail"] for r in hit] == ["ورق طباعة"]
+    assert [r["subject"] for r in hit] == ["ورق طباعة"]
     # a LIKE wildcard typed by the user is just a character to look for, not a pattern
     none, _ = await ActivityService.feed(db, tenant_ctx.tenant_id, search="%")
     assert none == []
@@ -180,7 +193,7 @@ async def test_a_tenant_never_sees_another_tenants_activity(db, tenant_ctx) -> N
     await db.flush()
     await bind_tenant(db, other.id)
     theirs, _ = await ActivityService.feed(db, other.id)
-    assert not any("سري" in (r["detail"] or "") for r in theirs)
+    assert not any("سري" in (r["subject"] or "") for r in theirs)
     assert {r["ekey"] for r in theirs}.isdisjoint({r["ekey"] for r in mine})
     # asking for the OTHER tenant's id while bound to ours must still give nothing of theirs
     await bind_tenant(db, tenant_ctx.tenant_id)
@@ -345,8 +358,9 @@ async def test_a_void_is_its_own_row_with_the_reason_and_the_manager_who_approve
     # the value reversed is the sale, not a partial refund
     assert row["amount"] == Decimal(sold["grand_total"])
     assert row["actor_id"] == str(tenant_ctx.user.id)
-    assert voided["original_receipt_number"] in row["detail"]
-    assert "المقاس غلط" in row["detail"]
+    assert row["before_value"] == voided["original_receipt_number"]
+    assert row["reason"] == "المقاس غلط"
+    assert row["severity"] == "exception"
     # and the sale itself is still in the feed: nothing is deleted
     sale_rows, _ = await ActivityService.feed(db, tenant_ctx.tenant_id, kinds=("sale",))
     assert [r["doc"] for r in sale_rows] == [sold["receipt_number"]]

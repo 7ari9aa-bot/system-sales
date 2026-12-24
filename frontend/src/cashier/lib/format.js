@@ -240,6 +240,14 @@ export const ACTIVITY_TYPES = {
   expense: { label: "مصروف", tone: "warning" },
   inventory: { label: "حركة مخزون", tone: "neutral" },
   shift: { label: "وردية", tone: "info" },
+  discount: { label: "خصم", tone: "warning" },
+  price_change: { label: "تغيير سعر", tone: "warning" },
+  cash_movement: { label: "حركة درج", tone: "violet" },
+  customer_account: { label: "حساب عميل", tone: "info" },
+  stock_adjustment: { label: "تسوية مخزون", tone: "danger" },
+  settings_change: { label: "تغيير إعدادات", tone: "warning" },
+  permission_change: { label: "تغيير صلاحيات", tone: "danger" },
+  login: { label: "دخول / خروج", tone: "neutral" },
 };
 
 export const BACKUP_STATUS = {

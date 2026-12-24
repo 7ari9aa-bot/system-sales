@@ -218,7 +218,11 @@ class VariantServiceMixin:
 
     @staticmethod
     async def update_variant(
-        session: AsyncSession, tenant_id: UUID, variant_id: UUID, **fields: object
+        session: AsyncSession,
+        tenant_id: UUID,
+        variant_id: UUID,
+        actor_user_id: UUID | None = None,
+        **fields: object,
     ) -> ProductVariant:
         """Partial update of a variant; unknown fields / bad prices rejected."""
         from app.modules.catalog.services import CatalogService
@@ -273,6 +277,26 @@ class VariantServiceMixin:
             setattr(variant, key, value)
         await session.flush()
         if old_prices:
+            # Operations log: a price edit is an exception event with old -> new and
+            # who did it (audit_logs, same transaction). Unconditional — the marketing
+            # outbox event below stays behind its own flag.
+            from app.core.audit import write_audit_row
+
+            for key, old_price in old_prices.items():
+                await write_audit_row(
+                    session,
+                    tenant_id,
+                    actor_user_id,
+                    "pricing.price_changed",
+                    "variant",
+                    str(variant.id),
+                    before={"price": str(old_price) if old_price is not None else None},
+                    after={
+                        "price": str(getattr(variant, key)),
+                        "field": key,
+                        "sku": variant.sku,
+                    },
+                )
             from app.core.config import get_settings
 
             if get_settings().marketing_catalog_events_enabled:
@@ -309,6 +333,7 @@ class VariantServiceMixin:
         unit_price: object,
         currency: str | None = None,
         min_quantity: int = 1,
+        actor_user_id: UUID | None = None,
     ) -> ProductPrice:
         """Write the price tier row (append-only table, tier upserted).
 
@@ -356,6 +381,18 @@ class VariantServiceMixin:
             row.unit_price = amount
         await session.flush()
         if old_price != amount:
+            from app.core.audit import write_audit_row
+
+            await write_audit_row(
+                session,
+                tenant_id,
+                actor_user_id,
+                "pricing.price_changed",
+                "variant",
+                str(variant.id),
+                before={"price": str(old_price) if old_price is not None else None},
+                after={"price": str(amount), "field": "price_tier", "sku": variant.sku},
+            )
             from app.core.config import get_settings
 
             if get_settings().marketing_catalog_events_enabled:
