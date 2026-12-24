@@ -2,10 +2,10 @@
 // "EGP0" / "6 Dec 2026" reading comes from, so the spacing and the
 // language of their output are pinned here, not per screen.
 //
-// - formatCurrency: Intl "en-GB" currency puts a non-breaking space
-//   (U+00A0) between the code and the amount ("EGP\u00A00"), which reads
-//   as "EGP0" wherever the text is copied or flattened. The formatter
-//   must emit a plain space.
+// - formatCurrency: exactly one non-breaking space (U+00A0) between
+//   number and currency in both languages — the same spacing homepage
+//   exactMoney emits — so homepage/customers/orders read identically
+//   and the label never wraps alone or glues to the amount.
 // - formatDate: the country profile's dateLocale is en-GB for every
 //   country, so an Arabic UI got "6 Dec 2026". Dates must follow the
 //   UI language (Arabic month names under an Arabic UI, English under
@@ -13,17 +13,15 @@
 import { describe, expect, it, afterEach } from "vitest";
 import { formatCount, formatCurrency, formatDate, formatPercent } from "./regional";
 
-describe("formatCurrency separates code and amount with a plain space", () => {
-  it("formats zero as EGP 0 with a regular space", () => {
+describe("formatCurrency separates code and amount with one non-breaking space", () => {
+  it("formats zero as EGP\u00A00", () => {
     const out = formatCurrency(0);
-    expect(out).toBe("\u2068EGP 0\u2069");
-    expect(out).not.toContain("\u00A0");
+    expect(out).toBe("\u2068EGP\u00A00\u2069");
   });
 
-  it("formats a large amount as EGP 124,820 with a regular space", () => {
+  it("formats a large amount as EGP\u00A0124,820", () => {
     const out = formatCurrency(124820);
-    expect(out).toBe("\u2068EGP 124,820\u2069");
-    expect(out).not.toContain("\u00A0");
+    expect(out).toBe("\u2068EGP\u00A0124,820\u2069");
   });
 });
 
@@ -52,7 +50,7 @@ describe("formatCurrency speaks Arabic under an Arabic UI (finding 13)", () => {
   });
   it("keeps the code form in English", () => {
     stubUiLang("en");
-    expect(formatCurrency(0)).toBe("\u2068EGP 0\u2069");
+    expect(formatCurrency(0)).toBe("\u2068EGP\u00A00\u2069");
     expect(formatCurrency(0, false, "USD")).not.toContain("دولار");
   });
   it("stored English wins over index.html's hardcoded lang=ar before data-lang lands (live-review round 2)", () => {
@@ -63,7 +61,7 @@ describe("formatCurrency speaks Arabic under an Arabic UI (finding 13)", () => {
     };
     globalThis.localStorage = { getItem: (k) => (k === "salesos.lang" ? "en" : null) };
     try {
-      expect(formatCurrency(0)).toBe("\u2068EGP 0\u2069");
+      expect(formatCurrency(0)).toBe("\u2068EGP\u00A00\u2069");
       expect(formatCurrency(0, false, "USD")).not.toContain("دولار");
     } finally {
       delete globalThis.localStorage;

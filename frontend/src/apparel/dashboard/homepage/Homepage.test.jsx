@@ -172,7 +172,7 @@ describe("homepage command centre", () => {
     const text = container.textContent;
     expect(text).toContain("مركز قيادة المحل");
     expect(text).toContain("1.28");
-    expect(text).toContain("مليون ج.م");
+    expect(text).toContain("مليون\u00A0ج.م");
     expect(text).toContain("أقل 6% من أمس في نفس الوقت");
     expect(text).toContain("176.2");
     expect(text).toContain("محمود عبد الفتاح");

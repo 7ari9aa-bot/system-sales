@@ -188,7 +188,7 @@ describe("dashboard currency follows the UI language on first render", () => {
         <Child />
       </I18nProvider>,
     );
-    expect(seen).toContain("EGP 0");
+    expect(seen).toContain("EGP\u00A00");
     expect(seen).not.toMatch(ARABIC);
     expect(document.title).toBe("FIHRIST | Sales Operating System for Stores");
   });

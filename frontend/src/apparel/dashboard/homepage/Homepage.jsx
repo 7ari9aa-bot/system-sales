@@ -381,7 +381,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
             <>
               <span className="hp-hero-line">
                 <span className="hp-value">
-                  <span className="num">{heroAbbrev.value}</span>{" "}
+                  <span className="num">{heroAbbrev.value}</span>
                   <span className="hp-unit">{heroAbbrev.unit}</span>
                 </span>
                 {delta != null ? (
@@ -404,11 +404,11 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
               <span className="hp-equation">
                 <span>
                   <span>{t("home.command.hero.gross")}</span>
-                  <b className="num">{abbrev(today.gross).value} {abbrev(today.gross).unit}</b>
+                  <b className="num">{abbrev(today.gross).value}{"\u00A0"}{abbrev(today.gross).unit}</b>
                 </span>
                 <span>
                   <span>{t("home.command.hero.refunded")}</span>
-                  <b className="num">−{abbrev(today.refunded).value} {abbrev(today.refunded).unit}</b>
+                  <b className="num">−{abbrev(today.refunded).value}{"\u00A0"}{abbrev(today.refunded).unit}</b>
                 </span>
                 <span>
                   <span>{t("home.command.hero.orders")}</span>
@@ -416,7 +416,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                 </span>
                 <span>
                   <span>{t("home.command.hero.aov")}</span>
-                  <b className="num">{abbrev(today.aov).value} {abbrev(today.aov).unit}</b>
+                  <b className="num">{abbrev(today.aov).value}{"\u00A0"}{abbrev(today.aov).unit}</b>
                 </span>
               </span>
             </>
@@ -447,7 +447,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
             ) : (
               <>
                 <span className="hp-value">
-                  <span className="num">{shiftAbbrev.value}</span>{" "}
+                  <span className="num">{shiftAbbrev.value}</span>
                   <span className="hp-unit">
                     {shiftAbbrev.unit} {t("home.command.shift.cashIn")}
                   </span>
@@ -467,11 +467,11 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                 <span className="hp-rows">
                   <Row
                     label={t("home.command.shift.openingFloat")}
-                    value={`${abbrev(openingFloat).value} ${abbrev(openingFloat).unit}`}
+                    value={`${abbrev(openingFloat).value}\u00A0${abbrev(openingFloat).unit}`}
                   />
                   <Row
                     label={t("home.command.shift.cashOut")}
-                    value={`−${abbrev(shift.cash_out).value} ${abbrev(shift.cash_out).unit}`}
+                    value={`−${abbrev(shift.cash_out).value}\u00A0${abbrev(shift.cash_out).unit}`}
                   />
                 </span>
               </>
@@ -596,7 +596,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                       badgeTone="bad"
                       label={doc.supplier_name}
                       sub={doc.due_date ? t("home.command.dues.due", { date: formatDay(doc.due_date, lang, timeZone) }) : doc.number}
-                      value={`${abbrev(doc.balance).value} ${abbrev(doc.balance).unit}`}
+                      value={`${abbrev(doc.balance).value}\u00A0${abbrev(doc.balance).unit}`}
                     />
                   ))}
                   {(dues.customer?.items || []).slice(0, 1).map((item) => (
@@ -606,7 +606,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                       badgeTone="bad"
                       label={item.customer_name}
                       sub={t("home.command.dues.due", { date: formatDay(item.due_date, lang, timeZone) })}
-                      value={`${abbrev(item.remaining).value} ${abbrev(item.remaining).unit}`}
+                      value={`${abbrev(item.remaining).value}\u00A0${abbrev(item.remaining).unit}`}
                     />
                   ))}
                   {!(dues.supplier?.documents || []).length && !(dues.customer?.items || []).length ? (
@@ -776,7 +776,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                       dot={["refund", "return", "expense", "stock_out"].includes(kind) ? "bad" : "ok"}
                       label={kindLabel(event)}
                       sub={event.label || undefined}
-                      value={event.amount != null ? `${abbrev(event.amount).value} ${abbrev(event.amount).unit}` : undefined}
+                      value={event.amount != null ? `${abbrev(event.amount).value}\u00A0${abbrev(event.amount).unit}` : undefined}
                     />
                   );
                 })}

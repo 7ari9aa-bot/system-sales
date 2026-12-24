@@ -116,9 +116,9 @@ export function setDateLocale(locale) {
 
 // Locale-aware currency formatter. No hardcoded symbols.
 // Uses Latin digits for stable layout in both languages (LTR always).
-// Intl's currency style joins code and amount with a non-breaking space
-// ("EGP\u00A00"); a plain space is emitted instead, so the amount reads
-// as "EGP 0" wherever the text is copied, searched or flattened.
+// One spacing rule everywhere (homepage/customers/orders, ar/en):
+// exactly one non-breaking space between number and currency, so the
+// label never wraps alone and never glues to the amount.
 /** The sign an Arabic screen writes beside an amount, per currency code.
  *  Intl in en-GB writes the ISO code ("EGP 0", "US$0.00") — raw English on an
  *  Arabic dashboard (UX pass part 2, finding 13). The cashier already writes
@@ -192,21 +192,22 @@ export function formatCurrency(n, compact = false, currency = activeCurrency) {
     }).format(n);
     return `\u2068${spaceCurrencyCode(formatted)}\u2069`;
   } catch {
-    return `\u2068${currency} ${n.toLocaleString(activeLocale)}\u2069`;
+    return `\u2068${currency}\u00A0${n.toLocaleString(activeLocale)}\u2069`;
   }
 }
 
 /**
  * A currency CODE (EGP, SAR) is not a symbol: some ICU builds render it glued to the
  * number ("EGP124,820") and others join it with a non-breaking space that disappears
- * in RTL flow. A code always gets exactly one plain space beside the number; a symbol
+ * in RTL flow. A code always gets exactly one non-breaking space beside the
+ * number — the same spacing the Arabic label and homepage use; a symbol
  * ($, £) is left exactly as Intl renders it. Pure so the spacing is testable.
  */
 export function spaceCurrencyCode(formatted) {
   const leading = formatted.match(/^([A-Z]{3})[\s\u00A0]*(.+)$/);
-  if (leading) return `${leading[1]} ${leading[2]}`;
+  if (leading) return `${leading[1]}\u00A0${leading[2]}`;
   const trailing = formatted.match(/^(.+?)[\s\u00A0]*([A-Z]{3})$/);
-  if (trailing) return `${trailing[1]} ${trailing[2]}`;
+  if (trailing) return `${trailing[1]}\u00A0${trailing[2]}`;
   return formatted;
 }
 

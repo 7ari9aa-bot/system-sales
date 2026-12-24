@@ -94,7 +94,8 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
   display: grid; place-items: center;
 }
 .hp-chip svg { width: 16px; height: 16px; }
-.hp-value { font-size: 24px; line-height: 32px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+/* gap = one space at the value size: same number-currency spacing as customers/orders NBSP */
+.hp-value { font-size: 24px; line-height: 32px; font-weight: 700; display: flex; align-items: baseline; gap: 0.25em; flex-wrap: wrap; }
 .hp-value .hp-unit { font-size: 12px; line-height: 18px; font-weight: 400; color: var(--hp-ink-2); }
 .hp-basis { font-size: 12px; line-height: 18px; color: var(--hp-ink-2); margin: 0; }
 .hp-empty { font-size: 14px; line-height: 22px; color: var(--hp-ink-2); padding-block: 6px; margin: 0; }
