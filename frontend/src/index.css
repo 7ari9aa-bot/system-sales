@@ -185,6 +185,27 @@
     --sidebar-accent-foreground: 215 13% 14%;
     --sidebar-border: 210 16% 93%;
     --sidebar-ring: 212 92% 45%;
+    /* Warm inbox/settings surfaces (channel rail, inbox tools): one home
+       for the cream palette those screens share, instead of hex literals
+       per component (design-guard). */
+    --warm-bg: #faf5ea;
+    --warm-bg-soft: #fdf9f0;
+    --warm-panel: #faf3e3;
+    --warm-hover: #f3ead8;
+    --warm-chip: #efe4cf;
+    --warm-border: #e6dbc6;
+    --warm-border-strong: #e3d9c8;
+    --warm-divider: #eee2cc;
+    --warm-border-rail: #e9dec9;
+    --warm-border-soft: #f0e6d2;
+    --warm-text: #7a6238;
+    --warm-text-strong: #5b4a2f;
+    --warm-success: #35694f;
+    --warm-success-dot: #2e9e5b;
+    --warm-warning: #9a6a2f;
+    --warm-warning-dot: #c98a2d;
+    --warm-ink: #2b2118;
+    --warm-ink-text: #f5e9d3;
   }
 
   .dark {
@@ -230,6 +251,24 @@
     --sidebar-accent-foreground: 210 24% 92%;
     --sidebar-border: 210 12% 18%;
     --sidebar-ring: 211 92% 58%;
+    --warm-bg: #211a12;
+    --warm-bg-soft: #261e14;
+    --warm-panel: #241c12;
+    --warm-hover: #2e2417;
+    --warm-chip: #332818;
+    --warm-border: #3d3020;
+    --warm-border-strong: #453622;
+    --warm-divider: #382b1a;
+    --warm-border-rail: #3d3020;
+    --warm-border-soft: #332818;
+    --warm-text: #c9a86a;
+    --warm-text-strong: #e3cda3;
+    --warm-success: #7fc7a5;
+    --warm-success-dot: #2e9e5b;
+    --warm-warning: #d9a75a;
+    --warm-warning-dot: #c98a2d;
+    --warm-ink: #171208;
+    --warm-ink-text: #f5e9d3;
   }
 
   /*

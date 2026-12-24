@@ -8,8 +8,25 @@ const previewWithStaging = createVercelConfig({
   backendApiOrigin: "https://api-staging.example.test",
 });
 
-const globalRule = production.headers?.find((rule) => rule.source === "/(.*)");
+// Every response except the hosted webchat widget, which shops embed in
+// an iframe on their own site and which carries its own rule below.
+const globalRule = production.headers?.find(
+  (rule) => rule.source === "/((?!webchat-widget\\.html$).*)",
+);
 assert.ok(globalRule, "Vercel must apply the security policy to every response");
+
+const widgetRule = production.headers?.find((rule) => rule.source === "/webchat-widget.html");
+assert.ok(widgetRule, "The webchat widget must carry its own header rule");
+const widgetHeaders = new Map(widgetRule.headers.map(({ key, value }) => [key.toLowerCase(), value]));
+assert.equal(widgetHeaders.has("x-frame-options"), false, "Widget must stay embeddable (no X-Frame-Options)");
+assert.ok(
+  widgetHeaders.get("content-security-policy")?.includes("frame-ancestors https:"),
+  "Widget CSP must allow https shops to frame it",
+);
+assert.ok(
+  widgetHeaders.get("content-security-policy")?.includes("object-src 'none'"),
+  "Widget CSP keeps object-src locked",
+);
 
 const headers = new Map(globalRule.headers.map(({ key, value }) => [key.toLowerCase(), value]));
 for (const header of [

@@ -760,10 +760,10 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                         </p>
                       )}
                       {channel.id === "webchat" && channel.publicKey && (
-                        <div data-testid="rd-webchat-snippet" className="mb-3 rounded-2xl border border-[#e6dbc6] bg-[#fdf9f0] p-3 dark:border-border dark:bg-card">
+                        <div data-testid="rd-webchat-snippet" className="mb-3 rounded-2xl border border-[var(--warm-border)] bg-[var(--warm-bg-soft)] p-3 dark:border-border dark:bg-card">
                           <p className="text-[13px] font-bold">{t("inboxTools.webchat.snippet")}</p>
                           <p className="mt-0.5 text-[12px] leading-5 text-muted-foreground">{t("inboxTools.webchat.snippetDesc")}</p>
-                          <pre dir="ltr" className="scrollbar-thin mt-2 overflow-x-auto rounded-xl bg-[#2b2118] p-3 text-start text-[11px] leading-5 text-[#f5e9d3]">{webchatSnippet(channel.publicKey, lang)}</pre>
+                          <pre dir="ltr" className="scrollbar-thin mt-2 overflow-x-auto rounded-xl bg-[var(--warm-ink)] p-3 text-start text-[11px] leading-5 text-[var(--warm-ink-text)]">{webchatSnippet(channel.publicKey, lang)}</pre>
                           <SettingsButton type="button" variant="secondary" size="sm" className="mt-2" onClick={() => copyValue(webchatSnippet(channel.publicKey, lang), "webchat-snippet")}>
                             <Copy className="h-3.5 w-3.5" />
                             {copiedTarget === "webchat-snippet" ? t("channels.copied") : t("inboxTools.webchat.snippet")}

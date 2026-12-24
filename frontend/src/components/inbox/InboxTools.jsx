@@ -15,11 +15,11 @@ import { formatCurrency } from "@/lib/regional";
  */
 
 const btnClass =
-  "inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#e3d9c8] bg-[#faf5ea] px-2.5 py-1 text-[12px] font-medium text-[#5b4a2f] transition-colors hover:bg-[#f3ead8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 dark:border-border dark:bg-card dark:text-foreground";
+  "inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--warm-border-strong)] bg-[var(--warm-bg)] px-2.5 py-1 text-[12px] font-medium text-[var(--warm-text-strong)] transition-colors hover:bg-[var(--warm-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 dark:border-border dark:bg-card dark:text-foreground";
 const panelClass =
-  "absolute end-0 top-full z-40 mt-1.5 w-[min(340px,90vw)] rounded-2xl border border-[#e3d9c8] bg-[#fdf9f0] p-3 shadow-xl dark:border-border dark:bg-card";
+  "absolute end-0 top-full z-40 mt-1.5 w-[min(340px,90vw)] rounded-2xl border border-[var(--warm-border-strong)] bg-[var(--warm-bg-soft)] p-3 shadow-xl dark:border-border dark:bg-card";
 const inputClass =
-  "w-full rounded-lg border border-[#e3d9c8] bg-white/70 px-3 py-2 text-[13px] outline-none focus:border-primary dark:border-border dark:bg-background";
+  "w-full rounded-lg border border-[var(--warm-border-strong)] bg-white/70 px-3 py-2 text-[13px] outline-none focus:border-primary dark:border-border dark:bg-background";
 
 function useOutsideClose(open, onClose) {
   const ref = useRef(null);
@@ -130,12 +130,12 @@ export function SavedReplyPicker({ conversation, channel, lang = "ar", onInsert 
                   key={item.id}
                   type="button"
                   onClick={() => void pick(item)}
-                  className="block w-full rounded-xl px-2.5 py-2 text-start transition-colors hover:bg-[#f3ead8] dark:hover:bg-surface"
+                  className="block w-full rounded-xl px-2.5 py-2 text-start transition-colors hover:bg-[var(--warm-hover)] dark:hover:bg-surface"
                 >
                   <span className="flex items-center gap-2 text-[13px] font-semibold">
                     {item.title}
                     {item.shortcut && (
-                      <span dir="ltr" className="rounded bg-[#efe4cf] px-1.5 py-0.5 text-[10.5px] font-medium text-[#7a6238] dark:bg-surface">
+                      <span dir="ltr" className="rounded bg-[var(--warm-chip)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--warm-text)] dark:bg-surface">
                         /{item.shortcut}
                       </span>
                     )}
@@ -228,7 +228,7 @@ export function ProductCardPicker({ conversation, lang = "ar", onSent }) {
       {open && (
         <div className={panelClass} role="dialog" aria-label={t("inboxTools.productCard")}>
           {sent ? (
-            <p role="status" className="flex items-center gap-2 py-2 text-[13px] font-semibold text-[#35694f]">
+            <p role="status" className="flex items-center gap-2 py-2 text-[13px] font-semibold text-[var(--warm-success)]">
               <BadgeCheck className="h-4 w-4" /> {t("inboxTools.productCard.sent")}
             </p>
           ) : (
@@ -264,12 +264,12 @@ export function ProductCardPicker({ conversation, lang = "ar", onSent }) {
                   </p>
                 ) : (
                   results.map((product) => (
-                    <div key={product.id} className="border-b border-[#eee2cc] py-2 last:border-0 dark:border-border">
+                    <div key={product.id} className="border-b border-[var(--warm-divider)] py-2 last:border-0 dark:border-border">
                       <div className="flex items-center gap-2.5">
                         {product.images?.[0]?.url ? (
                           <img src={product.images[0].url} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
                         ) : (
-                          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#efe4cf] text-[#7a6238] dark:bg-surface">
+                          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--warm-chip)] text-[var(--warm-text)] dark:bg-surface">
                             <PackageSearch className="h-4 w-4" />
                           </span>
                         )}
@@ -292,7 +292,7 @@ export function ProductCardPicker({ conversation, lang = "ar", onSent }) {
                                 "rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-colors " +
                                 (active
                                   ? "border-primary bg-primary text-primary-foreground"
-                                  : "border-[#e3d9c8] bg-white/70 hover:bg-[#f3ead8] dark:border-border dark:bg-background")
+                                  : "border-[var(--warm-border-strong)] bg-white/70 hover:bg-[var(--warm-hover)] dark:border-border dark:bg-background")
                               }
                             >
                               {label} · {formatCurrency(Number(variant.price || 0))}
@@ -310,7 +310,7 @@ export function ProductCardPicker({ conversation, lang = "ar", onSent }) {
                 )}
               </div>
               {selected && (
-                <div className="mt-2 grid gap-2 border-t border-[#eee2cc] pt-2 dark:border-border">
+                <div className="mt-2 grid gap-2 border-t border-[var(--warm-divider)] pt-2 dark:border-border">
                   <input
                     value={note}
                     onChange={(event) => setNote(event.target.value)}
@@ -395,7 +395,7 @@ export function ConsentChip({ conversation, lang = "ar" }) {
         onClick={() => setOpen((value) => !value)}
       >
         {state?.granted ? (
-          <BadgeCheck className="h-3.5 w-3.5 text-[#35694f]" />
+          <BadgeCheck className="h-3.5 w-3.5 text-[var(--warm-success)]" />
         ) : (
           <ShieldQuestion className="h-3.5 w-3.5" />
         )}
@@ -436,7 +436,7 @@ export function ConsentChip({ conversation, lang = "ar" }) {
               type="button"
               disabled={busy}
               onClick={() => void record(false)}
-              className="flex-1 rounded-xl border border-[#e3d9c8] bg-white/70 px-3 py-2 text-[12.5px] font-semibold disabled:opacity-60 dark:border-border dark:bg-background"
+              className="flex-1 rounded-xl border border-[var(--warm-border-strong)] bg-white/70 px-3 py-2 text-[12.5px] font-semibold disabled:opacity-60 dark:border-border dark:bg-background"
             >
               {t("inboxTools.consent.revoke")}
             </button>
