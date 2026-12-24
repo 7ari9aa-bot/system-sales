@@ -161,7 +161,7 @@ export default function DashboardLayout() {
                 chunk-wait geometry equals final geometry. */}
             {isFullHeight ? <Outlet /> : (
               <div className={cn(
-                "flex w-full min-w-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:flex-1",
+                "flex w-full min-w-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:w-full [&>*]:min-w-0 [&>*]:flex-1",
                 // Long pages scroll inside the filled white screen
                 // instead of stretching the shell past the viewport;
                 // the three command pages distribute without scroll.
