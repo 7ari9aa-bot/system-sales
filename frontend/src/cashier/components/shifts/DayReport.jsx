@@ -1,5 +1,6 @@
 import ShiftProfile from "./ShiftProfile";
 import { totalsOf } from "@/cashier/api/salesLog";
+import { fmtDateTime, fmtInt, fmtMoney } from "@/cashier/lib/format";
 
 /** The day's figures from the shift row and its invoices. Pure, so it is tested without React. */
 export function dayReportFigures(shift, sales = []) {
