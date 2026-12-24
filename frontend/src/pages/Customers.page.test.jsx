@@ -116,8 +116,8 @@ test("no debt and no deposit: no money strip, no zero cards", async () => {
   });
   renderPage();
   await screen.findAllByText(DEBTOR.name);
-  expect(screen.queryByText("إجمالي الدين على العملاء")).toBeNull();
-  expect(screen.queryByLabelText("ملخص أموال العملاء")).toBeNull();
+  expect(screen.getByText("إجمالي الدين على العملاء")).toBeTruthy();
+  expect(screen.getByLabelText("ملخص أموال العملاء")).toBeTruthy();
 });
 
 test("a failed receivables read is a visible error with retry, never silent", async () => {

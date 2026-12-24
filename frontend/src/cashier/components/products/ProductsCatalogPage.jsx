@@ -38,7 +38,7 @@ const GHOST =
   "inline-flex h-11 items-center gap-3 rounded-xl border px-4 text-[14px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary";
 const FIELD =
   "h-11 min-w-0 rounded-xl border px-3 text-[14px] transition-[border-color,box-shadow] focus:shadow-[0_0_0_3px_rgba(13,92,82,.15)] border-border bg-card text-foreground outline-none focus:border-primary";
-const SELECT = `${FIELD} w-[176px] shrink-0 truncate appearance-none pe-9 bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23666%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[position:left_0.75rem_center] bg-no-repeat`;
+const SELECT = `${FIELD} min-w-[150px] flex-1 basis-[160px] truncate appearance-none pe-9 bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23666%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[position:left_0.75rem_center] bg-no-repeat`;
 const TH = "h-8 px-2.5 py-0 text-[12px] font-semibold text-start text-muted-foreground";
 const TD = "h-[34px] px-2.5 py-0 text-[13px] align-middle text-start text-foreground";
 
@@ -288,9 +288,9 @@ export default function ProductsCatalogPage() {
           </div>
         </header>
 
-        <div className="shrink-0 rounded-[18px] border p-4 shadow-[0_1px_2px_rgba(23,36,43,.05)] border-border bg-card">
+        <div className="shrink-0 rounded-[18px] border p-3 shadow-[0_1px_2px_rgba(23,36,43,.05)] border-border bg-card">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="relative min-w-[220px] flex-[2_1_260px]">
+            <div className="relative min-w-[240px] flex-[2_1_300px]">
               <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input
                 value={filters.term}
@@ -305,7 +305,6 @@ export default function ProductsCatalogPage() {
                   <X className="h-4 w-4" />
                 </button>
               )}
-              <span className="mt-1 block text-[11px] text-muted-foreground">{t("catalog.searchHint", "يعمل البحث أثناء الكتابة — أو اضغط Enter للبحث فورًا")}</span>
             </div>
             <select value={filters.status} onChange={(e) => patch({ status: e.target.value })} className={SELECT} aria-label={t("catalog.status", "الحالة")}>
               {STATUS_ORDER.map((value) => (

@@ -366,9 +366,9 @@ export default function Customers() {
   ];
   const activeSegment = segments.find((s) => s.id === filterSegment);
 
-  const hasMoney =
-    receivables &&
-    (Number(receivables.total_owed) > 0 || Number(receivables.deposits_held) > 0);
+  // The approved model always carries the money strip; hiding it when
+  // balances are zero left the table to stretch over the whole screen.
+  const hasMoney = Boolean(receivables);
   const overdueAmount = Number(receivables?.overdue_amount || 0);
 
   const isFirstDay =
@@ -506,9 +506,7 @@ export default function Customers() {
           basis: isAr ? "كل الحسابات المفتوحة، شامل المتأخر" : "All open accounts, including overdue",
           important: true,
         },
-        ...(overdueAmount > 0
-          ? [
-              {
+        {
                 key: "overdue",
                 label: isAr ? "متأخر عن الاستحقاق" : "Overdue",
                 value: overdueAmount,
@@ -522,12 +520,8 @@ export default function Customers() {
                       ? `${fmtCount(receivables.overdue_count)} قسط فات موعده`
                       : `${fmtCount(receivables.overdue_count)} installments past due`,
                 important: false,
-              },
-            ]
-          : []),
-        ...(Number(receivables.due_next_7_days) > 0
-          ? [
-              {
+        },
+        {
                 key: "due7",
                 label: isAr ? "مستحق خلال 7 أيام" : "Due in 7 days",
                 value: Number(receivables.due_next_7_days),
@@ -541,12 +535,8 @@ export default function Customers() {
                       ? "أقساط قادمة هذا الأسبوع"
                       : "Installments due this week",
                 important: false,
-              },
-            ]
-          : []),
-        ...(Number(receivables.deposits_held) > 0
-          ? [
-              {
+        },
+        {
                 key: "deposits",
                 label: isAr ? "عربون لهم عندنا" : "Deposits held for them",
                 value: Number(receivables.deposits_held),
@@ -560,9 +550,7 @@ export default function Customers() {
                       ? "دفعوه مقدمًا ويُخصم من فواتيرهم"
                       : "Paid in advance, deducted from invoices",
                 important: false,
-              },
-            ]
-          : []),
+        },
       ]
     : [];
 
@@ -684,7 +672,7 @@ export default function Customers() {
         {!isFirstDay && (
         <div className="flex w-full min-w-0 max-w-full flex-nowrap items-center gap-2 overflow-hidden">
           <div
-            className="-my-1.5 flex min-w-0 flex-1 flex-nowrap gap-1.5 overflow-hidden px-0.5 py-1.5"
+            className="scrollbar-thin -my-1.5 flex min-w-0 flex-nowrap gap-1.5 overflow-x-auto overflow-y-hidden px-0.5 py-1.5"
             role="group"
             aria-label={isAr ? "تصفية العملاء" : "Filter customers"}
           >
@@ -695,7 +683,7 @@ export default function Customers() {
                 aria-pressed={filterSegment === seg.id}
                 onClick={() => setFilterSegment(seg.id)}
                 className={cn(
-                  "inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-1.5 text-[13px] leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+                  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[13px] leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
                   filterSegment === seg.id
                     ? "border-foreground bg-foreground font-semibold text-card"
                     : "border-border bg-card text-muted-foreground hover:bg-surface hover:text-foreground",
@@ -717,14 +705,14 @@ export default function Customers() {
               </button>
             ))}
           </div>
-          <div className="relative shrink-0">
+          <div className="relative min-w-[180px] flex-1">
             <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               aria-label={t("customers.search")}
               placeholder={isAr ? "ابحث بالاسم أو رقم الهاتف" : t("customers.search")}
-              className="h-9 w-44 rounded-lg border border-border bg-card pe-8 ps-9 text-[14px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 max-sm:w-36"
+              className="h-9 w-full rounded-lg border border-border bg-card pe-8 ps-9 text-[14px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
             />
             {query && (
               <button
@@ -920,7 +908,7 @@ export default function Customers() {
                   if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) loadMore();
                 }}
               >
-                <table className="h-full w-full min-w-[900px] table-fixed text-start [&_td]:whitespace-normal [&_th]:whitespace-normal" aria-label={isAr ? "العملاء" : "Customers"}>
+                <table className="w-full min-w-[900px] table-fixed text-start [&_td]:whitespace-normal [&_th]:whitespace-normal" aria-label={isAr ? "العملاء" : "Customers"}>
                   <colgroup>
                     <col style={{ width: "23%" }} />
                     <col style={{ width: "10%" }} />
@@ -960,7 +948,7 @@ export default function Customers() {
                     {filtered.map((customer) => (
                       <tr
                         key={customer.id}
-                        style={filtered.length <= 14 ? { height: `${100 / Math.max(filtered.length, 1)}%` } : undefined}
+                        style={filtered.length <= 8 ? { height: "104px" } : undefined}
                         onClick={(e) => {
                           if (e.target.closest("a,button")) return;
                           openProfile(customer, e);
@@ -998,6 +986,13 @@ export default function Customers() {
                           <span className="block text-[12px] leading-[18px] text-muted-foreground">
                             <span className="tabular-nums">{customer.orders_count ?? 0}</span>{" "}
                             {isAr ? "عملية شراء" : "purchases"}
+                            {Number(customer.orders_count) > 0 && (
+                              <>
+                                {" · "}
+                                {isAr ? "متوسط" : "avg"}{" "}
+                                {formatCurrency(Number(customer.lifetime_value || 0) / Number(customer.orders_count))}
+                              </>
+                            )}
                           </span>
                         </td>
                         <td className="px-3 py-2 text-end text-[14px]">{balanceCell(customer)}</td>

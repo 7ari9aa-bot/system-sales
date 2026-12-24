@@ -78,19 +78,19 @@
 .hp-grid { display: grid; gap: 8px; min-height: 0; }
 /* Rows share only the height that exists: every row stays fully
    visible inside the viewport, none is pushed below the fold. */
-.hp > .hp-grid { flex: 1 1 0; min-height: 0; }
-.hp > .hp-row-hero { flex: 1.35 1 0; min-height: 176px; }
-.hp > .hp-chart-card { flex: 0.75 1 0; min-height: 0; }
+.hp > .hp-grid { flex: 1.08 1 0; min-height: 0; }
+.hp > .hp-row-hero { flex: 0.92 1 0; min-height: 168px; }
+.hp > .hp-chart-card { flex: 0.82 1 0; min-height: 148px; }
 .hp-grid > .hp-card { height: 100%; min-height: 0; overflow: hidden; }
 /* Content distributes through the card instead of huddling at the
    top with a void under it: rows stretch, equation cells stretch,
    the chart plot stretches. */
 .hp-card .hp-rows { margin-top: auto; flex: 1 1 0; min-height: 0; }
 .hp-card .hp-row { flex: 1 1 0; min-height: 0; }
-.hp-hero .hp-equation { margin-top: auto; flex: 1 1 0; min-height: 0; align-items: stretch; }
+.hp-hero .hp-equation { margin-top: auto; align-items: start; }
 .hp-chart-card .hp-basis { margin-top: auto; }
 .hp-chart-card .hp-chart-wrap { flex: 1 1 0; min-height: 0; display: flex; align-items: center; }
-.hp-chart-card .hp-chart-wrap svg { height: 100px; }
+.hp-chart-card .hp-chart-wrap svg { width: 100%; height: auto; max-height: 132px; }
 .hp-chart-card .hp-empty { margin: auto; text-align: center; }
 .hp-row-hero { grid-template-columns: 7fr 5fr; }
 .hp-row-hero.is-single { grid-template-columns: 1fr; }
@@ -139,7 +139,7 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
 .hp-delta.is-up { background: var(--hp-ok-bg); color: var(--hp-ok); }
 .hp-equation { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: auto; padding-top: 8px; }
 @media (max-width: 640px) { .hp-equation { grid-template-columns: repeat(2, 1fr); } }
-.hp-equation > span { border: 1px solid color-mix(in srgb, var(--hp-on-accent) 28%, transparent); border-radius: 8px; padding: 4px 12px; min-width: 0; }
+.hp-equation > span { border: 1px solid color-mix(in srgb, var(--hp-on-accent) 28%, transparent); border-radius: 8px; padding: 6px 12px; min-width: 0; }
 .hp-equation > span > span { display: block; font-size: 12px; line-height: 18px; opacity: 0.85; }
 .hp-equation b { display: block; font-size: 14px; line-height: 22px; font-weight: 600; white-space: nowrap; }
 
@@ -251,7 +251,7 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
 @media (max-height: 960px) {
   .hp { padding: 6px 12px; gap: 6px; }
   .hp-card { padding: 6px 12px; gap: 2px; }
-  .hp-chart-card .hp-chart-wrap svg { height: 84px; }
+  .hp-chart-card .hp-chart-wrap svg { max-height: 104px; }
   .hp-row { min-height: 26px; padding-block: 2px; gap: 8px; }
   .hp-equation { padding-top: 6px; }
   .hp-equation > span { padding: 2px 10px; }
@@ -265,5 +265,5 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
   .hp-value { font-size: 20px; line-height: 28px; }
   .hp-hero .hp-value { font-size: 24px; line-height: 32px; }
   .hp-card { padding: 12px; }
-  .hp-chart-card .hp-chart-wrap svg { height: 76px; }
+  .hp-chart-card .hp-chart-wrap svg { max-height: 92px; }
 }
