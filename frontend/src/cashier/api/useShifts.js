@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { posApi } from "./posApi";
 import { bootstrapPos, chooseRegister, resolveShiftState, resolveWorkingSession, startDay } from "./shiftState";
 import { nameEmployees, shiftsFromApi } from "./shiftAdapter";
-import { REPORT_DAYS, loadAllSessions } from "./shiftHistory";
+import { loadAllSessions } from "./shiftHistory";
 
 export const SHIFTS_KEY = ["cashier", "shifts"];
 export const SHIFT_STATE_KEY = ["cashier", "shift-state"];
@@ -42,14 +42,13 @@ function useShiftRows(enabled = true) {
     queryKey: SHIFTS_KEY,
     enabled,
     queryFn: async () => {
+      // One paged read with server totals per shift: no per-shift report
+      // fan-out, and older shifts carry real figures instead of unknowns.
       const [sessions, registers] = await Promise.all([
-        loadAllSessions((q) => posApi.listSessions(q)),
+        loadAllSessions((q) => posApi.listSessions(`${q}&with_totals=true`)),
         posApi.listRegisters().catch(() => []),
       ]);
-      // Only the newest days fetch their report; an older day keeps what its session stores.
-      const recent = [...sessions].sort((a, b) => String(b.opened_at).localeCompare(String(a.opened_at))).slice(0, REPORT_DAYS);
-      const entries = await Promise.all(recent.map(async (s) => [s.id, await posApi.report(s.id).catch(() => null)]));
-      return shiftsFromApi(sessions, Object.fromEntries(entries), {
+      return shiftsFromApi(sessions, {}, {
         registers: Object.fromEntries((registers ?? []).map((r) => [r.id, r.name])),
       });
     },
@@ -172,7 +171,7 @@ export async function loadOpenChoice() {
  * cashier's explicit pick. The day belongs to the register: one open day per register, entered with
  * the drawer's real balance (required, checked in `startDay` before any request is made).
  */
-export async function openShiftFlow({ openingCash, registerId = null }) {
+export async function openShiftFlow({ openingCash, registerId = null, denominations = undefined }) {
   let registers;
   let open;
   try {
@@ -182,13 +181,13 @@ export async function openShiftFlow({ openingCash, registerId = null }) {
   }
   if (!(registers ?? []).some((r) => r?.is_active !== false)) {
     const first = await bootstrapPos(); // first use: warehouse -> profile -> register
-    return startDay(first.id, openingCash);
+    return startDay(first.id, openingCash, denominations);
   }
   // Read the shop's real situation instead of assuming "the first drawer is mine".
   const choice = chooseRegister(registers ?? [], open ?? [], registerId);
   if (choice.status === "choose") throw Object.assign(new Error("اختر جهاز الكاشير الذي ستعمل عليه"), { code: "register_required" });
   if (choice.status === "none") throw new Error(NONE_TEXT[choice.reason] ?? "تعذّر اختيار جهاز الكاشير");
-  return startDay(choice.register.id, openingCash);
+  return startDay(choice.register.id, openingCash, denominations);
 }
 
 export function useOpenShift() {

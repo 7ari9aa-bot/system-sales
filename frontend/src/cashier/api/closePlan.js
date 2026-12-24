@@ -133,9 +133,27 @@ export function methodProblems({ byMethod, countedMethods = {}, settle = false }
 const METHOD_LABEL = { cash: "النقدية", card: "البطاقة", wallet: "المحفظة", transfer: "التحويل" };
 
 /** The wire body of a close, per-method counts included. Only what was actually counted is sent. */
-export function closeBody({ rules, counted, expected, reason, countedMethods = {}, settle = false }) {
+export function closeBody({
+  rules,
+  counted,
+  expected,
+  reason,
+  countedMethods = {},
+  settle = false,
+  denominations = undefined,
+  nextFloat = "",
+  depositDestination = "",
+}) {
   if (!countsDrawer(rules)) return undefined;
   const body = { counted_cash: toWire(readCountedCash(counted) ?? String(counted)) };
+  if (denominations) body.denominations = denominations;
+  // Close-out allocation: float left in the drawer; the server derives the
+  // removed amount (counted - float) and refuses unallocated cash.
+  const floatText = readCountedCash(nextFloat);
+  if (floatText !== null && String(nextFloat).trim() !== "") {
+    body.next_float = toWire(floatText);
+    if (depositDestination) body.deposit_destination = depositDestination;
+  }
   const gap = gapMinor(counted, expected);
   const text = String(reason ?? "").trim();
   if (gap !== 0 && text) body.variance_reason = text;

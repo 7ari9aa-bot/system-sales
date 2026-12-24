@@ -4,6 +4,8 @@ import { Button } from "@/cashier/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import { useT } from "@/lib/i18n";
 import { uiDir } from "@/cashier/lib/format";
+import DenominationCount from "@/cashier/components/shifts/DenominationCount";
+import { denominationTotalMinor, denominationWire, hasDenominationCount } from "@/cashier/api/denominations";
 
 export default function ShiftHandoverDialog({
   open,
@@ -20,9 +22,18 @@ export default function ShiftHandoverDialog({
   const [selectedUserId, setSelectedUserId] = useState("");
   const [counted, setCounted] = useState("");
   const [reason, setReason] = useState("");
+  const [counts, setCounts] = useState({});
+  const [byDenomination, setByDenomination] = useState(false);
+  const countedMinor = byDenomination ? denominationTotalMinor(counts) : null;
+  const effectiveCounted =
+    byDenomination && hasDenominationCount(counts) && countedMinor !== null
+      ? (countedMinor / 100).toFixed(2)
+      : byDenomination
+        ? ""
+        : counted;
   // A drawer that takes payments cannot change hands uncounted: the shortage would belong to
   // whoever holds it last.
-  const needsCount = drawerOn && counted.trim() === "";
+  const needsCount = drawerOn && effectiveCounted.trim() === "";
 
   const eligibleUsers = users.filter((u) => u.id !== currentCashierId);
 
@@ -31,7 +42,8 @@ export default function ShiftHandoverDialog({
     if (!selectedUserId || needsCount) return;
     onConfirm({
       newCashierId: selectedUserId,
-      countedCash: drawerOn ? counted.trim() : undefined,
+      countedCash: drawerOn ? effectiveCounted.trim() : undefined,
+      denominations: drawerOn && byDenomination ? denominationWire(counts) : undefined,
       varianceReason: drawerOn ? reason.trim() : undefined,
     });
   };
@@ -72,11 +84,25 @@ export default function ShiftHandoverDialog({
           {drawerOn ? (
             <div className="space-y-4 rounded-lg border p-3 border-border">
               <p className="text-xs text-muted-foreground">
-                {t("pos.handover.expected")}: <b className="num">{expectedCash ?? "—"}</b>
+                {expectedCash == null
+                  ? t("cashier.shifts.blindNote")
+                  : <>{t("pos.handover.expected")}: <b className="num">{expectedCash}</b></>}
               </p>
-              <label className="block text-xs font-semibold text-foreground" htmlFor="handover-counted">
-                {t("pos.handover.counted")}
-              </label>
+              <div className="flex gap-2" role="tablist" aria-label="طريقة العدّ">
+                <Button type="button" size="sm" variant={!byDenomination ? "default" : "outline"} onClick={() => setByDenomination(false)}>
+                  مبلغ إجمالي
+                </Button>
+                <Button type="button" size="sm" variant={byDenomination ? "default" : "outline"} onClick={() => setByDenomination(true)}>
+                  {t("cashier.shifts.denominations")}
+                </Button>
+              </div>
+              {byDenomination ? <DenominationCount counts={counts} onChange={setCounts} /> : null}
+              {byDenomination ? null : (
+                <label className="block text-xs font-semibold text-foreground" htmlFor="handover-counted">
+                  {t("pos.handover.counted")}
+                </label>
+              )}
+              {byDenomination ? null : (
               <input
                 id="handover-counted"
                 dir="ltr"
@@ -86,6 +112,7 @@ export default function ShiftHandoverDialog({
                 onChange={(e) => setCounted(e.target.value)}
                 required
               />
+              )}
               <label className="block text-xs font-semibold text-foreground" htmlFor="handover-reason">
                 {t("pos.handover.reason")}
               </label>

@@ -1,11 +1,30 @@
 import { Label } from "@/cashier/components/ui/label";
+import { Input } from "@/cashier/components/ui/input";
+import { useT } from "@/lib/i18n";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/cashier/components/ui/select";
 import FilterPanel from "@/cashier/components/ui-kit/FilterPanel";
 import { FIELD_LABEL, FIELD_SELECT, FILTER_PANEL, FILTER_PANEL_CONTENT, FILTER_PANEL_HEADER } from "@/cashier/components/ui-kit/ledgerStyles";
 
 // فلاتر جدول الورديات: الموظف وحالة الوردية.
-export default function ShiftFilters({ employees = [], employee, onEmployee, status, onStatus, onReset }) {
-  const activeCount = [employee, status].filter(Boolean).length;
+export default function ShiftFilters({
+  employees = [],
+  registers = [],
+  employee,
+  onEmployee,
+  status,
+  onStatus,
+  register,
+  onRegister,
+  from,
+  onFrom,
+  to,
+  onTo,
+  search,
+  onSearch,
+  onReset,
+}) {
+  const t = useT();
+  const activeCount = [employee, status, register, from, to, search].filter(Boolean).length;
 
   return (
     <FilterPanel
@@ -15,7 +34,7 @@ export default function ShiftFilters({ employees = [], employee, onEmployee, sta
       activeCount={activeCount}
       onReset={onReset}
     >
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
         <div>
           <Label className={FIELD_LABEL}>الموظف</Label>
           <Select value={employee || "all"} onValueChange={onEmployee}>
@@ -47,6 +66,32 @@ export default function ShiftFilters({ employees = [], employee, onEmployee, sta
           </Select>
         </div>
 
+        <div>
+          <Label className={FIELD_LABEL}>{t("cashier.vault.colRegister")}</Label>
+          <Select value={register || "all"} onValueChange={onRegister}>
+            <SelectTrigger className={FIELD_SELECT}>
+              <SelectValue placeholder={t("cashier.shifts.allRegisters")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t("cashier.shifts.allRegisters")}</SelectItem>
+              {registers.map((name) => (
+                <SelectItem key={name} value={name}>{name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div>
+          <Label className={FIELD_LABEL}>{t("cashier.shifts.from")}</Label>
+          <Input type="date" dir="ltr" className="num h-9" value={from} onChange={(e) => onFrom(e.target.value)} />
+        </div>
+        <div>
+          <Label className={FIELD_LABEL}>{t("cashier.shifts.to")}</Label>
+          <Input type="date" dir="ltr" className="num h-9" value={to} onChange={(e) => onTo(e.target.value)} />
+        </div>
+        <div>
+          <Label className={FIELD_LABEL}>بحث</Label>
+          <Input className="h-9" value={search} onChange={(e) => onSearch(e.target.value)} placeholder={t("cashier.shifts.search")} />
+        </div>
       </div>
     </FilterPanel>
   );

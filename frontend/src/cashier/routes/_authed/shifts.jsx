@@ -1,16 +1,14 @@
 import { useState } from "react";
 import { Image } from "@/cashier/components/ui/image";
-import { Clock, Unlock } from "lucide-react";
+import { Clock, Download, Unlock } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
-import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
 import PageHero from "@/cashier/components/ui-kit/PageHero";
 import ShiftOpenDialog from "@/cashier/components/shifts/ShiftOpenDialog";
 import ShiftCloseDialog from "@/cashier/components/shifts/ShiftCloseDialog";
-import ShiftDetailsDialog from "@/cashier/components/shifts/ShiftDetailsDialog";
-import DayReport from "@/cashier/components/shifts/DayReport";
+import ShiftProfile from "@/cashier/components/shifts/ShiftProfile";
 import ShiftFilters from "@/cashier/components/shifts/ShiftFilters";
 import VaultPanel from "@/cashier/components/shifts/VaultPanel";
 import shiftColumns from "@/cashier/components/shifts/shiftColumns";
@@ -21,7 +19,8 @@ import { useClosePreview, useCloseRules, useCloseShift, useDrawerExpected, useHe
 import { useAuth } from "@/lib/AuthContext";
 import { closeBody, countsDrawer } from "@/cashier/api/closePlan";
 import { useTenantUsers } from "@/cashier/api/useTenantUsers";
-import { fmtInt, fmtMoney, fmtMoneyOrDash, fmtTime } from "@/cashier/lib/format";
+import { fmtInt, fmtMoney, fmtMoneyOrDash, fmtTime, localDay } from "@/cashier/lib/format";
+import { exportCsv } from "@/cashier/lib/exportCsv";
 import { useT } from "@/lib/i18n";
 
 
@@ -45,9 +44,12 @@ export default function ShiftsPage() {
   const closeShift = useCloseShift();
   const [employeeFilter, setEmployeeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [registerFilter, setRegisterFilter] = useState("");
+  const [fromFilter, setFromFilter] = useState("");
+  const [toFilter, setToFilter] = useState("");
+  const [search, setSearch] = useState("");
   const [openDialog, setOpenDialog] = useState(false);
   const [closing, setClosing] = useState(null);
-  const [details, setDetails] = useState(null);
   const [report, setReport] = useState(null);
   const preview = useClosePreview(closing?.id, Boolean(closing));
   const heldCount = useHeldCount(closing?.id, Boolean(closing));
@@ -60,16 +62,23 @@ export default function ShiftsPage() {
   const filtered = rows.filter((r) => {
     if (employeeFilter && r.employeeId !== employeeFilter) return false;
     if (statusFilter && r.status !== statusFilter) return false;
+    if (registerFilter && r.registerName !== registerFilter) return false;
+    const day = r.date ? localDay(r.date) : "";
+    if (fromFilter && day < fromFilter) return false;
+    if (toFilter && day > toFilter) return false;
+    if (search && !`${r.employee} ${r.registerName ?? ""} ${r.number}`.includes(search.trim())) return false;
     return true;
   });
+  const registerNames = [...new Set(rows.map((r) => r.registerName).filter(Boolean))];
+  const employeeNames = employeeMap(members.data, user?.id ? { id: user.id, name: user.full_name || user.email } : null);
   // Toolbar money follows the SAME rows as the count beside it: filtering to
   // one employee used to shrink the day count and leave shop totals standing.
   const filteredSummary = shiftsSummary(filtered);
   const statsUnknown = isLoading || Boolean(loadError);
 
-  function submitOpen({ openingCash, registerId }) {
+  function submitOpen({ openingCash, registerId, denominations }) {
     openShift.mutate(
-      { openingCash, registerId },
+      { openingCash, registerId, denominations },
       {
         onSuccess: () => {
           setOpenDialog(false);
@@ -103,13 +112,13 @@ export default function ShiftsPage() {
     );
   }
 
-  const columns = shiftColumns({ onClose: setClosing, onDetails: setDetails, onReport: setReport });
+  const columns = shiftColumns({ onClose: setClosing, onReport: setReport });
 
   return (
     <LedgerPage
       hero={
         <PageHero image={HERO_IMAGE} imageAlt={HERO_ALT} title="سجل يوم العمل" description="بداية اليوم: الرصيد الذي سجّله أمين الصندوق. الرصيد الدفتري لنهاية اليوم = رصيد البداية + الفواتير (نقدي وبطاقة ومحفظة) − المرتجعات، ولا يشمل المصروفات أو حركات الدرج اليدوية. عدّ الدرج الفعلي يظهر عند إغلاق وردية تأخذ مدفوعات.">
-          <Button className={BTN} disabled={!summary.open} title={summary.open ? "" : "لم يبدأ اليوم بعد"} onClick={() => setDetails(summary.open)}>
+          <Button className={BTN} disabled={!summary.open} title={summary.open ? "" : "لم يبدأ اليوم بعد"} onClick={() => setReport(summary.open)}>
             <Clock className="h-4 w-4 shrink-0 !text-foreground" />
             <span className="!text-foreground font-medium">اليوم الجاري</span>
           </Button>
@@ -134,31 +143,63 @@ export default function ShiftsPage() {
 
       <ShiftFilters
         employees={shiftEmployees(rows)}
+        registers={registerNames}
         employee={employeeFilter}
         onEmployee={(value) => setEmployeeFilter(value === "all" ? "" : value)}
         status={statusFilter}
         onStatus={(value) => setStatusFilter(value === "all" ? "" : value)}
+        register={registerFilter}
+        onRegister={(value) => setRegisterFilter(value === "all" ? "" : value)}
+        from={fromFilter}
+        onFrom={setFromFilter}
+        to={toFilter}
+        onTo={setToFilter}
+        search={search}
+        onSearch={setSearch}
         onReset={() => {
           setEmployeeFilter("");
           setStatusFilter("");
+          setRegisterFilter("");
+          setFromFilter("");
+          setToFilter("");
+          setSearch("");
         }}
       />
 
-      <LedgerStats variant="strip"
-        stats={[
+      <div className="grid shrink-0 grid-cols-2 gap-2 lg:grid-cols-4" data-testid="shifts-summary">
+        {[
           {
-            label: "اليوم الجاري",
-            value: statsUnknown ? "—" : summary.open ? summary.open.employee : "لا توجد",
+            label: t("cashier.shifts.openDrawer"),
+            value: statsUnknown ? "—" : summary.open ? summary.open.employee : t("cashier.shifts.noOpenDrawer"),
             hint: summary.open
               ? `بدأ ${fmtTime(summary.open.date)} برصيد ${fmtMoney(summary.open.openingCash)}${summary.othersOpen ? ` • و${fmtInt(summary.othersOpen)} درج مفتوح آخر` : ""}`
               : "ابدأ اليوم لبدء البيع",
           },
-          { label: "الرصيد الدفتري لنهاية اليوم", value: statsUnknown ? "—" : fmtMoneyOrDash(summary.open?.closingBalance), hint: "البداية + الفواتير (كل طرق الدفع) − المرتجعات؛ بلا مصروفات أو حركات يدوية", accent: true },
-          { label: "إجمالي المبيعات قبل المرتجعات (كل الورديات)", value: statsUnknown ? "—" : fmtMoney(summary.salesTotal), hint: statsUnknown ? "جارٍ التحميل…" : [`${fmtInt(summary.closedCount)} يوم مغلق`, coverageNote(summary)].filter(Boolean).join(" • ") },
-          { label: "إجمالي المرتجعات (كل الورديات)", value: statsUnknown ? "—" : fmtMoney(summary.returnsTotal), hint: ["فواتير الإرجاع", coverageNote(summary)].filter(Boolean).join(" • ") },
-        ]}
-      />
+          {
+            label: "الرصيد الدفتري لنهاية اليوم",
+            value: statsUnknown ? "—" : fmtMoneyOrDash(summary.open?.closingBalance),
+            hint: "البداية + الفواتير − المرتجعات",
+          },
+          {
+            label: t("cashier.shifts.todaySales"),
+            value: statsUnknown ? "—" : fmtMoney(filteredSummary.salesTotal),
+            hint: [`${fmtInt(filtered.length)} يوم`, coverageNote(filteredSummary)].filter(Boolean).join(" • "),
+          },
+          {
+            label: t("cashier.shifts.todayReturns"),
+            value: statsUnknown ? "—" : fmtMoney(filteredSummary.returnsTotal),
+            hint: ["فواتير الإرجاع", coverageNote(filteredSummary)].filter(Boolean).join(" • "),
+          },
+        ].map((card) => (
+          <div key={card.label} className="rounded-xl border border-border bg-[hsl(var(--surface))] px-3 py-2">
+            <div className="truncate text-[11px] font-semibold text-muted-foreground" title={card.label}>{card.label}</div>
+            <div className="num truncate text-base font-bold leading-6">{card.value}</div>
+            <div className="truncate text-[11px] text-muted-foreground" title={card.hint}>{card.hint}</div>
+          </div>
+        ))}
+      </div>
 
+      <div className="grid min-h-0 flex-1 gap-3 xl:grid-cols-[minmax(0,1fr)_370px]">
       <DataTable
         className={LEDGER}
         toolbarClassName={LEDGER_TOOLBAR}
@@ -176,19 +217,50 @@ export default function ShiftsPage() {
             <span>
               {statsUnknown ? "—" : `${fmtInt(filtered.length)} يوم`}{coverageNote(filteredSummary) ? ` • ${coverageNote(filteredSummary)}` : ""}
             </span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="ms-auto h-7 px-2 text-[11px]"
+              disabled={!filtered.length}
+              onClick={() =>
+                exportCsv("shifts.csv", [
+                  { key: "number", header: "الوردية" },
+                  { key: "employee", header: "الموظف" },
+                  { key: "registerName", header: "الجهاز" },
+                  { key: "date", header: "الفتح" },
+                  { key: "closedAt", header: "الإغلاق" },
+                  { key: "status", header: "الحالة" },
+                  { key: "openingCash", header: "رصيد البداية" },
+                  { key: "salesTotal", header: "المبيعات" },
+                  { key: "returnsTotal", header: "المرتجعات" },
+                  { key: "closingBalance", header: "الرصيد الدفتري" },
+                  { key: "countedCash", header: "المعدود" },
+                  { key: "variance", header: "الفرق" },
+                  { key: "nextFloat", header: "عهدة اليوم التالي" },
+                  { key: "depositAmount", header: "المُرحَّل" },
+                  { key: "depositDestination", header: "وجهة الترحيل" },
+                ], filtered)
+              }
+            >
+              <Download className="h-3.5 w-3.5" /> {t("cashier.shifts.exportCsv")}
+            </Button>
           </div>
         }
       />
 
 
-      <div className="mt-4">
-        <VaultPanel />
+        <VaultPanel employees={employeeNames} openShiftId={summary.open?.id ?? null} />
       </div>
 
       <ShiftOpenDialog open={openDialog} onOpenChange={(v) => { setOpenDialog(v); if (!v) openShift.reset(); }} onSubmit={submitOpen} pending={openShift.isPending} error={messageOf(openShift.error)} />
       <ShiftCloseDialog open={Boolean(closing)} onOpenChange={(v) => { if (!v) { setClosing(null); closeShift.reset(); } }} shift={closing} heldCount={heldCount.data ?? 0} preview={preview.data} previewLoading={preview.isLoading} onSubmit={submitClose} drawer={drawer.data ?? null} rules={closeRules.data ?? null} pending={closeShift.isPending} error={messageOf(closeShift.error) || (preview.error ? messageOf(preview.error) : null)} />
-      <ShiftDetailsDialog open={Boolean(details)} onOpenChange={(open) => !open && setDetails(null)} shift={details} />
-      <DayReport open={Boolean(report)} onOpenChange={(open) => !open && setReport(null)} shift={report} />
+      <ShiftProfile
+        open={Boolean(report)}
+        onOpenChange={(open) => !open && setReport(null)}
+        shift={report}
+        employees={employeeNames}
+        onChanged={() => refetch()}
+      />
     </LedgerPage>
   );
 }

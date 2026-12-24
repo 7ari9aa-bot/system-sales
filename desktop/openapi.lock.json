@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 852,
-    "sha256": "f3cbcf5af145f3227c1f1110965a51e66700a95d9f621b4599acc3e4a0bf1bc7",
-    "typed_operations": 481
+    "operations": 855,
+    "sha256": "46665e21fc91e217348b008e64a877a053f01ed2144b1ea753484ef5e11bf662",
+    "typed_operations": 482
   },
   "spec": {
     "components": {
@@ -5643,10 +5643,33 @@
               "title": "Amount",
               "type": "string"
             },
+            "category": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            },
             "created_at": {
               "format": "date-time",
               "title": "Created At",
               "type": "string"
+            },
+            "created_by_user_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created By User Id"
             },
             "direction": {
               "title": "Direction",
@@ -5705,6 +5728,18 @@
               ],
               "title": "Amount"
             },
+            "category": {
+              "anyOf": [
+                {
+                  "pattern": "^(expense|supplier|owner_draw|change|float|other)$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            },
             "notes": {
               "anyOf": [
                 {
@@ -5718,7 +5753,7 @@
               "title": "Notes"
             },
             "reason": {
-              "pattern": "^(pay_in|pay_out|cash_drop)$",
+              "pattern": "^(pay_in|pay_out|cash_drop|vault_withdrawal|bank_deposit)$",
               "title": "Reason",
               "type": "string"
             }
@@ -14382,6 +14417,97 @@
           "title": "FlowCreateRequest",
           "type": "object"
         },
+        "ForceCloseRequest": {
+          "additionalProperties": false,
+          "description": "A manager ends a shift remotely. Reason required; the count is\noptional — without it counted/variance stay NULL, never invented.",
+          "properties": {
+            "counted_cash": {
+              "anyOf": [
+                {
+                  "pattern": "^\\d+(\\.\\d{1,2})?$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Counted Cash"
+            },
+            "denominations": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Denominations"
+            },
+            "deposit_amount": {
+              "anyOf": [
+                {
+                  "pattern": "^\\d+(\\.\\d{1,2})?$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deposit Amount"
+            },
+            "deposit_destination": {
+              "anyOf": [
+                {
+                  "pattern": "^(safe|bank|owner)$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deposit Destination"
+            },
+            "next_float": {
+              "anyOf": [
+                {
+                  "pattern": "^\\d+(\\.\\d{1,2})?$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Next Float"
+            },
+            "reason": {
+              "maxLength": 500,
+              "minLength": 1,
+              "title": "Reason",
+              "type": "string"
+            },
+            "variance_reason": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Variance Reason"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "title": "ForceCloseRequest",
+          "type": "object"
+        },
         "FullDiagnosticsOut": {
           "properties": {
             "checks": {
@@ -15373,6 +15499,20 @@
                 }
               ],
               "title": "Counted Cash"
+            },
+            "denominations": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Denominations"
             },
             "new_cashier_id": {
               "format": "uuid",
@@ -20657,8 +20797,22 @@
         },
         "OpenDayRequest": {
           "additionalProperties": false,
-          "description": "Starting the day needs the drawer's real balance. No default, so none can be skipped.",
+          "description": "Starting the day needs the drawer's real balance: typed, or a\ndenomination count the server totals. No default, so none can be skipped.",
           "properties": {
+            "denominations": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Denominations"
+            },
             "opening_float": {
               "anyOf": [
                 {
@@ -20668,14 +20822,14 @@
                 {
                   "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)",
                   "type": "string"
+                },
+                {
+                  "type": "null"
                 }
               ],
               "title": "Opening Float"
             }
           },
-          "required": [
-            "opening_float"
-          ],
           "title": "OpenDayRequest",
           "type": "object"
         },
@@ -27350,6 +27504,22 @@
           "title": "RenameListRowRequest",
           "type": "object"
         },
+        "ReopenRequest": {
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "maxLength": 500,
+              "minLength": 1,
+              "title": "Reason",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "title": "ReopenRequest",
+          "type": "object"
+        },
         "ReorderImagesRequest": {
           "description": "ترتيب المعرض: كل صور المنتج مرة واحدة بالترتيب المطلوب.",
           "properties": {
@@ -28280,6 +28450,22 @@
             "net_aov"
           ],
           "title": "RevenueSummaryOut",
+          "type": "object"
+        },
+        "ReverseMovementRequest": {
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Reason",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "title": "ReverseMovementRequest",
           "type": "object"
         },
         "ReverseRequest": {
@@ -38371,6 +38557,56 @@
                 }
               ],
               "title": "Counted Methods"
+            },
+            "denominations": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Denominations"
+            },
+            "deposit_amount": {
+              "anyOf": [
+                {
+                  "pattern": "^\\d+(\\.\\d{1,2})?$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deposit Amount"
+            },
+            "deposit_destination": {
+              "anyOf": [
+                {
+                  "pattern": "^(safe|bank|owner)$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deposit Destination"
+            },
+            "next_float": {
+              "anyOf": [
+                {
+                  "pattern": "^\\d+(\\.\\d{1,2})?$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Next Float"
             },
             "variance_reason": {
               "anyOf": [
@@ -99009,7 +99245,7 @@
       },
       "/api/v1/pos/cash-movements": {
         "get": {
-          "description": "The vault ledger: manual movements of every shift + all-history totals.",
+          "description": "The vault ledger: balance, all-history totals, filtered movement page.",
           "operationId": "vault_ledger_api_v1_pos_cash_movements_get",
           "parameters": [
             {
@@ -99033,6 +99269,104 @@
                 "minimum": 0,
                 "title": "Offset",
                 "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "reason",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reason"
+              }
+            },
+            {
+              "in": "query",
+              "name": "register_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Register Id"
+              }
+            },
+            {
+              "in": "query",
+              "name": "actor_user_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Actor User Id"
+              }
+            },
+            {
+              "in": "query",
+              "name": "since",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Since"
+              }
+            },
+            {
+              "in": "query",
+              "name": "until",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Until"
+              }
+            },
+            {
+              "in": "query",
+              "name": "q",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Q"
               }
             },
             {
@@ -99121,6 +99455,124 @@
             }
           },
           "summary": "Vault Ledger",
+          "tags": [
+            "pos"
+          ]
+        }
+      },
+      "/api/v1/pos/cash-movements/{movement_id}/reverse": {
+        "post": {
+          "description": "Correct a mistyped manual movement with its counter-row (reason required).",
+          "operationId": "reverse_cash_movement_api_v1_pos_cash_movements__movement_id__reverse_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "movement_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Movement Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReverseMovementRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CashMovementOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Reverse Cash Movement",
           "tags": [
             "pos"
           ]
@@ -102642,7 +103094,7 @@
       },
       "/api/v1/pos/sessions": {
         "get": {
-          "description": "Resume the till: sessions behind this drawer, newest first (default 50, at most 500;\n``offset`` pages further back).",
+          "description": "Resume the till: sessions behind this drawer, newest first (default 50, at most 500;\n``offset`` pages further back). ``with_totals`` attaches each shift's\nsales/returns/invoices/pieces/book-closing-balance from three grouped\nqueries — the history page's one read, no per-shift report fan-out.",
           "operationId": "list_sessions_api_v1_pos_sessions_get",
           "parameters": [
             {
@@ -102676,6 +103128,65 @@
                   }
                 ],
                 "title": "Register Id"
+              }
+            },
+            {
+              "in": "query",
+              "name": "cashier_user_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cashier User Id"
+              }
+            },
+            {
+              "in": "query",
+              "name": "since",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Since"
+              }
+            },
+            {
+              "in": "query",
+              "name": "until",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Until"
+              }
+            },
+            {
+              "in": "query",
+              "name": "with_totals",
+              "required": false,
+              "schema": {
+                "default": false,
+                "title": "With Totals",
+                "type": "boolean"
               }
             },
             {
@@ -103575,6 +104086,122 @@
           ]
         }
       },
+      "/api/v1/pos/sessions/{session_id}/force-close": {
+        "post": {
+          "description": "Manager-only (pos:override) remote close of a forgotten/stale shift.",
+          "operationId": "force_close_session_api_v1_pos_sessions__session_id__force_close_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "session_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Session Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForceCloseRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Force Close Session",
+          "tags": [
+            "pos"
+          ]
+        }
+      },
       "/api/v1/pos/sessions/{session_id}/handover": {
         "post": {
           "description": "Transfer the drawer to another cashier without closing the day.",
@@ -104292,6 +104919,122 @@
             }
           },
           "summary": "List Receipts",
+          "tags": [
+            "pos"
+          ]
+        }
+      },
+      "/api/v1/pos/sessions/{session_id}/reopen": {
+        "post": {
+          "description": "Manager-only audited reopen of a same-day shift closed in error.",
+          "operationId": "reopen_session_api_v1_pos_sessions__session_id__reopen_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "session_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Session Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReopenRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Reopen Session",
           "tags": [
             "pos"
           ]

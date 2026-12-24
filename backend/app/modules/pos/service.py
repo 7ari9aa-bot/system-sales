@@ -26,6 +26,7 @@ from sqlalchemy import and_, case, delete, func, or_, select
 from sqlalchemy import text as sa_text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.modules.errors import (
     ConflictError,
@@ -58,8 +59,11 @@ from app.modules.pos.refund import (
 )
 from app.modules.pos.tender import (
     CASH,
+    check_close_allocation,
     check_close_variance,
+    check_count_matches,
     expected_drawer_cash,
+    parse_denominations,
     parse_lines,
     settle,
     variance,
@@ -176,8 +180,161 @@ def return_notification_copy(
     )
 
 
+#: Manual drawer movements a cashier may record, and the direction each
+#: one must carry. ``bank_deposit`` moves VAULT money to the bank: it is
+#: attached to the open shift for custody context but never enters the
+#: drawer arithmetic. ``vault_withdrawal`` is vault cash handed to the
+#: drawer, so it does.
+MANUAL_MOVEMENT_DIRECTIONS = {
+    "pay_in": "in",
+    "pay_out": "out",
+    "cash_drop": "out",
+    "vault_withdrawal": "in",
+    "bank_deposit": "out",
+}
+#: Reasons that must never enter expected-drawer-cash.
+NON_DRAWER_REASONS = ("bank_deposit", "shift_reopen", "shift_force_close")
+#: Why a manual movement happened (Lightspeed's cash-in/out vs petty split).
+MOVEMENT_CATEGORIES = ("expense", "supplier", "owner_draw", "change", "float", "other")
+
+
 class PosService(PosReceiptReads):
     """All POS rules; static methods taking (session, tenant_id), flush-only."""
+
+    @staticmethod
+    async def _manager_user_ids(session: AsyncSession, tenant_id: UUID) -> list:
+        return (
+            (
+                await session.execute(
+                    sa_text(
+                        "SELECT tu.user_id FROM tenant_users tu "
+                        "JOIN roles r ON r.id = tu.role_id "
+                        "WHERE tu.tenant_id = :tid "
+                        "AND r.code IN ('owner', 'manager')"
+                    ),
+                    {"tid": str(tenant_id)},
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    @staticmethod
+    async def _notify_managers(
+        session: AsyncSession,
+        tenant_id: UUID,
+        *,
+        kind: str,
+        title: str,
+        title_ar: str,
+        body: str,
+        body_ar: str,
+        dedup_key: str,
+        also_user_ids: tuple = (),
+        payload: dict | None = None,
+    ) -> None:
+        """Owner/manager bell rows for a cash-custody event. The payload
+        carries no ids (the bell renders it); the deep link is the shifts
+        page, where the shift profile holds the detail."""
+        NotificationService = _notifications_service().NotificationService
+        recipients = {str(u) for u in await PosService._manager_user_ids(session, tenant_id)}
+        recipients |= {str(u) for u in also_user_ids if u is not None}
+        for uid in sorted(recipients):
+            await NotificationService.create(
+                session,
+                tenant_id,
+                UUID(uid),
+                kind=kind,
+                title=title,
+                title_ar=title_ar,
+                body=body,
+                body_ar=body_ar,
+                action_url="/cashier/shifts",
+                payload=payload or {},
+                dedup_key=dedup_key,
+            )
+
+    @staticmethod
+    async def _shift_audit_row(
+        session: AsyncSession,
+        tenant_id: UUID,
+        pos_session: PosSession,
+        *,
+        reason: str,
+        actor_user_id: UUID | None,
+        note: str,
+    ) -> PosCashMovement:
+        """A zero-amount audit row on the shift's own ledger: who corrected
+        the shift, why, and (for a reopen) the close it undid. Amount 0 and
+        a NON_DRAWER_REASONS reason, so drawer arithmetic never sees it."""
+        row = PosCashMovement(
+            tenant_id=tenant_id,
+            session_id=pos_session.id,
+            direction="in",
+            reason=reason,
+            amount=Decimal("0.00"),
+            reference_type="shift_event",
+            notes=note[:255],
+            created_by_user_id=actor_user_id,
+        )
+        session.add(row)
+        await session.flush()
+        return row
+
+    @staticmethod
+    async def _vault_balance(session: AsyncSession, tenant_id: UUID) -> Decimal:
+        """Cash the safe should hold, from the ledgers: drops in, safe
+        deposits recorded at close in, withdrawals and bank deposits out.
+        Computed, never stored — a missing row shows as a gap, not a lie."""
+        rows = (
+            await session.execute(
+                select(PosCashMovement.reason, func.coalesce(func.sum(PosCashMovement.amount), 0))
+                .where(
+                    PosCashMovement.tenant_id == tenant_id,
+                    PosCashMovement.reason.in_(("cash_drop", "vault_withdrawal", "bank_deposit")),
+                )
+                .group_by(PosCashMovement.reason)
+            )
+        ).all()
+        by_reason = {r: Decimal(str(t)) for r, t in rows}
+        safe_deposits = (
+            await session.execute(
+                select(func.coalesce(func.sum(PosSession.deposit_amount), 0)).where(
+                    PosSession.tenant_id == tenant_id,
+                    PosSession.deposit_destination == "safe",
+                )
+            )
+        ).scalar_one()
+        # A reversal undoes its original's vault effect: reversing a drop
+        # takes cash back out of the safe's book, reversing a withdrawal
+        # puts it back. Without this the balance would keep reversed cash.
+        original = aliased(PosCashMovement)
+        reversal_rows = (
+            await session.execute(
+                select(
+                    original.reason,
+                    func.coalesce(func.sum(PosCashMovement.amount), 0),
+                )
+                .join(original, PosCashMovement.reference_id == original.id)
+                .where(
+                    PosCashMovement.tenant_id == tenant_id,
+                    PosCashMovement.reason == "movement_reversal",
+                    original.reason.in_(("cash_drop", "vault_withdrawal", "bank_deposit")),
+                )
+                .group_by(original.reason)
+            )
+        ).all()
+        reversed_by = {r: Decimal(str(t)) for r, t in reversal_rows}
+        return to_money(
+            by_reason.get("cash_drop", Decimal("0"))
+            - reversed_by.get("cash_drop", Decimal("0"))
+            + Decimal(str(safe_deposits))
+            - by_reason.get("vault_withdrawal", Decimal("0"))
+            + reversed_by.get("vault_withdrawal", Decimal("0"))
+            - by_reason.get("bank_deposit", Decimal("0"))
+            + reversed_by.get("bank_deposit", Decimal("0")),
+            "vault balance",
+        )
 
     # --------------------------------------------------------- registers ----
 
@@ -570,6 +727,7 @@ class PosService(PosReceiptReads):
                 .where(
                     PosCashMovement.tenant_id == tenant_id,
                     PosCashMovement.session_id == session_id,
+                    PosCashMovement.reason.not_in(NON_DRAWER_REASONS),
                 )
                 .group_by(PosCashMovement.direction)
             )
@@ -588,25 +746,33 @@ class PosService(PosReceiptReads):
         reason: str,
         amount: object,
         notes: str | None = None,
+        category: str | None = None,
         actor_user_id: UUID | None = None,
         shift_override: bool = False,
     ) -> PosCashMovement:
-        """Record a manual drawer movement (pay-in, pay-out, cash drop).
+        """Record a manual cash movement on an open shift.
 
-        NOT for sales or refunds — those are recorded by the sell/return flows.
-        Locks the session row to prevent race with close. Like every other money operation on a
-        drawer it belongs to the cashier who holds it (or a manager with ``pos:override``): a
-        pay-out is the one way to take cash out of a drawer without a sale, so it cannot be open
-        to anybody who knows the session id.
+        Drawer reasons (pay_in/pay_out/cash_drop/vault_withdrawal) move
+        drawer money; ``bank_deposit`` moves vault money to the bank and is
+        manager-only. NOT for sales or refunds — those are recorded by the
+        sell/return flows. Locks the session row to prevent race with close.
+        Like every money operation on a drawer it belongs to the cashier who
+        holds it (or a manager with ``pos:override``): a pay-out is the one
+        way to take cash out of a drawer without a sale, so it cannot be
+        open to anybody who knows the session id.
         """
-        _MANUAL_REASONS = {"pay_in", "pay_out", "cash_drop"}
-        if reason not in _MANUAL_REASONS:
-            raise ValidationError(f"reason must be one of {sorted(_MANUAL_REASONS)}")
+        if reason not in MANUAL_MOVEMENT_DIRECTIONS:
+            raise ValidationError(f"reason must be one of {sorted(MANUAL_MOVEMENT_DIRECTIONS)}")
         if direction not in {"in", "out"}:
             raise ValidationError("direction must be 'in' or 'out'")
-        expected_dir = "in" if reason == "pay_in" else "out"
+        expected_dir = MANUAL_MOVEMENT_DIRECTIONS[reason]
         if direction != expected_dir:
             raise ValidationError(f"reason '{reason}' requires direction '{expected_dir}'")
+        clean_category = str(category).strip() if category else None
+        if clean_category is not None and clean_category not in MOVEMENT_CATEGORIES:
+            raise ValidationError(f"category must be one of {list(MOVEMENT_CATEGORIES)}")
+        if clean_category == "other" and not (notes and str(notes).strip()):
+            raise ValidationError("a movement categorised 'other' needs a note saying what it was")
 
         pos_session = await PosService._get_session(session, tenant_id, session_id, lock=True)
         if pos_session.status != "OPEN":
@@ -615,6 +781,10 @@ class PosService(PosReceiptReads):
         await PosService._ensure_may_operate(
             session, tenant_id, pos_session, actor_user_id, override=shift_override
         )
+        if reason == "bank_deposit" and not shift_override:
+            raise PermissionDeniedError(
+                "depositing vault cash to the bank needs a manager (pos:override)"
+            )
 
         amt = _positive_amount(amount, "amount")
         # The shop may cap a single drawer movement: a pay-out is how cash leaves the drawer
@@ -623,7 +793,11 @@ class PosService(PosReceiptReads):
             session, tenant_id, "pos.cash_movement_limit", pos_session
         )
         PosService._assert_within_cash_movement_limit(amt, limit)
-        if direction == "out":
+        if reason in ("vault_withdrawal", "bank_deposit"):
+            balance = await PosService._vault_balance(session, tenant_id)
+            if amt > balance:
+                raise ConflictError(f"cannot take {amt} from the vault: it holds {balance}")
+        elif direction == "out":
             # Cash leaving the drawer cannot be more than the drawer holds: a bigger pay-out
             # books a negative expected cash the close can never reconcile.
             await PosService._ensure_drawer_holds_cash(session, tenant_id, pos_session, amt)
@@ -632,13 +806,96 @@ class PosService(PosReceiptReads):
             session_id=session_id,
             direction=direction,
             reason=reason,
+            category=clean_category,
             amount=amt,
             notes=str(notes).strip()[:255] if notes else None,
             created_by_user_id=actor_user_id,
         )
         session.add(movement)
         await session.flush()
+        if reason == "bank_deposit":
+            await PosService._notify_managers(
+                session,
+                tenant_id,
+                kind="pos_bank_deposit",
+                title="Vault cash deposited to the bank",
+                title_ar="توريد نقدية الخزنة إلى البنك",
+                body=f"A bank deposit of {amt} was recorded from the vault.",
+                body_ar=f"سُجّل توريد بنكي من الخزنة بقيمة \u200e{amt:.2f} ج.م.",
+                dedup_key=f"pos_bank_deposit:{movement.id}",
+                payload={"amount": str(amt)},
+            )
         return movement
+
+    @staticmethod
+    async def reverse_cash_movement(
+        session: AsyncSession,
+        tenant_id: UUID,
+        movement_id: UUID,
+        *,
+        reason: str,
+        actor_user_id: UUID | None = None,
+        shift_override: bool = False,
+    ) -> PosCashMovement:
+        """Correct a mistyped manual movement with its counter-row.
+
+        The original row is never edited or deleted: a
+        ``movement_reversal`` row in the opposite direction cancels it, and
+        both stay readable. Only hand-written movements reverse here —
+        sale/refund rows belong to their documents, expense/supplier rows
+        to theirs (void the document instead). Once only, while the shift
+        is still open; a closed shift is corrected by reopening it.
+        """
+        note = str(reason or "").strip()
+        if not note:
+            raise ValidationError("reversing a cash movement needs a reason")
+        original = (
+            await session.execute(
+                select(PosCashMovement).where(
+                    PosCashMovement.tenant_id == tenant_id,
+                    PosCashMovement.id == movement_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if original is None:
+            raise NotFoundError(f"cash movement {movement_id} not found")
+        if original.reason not in MANUAL_MOVEMENT_DIRECTIONS or original.reference_id is not None:
+            raise ConflictError(
+                "only a hand-written cash movement can be reversed here; "
+                "document movements are corrected on their document"
+            )
+        pos_session = await PosService._get_session(
+            session, tenant_id, original.session_id, lock=True
+        )
+        if pos_session.status != "OPEN":
+            raise ConflictError("the shift is closed; reopen it (manager) to correct its movements")
+        PosService._ensure_holds_shift(pos_session, actor_user_id, override=shift_override)
+        already = (
+            await session.execute(
+                select(PosCashMovement.id).where(
+                    PosCashMovement.tenant_id == tenant_id,
+                    PosCashMovement.reason == "movement_reversal",
+                    PosCashMovement.reference_id == original.id,
+                )
+            )
+        ).scalar_one_or_none()
+        if already is not None:
+            raise ConflictError("this movement has already been reversed")
+        reversal = PosCashMovement(
+            tenant_id=tenant_id,
+            session_id=original.session_id,
+            direction="out" if original.direction == "in" else "in",
+            reason="movement_reversal",
+            category=original.category,
+            amount=original.amount,
+            reference_type="cash_movement",
+            reference_id=original.id,
+            notes=note[:255],
+            created_by_user_id=actor_user_id,
+        )
+        session.add(reversal)
+        await session.flush()
+        return reversal
 
     @staticmethod
     async def list_cash_movements(
@@ -662,26 +919,38 @@ class PosService(PosReceiptReads):
 
     @staticmethod
     async def vault_ledger(
-        session: AsyncSession, tenant_id: UUID, *, limit: int = 100, offset: int = 0
+        session: AsyncSession,
+        tenant_id: UUID,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+        reason: str | None = None,
+        register_id: UUID | None = None,
+        actor_user_id: UUID | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        q: str | None = None,
     ) -> dict:
-        """The vault, readable at last: every manual drawer movement + totals.
+        """The vault and manual-movement ledger, filterable and paged.
 
-        Cash drops (``cash_drop``) move drawer money into the vault; pay-ins and
-        pay-outs are the other hand-written movements. The till could write all
-        three but read none of them back, so a drop could never be verified.
-        Totals cover ALL history (one aggregate), rows are one page newest
-        first. There is no vault-withdrawal reason, so ``dropped_total`` is
-        labelled what was handed to the vault — never a vault "balance" the
-        data cannot prove.
+        ``vault_balance`` is real now: drops and safe deposits at close
+        minus withdrawals and bank deposits, computed from the ledgers.
+        Totals cover ALL history (unfiltered, so the headline never moves
+        when a filter does); ``total_count`` counts the filtered rows.
+        Rows name their register and actor so the owner can answer
+        "who moved this, on which till" without leaving the page.
         """
         if limit < 1 or limit > 500:
             raise ValidationError("limit must be between 1 and 500")
         if offset < 0:
             raise ValidationError("offset must not be negative")
-        manual = PosCashMovement.reason.in_(("pay_in", "pay_out", "cash_drop"))
+        manual_reasons = (*MANUAL_MOVEMENT_DIRECTIONS, "movement_reversal")
+        if reason is not None and reason not in manual_reasons:
+            raise ValidationError(f"reason must be one of {list(manual_reasons)}")
+        manual = PosCashMovement.reason.in_(manual_reasons)
         totals = {
-            reason: str(to_money(total or 0, "vault total"))
-            for reason, total in (
+            r: str(to_money(total or 0, "vault total"))
+            for r, total in (
                 await session.execute(
                     select(
                         PosCashMovement.reason,
@@ -692,34 +961,78 @@ class PosService(PosReceiptReads):
                 )
             ).all()
         }
+        query = (
+            select(PosCashMovement, PosSession.register_id, PosSession.opened_at)
+            .join(PosSession, PosSession.id == PosCashMovement.session_id)
+            .where(
+                PosCashMovement.tenant_id == tenant_id,
+                PosSession.tenant_id == tenant_id,
+                manual,
+            )
+        )
+        if reason is not None:
+            query = query.where(PosCashMovement.reason == reason)
+        if register_id is not None:
+            query = query.where(PosSession.register_id == register_id)
+        if actor_user_id is not None:
+            query = query.where(PosCashMovement.created_by_user_id == actor_user_id)
+        if since is not None:
+            query = query.where(PosCashMovement.created_at >= since)
+        if until is not None:
+            query = query.where(PosCashMovement.created_at < until)
+        if q and q.strip():
+            query = query.where(PosCashMovement.notes.ilike(f"%{q.strip()}%"))
+        total_count = (
+            await session.execute(select(func.count()).select_from(query.subquery()))
+        ).scalar_one()
         rows = (
-            (
+            await session.execute(
+                query.order_by(PosCashMovement.created_at.desc(), PosCashMovement.id.desc())
+                .limit(limit)
+                .offset(offset)
+            )
+        ).all()
+        reversed_ids = {
+            str(r)
+            for r in (
                 await session.execute(
-                    select(PosCashMovement)
-                    .where(PosCashMovement.tenant_id == tenant_id, manual)
-                    .order_by(PosCashMovement.created_at.desc(), PosCashMovement.id.desc())
-                    .limit(limit)
-                    .offset(offset)
+                    select(PosCashMovement.reference_id).where(
+                        PosCashMovement.tenant_id == tenant_id,
+                        PosCashMovement.reason == "movement_reversal",
+                        PosCashMovement.reference_id.is_not(None),
+                    )
                 )
             )
             .scalars()
             .all()
-        )
+        }
         return {
+            "vault_balance": str(await PosService._vault_balance(session, tenant_id)),
             "dropped_total": totals.get("cash_drop", "0.00"),
             "pay_in_total": totals.get("pay_in", "0.00"),
             "pay_out_total": totals.get("pay_out", "0.00"),
+            "withdrawn_total": totals.get("vault_withdrawal", "0.00"),
+            "bank_deposited_total": totals.get("bank_deposit", "0.00"),
+            "total_count": int(total_count),
             "movements": [
                 {
                     "id": str(r.id),
                     "session_id": str(r.session_id),
+                    "register_id": str(reg_id),
+                    "session_opened_at": opened.isoformat() if opened else None,
                     "direction": r.direction,
                     "reason": r.reason,
+                    "category": r.category,
                     "amount": str(r.amount),
                     "notes": r.notes,
+                    "reference_type": r.reference_type,
+                    "created_by_user_id": (
+                        str(r.created_by_user_id) if r.created_by_user_id else None
+                    ),
+                    "reversed": str(r.id) in reversed_ids,
                     "created_at": r.created_at.isoformat() if r.created_at else None,
                 }
-                for r in rows
+                for r, reg_id, opened in rows
             ],
         }
 
@@ -1270,6 +1583,9 @@ class PosService(PosReceiptReads):
                 ).where(
                     PosCashMovement.tenant_id == tenant_id,
                     PosCashMovement.session_id == pos_session.id,
+                    # Vault-to-bank and zero-amount audit rows are custody
+                    # records, not drawer money.
+                    PosCashMovement.reason.not_in(NON_DRAWER_REASONS),
                 )
             )
         ).all()
@@ -1694,22 +2010,37 @@ class PosService(PosReceiptReads):
         tenant_id: UUID,
         register_id: UUID,
         *,
-        opening_float: object,
+        opening_float: object = None,
+        denominations: object = None,
         actor_user_id: UUID | None = None,
     ) -> PosSession:
         """Start the trading day: the drawer's real balance, entered by the employee.
 
-        The opening balance is required. There is no default and no zero-by-omission: a day
-        with no balance is a day whose closing count means nothing. Opening twice returns the
-        day already open, unchanged (the first figure stands), so a double tap or a second
-        cashier on the same till cannot overwrite it. Concurrent first calls race on the
-        ``uq_pos_sessions_open_per_register`` index and the loser reads the winner's row.
+        The opening balance is required — typed, or derived from a
+        denomination count (which is then stored as evidence and must agree
+        with any typed figure). No default and no zero-by-omission: a day
+        with no balance is a day whose closing count means nothing. Opening
+        twice returns the day already open, unchanged (the first figure
+        stands), so a double tap or a second cashier on the same till cannot
+        overwrite it. Concurrent first calls race on the
+        ``uq_pos_sessions_open_per_register`` index and the loser reads the
+        winner's row.
+
+        When the previous close on this register recorded the float it left,
+        the morning discrepancy (counted opening − that float) is stored on
+        the new shift and managers are notified when it is not zero: cash
+        that vanished overnight is named the same morning.
         """
+        parsed = parse_denominations(denominations)
         if opening_float is None or str(opening_float).strip() == "":
-            raise ValidationError("opening_float is required to start the day")
-        opening = to_money(opening_float, "opening_float")
+            if parsed is None:
+                raise ValidationError("opening_float is required to start the day")
+            opening = parsed[1]
+        else:
+            opening = to_money(opening_float, "opening_float")
         if opening < 0:
             raise ValidationError("opening_float must not be negative")
+        opening_counts = check_count_matches(parsed, opening, "opening_float")
         register = await PosService._get_register(session, tenant_id, register_id)
         if not register.is_active:
             raise ConflictError(f"register {register.code} is not active")
@@ -1741,10 +2072,48 @@ class PosService(PosReceiptReads):
                         cashier_user_id=actor_user_id,
                         status="OPEN",
                         opening_float=opening,
+                        opening_denominations=opening_counts,
                     )
+                    previous_float = (
+                        await session.execute(
+                            select(PosSession.next_float)
+                            .where(
+                                PosSession.tenant_id == tenant_id,
+                                PosSession.register_id == register.id,
+                                PosSession.status == "CLOSED",
+                                PosSession.next_float.is_not(None),
+                            )
+                            .order_by(PosSession.closed_at.desc(), PosSession.id.desc())
+                            .limit(1)
+                        )
+                    ).scalar_one_or_none()
+                    if previous_float is not None:
+                        fresh.opening_discrepancy = to_money(
+                            opening - Decimal(str(previous_float)), "opening_discrepancy"
+                        )
                     session.add(fresh)
                     await session.flush()
                     await PosService._carry_held_carts(session, tenant_id, fresh)
+                if fresh.opening_discrepancy:
+                    await PosService._notify_managers(
+                        session,
+                        tenant_id,
+                        kind="pos_opening_discrepancy",
+                        title="Opening float differs from last close",
+                        title_ar="رصيد بداية اليوم يختلف عن إغلاق أمس",
+                        body=(
+                            f"Register {register.name} opened with {opening}, "
+                            f"{fresh.opening_discrepancy:+} against the float "
+                            "the previous close left."
+                        ),
+                        body_ar=(
+                            f"بدأ اليوم على {register.name} برصيد \u200e{opening:.2f} ج.م، "
+                            f"بفرق \u200e{fresh.opening_discrepancy:+.2f} ج.م عن العهدة "
+                            "التي تركها الإغلاق السابق."
+                        ),
+                        dedup_key=f"pos_opening_discrepancy:{fresh.id}",
+                        payload={"discrepancy": str(fresh.opening_discrepancy)},
+                    )
                 return fresh
             except IntegrityError:
                 continue  # another call opened it first: read theirs
@@ -2331,6 +2700,12 @@ class PosService(PosReceiptReads):
         counted_cash: object = None,
         variance_reason: object = None,
         counted_methods: object = None,
+        denominations: object = None,
+        next_float: object = None,
+        deposit_amount: object = None,
+        deposit_destination: object = None,
+        force: bool = False,
+        force_reason: object = None,
     ) -> PosSession:
         """OPEN → CLOSED. The day is RECORDED; it is counted only where the shop counts.
 
@@ -2357,20 +2732,63 @@ class PosService(PosReceiptReads):
         )
         if pos_session.status != "OPEN":
             raise ConflictError(f"pos session is already {pos_session.status}")
+        # Force-close: a manager ends a shift remotely (forgotten drawer,
+        # cashier gone). Reasoned and audited; with no count the counted
+        # figure and variance stay NULL — never invented to look clean.
+        clean_force_reason = str(force_reason).strip() if force_reason else None
+        if force:
+            if not shift_override:
+                raise PermissionDeniedError("force-closing a shift needs a manager (pos:override)")
+            if not clean_force_reason:
+                raise ValidationError("force-closing a shift needs a reason")
+            if len(clean_force_reason) > 500:
+                raise ValidationError("force_reason must be at most 500 characters")
         counted: Decimal | None = None
         drawer_on = bool(
             await PosService._setting(session, tenant_id, "pos.take_payments", pos_session)
         )
+        parsed_denominations = parse_denominations(denominations)
         if drawer_on:
-            if counted_cash is None:
+            if counted_cash is None and parsed_denominations is not None:
+                counted = parsed_denominations[1]
+            elif counted_cash is None and not force:
                 raise ValidationError("count the drawer: counted_cash is required to close")
-            counted = to_money(counted_cash, "counted_cash")
-            if counted < 0:
+            elif counted_cash is not None:
+                counted = to_money(counted_cash, "counted_cash")
+            if counted is not None and counted < 0:
                 raise ValidationError("counted_cash cannot be negative")
-        elif counted_cash is not None or variance_reason is not None:
+        elif (
+            counted_cash is not None
+            or variance_reason is not None
+            or parsed_denominations is not None
+            or next_float is not None
+            or deposit_amount is not None
+            or deposit_destination is not None
+        ):
             raise ValidationError(
                 "this till does not count a drawer: turn on pos.take_payments or send no count"
             )
+        closing_counts = (
+            check_count_matches(parsed_denominations, counted, "counted_cash")
+            if counted is not None
+            else None
+        )
+        # Where the counted cash goes. Checked before anything is recorded,
+        # so a refused allocation never leaves a closed day behind.
+        allocation = (
+            check_close_allocation(
+                counted=counted,
+                next_float=next_float,
+                deposit_amount=deposit_amount,
+                deposit_destination=deposit_destination,
+            )
+            if counted is not None
+            else (None, None, None)
+        )
+        if counted is None and (
+            next_float is not None or deposit_amount is not None or deposit_destination
+        ):
+            raise ValidationError("a close allocation needs the counted cash it allocates")
         # ---- per-method settlement (card / wallet / transfer alongside the cash) ----
         method_counts = PosService._counted_methods(counted_methods)
         if CASH in method_counts:
@@ -2449,6 +2867,10 @@ class PosService(PosReceiptReads):
             # exactly what it had.
             pos_session.counted_cash = counted
             pos_session.expected_cash = expected
+            pos_session.closing_denominations = closing_counts
+            pos_session.next_float, pos_session.deposit_amount, pos_session.deposit_destination = (
+                allocation
+            )
             pos_session.variance = variance(counted=counted, expected=expected)
             pos_session.variance_reason = reason_to_store
             if approved:
@@ -2552,8 +2974,43 @@ class PosService(PosReceiptReads):
                             payload={
                                 "variance": str(_variance_amount),
                             },
-                            dedup_key=f"pos_variance:{pos_session.id}",
+                            dedup_key=f"pos_variance:{pos_session.id}:{pos_session.reopen_count}",
                         )
+
+        if force:
+            pos_session.force_closed = True
+            pos_session.force_close_reason = clean_force_reason
+            await session.flush()
+            await PosService._shift_audit_row(
+                session,
+                tenant_id,
+                pos_session,
+                reason="shift_force_close",
+                actor_user_id=closed_by,
+                note=(
+                    f"force-closed by manager"
+                    f"{' without a count' if counted is None else f' counted={counted}'}: "
+                    f"{clean_force_reason}"
+                ),
+            )
+            await PosService._notify_managers(
+                session,
+                tenant_id,
+                kind="pos_force_close",
+                title="Shift force-closed by a manager",
+                title_ar="أغلق مدير الوردية قسرًا",
+                body=(
+                    "A shift was force-closed"
+                    f"{' without a drawer count' if counted is None else ''}: "
+                    f"{clean_force_reason}"
+                ),
+                body_ar=(
+                    "أُغلقت وردية قسرًا"
+                    f"{' دون عدّ الدرج' if counted is None else ''}: {clean_force_reason}"
+                ),
+                dedup_key=f"pos_force_close:{pos_session.id}:{pos_session.reopen_count}",
+                also_user_ids=(pos_session.cashier_user_id,),
+            )
 
         return pos_session
 
@@ -2694,6 +3151,7 @@ class PosService(PosReceiptReads):
         shift_override: bool = False,
         counted_cash: object = None,
         variance_reason: object = None,
+        denominations: object = None,
     ) -> PosSession:
         """Transfer the drawer to another cashier without closing the day.
 
@@ -2713,18 +3171,39 @@ class PosService(PosReceiptReads):
         await PosService._ensure_may_operate(
             session, tenant_id, pos_session, new_cashier_id, override=shift_override
         )
+        if new_cashier_id != pos_session.cashier_user_id:
+            holds_elsewhere = (
+                await session.execute(
+                    select(PosSession.id).where(
+                        PosSession.tenant_id == tenant_id,
+                        PosSession.cashier_user_id == new_cashier_id,
+                        PosSession.status == "OPEN",
+                        PosSession.id != pos_session.id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if holds_elsewhere is not None:
+                raise ConflictError(
+                    "the new cashier already holds an open drawer; close it or hand it over first"
+                )
         drawer_on = bool(
             await PosService._setting(session, tenant_id, "pos.take_payments", pos_session)
         )
+        parsed_denominations = parse_denominations(denominations)
         expected = Decimal("0.00")
         counted = Decimal("0.00")
+        handover_counts = None
         if drawer_on:
             expected = Decimal(
                 (await PosService.drawer_summary(session, tenant_id, session_id))["expected_cash"]
             )
-            if counted_cash is None:
+            if counted_cash is None and parsed_denominations is not None:
+                counted = parsed_denominations[1]
+            elif counted_cash is None:
                 raise ValidationError("count the drawer: counted_cash is required to hand it over")
-            counted = to_money(counted_cash, "counted_cash")
+            else:
+                counted = to_money(counted_cash, "counted_cash")
+            handover_counts = check_count_matches(parsed_denominations, counted, "counted_cash")
             if counted < 0:
                 raise ValidationError("counted_cash cannot be negative")
             short = variance(counted=counted, expected=expected)
@@ -2747,6 +3226,10 @@ class PosService(PosReceiptReads):
                 may_approve=shift_override,
             )
         else:
+            if parsed_denominations is not None:
+                raise ValidationError(
+                    "this till does not count a drawer: send no denomination count"
+                )
             reason_to_store = str(variance_reason).strip()[:255] if variance_reason else None
         session.add(
             PosSessionHandover(
@@ -2758,10 +3241,126 @@ class PosService(PosReceiptReads):
                 counted_cash=counted,
                 variance=variance(counted=counted, expected=expected),
                 note=reason_to_store,
+                denominations=handover_counts,
             )
         )
         pos_session.cashier_user_id = new_cashier_id
         await session.flush()
+        return pos_session
+
+    @staticmethod
+    async def reopen_session(
+        session: AsyncSession,
+        tenant_id: UUID,
+        session_id: UUID,
+        *,
+        reason: str,
+        actor_user_id: UUID | None = None,
+        shift_override: bool = False,
+    ) -> PosSession:
+        """Manager correction: reopen a shift closed in error, same day.
+
+        Shopify/Square keep closed sessions immutable; a clothing shop that
+        closed the wrong drawer at noon still needs an escape hatch, so the
+        reopen is narrow and loud: manager only (``pos:override``), reason
+        required, same merchant day as the shift opened, register and
+        holder free. The prior close (counted/expected/variance/allocation)
+        is snapshotted into a zero-amount audit row before anything is
+        cleared, reconciliation rows are removed so the re-close writes
+        fresh ones, and managers + the holder are notified. The re-close
+        emits ``pos.session.closed`` again; the daily projection recomputes
+        from the ledgers, so it converges instead of double-counting.
+        """
+        note = str(reason or "").strip()
+        if not shift_override:
+            raise PermissionDeniedError("reopening a shift needs a manager (pos:override)")
+        if not note:
+            raise ValidationError("reopening a shift needs a reason")
+        if len(note) > 500:
+            raise ValidationError("reason must be at most 500 characters")
+        pos_session = await PosService._get_session(session, tenant_id, session_id, lock=True)
+        if pos_session.status != "CLOSED":
+            raise ConflictError("only a closed shift can be reopened")
+        tz = await PosService._shop_timezone(session, tenant_id)
+        merchant_day = _analytics_timekit().merchant_day
+        if merchant_day(pos_session.opened_at, tz) != merchant_day(datetime.now(UTC), tz):
+            raise ConflictError(
+                "this shift opened on a previous day; a closed day stays closed — "
+                "correct it with a movement on today's shift and a note"
+            )
+        register_busy = (
+            await session.execute(
+                select(PosSession.id).where(
+                    PosSession.tenant_id == tenant_id,
+                    PosSession.register_id == pos_session.register_id,
+                    PosSession.status == "OPEN",
+                )
+            )
+        ).scalar_one_or_none()
+        if register_busy is not None:
+            raise ConflictError(
+                "this register already has an open shift; close it before reopening this one"
+            )
+        if pos_session.cashier_user_id is not None:
+            holder_busy = (
+                await session.execute(
+                    select(PosSession.id).where(
+                        PosSession.tenant_id == tenant_id,
+                        PosSession.cashier_user_id == pos_session.cashier_user_id,
+                        PosSession.status == "OPEN",
+                    )
+                )
+            ).scalar_one_or_none()
+            if holder_busy is not None:
+                raise ConflictError("the shift holder already holds another open drawer")
+        snapshot = (
+            f"reopened by manager: {note} | prior close counted={pos_session.counted_cash} "
+            f"expected={pos_session.expected_cash} variance={pos_session.variance} "
+            f"next_float={pos_session.next_float} deposit={pos_session.deposit_amount}"
+            f"/{pos_session.deposit_destination} force_closed={pos_session.force_closed}"
+        )
+        await PosService._shift_audit_row(
+            session,
+            tenant_id,
+            pos_session,
+            reason="shift_reopen",
+            actor_user_id=actor_user_id,
+            note=snapshot,
+        )
+        await session.execute(
+            delete(PosSessionReconciliation).where(
+                PosSessionReconciliation.tenant_id == tenant_id,
+                PosSessionReconciliation.session_id == pos_session.id,
+            )
+        )
+        pos_session.status = "OPEN"
+        pos_session.closed_at = None
+        pos_session.closed_by_user_id = None
+        pos_session.counted_cash = None
+        pos_session.expected_cash = None
+        pos_session.variance = None
+        pos_session.variance_reason = None
+        pos_session.variance_approved_by_user_id = None
+        pos_session.variance_approved_at = None
+        pos_session.closing_denominations = None
+        pos_session.next_float = None
+        pos_session.deposit_amount = None
+        pos_session.deposit_destination = None
+        pos_session.force_closed = False
+        pos_session.force_close_reason = None
+        pos_session.reopen_count = (pos_session.reopen_count or 0) + 1
+        await session.flush()
+        await PosService._notify_managers(
+            session,
+            tenant_id,
+            kind="pos_shift_reopened",
+            title="Closed shift reopened by a manager",
+            title_ar="أعاد مدير فتح وردية مغلقة",
+            body=f"A closed shift was reopened: {note}",
+            body_ar=f"أُعيد فتح وردية مغلقة: {note}",
+            dedup_key=f"pos_shift_reopened:{pos_session.id}:{pos_session.reopen_count}",
+            also_user_ids=(pos_session.cashier_user_id,),
+        )
         return pos_session
 
     # ------------------------------------------------- close-time settlement ----
@@ -3174,6 +3773,9 @@ class PosService(PosReceiptReads):
         *,
         status: str | None = None,
         register_id: UUID | None = None,
+        cashier_user_id: UUID | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> list[PosSession]:
@@ -3187,6 +3789,20 @@ class PosService(PosReceiptReads):
             query = query.where(PosSession.status == status)
         if register_id is not None:
             query = query.where(PosSession.register_id == register_id)
+        if cashier_user_id is not None:
+            query = query.where(
+                or_(
+                    PosSession.cashier_user_id == cashier_user_id,
+                    and_(
+                        PosSession.cashier_user_id.is_(None),
+                        PosSession.opened_by_user_id == cashier_user_id,
+                    ),
+                )
+            )
+        if since is not None:
+            query = query.where(PosSession.opened_at >= since)
+        if until is not None:
+            query = query.where(PosSession.opened_at < until)
         rows = (
             (
                 await session.execute(
@@ -3199,6 +3815,116 @@ class PosService(PosReceiptReads):
             .all()
         )
         return list(rows)
+
+    @staticmethod
+    async def session_totals(
+        session: AsyncSession, tenant_id: UUID, session_ids: list[UUID]
+    ) -> dict[UUID, dict]:
+        """Sales/returns/invoices/pieces for many shifts in three queries.
+
+        The shifts page used to fetch a full report per recent shift (30
+        requests) and leave older shifts' figures unknown. This is the same
+        arithmetic as ``_day_totals``, grouped: voided sales excluded,
+        returns from return lines, exchanges inside both figures.
+        """
+        if not session_ids:
+            return {}
+        Order = _orders_models().Order
+        OrderItem = _orders_models().OrderItem
+        sales = (
+            await session.execute(
+                select(
+                    PosReceipt.session_id,
+                    func.count(func.distinct(PosReceipt.id)),
+                    func.coalesce(func.sum(Order.grand_total), 0),
+                )
+                .select_from(PosReceipt)
+                .join(Order, Order.id == PosReceipt.order_id)
+                .where(
+                    PosReceipt.tenant_id == tenant_id,
+                    PosReceipt.session_id.in_(session_ids),
+                    PosReceipt.kind == "sale",
+                    Order.status != "cancelled",
+                )
+                .group_by(PosReceipt.session_id)
+            )
+        ).all()
+        # Pieces need their own pass: joining items into the sales query
+        # would multiply grand_total by the line count.
+        pieces = (
+            await session.execute(
+                select(
+                    PosReceipt.session_id,
+                    func.coalesce(func.sum(OrderItem.quantity), 0),
+                )
+                .select_from(PosReceipt)
+                .join(Order, Order.id == PosReceipt.order_id)
+                .join(OrderItem, OrderItem.order_id == Order.id)
+                .where(
+                    PosReceipt.tenant_id == tenant_id,
+                    PosReceipt.session_id.in_(session_ids),
+                    PosReceipt.kind == "sale",
+                    Order.status != "cancelled",
+                )
+                .group_by(PosReceipt.session_id)
+            )
+        ).all()
+        returns = (
+            await session.execute(
+                select(
+                    PosReceipt.session_id,
+                    func.count(func.distinct(PosReturnLine.receipt_id)),
+                    func.coalesce(func.sum(PosReturnLine.refund_total), 0),
+                )
+                .select_from(PosReturnLine)
+                .join(PosReceipt, PosReceipt.id == PosReturnLine.receipt_id)
+                .where(
+                    PosReturnLine.tenant_id == tenant_id,
+                    PosReceipt.session_id.in_(session_ids),
+                )
+                .group_by(PosReceipt.session_id)
+            )
+        ).all()
+        openings = {
+            sid: Decimal(str(amount))
+            for sid, amount in (
+                await session.execute(
+                    select(PosSession.id, PosSession.opening_float).where(
+                        PosSession.tenant_id == tenant_id,
+                        PosSession.id.in_(session_ids),
+                    )
+                )
+            ).all()
+        }
+        out: dict[UUID, dict] = {
+            sid: {
+                "invoice_count": 0,
+                "sales_total": "0.00",
+                "pieces": 0,
+                "return_count": 0,
+                "returns_total": "0.00",
+                "closing_balance": str(to_money(openings.get(sid, 0), "closing_balance")),
+            }
+            for sid in session_ids
+        }
+        for sid, count, total in sales:
+            out[sid]["invoice_count"] = int(count)
+            out[sid]["sales_total"] = str(to_money(total, "sales_total"))
+        for sid, qty in pieces:
+            out[sid]["pieces"] = int(qty)
+        for sid, count, total in returns:
+            out[sid]["return_count"] = int(count)
+            out[sid]["returns_total"] = str(to_money(total, "returns_total"))
+        for sid, row in out.items():
+            row["closing_balance"] = str(
+                to_money(
+                    openings.get(sid, Decimal("0"))
+                    + Decimal(row["sales_total"])
+                    - Decimal(row["returns_total"]),
+                    "closing_balance",
+                )
+            )
+        return out
 
     @staticmethod
     async def cashier_custody(
@@ -3270,26 +3996,100 @@ class PosService(PosReceiptReads):
         *,
         reveal_expected: bool = True,
     ) -> dict:
-        """The day's report: opening balance, invoices, returns, exchanges, closing balance.
+        """The shift profile / X (open) / Z (closed) report, one payload.
 
-        Live while the day is OPEN, the same arithmetic after it CLOSES: it is computed from the
-        ledgers every time, never remembered, and it carries no counted figure and no variance.
+        Sales, returns, exchanges, voids, discounts and tax from the
+        ledgers; per-method expected (net of refunds) beside the counted
+        reconciliation rows; the drawer count with variance, reason and
+        approver; denomination evidence; close allocation; every manual
+        movement, handover and manager-correction audit row. Computed from
+        the ledgers every time, never remembered.
 
-        Blind count: this is the X-report, and its closing balance IS the count target on an
-        all-cash day, so an OPEN shift read without ``pos:override`` nulls the money totals
-        (documents and counts stay — the cashier rang those sales). After close it reveals.
+        Blind count: while OPEN, a caller without ``pos:override`` gets no
+        money target — totals, per-method amounts and expected cash are
+        nulled (documents, counts and the cashier's own movements stay).
+        After close it reveals: the count is committed, the Z is the record.
         """
         pos_session = await PosService._get_session(session, tenant_id, session_id)
         totals = await PosService._day_totals(session, tenant_id, pos_session)
         docs = await PosService._day_documents(session, tenant_id, pos_session)
         exchange_diff = sum((Decimal(x["difference"]) for x in docs["exchanges"]), Decimal("0"))
         blind = not reveal_expected and pos_session.status == "OPEN"
+        drawer = await PosService.drawer_summary(
+            session, tenant_id, session_id, reveal_expected=reveal_expected
+        )
+        Order = _orders_models().Order
+        discounts = (
+            await session.execute(
+                select(func.coalesce(func.sum(Order.discount_total), 0))
+                .select_from(PosReceipt)
+                .join(Order, Order.id == PosReceipt.order_id)
+                .where(
+                    PosReceipt.tenant_id == tenant_id,
+                    PosReceipt.session_id == pos_session.id,
+                    PosReceipt.kind == "sale",
+                    Order.status != "cancelled",
+                )
+            )
+        ).scalar_one()
+        reconciliations = (
+            (
+                await session.execute(
+                    select(PosSessionReconciliation)
+                    .where(
+                        PosSessionReconciliation.tenant_id == tenant_id,
+                        PosSessionReconciliation.session_id == pos_session.id,
+                    )
+                    .order_by(PosSessionReconciliation.method)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        handovers = (
+            (
+                await session.execute(
+                    select(PosSessionHandover)
+                    .where(
+                        PosSessionHandover.tenant_id == tenant_id,
+                        PosSessionHandover.session_id == pos_session.id,
+                    )
+                    .order_by(PosSessionHandover.created_at.asc(), PosSessionHandover.id.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        movements = (
+            (
+                await session.execute(
+                    select(PosCashMovement)
+                    .where(
+                        PosCashMovement.tenant_id == tenant_id,
+                        PosCashMovement.session_id == pos_session.id,
+                        PosCashMovement.reason.not_in(("cash_sale", "cash_refund")),
+                    )
+                    .order_by(PosCashMovement.created_at.asc(), PosCashMovement.id.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        reversed_ids = {
+            str(m.reference_id)
+            for m in movements
+            if m.reason == "movement_reversal" and m.reference_id is not None
+        }
 
         def money(value: Decimal) -> str | None:
             return None if blind else str(value)
 
+        def stored(value) -> str | None:
+            return None if value is None else str(value)
+
         return {
             "blind": blind,
+            "report_kind": "Z" if pos_session.status == "CLOSED" else "X",
             "session": {
                 "id": str(pos_session.id),
                 "register_id": str(pos_session.register_id),
@@ -3297,15 +4097,28 @@ class PosService(PosReceiptReads):
                 "cashier_user_id": (
                     str(pos_session.cashier_user_id) if pos_session.cashier_user_id else None
                 ),
+                "opened_by_user_id": (
+                    str(pos_session.opened_by_user_id) if pos_session.opened_by_user_id else None
+                ),
+                "closed_by_user_id": (
+                    str(pos_session.closed_by_user_id) if pos_session.closed_by_user_id else None
+                ),
                 "status": pos_session.status,
                 "opened_at": pos_session.opened_at.isoformat(),
                 "closed_at": (pos_session.closed_at.isoformat() if pos_session.closed_at else None),
+                "reopen_count": pos_session.reopen_count or 0,
+                "force_closed": bool(pos_session.force_closed),
+                "force_close_reason": pos_session.force_close_reason,
             },
             "opening_balance": money(totals["opening_balance"]),
+            "opening_denominations": pos_session.opening_denominations,
+            "opening_discrepancy": stored(pos_session.opening_discrepancy),
             "sales": {
                 "invoice_count": totals["invoice_count"],
                 "pieces": totals["pieces"],
                 "total": money(totals["sales_total"]),
+                "discounts_total": money(to_money(discounts, "discounts_total")),
+                "taxes_total": money(totals["taxes_total"]),
             },
             "returns": {
                 "return_count": totals["return_count"],
@@ -3323,6 +4136,69 @@ class PosService(PosReceiptReads):
             },
             "net_sales": money(totals["net_sales"]),
             "closing_balance": money(totals["closing_balance"]),
+            # The drawer truth, distinct from the book closing balance above:
+            # expected cash from the drawer ledger, what was counted, the gap.
+            "drawer": {
+                "expected_cash": drawer["expected_cash"],
+                "counted_cash": stored(pos_session.counted_cash),
+                "variance": stored(pos_session.variance),
+                "variance_reason": pos_session.variance_reason,
+                "variance_approved_by_user_id": (
+                    str(pos_session.variance_approved_by_user_id)
+                    if pos_session.variance_approved_by_user_id
+                    else None
+                ),
+                "variance_approved_at": (
+                    pos_session.variance_approved_at.isoformat()
+                    if pos_session.variance_approved_at
+                    else None
+                ),
+                "closing_denominations": pos_session.closing_denominations,
+                "next_float": stored(pos_session.next_float),
+                "deposit_amount": stored(pos_session.deposit_amount),
+                "deposit_destination": pos_session.deposit_destination,
+            },
+            "by_method": drawer["by_method"],
+            "reconciliations": [
+                {
+                    "method": r.method,
+                    "expected_amount": str(r.expected_amount),
+                    "counted_amount": str(r.counted_amount),
+                    "variance": str(r.variance),
+                }
+                for r in reconciliations
+            ],
+            "handovers": [
+                {
+                    "id": str(h.id),
+                    "from_user_id": str(h.from_user_id) if h.from_user_id else None,
+                    "to_user_id": str(h.to_user_id),
+                    "expected_cash": None if blind else str(h.expected_cash),
+                    "counted_cash": str(h.counted_cash),
+                    "variance": None if blind else str(h.variance),
+                    "note": h.note,
+                    "denominations": h.denominations,
+                    "created_at": h.created_at.isoformat() if h.created_at else None,
+                }
+                for h in handovers
+            ],
+            "movements": [
+                {
+                    "id": str(m.id),
+                    "direction": m.direction,
+                    "reason": m.reason,
+                    "category": m.category,
+                    "amount": str(m.amount),
+                    "notes": m.notes,
+                    "reference_type": m.reference_type,
+                    "created_by_user_id": (
+                        str(m.created_by_user_id) if m.created_by_user_id else None
+                    ),
+                    "reversed": str(m.id) in reversed_ids,
+                    "created_at": m.created_at.isoformat() if m.created_at else None,
+                }
+                for m in movements
+            ],
         }
 
     # ----------------------------------------------------- daily projection --

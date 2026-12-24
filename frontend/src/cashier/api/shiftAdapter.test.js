@@ -35,11 +35,21 @@ describe("shiftFromApi: the day is a record, not a count", () => {
     expect(row.exchangeDifference).toBe(50);
   });
 
-  it("has no counted, expected, actual, variance or difference field any more", () => {
+  it("uncounted close: counted/variance are null (unknown), never invented", () => {
     const row = shiftFromApi(closedSession, report);
-    for (const k of ["actual", "expected", "difference", "variance", "cashSales", "nonCashSales", "returnsCash", "expensesCash"]) {
+    expect(row.countedCash).toBeNull();
+    expect(row.variance).toBeNull();
+    for (const k of ["actual", "expected", "difference", "cashSales", "nonCashSales", "returnsCash", "expensesCash"]) {
       expect(row).not.toHaveProperty(k);
     }
+  });
+
+  it("counted close carries counted, variance and allocation from the session", () => {
+    const row = shiftFromApi(
+      { ...closedSession, counted_cash: "900.00", variance: "-50.00", next_float: "200.00", deposit_amount: "700.00", deposit_destination: "safe" },
+      null,
+    );
+    expect(row).toMatchObject({ countedCash: 900, variance: -50, nextFloat: 200, depositAmount: 700, depositDestination: "safe" });
   });
 
   it("an OPEN day takes its closing balance from the live report", () => {

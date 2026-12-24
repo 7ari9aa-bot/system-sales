@@ -548,7 +548,9 @@ class ExchangeRequest(BaseModel):
     refund_references: dict[str, str] | None = None
 
 
-def _session_out(pos_session, inflow=None, outflow=None, expected_now=None, blind=False) -> dict:
+def _session_out(
+    pos_session, inflow=None, outflow=None, expected_now=None, blind=False, totals=None
+) -> dict:
     out = {
         "id": str(pos_session.id),
         "register_id": str(pos_session.register_id),
@@ -566,7 +568,18 @@ def _session_out(pos_session, inflow=None, outflow=None, expected_now=None, blin
         "status": pos_session.status,
         "opening_float": str(pos_session.opening_float),
         "opened_at": pos_session.opened_at.isoformat(),
+        "opening_denominations": pos_session.opening_denominations,
+        "opening_discrepancy": (
+            None
+            if pos_session.opening_discrepancy is None
+            else str(pos_session.opening_discrepancy)
+        ),
+        "reopen_count": pos_session.reopen_count or 0,
+        "force_closed": bool(pos_session.force_closed),
+        "force_close_reason": pos_session.force_close_reason,
     }
+    if totals is not None:
+        out["totals"] = totals
     if pos_session.status == "CLOSED":
         out.update(
             {
@@ -578,6 +591,18 @@ def _session_out(pos_session, inflow=None, outflow=None, expected_now=None, blin
                 "closed_at": pos_session.closed_at.isoformat() if pos_session.closed_at else None,
             }
         )
+        out.update(
+            {
+                "closing_denominations": pos_session.closing_denominations,
+                "next_float": (
+                    None if pos_session.next_float is None else str(pos_session.next_float)
+                ),
+                "deposit_amount": (
+                    None if pos_session.deposit_amount is None else str(pos_session.deposit_amount)
+                ),
+                "deposit_destination": pos_session.deposit_destination,
+            }
+        )
         # Only a drawer that was counted has these. A till that does not count keeps exactly the
         # answer it always had, so nothing reads a missing count as a zero.
         if pos_session.counted_cash is not None:
@@ -585,6 +610,14 @@ def _session_out(pos_session, inflow=None, outflow=None, expected_now=None, blin
                 {
                     "counted_cash": str(pos_session.counted_cash),
                     "variance": str(pos_session.variance),
+                    # For a counted drawer the stored expected_cash IS the
+                    # drawer expectation (see close_session); name it so the
+                    # screen never confuses it with the book balance.
+                    "drawer_expected_cash": (
+                        None
+                        if pos_session.expected_cash is None
+                        else str(pos_session.expected_cash)
+                    ),
                     "variance_reason": pos_session.variance_reason,
                     "variance_approved_by_user_id": (
                         str(pos_session.variance_approved_by_user_id)
@@ -643,22 +676,53 @@ async def list_registers(ctx: PosReadCtx):
 @router.get("/sessions")
 async def list_sessions(
     ctx: PosReadCtx,
+    override: OverrideDep,
     status: str | None = None,
     register_id: UUID | None = None,
+    cashier_user_id: UUID | None = None,
+    since: str | None = None,
+    until: str | None = None,
+    with_totals: bool = False,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
     """Resume the till: sessions behind this drawer, newest first (default 50, at most 500;
-    ``offset`` pages further back)."""
+    ``offset`` pages further back). ``with_totals`` attaches each shift's
+    sales/returns/invoices/pieces/book-closing-balance from three grouped
+    queries — the history page's one read, no per-shift report fan-out."""
+
+    def _parse_when(raw: str | None, field: str) -> datetime | None:
+        if raw is None:
+            return None
+        try:
+            parsed = datetime.fromisoformat(raw)
+        except ValueError:
+            raise ValidationError(f"{field} must be an ISO date or datetime") from None
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
     rows = await PosService.list_sessions(
         ctx.session,
         ctx.tenant_id,
         status=status,
         register_id=register_id,
+        cashier_user_id=cashier_user_id,
+        since=_parse_when(since, "since"),
+        until=_parse_when(until, "until"),
         limit=limit,
         offset=offset,
     )
-    return [_session_out(s) for s in rows]
+    totals = (
+        await PosService.session_totals(ctx.session, ctx.tenant_id, [r.id for r in rows])
+        if with_totals
+        else {}
+    )
+    if not override.active:
+        # Blind count: an open shift's sales/returns totals would let the
+        # counter derive the expected drawer figure before counting.
+        for row in rows:
+            if row.status == "OPEN" and row.id in totals:
+                totals[row.id] = {k: None for k in totals[row.id]}
+    return [_session_out(s, totals=totals.get(s.id)) for s in rows]
 
 
 @router.get("/sessions/{session_id}")
@@ -732,11 +796,13 @@ async def get_close_preview(session_id: UUID, ctx: PosReadCtx, override: Overrid
 
 
 class OpenDayRequest(BaseModel):
-    """Starting the day needs the drawer's real balance. No default, so none can be skipped."""
+    """Starting the day needs the drawer's real balance: typed, or a
+    denomination count the server totals. No default, so none can be skipped."""
 
     model_config = ConfigDict(extra="forbid")
 
-    opening_float: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
+    opening_float: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    denominations: dict[str, StrictInt] | None = None
 
 
 class DayStateOut(BaseModel):
@@ -779,6 +845,7 @@ async def open_day(register_id: UUID, body: OpenDayRequest, ctx: PosWriteCtx):
         ctx.tenant_id,
         register_id,
         opening_float=body.opening_float,
+        denominations=body.denominations,
         actor_user_id=ctx.user.id,
     )
     return await _day_state(ctx, opened)
@@ -827,6 +894,13 @@ class CloseSessionRequest(BaseModel):
     variance_reason: str | None = Field(default=None, max_length=500)
     # {method: amount} as the closer typed it; a method outside the till's vocabulary is refused.
     counted_methods: dict[str, str] | None = None
+    # Denomination evidence for the counted cash; may stand in for
+    # counted_cash (the server totals it) and must agree when both are sent.
+    denominations: dict[str, StrictInt] | None = None
+    # Close-out allocation: float left + amount removed + where it went.
+    next_float: str | None = Field(default=None, pattern=_MONEY)
+    deposit_amount: str | None = Field(default=None, pattern=_MONEY)
+    deposit_destination: str | None = Field(default=None, pattern="^(safe|bank|owner)$")
 
 
 @router.post("/sessions/{session_id}/close")
@@ -848,6 +922,67 @@ async def close_session(
         counted_cash=body.counted_cash if body is not None else None,
         variance_reason=body.variance_reason if body is not None else None,
         counted_methods=body.counted_methods if body is not None else None,
+        denominations=body.denominations if body is not None else None,
+        next_float=body.next_float if body is not None else None,
+        deposit_amount=body.deposit_amount if body is not None else None,
+        deposit_destination=body.deposit_destination if body is not None else None,
+    )
+    return _session_out(pos_session)
+
+
+class ForceCloseRequest(BaseModel):
+    """A manager ends a shift remotely. Reason required; the count is
+    optional — without it counted/variance stay NULL, never invented."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=500)
+    counted_cash: str | None = Field(default=None, pattern=_MONEY)
+    variance_reason: str | None = Field(default=None, max_length=500)
+    denominations: dict[str, StrictInt] | None = None
+    next_float: str | None = Field(default=None, pattern=_MONEY)
+    deposit_amount: str | None = Field(default=None, pattern=_MONEY)
+    deposit_destination: str | None = Field(default=None, pattern="^(safe|bank|owner)$")
+
+
+@router.post("/sessions/{session_id}/force-close")
+async def force_close_session(session_id: UUID, body: ForceCloseRequest, ctx: PosManagerCtx):
+    """Manager-only (pos:override) remote close of a forgotten/stale shift."""
+    pos_session = await PosService.close_session(
+        ctx.session,
+        ctx.tenant_id,
+        session_id,
+        closed_by=ctx.user.id,
+        shift_override=True,
+        approver_user_id=ctx.user.id,
+        counted_cash=body.counted_cash,
+        variance_reason=body.variance_reason,
+        denominations=body.denominations,
+        next_float=body.next_float,
+        deposit_amount=body.deposit_amount,
+        deposit_destination=body.deposit_destination,
+        force=True,
+        force_reason=body.reason,
+    )
+    return _session_out(pos_session)
+
+
+class ReopenRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/sessions/{session_id}/reopen")
+async def reopen_session(session_id: UUID, body: ReopenRequest, ctx: PosManagerCtx):
+    """Manager-only audited reopen of a same-day shift closed in error."""
+    pos_session = await PosService.reopen_session(
+        ctx.session,
+        ctx.tenant_id,
+        session_id,
+        reason=body.reason,
+        actor_user_id=ctx.user.id,
+        shift_override=True,
     )
     return _session_out(pos_session)
 
@@ -863,9 +998,12 @@ async def drawer_summary(session_id: UUID, ctx: PosReadCtx, override: OverrideDe
 class CashMovementRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    reason: str = Field(pattern="^(pay_in|pay_out|cash_drop)$")
+    reason: str = Field(pattern="^(pay_in|pay_out|cash_drop|vault_withdrawal|bank_deposit)$")
     amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
     notes: str | None = Field(default=None, max_length=255)
+    category: str | None = Field(
+        default=None, pattern="^(expense|supplier|owner_draw|change|float|other)$"
+    )
 
 
 class CashMovementOut(BaseModel):
@@ -873,8 +1011,10 @@ class CashMovementOut(BaseModel):
     session_id: UUID
     direction: str
     reason: str
+    category: str | None = None
     amount: Decimal
     notes: str | None = None
+    created_by_user_id: UUID | None = None
     created_at: datetime
 
 
@@ -890,6 +1030,7 @@ class HandoverRequest(BaseModel):
     new_cashier_id: UUID
     counted_cash: str | None = Field(default=None, pattern=_MONEY)
     variance_reason: str | None = Field(default=None, max_length=500)
+    denominations: dict[str, StrictInt] | None = None
 
 
 @router.post(
@@ -901,7 +1042,7 @@ async def add_cash_movement(
     session_id: UUID, body: CashMovementRequest, ctx: PosWriteCtx, override: OverrideDep
 ):
     """Record a manual cash movement (pay-in, pay-out, cash drop) for an open session."""
-    direction = "in" if body.reason == "pay_in" else "out"
+    direction = "in" if body.reason in ("pay_in", "vault_withdrawal") else "out"
     movement = await PosService.add_cash_movement(
         ctx.session,
         ctx.tenant_id,
@@ -910,36 +1051,58 @@ async def add_cash_movement(
         reason=body.reason,
         amount=body.amount,
         notes=body.notes,
+        category=body.category,
         actor_user_id=ctx.user.id,
         shift_override=override.active,
     )
+    return _movement_out(movement)
+
+
+def _movement_out(movement) -> CashMovementOut:
     return CashMovementOut(
         id=movement.id,
         session_id=movement.session_id,
         direction=movement.direction,
         reason=movement.reason,
+        category=movement.category,
         amount=movement.amount,
         notes=movement.notes,
+        created_by_user_id=movement.created_by_user_id,
         created_at=movement.created_at,
     )
+
+
+class ReverseMovementRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=255)
+
+
+@router.post(
+    "/cash-movements/{movement_id}/reverse",
+    response_model=CashMovementOut,
+    status_code=201,
+)
+async def reverse_cash_movement(
+    movement_id: UUID, body: ReverseMovementRequest, ctx: PosWriteCtx, override: OverrideDep
+):
+    """Correct a mistyped manual movement with its counter-row (reason required)."""
+    movement = await PosService.reverse_cash_movement(
+        ctx.session,
+        ctx.tenant_id,
+        movement_id,
+        reason=body.reason,
+        actor_user_id=ctx.user.id,
+        shift_override=override.active,
+    )
+    return _movement_out(movement)
 
 
 @router.get("/sessions/{session_id}/cash-movements", response_model=list[CashMovementOut])
 async def list_cash_movements(session_id: UUID, ctx: PosReadCtx):
     """List manual cash movements for a session."""
     rows = await PosService.list_cash_movements(ctx.session, ctx.tenant_id, session_id)
-    return [
-        CashMovementOut(
-            id=r.id,
-            session_id=r.session_id,
-            direction=r.direction,
-            reason=r.reason,
-            amount=r.amount,
-            notes=r.notes,
-            created_at=r.created_at,
-        )
-        for r in rows
-    ]
+    return [_movement_out(r) for r in rows]
 
 
 @router.post("/sessions/{session_id}/handover")
@@ -956,6 +1119,7 @@ async def handover_session(
         shift_override=override.active,
         counted_cash=body.counted_cash,
         variance_reason=body.variance_reason,
+        denominations=body.denominations,
     )
     return _session_out(pos_session)
 
@@ -965,9 +1129,36 @@ async def vault_ledger(
     ctx: PosReadCtx,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
+    reason: str | None = None,
+    register_id: UUID | None = None,
+    actor_user_id: UUID | None = None,
+    since: str | None = None,
+    until: str | None = None,
+    q: str | None = None,
 ):
-    """The vault ledger: manual movements of every shift + all-history totals."""
-    return await PosService.vault_ledger(ctx.session, ctx.tenant_id, limit=limit, offset=offset)
+    """The vault ledger: balance, all-history totals, filtered movement page."""
+
+    def _parse_when(raw: str | None, field: str) -> datetime | None:
+        if raw is None:
+            return None
+        try:
+            parsed = datetime.fromisoformat(raw)
+        except ValueError:
+            raise ValidationError(f"{field} must be an ISO date or datetime") from None
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+    return await PosService.vault_ledger(
+        ctx.session,
+        ctx.tenant_id,
+        limit=limit,
+        offset=offset,
+        reason=reason,
+        register_id=register_id,
+        actor_user_id=actor_user_id,
+        since=_parse_when(since, "since"),
+        until=_parse_when(until, "until"),
+        q=q,
+    )
 
 
 @router.get("/receipts")

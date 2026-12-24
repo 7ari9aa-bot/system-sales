@@ -37,8 +37,7 @@ describe("every return column is wired to the guarded formatter", () => {
   const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
   const screens = [
     "components/shifts/shiftColumns.jsx",
-    "components/shifts/DayReport.jsx",
-    "components/shifts/ShiftDetailsDialog.jsx",
+    "components/shifts/ShiftProfile.jsx",
     "components/reports/ZReportSection.jsx",
   ];
 

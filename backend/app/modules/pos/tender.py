@@ -235,3 +235,120 @@ def check_close_variance(
             "manager approval is required to close"
         )
     return (text or None), needs_approval
+
+
+# ---------------------------------------------------------- denominations ----
+#: Egyptian cash in circulation, largest first (CBE notes 200..1, coins
+#: 50/25 piastres). Keys are the wire form so JSON round-trips exactly.
+EGP_DENOMINATIONS: tuple[str, ...] = (
+    "200",
+    "100",
+    "50",
+    "20",
+    "10",
+    "5",
+    "1",
+    "0.50",
+    "0.25",
+)
+MAX_DENOMINATION_COUNT = 100_000
+
+
+def parse_denominations(raw: object) -> tuple[dict[str, int], Decimal] | None:
+    """Validate a denomination count ``{face_value: pieces}``.
+
+    Returns ``(clean_counts, total)`` with zero rows dropped, or ``None``
+    when no count was sent. A face value outside the EGP set, a fractional
+    or negative piece count, or a bool is refused: the count is evidence,
+    and a silently reinterpreted row would make the total unprovable.
+    The total is derived here, never trusted from the client.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, Mapping):
+        raise ValidationError("denominations must be an object of {face_value: pieces}")
+    counts: dict[str, int] = {}
+    total = ZERO
+    for face, pieces in raw.items():
+        key = str(face).strip()
+        # Accept "0.5" for the 50-piastre piece; store the canonical key.
+        if key == "0.5":
+            key = "0.50"
+        if key not in EGP_DENOMINATIONS:
+            raise ValidationError(
+                f"unknown denomination {face!r}; allowed {list(EGP_DENOMINATIONS)}"
+            )
+        if isinstance(pieces, bool) or not isinstance(pieces, int):
+            raise ValidationError(f"denominations[{key}] must be a whole number of pieces")
+        if pieces < 0 or pieces > MAX_DENOMINATION_COUNT:
+            raise ValidationError(
+                f"denominations[{key}] must be between 0 and {MAX_DENOMINATION_COUNT}"
+            )
+        if pieces:
+            counts[key] = counts.get(key, 0) + pieces
+            total += Decimal(key) * pieces
+    return counts, to_money(total, "denominations total")
+
+
+def check_count_matches(
+    parsed: tuple[dict[str, int], Decimal] | None, stated: Decimal, field: str
+) -> dict[str, int] | None:
+    """A denomination count and the typed total must be the same money."""
+    if parsed is None:
+        return None
+    counts, total = parsed
+    if total != to_money(stated, field):
+        raise ValidationError(
+            f"the denomination count totals {total}, not the stated {field} "
+            f"{to_money(stated, field)}; recount or correct the total"
+        )
+    return counts
+
+
+DEPOSIT_DESTINATIONS = ("safe", "bank", "owner")
+
+
+def check_close_allocation(
+    *,
+    counted: Decimal,
+    next_float: object = None,
+    deposit_amount: object = None,
+    deposit_destination: object = None,
+) -> tuple[Decimal | None, Decimal | None, str | None]:
+    """Where the counted cash goes: float left for tomorrow + amount removed.
+
+    Shopify's close shape. All-or-nothing: sending any part means the whole
+    allocation must account for every counted pound — a partial allocation
+    leaves cash whose custody nobody recorded. ``deposit_amount`` may be
+    omitted and is then derived as counted − next_float.
+    """
+    if next_float is None and deposit_amount is None and deposit_destination is None:
+        return None, None, None
+    if next_float is None:
+        raise ValidationError("next_float is required when recording a close allocation")
+    float_left = to_money(next_float, "next_float")
+    if float_left < 0:
+        raise ValidationError("next_float must not be negative")
+    if float_left > counted:
+        raise ValidationError("next_float cannot exceed the counted cash")
+    removed = (
+        to_money(deposit_amount, "deposit_amount")
+        if deposit_amount is not None
+        else to_money(counted - float_left, "deposit_amount")
+    )
+    if removed < 0:
+        raise ValidationError("deposit_amount must not be negative")
+    if float_left + removed != counted:
+        raise ValidationError(
+            "next_float + deposit_amount must equal the counted cash "
+            f"({counted}); unallocated cash has no recorded custody"
+        )
+    destination = str(deposit_destination).strip() if deposit_destination else None
+    if removed > 0 and destination not in DEPOSIT_DESTINATIONS:
+        raise ValidationError(
+            f"deposit_destination must be one of {list(DEPOSIT_DESTINATIONS)} "
+            "when cash is removed at close"
+        )
+    if removed == 0:
+        destination = None
+    return float_left, removed, destination

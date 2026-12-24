@@ -183,6 +183,28 @@ class PosSession(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Denomination evidence for the two counts that pin custody: what the
+    # drawer physically held at open and at close, {face_value: pieces}.
+    # NULL = counted as a single typed total (every pre-existing shift).
+    opening_denominations: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    closing_denominations: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # Opening float minus the previous close's next_float on this register:
+    # the morning discrepancy, stored so it cannot be argued away later.
+    # NULL when the previous close recorded no allocation.
+    opening_discrepancy: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    # Close-out allocation of the counted cash (Shopify's close shape):
+    # float left in the drawer for the next day + amount removed and where
+    # it went (safe | bank | owner). next_float + deposit_amount always
+    # equals counted_cash; all three NULL when no allocation was recorded.
+    next_float: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    deposit_amount: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    deposit_destination: Mapped[str | None] = mapped_column(String(15), nullable=True)
+    # Manager corrections, explicit and audited (the audit rows themselves
+    # are zero-amount pos_cash_movements, reason shift_reopen /
+    # shift_force_close, carrying actor + reason + prior-close snapshot).
+    reopen_count: Mapped[int] = mapped_column(server_default="0")
+    force_closed: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    force_close_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     __table_args__ = (
         Index(
@@ -243,8 +265,16 @@ class PosCashMovement(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin
     # allowed: in | out
     direction: Mapped[str] = mapped_column(String(6))
     # allowed: cash_sale | cash_refund | pay_in | pay_out | cash_drop |
-    #          float_adjust
+    #          float_adjust | vault_withdrawal | bank_deposit |
+    #          movement_reversal | shift_reopen | shift_force_close
+    # bank_deposit and the two shift_* audit rows never enter the drawer
+    # arithmetic (see PosService._drawer_cash): the first moves vault
+    # money, the others move no money at all (amount 0).
     reason: Mapped[str] = mapped_column(String(31))
+    # Why a manual movement happened, in the shop's vocabulary:
+    # expense | supplier | owner_draw | change | float | other.
+    # NULL on sale/refund rows and on rows written before categories.
+    category: Mapped[str | None] = mapped_column(String(31), nullable=True)
     amount: Mapped[Decimal] = mapped_column(MONEY)
     reference_type: Mapped[str | None] = mapped_column(String(31), nullable=True)
     reference_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
@@ -444,6 +474,8 @@ class PosSessionHandover(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMi
     counted_cash: Mapped[Decimal] = mapped_column(MONEY)
     variance: Mapped[Decimal] = mapped_column(MONEY)
     note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Denomination evidence for the hand-off count, as on the session.
+    denominations: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
     __table_args__ = (Index("ix_pos_handovers_tenant_session", "tenant_id", "session_id"),)
 

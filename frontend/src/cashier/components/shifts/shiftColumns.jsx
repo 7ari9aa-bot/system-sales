@@ -8,8 +8,8 @@ import { tillLabel } from "@/cashier/components/pos/WorkingSessionGate";
 
 // لون الفرق: مطابق، زيادة، أو عجز.
 function differenceTone(value) {
-  if (value === 0) return "text-emerald-600";
-  return value > 0 ? "text-sky-600" : "text-rose-600";
+  if (value === 0) return "text-success";
+  return value > 0 ? "text-info" : "text-destructive";
 }
 
 // أعمدة جدول الورديات: الفتح والإغلاق، الأرصدة، المتوقع والفعلي والفرق.
@@ -41,7 +41,23 @@ export default function shiftColumns({ onClose, onDetails, onReport }) {
         </span>
       ),
     },
-    { key: "status", header: "الحالة", headerClassName: TH, className: TD, render: (r) => <StatusBadge kind="shift" value={r.status} /> },
+    {
+      key: "status",
+      header: "الحالة",
+      headerClassName: TH,
+      className: TD,
+      render: (r) => (
+        <span className="flex flex-wrap items-center gap-1">
+          <StatusBadge kind="shift" value={r.status} />
+          {r.forceClosed ? (
+            <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] font-bold text-destructive">قسري</span>
+          ) : null}
+          {r.reopenCount ? (
+            <span className="rounded bg-warning/10 px-1.5 py-0.5 text-[10px] font-bold text-warning">أُعيد فتحها {r.reopenCount}</span>
+          ) : null}
+        </span>
+      ),
+    },
     { key: "openingCash", header: "رصيد البداية", headerClassName: TH, className: TD, align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoney(r.openingCash)}</span> },
     { key: "salesTotal", header: "المبيعات قبل المرتجعات", headerClassName: TH, className: TD, align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoneyOrDash(r.salesTotal)}</span> },
     {
@@ -50,9 +66,24 @@ export default function shiftColumns({ onClose, onDetails, onReport }) {
       headerClassName: TH,
       className: TD,
       align: "end",
-      render: (r) => <span className={`${CELL_NUM} text-rose-600`}>{r.returnsTotal == null ? "—" : fmtMoneyDeduction(r.returnsTotal)}</span>,
+      render: (r) => <span className={`${CELL_NUM} text-destructive`}>{r.returnsTotal == null ? "—" : fmtMoneyDeduction(r.returnsTotal)}</span>,
     },
     { key: "closingBalance", header: "الرصيد الدفتري لنهاية اليوم", headerClassName: TH, className: TD, align: "end", render: (r) => <span className={CELL_ACCENT}>{fmtMoneyOrDash(r.closingBalance)}</span> },
+    {
+      key: "variance",
+      header: "فرق الدرج",
+      headerClassName: TH,
+      className: TD,
+      align: "end",
+      render: (r) =>
+        r.variance == null ? (
+          <span className={CELL_EMPTY}>{r.status === "closed" ? "لم يُعدّ" : "—"}</span>
+        ) : (
+          <span className={`${CELL_NUM} font-bold ${differenceTone(r.variance)}`}>
+            {r.variance === 0 ? "مطابق" : fmtMoney(r.variance)}
+          </span>
+        ),
+    },
     {
       key: "actions",
       header: "إجراءات",
@@ -64,19 +95,14 @@ export default function shiftColumns({ onClose, onDetails, onReport }) {
         <span className="flex flex-wrap items-center justify-center gap-3">
           <Button className={BTN} onClick={() => onReport(r)}>
             <FileText />
-            تقرير اليوم
+            ملف الوردية
           </Button>
           {r.status === "open" ? (
             <Button className={BTN_PRIMARY} onClick={() => onClose(r)}>
               <LockKeyhole />
               إغلاق الوردية
             </Button>
-          ) : (
-            <Button className={BTN} onClick={() => onDetails(r)}>
-              <Eye />
-              التفاصيل
-            </Button>
-          )}
+          ) : null}
         </span>
       ),
     },
