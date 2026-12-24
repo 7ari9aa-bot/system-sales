@@ -45,8 +45,11 @@ const MOVEMENT_REASONS = {
 const DIRECTIONS = { in: ["دخول", "in"], out: ["خروج", "out"], adjust: ["تسوية", "adjust"] };
 const RETURN_STATUS = {
   pending: ["قيد المراجعة", "Pending review"],
+  review: ["بانتظار المورد", "Awaiting supplier"],
   accepted: ["مقبول", "Accepted"],
+  partial: ["قبول جزئي", "Partially accepted"],
   rejected: ["مرفوض", "Rejected"],
+  cancelled: ["ملغي", "Cancelled"],
 };
 const TOKENS = {
   opened: ["تم فتح الوردية", "Shift opened"],

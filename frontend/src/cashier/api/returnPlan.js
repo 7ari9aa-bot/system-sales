@@ -119,6 +119,10 @@ export const CONDITIONS = [
 ];
 
 export const conditionLabel = (value, lang = "ar") => {
+  // Legacy "supplier" rows: goods now leave only via a supplier-returns
+  // document; the piece itself was parked in quarantine. Label history
+  // honestly without offering it as a choice again.
+  if (value === "supplier") return lang === "en" ? "Held for supplier return" : "محتجزة لمرتجع مورد";
   const c = CONDITIONS.find((x) => x.value === value);
   return c ? (lang === "en" ? c.labelEn : c.label) : value;
 };

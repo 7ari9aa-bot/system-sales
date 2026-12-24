@@ -1551,6 +1551,12 @@ async def _handle_payable_alerts(session, tenant_id, payload: dict) -> dict:
             "Payment of {amount} to {supplier} on {number} is due {due}.",
             "دفعة {amount} للمورد {supplier} على {number} تستحق في {due}.",
         ),
+        "supplier_return_pending": (
+            "Supplier return awaiting decision",
+            "مرتجع مورد بانتظار القرار",
+            "Return {number} to {supplier} worth {amount} has waited {days} days.",
+            "المرتجع {number} للمورد {supplier} بقيمة {amount} بانتظار القرار منذ {days} أيام.",
+        ),
         "purchase_partial_pending": (
             "Partial receipt still pending",
             "استلام جزئي لم يكتمل",
@@ -1566,6 +1572,7 @@ async def _handle_payable_alerts(session, tenant_id, payload: dict) -> dict:
             "number": alert["number"],
             "due": alert["due_date"].isoformat() if alert.get("due_date") else "",
             "qty": alert.get("remaining_quantity") or "",
+            "days": alert.get("days_overdue") or "",
         }
         for uid in owner_ids:
             await NotificationService.create(
@@ -1579,7 +1586,14 @@ async def _handle_payable_alerts(session, tenant_id, payload: dict) -> dict:
                 body_ar=body_ar_t.format(**fields),
                 action_url=alert["action_url"],
                 payload={
-                    "purchase_order_id": str(alert["purchase_order_id"]),
+                    "purchase_order_id": (
+                        str(alert["purchase_order_id"]) if alert.get("purchase_order_id") else None
+                    ),
+                    "supplier_return_id": (
+                        str(alert["supplier_return_id"])
+                        if alert.get("supplier_return_id")
+                        else None
+                    ),
                     "number": alert["number"],
                 },
                 dedup_key=alert["dedup_key"],

@@ -27,7 +27,7 @@ export const RECEIPT_LABEL = {
   cancelled: "ملغاة",
 };
 export const PAYMENT_LABEL = { unpaid: "غير مدفوعة", partial: "مدفوعة جزئيًا", paid: "مدفوعة بالكامل" };
-export const RETURN_STATUS_LABEL = { review: "بانتظار المورد", accepted: "مقبول", rejected: "مرفوض" };
+export const RETURN_STATUS_LABEL = { review: "بانتظار المورد", accepted: "مقبول", partial: "قبول جزئي", rejected: "مرفوض", cancelled: "ملغي" };
 export const SETTLEMENT_LABEL = { credit: "خصم من الحساب", cash: "استرداد نقدي", replace: "استبدال" };
 
 const WHOLE = /^\d+(\.0+)?$/;
@@ -476,7 +476,11 @@ export function buildReturn(form, { sessionId = null } = {}) {
   if (!RETURN_SETTLEMENTS.includes(form.settlement)) return { ok: false, error: "اختر طريقة التسوية" };
   if (!form.lines?.length) return { ok: false, error: "أضف بندًا واحدًا على الأقل" };
   const lines = [];
+  const seen = new Set();
   for (const [i, l] of form.lines.entries()) {
+    if (!l.variantId) return { ok: false, error: `البند ${i + 1}: اختر الصنف` };
+    if (seen.has(l.variantId)) return { ok: false, error: `البند ${i + 1}: الصنف مكرر — اجمع الكميات في بند واحد` };
+    seen.add(l.variantId);
     const qty = parseQuantity(l.qty);
     if (!qty) return { ok: false, error: `البند ${i + 1}: الكمية لازم تكون رقمًا صحيحًا أكبر من صفر` };
     const line = { variant_id: l.variantId, quantity: String(qty) };
@@ -507,12 +511,42 @@ export function buildReturn(form, { sessionId = null } = {}) {
  * into the open drawer, so the shift goes with the acceptance. A credit or replacement settlement
  * moves no money and names no shift (the backend refuses one).
  */
-export function buildReturnAcceptance(supplierReturn, { sessionId = null } = {}) {
+export function buildReturnAcceptance(supplierReturn, { sessionId = null, acceptedLines = null } = {}) {
   const cash = String(supplierReturn?.settlement ?? "") === "cash";
-  if (cash && !sessionId) {
+  const lines = acceptedLines
+    ? acceptedLines.map((l) => ({ variant_id: l.variantId, accepted_quantity: l.acceptedQty }))
+    : null;
+  const anyAccepted = !lines || lines.some((l) => l.accepted_quantity > 0);
+  if (cash && anyAccepted && !sessionId) {
     return { ok: false, error: "تسوية نقدية تُعاد إلى الدرج: افتح وردية أولًا أو اقبل التسوية الآجلة" };
   }
-  return { ok: true, payload: cash ? { session_id: sessionId } : {} };
+  return {
+    ok: true,
+    payload: {
+      ...(cash && anyAccepted ? { session_id: sessionId } : {}),
+      ...(lines ? { lines } : {}),
+    },
+  };
+}
+
+/** The return note that travels with the goods — print and WhatsApp share one text. */
+export function returnDocumentText(ret, { shopName = "" } = {}) {
+  const lines = (ret.items ?? []).map(
+    (i) => `- ${[i.name, i.color, i.size].filter(Boolean).join(" / ")} ×${i.qty}`,
+  );
+  return [
+    `إذن إرجاع بضاعة ${ret.number}${shopName ? ` — ${shopName}` : ""}`,
+    `المورد: ${ret.supplierName}`,
+    ret.orderId ? `فاتورة التوريد: ${ret.poNumber}` : "بدون ربط بفاتورة توريد",
+    `التاريخ: ${ret.date}`,
+    ...lines,
+    `إجمالي القطع: ${ret.qty} — القيمة: ${ret.amount}`,
+    `التسوية عند القبول: ${SETTLEMENT_LABEL[ret.settlement] ?? ret.settlement}`,
+    ret.note ? `ملاحظة: ${ret.note}` : "",
+    "توقيع استلام المورد: ____________",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 /* ------------------------------------------------------------- mapping */
@@ -611,6 +645,7 @@ export function returnFromApi(r, { suppliers = {}, variants = {}, orders = {} } 
     color: l.color ?? variants[l.variant_id]?.color ?? "",
     size: l.size ?? variants[l.variant_id]?.size ?? "",
     qty: l.quantity,
+    acceptedQty: l.accepted_quantity ?? null,
     unitCost: l.unit_cost,
     total: l.line_total,
   }));
@@ -626,8 +661,13 @@ export function returnFromApi(r, { suppliers = {}, variants = {}, orders = {} } 
     status: r.status,
     amount: r.total,
     qty: items.reduce((s, i) => s + i.qty, 0),
+    acceptedQty: items.reduce((s, i) => s + (i.acceptedQty ?? 0), 0),
     items,
     note: r.note ?? "",
+    decidedAt: r.decided_at ?? null,
+    createdAt: r.created_at ?? null,
+    replacementOrderId: r.replacement_purchase_order_id ?? null,
+    replacementNumber: orders[r.replacement_purchase_order_id] ?? null,
   };
 }
 
@@ -644,18 +684,43 @@ export function suppliersSummary(rows) {
   };
 }
 
-/** Returns summary: money only counts once the supplier accepted it. */
-export function returnsSummary(rows) {
-  const accepted = rows.filter((r) => r.status === "accepted");
+/**
+ * Returns summary: money only counts once the supplier accepted it (partial
+ * acceptances at their accepted total). Cash is reported where it went —
+ * the drawer — and never netted against what the shop still owes.
+ * `todayIso` is the shop-clock (Cairo) date, for pending age.
+ */
+export function returnsSummary(rows, { todayIso = "" } = {}) {
+  const accepted = rows.filter((r) => r.status === "accepted" || r.status === "partial");
   const by = (settlement) => sumMoney(accepted.filter((r) => r.settlement === settlement).map((r) => r.amount));
+  const pending = rows.filter((r) => r.status === "review");
+  const ages = pending
+    .map((r) => (todayIso && r.date ? Math.round((Date.parse(todayIso) - Date.parse(r.date)) / 86400000) : null))
+    .filter((d) => d !== null && d >= 0);
   return {
     count: rows.length,
     qty: rows.reduce((s, r) => s + r.qty, 0),
-    review: rows.filter((r) => r.status === "review").length,
-    pendingAmount: sumMoney(rows.filter((r) => r.status === "review").map((r) => r.amount)),
+    review: pending.length,
+    pendingAmount: sumMoney(pending.map((r) => r.amount)),
+    oldestPendingDays: ages.length ? Math.max(...ages) : null,
     credit: by("credit"),
     cash: by("cash"),
+    replaceAwaiting: accepted.filter((r) => r.settlement === "replace" && !r.replacementOrderId).length,
   };
+}
+
+/** Client filter over the fully-paged list; dates are shop-clock, inclusive. */
+export function filterReturns(rows, { term = "", supplierId = "", settlement = "", status = "", dateFrom = "", dateTo = "" } = {}) {
+  const t = term.trim();
+  return rows.filter((r) => {
+    if (t && !(foldedIncludes(r.number, t) || foldedIncludes(r.supplierName, t) || r.items.some((i) => foldedIncludes(i.name, t)))) return false;
+    if (supplierId && r.supplierId !== supplierId) return false;
+    if (settlement && r.settlement !== settlement) return false;
+    if (status && r.status !== status) return false;
+    if (dateFrom && r.date < dateFrom) return false;
+    if (dateTo && r.date > dateTo) return false;
+    return true;
+  });
 }
 
 export function filterOrders(rows, { term = "", supplierId = "", receipt = "", payment = "" } = {}) {

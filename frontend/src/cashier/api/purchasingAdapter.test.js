@@ -18,6 +18,9 @@ import {
   supplierFromApi,
   suppliersSummary,
   buildReturnAcceptance,
+  buildReturn,
+  filterReturns,
+  returnDocumentText,
   buildGoodsReceipt,
   matrixLines,
   receivingMatrix,
@@ -346,6 +349,88 @@ describe("accepting a supplier return settles the money where it lands", () => {
     const body = buildReturnAcceptance({ settlement: "cash" }, { sessionId: null });
     expect(body.ok).toBe(false);
     expect(body.error).toContain("درج");
+  });
+
+  it("partial acceptance carries per-line quantities; accepting none needs no drawer", () => {
+    const body = buildReturnAcceptance(
+      { settlement: "cash" },
+      { sessionId: "shift-1", acceptedLines: [{ variantId: "v1", acceptedQty: 2 }, { variantId: "v2", acceptedQty: 0 }] },
+    );
+    expect(body.payload).toEqual({
+      session_id: "shift-1",
+      lines: [
+        { variant_id: "v1", accepted_quantity: 2 },
+        { variant_id: "v2", accepted_quantity: 0 },
+      ],
+    });
+    const none = buildReturnAcceptance(
+      { settlement: "cash" },
+      { sessionId: null, acceptedLines: [{ variantId: "v1", acceptedQty: 0 }] },
+    );
+    expect(none.ok).toBe(true);
+    expect("session_id" in none.payload).toBe(false);
+  });
+});
+
+describe("supplier returns 100% adapter", () => {
+  it("builds a multi-line return and refuses a duplicated variant", () => {
+    const built = buildReturn({
+      supplierId: "s1", orderId: "po1", settlement: "credit", note: "",
+      lines: [
+        { variantId: "v1", qty: "3", unitCost: "" },
+        { variantId: "v2", qty: "2", unitCost: "" },
+      ],
+    });
+    expect(built.ok).toBe(true);
+    expect(built.payload.lines).toHaveLength(2);
+    const dup = buildReturn({
+      supplierId: "s1", orderId: null, settlement: "cash", note: "",
+      lines: [
+        { variantId: "v1", qty: "1", unitCost: "10" },
+        { variantId: "v1", qty: "1", unitCost: "10" },
+      ],
+    });
+    expect(dup.ok).toBe(false);
+    expect(dup.error).toContain("مكرر");
+  });
+
+  it("summary counts partial at accepted value, ages pending, tracks replacements", () => {
+    const r = returnsSummary(
+      [
+        { status: "review", settlement: "credit", amount: "100.00", qty: 1, date: "2026-12-15" },
+        { status: "partial", settlement: "credit", amount: "160.00", qty: 4, date: "2026-12-10" },
+        { status: "accepted", settlement: "replace", amount: "50.00", qty: 1, date: "2026-12-01", replacementOrderId: null },
+        { status: "cancelled", settlement: "cash", amount: "70.00", qty: 1, date: "2026-12-02" },
+      ],
+      { todayIso: "2026-12-24" },
+    );
+    expect(r).toMatchObject({
+      review: 1, pendingAmount: "100.00", oldestPendingDays: 9,
+      credit: "160.00", cash: "0.00", replaceAwaiting: 1,
+    });
+  });
+
+  it("filters by settlement, status and inclusive shop dates", () => {
+    const rows = [
+      { number: "SR-1", supplierName: "النيل", supplierId: "s1", settlement: "cash", status: "review", date: "2026-12-10", items: [] },
+      { number: "SR-2", supplierName: "دلتا", supplierId: "s2", settlement: "credit", status: "partial", date: "2026-12-20", items: [] },
+    ];
+    expect(filterReturns(rows, { settlement: "cash" })).toHaveLength(1);
+    expect(filterReturns(rows, { status: "partial" })).toHaveLength(1);
+    expect(filterReturns(rows, { dateFrom: "2026-12-20", dateTo: "2026-12-20" })).toHaveLength(1);
+    expect(filterReturns(rows, { dateTo: "2026-12-09" })).toHaveLength(0);
+  });
+
+  it("return note text carries lines, settlement and signature", () => {
+    const text = returnDocumentText({
+      number: "SR-9", supplierName: "النيل", orderId: "po1", poNumber: "PO-1",
+      date: "2026-12-24", qty: 3, amount: "300.00", settlement: "credit", note: "",
+      items: [{ name: "جاكيت", color: "أسود", size: "L", qty: 3 }],
+    });
+    expect(text).toContain("SR-9");
+    expect(text).toContain("جاكيت / أسود / L ×3");
+    expect(text).toContain("خصم من الحساب");
+    expect(text).toContain("توقيع استلام المورد");
   });
 });
 

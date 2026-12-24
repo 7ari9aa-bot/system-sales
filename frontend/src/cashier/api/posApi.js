@@ -371,6 +371,9 @@ export const posApi = {
   createSupplierReturn: async (payload, intent) => post("/supplier-returns", payload, needIntent(intent)),
   acceptSupplierReturn: async (id, body, intent) => post(`/supplier-returns/${seg(id)}/accept`, body ?? {}, needIntent(intent)),
   rejectSupplierReturn: async (id, intent) => post(`/supplier-returns/${seg(id)}/reject`, undefined, needIntent(intent)),
+  cancelSupplierReturn: async (id, intent) => post(`/supplier-returns/${seg(id)}/cancel`, undefined, needIntent(intent)),
+  linkSupplierReturnReplacement: async (id, body, intent) =>
+    api(`/supplier-returns/${seg(id)}/replacement`, { method: "PATCH", body, headers: needIntent(intent) }),
   // Purchases 100% (SPEC 2026-12-23): draft edit, close-short, mark-sent
   // (the send itself is the person's tap in WhatsApp/print — never auto),
   // and payment reversal. Same intent discipline as every money call.

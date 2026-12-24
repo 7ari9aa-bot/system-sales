@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 896,
-    "sha256": "08143152c2ddaf11172fa8f3fc2eea809b9e7af95bcf269cc8cc4149fe1e6092",
-    "typed_operations": 485
+    "operations": 898,
+    "sha256": "1617ffc5ed8f834605258edf49984cc06e2b4d34ce011540fb0c6d0b319c2162",
+    "typed_operations": 487
   },
   "spec": {
     "components": {
@@ -25580,6 +25580,17 @@
         },
         "PoLineOut": {
           "properties": {
+            "accepted_quantity": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accepted Quantity"
+            },
             "barcode": {
               "anyOf": [
                 {
@@ -29787,6 +29798,21 @@
         },
         "ReturnAccept": {
           "properties": {
+            "lines": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/ReturnAcceptLine"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lines"
+            },
             "session_id": {
               "anyOf": [
                 {
@@ -29801,6 +29827,26 @@
             }
           },
           "title": "ReturnAccept",
+          "type": "object"
+        },
+        "ReturnAcceptLine": {
+          "properties": {
+            "accepted_quantity": {
+              "minimum": 0.0,
+              "title": "Accepted Quantity",
+              "type": "integer"
+            },
+            "variant_id": {
+              "format": "uuid",
+              "title": "Variant Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "variant_id",
+            "accepted_quantity"
+          ],
+          "title": "ReturnAcceptLine",
           "type": "object"
         },
         "ReturnIn": {
@@ -30048,6 +30094,17 @@
         },
         "ReturnOut": {
           "properties": {
+            "created_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created At"
+            },
             "created_by_user_id": {
               "anyOf": [
                 {
@@ -30107,6 +30164,17 @@
               ],
               "title": "Purchase Order Id"
             },
+            "replacement_purchase_order_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Replacement Purchase Order Id"
+            },
             "return_date": {
               "title": "Return Date",
               "type": "string"
@@ -30153,6 +30221,24 @@
             "lines"
           ],
           "title": "ReturnOut",
+          "type": "object"
+        },
+        "ReturnReplacement": {
+          "properties": {
+            "purchase_order_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Purchase Order Id"
+            }
+          },
+          "title": "ReturnReplacement",
           "type": "object"
         },
         "RevenueSummaryOut": {
@@ -124823,7 +124909,7 @@
               "schema": {
                 "anyOf": [
                   {
-                    "pattern": "^(review|accepted|rejected)$",
+                    "pattern": "^(review|accepted|partial|rejected|cancelled)$",
                     "type": "string"
                   },
                   {
@@ -124831,6 +124917,57 @@
                   }
                 ],
                 "title": "Status"
+              }
+            },
+            {
+              "in": "query",
+              "name": "settlement",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "pattern": "^(cash|credit|replace)$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Settlement"
+              }
+            },
+            {
+              "in": "query",
+              "name": "date_from",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Date From"
+              }
+            },
+            {
+              "in": "query",
+              "name": "date_to",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Date To"
               }
             },
             {
@@ -125282,6 +125419,113 @@
           ]
         }
       },
+      "/api/v1/supplier-returns/{return_id}/cancel": {
+        "post": {
+          "operationId": "cancel_supplier_return_api_v1_supplier_returns__return_id__cancel_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "return_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Return Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ReturnOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Cancel Supplier Return",
+          "tags": [
+            "purchasing"
+          ]
+        }
+      },
       "/api/v1/supplier-returns/{return_id}/reject": {
         "post": {
           "operationId": "reject_supplier_return_api_v1_supplier_returns__return_id__reject_post",
@@ -125384,6 +125628,123 @@
             }
           },
           "summary": "Reject Supplier Return",
+          "tags": [
+            "purchasing"
+          ]
+        }
+      },
+      "/api/v1/supplier-returns/{return_id}/replacement": {
+        "patch": {
+          "operationId": "link_supplier_return_replacement_api_v1_supplier_returns__return_id__replacement_patch",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "return_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Return Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnReplacement"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ReturnOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Link Supplier Return Replacement",
           "tags": [
             "purchasing"
           ]
