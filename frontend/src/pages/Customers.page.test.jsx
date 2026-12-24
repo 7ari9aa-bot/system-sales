@@ -106,10 +106,11 @@ test("money strip, balance and nearest-due columns come from real data", async (
   expect(screen.getByText("عدد العمليات")).toBeTruthy();
   expect(screen.getByText("متوسط الشراء")).toBeTruthy();
   expect(screen.getByText("عميل منذ")).toBeTruthy();
-  // Few rows: compact row (no stretched height) + work panel below.
+  // Few rows: compact row, and NO filler work panel below — the
+  // table owns the remaining height (HAMED 2026-12-25).
   const row = screen.getAllByText(DEBTOR.name).map((el) => el.closest("tr")).find(Boolean);
   expect(row.style.height).toBe("");
-  expect(screen.getByLabelText("شغل العملاء")).toBeTruthy();
+  expect(screen.queryByLabelText("شغل العملاء")).toBeNull();
   // Every chip carries its server count in a pill, no parentheses (model).
   expect(screen.getAllByRole("button", { name: /عليه مبلغ/ })[0].textContent).toContain("214");
   expect(screen.getAllByRole("button", { name: /قسط خلال 7 أيام/ })[0].textContent).toContain("29");
@@ -214,19 +215,17 @@ test("filter chips wrap fully visible, never clipped in a scroll strip", async (
   expect(container.innerHTML).not.toContain("bg-warning-soft");
 });
 
-test("work cards cannot be clipped by a viewport-height calc (live overlap)", async () => {
+test("no filler work panel; table owns the height, no viewport calc", async () => {
   const { container } = renderPage();
   await screen.findAllByText(DEBTOR.name);
-  // The page is bounded by the shell wrapper, not a hand-computed
-  // 100dvh offset that drifted from the shell padding and clipped
-  // the work cards' bottoms.
   expect(container.innerHTML).not.toContain("customers-shell-offset");
   expect(container.innerHTML).not.toContain("100dvh");
-  const panel = screen.getByLabelText("شغل العملاء");
-  expect(panel.className).toContain("min-h-min");
-  // Count+label share one line and cards keep a natural floor, so the
-  // hint line stays inside the card at short viewports.
-  const card = panel.querySelector("button");
-  expect(card.className).toContain("min-h-[92px]");
-  expect(card.className).toContain("overflow-hidden");
+  // The eight repeated zero cards are gone for good.
+  expect(screen.queryByLabelText("شغل العملاء")).toBeNull();
+  expect(screen.queryByText("مفيش أسماء في الشريحة دي دلوقتي")).toBeNull();
+  // Table scroll container is flex-1 (never shrinks for a panel),
+  // so all loaded rows stay visible without clipping.
+  const table = screen.getByLabelText("العملاء");
+  expect(table.parentElement.className).toContain("flex-1");
+  expect(table.parentElement.className).not.toContain("flex-[0_1_auto]");
 });

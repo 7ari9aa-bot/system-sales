@@ -566,8 +566,8 @@ export default function Customers() {
       // The shell wrapper already bounds this page to the main content
       // box (flex-1 + min-h-0). A hand-computed 100dvh-minus-offset
       // height drifted from the shell padding (32px assumed vs 56px
-      // real at lg) and pushed the work cards' bottoms past the
-      // overflow-hidden main, clipping them live. Never reintroduce
+      // real at lg) and pushed the page bottom past the
+      // overflow-hidden main, clipping the page bottom live. Never reintroduce
       // a viewport-height calc here.
       className="flex min-h-0 w-full flex-1 flex-col gap-3 bg-card px-5 py-4 motion-safe:animate-fade-in"
     >
@@ -656,7 +656,7 @@ export default function Customers() {
                 <div
                   key={card.key}
                   className={cn(
-                    "min-w-0 rounded-xl border bg-card px-4 py-3",
+                    "min-w-0 rounded-xl border bg-card px-3 py-2",
                     card.important ? "border-primary/60 bg-primary/5" : "border-border",
                   )}
                 >
@@ -664,7 +664,7 @@ export default function Customers() {
                     <span className="text-[14px] font-semibold leading-5 text-muted-foreground">{card.label}</span>
                     {card.badge}
                   </div>
-                  <div className="text-[24px] font-bold leading-8 tabular-nums">
+                  <div className="text-[20px] font-bold leading-6 tabular-nums">
                     {formatCurrency(card.value)}
                   </div>
                   <p className="text-[12px] leading-[18px] text-muted-foreground">{card.basis}</p>
@@ -927,16 +927,10 @@ export default function Customers() {
               </div>
 
               <div
-                className={cn(
-                  "scrollbar-thin hidden min-h-0 overflow-auto sm:block",
-                  // Few rows: the table keeps its compact height and
-                  // the work panel below takes the remaining space —
-                  // rows are never stretched to fill the screen. The
-                  // table may still SHRINK (and scroll internally) so
-                  // the work panel keeps its natural height instead of
-                  // its cards overlapping their bottom border.
-                  filtered.length > 0 && filtered.length <= 8 ? "flex-[0_1_auto]" : "flex-1",
-                )}
+                // The table owns all remaining height (no filler panel
+                // below it): every loaded row stays visible and the
+                // container scrolls internally only on real overflow.
+                className="scrollbar-thin hidden min-h-0 flex-1 overflow-auto sm:block"
                 onScroll={(e) => {
                   const el = e.currentTarget;
                   if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) loadMore();
@@ -1042,62 +1036,6 @@ export default function Customers() {
                   </tbody>
                 </table>
               </div>
-
-              {filtered.length > 0 && filtered.length <= 8 && summary && (
-                <section
-                  aria-label={isAr ? "شغل العملاء" : "Customer work"}
-                  className="hidden min-h-min flex-1 flex-col gap-3 border-t border-border bg-card p-3 sm:flex"
-                >
-                  <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 xl:grid-cols-4">
-                    {[
-                      { id: "overdue", label: isAr ? "متأخر عن الاستحقاق" : "Overdue", count: summary.overdue, hint: isAr ? "افتحهم ورتّب التذكير بموافقتك" : "Open them and queue reminders with your approval" },
-                      { id: "due_7", label: isAr ? "قسط خلال 7 أيام" : "Due in 7 days", count: summary.due_7_days, hint: isAr ? "الأقساط القادمة هذا الأسبوع" : "Installments landing this week" },
-                      { id: "debtors", label: isAr ? "عليهم مبلغ" : "Owe money", count: summary.debtors, hint: isAr ? "كل الحسابات المفتوحة" : "Every open account" },
-                      { id: "deposits", label: isAr ? "لهم عربون عندنا" : "Deposits held", count: summary.deposits, hint: isAr ? "دفعوه مقدمًا ويُخصم من فواتيرهم" : "Paid in advance, deducted from invoices" },
-                    ].map((card) => (
-                      <button
-                        key={card.id}
-                        type="button"
-                        onClick={() => setFilterSegment(card.id)}
-                        className="flex min-h-[92px] flex-col justify-between overflow-hidden rounded-xl border border-border bg-card px-4 py-2.5 text-start transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-                      >
-                        <span className="block w-full text-start">
-                          {/* Count and label share one line: stacked, the
-                              card's natural height exceeded its grid row
-                              at short viewports and the hint line crossed
-                              the card's bottom border live. */}
-                          <span className="flex items-baseline gap-2">
-                            <span className="text-[24px] font-bold leading-8 tabular-nums">{fmtCount(card.count ?? 0)}</span>
-                            <span className="truncate text-[14px] font-semibold leading-5">{card.label}</span>
-                          </span>
-                          <span className="mt-0.5 block truncate text-[12px] leading-[18px] text-muted-foreground">
-                            {filtered.filter((row) => (row.segments || []).includes(card.id)).slice(0, 3).map((row) => row.name).join("، ") || (isAr ? "مفيش أسماء في الشريحة دي دلوقتي" : "No names in this segment right now")}
-                          </span>
-                        </span>
-                        <span className="mt-2 block w-full text-start text-[12px] leading-[18px] text-muted-foreground">{card.hint}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 xl:grid-cols-4">
-                    {[
-                      { value: fmtCount(summary.total ?? 0), label: isAr ? "كل العملاء" : "All customers", hint: isAr ? `معروض ${fmtCount(filtered.length)} منهم في الجدول` : `${fmtCount(filtered.length)} of them in the table` },
-                      { value: fmtCount(summary.active ?? 0), label: isAr ? "عميل نشط" : "Active customers", hint: isAr ? "اشتروا أو تواصلوا مؤخرًا" : "Bought or contacted recently" },
-                      { value: formatCurrency(Number(summary.total_lifetime_value || 0)), label: isAr ? "إجمالي المشتريات" : "Lifetime purchases", hint: isAr ? "قيمة كل ما اشتروه من المحل" : "Everything they ever bought" },
-                      { value: formatCurrency(Number(summary.average_lifetime_value || 0)), label: isAr ? "متوسط قيمة العميل" : "Average customer value", hint: isAr ? `VIP: ${fmtCount(summary.vip ?? 0)} عميل` : `VIP: ${fmtCount(summary.vip ?? 0)} customers` },
-                    ].map((card) => (
-                      <div key={card.label} className="flex min-h-[92px] flex-col justify-between overflow-hidden rounded-xl border border-border bg-card px-4 py-2.5">
-                        <span className="block w-full text-start">
-                          <span className="flex items-baseline gap-2">
-                            <span className="text-[24px] font-bold leading-8 tabular-nums">{card.value}</span>
-                            <span className="truncate text-[14px] font-semibold leading-5">{card.label}</span>
-                          </span>
-                        </span>
-                        <span className="mt-2 block w-full text-start text-[12px] leading-[18px] text-muted-foreground">{card.hint}</span>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
 
               {customers === null && loading && !error && (
                 <span role="status" className="sr-only">
