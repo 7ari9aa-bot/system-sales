@@ -211,6 +211,20 @@ class TemplateService:
                 "create a new version or archive it"
             )
         _validate(data)
+        # Renaming onto a sibling's name+language hits the unique constraint;
+        # say so as a conflict (as create does) instead of a 500.
+        clash = (
+            await session.execute(
+                select(MessageTemplate).where(
+                    MessageTemplate.tenant_id == tenant_id,
+                    MessageTemplate.name == data.name.strip(),
+                    MessageTemplate.language == data.language,
+                    MessageTemplate.id != template_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if clash is not None:
+            raise ConflictError("a template with this name and language already exists")
         template.name = data.name.strip()
         template.body_text = data.body_text
         template.language = data.language

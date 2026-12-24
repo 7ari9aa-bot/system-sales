@@ -784,6 +784,27 @@ class ConversationService:
         conversation.unread_count = 0
         return conversation
 
+    @staticmethod
+    async def reopen(
+        session: AsyncSession, tenant_id: uuid.UUID, conversation_id: uuid.UUID
+    ) -> Conversation:
+        """Undo a close, back to ``open`` so staff can reply on the same thread.
+
+        Closing is how staff mark a conversation resolved; a customer's next
+        message starts a fresh conversation (``get_or_create`` skips closed
+        rows), so reopening is only for the close that should not have
+        happened. A merged-away row stays closed: its history lives on the
+        survivor, and reopening the folded row would split the thread again.
+        Already-open is a no-op, so a double click never errors.
+        """
+        conversation = await ConversationService.get(session, tenant_id, conversation_id)
+        if conversation.merged_into_conversation_id is not None:
+            raise ConflictError("المحادثة مدمجة في محادثة أخرى ولا يمكن إعادة فتحها")
+        if conversation.status == "closed":
+            conversation.status = "open"
+            await session.flush()
+        return conversation
+
     # ------------------------------------------------------------------
     # §137: the inbox LIST is not here. It lives in ``conversations/inbox.py``
     # (``InboxQuery``), which answers Conversation + Customer + Last Message +

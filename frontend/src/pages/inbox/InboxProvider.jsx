@@ -327,6 +327,7 @@ export function InboxProvider({ children }) {
   const [assignees, setAssignees] = useState([]);
   const [assigneesError, setAssigneesError] = useState("");
   const [assigningIds, setAssigningIds] = useState(() => new Set());
+  const [closingIds, setClosingIds] = useState(() => new Set());
   // One version per conversation, bumped when the server confirms an
   // assignment made here. List/poll answers snapshot it when they leave;
   // an answer that left before the confirmation must not write the old
@@ -1046,6 +1047,49 @@ export function InboxProvider({ children }) {
     }
   }
 
+  // Close (resolve) a conversation, or reopen it on the same thread. The
+  // server answers with the new status; the row changes only after it
+  // confirms. Nothing is sent to the customer either way — closing only
+  // stops staff replies here until the conversation is reopened (or the
+  // customer writes again, which starts a fresh conversation server-side).
+  async function toggleConversationClosed(conversation) {
+    if (!conversation?.id || closingIds.has(conversation.id)) return false;
+    const reopening = conversation.backendStatus === "closed";
+    const apply = (backendStatus) => {
+      setConvMap((previous) => ({
+        ...previous,
+        [channelOfConversation(conversation.id, conversation)]: (previous[channelOfConversation(conversation.id, conversation)] || []).map((row) => row.id === conversation.id ? {
+          ...row,
+          backendStatus,
+          status: backendStatus === "closed" ? "resolved" : "waiting",
+          unread: backendStatus === "closed" ? 0 : row.unread,
+        } : row),
+      }));
+    };
+    if (isDemoConversation(conversation.id)) {
+      apply(reopening ? "open" : "closed");
+      return true;
+    }
+    setClosingIds((previous) => new Set(previous).add(conversation.id));
+    setError(null);
+    try {
+      const saved = await api(`/conversations/${conversation.id}/${reopening ? "reopen" : "close"}`, { method: "POST" });
+      apply(saved?.status || (reopening ? "open" : "closed"));
+      return true;
+    } catch (e) {
+      setError(errText(e, lang,
+        reopening ? "تعذر إعادة فتح المحادثة. حاول مرة أخرى." : "تعذر إغلاق المحادثة. حاول مرة أخرى.",
+        reopening ? "Could not reopen the conversation. Try again." : "Could not close the conversation. Try again."));
+      return false;
+    } finally {
+      setClosingIds((previous) => {
+        const next = new Set(previous);
+        next.delete(conversation.id);
+        return next;
+      });
+    }
+  }
+
   // Who a conversation can be assigned to. Names only, from the inbox's
   // own roster — the settings roster stays behind settings:read, which
   // staff working this inbox do not hold. A failure never blocks
@@ -1461,11 +1505,13 @@ export function InboxProvider({ children }) {
     loadOlderMessages,
     selectConversation,
     changeListState,
+    toggleConversationClosed,
+    closingIds,
     handleSend,
     handleReact,
     handleRetryMessage,
     decideApproval,
     addInstagramPageReply,
-  }), [t, lang, user, demoAccount, activeChannel, setActiveChannel, instagramPosts, instagramMode, setInstagramMode, chatListWidth, isResizingChatList, messengerThemes, setMessengerThemes, mobileChatOpen, setMobileChatOpen, activeId, setActiveId, instagramFolder, setInstagramFolder, filter, setFilter, query, setQuery, telegramListScrolling, setTelegramListScrolling, convMap, channelStatus, channelStatusFailed, approvals, approvalLoadError, setApprovalLoadError, loadingInbox, inboxLoadError, inboxMoreError, inboxCursor, loadingMoreInbox, setInboxRetryAttempt, loadingMessages, loadingOlderMessages, messageCursor, messagesError, setMessageRetryAttempt, sendingIds, assignees, assigneesError, loadAssignees, assigningIds, countsByChannel, pendingApprovalCount, pendingDecision, error, setError, inboxSplitRef, telegramListScrollTimerRef, handleResizePointerDown, handleResizePointerMove, finishChatListResize, handleResizeKeyDown, loadMoreConversations, reloadApprovals, reloadInbox, channels, effectiveChannel, isAllChannels, isWhatsApp, isTelegram, isInstagram, isMessenger, isFacebook, igLive, conversations, FILTERS, filtered, instagramFolders, visibleConversations, current, pendingApproval, connectedCount, unreadByChannel, instagramAccountIdentity, loadOlderMessages, selectConversation, changeListState, handleSend, handleReact, handleRetryMessage, decideApproval, addInstagramPageReply]);
+  }), [t, lang, user, demoAccount, activeChannel, setActiveChannel, instagramPosts, instagramMode, setInstagramMode, chatListWidth, isResizingChatList, messengerThemes, setMessengerThemes, mobileChatOpen, setMobileChatOpen, activeId, setActiveId, instagramFolder, setInstagramFolder, filter, setFilter, query, setQuery, telegramListScrolling, setTelegramListScrolling, convMap, channelStatus, channelStatusFailed, approvals, approvalLoadError, setApprovalLoadError, loadingInbox, inboxLoadError, inboxMoreError, inboxCursor, loadingMoreInbox, setInboxRetryAttempt, loadingMessages, loadingOlderMessages, messageCursor, messagesError, setMessageRetryAttempt, sendingIds, assignees, assigneesError, loadAssignees, assigningIds, countsByChannel, pendingApprovalCount, pendingDecision, error, setError, inboxSplitRef, telegramListScrollTimerRef, handleResizePointerDown, handleResizePointerMove, finishChatListResize, handleResizeKeyDown, loadMoreConversations, reloadApprovals, reloadInbox, channels, effectiveChannel, isAllChannels, isWhatsApp, isTelegram, isInstagram, isMessenger, isFacebook, igLive, conversations, FILTERS, filtered, instagramFolders, visibleConversations, current, pendingApproval, connectedCount, unreadByChannel, instagramAccountIdentity, loadOlderMessages, selectConversation, changeListState, toggleConversationClosed, closingIds, handleSend, handleReact, handleRetryMessage, decideApproval, addInstagramPageReply]);
   return <InboxContext.Provider value={value}>{children}</InboxContext.Provider>;
 }

@@ -11,6 +11,7 @@ import {
   SHAPES,
   applyShape,
   buildTemplatePayload,
+  draftFromTemplate,
   message,
   newButton,
   newCard,
@@ -373,5 +374,136 @@ describe("messages", () => {
     expect(message("nameRequired", "en")).toBe("Template name is required");
     expect(message("noSuchKey", "en")).toBe("noSuchKey");
     expect(errorsOf(plain({ name: "" }), "ar").name).toBe("اسم القالب مطلوب");
+  });
+});
+
+describe("draftFromTemplate: editing reads the stored components back", () => {
+  const stored = (overrides = {}) => ({
+    name: "order_update",
+    language: "ar",
+    category: "UTILITY",
+    body_text: "طلبك {{1}} وصل",
+    components: [
+      { type: "HEADER", format: "TEXT", text: "طلب {{1}}", example: { header_text: ["1042"] } },
+      { type: "BODY", text: "طلبك {{1}} وصل", example: { body_text: [["1042"]] } },
+      { type: "FOOTER", text: "شكرًا لثقتك" },
+      {
+        type: "BUTTONS",
+        buttons: [
+          { type: "QUICK_REPLY", text: "تتبع الطلب" },
+          { type: "URL", text: "افتح", url: "https://example.com/o/{{1}}", example: ["1042"] },
+          { type: "COPY_CODE", example: "SALE20" },
+        ],
+      },
+    ],
+    ...overrides,
+  });
+
+  it("round-trips a text-header template without dropping a part on save", () => {
+    const draft = draftFromTemplate(stored());
+    expect(draft.shape).toBe("text_header");
+    expect(draft.headerText).toBe("طلب {{1}}");
+    expect(draft.headerExample).toBe("1042");
+    expect(draft.bodyExamples).toEqual(["1042"]);
+    expect(draft.footer).toBe("شكرًا لثقتك");
+    expect(draft.buttons.map((b) => b.type)).toEqual(["QUICK_REPLY", "URL", "COPY_CODE"]);
+    expect(draft.buttons[1].example).toBe("1042");
+    const result = buildTemplatePayload(draft, "ar");
+    expect(result.ok, JSON.stringify(result.ok ? {} : result.errors)).toBe(true);
+    expect(result.payload.header_text).toBe("طلب {{1}}");
+    expect(result.payload.buttons).toHaveLength(3);
+  });
+
+  it("reads media, location, carousel, offer, OTP and call-permission shapes", () => {
+    const media = draftFromTemplate(stored({
+      components: [
+        { type: "HEADER", format: "IMAGE", example: { header_handle: ["handle-1"] } },
+        { type: "BODY", text: "طلبك {{1}} وصل", example: { body_text: [["1042"]] } },
+      ],
+    }));
+    expect(media.shape).toBe("media_header");
+    expect(media.headerMedia).toEqual({ format: "IMAGE", handle: "handle-1" });
+
+    const location = draftFromTemplate(stored({
+      components: [
+        { type: "HEADER", format: "LOCATION" },
+        { type: "BODY", text: "طلبك {{1}} وصل", example: { body_text: [["1042"]] } },
+      ],
+    }));
+    expect(location.shape).toBe("location_header");
+    expect(location.headerLocation).toBe(true);
+
+    const carousel = draftFromTemplate(stored({
+      category: "MARKETING",
+      components: [
+        { type: "BODY", text: "طلبك {{1}} وصل", example: { body_text: [["1042"]] } },
+        {
+          type: "CAROUSEL",
+          cards: [1, 2].map((n) => ({
+            components: [
+              { type: "HEADER", format: "IMAGE", example: { header_handle: [`h${n}`] } },
+              { type: "BODY", text: `منتج ${n}` },
+              { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", text: "اشترِ" }] },
+            ],
+          })),
+        },
+      ],
+    }));
+    expect(carousel.shape).toBe("carousel");
+    expect(carousel.carousel).toHaveLength(2);
+    expect(carousel.carousel[1].headerMedia.handle).toBe("h2");
+    expect(buildTemplatePayload(carousel, "ar").ok).toBe(true);
+
+    const offer = draftFromTemplate(stored({
+      category: "MARKETING",
+      components: [
+        { type: "BODY", text: "طلبك {{1}} وصل", example: { body_text: [["1042"]] } },
+        { type: "LIMITED_TIME_OFFER", limited_time_offer: { text: "خصم", has_expiration: true } },
+      ],
+    }));
+    expect(offer.shape).toBe("offer");
+    expect(offer.offer.text).toBe("خصم");
+
+    const otp = draftFromTemplate(stored({
+      category: "AUTHENTICATION",
+      body_text: "",
+      components: [
+        { type: "BODY", add_security_recommendation: true },
+        { type: "FOOTER", code_expiration_minutes: 10 },
+        { type: "BUTTONS", buttons: [{ type: "OTP", otp_type: "ONE_TAP" }] },
+      ],
+    }));
+    expect(otp.shape).toBe("otp");
+    expect(otp.otp).toEqual({
+      otpType: "ONE_TAP",
+      addSecurityRecommendation: true,
+      codeExpirationMinutes: "10",
+    });
+    expect(buildTemplatePayload(otp, "ar").ok).toBe(true);
+
+    const call = draftFromTemplate(stored({
+      components: [
+        { type: "BODY", text: "طلبك {{1}} وصل", example: { body_text: [["1042"]] } },
+        { type: "call_permission_request" },
+      ],
+    }));
+    expect(call.shape).toBe("call_permission");
+    expect(buildTemplatePayload(call, "ar").payload.call_permission_request).toBe(true);
+  });
+
+  it("a component-less legacy template reads as plain, body intact", () => {
+    const draft = draftFromTemplate(stored({ category: null, components: [] }));
+    expect(draft.shape).toBe("plain");
+    expect(draft.body).toBe("طلبك {{1}} وصل");
+    expect(draft.category).toBe("UTILITY");
+  });
+
+  it("AUTHENTICATION on a non-OTP shape is refused before Meta sees it", () => {
+    expect(errorsOf(plain({ category: "AUTHENTICATION" })).category).toMatch(/only for a verification/);
+  });
+
+  it("choosing the call-permission shape arms the component by itself", () => {
+    const draft = applyShape(plain(), "call_permission");
+    expect(buildTemplatePayload(draft, "ar").payload.call_permission_request).toBe(true);
   });
 });

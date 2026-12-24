@@ -54,6 +54,7 @@ const MESSAGES = {
   offerNoFooter: ["قالب العرض لا تذييل له", "A limited-time offer template cannot carry a footer"],
   offerText: ["اكتب نص العرض", "A limited-time offer needs its text"],
   otpCategory: ["قالب رمز التحقق لازم يكون AUTHENTICATION", "An OTP template must be categorized AUTHENTICATION"],
+  authShape: ["تصنيف AUTHENTICATION لقالب رمز التحقق بس", "The AUTHENTICATION category is only for a verification-code template"],
   otpNoBody: [
     "نص رمز التحقق مكتوب من ميتا: اختار الخيارات بدل ما تكتب نص",
     "An OTP template's body is written by Meta: choose the options, not a body",
@@ -241,6 +242,7 @@ export function newDraft() {
     otp: { otpType: "COPY_CODE", addSecurityRecommendation: true, codeExpirationMinutes: "" },
     carousel: [],
     buttons: [],
+    callPermission: false,
   };
 }
 
@@ -295,6 +297,7 @@ export function applyShape(draft, shapeId) {
   // Each shape has its own category, and picking the shape picks the one Meta requires: a
   // carousel or an offer only exists in MARKETING, an OTP body only in AUTHENTICATION. Leaving
   // the old category behind is how a draft is refused after the owner already chose the shape.
+  next.callPermission = shape.id === "call_permission";
   if (shape.id === "otp") next.category = "AUTHENTICATION";
   else if (shape.id === "carousel" || shape.id === "offer") next.category = "MARKETING";
   else if (next.category === "AUTHENTICATION") next.category = "UTILITY";
@@ -472,6 +475,8 @@ export function buildTemplatePayload(draft, lang = "ar") {
     payload.header_media = { format: String(headerMedia.format || "IMAGE").toUpperCase(), handle: String(headerMedia.handle).trim() };
   }
 
+  if (category === "AUTHENTICATION" && !isOtp) errors.category = message("authShape", lang);
+
   if (isOtp) {
     if (category !== "AUTHENTICATION") errors.category = message("otpCategory", lang);
     if (footer) errors.footer = message("otpNoFooter", lang);
@@ -557,4 +562,131 @@ export function buildTemplatePayload(draft, lang = "ar") {
 
   if (Object.keys(errors).length) return { ok: false, errors };
   return { ok: true, payload };
+}
+
+const componentOf = (components, type) =>
+  (components || []).find((c) => String(c?.type || "").toUpperCase() === type);
+
+const buttonFromComponent = (button) => {
+  const type = String(button?.type || "QUICK_REPLY").toUpperCase();
+  const draft = { ...newButton(type), text: String(button?.text ?? "") };
+  if (type === "URL") {
+    draft.url = String(button?.url ?? "");
+    // Meta stores the example as a one-item list; the draft holds the value itself.
+    draft.example = String(Array.isArray(button?.example) ? button.example[0] ?? "" : button?.example ?? "");
+  }
+  if (type === "PHONE_NUMBER") draft.phone_number = String(button?.phone_number ?? "");
+  if (type === "COPY_CODE") draft.example = String(button?.example ?? "");
+  if (type === "FLOW") {
+    draft.flow_id = String(button?.flow_id ?? "");
+    draft.flow_name = String(button?.flow_name ?? "");
+    draft.flow_json = String(button?.flow_json ?? "");
+    draft.flow_action = String(button?.flow_action || "navigate").toLowerCase();
+    draft.navigate_screen = String(button?.navigate_screen ?? "");
+  }
+  return draft;
+};
+
+const buttonsFromComponent = (components) =>
+  (componentOf(components, "BUTTONS")?.buttons || [])
+    .filter((b) => String(b?.type || "").toUpperCase() !== "OTP")
+    .map(buttonFromComponent);
+
+const mediaFromHeader = (header) => ({
+  format: String(header?.format || "IMAGE").toUpperCase(),
+  handle: String(header?.example?.header_handle?.[0] ?? ""),
+});
+
+/**
+ * The draft an existing template was built from, read back out of the
+ * components the server stored (`GET /message-templates` carries them).
+ * Editing a draft/rejected template starts here; without it the screen
+ * would have to guess the header, buttons and examples back from the body
+ * alone and silently drop them on save. A template with no components
+ * (created before categories, or for another channel) reads as plain.
+ */
+export function draftFromTemplate(template) {
+  const components = Array.isArray(template?.components) ? template.components : [];
+  const draft = {
+    ...newDraft(),
+    name: String(template?.name ?? ""),
+    language: String(template?.language || "ar"),
+    category: String(template?.category || "UTILITY").toUpperCase(),
+    body: String(template?.body_text ?? ""),
+  };
+
+  const header = componentOf(components, "HEADER");
+  const body = componentOf(components, "BODY");
+  const footer = componentOf(components, "FOOTER");
+  const carousel = componentOf(components, "CAROUSEL");
+  const offer = componentOf(components, "LIMITED_TIME_OFFER");
+  const callPermission = (components || []).some(
+    (c) => String(c?.type || "").toLowerCase() === "call_permission_request",
+  );
+  const otpButton = (componentOf(components, "BUTTONS")?.buttons || []).find(
+    (b) => String(b?.type || "").toUpperCase() === "OTP",
+  );
+
+  if (body?.text) draft.body = String(body.text);
+  draft.bodyExamples = [...(body?.example?.body_text?.[0] || [])].map(String);
+  if (footer?.text) draft.footer = String(footer.text);
+
+  if (otpButton) {
+    draft.shape = "otp";
+    draft.body = "";
+    draft.bodyExamples = [];
+    draft.footer = "";
+    draft.otp = {
+      otpType: String(otpButton?.otp_type || "COPY_CODE").toUpperCase(),
+      addSecurityRecommendation: body?.add_security_recommendation !== false,
+      codeExpirationMinutes: footer?.code_expiration_minutes
+        ? String(footer.code_expiration_minutes)
+        : "",
+    };
+    return draft;
+  }
+  if (carousel) {
+    draft.shape = "carousel";
+    draft.carousel = (carousel.cards || []).map((card) => {
+      const parts = card?.components || [];
+      const cardBody = componentOf(parts, "BODY");
+      return {
+        headerMedia: mediaFromHeader(componentOf(parts, "HEADER")),
+        body: String(cardBody?.text ?? ""),
+        bodyExamples: [...(cardBody?.example?.body_text?.[0] || [])].map(String),
+        buttons: buttonsFromComponent(parts),
+      };
+    });
+    return draft;
+  }
+  if (offer) {
+    draft.shape = "offer";
+    draft.footer = "";
+    draft.offer = {
+      text: String(offer.limited_time_offer?.text ?? ""),
+      hasExpiration: offer.limited_time_offer?.has_expiration !== false,
+    };
+    return draft;
+  }
+  if (callPermission) {
+    draft.shape = "call_permission";
+    draft.callPermission = true;
+    return draft;
+  }
+  if (header) {
+    const format = String(header.format || "TEXT").toUpperCase();
+    if (format === "TEXT") {
+      draft.shape = "text_header";
+      draft.headerText = String(header.text ?? "");
+      draft.headerExample = String(header.example?.header_text?.[0] ?? "");
+    } else if (format === "LOCATION") {
+      draft.shape = "location_header";
+      draft.headerLocation = true;
+    } else {
+      draft.shape = "media_header";
+      draft.headerMedia = mediaFromHeader(header);
+    }
+  }
+  draft.buttons = buttonsFromComponent(components);
+  return draft;
 }

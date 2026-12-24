@@ -21,6 +21,8 @@ export default function InboxWorkspace({ embedded = false }) {
     assignConversation,
     assigning,
     changeListState,
+    toggleConversationClosed,
+    closingIds,
     channel,
     channelStatus,
     channels,
@@ -409,6 +411,8 @@ export default function InboxWorkspace({ embedded = false }) {
           onReact={handleReact}
           onRetryMessage={handleRetryMessage}
           onListStateChange={changeListState}
+          onToggleConversationClosed={toggleConversationClosed}
+          conversationStatusBusy={current ? closingIds.has(current.id) : false}
           assignees={assignees}
           assigneesError={assigneesError}
           currentUserId={user?.id}

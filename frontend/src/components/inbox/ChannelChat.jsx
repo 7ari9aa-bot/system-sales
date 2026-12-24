@@ -76,6 +76,50 @@ import { isAwayFromBottom, unreadSince } from "./whatsapp/scrollState";
 import { ChevronDownIcon } from "./whatsapp/icons";
 import MessageStatus from "./whatsapp/MessageStatus";
 
+/**
+ * Close (resolve) this conversation, or reopen it. FIHRIST's own action, so
+ * it sits with assignment/notes — never inside a platform's own header.
+ * Closing asks first: it stops staff replies on the thread until reopened.
+ * Nothing is sent to the customer either way.
+ */
+export function CloseConversationButton({ conversation, lang = "ar", busy = false, onToggle }) {
+  const closed = conversation?.backendStatus === "closed";
+  const isAr = lang === "ar";
+  return (
+    <button
+      type="button"
+      data-testid="conversation-close-toggle"
+      data-action={closed ? "reopen" : "close"}
+      disabled={busy}
+      title={
+        closed
+          ? isAr
+            ? "إعادة فتح المحادثة للرد عليها من جديد"
+            : "Reopen this conversation to reply on it again"
+          : isAr
+            ? "إغلاق المحادثة باعتبارها منتهية — مش هيتبعت حاجة للعميل"
+            : "Close this conversation as resolved — nothing is sent to the customer"
+      }
+      onClick={() => {
+        if (
+          !closed &&
+          !window.confirm(
+            isAr
+              ? "إغلاق المحادثة دي باعتبارها منتهية؟ مش هتقدر تبعت عليها لحد ما تعيد فتحها، ومش هيتبعت أي حاجة للعميل."
+              : "Close this conversation as resolved? You will not be able to reply on it until you reopen it, and nothing is sent to the customer.",
+          )
+        ) {
+          return;
+        }
+        void onToggle?.(conversation);
+      }}
+      className="flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[12px] font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      {closed ? (isAr ? "إعادة فتح المحادثة" : "Reopen conversation") : isAr ? "إغلاق المحادثة" : "Close conversation"}
+    </button>
+  );
+}
+
 export default function ChannelChat({
   channel,
   className = "",
@@ -101,6 +145,8 @@ export default function ChannelChat({
   onReact,
   onRetryMessage,
   onListStateChange,
+  onToggleConversationClosed,
+  conversationStatusBusy = false,
   assignees = [],
   assigneesError = "",
   currentUserId = null,
@@ -543,7 +589,7 @@ export default function ChannelChat({
         <div
           dir={lang === "ar" ? "rtl" : "ltr"}
           data-testid="assignment-row"
-          className="flex shrink-0 items-center gap-2 border-b border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)] px-4 py-1.5"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)] px-4 py-1.5"
         >
           <span className="text-[12px] font-medium text-[color:var(--wa-text-secondary)]">
             {lang === "ar" ? "المسؤول عن المحادثة" : "Conversation owner"}
@@ -567,13 +613,42 @@ export default function ChannelChat({
           >
             {lang === "ar" ? "ملاحظات داخلية" : "Internal notes"}
           </button>
+          {onToggleConversationClosed && (
+            <CloseConversationButton
+              conversation={conversation}
+              lang={lang}
+              busy={conversationStatusBusy}
+              onToggle={onToggleConversationClosed}
+            />
+          )}
           <span className="ms-auto">{headerAction}</span>
         </div>
       )}
 
-      {!isWhatsApp && headerAction && (
-        <div className="flex shrink-0 items-center justify-end border-b border-border/60 bg-card px-3 py-1.5">
+      {!isWhatsApp && (headerAction || onToggleConversationClosed) && (
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-b border-border/60 bg-card px-3 py-1.5">
+          {onToggleConversationClosed && (
+            <CloseConversationButton
+              conversation={conversation}
+              lang={lang}
+              busy={conversationStatusBusy}
+              onToggle={onToggleConversationClosed}
+            />
+          )}
           {headerAction}
+        </div>
+      )}
+
+      {conversation.backendStatus === "closed" && (
+        <div
+          role="status"
+          data-testid="conversation-closed-notice"
+          dir={lang === "ar" ? "rtl" : "ltr"}
+          className="shrink-0 border-b border-border/60 bg-card px-4 py-1.5 text-[12px] text-muted-foreground"
+        >
+          {lang === "ar"
+            ? "المحادثة دي مغلقة، فمش هتقدر تبعت عليها. إعادة فتحها ترجّع الرد على نفس المحادثة."
+            : "This conversation is closed, so you cannot reply on it. Reopening it brings back replies on the same thread."}
         </div>
       )}
 
