@@ -6,6 +6,8 @@
 export const SHOP_TZ = "Africa/Cairo";
 export const PERIOD_DAYS = { today: 1, "7d": 7, "30d": 30 };
 
+/** The shop (Cairo) calendar day "YYYY-MM-DD" of an instant — log date filters use this, never the UTC slice. */
+export const shopDayKey = (iso, tz = SHOP_TZ) => dayKey(new Date(iso), tz);
 const dayKey = (date, tz = SHOP_TZ) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 const dayNumber = (key) => Math.floor(Date.parse(`${key}T00:00:00Z`) / 86_400_000);
 

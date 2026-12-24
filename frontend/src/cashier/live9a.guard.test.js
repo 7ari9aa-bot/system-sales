@@ -20,8 +20,8 @@ describe("live9-a exchange defects", () => {
     expect(page).toContain('setInvoice(null); setLines([]); setError("لا توجد فاتورة مطابقة');
     expect(page).not.toContain("تم تحميل الفاتورة ${inv.number}");
   });
-  it("tables stack below 1800px and colour/money columns keep their wide container widths", () => {
-    expect(read("./routes/_authed/exchanges.index.jsx")).toContain("min-[1800px]:grid-cols-2");
+  it("tables side by side from 1024px and colour/money columns keep their wide container widths", () => {
+    expect(read("./routes/_authed/exchanges.index.jsx")).toContain("min-[1024px]:grid-cols-2");
     for (const p of ["./components/returns/ReturnOriginalTable.jsx", "./components/exchanges/ExchangeNewItemsTable.jsx"]) {
       const src = read(p);
       // Container widths: narrow below an 860px container, wide from 860px up.

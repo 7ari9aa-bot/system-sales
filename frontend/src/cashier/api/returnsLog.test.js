@@ -46,3 +46,21 @@ describe("summarizeReturns", () => {
   it("sums exactly in cents (113.33 + 0.10 + 50.00)", () => expect(summarizeReturns(returnRows(list, details))).toEqual({ count: 3, qty: 4, amount: 163.43 }));
   it("empty is zeros", () => expect(summarizeReturns([])).toEqual({ count: 0, qty: 0, amount: 0 }));
 });
+
+describe("enriched rows + Cairo day", () => {
+  it("carries customer, cashier, reason and conditions from the list row", () => {
+    const rows = returnRows([{
+      id: "r9", kind: "return", number: "POS-RET-9", order_id: "o9", session_id: "A",
+      issued_at: "2026-12-20T22:30:00Z", customer_name: "منى", sold_by_name: "أحمد",
+      payment_methods: ["cash", "card"],
+      lines: [{ quantity: 1, total: "10.00", reason: "مقاس", condition: "damaged" }],
+    }]);
+    expect(rows[0]).toMatchObject({ customerName: "منى", cashier: "أحمد", reason: "مقاس", conditions: ["damaged"] });
+  });
+  it("a return after Cairo midnight belongs to the Cairo day, not the UTC day", () => {
+    // 22:30 UTC = 00:30 Cairo next day (UTC+2 in December).
+    const rows = returnRows([{ id: "r9", kind: "return", number: "POS-RET-9", order_id: "o9", issued_at: "2026-12-20T22:30:00Z", lines: [] }]);
+    expect(filterReturns(rows, { from: "2026-12-21", to: "2026-12-21" })).toHaveLength(1);
+    expect(filterReturns(rows, { from: "2026-12-20", to: "2026-12-20" })).toHaveLength(0);
+  });
+});

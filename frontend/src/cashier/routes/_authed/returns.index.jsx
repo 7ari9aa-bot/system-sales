@@ -21,7 +21,9 @@ import { fingerprint as fingerprintOf } from "@/cashier/api/intentStore";
 import { newIntent, posApi } from "@/cashier/api/posApi";
 import WorkingSessionGate from "@/cashier/components/pos/WorkingSessionGate";
 import { RECEIPT_SEARCH_MIN, useReceiptSearch, useReturnPolicy, useReturnableSales } from "@/cashier/api/usePosSale";
-import { estimateRefund, returnErrorMessage, returnRequest, returnSettlementSummary, returnableLines, sendReturn, setLineCondition, setLineRestock, setQty, tableLine } from "@/cashier/api/returnPlan";
+import { estimateRefund, refundPreview, returnErrorMessage, returnRequest, returnSettlementSummary, returnableLines, sendReturn, setLineCondition, setLineRestock, setQty, tableLine } from "@/cashier/api/returnPlan";
+import ReturnDocumentDialog from "@/cashier/components/returns/ReturnDocumentDialog";
+import { playSynthTone } from "@/lib/notificationToneSynth";
 
 const asInvoice = (d, cashCustomer = "عميل نقدي") => ({
   id: d.receipt.id,
@@ -69,6 +71,7 @@ function ReturnScreen({ session }) {
   // resets, because the cashier has to walk to the machine and come back with the reference.
   const [pendingRefunds, setPendingRefunds] = useState([]);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [documentId, setDocumentId] = useState(null);
   const intentRef = useRef(null); // one intent per deliberate return: a retry after a network drop replays, never double-refunds
   const intentFor = useRef("");
 
@@ -160,12 +163,16 @@ function ReturnScreen({ session }) {
       intentRef.current ??= newIntent();
       const res = await sendReturn(() => posApi.returnSale(session.id, req, intentRef.current));
       toast.success(t("cashier.returns.recorded", { number: res.receipt_number, summary: returnSettlementSummary(res, lang), _fallback: "تم تسجيل المرتجع {number}. {summary}" }), { duration: 12000 });
+      playSynthTone("shared-quiet-chime");
+      // The customer leaves with the document (print/email explicitly inside, never auto-sent).
+      if (res.receipt_id) setDocumentId(res.receipt_id);
       // Merge, never replace: an older card reversal may still be waiting for its terminal.
       setPendingRefunds((prev) => mergePendingRefunds(prev, res?.awaiting_confirmation));
       intentRef.current = null;
       await Promise.all([qc.invalidateQueries({ queryKey: ["cashier"] })]);
       resetDraft();
     } catch (e) {
+      playSynthTone("messenger-soft-ding");
       setError(returnErrorMessage(e, lang));
       toast.error(returnErrorMessage(e, lang));
     } finally {
@@ -211,7 +218,7 @@ function ReturnScreen({ session }) {
   });
 
   return (
-    <div className="animate-fade-up flex flex-col gap-3">
+    <div className="animate-fade-up flex h-full min-h-0 flex-col gap-3">
       <ReturnHeaderBar employee={user?.full_name || user?.email || ""} />
       <PendingRefundsPanel
         sessionId={session?.id ?? null}
@@ -237,17 +244,16 @@ function ReturnScreen({ session }) {
         onClear={resetDraft}
       />
       {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">{t("cashier.returns.loadInvoicesFailed", "تعذّر تحميل الفواتير")}</p> : null}
-      {/* Both tables are one fixed size at the same level with all 10 rows visible; the
-          totals/settlement bars sit below them in normal flow and take their space below,
-          never squeezing a table (HAMED). Stacked below 1800px, each table keeps its bar. */}
-<div className="grid items-start gap-5 min-[1800px]:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-3">
+      {/* HAMED: both tables side by side from 1024px, page fills the screen, no
+          whole-page scroll; each table scrolls internally, bars stay visible. */}
+      <div className="grid min-h-0 flex-1 items-stretch gap-3 min-[1024px]:grid-cols-2">
+        <div className="flex min-h-0 min-w-0 flex-col gap-3">
           <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={totals} readOnly={!session} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnTotalsBar totals={totals} />
         </div>
-        <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex min-h-0 min-w-0 flex-col gap-3">
           <ReturnItemsTable lines={pickedLines} totals={totals} onQty={setLineQty} onQtyStep={step} onRemove={(l) => cancelLine(l.key)} onCondition={setLineCondition_} readOnly={!session} minRows={RETURNS_VISIBLE_ROWS} />
-          <ReturnSettlementBar value={totals.value} restock={restock} onRestockChange={(v) => { setRestock(v); setLines((p) => p.map((l) => ({ ...l, restock: null }))); }} reasons={policy?.reasons} reason={reason} onReasonChange={setReason} lines={lines} takePayments={session?.tender?.take_payments ?? null} readOnly={!session} />
+          <ReturnSettlementBar value={totals.value} restock={restock} onRestockChange={(v) => { setRestock(v); setLines((p) => p.map((l) => ({ ...l, restock: null }))); }} reasons={policy?.reasons} reason={reason} onReasonChange={setReason} lines={lines} takePayments={session?.tender?.take_payments ?? null} readOnly={!session} preview={invoice ? refundPreview(invoice.detail, lines) : []} />
         </div>
       </div>
       {/* contents: the sticky actions bar must stick within the tall page root, not
@@ -263,6 +269,7 @@ function ReturnScreen({ session }) {
         ) : null}
         <ReturnActionsBar canComplete={canComplete} hasDraft={hasDraft} busy={busy} readOnly={!session} onComplete={() => confirmReturn()} onCancel={() => setCancelOpen(true)} />
       </div>
+      <ReturnDocumentDialog receiptId={documentId} onClose={() => setDocumentId(null)} />
       <ConfirmDialog
         open={cancelOpen}
         onOpenChange={setCancelOpen}

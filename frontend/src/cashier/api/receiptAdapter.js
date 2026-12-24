@@ -76,7 +76,11 @@ export function receiptFromApi(data, { cashier = "", customerName = "", names = 
     lineDiscount: +lineDiscount.toFixed(2),
     invoiceDiscount,
     discount: allDiscount,
-    total: num(order.grand_total),
+    // A return/void document totals what THIS document gave back (its own lines),
+    // never the original sale's grand total.
+    total: ["return", "void"].includes(receipt.kind)
+      ? +items.reduce((sum, i) => sum + i.total, 0).toFixed(2)
+      : num(order.grand_total),
     // Tax the server froze on the order: tax_total was ADDED on top of the
     // total, tax_included is already inside it. Different receipt lines.
     taxTotal: num(order.tax_total),

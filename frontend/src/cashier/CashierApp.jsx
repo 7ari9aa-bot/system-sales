@@ -33,11 +33,10 @@ const Page19 = lazy(() => import("./routes/_authed/shifts.jsx"));
 const Page20 = lazy(() => import("./routes/_authed/supplier-returns.jsx"));
 const Page21 = lazy(() => import("./routes/_authed/suppliers.jsx"));
 
-// شاشة العمل (البيع): ارتفاعها ارتفاع الشاشة والصفحة لا تتمرّر، الجداول فقط تتمرّر داخليًا.
-// المرتجع والاستبدال برّه: جدولاهما ثابتا المقاس و١٠ صفوفهما ظاهرة كلها ويتكدّسان تحت
-// 1800px، والحسابات تحتهما تأخذ مساحتها في التدفق الطبيعي — الصفحة تتمرّر بدل ما الجدول
-// ينكمش أو زر الإتمام يتقصّ برّه الشاشة بلا تمرير يوصل له.
-const WORK_SURFACE = /^\/cashier\/(pos|purchases)\/?$/;
+// شاشات العمل: ارتفاعها ارتفاع الشاشة والصفحة لا تتمرّر، الجداول فقط تتمرّر داخليًا.
+// المرتجع والاستبدال منها بقرار حامد: الجدولان جنب بعض من 1024px، الصفحة تملأ الشاشة،
+// وكل جدول سكروله الداخلي، والبحث والإجماليات وأزرار الإتمام ظاهرة دائماً.
+const WORK_SURFACE = /^\/cashier\/(pos|purchases|returns|exchanges)\/?$/;
 
 function CashierLayout() {
   const { pathname } = useLocation();
