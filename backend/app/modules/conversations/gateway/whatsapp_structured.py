@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.core.errors import ValidationError
+
 #: Meta's own ceiling for a contact's phone list, and for the numbers in one card.
 _MAX_PHONES = 5
 _MAX_CONTACTS = 10
@@ -129,3 +131,137 @@ def structured_payload(content_type: str, raw: Any) -> dict | None:
         selection = parse_selection(raw)
         return {"type": "selection", **selection} if selection else None
     return None
+
+
+# ---------- outbound: the shop shares its location / a contact card ----------
+#
+# The attach menu's Location and Contact entries. These build the exact
+# objects the Cloud API takes (`type: location` / `type: contacts`) from the
+# flat spec the inbox sends, refusing anything Meta would refuse — naming the
+# field — before the customer waits on a provider rejection. The preview text
+# is the one line the thread, list and search keep.
+
+
+_LOCATION_NAME_MAX = 255
+_LOCATION_ADDRESS_MAX = 512
+_CONTACT_NAME_MAX = 255
+_CONTACT_PHONE_MAX = 32
+_CONTACT_EMAIL_MAX = 128
+_CONTACT_ORG_MAX = 255
+
+
+def _required_text(value: Any, where: str, *, limit: int) -> str:
+    text = _text(value, limit=limit + 1)
+    if not text:
+        raise ValidationError(f"{where} is required")
+    if len(text) > limit:
+        raise ValidationError(f"{where} is at most {limit} characters")
+    return text
+
+
+def _optional_text(value: Any, where: str, *, limit: int) -> str | None:
+    if value in (None, ""):
+        return None
+    return _required_text(value, where, limit=limit)
+
+
+def build_location(spec: Any) -> dict:
+    """The Cloud API `location` object for a shared place, or a ValidationError."""
+    if not isinstance(spec, dict):
+        raise ValidationError("location must be an object")
+    latitude = spec.get("latitude")
+    longitude = spec.get("longitude")
+    # Strings from a form are fine ("30.04"); a label is not a coordinate.
+    for where, value, limit in (("latitude", latitude, 90), ("longitude", longitude, 180)):
+        try:
+            number = float(value)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            raise ValidationError(f"location.{where} must be a number") from None
+        if isinstance(value, bool) or not -limit <= number <= limit:
+            raise ValidationError(f"location.{where} must be between -{limit} and {limit}")
+    out: dict[str, Any] = {
+        "latitude": float(latitude),  # type: ignore[arg-type]
+        "longitude": float(longitude),  # type: ignore[arg-type]
+    }
+    name = _optional_text(spec.get("name"), "location.name", limit=_LOCATION_NAME_MAX)
+    address = _optional_text(spec.get("address"), "location.address", limit=_LOCATION_ADDRESS_MAX)
+    if name:
+        out["name"] = name
+    if address:
+        out["address"] = address
+    return out
+
+
+def location_preview(location: dict) -> str:
+    """The one line kept as the message body for a shared place."""
+    parts = [location.get("name"), location.get("address")]
+    text = " — ".join(part for part in parts if part)
+    return f"📍 {text}" if text else "📍 الموقع"
+
+
+def build_contacts(spec: Any) -> list[dict]:
+    """The Cloud API `contacts` array for shared contact cards, or a ValidationError.
+
+    One card is what the attach menu sends; a handful is what Meta accepts.
+    Each card needs a formatted name and at least one phone number — a card
+    with neither is nothing the customer can act on.
+    """
+    if not isinstance(spec, list) or not spec:
+        raise ValidationError("contacts: give at least one contact card")
+    if len(spec) > _MAX_CONTACTS:
+        raise ValidationError(f"contacts: at most {_MAX_CONTACTS} cards")
+    out: list[dict] = []
+    for index, entry in enumerate(spec):
+        where = f"contacts[{index}]"
+        if not isinstance(entry, dict):
+            raise ValidationError(f"{where} must be an object")
+        raw_name = entry.get("name")
+        if isinstance(raw_name, dict):
+            formatted = raw_name.get("formatted_name")
+            first = _optional_text(
+                raw_name.get("first_name"), f"{where}.name.first_name", limit=_CONTACT_NAME_MAX
+            )
+            last = _optional_text(
+                raw_name.get("last_name"), f"{where}.name.last_name", limit=_CONTACT_NAME_MAX
+            )
+        else:
+            formatted, first, last = raw_name, None, None
+        name: dict[str, Any] = {
+            "formatted_name": _required_text(formatted, f"{where}.name", limit=_CONTACT_NAME_MAX)
+        }
+        if first:
+            name["first_name"] = first
+        if last:
+            name["last_name"] = last
+        raw_phones = entry.get("phones")
+        if not isinstance(raw_phones, list) or not raw_phones:
+            raise ValidationError(f"{where}.phones: give at least one phone number")
+        if len(raw_phones) > _MAX_PHONES:
+            raise ValidationError(f"{where}.phones: at most {_MAX_PHONES} numbers")
+        phones = []
+        for phone in raw_phones:
+            value = phone.get("phone") if isinstance(phone, dict) else phone
+            phones.append(
+                {"phone": _required_text(value, f"{where}.phones", limit=_CONTACT_PHONE_MAX)}
+            )
+        card: dict[str, Any] = {"name": name, "phones": phones}
+        email = _optional_text(entry.get("email"), f"{where}.email", limit=_CONTACT_EMAIL_MAX)
+        if email:
+            if "@" not in email:
+                raise ValidationError(f"{where}.email must be an email address")
+            card["emails"] = [{"email": email}]
+        org = _optional_text(entry.get("org"), f"{where}.org", limit=_CONTACT_ORG_MAX)
+        if org:
+            card["org"] = {"company": org}
+        out.append(card)
+    return out
+
+
+def contacts_preview(contacts: list[dict]) -> str:
+    """The one line kept as the message body for shared contact cards."""
+    lines = []
+    for card in contacts:
+        name = (card.get("name") or {}).get("formatted_name") or ""
+        phone = ((card.get("phones") or [{}])[0]).get("phone") or ""
+        lines.append(" ".join(part for part in (name, phone) if part))
+    return "\n".join(line for line in lines if line) or "[contacts]"

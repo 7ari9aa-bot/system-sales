@@ -52,6 +52,7 @@ import ChatHeader from "./whatsapp/ChatHeader";
 import Composer from "./whatsapp/Composer";
 import TemplatePicker from "./whatsapp/TemplatePicker";
 import InteractiveComposer from "./whatsapp/InteractiveComposer";
+import { ShareContactDialog, ShareLocationDialog } from "./whatsapp/ShareDialogs";
 import { composerAvailability } from "./whatsapp/composerState";
 import AttachPreview from "./whatsapp/AttachPreview";
 import VoiceRecorder from "./whatsapp/VoiceRecorder";
@@ -179,6 +180,8 @@ export default function ChannelChat({
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [interactiveOpen, setInteractiveOpen] = useState(false);
+  const [shareLocationOpen, setShareLocationOpen] = useState(false);
+  const [shareContactOpen, setShareContactOpen] = useState(false);
   // A send refusal belongs to the surface that sent it. Opening a send dialog
   // drops any earlier refusal (e.g. a typed-text failure) so it never reads as
   // a template/interactive failure inside the dialog, and closing the dialog
@@ -188,6 +191,10 @@ export default function ChannelChat({
   const closeTemplates = () => { onDismissSendError?.(); setTemplatesOpen(false); };
   const openInteractive = () => { onDismissSendError?.(); setInteractiveOpen(true); };
   const closeInteractive = () => { onDismissSendError?.(); setInteractiveOpen(false); };
+  const openShareLocation = () => { onDismissSendError?.(); setShareLocationOpen(true); };
+  const closeShareLocation = () => { onDismissSendError?.(); setShareLocationOpen(false); };
+  const openShareContact = () => { onDismissSendError?.(); setShareContactOpen(true); };
+  const closeShareContact = () => { onDismissSendError?.(); setShareContactOpen(false); };
   // WhatsApp only: the file the agent picked (or the voice note just recorded),
   // shown in a preview until Send uploads it and sends the message.
   const [attachment, setAttachment] = useState(null); // { file, kind, asSticker, audioUrl? }
@@ -214,6 +221,34 @@ export default function ChannelChat({
     api(`/customers/${waCustomerId}`).then((row) => { if (alive) setWaCustomer(row); }).catch(() => { if (alive) setWaCustomer(null); });
     return () => { alive = false; };
   }, [contactDrawerOpen, channel.id, waCustomerId]);
+
+  // Meta's block list for this customer, read only while the panel is open.
+  // A failed read leaves the rows enabled and the server as the judge.
+  const [waBlockState, setWaBlockState] = useState(null);
+  useEffect(() => {
+    setWaBlockState(null);
+    if (!contactDrawerOpen || channel.id !== "whatsapp" || !conversation?.id) return undefined;
+    let alive = true;
+    api(`/conversations/${conversation.id}/block-state`)
+      .then((row) => { if (alive) setWaBlockState(row); })
+      .catch(() => { if (alive) setWaBlockState(null); });
+    return () => { alive = false; };
+  }, [contactDrawerOpen, channel.id, conversation?.id]);
+
+  async function handleWaBlock(action, { report = false, alsoBlock = false } = {}) {
+    try {
+      const result = await api(`/conversations/${conversation.id}/block`, {
+        method: "POST",
+        body: { action, report, also_block: alsoBlock },
+      });
+      if (result && typeof result.blocked === "boolean") {
+        setWaBlockState((previous) => ({ ...(previous || {}), blocked: result.blocked }));
+      }
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: e?.message || (lang === "ar" ? "تعذر تنفيذ الإجراء على واتساب." : "WhatsApp refused that action.") };
+    }
+  }
 
   async function toggleBuyBlock(block) {
     if (!waCustomerId) return;
@@ -909,6 +944,30 @@ export default function ChannelChat({
         />
       )}
 
+      {isWhatsApp && (
+        <ShareLocationDialog
+          open={shareLocationOpen}
+          lang={lang}
+          fontFamily={WHATSAPP_FONT}
+          windowOpen={composerAvailability({ lastCustomerMessageAt: conversation.lastCustomerMessageAt, now: new Date() }).canType}
+          sendError={sendError}
+          onClose={closeShareLocation}
+          onSend={async (location) => (await onSend?.(conversation.id, "", { location })) !== false}
+        />
+      )}
+
+      {isWhatsApp && (
+        <ShareContactDialog
+          open={shareContactOpen}
+          lang={lang}
+          fontFamily={WHATSAPP_FONT}
+          windowOpen={composerAvailability({ lastCustomerMessageAt: conversation.lastCustomerMessageAt, now: new Date() }).canType}
+          sendError={sendError}
+          onClose={closeShareContact}
+          onSend={async (contacts) => (await onSend?.(conversation.id, "", { contacts })) !== false}
+        />
+      )}
+
       {isWhatsApp && attachment && (
         <AttachPreview
           file={attachment.file}
@@ -1019,7 +1078,7 @@ export default function ChannelChat({
         )}
       {/* One error, one place: while a send dialog is open it shows the
           refusal itself, so this strip stays out of the way. */}
-      {(actionError || (sendError && !templatesOpen && !interactiveOpen)) && (
+      {(actionError || (sendError && !templatesOpen && !interactiveOpen && !shareLocationOpen && !shareContactOpen)) && (
         <div role="alert" className="mx-3 mb-2 flex shrink-0 items-start justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive">
           <span>{actionError || sendError}</span>
           <button type="button" aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} onClick={() => { setActionError(""); onDismissSendError?.(); }} className="grid h-6 w-6 shrink-0 place-items-center rounded-full hover:bg-[var(--ch-hover-overlay)]"><X className="h-4 w-4" /></button>
@@ -1055,6 +1114,8 @@ export default function ChannelChat({
             onStartVoice={() => { setAttachError(""); setIsRecordingVoice(true); }}
             onOpenTemplates={openTemplates}
             onOpenInteractive={openInteractive}
+            onOpenLocation={openShareLocation}
+            onOpenContact={openShareContact}
           />
         ) : isTelegram ? (
           <div dir="ltr" className="flex min-h-10 items-end gap-1 rounded-md bg-[var(--tg-panel)] px-2 py-0.5 sm:min-h-11 sm:gap-3 sm:px-3" style={{ boxShadow: "0 1px 2px var(--ch-shadow-ring)" }}>
@@ -1387,6 +1448,8 @@ export default function ChannelChat({
             onClose={() => setContactDrawerOpen(false)}
             onChange={(body) => onListStateChange?.(conversation, body)}
             onToggleBuyBlock={waCustomerId ? toggleBuyBlock : undefined}
+            blockState={waBlockState}
+            onBlock={handleWaBlock}
             onOpenImage={(id) => { setContactDrawerOpen(false); setViewerId(id); }}
             onOpenCustomerProfile={waCustomerId ? () => {
               setContactDrawerOpen(false);
@@ -1749,9 +1812,9 @@ function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null,
       const isName = !m.fileName && looksLikeFileName(caption);
       media = withCaption(<DocumentBody src={mediaUrl} label={m.fileName || (isName ? caption : "")} lang={_lang} out={out} />, isName ? "" : caption);
     } else if (kind === "location") {
-      media = withCaption(<LocationBody body={m.text} lang={_lang} />, "");
+      media = withCaption(<LocationBody body={m.text} lang={_lang} structured={m.structured} />, "");
     } else if (kind === "contact") {
-      media = withCaption(<ContactBody body={m.text} lang={_lang} />, "");
+      media = withCaption(<ContactBody body={m.text} lang={_lang} structured={m.structured} />, "");
     } else if (kind === "interactive") {
       media = withCaption(<InteractiveBody message={m.interactive} lang={_lang} />, "");
     } else if (kind === "order") {
@@ -2066,9 +2129,9 @@ function GenericBubbleBody({ m, out, lang, mediaUrl, isAudio, checkColor, onOpen
     const isName = !m.fileName && looksLikeFileName(caption);
     body = <DocumentBody src={mediaUrl} label={m.fileName || (isName ? caption : "")} lang={lang} out={out} />;
   } else if (kind === "location") {
-    body = <LocationBody body={m.text} lang={lang} />;
+    body = <LocationBody body={m.text} lang={lang} structured={m.structured} />;
   } else if (kind === "contact") {
-    body = <ContactBody body={m.text} lang={lang} />;
+    body = <ContactBody body={m.text} lang={lang} structured={m.structured} />;
   } else if (kind === "interactive") {
     body = <InteractiveBody message={m.interactive} lang={lang} />;
   } else if (kind === "order") {

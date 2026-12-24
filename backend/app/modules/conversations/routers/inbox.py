@@ -108,6 +108,31 @@ def _send_error_code(error: str | None) -> int | None:
     return int(match.group(1)) if match else None
 
 
+def _is_single_emoji(value: str) -> bool:
+    """One emoji, any emoji — WhatsApp's rule for a reaction.
+
+    A single emoji is not a single code point: ❤️ is a heart plus a variation
+    selector, 👨‍👩‍👧 is joined with ZWJs, 👍🏽 carries a skin tone, 🇪🇬 is two
+    regional indicators and 1️⃣ is a digit plus a keycap mark. Those joiners
+    and modifiers are not counted; what remains must be exactly one base
+    (two for a flag), and plain letters/digits/punctuation never count.
+    """
+    if any(ch.isspace() for ch in value):
+        return False
+    joiners = {"\u200d", "\ufe0f", "\u20e3"}
+    bases = [ch for ch in value if ch not in joiners and not ("\U0001f3fb" <= ch <= "\U0001f3ff")]
+    if not bases:
+        return False
+    if all("\U0001f1e6" <= ch <= "\U0001f1ff" for ch in bases):
+        return len(bases) == 2  # a flag
+    if len(bases) == 1 and bases[0] in "0123456789#*":
+        return "\u20e3" in value  # a keycap, not a typed digit
+    # ZWJ sequences (families, professions) are one emoji with several bases.
+    if "\u200d" in value:
+        return all(ord(ch) > 0x2000 for ch in bases)
+    return len(bases) == 1 and ord(bases[0]) > 0x2000
+
+
 async def _allowed_channels(ctx: TenantContext) -> set[str] | None:
     return await _channel_access.allowed_providers(
         ctx.session, ctx.tenant_id, ctx.user.id, ctx.role_code
@@ -564,6 +589,27 @@ def _present_structured(m) -> dict | None:
     changed) falls back to its plain text instead of failing the thread.
     """
     if m.direction != "inbound":
+        # What WE shared (the shop's location, a contact card) is rebuilt from
+        # the spec stored at send time through the same builders Meta got, so
+        # the bubble draws the real card instead of the one-line preview text.
+        stored = getattr(m, "provider_metadata", None)
+        meta = stored if isinstance(stored, dict) else {}
+        from app.modules.conversations.gateway.whatsapp_structured import (
+            build_contacts,
+            build_location,
+            parse_contacts,
+            parse_location,
+        )
+
+        try:
+            if m.content_type == "location" and meta.get("location"):
+                location = parse_location({"location": build_location(meta["location"])})
+                return {"type": "location", **location} if location else None
+            if m.content_type == "contact" and meta.get("contacts"):
+                contacts = parse_contacts({"contacts": build_contacts(meta["contacts"])})
+                return {"type": "contacts", "contacts": contacts} if contacts else None
+        except ValidationError:
+            return None
         return None
     payload = m.payload if isinstance(m.payload, dict) else {}
     from app.modules.conversations.gateway.whatsapp_structured import structured_payload
@@ -825,12 +871,50 @@ async def send_message(
                     "حالة الطلب order_status مرتبطة بـWhatsApp Payments غير المتاحة "
                     "للأرقام المصرية — أرسل تحديث الطلب كقالب utility"
                 )
+    shared_text: str | None = None
+    shared_kwargs: dict = {}
+    if body.location is not None or body.contacts is not None:
+        if conversation.channel != "whatsapp":
+            raise ValidationError("a location or contact card can only be sent on WhatsApp")
+        if body.location is not None and body.contacts is not None:
+            raise ValidationError("send a location or a contact card, not both")
+        if (
+            body.body
+            or body.template_name
+            or body.media_id is not None
+            or instagram_extra
+            or quick_replies
+            or interactive_text is not None
+        ):
+            raise ValidationError("a location or contact card carries nothing else")
+        from app.modules.conversations.gateway.whatsapp_structured import (
+            build_contacts,
+            build_location,
+            contacts_preview,
+            location_preview,
+        )
+
+        if body.location is not None:
+            location = build_location(body.location)  # raises, naming the bad field
+            shared_text = location_preview(location)
+            shared_kwargs = {
+                "content_type": "location",
+                "provider_metadata": {"location": location},
+            }
+        else:
+            contacts = build_contacts(body.contacts)
+            shared_text = contacts_preview(contacts)
+            shared_kwargs = {
+                "content_type": "contact",
+                "provider_metadata": {"contacts": contacts},
+            }
     if (
         not body.body
         and not body.template_name
         and body.media_id is None
         and not instagram_extra
         and interactive_text is None
+        and shared_text is None
     ):
         raise ValidationError("message needs body, media_id or template_name")
     if body.media_id is not None and body.template_name:
@@ -886,6 +970,9 @@ async def send_message(
             "content_type": "interactive",
             "provider_metadata": {"interactive": body.interactive},
         }
+    elif shared_text is not None:
+        caption = shared_text
+        media_kwargs = shared_kwargs
     if body.media_id is not None:
         media = await OutboundMediaService.claim(
             ctx.session, ctx.tenant_id, media_id=body.media_id, conversation_id=conversation_id
@@ -990,7 +1077,7 @@ async def react_to_message(
     if conversation.channel not in ("whatsapp", "instagram", "messenger"):
         raise ValidationError("reactions are only supported on WhatsApp, Instagram and Messenger")
     emoji = body.emoji.strip()
-    if any(ch.isspace() for ch in emoji) or any(ch.isalnum() and ch.isascii() for ch in emoji):
+    if emoji and not _is_single_emoji(emoji):
         raise ValidationError("reaction must be a single emoji")
     if conversation.channel == "messenger" and emoji and emoji not in SENDABLE_REACTIONS:
         # Messenger takes a reaction as a sender action naming one of its six emoji, and Meta

@@ -14,6 +14,14 @@ const server = (name) => {
   return Number(m[1]);
 };
 
+const FLOWS = resolve(__dirname, "../../../../../backend/app/modules/conversations/gateway/whatsapp_flows.py");
+const flowsSource = readFileSync(FLOWS, "utf8");
+const flowServer = (name) => {
+  const m = flowsSource.match(new RegExp(`^${name}\\s*=\\s*(\\d+)`, "m"));
+  if (!m) throw new Error(`${name} not found in whatsapp_flows.py`);
+  return Number(m[1]);
+};
+
 const PAIRS = {
   footer: "FOOTER_MAX",
   headerText: "HEADER_TEXT_MAX",
@@ -32,13 +40,25 @@ const PAIRS = {
   ctaBody: "CTA_BODY_MAX",
   ctaLabel: "CTA_LABEL_MAX",
   url: "CTA_URL_MAX",
+  productBody: "PRODUCT_BODY_MAX",
+  retailerId: "PRODUCT_RETAILER_ID_MAX",
+  catalogId: "CATALOG_ID_MAX",
+  productSections: "PRODUCT_SECTIONS_MAX",
+  productSectionTitle: "PRODUCT_SECTION_TITLE_MAX",
+  productItems: "PRODUCT_ITEMS_MAX",
+  locationBody: "LOCATION_BODY_MAX",
 };
 
 describe("the form's limits are the server's", () => {
   test.each(Object.entries(PAIRS))("%s", (key, constant) => {
     expect(LIMITS[key]).toBe(server(constant));
   });
+  test("flow limits live in whatsapp_flows.py and match too", () => {
+    expect(LIMITS.flowBody).toBe(flowServer("FLOW_BODY_MAX"));
+    expect(LIMITS.flowCta).toBe(flowServer("FLOW_CTA_MAX"));
+    expect(LIMITS.flowId).toBe(flowServer("FLOW_TOKEN_MAX") + 0); // ids share the 256 ceiling
+  });
   test("every limit the form has is compared, so a new one cannot slip in unchecked", () => {
-    expect(Object.keys(LIMITS).sort()).toEqual(Object.keys(PAIRS).sort());
+    expect(Object.keys(LIMITS).sort()).toEqual([...Object.keys(PAIRS), "flowBody", "flowCta", "flowId"].sort());
   });
 });

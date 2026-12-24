@@ -1021,6 +1021,34 @@ class ConversationService:
         return conversation
 
     @staticmethod
+    async def send_product_card(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        conversation,
+        *,
+        actor_user_id: uuid.UUID | None,
+        variant_id: uuid.UUID,
+        lang: str = "ar",
+        sender_type: str = "agent",
+    ) -> dict:
+        """The product card, through the one service that builds it.
+
+        Exists so callers outside this module (the customer agent) send the
+        same card staff send without importing the inbox-tools module.
+        """
+        from app.modules.conversations.inbox_tools import ProductCardService
+
+        return await ProductCardService.send(
+            session,
+            tenant_id,
+            conversation,
+            actor_user_id=actor_user_id,
+            variant_id=variant_id,
+            lang=lang,
+            sender_type=sender_type,
+        )
+
+    @staticmethod
     async def audit(
         session: AsyncSession,
         tenant_id: uuid.UUID,

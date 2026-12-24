@@ -250,6 +250,10 @@ def outbound_meta(message: Message, *, media_meta: dict, reply_to_provider_id: s
         meta["human_agent"] = True
     if stored.get("interactive"):
         meta["interactive"] = stored["interactive"]
+    if stored.get("location"):
+        meta["location"] = stored["location"]
+    if stored.get("contacts"):
+        meta["contacts"] = stored["contacts"]
     if reply_to_provider_id:
         key = (
             "reaction_to_provider_id"

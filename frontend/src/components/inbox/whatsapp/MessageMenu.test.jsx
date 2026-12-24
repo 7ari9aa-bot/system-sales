@@ -59,3 +59,10 @@ describe("WhatsAppBubble menu entry", () => {
     expect(bubble({}, { onReply() {}, onReact() {} })).not.toContain('role="menu"');
   });
 });
+
+describe("any-emoji reactions", () => {
+  test("the + opens the full picker; without reaction rights there is no pill at all", () => {
+    expect(menu()).toContain('data-testid="reaction-more"');
+    expect(menu({ canReact: false })).not.toContain('data-testid="reaction-more"');
+  });
+});

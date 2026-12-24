@@ -94,3 +94,22 @@ describe("ContactInfoPanel", () => {
     expect(html({ conversation: null })).toBe("");
   });
 });
+
+describe("WhatsApp block and report", () => {
+  test("block and report rows appear only when wired, in red", () => {
+    expect(html()).not.toContain('data-testid="info-block"');
+    const out = html({ onBlock: async () => ({ ok: true }), blockState: { blocked: false, can_block: true, can_unblock: true } });
+    expect(out).toContain('data-testid="info-block"');
+    expect(out).toContain('data-testid="info-report"');
+    expect(out).toContain("Block");
+    expect(out).toContain("Report spam");
+  });
+  test("a blocked customer gets Unblock, and the 24-hour rule is named outside it", () => {
+    const blocked = html({ onBlock: async () => ({ ok: true }), blockState: { blocked: true, can_block: false, can_unblock: true } });
+    expect(blocked).toContain('data-testid="info-unblock"');
+    expect(blocked).toContain("blocked on WhatsApp");
+    const outside = html({ onBlock: async () => ({ ok: true }), blockState: { blocked: false, can_block: false, can_unblock: false } });
+    expect(outside).toContain('data-testid="info-block-window"');
+    expect(outside).toContain("24 hours");
+  });
+});

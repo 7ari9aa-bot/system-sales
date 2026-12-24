@@ -271,6 +271,7 @@ const DashboardRoutes = () => (
           <Route path="/settings/channels" element={<redesignLazyPages.channels />} />
           <Route path="/settings/channels/messenger-profile" element={<redesignLazyPages.channels section="messenger" />} />
           <Route path="/settings/channels/whatsapp-templates" element={<redesignLazyPages.channels section="whatsapp-templates" />} />
+          <Route path="/settings/channels/whatsapp-profile" element={<redesignLazyPages.channels section="whatsapp-profile" />} />
           <Route path="/settings/channels/manual-connect" element={<redesignLazyPages.channels section="manual" />} />
           <Route path="/settings/channels/inbox-tools" element={<redesignLazyPages.channels section="inbox-tools" />} />
           <Route path="/settings/notifications" element={<redesignLazyPages.notifications />} />

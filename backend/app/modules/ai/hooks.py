@@ -1247,6 +1247,27 @@ async def _do_auto_reply(
         )
         return
 
+    # WhatsApp dressing (size buttons/list) derived from this turn's tool
+    # evidence. When the reply fits Meta's interactive body limit it IS the
+    # interactive message; a longer reply goes as text first and the choices
+    # follow under a short prompt, so nothing the model said is truncated.
+    interactive_spec = outcome.interactive if conversation.channel == "whatsapp" else None
+    interactive_followup = None
+    reply_kwargs: dict = {}
+    if interactive_spec:
+        limit = 4096 if interactive_spec.get("kind") == "list" else 1024
+        if len(outcome.reply) <= limit:
+            reply_kwargs = {
+                "body": outcome.interactive_preview or outcome.reply,
+                "content_type": "interactive",
+                "provider_metadata": {"interactive": interactive_spec},
+            }
+        else:
+            ar = not (customer_locale or "").lower().startswith("en")
+            interactive_followup = {
+                **interactive_spec,
+                "body": "اختار المقاس المناسب" if ar else "Choose your size",
+            }
     try:
         message = await ConversationService.add_message(
             session,
@@ -1254,8 +1275,9 @@ async def _do_auto_reply(
             conversation_id=conversation_id,
             direction="outbound",
             sender_type="ai",
-            body=outcome.reply,
+            body=reply_kwargs.pop("body", outcome.reply),
             reply_to_message_id=reply_anchor.id,
+            **reply_kwargs,
         )
     except OutboundBlockedError as exc:
         # §30: outside the customer-service window a free-form AI reply is not
@@ -1305,7 +1327,72 @@ async def _do_auto_reply(
         )
         return
 
-    if not outcome.media:
+    if interactive_followup:
+        followup_preview = "\n".join(
+            [interactive_followup["body"]]
+            + (
+                [f"[ {size} ]" for size in outcome.interactive_sizes]
+                if interactive_followup.get("kind") == "buttons"
+                else [f"[ {interactive_followup.get('button', '')} ]"]
+                + [f"- {size}" for size in outcome.interactive_sizes]
+            )
+        )
+        try:
+            followup = await ConversationService.add_message(
+                session,
+                tenant_id,
+                conversation_id=conversation_id,
+                direction="outbound",
+                sender_type="ai",
+                body=followup_preview,
+                content_type="interactive",
+                provider_metadata={"interactive": interactive_followup},
+                reply_to_message_id=reply_anchor.id,
+            )
+            await add_outbox_event(
+                session,
+                aggregate_type="message",
+                aggregate_id=followup.id,
+                event_type="message.outbound",
+                tenant_id=tenant_id,
+                payload={
+                    "message_id": str(followup.id),
+                    "conversation_id": str(conversation_id),
+                },
+                aggregate_version=1,
+            )
+        except OutboundBlockedError as exc:
+            logger.warning(
+                "ai.interactive_send_blocked conversation=%s reason=%s",
+                conversation_id,
+                exc.message,
+            )
+
+    # The product card staff send, sent by the agent when the customer asked
+    # to see the product/price. It carries the photo, so the loose photos
+    # below are skipped when it goes out — one card, not a card plus dupes.
+    card_sent = False
+    if outcome.product_card_variant_id and conversation.channel == "whatsapp":
+        try:
+            async with session.begin_nested():
+                await ConversationService.send_product_card(
+                    session,
+                    tenant_id,
+                    conversation,
+                    actor_user_id=None,
+                    variant_id=uuid.UUID(outcome.product_card_variant_id),
+                    lang="en" if (customer_locale or "").lower().startswith("en") else "ar",
+                    sender_type="ai",
+                )
+            card_sent = True
+        except Exception as exc:  # noqa: BLE001 - the text reply already went out
+            logger.warning(
+                "ai.product_card_failed conversation=%s reason=%s",
+                conversation_id,
+                exc,
+            )
+
+    if card_sent or not outcome.media:
         return
 
     async def send_media() -> None:

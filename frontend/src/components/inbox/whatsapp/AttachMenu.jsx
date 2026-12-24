@@ -1,9 +1,9 @@
 import React, { useEffect, useRef } from "react";
-import { CameraIcon, FileIcon, ListIcon } from "./icons";
+import { CameraIcon, FileIcon, ListIcon, PinIcon, UserIcon } from "./icons";
 
 const WORDS = {
-  ar: { menu: "إرفاق", document: "مستند", media: "صور وفيديو", sticker: "ملصق", camera: "كاميرا", template: "قالب", interactive: "أزرار أو قائمة" },
-  en: { menu: "Attach", document: "Document", media: "Photos & videos", sticker: "Sticker", camera: "Camera", template: "Template", interactive: "Buttons or list" },
+  ar: { menu: "إرفاق", document: "مستند", media: "صور وفيديو", sticker: "ملصق", camera: "كاميرا", template: "قالب", interactive: "رسالة تفاعلية", location: "الموقع", contact: "جهة اتصال" },
+  en: { menu: "Attach", document: "Document", media: "Photos & videos", sticker: "Sticker", camera: "Camera", template: "Template", interactive: "Interactive message", location: "Location", contact: "Contact" },
 };
 
 const DOCUMENT_ACCEPT = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,application/pdf,text/plain";
@@ -14,7 +14,7 @@ const MEDIA_ACCEPT = "image/jpeg,image/png,image/webp,video/mp4,video/3gpp";
  * the browser's own file picker; the picked file goes to the preview, never
  * straight to the customer.
  */
-export default function AttachMenu({ open, onClose, onPick, onOpenTemplates, onOpenInteractive, lang = "ar" }) {
+export default function AttachMenu({ open, onClose, onPick, onOpenTemplates, onOpenInteractive, onOpenLocation, onOpenContact, lang = "ar" }) {
   const w = WORDS[lang] || WORDS.en;
   const ref = useRef(null);
   const docRef = useRef(null);
@@ -55,6 +55,16 @@ export default function AttachMenu({ open, onClose, onPick, onOpenTemplates, onO
           <button type="button" role="menuitem" className={item} data-testid="attach-sticker" onClick={() => stickerRef.current?.click()}>
             <span className="grid h-9 w-9 place-items-center rounded-full bg-[#02a698] text-lg text-white" aria-hidden="true">☺</span>{w.sticker}
           </button>
+          {onOpenContact && (
+            <button type="button" role="menuitem" className={item} data-testid="attach-contact" onClick={() => { onClose?.(); onOpenContact(); }}>
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-[#0795dc] text-white"><UserIcon size={20} /></span>{w.contact}
+            </button>
+          )}
+          {onOpenLocation && (
+            <button type="button" role="menuitem" className={item} data-testid="attach-location" onClick={() => { onClose?.(); onOpenLocation(); }}>
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-[#1fa855] text-white"><PinIcon size={20} /></span>{w.location}
+            </button>
+          )}
           {onOpenInteractive && (
             <button type="button" role="menuitem" className={item} data-testid="attach-interactive" onClick={() => { onClose?.(); onOpenInteractive(); }}>
               <span className="grid h-9 w-9 place-items-center rounded-full bg-[#0a7cff] text-white"><ListIcon size={20} /></span>{w.interactive}

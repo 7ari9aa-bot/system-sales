@@ -68,6 +68,9 @@ from app.modules.conversations.routers.webhooks import (
     verify_webhook,
     webhook_router,
 )
+from app.modules.conversations.routers.whatsapp_account import (
+    router as _whatsapp_account_router,
+)
 from app.modules.conversations.routers.whatsapp_commerce import (
     router as _whatsapp_commerce_router,
 )
@@ -82,6 +85,7 @@ router.routes.extend(_facebook_pages_router.routes)
 router.routes.extend(_messenger_profile_router.routes)
 router.routes.extend(_whatsapp_flows_router.routes)
 router.routes.extend(_whatsapp_commerce_router.routes)
+router.routes.extend(_whatsapp_account_router.routes)
 
 __all__ = [
     "AssignRequest",

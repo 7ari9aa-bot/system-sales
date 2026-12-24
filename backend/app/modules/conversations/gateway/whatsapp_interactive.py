@@ -355,6 +355,18 @@ def _flow(spec: dict) -> dict:
     """A WhatsApp Flow message. The shapes and limits live in whatsapp_flows."""
     from app.modules.conversations.gateway.whatsapp_flows import build_flow_message
 
+    # The composer sends the header/footer shape every other kind uses
+    # (header {type: text, text}, footer string); the older flat
+    # header_text/footer_text keys keep working for stored specs.
+    header = spec.get("header")
+    header_text = spec.get("header_text")
+    if isinstance(header, dict):
+        if header.get("type") not in (None, "text"):
+            raise ValidationError("header of a flow can only be text")
+        header_text = header.get("text")
+    footer = spec.get("footer")
+    footer_text = footer if isinstance(footer, str) else spec.get("footer_text")
+
     return build_flow_message(
         body=str(spec.get("body") or ""),
         flow_cta=str(spec.get("cta") or spec.get("flow_cta") or ""),
@@ -363,8 +375,8 @@ def _flow(spec: dict) -> dict:
         flow_token=spec.get("flow_token"),
         screen=spec.get("screen"),
         screen_data=spec.get("screen_data"),
-        header_text=spec.get("header_text"),
-        footer_text=spec.get("footer_text"),
+        header_text=header_text,
+        footer_text=footer_text,
         mode=spec.get("mode"),
     )
 

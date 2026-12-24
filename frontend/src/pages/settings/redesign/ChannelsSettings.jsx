@@ -60,7 +60,7 @@ import { SettingsButton, SettingsTextInput, SettingsNotice, Field } from "@/comp
 import { Switch } from "@/components/ui/switch";
 import WhatsAppTemplatesManager from "./WhatsAppTemplatesManager";
 import WhatsAppFlowsCatalog from "./WhatsAppFlowsCatalog";
-import InboxToolsSettings from "./InboxToolsSettings";
+import WhatsAppBusinessProfile from "./WhatsAppBusinessProfile";import InboxToolsSettings from "./InboxToolsSettings";
 
 /** The six channels, in the order HAMED named them. */
 export const CHANNEL_ORDER = ["facebook", "messenger", "whatsapp", "instagram", "telegram", "webchat"];
@@ -177,7 +177,7 @@ export function webchatSnippet(publicKey, lang = "ar") {
   return `<iframe src="${src}" title="FIHRIST chat" style="position:fixed;bottom:0;inset-inline-end:0;width:392px;max-width:100vw;height:620px;max-height:100vh;border:0;background:transparent;z-index:2147483000" loading="lazy"></iframe>`;
 }
 
-export const CHANNEL_SECTIONS = ["list", "messenger", "whatsapp-templates", "manual", "inbox-tools"];
+export const CHANNEL_SECTIONS = ["list", "messenger", "whatsapp-templates", "whatsapp-profile", "manual", "inbox-tools"];
 
 export function ChannelsSettings({ openChannel, subscription: subscriptionProp = null, section: sectionProp = "list" } = {}) {
   const section = CHANNEL_SECTIONS.includes(sectionProp) ? sectionProp : "list";
@@ -889,6 +889,12 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
               desc: t("rd.channels.whatsapp.templates.desc"),
             },
             {
+              to: "/settings/channels/whatsapp-profile",
+              testId: "rd-channels-link-whatsapp-profile",
+              label: t("rd.channels.whatsapp.profile.title"),
+              desc: t("rd.channels.whatsapp.profile.desc"),
+            },
+            {
               to: "/instagram/settings",
               testId: "rd-channels-link-instagram-ice",
               label: t("rd.channels.instagram.ice"),
@@ -1009,6 +1015,12 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
         <div className="mt-4 border-t border-border/60 pt-3">
           <WhatsAppFlowsCatalog whatsappConnected={Boolean(whatsapp?.connected)} />
         </div>
+      </Card>
+      )}
+
+      {section === "whatsapp-profile" && (
+      <Card title={t("rd.channels.whatsapp.profile.title")} desc={t("rd.channels.whatsapp.profile.desc")} data-testid="rd-wa-profile" pad>
+        <WhatsAppBusinessProfile whatsappConnected={Boolean(whatsapp?.connected)} />
       </Card>
       )}
 

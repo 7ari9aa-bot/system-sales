@@ -115,7 +115,7 @@ function toMessage(message, lang = "ar") {
     interactive: message.interactive || null,
     order: message.order || null,
     call: message.call || null,
-  };
+    structured: message.structured || null,  };
 }
 
 function toConversation(row, channel, t, lang = "ar") {
@@ -1226,7 +1226,7 @@ export function InboxProvider({ children }) {
     setSendingIds((prev) => new Set(prev).add(conversationId));
     setError(null);
     try {
-      const result = await sendReply(conversationId, opts.template || opts.interactive ? "" : text, { replyToId: opts.replyTo?.id || null, mediaId: opts.mediaId || null, heart: Boolean(opts.heart), sharePostId: opts.sharePostId || null, quickReplies: opts.quickReplies || null, templateName: opts.template?.name || null, templateVars: opts.template?.vars || null, templateLanguage: opts.template?.language || null, interactive: opts.interactive || null });
+      const result = await sendReply(conversationId, opts.template || opts.interactive || opts.location || opts.contacts ? "" : text, { replyToId: opts.replyTo?.id || null, mediaId: opts.mediaId || null, heart: Boolean(opts.heart), sharePostId: opts.sharePostId || null, quickReplies: opts.quickReplies || null, templateName: opts.template?.name || null, templateVars: opts.template?.vars || null, templateLanguage: opts.template?.language || null, interactive: opts.interactive || null, location: opts.location || null, contacts: opts.contacts || null });
       if (!result.ok) {
         setError(result.error);
         return false;
@@ -1254,11 +1254,14 @@ export function InboxProvider({ children }) {
         ...(opts.heart ? { contentType: "sticker" } : {}),
         // Buttons / a list / a link show at once, drawn from what was typed; the reload swaps in the server's copy.
         ...(opts.interactive ? { contentType: "interactive", interactive: toDisplay(opts.interactive) } : {}),
+        // A shared place / contact card shows at once as the same card the reload returns.
+        ...(opts.location ? { contentType: "location", structured: { type: "location", ...opts.location } } : {}),
+        ...(opts.contacts ? { contentType: "contact", structured: { type: "contacts", contacts: opts.contacts.map((c) => ({ name: typeof c.name === "string" ? c.name : c.name?.formatted_name, phones: (c.phones || []).map((ph) => (typeof ph === "string" ? ph : ph.phone)) })) } } : {}),
         // A shared post shows at once as the same card an incoming one draws, until the list reloads from the server.
         ...(opts.sharePostId && opts.sharedPost
           ? { contentType: "share", card: { type: "share", kind: "ig_post", url: opts.sharedPost.permalink || null, title: opts.sharedPost.caption || null } }
           : {}),
-        text: opts.heart ? "\u2764\ufe0f" : (opts.interactive ? previewLines(opts.interactive) : (opts.template?.preview ?? text)),
+        text: opts.heart ? "\u2764\ufe0f" : (opts.interactive ? previewLines(opts.interactive) : opts.location ? `📍 ${opts.location.name || opts.location.address || ""}`.trim() : opts.contacts ? opts.contacts.map((c) => `${typeof c.name === "string" ? c.name : c.name?.formatted_name || ""} ${(c.phones?.[0]?.phone || c.phones?.[0] || "")}`).join("\n") : (opts.template?.preview ?? text)),
         time: displayTime(createdAt),
         createdAt,
         status: sent?.status || "queued",
