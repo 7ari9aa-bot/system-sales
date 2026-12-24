@@ -1185,11 +1185,27 @@ async def close(
 ):
     conversation = await ConversationService.get(ctx.session, ctx.tenant_id, conversation_id)
     await _ensure_channel_access(ctx, conversation)
-    await ConversationService.close(ctx.session, ctx.tenant_id, conversation_id)
+    closed = await ConversationService.close(ctx.session, ctx.tenant_id, conversation_id)
     await ConversationService.audit(
         ctx.session, ctx.tenant_id, ctx.user.id, "conversation.closed", str(conversation_id)
     )
-    return {"ok": True}
+    return {"ok": True, "status": closed.status}
+
+
+@router.post("/conversations/{conversation_id}/reopen")
+async def reopen(
+    conversation_id: uuid.UUID,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    """Undo a close. Same grant and channel check as closing: the person who
+    may resolve a conversation may also bring it back."""
+    conversation = await ConversationService.get(ctx.session, ctx.tenant_id, conversation_id)
+    await _ensure_channel_access(ctx, conversation)
+    reopened = await ConversationService.reopen(ctx.session, ctx.tenant_id, conversation_id)
+    await ConversationService.audit(
+        ctx.session, ctx.tenant_id, ctx.user.id, "conversation.reopened", str(conversation_id)
+    )
+    return {"ok": True, "status": reopened.status}
 
 
 _MUTE_FOR = {"8h": timedelta(hours=8), "1w": timedelta(weeks=1)}
