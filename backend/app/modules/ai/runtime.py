@@ -1147,20 +1147,39 @@ class AgentRunner:
 
     @staticmethod
     def _resolve_system_prompt(agent: Agent, override: str | None = None) -> str:
-        """Resolve the system prompt: override > agent row > registry template > default."""
+        """Resolve the system prompt.
+
+        Override wins. For a CANONICAL kind the base always comes from the
+        current definition template, with only the tenant's own
+        ``[Tenant Instructions]`` suffix taken from the stored row (or from
+        a published version snapshot, which overlays the row in-memory
+        before this runs): the stored copy is frozen at provisioning, so
+        ranking it above the definition meant a prompt fix in code reached
+        no existing shop. Non-canonical kinds keep row > template >
+        default — their prompt is the tenant's to own.
+        """
         if override:
             return override
-        if agent.system_prompt:
-            return agent.system_prompt
-        # Fall back to registry definition if available
         try:
-            from app.modules.ai.core.registry import AgentRegistry
+            from app.modules.ai.core.registry import (
+                AgentRegistry,
+                compose_canonical_system_prompt,
+            )
 
             defn = AgentRegistry.get(agent.kind)
+            if (defn.provisioning_policy or {}).get("is_canonical") and (
+                defn.system_prompt_template or ""
+            ).strip():
+                return compose_canonical_system_prompt(
+                    defn.system_prompt_template, agent.system_prompt
+                )
+            if agent.system_prompt:
+                return agent.system_prompt
             if defn.system_prompt_template:
                 return defn.system_prompt_template
         except (ValueError, Exception):  # noqa: BLE001
-            pass
+            if agent.system_prompt:
+                return agent.system_prompt
         return DEFAULT_SYSTEM_PROMPT
 
     @staticmethod

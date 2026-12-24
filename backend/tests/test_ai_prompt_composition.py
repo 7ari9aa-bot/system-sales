@@ -1,9 +1,10 @@
 """Two-prompt composition (pure, no DB) — the base rules and the store voice.
 
-The owner console edits ``system_prompt`` (canonical instructions and
-prohibitions) and ``persona_prompt`` (agent name, tone, store name) through
-TWO separate controls. The runtime composes base FIRST, persona LAST, and
-either half may be empty — the composition is the only place they meet.
+The runtime composes base FIRST, persona LAST, and either half may be
+empty — the composition is the only place they meet. These cases use a
+non-canonical kind, whose stored ``system_prompt`` IS its base; a canonical
+kind's base comes from the current definition instead (tenant suffix
+preserved), pinned in ``test_agentic_batch_a_fixes.py``.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from app.modules.ai.runtime import AgentRunner
 
 def _agent(**overrides) -> SimpleNamespace:
     fields = dict(
-        kind="customer",
+        kind="merchant",
         system_prompt="القواعد الأساسية: ممنوع البيع.",
         persona_prompt=None,
     )

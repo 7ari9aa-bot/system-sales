@@ -305,6 +305,79 @@ class DeletionService:
         )
         report["steps"].append({"step": "transcripts_anonymized", "rows": result.rowcount or 0})
 
+        # §131: the agent's own trace of this customer. ``agent_runs.input``
+        # carries the customer's message verbatim (and ``output`` the reply),
+        # ``tool_calls.args``/``result`` carry whatever the tools were asked
+        # and answered — order numbers, names, addresses. Anonymising the
+        # transcript while leaving the run trace intact erases the copy the
+        # shop reads and keeps the copy the system wrote. Runs are found by
+        # conversation AND by the customer id stamped into input (a run whose
+        # conversation was never linked still names its subject there). The
+        # rows stay — status/tokens/cost are the shop's aggregate accounting —
+        # with every content-bearing field replaced by an erased marker.
+        # Pending approvals for the same runs/conversations are cancelled and
+        # scrubbed too: a parked approval must never resume into an action
+        # for a customer who asked to be erased.
+        run_scope = (
+            "SELECT id FROM agent_runs WHERE tenant_id = :t AND ("
+            "  conversation_id IN (SELECT id FROM conversations WHERE customer_id = :c)"
+            "  OR input->>'customer_id' = CAST(:c AS text))"
+        )
+        result = await session.execute(
+            text(
+                "UPDATE tool_calls SET args = CAST(:erased AS jsonb), "
+                "result = CASE WHEN result IS NULL THEN NULL "
+                "ELSE CAST(:erased AS jsonb) END, error = NULL "
+                f"WHERE tenant_id = :t AND run_id IN ({run_scope})"
+            ),
+            {"t": tenant_id, "c": customer_id, "erased": '{"erased": true}'},
+        )
+        report["steps"].append({"step": "tool_calls_scrubbed", "rows": result.rowcount or 0})
+        result = await session.execute(
+            text(
+                "UPDATE approval_requests SET payload = CAST(:erased AS jsonb), "
+                "payload_hash = NULL, rejection_reason = NULL, entity_id = 'erased', "
+                "status = CASE WHEN status = 'PENDING' THEN 'CANCELLED' ELSE status END "
+                "WHERE tenant_id = :t AND ("
+                f"  run_id IN ({run_scope})"
+                "  OR conversation_id IN ("
+                "    SELECT id FROM conversations WHERE customer_id = :c))"
+            ),
+            {"t": tenant_id, "c": customer_id, "erased": '{"erased": true}'},
+        )
+        report["steps"].append({"step": "approval_requests_scrubbed", "rows": result.rowcount or 0})
+        # Staff feedback on an AI reply snapshots the customer's message and
+        # the reply verbatim (``ai_reply_feedback.snapshot``) — the same
+        # trace, one table over. Scrubbed before ``agent_runs`` below,
+        # while ``run_scope`` can still find runs by the customer id stamped
+        # into their input. The verdict itself (rating/reason/status) is
+        # aggregate quality accounting and stays.
+        result = await session.execute(
+            text(
+                "UPDATE ai_reply_feedback SET snapshot = CAST(:erased AS jsonb), "
+                "note = NULL "
+                "WHERE tenant_id = :t AND ("
+                f"  run_id IN ({run_scope})"
+                "  OR conversation_id IN ("
+                "    SELECT id FROM conversations WHERE customer_id = :c)"
+                "  OR message_id IN ("
+                "    SELECT id FROM messages WHERE tenant_id = :t AND conversation_id IN ("
+                "      SELECT id FROM conversations WHERE customer_id = :c)))"
+            ),
+            {"t": tenant_id, "c": customer_id, "erased": '{"erased": true}'},
+        )
+        report["steps"].append({"step": "ai_reply_feedback_scrubbed", "rows": result.rowcount or 0})
+        result = await session.execute(
+            text(
+                "UPDATE agent_runs SET input = CAST(:erased AS jsonb), "
+                "output = CASE WHEN output IS NULL THEN NULL "
+                "ELSE CAST(:erased AS jsonb) END, error = NULL "
+                f"WHERE id IN ({run_scope})"
+            ),
+            {"t": tenant_id, "c": customer_id, "erased": '{"erased": true}'},
+        )
+        report["steps"].append({"step": "agent_runs_scrubbed", "rows": result.rowcount or 0})
+
         # §131/§172, and the half `PII_DATA_MAP.md` demands of every store:
         # "storage delete + row delete". The step above only strips the
         # POINTER (`media_url = NULL`); the `attachments` rows still hold the

@@ -43,7 +43,10 @@ async def _agent(db, tenant_id, kind="sales_intelligence", persona=None) -> Agen
         tenant_id=tenant_id,
         name="SI",
         model="fast",
-        system_prompt="analyze",
+        # Canonical shape: stale base copy + tenant suffix. The runtime
+        # re-composes the base from the current definition; "analyze" is
+        # the tenant suffix whose position the ordering test judges.
+        system_prompt="STALE BASE\n\n[Tenant Instructions]\nanalyze",
         persona_prompt=persona,
         kind=kind,
     )
@@ -116,7 +119,9 @@ async def test_the_directive_comes_after_the_rules_and_the_persona(db, tenant_ct
 
 
 async def test_the_customer_agent_never_gets_a_dialect_directive(db, tenant_ctx, monkeypatch):
-    """The customer agent runs through the same runner. It must read exactly what it read before."""
+    """The customer agent runs through the same runner and never gets the
+    owner's dialect directive: current canonical base + tenant suffix +
+    persona, nothing else."""
     from app.modules.ai.runtime import AgentRunner
 
     seen = _record(monkeypatch)
@@ -128,7 +133,10 @@ async def test_the_customer_agent_never_gets_a_dialect_directive(db, tenant_ctx,
     system = _system(seen[0])
     for text in dialect.DIRECTIVES.values():
         assert text not in system
-    assert system == "analyze\n\nشخصية المحل"
+    from app.modules.ai.core.registry import AgentRegistry
+
+    template = AgentRegistry.get("customer").system_prompt_template.strip()
+    assert system == f"{template}\n\n[Tenant Instructions]\nanalyze\n\nشخصية المحل"
 
 
 async def test_owner_notes_still_never_enter_the_system_prompt(db, tenant_ctx, monkeypatch):

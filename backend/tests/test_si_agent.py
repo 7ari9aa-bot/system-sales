@@ -196,18 +196,21 @@ async def test_grounded_answer_passes_through(db, tenant_ctx, monkeypatch):
     assert "1" in " ".join(str(p["value"]) for p in result.facts)
 
 
-async def test_the_si_agent_runs_the_prompt_stored_on_its_row(db, tenant_ctx, monkeypatch):
-    """The agent's own row governs the system prompt — nothing hardcoded here.
+async def test_the_si_agent_runs_the_current_definition_base_plus_tenant_suffix(
+    db, tenant_ctx, monkeypatch
+):
+    """Canonical prompt sync: the base is the CURRENT definition, the row's
+    tenant suffix survives — neither half is inert.
 
-    `run_sales_analysis` used to pass `SI_SYSTEM_PROMPT` as an override, and
-    `_resolve_system_prompt` ranks an override ABOVE the agent row. So the whole
-    Sales Intelligence agent ran on a constant: the stored configuration, a
-    merchant editing the prompt in the UI, and any future prompt rollout could
-    not change one byte of what the model was told.
+    The row copy is frozen at provisioning, so ranking it above the
+    definition meant a prompt fix in code reached no existing shop; passing
+    `SI_SYSTEM_PROMPT` as an override (the older bug) made the tenant's own
+    instructions inert instead. Composition is the contract both ways.
     """
     tenant_id = tenant_ctx.tenant_id
     agent = await _seed(db, tenant_id)
-    assert agent.system_prompt == "analyze"
+    agent.system_prompt = "STALE BASE\n\n[Tenant Instructions]\nanalyze"
+    await db.flush()
 
     seen: list[list[dict]] = []
 
@@ -224,21 +227,15 @@ async def test_the_si_agent_runs_the_prompt_stored_on_its_row(db, tenant_ctx, mo
     assert seen, "the model was never called"
     system_message = seen[0][0]
     assert system_message["role"] == "system"
-    # The row governs: the message is the stored prompt, then the shop's fixed dialect directive,
-    # then today's date, and nothing else. (An override here would make the stored prompt inert.)
     from app.modules.ai.agents.sales_intelligence import dialect
+    from app.modules.ai.agents.sales_intelligence.definition import _DEFINITION
 
     content = system_message["content"]
-    prefix = "analyze\n\n" + dialect.directive_for_shop(None, "EGP")
-    assert content.startswith(prefix), (
-        "the row must govern: an override here makes the stored prompt, every "
-        "merchant edit, and any prompt rollout inert for this agent"
-    )
-    date_block = content[len(prefix) :]
-    assert date_block.startswith("\n\nالنهارده عند صاحب المحل: "), (
-        "after the dialect comes the date block and nothing else"
-    )
-    assert content.startswith(agent.system_prompt)
+    assert "STALE BASE" not in content, "the frozen row copy must not govern the base"
+    assert content.startswith(_DEFINITION.system_prompt_template.strip())
+    assert "[Tenant Instructions]\nanalyze" in content, "the tenant suffix must survive"
+    assert dialect.directive_for_shop(None, "EGP") in content
+    assert "النهارده عند صاحب المحل: " in content
 
 
 async def test_no_tool_results_still_answers_safely(db, tenant_ctx, monkeypatch):

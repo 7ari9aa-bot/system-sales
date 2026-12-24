@@ -89,7 +89,7 @@ async def list_agents(ctx: TenantCtxDep) -> list[AgentOut]:
 @router.post("/agents", status_code=201)
 async def create_agent(ctx: SettingsCtx, body: AgentCreateRequest) -> AgentOut:
     from app.core.errors import ConflictError, ValidationError
-    from app.modules.ai.core.registry import AgentRegistry
+    from app.modules.ai.core.registry import TENANT_INSTRUCTIONS_MARKER, AgentRegistry
     from app.modules.ai.models import AgentTool
 
     defn = AgentRegistry.get_or_none(body.kind)
@@ -118,7 +118,7 @@ async def create_agent(ctx: SettingsCtx, body: AgentCreateRequest) -> AgentOut:
         if body.system_prompt and body.system_prompt.strip():
             custom = body.system_prompt.strip()
             if base and base not in custom:
-                system_prompt = f"{base}\n\n[Tenant Instructions]\n{custom}"
+                system_prompt = f"{base}\n\n{TENANT_INSTRUCTIONS_MARKER}\n{custom}"
             else:
                 system_prompt = custom
         else:
@@ -237,14 +237,14 @@ async def update_agent(
             _validate_voice_id(voice_id)
             fields["voice_id"] = voice_id
         if "system_prompt" in fields and fields["system_prompt"] is not None:
-            from app.modules.ai.core.registry import AgentRegistry
+            from app.modules.ai.core.registry import TENANT_INSTRUCTIONS_MARKER, AgentRegistry
 
             defn = AgentRegistry.get_or_none(agent.kind)
             if defn and (defn.provisioning_policy or {}).get("is_canonical"):
                 base = defn.system_prompt_template
                 custom = fields["system_prompt"].strip()
                 if base and base not in custom:
-                    fields["system_prompt"] = f"{base}\n\n[Tenant Instructions]\n{custom}"
+                    fields["system_prompt"] = f"{base}\n\n{TENANT_INSTRUCTIONS_MARKER}\n{custom}"
                 else:
                     fields["system_prompt"] = custom
         await apply_versioned_update(ctx.session, agent, if_match, fields)

@@ -9,7 +9,10 @@ at the level that matters — a REAL ``AgentRunner.run``:
 
 * with a deployment present, the created ``agent_runs`` row carries the
   pinned ``agent_version_id`` and the model is actually shown the pinned
-  snapshot's prompt (not merely told a version id);
+  snapshot's tenant instructions (not merely told a version id). The
+  canonical BASE text is the one deliberate exception to pinning: it is
+  platform rules and always comes from the current definition, so a prompt
+  fix reaches existing shops (batch A prompt sync);
 * with no deployment, the run still works and ``version_source`` records the
   fallback instead of hiding it;
 * with ``canary_percent = 0``, the stable version is what serves — a canary
@@ -66,7 +69,14 @@ def _patch_gateway_chat(monkeypatch, results: list[ChatCompletionResult]) -> dic
     return calls
 
 
-def _agent(tenant_id: uuid.UUID, system_prompt: str = "row prompt") -> Agent:
+def _canonical(suffix: str) -> str:
+    """A stored canonical prompt in the only shape create/patch produce:
+    a (possibly stale) base copy plus the tenant's own instructions. The
+    suffix is what a version pins; the base is re-composed at run time."""
+    return f"STALE BASE\n\n[Tenant Instructions]\n{suffix}"
+
+
+def _agent(tenant_id: uuid.UUID, system_prompt: str = _canonical("row instructions")) -> Agent:
     return Agent(
         tenant_id=tenant_id,
         kind="customer",
@@ -106,17 +116,17 @@ class TestRunPinsTheDeployedVersion:
     async def test_deployment_present_run_carries_the_pinned_version(
         self, db, tenant_ctx, monkeypatch
     ) -> None:
-        agent = _agent(tenant_ctx.tenant_id, system_prompt="mutable drift prompt")
+        agent = _agent(tenant_ctx.tenant_id, system_prompt=_canonical("mutable drift instructions"))
         db.add(agent)
         await db.flush()
         # Snapshot a prompt that DIFFERS from what the row will say at run
         # time, then drift the row back — publish snapshots the row, so the
         # discriminator must be manufactured, and it is exactly the drift the
         # pinning contract exists to neutralize.
-        agent.system_prompt = "pinned snapshot prompt"
+        agent.system_prompt = _canonical("pinned snapshot instructions")
         await db.flush()
         version = await AIAgentVersionService.publish(db, tenant_ctx.tenant_id, agent.id)
-        agent.system_prompt = "mutable drift prompt"
+        agent.system_prompt = _canonical("mutable drift instructions")
         await db.flush()
         calls = _patch_gateway_chat(monkeypatch, [_result(_SAFE_REPLY)])
 
@@ -131,11 +141,14 @@ class TestRunPinsTheDeployedVersion:
         assert run.agent_version_id == version.id
         assert run.input["version_source"] == "deployment"
         assert run.status == "succeeded"
-        # The model was shown the PINNED snapshot's prompt, not the row's —
-        # a version id in the run record alone could still hide a row-served
-        # answer behind it.
-        assert _system_message(calls["messages"]) == "pinned snapshot prompt"
-        assert _system_message(calls["messages"]) != "mutable drift prompt"
+        # The model was shown the PINNED snapshot's tenant instructions, not
+        # the row's — a version id in the run record alone could still hide
+        # a row-served answer behind it. The base around them is the current
+        # definition's, never the snapshot's stale copy.
+        system = _system_message(calls["messages"])
+        assert "pinned snapshot instructions" in system
+        assert "mutable drift instructions" not in system
+        assert "STALE BASE" not in system
 
     async def test_deployment_absent_falls_back_and_records_it(
         self, db, tenant_ctx, monkeypatch
@@ -157,8 +170,11 @@ class TestRunPinsTheDeployedVersion:
         assert run.input["version_source"] == "fallback:no_deployment"
         assert run.status == "succeeded"
         # The documented fallback runs the MUTABLE row — the system message
-        # must be the row's prompt so the audit trail matches what executed.
-        assert _system_message(calls["messages"]) == "row prompt"
+        # must carry the row's tenant instructions so the audit trail
+        # matches what executed (base re-composed from the definition).
+        system = _system_message(calls["messages"])
+        assert "row instructions" in system
+        assert "STALE BASE" not in system
 
     async def test_canary_percent_zero_serves_the_stable_version(
         self, db, tenant_ctx, monkeypatch
@@ -169,7 +185,7 @@ class TestRunPinsTheDeployedVersion:
         stable = await AIAgentVersionService.publish(db, tenant_ctx.tenant_id, agent.id)
         # A second published version exists, wired as the candidate, but the
         # canary split is 0% — the candidate must stay out of traffic.
-        agent.system_prompt = "candidate prompt"
+        agent.system_prompt = _canonical("candidate instructions")
         await db.flush()
         candidate = await AIAgentVersionService.publish(db, tenant_ctx.tenant_id, agent.id)
         deployment = await _deployment_for(db, tenant_ctx.tenant_id, agent.id)
@@ -188,7 +204,9 @@ class TestRunPinsTheDeployedVersion:
         assert run.agent_version_id == stable.id
         assert run.agent_version_id != candidate.id
         assert run.input["version_source"] == "deployment"
-        assert _system_message(calls["messages"]) == stable.system_prompt
+        system = _system_message(calls["messages"])
+        assert "row instructions" in system
+        assert "candidate instructions" not in system
 
 
 class TestResolverDeploymentStatuses:
@@ -201,7 +219,7 @@ class TestResolverDeploymentStatuses:
         stable = await AIAgentVersionService.publish(db, tenant_ctx.tenant_id, agent.id)
         candidate: AgentVersion | None = None
         if publish_candidate:
-            agent.system_prompt = "candidate prompt"
+            agent.system_prompt = _canonical("candidate instructions")
             await db.flush()
             candidate = await AIAgentVersionService.publish(db, tenant_ctx.tenant_id, agent.id)
         deployment = await _deployment_for(db, tenant_ctx.tenant_id, agent.id)

@@ -30,6 +30,42 @@ from pydantic import BaseModel, ConfigDict, Field
 
 logger = logging.getLogger(__name__)
 
+#: Separates the canonical base prompt from a tenant's own instructions in a
+#: stored ``agents.system_prompt``. The agents router writes
+#: ``<base>\n\n[Tenant Instructions]\n<custom>`` for canonical kinds; the
+#: runtime splits on the same marker so the base half can always come from
+#: the CURRENT definition while the tenant half survives verbatim.
+TENANT_INSTRUCTIONS_MARKER = "[Tenant Instructions]"
+
+
+def compose_canonical_system_prompt(template: str, stored: str | None) -> str:
+    """The system prompt a canonical agent actually runs with.
+
+    The base is platform-owned: it comes from the definition as deployed
+    NOW, never from the copy frozen into the agent row at provisioning —
+    that copy is how a prompt fix in code used to reach no existing shop
+    (the row, and every version snapshot of it, kept the old text until an
+    operator ran the reconcile script by hand). What the tenant added is
+    preserved: the suffix after ``TENANT_INSTRUCTIONS_MARKER`` (the only
+    shape the create/patch paths store custom text in for a canonical
+    kind), or any text wrapped around an embedded copy of the current
+    template. A bare stored prompt with neither is a stale canonical copy
+    (or pre-canonical legacy) and the current template replaces it; the
+    stored row itself is never rewritten here, so the change is exactly
+    as reversible as the deploy that carries it.
+    """
+    base = (template or "").strip()
+    text = (stored or "").strip()
+    if not text:
+        return base
+    if TENANT_INSTRUCTIONS_MARKER in text:
+        custom = text.split(TENANT_INSTRUCTIONS_MARKER, 1)[1].strip()
+        return f"{base}\n\n{TENANT_INSTRUCTIONS_MARKER}\n{custom}" if custom else base
+    if base and base in text:
+        extra = "\n".join(part.strip() for part in text.split(base, 1) if part.strip())
+        return f"{base}\n\n{TENANT_INSTRUCTIONS_MARKER}\n{extra}" if extra else base
+    return base
+
 
 # ──────────────────────────────────────────────────────── data models ──
 
