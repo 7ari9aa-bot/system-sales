@@ -125,7 +125,8 @@ test("orb docked in sidebar; chips wrap; rows compact; empties distribute", asyn
   expect(orb.circle[1]).toBeLessThanOrEqual(orb.mainLeft);
   await shot(page, "home");
 
-  // Customers: chips fully visible, compact rows, work panel
+  // Customers: chips fully visible, compact rows, NO filler work
+  // panel, all 5 rows visible (HAMED 2026-12-25)
   await page.goto("/customers", { waitUntil: "domcontentloaded" });
   await expect(page.locator("main table tbody tr").first()).toBeVisible();
   const cust = await page.evaluate(() => {
@@ -138,6 +139,8 @@ test("orb docked in sidebar; chips wrap; rows compact; empties distribute", asyn
       groupScrollsX: group.scrollWidth > group.clientWidth + 1,
       rowHeights: rows.map((r) => Math.round(r.getBoundingClientRect().height)),
       panel: Boolean(document.querySelector('[aria-label="شغل العملاء"]')),
+      rowsVisible: rows.filter((r) => { const b = r.getBoundingClientRect(); return b.top >= 0 && b.bottom <= window.innerHeight; }).length,
+      rowCount: rows.length,
       overflowX: document.scrollingElement.scrollWidth - window.innerWidth,
     };
   });
@@ -145,7 +148,9 @@ test("orb docked in sidebar; chips wrap; rows compact; empties distribute", asyn
   expect(cust.chipsClipped).toBe(0);
   expect(cust.groupScrollsX).toBe(false);
   expect(Math.max(...cust.rowHeights)).toBeLessThanOrEqual(72);
-  expect(cust.panel).toBe(true);
+  expect(cust.panel).toBe(false);
+  expect(cust.rowCount).toBe(5);
+  expect(cust.rowsVisible).toBe(5);
   expect(cust.overflowX).toBeLessThanOrEqual(1);
   await shot(page, "customers");
 
