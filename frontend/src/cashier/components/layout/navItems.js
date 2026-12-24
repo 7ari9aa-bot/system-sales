@@ -2,7 +2,6 @@
 // الإعدادات ليست هنا: قسم الإعدادات واحد فقط في النظام الرئيسي.
 
 import {
-  ArrowLeftRight,
   BarChart3,
   Boxes,
   Building2,
@@ -57,7 +56,6 @@ export const navGroups = [
           { to: "/inventory/stocktake", label: "الجرد الفعلي", labelKey: "nav.stocktake", icon: List },
           { to: "/inventory/import", label: "استيراد الأصناف", labelKey: "nav.importItems", icon: RefreshCw },
           { to: "/inventory/warehouses", label: "الفروع والمخازن", labelKey: "nav.warehouses", icon: Building2 },
-          { to: "/inventory/transfers", label: "تحويلات الفروع", labelKey: "nav.branchTransfers", icon: ArrowLeftRight },
           { to: "/inventory/replenishment", label: "إعادة التموين", labelKey: "nav.replenishment", icon: PackagePlus },
         ],
       },
@@ -150,7 +148,6 @@ export function pageTitle(pathname) {
   if (pathname === "/inventory/movements") return "حركة الأصناف";
   if (pathname === "/inventory/stocktake") return "الجرد الفعلي";
   if (pathname === "/inventory/warehouses") return "الفروع والمخازن";
-  if (pathname === "/inventory/transfers") return "تحويلات الفروع";
   if (pathname === "/inventory/replenishment") return "إعادة التموين";
   if (pathname === "/returns/log") return "سجل المرتجعات";
   if (pathname === "/activity-log") return "سجل العمليات";
