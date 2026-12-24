@@ -10,6 +10,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
+from fastapi.responses import PlainTextResponse
 
 from app.core.idempotency import (
     IfMatch,
@@ -20,9 +21,12 @@ from app.core.idempotency import (
 from app.modules.applications.dependencies import workspace_gate
 from app.modules.customers import schemas
 from app.modules.customers.schemas import (
+    AddressBody,
     ArchiveBody,
     CustomerCreate,
+    CustomerProfileBody,
     CustomerUpdate,
+    ImportBody,
     NoteBody,
     TagBody,
 )
@@ -286,6 +290,35 @@ async def undo_merge(merge_event_id: UUID, ctx: WriteCtx):
     )
 
 
+@router.get("/customers/export.csv", response_class=PlainTextResponse)
+async def export_customers(ctx: ReadCtx, segment: str | None = None, search: str | None = None):
+    """The book as CSV. Contact columns need pii:read (export is how a list
+    leaves the building); without it they export blank, never leaked."""
+    from app.modules.customers.book_io import export_csv
+
+    content = await export_csv(
+        ctx.session,
+        ctx.tenant_id,
+        segment=segment,
+        search=search,
+        include_contacts="pii:read" in ctx.permission_codes,
+    )
+    return PlainTextResponse(
+        content,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="customers.csv"'},
+    )
+
+
+@router.post("/customers/import", response_model=schemas.ImportReport)
+async def import_customers(body: ImportBody, ctx: WriteCtx):
+    """CSV import, dry-run first: the report names duplicates and bad rows
+    by line before a single customer is written."""
+    from app.modules.customers.book_io import import_customers as run_import
+
+    return await run_import(ctx.session, ctx.tenant_id, body.content, dry_run=body.dry_run)
+
+
 @router.get("/customers/{customer_id}", response_model=schemas.CustomerDetail)
 async def get_customer(ctx: ReadCtx, customer_id: UUID, response: Response):
     customer = await CustomerService.get(ctx.session, ctx.tenant_id, customer_id)
@@ -473,3 +506,63 @@ async def add_customer_note(customer_id: UUID, body: NoteBody, ctx: WriteCtx):
         ctx.session, ctx.tenant_id, customer_id, ctx.user.id, body.body
     )
     return {"id": str(note.id), "body": note.body}
+
+
+@router.post("/customers/{customer_id}/unarchive", response_model=schemas.CustomerSummary)
+async def unarchive_customer(customer_id: UUID, ctx: WriteCtx):
+    customer = await CustomerService.unarchive(ctx.session, ctx.tenant_id, customer_id)
+    return _customer_summary(customer, permission_codes=ctx.permission_codes)
+
+
+@router.post(
+    "/customers/{customer_id}/addresses", status_code=201, response_model=schemas.AddressOut
+)
+async def add_customer_address(customer_id: UUID, body: AddressBody, ctx: WriteCtx):
+    address = await CustomerService.add_address(
+        ctx.session, ctx.tenant_id, customer_id, **body.model_dump()
+    )
+    return {
+        "id": str(address.id),
+        "label": address.label,
+        "line1": address.line1,
+        "line2": address.line2,
+        "city": address.city,
+        "region": address.region,
+        "postal_code": address.postal_code,
+        "country": address.country,
+        "is_default": address.is_default,
+    }
+
+
+@router.put("/customers/{customer_id}/addresses/{address_id}", response_model=schemas.AddressOut)
+async def update_customer_address(
+    customer_id: UUID, address_id: UUID, body: AddressBody, ctx: WriteCtx
+):
+    address = await CustomerService.update_address(
+        ctx.session, ctx.tenant_id, customer_id, address_id, **body.model_dump()
+    )
+    return {
+        "id": str(address.id),
+        "label": address.label,
+        "line1": address.line1,
+        "line2": address.line2,
+        "city": address.city,
+        "region": address.region,
+        "postal_code": address.postal_code,
+        "country": address.country,
+        "is_default": address.is_default,
+    }
+
+
+@router.delete("/customers/{customer_id}/addresses/{address_id}", status_code=204)
+async def delete_customer_address(customer_id: UUID, address_id: UUID, ctx: WriteCtx):
+    await CustomerService.delete_address(ctx.session, ctx.tenant_id, customer_id, address_id)
+    return Response(status_code=204)
+
+
+@router.put("/customers/{customer_id}/profile", response_model=schemas.CustomerSummary)
+async def update_customer_profile(customer_id: UUID, body: CustomerProfileBody, ctx: WriteCtx):
+    customer = await CustomerService.update_profile(
+        ctx.session, ctx.tenant_id, customer_id, body.model_dump(exclude_unset=True)
+    )
+    return _customer_summary(customer, permission_codes=ctx.permission_codes)

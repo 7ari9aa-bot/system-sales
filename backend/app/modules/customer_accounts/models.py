@@ -7,11 +7,15 @@ mistake is corrected by a reversal entry, never by editing history.
 from __future__ import annotations
 
 import uuid
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
+    Date,
+    DateTime,
     ForeignKey,
     Identity,
     Index,
@@ -49,11 +53,18 @@ class CustomerAccount(TenantMixin, TimestampMixin, IdMixin, Base):
     # Text, not String(255): the input cap is 255, but a merge joins two
     # accounts' notes into the survivor's (fe2026121903).
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Days a new debt is given before it is due; the default first due date
+    # of an installment plan is today + due_days. NULL = no standing terms.
+    due_days: Mapped[int | None] = mapped_column(nullable=True)
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "customer_id", name="uq_customer_accounts_tenant_customer"),
         CheckConstraint(
             "credit_limit IS NULL OR credit_limit >= 0", name="ck_customer_accounts_limit"
+        ),
+        CheckConstraint(
+            "due_days IS NULL OR (due_days >= 0 AND due_days <= 365)",
+            name="ck_customer_accounts_due_days",
         ),
     )
 
@@ -134,4 +145,130 @@ class CustomerLedgerEntry(TenantMixin, AppendOnlyCreatedAtMixin, IdMixin, Base):
             unique=True,
             postgresql_where="idempotency_key IS NOT NULL",
         ),
+    )
+
+
+class CustomerInstallmentPlan(TenantMixin, TimestampMixin, IdMixin, Base):
+    """A repayment schedule agreed against what the customer already owes.
+
+    Creating a plan moves no money: the ledger stays the truth for the
+    balance, and payments allocate onto installments oldest-due first.
+    """
+
+    __tablename__ = "customer_installment_plans"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False
+    )
+    total: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
+    cadence: Mapped[str] = mapped_column(String(15), nullable=False)  # weekly | monthly
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
+    cancel_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("total > 0", name="ck_installment_plans_total"),
+        CheckConstraint("cadence IN ('weekly','monthly')", name="ck_installment_plans_cadence"),
+        Index("ix_installment_plans_tenant_customer", "tenant_id", "customer_id"),
+    )
+
+
+class CustomerInstallment(TenantMixin, TimestampMixin, IdMixin, Base):
+    __tablename__ = "customer_installments"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    plan_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("customer_installment_plans.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False
+    )
+    seq_no: Mapped[int] = mapped_column(nullable=False)
+    amount: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
+    paid_amount: Mapped[Decimal] = mapped_column(MONEY, nullable=False, server_default="0")
+    due_date: Mapped[date] = mapped_column(Date, nullable=False)
+    cancelled: Mapped[bool] = mapped_column(Boolean, server_default="false", nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_installments_amount"),
+        CheckConstraint("paid_amount >= 0 AND paid_amount <= amount", name="ck_installments_paid"),
+        UniqueConstraint("plan_id", "seq_no", name="uq_installments_plan_seq"),
+        Index("ix_installments_tenant_due", "tenant_id", "due_date"),
+        Index("ix_installments_tenant_customer", "tenant_id", "customer_id", "due_date"),
+    )
+
+
+class CustomerInstallmentAllocation(TenantMixin, AppendOnlyCreatedAtMixin, IdMixin, Base):
+    """Which payment entry covered which installment, so reversing that
+    payment de-allocates exactly what it allocated (rows are deleted then;
+    the ledger reversal is the audit record)."""
+
+    __tablename__ = "customer_installment_allocations"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    installment_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("customer_installments.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    entry_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("customer_ledger.id", ondelete="RESTRICT"), nullable=False
+    )
+    amount: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_installment_allocations_amount"),
+        UniqueConstraint("entry_id", "installment_id", name="uq_installment_allocations_pair"),
+        Index("ix_installment_allocations_entry", "tenant_id", "entry_id"),
+    )
+
+
+class CustomerInstallmentReminder(TenantMixin, AppendOnlyCreatedAtMixin, IdMixin, Base):
+    """Audit of an explicit staff reminder. Nothing here sends anything:
+    the row records that a named person chose to remind, on which channel,
+    after the consent check passed."""
+
+    __tablename__ = "customer_installment_reminders"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    installment_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("customer_installments.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False
+    )
+    channel: Mapped[str] = mapped_column(String(31), nullable=False)
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+    __table_args__ = (
+        Index("ix_installment_reminders_tenant_installment", "tenant_id", "installment_id"),
     )

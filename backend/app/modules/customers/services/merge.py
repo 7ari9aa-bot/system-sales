@@ -541,6 +541,24 @@ class IdentityMergeService:
             "canonical_account_created": False,
             "transfers": [],
         }
+        # Installment schedules follow the debt to the survivor; undo does
+        # not move them back (the schedule belongs to whoever owes now).
+        for table in (
+            "customer_installment_plans",
+            "customer_installments",
+            "customer_installment_reminders",
+        ):
+            await session.execute(
+                text(
+                    f"UPDATE {table} SET customer_id = :canonical "
+                    "WHERE tenant_id = :t AND customer_id = :mid"
+                ),
+                {
+                    "t": tenant_id,
+                    "canonical": canonical_customer_id,
+                    "mid": merged_away_customer_id,
+                },
+            )
         if away_account is None and not balances:
             return record
 

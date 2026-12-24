@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import and_, case, delete, func, or_, select, tuple_
+from sqlalchemy import and_, case, delete, func, or_, select, text, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,7 +45,20 @@ from ._common import (
 # the number is stated once, here, instead of copied into three screens.
 VIP_LIFETIME_VALUE_THRESHOLD = 1000
 
-CUSTOMER_SEGMENTS = ("all", "vip", "active", "blocked", "has_phone")
+CUSTOMER_SEGMENTS = (
+    "all",
+    "vip",
+    "active",
+    "blocked",
+    "has_phone",
+    "loyal",
+    "lapsed",
+    "at_risk",
+    "debtors",
+    "overdue",
+    "deposits",
+    "archived",
+)
 CUSTOMER_SORTS = ("newest", "ltv_desc", "name_asc")
 
 
@@ -62,6 +75,44 @@ def _segment_clause(segment: str | None):
         return Customer.is_blocked.is_(True)
     if segment == "has_phone":
         return and_(Customer.phone.is_not(None), Customer.phone != "")
+    # Computed segments (Square smart groups / Lightspeed repeat-vs-at-risk,
+    # plus the Egypt credit book). Raw EXISTS over the owning tables: the
+    # orders/ledger/installment models belong to other modules and this
+    # module must not import them (boundary ratchet). No user input is
+    # interpolated — every threshold is a literal stated here.
+    _orders = (
+        "(SELECT count(*) FROM orders o WHERE o.tenant_id = customers.tenant_id "
+        "AND o.customer_id = customers.id AND o.status <> 'cancelled')"
+    )
+    _last_order = (
+        "(SELECT max(o.created_at) FROM orders o WHERE o.tenant_id = customers.tenant_id "
+        "AND o.customer_id = customers.id AND o.status <> 'cancelled')"
+    )
+    _balance = (
+        "(SELECT coalesce(sum(l.amount), 0) FROM customer_ledger l "
+        "WHERE l.tenant_id = customers.tenant_id AND l.customer_id = customers.id)"
+    )
+    if segment == "loyal":
+        return text(f"{_orders} >= 3 AND {_last_order} >= now() - interval '90 days'")
+    if segment == "at_risk":
+        return text(
+            f"{_orders} >= 2 AND {_last_order} < now() - interval '45 days' "
+            f"AND {_last_order} >= now() - interval '120 days'"
+        )
+    if segment == "lapsed":
+        return text(f"{_orders} >= 1 AND {_last_order} < now() - interval '120 days'")
+    if segment == "debtors":
+        return text(f"{_balance} > 0")
+    if segment == "deposits":
+        return text(f"{_balance} < 0")
+    if segment == "overdue":
+        return text(
+            "EXISTS (SELECT 1 FROM customer_installments i "
+            "WHERE i.tenant_id = customers.tenant_id AND i.customer_id = customers.id "
+            "AND NOT i.cancelled AND i.paid_amount < i.amount AND i.due_date < CURRENT_DATE)"
+        )
+    if segment == "archived":
+        return and_(Customer.deleted_at.is_not(None), Customer.merged_into_customer_id.is_(None))
     raise ValidationError(f"unknown customer segment: {segment!r}")
 
 
@@ -247,10 +298,9 @@ class CustomerService:
         """
         if sort not in CUSTOMER_SORTS:
             raise ValidationError(f"unknown customer sort: {sort!r}")
-        stmt = select(Customer).where(
-            Customer.tenant_id == tenant_id,
-            Customer.deleted_at.is_(None),
-        )
+        stmt = select(Customer).where(Customer.tenant_id == tenant_id)
+        if segment != "archived":
+            stmt = stmt.where(Customer.deleted_at.is_(None))
         segment_clause = _segment_clause(segment)
         if segment_clause is not None:
             stmt = stmt.where(segment_clause)
@@ -348,6 +398,25 @@ class CustomerService:
             )
         ).one()
         total, active, blocked, vip, has_phone, total_ltv = row
+        archived_count, debtors_count, overdue_count = (
+            await session.execute(
+                text(
+                    """
+                    SELECT
+                      (SELECT count(*) FROM customers c WHERE c.tenant_id = :t
+                         AND c.deleted_at IS NOT NULL
+                         AND c.merged_into_customer_id IS NULL) AS archived,
+                      (SELECT count(*) FROM (
+                         SELECT 1 FROM customer_ledger WHERE tenant_id = :t
+                         GROUP BY customer_id HAVING sum(amount) > 0) d) AS debtors,
+                      (SELECT count(DISTINCT customer_id) FROM customer_installments
+                         WHERE tenant_id = :t AND NOT cancelled
+                           AND paid_amount < amount AND due_date < CURRENT_DATE) AS overdue
+                    """
+                ),
+                {"t": tenant_id},
+            )
+        ).one()
         avg_ltv = (total_ltv / total) if total else total_ltv
         return {
             "total": int(total or 0),
@@ -358,6 +427,9 @@ class CustomerService:
             "total_lifetime_value": str(total_ltv),
             "average_lifetime_value": str(avg_ltv),
             "vip_threshold": str(VIP_LIFETIME_VALUE_THRESHOLD),
+            "archived": int(archived_count or 0),
+            "debtors": int(debtors_count or 0),
+            "overdue": int(overdue_count or 0),
         }
 
     # ------------------------------------------------------------- crud ----
@@ -764,6 +836,38 @@ class CustomerService:
         await session.flush()
         return customer
 
+    @staticmethod
+    async def unarchive(session: AsyncSession, tenant_id: UUID, customer_id: UUID) -> Customer:
+        """Undo an archive: the tombstone is cleared, history untouched.
+        A merged-away record stays merged — restoring it would resurrect a
+        duplicate the merge already resolved."""
+        customer = await CustomerService._fetch(session, tenant_id, customer_id)
+        if customer is None:
+            raise NotFoundError(f"customer {customer_id} not found")
+        if customer.merged_into_customer_id is not None:
+            raise ConflictError("هذا العميل مدمج في سجل آخر ولا يمكن استعادته منفصلاً")
+        if customer.deleted_at is None:
+            raise ConflictError("هذا العميل غير مؤرشف")
+        # The phone may have been taken by a live customer while archived.
+        if customer.phone:
+            clash = (
+                await session.execute(
+                    select(Customer.id).where(
+                        Customer.tenant_id == tenant_id,
+                        Customer.phone == customer.phone,
+                        Customer.id != customer_id,
+                        Customer.deleted_at.is_(None),
+                    )
+                )
+            ).scalar_one_or_none()
+            if clash is not None:
+                raise ConflictError("رقم الهاتف مسجل الآن لعميل آخر")
+        customer.deleted_at = None
+        customer.deleted_by = None
+        customer.deletion_reason = None
+        await session.flush()
+        return customer
+
     # ---------------------------------------------------------- identity ----
 
     @staticmethod
@@ -1142,6 +1246,72 @@ class CustomerService:
             .all()
         )
         return list(rows)
+
+    @staticmethod
+    async def add_address(session, tenant_id, customer_id, **fields) -> Address:
+        customer = await CustomerService.lock_live_customer(session, tenant_id, customer_id)
+        if fields.get("is_default"):
+            for other in await CustomerService.list_addresses(session, tenant_id, customer.id):
+                other.is_default = False
+        address = Address(tenant_id=tenant_id, customer_id=customer.id, **fields)
+        session.add(address)
+        await session.flush()
+        return address
+
+    @staticmethod
+    async def update_address(session, tenant_id, customer_id, address_id, **fields) -> Address:
+        await CustomerService.get(session, tenant_id, customer_id)
+        address = (
+            await session.execute(
+                select(Address).where(
+                    Address.tenant_id == tenant_id,
+                    Address.customer_id == customer_id,
+                    Address.id == address_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if address is None:
+            raise NotFoundError("العنوان غير موجود")
+        if fields.get("is_default"):
+            for other in await CustomerService.list_addresses(session, tenant_id, customer_id):
+                if other.id != address_id:
+                    other.is_default = False
+        for key, value in fields.items():
+            setattr(address, key, value)
+        await session.flush()
+        return address
+
+    @staticmethod
+    async def delete_address(session, tenant_id, customer_id, address_id) -> None:
+        await CustomerService.get(session, tenant_id, customer_id)
+        result = await session.execute(
+            delete(Address).where(
+                Address.tenant_id == tenant_id,
+                Address.customer_id == customer_id,
+                Address.id == address_id,
+            )
+        )
+        if result.rowcount == 0:
+            raise NotFoundError("العنوان غير موجود")
+        await session.flush()
+
+    @staticmethod
+    async def update_profile(session, tenant_id, customer_id, profile: dict) -> Customer:
+        """Apparel clienteling facts (birthday, sizes, preferences) live in
+        extra['profile'] — validated by the router schema, merged here so
+        other extra keys (source, contact marks) survive."""
+        customer = await CustomerService.get(session, tenant_id, customer_id)
+        extra = dict(customer.extra or {})
+        merged = dict(extra.get("profile") or {})
+        for key, value in profile.items():
+            if value is None:
+                merged.pop(key, None)
+            else:
+                merged[key] = value
+        extra["profile"] = merged
+        customer.extra = extra
+        await session.flush()
+        return customer
 
     @staticmethod
     async def list_events(

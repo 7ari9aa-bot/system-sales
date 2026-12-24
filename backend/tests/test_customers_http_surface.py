@@ -77,7 +77,10 @@ LTV = Decimal("999999999999.99")
 #: A route added here changes the
 #: gap-register claim P8 is written against, so it must be an explicit edit
 #: rather than a silent drift.
-CUSTOMERS_ROUTE_COUNT = 19
+#: 19 -> 26 (customers page 100% on top of the dormant-misc removal):
+#: export.csv, import, unarchive, addresses create/update/delete,
+#: clienteling profile.
+CUSTOMERS_ROUTE_COUNT = 26
 # 6 -> 7 (hardening package 2.1): added POST
 # /integrations/{integration_id}/disconnect — the §145 disconnected state
 # (active|restricted -> disconnected) had no route driving it, so a channel
@@ -97,6 +100,9 @@ PLATFORM_ROUTE_COUNT = 13
 NO_BODY_ROUTES: frozenset[str] = frozenset(
     {
         "DELETE /customers/{customer_id}/tags/{tag_name}",
+        "DELETE /customers/{customer_id}/addresses/{address_id}",
+        # CSV download: a text/csv body, deliberately no JSON contract.
+        "GET /customers/export.csv",
         "DELETE /invitations/{invitation_id}",
         # Meta OAuth callback: answers a 302 redirect, never a JSON body.
         "GET /integrations/meta/oauth/callback",
@@ -123,6 +129,7 @@ GATED_READS: dict[str, str] = {
     "GET /customers/{customer_id}/notes": "customers:read",
     "GET /customers/merge-candidates": "customers:read",
     "GET /customers/merge-events": "customers:read",
+    "GET /customers/export.csv": "customers:read",
     "GET /integrations": "settings:read",
 }
 GATED_WRITES: dict[str, str] = {
@@ -134,6 +141,12 @@ GATED_WRITES: dict[str, str] = {
     "POST /customers/{customer_id}/block": "customers:write",
     "POST /customers/{customer_id}/unblock": "customers:write",
     "POST /customers/{customer_id}/archive": "customers:write",
+    "POST /customers/import": "customers:write",
+    "POST /customers/{customer_id}/unarchive": "customers:write",
+    "POST /customers/{customer_id}/addresses": "customers:write",
+    "PUT /customers/{customer_id}/addresses/{address_id}": "customers:write",
+    "DELETE /customers/{customer_id}/addresses/{address_id}": "customers:write",
+    "PUT /customers/{customer_id}/profile": "customers:write",
     "PATCH /customers/{customer_id}": "customers:write",
     "POST /customers/{customer_id}/tags": "customers:write",
     "DELETE /customers/{customer_id}/tags/{tag_name}": "customers:write",
@@ -208,6 +221,9 @@ class _RecordingSession:
         # The list route also reads whole-book headline numbers
         # (CustomerService.summary_stats): one aggregate row, not Customer
         # rows. Answer it from the same fixture rows the list reads.
+        if "customer_installments" in str(stmt):
+            # summary_stats' second aggregate: archived/debtors/overdue counts.
+            return _Result([(0, 0, 0)])
         if "count(customers.id)" in str(stmt):
             customers = [r for r in self._rows if isinstance(r, Customer)]
             total_ltv = sum((r.lifetime_value for r in customers), Decimal("0"))

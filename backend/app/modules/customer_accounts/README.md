@@ -12,6 +12,7 @@ shop; a negative balance is credit the shop owes the customer (an unused deposit
 - `router.py`
 - `rules.py` (pure, exact, no database: the entry kinds and the balance arithmetic)
 - `service.py`
+- `installments.py` (schedules, FIFO allocation, collection list, consent-gated reminders)
 
 ## HTTP
 
@@ -21,3 +22,5 @@ Route prefixes: see `router.py`. Registered in `app/main.py`.
 
 - `customer_accounts`
 - `customer_ledger`
+- `customer_installment_plans` / `customer_installments` /
+  `customer_installment_allocations` / `customer_installment_reminders`

@@ -30,6 +30,8 @@ import { cn } from "@/lib/utils";
 import { telHref, whatsappHref } from "@/lib/phoneLinks";
 import { customerInitials, isTopCustomer } from "@/lib/customerIdentity";
 import useDrawerFocus from "@/lib/useDrawerFocus";
+import CustomerAccountPanel from "./CustomerAccountPanel";
+import CustomerProfileExtras from "./CustomerProfileExtras";
 
 const EVENT_ICONS = {
   order: ShoppingBag,
@@ -99,7 +101,9 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
   const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [activeTab, setActiveTab] = useState("overview"); // overview | orders | timeline | insights
+  // The profile opens on the account (دين/عربون): it IS the customer
+  // account now, not a separate screen (HAMED, 2026-12-23).
+  const [activeTab, setActiveTab] = useState("account"); // account | overview | orders | timeline | insights
   const [retryAttempt, setRetryAttempt] = useState(0);
 
   // Tags & Notes states
@@ -137,7 +141,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
     setRecord(null);
     setError(null);
     setActionError("");
-    setActiveTab("overview");
+    setActiveTab("account");
     setNewTag("");
     setNewNote("");
     setEditing(false);
@@ -334,11 +338,11 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
         role="dialog"
         aria-modal="true"
         aria-labelledby="customer-profile-title"
-        className="relative w-full max-w-2xl h-full bg-card border-l border-border shadow-2xl flex flex-col overflow-hidden text-foreground"
+        className="relative w-full max-w-2xl h-full bg-warning-soft/60 border-l border-border shadow-2xl flex flex-col overflow-hidden text-foreground"
         onClick={(event) => event.stopPropagation()}
       >
         {/* Header */}
-        <div className="sticky top-0 z-20 bg-card px-4 py-4 sm:px-6 border-b border-border flex items-center justify-between shrink-0">
+        <div className="sticky top-0 z-20 bg-warning-soft/60 px-4 py-4 sm:px-6 border-b border-border flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="h-11 w-11 rounded-2xl bg-primary/10 text-primary grid place-items-center text-[15px] font-bold shrink-0">
               {customerInitials(profile.name)}
@@ -421,7 +425,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
             with a 450 purchase and a 450 return nowhere), so the strip names the gross
             purchase, what came back, and the net that stayed. */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-6 py-3.5 bg-surface/40 border-b border-border text-center shrink-0" aria-busy={loading}>
-          <div className="p-2 rounded-xl bg-card border border-border/80">
+          <div className="p-2 rounded-xl bg-warning-soft/60 border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "إجمالي المشتريات" : "Gross Purchases"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
               {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 animate-pulse rounded bg-surface"><span className="sr-only">{isAr ? "جارٍ التحميل…" : "Loading…"}</span></span> : error ? "—" : formatCurrency(gross)}
@@ -432,7 +436,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
               </div>
             )}
           </div>
-          <div className="p-2 rounded-xl bg-card border border-border/80">
+          <div className="p-2 rounded-xl bg-warning-soft/60 border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "صافي الإنفاق" : "Net Spent"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
               {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 animate-pulse rounded bg-surface"><span className="sr-only">{isAr ? "جارٍ التحميل…" : "Loading…"}</span></span> : error ? "—" : formatCurrency(ltv)}
@@ -443,7 +447,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
               </div>
             )}
           </div>
-          <div className="p-2 rounded-xl bg-card border border-border/80">
+          <div className="p-2 rounded-xl bg-warning-soft/60 border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "عدد الطلبات" : "Total Orders"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
               {/* While the 360 record is still loading the order list is empty but the
@@ -452,7 +456,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
               {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 animate-pulse rounded bg-surface"><span className="sr-only">{isAr ? "جارٍ التحميل…" : "Loading…"}</span></span> : error ? "—" : ordersCount}
             </div>
           </div>
-          <div className="p-2 rounded-xl bg-card border border-border/80">
+          <div className="p-2 rounded-xl bg-warning-soft/60 border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "متوسط الطلب" : "Avg Order"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
               {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 animate-pulse rounded bg-surface"><span className="sr-only">{isAr ? "جارٍ التحميل…" : "Loading…"}</span></span> : error ? "—" : formatCurrency(aov)}
@@ -461,7 +465,21 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
         </div>
 
         {/* Tabs Bar */}
-        <div role="tablist" aria-label={isAr ? "أقسام سجل العميل" : "Customer record sections"} className="flex items-center gap-1 overflow-x-auto px-4 sm:px-6 border-b border-border bg-card text-[13px] font-medium shrink-0 scrollbar-thin">
+        <div role="tablist" aria-label={isAr ? "أقسام سجل العميل" : "Customer record sections"} className="flex items-center gap-1 overflow-x-auto px-4 sm:px-6 border-b border-border bg-warning-soft/60 text-[13px] font-medium shrink-0 scrollbar-thin">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "account"}
+            onClick={() => setActiveTab("account")}
+            className={cn(
+              "whitespace-nowrap py-3 px-3 border-b-2 transition-colors",
+              activeTab === "account"
+                ? "border-primary text-primary font-semibold"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {isAr ? "حساب العميل (دين/عربون)" : "Account (debt/deposit)"}
+          </button>
           <button
             type="button"
             role="tab"
@@ -519,26 +537,22 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
           >
             {isAr ? "أرقام العميل" : "Customer numbers"}
           </button>
-          {/* حساب العميل (دين/عربون) is its own screen: a ledger and money
-              postings do not belong inside the 360 drawer. */}
-          <a
-            href={`/customers/account?customer=${customer.id}`}
-            className="whitespace-nowrap py-3 px-3 border-b-2 border-transparent text-muted-foreground hover:text-foreground"
-          >
-            {isAr ? "حساب العميل (دين/عربون)" : "Account (debt/deposit)"}
-          </a>
         </div>
 
         {/* Tab Body */}
         <div className="flex-1 overflow-y-auto scrollbar-thin p-6 space-y-4">
-          {loading && (
+          {activeTab === "account" && (
+            <CustomerAccountPanel customerId={customer.id} customerName={profile.name} />
+          )}
+
+          {activeTab !== "account" && loading && (
             <div className="py-16 grid place-items-center text-muted-foreground gap-3">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
               <span className="text-[13px]">{isAr ? "جارٍ تحميل السجل الكامل للعميل…" : "Loading customer records…"}</span>
             </div>
           )}
 
-          {error && (
+          {activeTab !== "account" && error && (
             <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
               <div className="flex items-center gap-3">
                 <AlertCircle className="h-4 w-4 shrink-0" />
@@ -559,8 +573,14 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
               {/* TAB 1: OVERVIEW & IDENTITIES */}
               {activeTab === "overview" && (
                 <div className="space-y-4">
+                  <CustomerProfileExtras
+                    key={customer.id}
+                    customerId={customer.id}
+                    profileExtra={profile.extra}
+                    addresses={record?.addresses || []}
+                  />
                   {/* Edit contact details (B-25) */}
-                  <div className="rounded-2xl border border-border bg-card shadow-card p-4 space-y-4">
+                  <div className="rounded-2xl border border-border bg-warning-soft/60 shadow-card p-4 space-y-4">
                     <div className="flex items-center justify-between gap-3">
                       <h4 className="text-[12.5px] font-semibold text-muted-foreground flex items-center gap-3">
                         <UserRound className="h-4 w-4" />
@@ -607,7 +627,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                   </div>
 
                   {/* Channels & Identities */}
-                  <div className="rounded-2xl border border-border bg-card shadow-card p-4 space-y-4">
+                  <div className="rounded-2xl border border-border bg-warning-soft/60 shadow-card p-4 space-y-4">
                     <h4 className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-3">
                       <MessageCircle className="h-4 w-4" />
                       <span>{isAr ? "قنوات التواصل" : "Contact channels"}</span>
@@ -654,7 +674,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
 
                   {/* Registration — moved out of the KPI strip (B12), which now spends
                       its four cells on gross / net / orders / average. */}
-                  <div className="rounded-2xl border border-border bg-card shadow-card p-4 flex items-center justify-between">
+                  <div className="rounded-2xl border border-border bg-warning-soft/60 shadow-card p-4 flex items-center justify-between">
                     <span className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-3">
                       <Calendar className="h-4 w-4" />
                       <span>{isAr ? "تاريخ التسجيل" : "Customer Since"}</span>
@@ -665,7 +685,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                   </div>
 
                   {/* Customer Tags */}
-                  <div className="rounded-2xl border border-border bg-card shadow-card p-4 space-y-4">
+                  <div className="rounded-2xl border border-border bg-warning-soft/60 shadow-card p-4 space-y-4">
                     <h4 className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-3">
                       <Tag className="h-4 w-4" />
                       <span>{isAr ? "وسوم العميل" : "Customer Tags"}</span>
@@ -712,7 +732,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                   </div>
 
                   {/* Staff Internal Notes */}
-                  <div className="rounded-2xl border border-border bg-card shadow-card p-4 space-y-4">
+                  <div className="rounded-2xl border border-border bg-warning-soft/60 shadow-card p-4 space-y-4">
                     <h4 className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-3">
                       <FileText className="h-4 w-4" />
                       <span>{isAr ? "الملاحظات الداخلية للموظفين" : "Internal Staff Notes"}</span>
@@ -790,7 +810,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                       {orders.map((order) => (
                         <div
                           key={order.id}
-                          className="rounded-xl border border-border rounded-2xl border border-border bg-card shadow-card p-4 space-y-4"
+                          className="rounded-xl border border-border rounded-2xl border border-border bg-warning-soft/60 shadow-card p-4 space-y-4"
                         >
                           <div className="flex items-start justify-between gap-3">
                             <div>
@@ -853,7 +873,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                       {returns.map((ret) => (
                         <div
                           key={ret.id}
-                          className="rounded-xl border border-border rounded-2xl border border-border bg-card shadow-card p-4 space-y-4"
+                          className="rounded-xl border border-border rounded-2xl border border-border bg-warning-soft/60 shadow-card p-4 space-y-4"
                         >
                           <div className="flex items-start justify-between gap-3">
                             <div>
@@ -903,10 +923,10 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                         return (
                           <div key={`${event.kind}-${event.ref_id || event.at}-${index}`} className="relative group">
                             {/* Dot on line */}
-                            <span className="absolute -start-[25px] top-1 h-6 w-6 rounded-full bg-card border-2 border-primary text-primary grid place-items-center shadow-xs">
+                            <span className="absolute -start-[25px] top-1 h-6 w-6 rounded-full bg-warning-soft/60 border-2 border-primary text-primary grid place-items-center shadow-xs">
                               <Icon className="h-3 w-3" />
                             </span>
-                            <div className="rounded-xl border border-border/80 rounded-2xl border border-border bg-card shadow-card p-3 shadow-card hover:border-border transition-colors">
+                            <div className="rounded-xl border border-border/80 rounded-2xl border border-border bg-warning-soft/60 shadow-card p-3 shadow-card hover:border-border transition-colors">
                               <div className="flex items-center justify-between gap-3">
                                 <span className="text-[13px] font-semibold text-foreground">{event.title || event.kind}</span>
                                 <span className="text-[11px] text-muted-foreground tabular-nums">{formatDate(event.at, lang)}</span>
@@ -950,7 +970,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                           : (isAr ? "لا توجد" : "None"),
                       },
                     ].map((fact) => (
-                      <div key={fact.label} className="p-3.5 rounded-xl border border-border bg-card">
+                      <div key={fact.label} className="p-3.5 rounded-xl border border-border bg-warning-soft/60">
                         <div className="text-[11.5px] text-muted-foreground">{fact.label}</div>
                         <div className="text-[14px] font-bold text-foreground mt-1 tabular-nums">{fact.value}</div>
                       </div>

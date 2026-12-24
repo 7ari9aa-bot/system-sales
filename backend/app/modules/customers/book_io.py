@@ -1,0 +1,181 @@
+"""Customer book import/export (CSV).
+
+Import is two-step like Square/Shopify: a dry run reports every row
+(would-create / duplicate / error) before anything is written, then the
+commit writes row by row through ``create_from_import`` — the same intake
+rules as every other door, never a bypass. Export escapes spreadsheet
+formula injection: a customer named ``=cmd`` must stay a name.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+from uuid import UUID
+
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.contact_norm import ContactNormalizationError, normalize_email, normalize_phone
+from app.modules.customers.models import Customer
+from app.modules.customers.services.customer import CustomerService
+from app.modules.errors import ConflictError, ValidationError
+
+_HEADERS = {
+    "name": "name",
+    "الاسم": "name",
+    "phone": "phone",
+    "الهاتف": "phone",
+    "رقم الهاتف": "phone",
+    "email": "email",
+    "البريد": "email",
+    "البريد الإلكتروني": "email",
+    "tags": "tags",
+    "وسوم": "tags",
+    "الوسوم": "tags",
+}
+MAX_IMPORT_ROWS = 2000
+MAX_EXPORT_ROWS = 10000
+
+
+def parse_csv(content: str) -> list[dict]:
+    if len(content) > 2_000_000:
+        raise ValidationError("ملف الاستيراد أكبر من الحد المسموح (2MB)")
+    reader = csv.DictReader(io.StringIO(content.lstrip("\ufeff")))
+    if not reader.fieldnames:
+        raise ValidationError("الملف فارغ أو بلا عناوين أعمدة")
+    mapping = {}
+    for raw in reader.fieldnames:
+        key = _HEADERS.get((raw or "").strip().lower())
+        if key:
+            mapping[raw] = key
+    if "name" not in mapping.values():
+        raise ValidationError("الملف يحتاج عمود name (أو الاسم) على الأقل")
+    rows = []
+    for raw_row in reader:
+        row = {mapping[k]: (v or "").strip() for k, v in raw_row.items() if k in mapping}
+        if not any(row.values()):
+            continue
+        rows.append(row)
+        if len(rows) > MAX_IMPORT_ROWS:
+            raise ValidationError(f"الحد الأقصى {MAX_IMPORT_ROWS} صف في المرة الواحدة")
+    return rows
+
+
+async def _row_problem(session: AsyncSession, tenant_id: UUID, row: dict) -> str | None:
+    if not row.get("name"):
+        return "missing_name"
+    try:
+        phone = normalize_phone(row.get("phone") or None)
+        email = normalize_email(row.get("email") or None)
+    except ContactNormalizationError:
+        return "invalid_contact"
+    for column, value in ((Customer.phone, phone), (Customer.email, email)):
+        if value:
+            clash = (
+                await session.execute(
+                    select(Customer.id).where(
+                        Customer.tenant_id == tenant_id,
+                        column == value,
+                        Customer.deleted_at.is_(None),
+                    )
+                )
+            ).scalar_one_or_none()
+            if clash is not None:
+                return "duplicate"
+    return None
+
+
+async def import_customers(
+    session: AsyncSession, tenant_id: UUID, content: str, *, dry_run: bool
+) -> dict:
+    rows = parse_csv(content)
+    report = {"total": len(rows), "created": 0, "duplicates": 0, "errors": []}
+    seen_phones: set[str] = set()
+    for index, row in enumerate(rows, start=2):  # line 1 is the header
+        phone_key = (row.get("phone") or "").strip()
+        if phone_key and phone_key in seen_phones:
+            report["duplicates"] += 1
+            continue
+        if phone_key:
+            seen_phones.add(phone_key)
+        problem = await _row_problem(session, tenant_id, row)
+        if problem == "duplicate":
+            report["duplicates"] += 1
+            continue
+        if problem:
+            report["errors"].append({"line": index, "reason": problem})
+            continue
+        if dry_run:
+            report["created"] += 1
+            continue
+        try:
+            async with session.begin_nested():
+                await CustomerService.create_from_import(
+                    session,
+                    tenant_id,
+                    name=row["name"],
+                    phone=row.get("phone") or None,
+                    email=row.get("email") or None,
+                    tags=row.get("tags") or None,
+                )
+            report["created"] += 1
+        except ConflictError:
+            report["duplicates"] += 1
+        except ContactNormalizationError:
+            report["errors"].append({"line": index, "reason": "invalid_contact"})
+    return report
+
+
+def _safe_cell(value: object) -> str:
+    text_value = "" if value is None else str(value)
+    if text_value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text_value
+    return text_value
+
+
+async def export_csv(
+    session: AsyncSession,
+    tenant_id: UUID,
+    *,
+    segment: str | None = None,
+    search: str | None = None,
+    include_contacts: bool = True,
+) -> str:
+    customers = await CustomerService.list_customers(
+        session, tenant_id, segment=segment, search=search, sort="name_asc", limit=MAX_EXPORT_ROWS
+    )
+    tags_by_customer: dict[str, list[str]] = {}
+    if customers:
+        rows = (
+            await session.execute(
+                text(
+                    """
+                    SELECT ct.customer_id, t.name FROM customer_tags ct
+                    JOIN tags t ON t.id = ct.tag_id AND t.tenant_id = :t
+                    WHERE ct.customer_id = ANY(:ids)
+                    """
+                ),
+                {"t": tenant_id, "ids": [c.id for c in customers]},
+            )
+        ).mappings()
+        for r in rows:
+            tags_by_customer.setdefault(str(r["customer_id"]), []).append(r["name"])
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(
+        ["name", "phone", "email", "tags", "lifetime_value", "is_blocked", "created_at"]
+    )
+    for c in customers:
+        writer.writerow(
+            [
+                _safe_cell(c.name),
+                _safe_cell(c.phone) if include_contacts else "",
+                _safe_cell(c.email) if include_contacts else "",
+                _safe_cell(",".join(tags_by_customer.get(str(c.id), []))),
+                str(c.lifetime_value),
+                "true" if c.is_blocked else "false",
+                c.created_at.isoformat() if c.created_at else "",
+            ]
+        )
+    return out.getvalue()
