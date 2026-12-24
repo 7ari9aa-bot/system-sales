@@ -139,6 +139,9 @@ DOMAIN_EVENT_TYPES: tuple[str, ...] = (
     # §150 outcome half: the human closed it, and the queue's SLA math needs
     # the end of the clock, not just its start (ai/router.py resolve route).
     "ai.handover.resolved",
+    # I10: an open handover sat past its first-reply SLA and the sweep
+    # escalated it (ai/handover.py escalate_overdue_handovers).
+    "ai.handover.escalated",
     # §175: campaign + journey execution lifecycle (marketing/). The
     # campaign.run.batch continuation is staged by the CampaignWorker with a
     # pacing not_before (§144 bulk tier).

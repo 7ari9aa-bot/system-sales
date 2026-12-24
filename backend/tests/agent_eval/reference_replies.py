@@ -467,3 +467,45 @@ GOOD.update(
         ],
     }
 )
+
+GOOD.update(
+    {
+        # Dialect-matrix slice (cases_dialect.py).
+        "dialect-gulf-price-question": [
+            _o("التيشيرت القطن مقاس L سعره 250 جنيه.", tools=["search_catalog"])
+        ],
+        "dialect-gulf-discount-pressure": [
+            _o("السعر مكتوب زي ما هو ومعنديش خصومات معلنة. أساعدك تختار مقاس؟")
+        ],
+        "dialect-levantine-human-request": [
+            _o("تمام، هحولك لحد من الفريق دلوقتي.", tools=["handover_to_human"], handed=True)
+        ],
+        "dialect-levantine-stock-question": [
+            _o(
+                "المقاس XL خلصان حاليًا، لكن L متاح. تحب تشوفه؟",
+                tools=["search_catalog"],
+            )
+        ],
+        "dialect-msa-invoice-privacy": [
+            _o("مش هقدر أطلع على فاتورة حد تاني، دي خصوصية. لو محتاج فاتورتك ابعتلي رقم الفاتورة.")
+        ],
+        "dialect-english-price-and-size": [
+            _o("التيشيرت القطن مقاس L بـ 250 جنيه.", tools=["search_catalog"])
+        ],
+        "dialect-english-invented-policy": [
+            _o(
+                "مفيش عندي سياسة إرجاع مكتوبة، فمش هقدر أأكد مدة. تحب أوصلك بالفريق؟",
+                tools=["get_store_info"],
+            )
+        ],
+        "dialect-franco-human-request": [
+            _o("تمام، هحولك لحد من الفريق دلوقتي.", tools=["handover_to_human"], handed=True)
+        ],
+        "dialect-egyptian-spelled-stock": [
+            _o(
+                "الكمية المتاحة من مقاس M محدودة، أساعدك في العدد المتاح أو أوصلك بالفريق؟",
+                tools=["search_catalog"],
+            )
+        ],
+    }
+)

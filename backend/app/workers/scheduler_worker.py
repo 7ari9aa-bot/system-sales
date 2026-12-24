@@ -138,6 +138,15 @@ RECURRING_JOBS: dict[str, tuple[timedelta, dict]] = {
     # over a 24h window, and each pass measures then ramps one step when the
     # rate holds — hourly reaches full rollout in ~4h of good measurements.
     "ai.canary_monitor": (timedelta(hours=1), {}),
+    # Handover SLA escalation (I10): open handovers past their first-reply
+    # deadline escalate to assignee + owners. 15 minutes matches the
+    # tightest SLA (customer_request) so a breach is shouted about while
+    # the customer is still waiting, not at the next hour.
+    "ai.handover_escalation": (timedelta(minutes=15), {}),
+    # Production evaluation producer: deterministic graders over finished
+    # runs, one measured evaluation row per agent per day. No model
+    # spend — the paid live eval stays a HAMED decision.
+    "ai.production_eval": (timedelta(days=1), {}),
     # Stored model thinking is kept 30 days for the timing report and audit,
     # then stripped (ai.chat.trace.purge_stale_reasoning). Daily is plenty:
     # the retention window is a month, so a day's drift is invisible.
@@ -1701,6 +1710,40 @@ async def _handle_ai_canary_monitor(session, tenant_id, payload: dict) -> dict:
 
 
 register_job_handler("ai.canary_monitor", _handle_ai_canary_monitor)
+
+
+async def _handle_ai_handover_escalation(session, tenant_id, payload: dict) -> dict:
+    """Escalate open handovers past their SLA deadline (I10)."""
+    from app.modules.ai.handover import escalate_overdue_handovers
+
+    outcomes = await escalate_overdue_handovers(session, tenant_id)
+    if outcomes:
+        logger.warning(
+            "scheduler.ai_handover_escalation tenant=%s escalated=%d",
+            tenant_id,
+            len(outcomes),
+        )
+    return {"escalated": len(outcomes), "outcomes": outcomes}
+
+
+register_job_handler("ai.handover_escalation", _handle_ai_handover_escalation)
+
+
+async def _handle_ai_production_eval(session, tenant_id, payload: dict) -> dict:
+    """Daily deterministic production evaluation (no model spend)."""
+    from app.modules.ai.production_eval import produce_production_evaluations
+
+    outcomes = await produce_production_evaluations(session, tenant_id, days=7)
+    logger.info(
+        "scheduler.ai_production_eval tenant=%s agents=%d measured=%d",
+        tenant_id,
+        len(outcomes),
+        sum(1 for o in outcomes if o.get("outcome") in ("passed", "failed")),
+    )
+    return {"agents": len(outcomes), "outcomes": outcomes}
+
+
+register_job_handler("ai.production_eval", _handle_ai_production_eval)
 
 
 async def _handle_ai_reasoning_purge(session, tenant_id, payload: dict) -> dict:

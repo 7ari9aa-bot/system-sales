@@ -21,6 +21,7 @@ from app.modules.ai.routers._deps import (
 from app.modules.ai.schemas import (
     EvaluationList,
     EvaluationOut,
+    ProductionEvalOut,
     TraceCorrelationOut,
     TraceRunOut,
     TraceSummaryOut,
@@ -217,6 +218,27 @@ async def submit_evaluation(body: EvaluationSubmitRequest, ctx: SettingsCtx):
         results=body.results,
     )
     return _evaluation_out(ev)
+
+
+class ProductionEvalRequest(BaseModel):
+    days: int = Field(default=7, ge=1, le=90)
+
+
+@router.post("/evaluations/production-run", response_model=ProductionEvalOut)
+async def production_evaluation_run(body: ProductionEvalRequest, ctx: SettingsCtx):
+    """Grade recent finished production runs with deterministic graders
+    and record one measured evaluation per agent (ai.production_eval).
+
+    This is the producer the §169 ledger was missing: no model spend,
+    no client-supplied verdict — findings come from the runs
+    themselves. Agents below the minimum sample are reported as
+    ``insufficient_sample`` and get NO row. The daily scheduler job
+    runs the same producer; this is the on-demand pass.
+    """
+    from app.modules.ai.production_eval import produce_production_evaluations
+
+    outcomes = await produce_production_evaluations(ctx.session, ctx.tenant_id, days=body.days)
+    return {"items": outcomes}
 
 
 @router.get("/evaluations/{agent_version_id}/status", response_model=EvaluationOut)

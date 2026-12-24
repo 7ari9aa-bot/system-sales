@@ -22,13 +22,48 @@ refused by Postgres, not by a race in the application.
 
 from __future__ import annotations
 
+import logging
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+logger = logging.getLogger(__name__)
+
 # Statuses that mean "a human still owes this conversation an answer".
 OPEN_HANDOVER_STATUSES = ("pending", "claimed")
+
+# First-human-reply SLA by reason (team3 I10): a customer who explicitly
+# asked for a person is waiting NOW; a budget/policy stop is urgent but
+# nobody is mid-sentence. Minutes from creation to ``sla_deadline_at``.
+HANDOVER_SLA_MINUTES = {
+    "customer_request": 15,
+    "guardrail": 30,
+    "failure": 30,
+    "low_confidence": 30,
+    "approval": 60,
+    "budget": 60,
+    "policy": 120,
+    "messaging_window_closed": 240,
+}
+DEFAULT_HANDOVER_SLA_MINUTES = 60
+# An overdue open handover re-escalates at most this often; each level
+# notifies assignee + owners once (dedup key carries the level).
+ESCALATION_REPEAT_MINUTES = 60
+
+
+def _notification_service():
+    """The notifications service, imported at call scope — ONE import
+    shared by every handover writer (module-boundary ratchet)."""
+    from app.modules.notifications.service import NotificationService
+
+    return NotificationService
+
+
+def sla_deadline_for(reason: str, *, now: datetime | None = None) -> datetime:
+    minutes = HANDOVER_SLA_MINUTES.get(reason, DEFAULT_HANDOVER_SLA_MINUTES)
+    return (now or datetime.now(UTC)) + timedelta(minutes=minutes)
 
 
 async def build_handover_packet(
@@ -151,11 +186,39 @@ async def handover_outcome_metrics(
         by_reason[r["reason"]] = by_reason.get(r["reason"], 0) + int(r["n"])
         if r["outcome"]:
             by_outcome[r["outcome"]] = by_outcome.get(r["outcome"], 0) + int(r["n"])
+    sla_row = (
+        (
+            await session.execute(
+                text(
+                    """
+                SELECT
+                  COUNT(*) FILTER (
+                    WHERE status IN ('pending', 'claimed')
+                      AND sla_deadline_at IS NOT NULL AND sla_deadline_at < now()
+                  ) AS overdue_open,
+                  COUNT(*) FILTER (WHERE escalation_level > 0) AS escalated,
+                  COUNT(*) FILTER (
+                    WHERE status IN ('pending', 'claimed')
+                      AND assigned_to_user_id IS NULL
+                  ) AS unassigned_open
+                  FROM ai_handovers
+                 WHERE tenant_id = :t AND created_at >= :since
+                """
+                ),
+                {"t": str(tenant_id), "since": since},
+            )
+        )
+        .mappings()
+        .first()
+    )
     return {
         "days": days,
         "total": total,
         "open": total - resolved,
         "resolved": resolved,
+        "overdue_open": int(sla_row["overdue_open"]) if sla_row else 0,
+        "escalated": int(sla_row["escalated"]) if sla_row else 0,
+        "unassigned_open": int(sla_row["unassigned_open"]) if sla_row else 0,
         "resolution_rate": (resolved / total) if total else None,
         "mean_resolution_seconds": (
             sum(s * n for s, n in weighted) / sum(n for _, n in weighted) if weighted else None
@@ -237,6 +300,20 @@ async def request_human_takeover(
         note=note,
         run_id=run_id,
     )
+    # Assignee/SLA (I10): the conversation's existing assignee owes the
+    # reply; unassigned stays unassigned (owners are notified and can
+    # assign/claim) rather than inventing an owner. The deadline is
+    # stamped now so the escalation sweep and the queue read one clock.
+    # Read by SQL, not off the ORM object: the caller's session may hold
+    # a stale identity-map copy from before the conversation was
+    # assigned, and the assignee is exactly the fact that must be fresh.
+    assigned_to = (
+        await session.execute(
+            text("SELECT assignee_user_id FROM conversations WHERE tenant_id = :t AND id = :c"),
+            {"t": str(tenant_id), "c": str(conversation_id)},
+        )
+    ).scalar_one_or_none()
+    sla_deadline = sla_deadline_for(reason)
     session.add(
         AIHandover(
             tenant_id=tenant_id,
@@ -246,6 +323,8 @@ async def request_human_takeover(
             status="pending",
             note=note,
             packet=packet,
+            assigned_to_user_id=assigned_to,
+            sla_deadline_at=sla_deadline,
         )
     )
     await ConversationService.set_status(session, tenant_id, conversation_id, "waiting_human")
@@ -262,6 +341,8 @@ async def request_human_takeover(
             "reason": reason,
             "note": note,
             "packet": packet,
+            "assigned_to_user_id": str(assigned_to) if assigned_to else None,
+            "sla_deadline_at": sla_deadline.isoformat(),
         },
     )
 
@@ -274,7 +355,7 @@ async def request_human_takeover(
     # imports `ai`, and a model import here would close a NEW cycle that
     # tests/test_module_boundaries.py fails on — the same shape gateway.py's
     # budget alerts use.
-    from app.modules.notifications.service import NotificationService
+    NotificationService = _notification_service()
 
     owner_ids = (
         (
@@ -290,7 +371,11 @@ async def request_human_takeover(
         .scalars()
         .all()
     )
-    for owner_id in owner_ids:
+    # Routing (I10): the assignee who owes the reply hears it directly,
+    # owners keep oversight. One bell per person even when the assignee
+    # is also an owner.
+    recipient_ids = list(dict.fromkeys([*owner_ids, *([assigned_to] if assigned_to else [])]))
+    for owner_id in recipient_ids:
         await NotificationService.create(
             session,
             tenant_id,
@@ -318,3 +403,245 @@ async def request_human_takeover(
             dedup_key=f"ai_handover:{conversation_id}:{reason}",
         )
     return True
+
+
+async def _member_with_permission(
+    session: AsyncSession, tenant_id: uuid.UUID, user_id: uuid.UUID, code: str
+) -> bool:
+    """Tenant member whose role carries ``code`` (owner always qualifies)."""
+    row = (
+        await session.execute(
+            text(
+                "SELECT r.code FROM tenant_users tu JOIN roles r ON r.id = tu.role_id "
+                "WHERE tu.tenant_id = :t AND tu.user_id = :u"
+            ),
+            {"t": str(tenant_id), "u": str(user_id)},
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return False
+    if row == "owner":
+        return True
+    found = (
+        await session.execute(
+            text(
+                "SELECT 1 FROM tenant_users tu "
+                "JOIN role_permissions rp ON rp.role_id = tu.role_id "
+                "JOIN permissions p ON p.id = rp.permission_id "
+                "WHERE tu.tenant_id = :t AND tu.user_id = :u AND p.code = :code"
+            ),
+            {"t": str(tenant_id), "u": str(user_id), "code": code},
+        )
+    ).scalar_one_or_none()
+    return found is not None
+
+
+async def assign_handover(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    handover_id: uuid.UUID,
+    *,
+    assignee_user_id: uuid.UUID,
+):
+    """Name who owes the reply (I10). The assignee must be a tenant
+    member who can actually work conversations — assigning to someone
+    without ``conversations:write`` would strand the customer behind a
+    name. Reassignment resets the escalation clock's repeat window but
+    keeps the level: the wait already happened."""
+    from app.core.errors import ConflictError, NotFoundError, ValidationError
+    from app.modules.ai.models import AIHandover
+
+    handover = (
+        await session.execute(
+            select(AIHandover)
+            .where(AIHandover.tenant_id == tenant_id, AIHandover.id == handover_id)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if handover is None:
+        raise NotFoundError("handover not found")
+    if handover.status == "resolved":
+        raise ConflictError("handover is already resolved")
+    if not await _member_with_permission(
+        session, tenant_id, assignee_user_id, "conversations:write"
+    ):
+        raise ValidationError("assignee must be a tenant member with conversations:write")
+    handover.assigned_to_user_id = assignee_user_id
+    if handover.status == "claimed" and handover.claimed_by_user_id != assignee_user_id:
+        # Reassigning away from the claimer reopens the claim: two names
+        # (claimer + assignee) owing one reply is how it gets answered
+        # by neither.
+        handover.status = "pending"
+        handover.claimed_by_user_id = None
+    if handover.sla_deadline_at is None:
+        handover.sla_deadline_at = sla_deadline_for(handover.reason)
+    await session.execute(
+        text(
+            "UPDATE conversations SET assignee_user_id = :uid WHERE id = :cid AND tenant_id = :tid"
+        ),
+        {
+            "uid": str(assignee_user_id),
+            "cid": str(handover.conversation_id),
+            "tid": str(tenant_id),
+        },
+    )
+    NotificationService = _notification_service()
+
+    await NotificationService.create(
+        session,
+        tenant_id,
+        assignee_user_id,
+        kind="ai_handover_assigned",
+        title="Handover assigned to you",
+        title_ar="تم تعيين محادثة مسلّمة لك",
+        body=(
+            f"Conversation {handover.conversation_id} was assigned to you "
+            f"(reason: {handover.reason}). Reply before the SLA deadline."
+        ),
+        body_ar="تم تعيين محادثة مسلّمة من المساعد الذكي لك — رد قبل انتهاء مهلة الرد.",
+        payload={
+            "conversation_id": str(handover.conversation_id),
+            "handover_id": str(handover.id),
+            "reason": handover.reason,
+            "sla_deadline_at": handover.sla_deadline_at.isoformat()
+            if handover.sla_deadline_at
+            else None,
+        },
+        dedup_key=f"ai_handover_assigned:{handover.id}:{assignee_user_id}",
+    )
+    await session.flush()
+    return handover
+
+
+async def escalate_overdue_handovers(
+    session: AsyncSession, tenant_id: uuid.UUID, *, now: datetime | None = None
+) -> list[dict]:
+    """One escalation pass (I10): open handovers past their SLA deadline
+    escalate one level, at most once per repeat window, notifying the
+    assignee + owners and emitting ``ai.handover.escalated``.
+
+    Rows created before deadlines existed (NULL) are judged by age:
+    ``created_at + SLA(reason)`` — never silently exempt.
+    """
+    from app.core.events.writer import add_outbox_event
+    from app.modules.ai.models import AIHandover
+
+    NotificationService = _notification_service()
+
+    now = now or datetime.now(UTC)
+    rows = list(
+        (
+            await session.execute(
+                select(AIHandover)
+                .where(
+                    AIHandover.tenant_id == tenant_id,
+                    AIHandover.status.in_(OPEN_HANDOVER_STATUSES),
+                )
+                .order_by(AIHandover.sla_deadline_at.asc().nullslast())
+                .limit(500)
+            )
+        ).scalars()
+    )
+    owner_ids = (
+        (
+            await session.execute(
+                text(
+                    "SELECT tu.user_id FROM tenant_users tu "
+                    "JOIN roles r ON r.id = tu.role_id "
+                    "WHERE tu.tenant_id = :tenant_id AND r.code = 'owner'"
+                ),
+                {"tenant_id": str(tenant_id)},
+            )
+        )
+        .scalars()
+        .all()
+    )
+    outcomes: list[dict] = []
+    for handover in rows:
+        deadline = handover.sla_deadline_at or (
+            handover.created_at
+            + timedelta(
+                minutes=HANDOVER_SLA_MINUTES.get(handover.reason, DEFAULT_HANDOVER_SLA_MINUTES)
+            )
+        )
+        if deadline.tzinfo is None:
+            deadline = deadline.replace(tzinfo=UTC)
+        if now <= deadline:
+            continue
+        last = handover.escalated_at
+        if last is not None:
+            if last.tzinfo is None:
+                last = last.replace(tzinfo=UTC)
+            if now - last < timedelta(minutes=ESCALATION_REPEAT_MINUTES):
+                continue
+        handover.escalation_level = (handover.escalation_level or 0) + 1
+        handover.escalated_at = now
+        level = handover.escalation_level
+        recipients = list(
+            dict.fromkeys(
+                [
+                    *owner_ids,
+                    *([handover.assigned_to_user_id] if handover.assigned_to_user_id else []),
+                ]
+            )
+        )
+        for recipient_id in recipients:
+            await NotificationService.create(
+                session,
+                tenant_id,
+                recipient_id,
+                kind="ai_handover_escalated",
+                title="Handover SLA breached",
+                title_ar="تجاوزت محادثة مسلّمة مهلة الرد",
+                body=(
+                    f"Conversation {handover.conversation_id} has waited past its "
+                    f"handover SLA (reason: {handover.reason}, escalation {level})."
+                ),
+                body_ar=(
+                    "محادثة مسلّمة من المساعد الذكي تجاوزت مهلة الرد "
+                    f"(السبب: {handover.reason}). رد الآن أو أعد تعيينها."
+                ),
+                payload={
+                    "conversation_id": str(handover.conversation_id),
+                    "handover_id": str(handover.id),
+                    "reason": handover.reason,
+                    "escalation_level": level,
+                    "assigned_to_user_id": str(handover.assigned_to_user_id)
+                    if handover.assigned_to_user_id
+                    else None,
+                    "sla_deadline_at": deadline.isoformat(),
+                },
+                dedup_key=f"ai_handover_escalated:{handover.id}:{level}",
+            )
+        await add_outbox_event(
+            session,
+            aggregate_type="ai",
+            aggregate_id=handover.conversation_id,
+            event_type="ai.handover.escalated",
+            tenant_id=tenant_id,
+            payload={
+                "event_type": "ai.handover.escalated",
+                "handover_id": str(handover.id),
+                "conversation_id": str(handover.conversation_id),
+                "reason": handover.reason,
+                "escalation_level": level,
+                "assigned_to_user_id": str(handover.assigned_to_user_id)
+                if handover.assigned_to_user_id
+                else None,
+            },
+        )
+        outcomes.append(
+            {
+                "handover_id": str(handover.id),
+                "conversation_id": str(handover.conversation_id),
+                "escalation_level": level,
+            }
+        )
+        logger.warning(
+            "ai.handover_escalated handover=%s level=%d reason=%s",
+            handover.id,
+            level,
+            handover.reason,
+        )
+    await session.flush()
+    return outcomes

@@ -173,6 +173,9 @@ DOMAIN_PRIORITIES: dict[str, EventPriority] = {
     # clock STOPPED. Nobody is waiting on it the way they wait on a created
     # handover, so it is lifecycle work, not interactive work.
     "ai.handover.resolved": EventPriority.NORMAL_AUTOMATION,
+    # I10 escalation: the customer has already waited past the SLA —
+    # same interactive tier as created, for the same reason.
+    "ai.handover.escalated": EventPriority.AI_RESPONSE,
     # Customer Webhooks: provider deliveries (§22 ingress, §24 replay,
     # outbound deliveries) outrank automation but not interactive paths.
     "webhook.ingest": EventPriority.CUSTOMER_WEBHOOK,
