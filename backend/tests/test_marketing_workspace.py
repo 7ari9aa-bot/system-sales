@@ -148,7 +148,7 @@ async def session():
             "(id TEXT, tenant_id TEXT, product_id TEXT, url TEXT, position INT)",
             "CREATE TABLE public.product_variants "
             "(id TEXT, tenant_id TEXT, product_id TEXT, price NUMERIC, "
-            "compare_at_price NUMERIC, is_active INT)",
+            "compare_at_price NUMERIC, is_active INT, title TEXT, option_values JSON)",
             "CREATE TABLE public.inventory_balances "
             "(tenant_id TEXT, variant_id TEXT, on_hand INT, "
             "quarantined INT, reserved INT)",
@@ -383,7 +383,9 @@ async def test_week_plan_store_timezone_idempotent_and_per_item_decision(session
         {"id": product_id, "t": str(TENANT)},
     )
     await session.execute(
-        sa.text("INSERT INTO public.product_variants VALUES (:id, :t, :p, 450, NULL, 1)"),
+        sa.text(
+            "INSERT INTO public.product_variants VALUES (:id, :t, :p, 450, NULL, 1, NULL, NULL)"
+        ),
         {"id": variant_id, "t": str(TENANT), "p": product_id},
     )
     await session.execute(

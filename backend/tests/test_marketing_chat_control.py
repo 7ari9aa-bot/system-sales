@@ -135,7 +135,8 @@ async def session():
             "CREATE TABLE public.product_images (id TEXT, tenant_id TEXT, "
             "product_id TEXT, position INT)",
             "CREATE TABLE public.product_variants (id TEXT, tenant_id TEXT, "
-            "product_id TEXT, price NUMERIC, compare_at_price NUMERIC, is_active INT)",
+            "product_id TEXT, price NUMERIC, compare_at_price NUMERIC, is_active INT, "
+            "title TEXT, option_values JSON)",
             "CREATE TABLE public.inventory_balances (tenant_id TEXT, variant_id TEXT, "
             "on_hand INT, quarantined INT, reserved INT)",
             "CREATE TABLE public.marketing_media_metadata (tenant_id TEXT, status TEXT)",
@@ -154,7 +155,9 @@ async def session():
                 {"i": f"img-{pid}", "t": str(TENANT), "p": pid},
             )
             await conn.execute(
-                sa.text("INSERT INTO public.product_variants VALUES (:i,:t,:p,450,NULL,1)"),
+                sa.text(
+                    "INSERT INTO public.product_variants VALUES (:i,:t,:p,450,NULL,1,NULL,NULL)"
+                ),
                 {"i": f"v-{pid}", "t": str(TENANT), "p": pid},
             )
             await conn.execute(

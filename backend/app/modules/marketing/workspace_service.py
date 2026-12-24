@@ -428,6 +428,9 @@ async def plan_item_previews(
                     "currency",
                     "availability",
                     "stock_count",
+                    "variant_title",
+                    "variant_size",
+                    "variant_colour",
                 ),
                 currency=currency,
             )
@@ -451,6 +454,9 @@ async def plan_item_previews(
                 currency=facts.get("currency") or currency,
                 availability=facts.get("availability"),
                 stock_count=facts.get("stock_count"),
+                variant_title=facts.get("variant_title"),
+                variant_size=facts.get("variant_size"),
+                variant_colour=facts.get("variant_colour"),
                 image_url=image_url,
             )
         if item.spec_id:

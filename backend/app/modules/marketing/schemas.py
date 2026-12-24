@@ -436,7 +436,12 @@ class CampaignPreviewOut(BaseModel):
     segment_size: int
     consented_count: int
     consent_blocked_count: int
+    eligible_count: int
+    frequency_blocked_count: int
+    frequency_cap: dict | None
+    quiet_hours: dict
     budget: str | None
+    max_cost: str | None
     cost_per_message: str | None
     estimated_cost: str | None
     audience_hash: str
@@ -598,8 +603,27 @@ class ConversionRequest(BaseModel):
 
 
 class JourneyStartRequest(BaseModel):
-    journey_id: uuid.UUID
+    # journey_id lives in the path; the body field stays optional for
+    # clients that already send it (it was required-but-ignored before).
+    journey_id: uuid.UUID | None = None
     customer_id: uuid.UUID
+
+
+class JourneyCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    description: str | None = None
+    trigger: dict = Field(default_factory=dict)
+    steps: list[dict] = Field(min_length=1, max_length=50)
+    status: str = Field(default="draft", pattern="^(draft|active|paused|archived)$")
+
+
+class JourneyOut(BaseModel):
+    id: str
+    name: str
+    description: str | None
+    trigger: dict
+    steps: list
+    status: str
 
 
 class CampaignPreviewRequest(BaseModel):
@@ -609,6 +633,17 @@ class CampaignPreviewRequest(BaseModel):
     template_language: str = "ar"
     channel: str = "whatsapp"
     cost_per_message: Decimal | None = Field(default=None, ge=0)
+    template_variables: dict[str, str] | None = None
+    max_cost: Decimal | None = Field(default=None, ge=0)
+    # Fatigue guardrails: absent = defaults (3 per 7 days, quiet
+    # 22:00-08:00 shop timezone). Disabling is explicit and approval-bound.
+    frequency_cap_enabled: bool = True
+    frequency_max_messages: int = Field(default=3, ge=1, le=100)
+    frequency_window_days: int = Field(default=7, ge=1, le=90)
+    quiet_hours_enabled: bool = True
+    quiet_hours_start: str = "22:00"
+    quiet_hours_end: str = "08:00"
+    quiet_hours_timezone: str | None = None
 
 
 class CampaignStartRequest(BaseModel):
@@ -619,6 +654,17 @@ class CampaignStartRequest(BaseModel):
     template_language: str = "ar"
     channel: str = "whatsapp"
     cost_per_message: Decimal | None = Field(default=None, ge=0)
+    template_variables: dict[str, str] | None = None
+    max_cost: Decimal | None = Field(default=None, ge=0)
+    # Fatigue guardrails: absent = defaults (3 per 7 days, quiet
+    # 22:00-08:00 shop timezone). Disabling is explicit and approval-bound.
+    frequency_cap_enabled: bool = True
+    frequency_max_messages: int = Field(default=3, ge=1, le=100)
+    frequency_window_days: int = Field(default=7, ge=1, le=90)
+    quiet_hours_enabled: bool = True
+    quiet_hours_start: str = "22:00"
+    quiet_hours_end: str = "08:00"
+    quiet_hours_timezone: str | None = None
     # From the preview: starting without approving the preflight is refused.
     approval_hash: str | None = None
     approval_expires_at: datetime | None = None

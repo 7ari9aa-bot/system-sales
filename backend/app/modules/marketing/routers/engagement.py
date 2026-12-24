@@ -15,6 +15,8 @@ from app.modules.marketing.journey import (
 from app.modules.marketing.schemas import (
     ConversionOut,
     ConversionRequest,
+    JourneyCreateRequest,
+    JourneyOut,
     JourneyRunListOut,
     JourneyRunStartedOut,
     JourneyStartRequest,
@@ -109,6 +111,33 @@ async def record_conversion(ctx: WriteCtx, body: ConversionRequest):
         "value": None if conversion.value is None else _wire_money(conversion.value),
         "currency": conversion.currency,
         "occurred_at": conversion.occurred_at.isoformat() if conversion.occurred_at else None,
+    }
+
+
+@router.post("/journeys", status_code=201, response_model=JourneyOut)
+async def create_journey(ctx: WriteCtx, body: JourneyCreateRequest):
+    """Create a journey definition (batch K — no creation route existed).
+
+    Steps are validated at setup: condition expressions must be segment
+    DSL or true/false, branch indexes must land inside the journey, and
+    message templates must exist, be approved MARKETING templates, and
+    have their variables filled exactly."""
+    journey = await JourneyExecutionService.create_journey(
+        ctx.session,
+        ctx.tenant_id,
+        name=body.name,
+        description=body.description,
+        trigger=body.trigger,
+        steps=body.steps,
+        status=body.status,
+    )
+    return {
+        "id": str(journey.id),
+        "name": journey.name,
+        "description": journey.description,
+        "trigger": journey.trigger or {},
+        "steps": journey.steps or [],
+        "status": journey.status,
     }
 
 

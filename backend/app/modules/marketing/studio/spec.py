@@ -43,6 +43,9 @@ FACT_KEYS = frozenset(
         "availability",  # in_stock | low_stock | out_of_stock
         "stock_count",
         "offer_label",  # catalog-owned offer text, never model-written
+        "variant_title",  # the variant price/stock facts describe (batch K)
+        "variant_size",
+        "variant_colour",
         "store_name",
     }
 )
