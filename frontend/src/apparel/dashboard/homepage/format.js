@@ -89,13 +89,13 @@ export function abbrevMoney(value, lang, currency) {
   if (abs >= 1_000_000) {
     return {
       value: trimDecimal(n / 1_000_000, 2),
-      unit: lang === "en" ? `M ${label}` : `مليون ${pinCurrencyLabel(label)}`,
+      unit: lang === "en" ? `M\u00A0${label}` : `مليون\u00A0${pinCurrencyLabel(label)}`,
     };
   }
   if (abs >= 10_000) {
     return {
       value: trimDecimal(n / 1000, 1),
-      unit: lang === "en" ? `K ${label}` : `ألف ${pinCurrencyLabel(label)}`,
+      unit: lang === "en" ? `K\u00A0${label}` : `ألف\u00A0${pinCurrencyLabel(label)}`,
     };
   }
   const exact = exactMoney(value, lang, currency);

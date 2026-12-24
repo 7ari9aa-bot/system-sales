@@ -50,7 +50,7 @@ describe("Analytics overview — approved dense prototype", () => {
     const text = container.textContent;
     // KPI row (prototype): net/prev, orders/AOV, profit/margin-after-returns,
     // returns/%, dead/moving, best channel/share.
-    for (const s of ["الفترة السابقة \u2068EGP 0\u2069", "متوسط فاتورة \u2068EGP 225\u2069", "130", "هامش \u206628.9%\u2069 بعد المرتجعات",
+    for (const s of ["الفترة السابقة \u2068EGP\u00A00\u2069", "متوسط فاتورة \u2068EGP\u00A0225\u2069", "130", "هامش \u206628.9%\u2069 بعد المرتجعات",
       "110", "\u206619.6%\u2069 من المبيعات", "34,140", "\u20660.9%\u2069 فقط يتحرك", "أفضل قناة", "المحل",
       "\u2066100%\u2069 من صافي قيمة البضاعة"]) {
       expect(text).toContain(s);
@@ -94,7 +94,7 @@ describe("Analytics overview — approved dense prototype", () => {
       expect(text).not.toContain(s);
     }
     // Best × profitable + busy/team.
-    for (const s of ["يُباع كثيرًا", "يربح كثيرًا", "ربح \u2068EGP 130\u2069", "الكاشير", "2 فاتورة", "الفرع الرئيسي"]) {
+    for (const s of ["يُباع كثيرًا", "يربح كثيرًا", "ربح \u2068EGP\u00A0130\u2069", "الكاشير", "2 فاتورة", "الفرع الرئيسي"]) {
       expect(text).toContain(s);
     }
     // Every card: meaning strip + period/n footer + ask link (prefill, no auto-send).

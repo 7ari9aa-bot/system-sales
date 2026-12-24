@@ -20,14 +20,13 @@ beforeEach(() => {
 });
 
 describe("formatCurrency", () => {
-  test("a currency code gets exactly one plain space before the number", () => {
+  test("a currency code gets exactly one non-breaking space before the number", () => {
     const out = formatCurrency(124820);
-    expect(out).toBe("\u2068EGP 124,820\u2069");
-    expect(out).not.toContain(" ");
+    expect(out).toBe("\u2068EGP\u00A0124,820\u2069");
   });
 
   test("a fractional amount keeps its decimals after the spaced code", () => {
-    expect(formatCurrency(450.5)).toBe("\u2068EGP 450.50\u2069");
+    expect(formatCurrency(450.5)).toBe("\u2068EGP\u00A0450.50\u2069");
   });
 
   test("spaceCurrencyCode leaves a symbol currency exactly as Intl renders it", () => {
@@ -36,9 +35,9 @@ describe("formatCurrency", () => {
   });
 
   test("spaceCurrencyCode fixes a glued code and a non-breaking space alike", () => {
-    expect(spaceCurrencyCode("EGP124,820")).toBe("EGP 124,820");
-    expect(spaceCurrencyCode("EGP 124,820")).toBe("EGP 124,820");
-    expect(spaceCurrencyCode("124,820 EGP")).toBe("124,820 EGP");
+    expect(spaceCurrencyCode("EGP124,820")).toBe("EGP\u00A0124,820");
+    expect(spaceCurrencyCode("EGP 124,820")).toBe("EGP\u00A0124,820");
+    expect(spaceCurrencyCode("124,820 EGP")).toBe("124,820\u00A0EGP");
   });
 });
 
