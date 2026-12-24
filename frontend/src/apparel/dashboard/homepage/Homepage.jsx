@@ -381,7 +381,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
             <>
               <span className="hp-hero-line">
                 <span className="hp-value">
-                  <span className="num">{heroAbbrev.value}</span>
+                  <span className="num">{heroAbbrev.value}</span>{" "}
                   <span className="hp-unit">{heroAbbrev.unit}</span>
                 </span>
                 {delta != null ? (
@@ -447,7 +447,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
             ) : (
               <>
                 <span className="hp-value">
-                  <span className="num">{shiftAbbrev.value}</span>
+                  <span className="num">{shiftAbbrev.value}</span>{" "}
                   <span className="hp-unit">
                     {shiftAbbrev.unit} {t("home.command.shift.cashIn")}
                   </span>

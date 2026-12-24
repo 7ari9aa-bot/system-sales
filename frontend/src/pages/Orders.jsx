@@ -44,6 +44,7 @@ import {
   isPickup,
   isRefundablePayment,
   itemsSummaryText,
+  localizeHistoryNote,
   mayWriteOrders,
   messagePreview,
   moneyCents,
@@ -107,7 +108,7 @@ function ErrorText({ error }) {
 const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 const btnPrimary = cn(
-  "inline-flex h-9 items-center justify-center gap-2 rounded-[8px] bg-foreground px-4 text-[14px] font-semibold leading-[22px] text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50",
+  "inline-flex h-9 items-center justify-center gap-2 rounded-[8px] bg-primary px-4 text-[14px] font-semibold leading-[22px] text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50",
   focusRing,
 );
 const btnAccent = cn(
@@ -809,7 +810,11 @@ export default function Orders() {
 
             {/* Queue */}
             <section
-              className="mt-3 rounded-[12px] border border-border bg-card"
+              className={cn(
+                "mt-3 rounded-[12px] border border-border bg-card transition-opacity",
+                loading && visibleOrders !== null && "opacity-60",
+              )}
+              aria-busy={loading || undefined}
               aria-label={isAr ? "طابور الطلبات" : "Orders queue"}
             >
               <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3 sm:px-6">
@@ -834,7 +839,7 @@ export default function Orders() {
                     className={cn(
                       "h-8 rounded-full border px-3 text-[12px] font-semibold leading-[18px] transition-colors",
                       fulfillment === value
-                        ? "border-foreground bg-foreground text-background"
+                        ? "border-primary bg-primary text-primary-foreground"
                         : "border-input bg-card text-muted-foreground hover:text-foreground",
                       focusRing,
                     )}
@@ -1277,13 +1282,17 @@ function OrderDetailBody({
             <bdi className="tabular-nums">{order.number}</bdi>
             <span className="font-semibold text-muted-foreground">
               {" · "}
-              {pickup
+              {counterSale
                 ? isAr
-                  ? "استلام من الفرع"
-                  : "Branch pickup"
-                : isAr
-                  ? "توصيل"
-                  : "Delivery"}
+                  ? "بيع كاشير في المحل"
+                  : "Cashier sale in shop"
+                : pickup
+                  ? isAr
+                    ? "استلام من الفرع"
+                    : "Branch pickup"
+                  : isAr
+                    ? "توصيل"
+                    : "Delivery"}
             </span>
           </h1>
           <p className={cn(secondary, "mt-1 flex flex-wrap items-center gap-x-2")}>
@@ -1373,7 +1382,7 @@ function OrderDetailBody({
         </div>
       </div>
 
-      <OrderSteps order={order} cod={cod} isAr={isAr} />
+      {!counterSale && <OrderSteps order={order} cod={cod} isAr={isAr} />}
 
       {notice && (
         <p
@@ -1510,7 +1519,7 @@ function OrderDetailBody({
               value={`-${money(order.discount_total ?? order.discount)}`}
             />
           )}
-          {moneyCents(order.shipping_total ?? order.shipping) !== 0 && (
+          {!counterSale && moneyCents(order.shipping_total ?? order.shipping) !== 0 && (
             <MoneyRow
               label={isAr ? "الشحن" : "Shipping"}
               value={money(order.shipping_total ?? order.shipping)}
@@ -1524,16 +1533,38 @@ function OrderDetailBody({
           )}
           <MoneyRow label={isAr ? "إجمالي الطلب" : "Order total"} value={money(order.grand_total)} />
           <MoneyRow
-            label={isAr ? "المسجل على الطلب" : "Recorded on order"}
+            label={
+              counterSale
+                ? isAr
+                  ? "المدفوع عند الكاشير"
+                  : "Paid at the till"
+                : isAr
+                  ? "المسجل على الطلب"
+                  : "Recorded on order"
+            }
             hint={
-              isAr
-                ? "يشمل نقدًا حصّله المندوب ولم يُورَّد بعد"
-                : "Includes courier-collected cash not yet settled"
+              counterSale
+                ? undefined
+                : isAr
+                  ? "يشمل نقدًا حصّله المندوب ولم يُورَّد بعد"
+                  : "Includes courier-collected cash not yet settled"
             }
             value={money(order.net_collected)}
           />
           <MoneyRow
-            label={pickup ? (isAr ? "المطلوب عند الاستلام" : "Due at pickup") : isAr ? "المتبقي للتحصيل" : "Still to collect"}
+            label={
+              counterSale
+                ? isAr
+                  ? "المتبقي على العميل"
+                  : "Still owed by the customer"
+                : pickup
+                  ? isAr
+                    ? "المطلوب عند الاستلام"
+                    : "Due at pickup"
+                  : isAr
+                    ? "المتبقي للتحصيل"
+                    : "Still to collect"
+            }
             value={money(centsMoney(collectableCents))}
             strong={collectableCents > 0}
           />
@@ -1580,7 +1611,9 @@ function OrderDetailBody({
         )}
       </section>
 
-      {/* Where it goes: labelled address, or the pickup point. */}
+      {/* Where it goes: labelled address, or the pickup point. A
+          counter sale went nowhere — no address section at all. */}
+      {!counterSale && (
       <section className="mt-6" aria-label={isAr ? "الاستلام أو العنوان" : "Pickup or address"}>
         <h2 className={cn(sectionTitle, "flex flex-wrap items-baseline gap-2")}>
           {pickup
@@ -1767,6 +1800,7 @@ function OrderDetailBody({
           </form>
         )}
       </section>
+      )}
 
       {/* Work forms. The sticky footer carries the one next action;
           these are where its details are entered. */}
@@ -2236,7 +2270,7 @@ function OrderDetailBody({
       {/* Payment ledger, refund per captured payment. */}
       <section className="mt-6" aria-label={isAr ? "سجل الدفع والتحصيل" : "Payment ledger"}>
         <h2 className={sectionTitle}>
-          {isAr ? "سجل الدفع والتحصيل" : "Payment and collection ledger"}
+          {counterSale ? (isAr ? "سجل الدفع" : "Payment ledger") : isAr ? "سجل الدفع والتحصيل" : "Payment and collection ledger"}
         </h2>
         {sectionErrors?.payments ? (
           <SectionError isAr={isAr} onRetry={onRetry} />
@@ -2488,7 +2522,7 @@ function OrderDetailBody({
                         {isAr ? "بواسطة" : "by"} <bdi>{actor}</bdi>
                       </span>
                     )}
-                    {entry.note && <span className={secondary}>· {entry.note}</span>}
+                    {entry.note && <span className={secondary}>· {localizeHistoryNote(entry.note, isAr)}</span>}
                   </li>
                 );
               })}

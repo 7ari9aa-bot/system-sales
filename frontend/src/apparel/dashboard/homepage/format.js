@@ -57,7 +57,19 @@ export function exactMoney(value, lang, currency) {
   const trimmed = frac.replace(/0+$/, "");
   const amount = `${sign}${groupInt(whole.replace("-", ""))}${trimmed ? `.${trimmed.padEnd(2, "0")}` : ""}`;
   const label = currencyLabel(currency, lang);
-  return lang === "en" ? `${label} ${amount}` : `${amount} ${label}`;
+  if (lang === "en") return `\u2066${label}\u00A0${amount}\u2069`;
+  // Same rendered-bidi rule as lib/regional formatCurrency: an Arabic
+  // abbreviation (ج.م) in an RTL run scans reversed ("450 م.ج") and a
+  // plain space lets it wrap alone. LRI + NBSP + LRO pins amount, one
+  // space, then ج-then-م beside it in both directions.
+  return label.includes(".")
+    ? `\u2066${amount}\u00A0\u202D${label}\u202C\u2069`
+    : `\u2067${amount}\u00A0${label}\u2069`;
+}
+
+/** Pin a dotted Arabic currency abbreviation's glyph order (ج then م). */
+export function pinCurrencyLabel(label) {
+  return label.includes(".") ? `\u202D${label}\u202C` : label;
 }
 
 function trimDecimal(n, digits) {
@@ -77,16 +89,18 @@ export function abbrevMoney(value, lang, currency) {
   if (abs >= 1_000_000) {
     return {
       value: trimDecimal(n / 1_000_000, 2),
-      unit: lang === "en" ? `M ${label}` : `مليون ${label}`,
+      unit: lang === "en" ? `M ${label}` : `مليون ${pinCurrencyLabel(label)}`,
     };
   }
   if (abs >= 10_000) {
     return {
       value: trimDecimal(n / 1000, 1),
-      unit: lang === "en" ? `K ${label}` : `ألف ${label}`,
+      unit: lang === "en" ? `K ${label}` : `ألف ${pinCurrencyLabel(label)}`,
     };
   }
-  return { value: exactMoney(value, lang, currency).replace(` ${label}`, "").replace(`${label} `, ""), unit: label };
+  const exact = exactMoney(value, lang, currency);
+  const amount = exact.replace(/[\u2066\u2067\u2069\u202A-\u202E]/g, "").replace(`\u00A0${label}`, "").replace(`${label}\u00A0`, "");
+  return { value: amount, unit: lang === "en" ? label : pinCurrencyLabel(label) };
 }
 
 /** Abbreviated plain number (chart axis / peak labels), no currency. */
