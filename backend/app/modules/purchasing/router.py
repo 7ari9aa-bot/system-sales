@@ -840,7 +840,7 @@ async def purchase_order_barcode_labels(order_id: uuid.UUID, ctx: ReadCtx):
     response_model=list[BarcodeLabelOut],
 )
 async def purchase_order_assign_barcodes(order_id: uuid.UUID, ctx: WriteCtx):
-    rows = await PurchaseService.assign_missing_barcodes(ctx.session, ctx.tenant_id, order_id)
+    rows = await PurchaseService.assign_missing_barcodes(ctx.session, ctx.tenant_id, order_id, ctx.user.id)
     return [_label_out(r) for r in rows]
 
 
@@ -1007,7 +1007,7 @@ async def goods_receipt_barcode_labels(receipt_id: uuid.UUID, ctx: ReadCtx):
     response_model=list[BarcodeLabelOut],
 )
 async def goods_receipt_assign_barcodes(receipt_id: uuid.UUID, ctx: WriteCtx):
-    rows = await GoodsReceiptService.assign_missing_barcodes(ctx.session, ctx.tenant_id, receipt_id)
+    rows = await GoodsReceiptService.assign_missing_barcodes(ctx.session, ctx.tenant_id, receipt_id, ctx.user.id)
     return [_label_out(r) for r in rows]
 
 

@@ -2037,13 +2037,22 @@ class PurchaseService:
 
     @staticmethod
     async def assign_missing_barcodes(
-        session: AsyncSession, tenant_id: UUID, po_id: UUID
+        session: AsyncSession, tenant_id: UUID, po_id: UUID, actor_user_id: UUID | None = None
     ) -> list[dict]:
         """Assign shop barcodes to this order's received-good variants."""
         labels = await PurchaseService.barcode_labels(session, tenant_id, po_id)
         missing = [row["variant_id"] for row in labels if row["needs_barcode"]]
         if missing:
             await assign_missing_barcodes(session, tenant_id, missing)
+            await _record(
+                session,
+                tenant_id,
+                actor_user_id,
+                "purchase_order.barcodes_assigned",
+                "purchase_order",
+                po_id,
+                {"variant_ids": [str(v) for v in missing], "count": len(missing)},
+            )
             labels = await PurchaseService.barcode_labels(session, tenant_id, po_id)
         return labels
 
@@ -3618,13 +3627,22 @@ class GoodsReceiptService:
 
     @staticmethod
     async def assign_missing_barcodes(
-        session: AsyncSession, tenant_id: UUID, receipt_id: UUID
+        session: AsyncSession, tenant_id: UUID, receipt_id: UUID, actor_user_id: UUID | None = None
     ) -> list[dict]:
         """Assign shop barcodes to this receipt's good variants lacking one."""
         labels = await GoodsReceiptService.barcode_labels(session, tenant_id, receipt_id)
         missing = [row["variant_id"] for row in labels if row["needs_barcode"]]
         if missing:
             await assign_missing_barcodes(session, tenant_id, missing)
+            await _record(
+                session,
+                tenant_id,
+                actor_user_id,
+                "goods_receipt.barcodes_assigned",
+                "goods_receipt",
+                receipt_id,
+                {"variant_ids": [str(v) for v in missing], "count": len(missing)},
+            )
             labels = await GoodsReceiptService.barcode_labels(session, tenant_id, receipt_id)
         return labels
 

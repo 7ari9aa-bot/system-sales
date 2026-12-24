@@ -4,7 +4,9 @@
  * invents a barcode, a price or a quantity.
  */
 
-export const MAX_LABELS_PER_VARIANT = 99;
+// A receipt can bring hundreds of one size; 99 silently truncated it.
+// 999 is a sanity bound on a typo, not a business limit.
+export const MAX_LABELS_PER_VARIANT = 999;
 
 /** Stock rows (see stockRowFromApi) -> one row per product with its variants, for the labels table. */
 export function labelProducts(stockRows) {
@@ -38,22 +40,43 @@ export function labelProducts(stockRows) {
 export const clampLabelQty = (value) => Math.max(0, Math.min(MAX_LABELS_PER_VARIANT, Math.floor(Number(value)) || 0));
 
 /**
- * Label counts for the variants on a purchase invoice: { variantId: qty }. Only a RECEIVED invoice
- * counts (a draft has not brought pieces into the shop); a line whose variant has no barcode is skipped
- * and reported, since a label without a barcode cannot be scanned.
+ * Label counts from the server barcode handoff for one purchase order
+ * (GET /purchase-orders/{id}/barcode-labels via barcodeLabelsFromApi):
+ * copies are the GOOD quantity received per variant — never ordered,
+ * damaged or quarantined pieces, and partial receipts count. Rows whose
+ * variant has no barcode are reported as missing, never given a count.
  */
-export function countsFromOrder(order, variants) {
+export function countsFromBarcodeLabels(rows) {
   const counts = {};
-  const skipped = [];
-  if (!order || order.receipt !== "received") return { counts, skipped, pieces: 0 };
-  for (const line of order.items ?? []) {
-    const variant = variants.get(line.variantId);
-    if (!variant) continue;
-    if (!variant.barcode) {
-      skipped.push(line.variantId);
+  const missing = [];
+  for (const row of rows ?? []) {
+    if (row.needsBarcode || !row.barcode) {
+      missing.push(row.variantId);
       continue;
     }
-    counts[line.variantId] = clampLabelQty((counts[line.variantId] ?? 0) + Number(line.qty));
+    counts[row.variantId] = clampLabelQty((counts[row.variantId] ?? 0) + Number(row.qty));
   }
-  return { counts, skipped, pieces: Object.values(counts).reduce((s, n) => s + n, 0) };
+  return { counts, missing, pieces: Object.values(counts).reduce((sum, n) => sum + n, 0) };
+}
+
+/**
+ * The print queue: one row per variant with a count, carrying the
+ * VARIANT's own price (a size priced differently must not print the
+ * product's first price) and only variants that have a real barcode.
+ */
+export function labelRowsFromCounts(products, counts) {
+  return (products ?? []).flatMap((p) =>
+    p.variants
+      .filter((v) => (counts[v.id] ?? 0) > 0 && v.barcode)
+      .map((v) => ({
+        id: v.id,
+        productName: p.name,
+        color: v.color,
+        size: v.size,
+        barcode: v.barcode,
+        sku: v.sku,
+        sellPrice: v.price,
+        qty: counts[v.id] ?? 0,
+      })),
+  );
 }
