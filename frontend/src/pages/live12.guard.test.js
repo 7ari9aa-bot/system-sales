@@ -21,7 +21,7 @@ describe("live12 search counts", () => {
     );
     expect(row.matchedOnly).toBe(true);
     expect(row.variantCount).toBe(1);
-    expect(row.stockPieces).toBe(3);
+    expect(row.stockPieces).toBeUndefined(); // quantities live in purchases, never on the products page
     expect(row.skus).toEqual(["A-BEIGE-M"]);
   });
 

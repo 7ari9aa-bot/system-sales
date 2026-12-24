@@ -62,9 +62,8 @@ export function toProductRow(product = {}, term = "") {
     variantCount: variants.length,
     totalVariantCount: allVariants.length,
     matchedOnly,
-    // Pieces on the shelf across every combination (finding 12): the
-    // products table/card showed combinations only, never the stock.
-    stockPieces: variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0),
+    // No quantities on this page (HAMED model): pieces live in purchases /
+    // inventory, so the row contract carries no stock total at all.
     activeVariantCount: active.length,
     skus: variants.map((v) => String(v.sku ?? "")).filter(Boolean),
     barcodes: variants.map((v) => String(v.barcode ?? "")).filter(Boolean),
@@ -119,4 +118,11 @@ export function statusCounts(rows = []) {
     (acc, row) => ({ ...acc, [row.status]: (acc[row.status] ?? 0) + 1 }),
     { active: 0, draft: 0, archived: 0 },
   );
+}
+
+/** Price text without zero-decimal filler: 450 not 450.00, 450.50 stays. */
+export function formatPriceValue(format, value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "—";
+  return format(n, Number.isInteger(n) ? 0 : 2);
 }

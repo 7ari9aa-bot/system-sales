@@ -36,6 +36,10 @@ vi.mock("@/hooks/useAvatarUpload", () => ({
 vi.mock("@/lib/themeContext", () => ({ useTheme: () => ({ theme: "light", setTheme: vi.fn() }) }));
 vi.mock("@/cashier/api/useCatalogList", () => ({
   PAGE_SIZE: 50,
+  useBulkUpdateProducts: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useDuplicateProduct: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useTaxonomyMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useTaxonomyOverview: () => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() }),
   useCatalogPage: () => ({
     data: {
       rows: [{

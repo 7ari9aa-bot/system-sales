@@ -673,11 +673,24 @@ class ProductServiceMixin:
             season=season,
             material=material,
         )
+        # Price sorts by the cheapest variant (the price the card leads with);
+        # a product with no variants sorts last either way, never first.
+        cheapest = (
+            select(func.min(ProductVariant.price))
+            .where(
+                ProductVariant.tenant_id == tenant_id,
+                ProductVariant.product_id == Product.id,
+            )
+            .correlate(Product)
+            .scalar_subquery()
+        )
         order = {
             "newest": (Product.created_at.desc(), Product.id.desc()),
             "oldest": (Product.created_at.asc(), Product.id.asc()),
             "name": (func.lower(Product.title).asc(), Product.id.asc()),
             "name_desc": (func.lower(Product.title).desc(), Product.id.desc()),
+            "price": (cheapest.asc().nulls_last(), Product.id.asc()),
+            "price_desc": (cheapest.desc().nulls_last(), Product.id.asc()),
         }.get(sort or "newest", (Product.created_at.desc(), Product.id.desc()))
         page_size = max(1, min(int(limit or 50), 200))
         rows = (

@@ -33,7 +33,7 @@ describe("products row carries its piece count (finding 12)", () => {
       ],
       images: [],
     });
-    expect(row.stockPieces).toBe(4);
+    expect(row.stockPieces).toBeUndefined(); // quantities live in purchases, never on the products page
     expect(row.variantCount).toBe(2);
   });
 });

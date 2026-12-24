@@ -11,6 +11,10 @@ const state = vi.hoisted(() => ({ query: null }));
 
 vi.mock("@/cashier/api/useCatalogList", () => ({
   PAGE_SIZE: 50,
+  useBulkUpdateProducts: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useDuplicateProduct: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useTaxonomyMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useTaxonomyOverview: () => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() }),
   useCatalogPage: () => state.query,
   useSetProductStatus: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));

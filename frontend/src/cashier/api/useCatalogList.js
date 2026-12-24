@@ -37,6 +37,9 @@ export function useCatalogPage(filters, page = 0, pageSize = PAGE_SIZE) {
   return useQuery({
     queryKey: [...LIST_KEY, "page", params],
     staleTime: 15_000,
+    // Returning to the page re-reads the catalog (another till may have
+    // edited prices); a failed background refresh keeps rows + says stale.
+    refetchOnWindowFocus: true,
     placeholderData: (previous) => previous,
     queryFn: async () => {
       const res = await catalogApi.productsPage(params);
@@ -59,5 +62,56 @@ export function useSetProductStatus() {
       qc.invalidateQueries({ queryKey: LIST_KEY });
       qc.invalidateQueries({ queryKey: ["cashier", "catalog"] });
     },
+  });
+}
+
+const invalidateCatalog = (qc) => {
+  qc.invalidateQueries({ queryKey: LIST_KEY });
+  qc.invalidateQueries({ queryKey: ["cashier", "catalog"] });
+  qc.invalidateQueries({ queryKey: ["cashier", "taxonomy"] });
+};
+
+/** Bulk edit (price/category/season/archive/restore) — one server transaction. */
+export function useBulkUpdateProducts() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input) => catalogApi.bulkUpdate(input),
+    onSuccess: () => invalidateCatalog(qc),
+  });
+}
+
+/** Copy a product to a draft with fresh codes (no quantities). */
+export function useDuplicateProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, copyImages, idempotencyKey }) =>
+      catalogApi.duplicateProduct(id, { copyImages, idempotencyKey }),
+    onSuccess: () => invalidateCatalog(qc),
+  });
+}
+
+/** Categories/brands/seasons with product counts, for the taxonomy dialog. */
+export function useTaxonomyOverview(enabled = false) {
+  return useQuery({
+    queryKey: ["cashier", "taxonomy", "overview"],
+    enabled,
+    staleTime: 10_000,
+    queryFn: () => catalogApi.taxonomyOverview(),
+  });
+}
+
+/** Rename/merge/delete one taxonomy row; the catalog re-reads after. */
+export function useTaxonomyMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ op, kind, id, name, targetId }) =>
+      op === "mergeLooseSeason"
+        ? catalogApi.mergeLooseSeason(name, targetId)
+        : op === "rename"
+          ? catalogApi.renameTaxonomy(kind, id, name)
+          : op === "merge"
+            ? catalogApi.mergeTaxonomy(kind, id, targetId)
+            : catalogApi.deleteTaxonomy(kind, id),
+    onSuccess: () => invalidateCatalog(qc),
   });
 }

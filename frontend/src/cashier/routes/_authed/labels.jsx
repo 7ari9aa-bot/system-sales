@@ -48,6 +48,23 @@ export default function LabelsPage() {
 
   const stock = useStock({});
   const products = useMemo(() => labelProducts(stock.data ?? []), [stock.data]);
+  // Arriving from the products page bulk bar (?products=id,id): those
+  // products start with one label per variant; the merchant adjusts counts
+  // here — quantities per label are this page's job, not the catalog's.
+  const preselected = useRef(false);
+  useEffect(() => {
+    if (preselected.current || products.length === 0) return;
+    const wanted = new Set((searchParams.get("products") ?? "").split(",").filter(Boolean));
+    if (wanted.size === 0) return;
+    preselected.current = true;
+    setCounts((prev) => {
+      const next = { ...prev };
+      products
+        .filter((p) => wanted.has(String(p.id)))
+        .forEach((p) => p.variants.forEach((v) => { if (v.barcode) next[v.id] = next[v.id] ?? 1; }));
+      return next;
+    });
+  }, [products, searchParams]);
   const categories = useMemo(
     () => [...new Set(products.map((p) => p.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar")),
     [products],

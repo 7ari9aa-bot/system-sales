@@ -7,6 +7,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.core.errors import StorageUnavailableError, ValidationError
@@ -230,3 +231,132 @@ async def ensure_default_warehouse(
         "address": w.address,
         "is_active": w.is_active,
     }
+
+
+# ---------------------------------------------------------------------------
+# إدارة التصنيفات والعلامات والمواسم (صفحة المنتجات): إعادة تسمية، دمج،
+# حذف محروس بعدّاد المنتجات. الإنشاء وحده كان يخلّي الغلطة الإملائية دائمة.
+# ---------------------------------------------------------------------------
+class RenameTaxonomyRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+
+
+class MergeTaxonomyRequest(BaseModel):
+    target_id: UUID
+
+
+@router.get("/taxonomy/overview")
+async def taxonomy_overview(ctx: TenantCtxDep):
+    """Categories/brands/seasons with the product count each one carries."""
+    return await CatalogService.taxonomy_overview(ctx.session, ctx.tenant_id)
+
+
+@router.patch("/categories/{category_id}")
+async def rename_category(category_id: UUID, body: RenameTaxonomyRequest, ctx: WriteCtx):
+    return await CatalogService.rename_taxonomy(
+        ctx.session,
+        ctx.tenant_id,
+        "category",
+        category_id,
+        body.name,
+        actor_user_id=ctx.user.id,
+    )
+
+
+@router.post("/categories/{category_id}/merge")
+async def merge_category(category_id: UUID, body: MergeTaxonomyRequest, ctx: WriteCtx):
+    return await CatalogService.merge_taxonomy(
+        ctx.session,
+        ctx.tenant_id,
+        "category",
+        category_id,
+        body.target_id,
+        actor_user_id=ctx.user.id,
+    )
+
+
+@router.delete("/categories/{category_id}")
+async def delete_category(category_id: UUID, ctx: WriteCtx):
+    return await CatalogService.delete_taxonomy(
+        ctx.session, ctx.tenant_id, "category", category_id, actor_user_id=ctx.user.id
+    )
+
+
+@router.patch("/brands/{brand_id}")
+async def rename_brand(brand_id: UUID, body: RenameTaxonomyRequest, ctx: WriteCtx):
+    return await CatalogService.rename_taxonomy(
+        ctx.session,
+        ctx.tenant_id,
+        "brand",
+        brand_id,
+        body.name,
+        actor_user_id=ctx.user.id,
+    )
+
+
+@router.post("/brands/{brand_id}/merge")
+async def merge_brand(brand_id: UUID, body: MergeTaxonomyRequest, ctx: WriteCtx):
+    return await CatalogService.merge_taxonomy(
+        ctx.session,
+        ctx.tenant_id,
+        "brand",
+        brand_id,
+        body.target_id,
+        actor_user_id=ctx.user.id,
+    )
+
+
+@router.delete("/brands/{brand_id}")
+async def delete_brand(brand_id: UUID, ctx: WriteCtx):
+    return await CatalogService.delete_taxonomy(
+        ctx.session, ctx.tenant_id, "brand", brand_id, actor_user_id=ctx.user.id
+    )
+
+
+class MergeLooseSeasonRequest(BaseModel):
+    source_name: str = Field(min_length=1, max_length=63)
+    target_id: UUID
+
+
+@router.post("/seasons/merge-name")
+async def merge_loose_season(body: MergeLooseSeasonRequest, ctx: WriteCtx):
+    """A season written only on products, merged into a managed season."""
+    return await CatalogService.merge_loose_season(
+        ctx.session,
+        ctx.tenant_id,
+        body.source_name,
+        body.target_id,
+        actor_user_id=ctx.user.id,
+    )
+
+
+@router.patch("/seasons/{season_id}")
+async def rename_season(season_id: UUID, body: RenameTaxonomyRequest, ctx: WriteCtx):
+    """Rename also re-files the products carrying the old spelling."""
+    return await CatalogService.rename_taxonomy(
+        ctx.session,
+        ctx.tenant_id,
+        "season",
+        season_id,
+        body.name,
+        actor_user_id=ctx.user.id,
+    )
+
+
+@router.post("/seasons/{season_id}/merge")
+async def merge_season(season_id: UUID, body: MergeTaxonomyRequest, ctx: WriteCtx):
+    return await CatalogService.merge_taxonomy(
+        ctx.session,
+        ctx.tenant_id,
+        "season",
+        season_id,
+        body.target_id,
+        actor_user_id=ctx.user.id,
+    )
+
+
+@router.delete("/seasons/{season_id}")
+async def delete_season(season_id: UUID, ctx: WriteCtx):
+    return await CatalogService.delete_taxonomy(
+        ctx.session, ctx.tenant_id, "season", season_id, actor_user_id=ctx.user.id
+    )
