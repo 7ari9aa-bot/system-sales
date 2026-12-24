@@ -8040,11 +8040,14 @@ SI_TOOL_CATALOG: tuple[tuple[str, tuple[str, ...], str | None, str], ...] = (
 SI_TOOLS: tuple[str, ...] = tuple(name for name, _parents, _requires, _text in SI_TOOL_CATALOG)
 
 # FIHRIST v2 ownership of the 21 si_* tools, per the specialist skills.
-# Ownership is accountability for the tool's contract, not exclusivity: reads
-# are shared, so every specialist (and the orchestrator, the one brain that
-# talks to the owner) may read through every tool — SI_TOOL_READERS. This is
-# registration metadata only; names, handlers, descriptions, strict schemas,
-# permission gates and risk levels are exactly what they were before v2.
+# Ownership is accountability for the tool's contract. Reads are NOT shared
+# with everyone any more (Batch N, ledger I15): each specialist reads only
+# its own tools plus the named cross-reads in topics.SPECIALIST_TOOL_SETS,
+# and ``readable_by`` is derived from those sets at registration so the
+# kernel's allowed-skills check enforces least privilege. The orchestrator
+# (the one brain that talks to the owner) still reads through every tool.
+# Names, handlers, descriptions, strict schemas, permission gates and risk
+# levels are unchanged.
 SI_TOOL_READERS: tuple[str, ...] = (
     "orchestrator",
     "product",
@@ -8750,6 +8753,7 @@ def register_si_tools() -> None:
     # no gateway and wraps nothing -- the old path exactly. si_memory is
     # not a read (it writes the asking owner's notes) and is never wrapped
     # here; see kernel/read_gateway.py.
+    from app.modules.ai.agents.sales_intelligence.topics import readable_by_for
     from app.modules.ai.kernel.read_gateway import (
         NON_READ_SI_TOOLS,
         ReadGateway,
@@ -8759,7 +8763,7 @@ def register_si_tools() -> None:
 
     for spec in specs:
         spec.owner = SI_TOOL_OWNERS[spec.name]
-        spec.readable_by = SI_TOOL_READERS
+        spec.readable_by = readable_by_for(spec.name, spec.owner)
     mode = read_kernel_mode()
     gateway = ReadGateway(specs, mode=mode) if mode is not ReadKernelMode.OFF else None
     for spec in specs:

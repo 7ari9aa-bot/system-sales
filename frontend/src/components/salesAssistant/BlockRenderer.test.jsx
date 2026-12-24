@@ -58,3 +58,22 @@ describe("KPI card period badges and grid", () => {
     expect(html(cards.slice(0, 1))).toContain("grid-cols-1");
   });
 });
+
+describe("clarifying chips (Batch N)", () => {
+  it("renders tappable chips, not the unknown-block notice", () => {
+    const out = html([
+      {
+        type: "clarifying_chips",
+        question: "تقصد أنهي واحد؟",
+        chips: [
+          { label: "تيشيرت أبيض", value: "أقصد تيشيرت أبيض" },
+          { label: "تيشيرت أسود", value: "أقصد تيشيرت أسود" },
+        ],
+      },
+    ]);
+    expect(out).toContain("تقصد أنهي واحد؟");
+    expect(out).toContain("تيشيرت أبيض");
+    expect(out).toContain("تيشيرت أسود");
+    expect(out).toContain("<button");
+  });
+});

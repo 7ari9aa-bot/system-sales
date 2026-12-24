@@ -26,6 +26,14 @@ _DEFINITION = AgentDefinition(
     ],
     system_prompt_template=SI_SYSTEM_PROMPT,
     default_model="strong",
+    # The generic runtime grounding gate stays OFF for this kind on
+    # purpose: it grounds against the flat fact ledger, which re-admits
+    # digit runs from raw payloads (phones, SKUs, customer text). The
+    # owner's gate is stricter and typed — response.validate_answer
+    # proves every numeral against measured evidence and, since Batch
+    # N, kind-binds it (price/stock/discount) by default at both the
+    # draft and rewrite call sites. Flipping this flag would weaken,
+    # not strengthen, owner grounding.
     enforce_grounding=False,
     # The assistant answers on the strong model with room to think AND
     # write: 1024 output tokens minimum, steady sampling. The answer round

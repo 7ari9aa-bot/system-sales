@@ -597,7 +597,10 @@ async def test_approve_refuses_a_second_canary_for_the_same_agent(db, tenant_ctx
         await AIEvaluationService.approve_rollout(db, tenant_ctx.tenant_id, second_version.id)
 
 
-async def test_canary_monitor_sweep_measures_then_ramps(db, tenant_ctx):
+async def test_canary_monitor_sweep_measures_then_ramps(db, tenant_ctx, monkeypatch):
+    # Batch N: monitor automation is default-off; these tests cover the
+    # enabled path explicitly.
+    monkeypatch.setattr("app.modules.ai.evaluation.canary_auto_rollback_enabled", lambda: True)
     agent, version, evaluation = await _canary_setup(db, tenant_ctx, rate=None)
     await _add_runs(db, tenant_ctx, agent, version, succeeded=9, failed=1)
     outcomes = await AIEvaluationService.run_canary_monitor(db, tenant_ctx.tenant_id)
@@ -645,7 +648,12 @@ async def test_canary_traffic_percent_is_zero_for_an_unreadable_label(db, tenant
     )
 
 
-async def test_canary_monitor_skips_an_unreadable_label_and_keeps_sweeping(db, tenant_ctx):
+async def test_canary_monitor_skips_an_unreadable_label_and_keeps_sweeping(
+    db, tenant_ctx, monkeypatch
+):
+    # Batch N: monitor automation is default-off; these tests cover the
+    # enabled path explicitly.
+    monkeypatch.setattr("app.modules.ai.evaluation.canary_auto_rollback_enabled", lambda: True)
     """Final review (cost M1 / security LOW-1): a legacy ``canary_abc`` label
     must not abort the tenant's monitor pass — it is recorded as skipped and
     the other canaries still ramp."""
@@ -670,7 +678,12 @@ async def test_canary_monitor_skips_an_unreadable_label_and_keeps_sweeping(db, t
     assert row.rollout_status == "canary_abc"
 
 
-async def test_canary_monitor_reports_a_measured_rate_when_the_ramp_refuses_it(db, tenant_ctx):
+async def test_canary_monitor_reports_a_measured_rate_when_the_ramp_refuses_it(
+    db, tenant_ctx, monkeypatch
+):
+    # Batch N: monitor automation is default-off; these tests cover the
+    # enabled path explicitly.
+    monkeypatch.setattr("app.modules.ai.evaluation.canary_auto_rollback_enabled", lambda: True)
     """Final review (cost M1 mislabel): a rate the monitor just wrote is not
     'unmeasured' when only the ramp refuses it (unknown step ``canary_10``)."""
     agent, version, evaluation = await _canary_setup(db, tenant_ctx, rate=None, rollout="canary_10")

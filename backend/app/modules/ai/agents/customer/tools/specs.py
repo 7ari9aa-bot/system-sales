@@ -135,6 +135,13 @@ CUSTOMER_TOOL_SPECS: list[ToolSpec] = [
         args_schema=SearchKnowledgeArgs,
         handler=_search_knowledge,
         tags=["knowledge"],
+        # Sunset (Batch N): deprecated, replacement named, removal may
+        # be proposed after the sunset date — not before, and only
+        # with the owner's word. Until then the handler keeps working
+        # for any historical row that still calls it.
+        deprecated_since="2026-12-24",
+        sunset_date="2027-06-30",
+        replacement="get_store_info",
     ),
     ToolSpec(
         name="get_my_orders",

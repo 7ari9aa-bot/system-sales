@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from app.modules.ai.agents.customer.grounding import check_labelled_binding
+from app.modules.ai.agents.customer.grounding import check_kind_binding, check_labelled_binding
 from app.modules.ai.arabic_numbers import spelled_numbers
 from app.modules.analytics.contracts import AnswerDraft, Finding
 from app.modules.analytics.numbers import NUMERAL_RE, free_numerals
@@ -384,6 +384,7 @@ def validate_answer(
     window_days: set[str] | None = None,
     labelled_facts: list[dict] | None = None,
     tool_payloads: list | None = None,
+    typed_facts: dict | None = None,
 ) -> list[str]:
     """§10.3 v1 — the deterministic gates on the model's answer.
 
@@ -443,6 +444,14 @@ def validate_answer(
         binding = check_labelled_binding(folded, labelled_facts)
         if binding:
             problems.append(binding)
+    if typed_facts:
+        # Typed-evidence kind binding, on by default at both call sites
+        # (Batch N, ledger I07): the presence gate above proves a number
+        # was measured; this proves it is phrased as the kind it was
+        # measured as — revenue cannot be stated as pieces in stock.
+        kind_problem = check_kind_binding(folded, typed=typed_facts, labelled=labelled_facts)
+        if kind_problem:
+            problems.append(kind_problem)
     # NOTE: tool_payloads is accepted for call-site compatibility and NOT
     # harvested. The old second pass (check_grounding over raw payloads)
     # re-admitted every digit run inside customer text, phone numbers and
@@ -595,6 +604,37 @@ def allowed_numbers_from_facts(
         return allowed
     _fact_values(facts_payload)
     return allowed
+
+
+def typed_evidence_from_facts(evidence: dict) -> dict[str, set[Decimal]]:
+    """Measured values grouped by kind, for kind-binding validation.
+
+    Only the typed fact rows contribute, classified by their own
+    metric/unit: money is price-kind, a stock/availability count is
+    stock-kind, a discount percent is discount-kind. Everything else
+    (order counts, rates, durations) is untyped and cannot convict a
+    phrasing — the presence gate already proved those numbers.
+    """
+    typed: dict[str, set[Decimal]] = {"price": set(), "stock": set(), "discount": set()}
+    rows = evidence.get("facts") if isinstance(evidence, dict) else None
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        try:
+            value = Decimal(str(row.get("value")))
+        except InvalidOperation:
+            continue
+        metric = str(row.get("metric") or "").lower()
+        unit = str(row.get("unit") or "").lower()
+        if "discount" in metric:
+            typed["discount"].add(value)
+        elif unit == "money" or "price" in metric or "revenue" in metric:
+            typed["price"].add(value)
+        elif unit in {"count", "pieces"} and any(
+            word in metric for word in ("stock", "available", "inventory", "quantity")
+        ):
+            typed["stock"].add(value)
+    return typed
 
 
 def derived_numbers_from_facts(facts_payload: list[dict] | dict) -> set[str]:

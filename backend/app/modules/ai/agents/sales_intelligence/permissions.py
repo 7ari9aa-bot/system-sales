@@ -55,13 +55,18 @@ def asking_with(codes, user_id=None, channel=None, human_turn=True):
     asker_token = _ASKER.set(user_id)
     channel_token = _CHANNEL.set(channel if channel in ("chat", "voice") else None)
     turn_token = _TURN_ID.set(uuid.uuid4().hex if human_turn else None)
-    try:
-        yield
-    finally:
-        _TURN_ID.reset(turn_token)
-        _CHANNEL.reset(channel_token)
-        _ASKER.reset(asker_token)
-        _HELD.reset(token)
+    # Per-user fairness (Batch N): the gateway charges this asker's
+    # daily share beside the tenant budget. Server-set identity only.
+    from app.core.fairness import bind_fairness_user
+
+    with bind_fairness_user(user_id):
+        try:
+            yield
+        finally:
+            _TURN_ID.reset(turn_token)
+            _CHANNEL.reset(channel_token)
+            _ASKER.reset(asker_token)
+            _HELD.reset(token)
 
 
 def held() -> frozenset[str]:

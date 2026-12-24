@@ -23,6 +23,7 @@ from app.modules.ai.agents.sales_intelligence.response import (
     period_dates_from_evidence,
     recorded_days_from_evidence,
     stock_scope_totals,
+    typed_evidence_from_facts,
     validate_answer,
     window_days_from_evidence,
 )
@@ -315,6 +316,7 @@ async def regenerate_on_rejected_answer(
             # is legal in the rewrite exactly as it was in the draft.
             window_days=window_days_from_evidence(evidence),
             labelled_facts=labelled_item_facts(evidence),
+            typed_facts=typed_evidence_from_facts(evidence),
         )
         if not remaining_problems:
             return candidate, (tokens_in, tokens_out)

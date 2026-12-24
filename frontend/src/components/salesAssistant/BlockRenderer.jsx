@@ -150,7 +150,7 @@ function FindingsCard({ items }) {
   );
 }
 
-export default function BlockRenderer({ blocks }) {
+export default function BlockRenderer({ blocks, onChip }) {
   const t = useT();
   if (!Array.isArray(blocks) || blocks.length === 0) return null;
   // Server order is the answer's order: render blocks where they arrive,
@@ -209,6 +209,31 @@ export default function BlockRenderer({ blocks }) {
                 {(b.items ?? []).map((item) => item.label || item.tool).filter(Boolean).join(" · ")}
               </p>
             );
+          case "clarifying_chips": {
+            const chips = Array.isArray(b.chips) ? b.chips.filter((c) => c?.label && c?.value) : [];
+            if (!chips.length) return null;
+            return (
+              <div key={`chips-${gi}`} className="space-y-2">
+                {b.question ? (
+                  <p dir="auto" className="text-[12.5px] text-muted-foreground">{b.question}</p>
+                ) : null}
+                <div className="flex flex-wrap gap-2">
+                  {chips.map((chip, ci) => (
+                    <button
+                      key={`chip-${ci}`}
+                      type="button"
+                      dir="auto"
+                      disabled={!onChip}
+                      onClick={() => onChip?.(chip.value)}
+                      className="rounded-full border border-border bg-surface px-3 py-1.5 text-[12.5px] font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-60"
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          }
           case "notice":
             return (
               <div

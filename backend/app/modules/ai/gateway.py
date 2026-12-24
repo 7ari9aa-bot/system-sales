@@ -464,6 +464,7 @@ class AIGateway:
         result: ChatCompletionResult | None = None
         # Tokens charged to the tenant's daily fairness counter before the call (0 until charged).
         fairness_charged = 0
+        fairness_user = None  # bound asker for the per-user share, if any
         # The owner's assistant times each model call onto the answer being written (a no-op
         # anywhere else); started above, in parallel with the budget hold.
         try:
@@ -497,8 +498,16 @@ class AIGateway:
 
             region = str((config.get("extra") or {}).get("region") or "")
             data_class = classify_data(messages)
-            fairness_ok, egress_decision = await asyncio.gather(
+            # Per-user fairness (Batch N): when a staff asker is bound,
+            # their daily share is charged beside the tenant budget so
+            # one member cannot burn the shop's whole day. No bound
+            # user (customer agent, jobs) = tenant cap only, as before.
+            from app.core.fairness import consume_user, current_fairness_user
+
+            fairness_user = current_fairness_user()
+            fairness_ok, user_fairness_ok, egress_decision = await asyncio.gather(
                 consume_fairness(tenant_id, ResourceType.AI_TOKENS, units=fairness_charged),
+                consume_user(tenant_id, fairness_user, units=fairness_charged),
                 AIProviderPolicyService.evaluate(
                     session,
                     tenant_id,
@@ -515,6 +524,10 @@ class AIGateway:
                 # the auto-reply hook turns it into a human handover.
                 raise AIBudgetExhaustedError(
                     "tenant AI token fairness budget exhausted — daily limit reached"
+                )
+            if not user_fairness_ok:
+                raise AIBudgetExhaustedError(
+                    "per-user AI token fairness budget exhausted — daily limit reached"
                 )
 
             # One egress gate for every send this call makes — primary
@@ -764,6 +777,16 @@ class AIGateway:
                     await asyncio.shield(
                         charge_fairness_extra(tenant_id, _RT.AI_TOKENS, units=delta)
                     )
+                # Settle the per-user share by the same delta.
+                if fairness_user is not None and delta:
+                    from app.core.fairness import charge_extra_user, refund_user
+
+                    if delta < 0:
+                        await asyncio.shield(refund_user(tenant_id, fairness_user, units=-delta))
+                    else:
+                        await asyncio.shield(
+                            charge_extra_user(tenant_id, fairness_user, units=delta)
+                        )
             # §42 settle (P1-2): release the hold whether the call succeeded or not —
             # a failed or cancelled call must not hold budget until its TTL expires.
             # Shielded against asyncio.wait_for cancellation so the hold is always released.

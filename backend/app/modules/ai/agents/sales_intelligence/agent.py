@@ -54,6 +54,7 @@ from app.modules.ai.agents.sales_intelligence.response import (
     period_dates_from_evidence,
     recorded_days_from_evidence,
     stock_scope_totals,
+    typed_evidence_from_facts,
     validate_answer,
     window_days_from_evidence,
 )
@@ -708,6 +709,12 @@ async def run_sales_analysis(
     human_turn: bool = True,
     prefetched_context: str | None = None,
     prefetched_numbers: tuple[str, ...] = (),
+    # Topic-scoped tool routing (Batch N): declared topics narrow the
+    # offered si_* set (topics.py). None derives the topic from the
+    # explicit ``current_path`` page context when the caller supplied
+    # one; with neither, the full surface is offered as before. The
+    # question's words never route — the model still decides.
+    tool_topics: tuple[str, ...] | None = None,
 ) -> AnalysisResult:
     """One sales question → an evidence-backed answer (or a safe one).
 
@@ -873,7 +880,10 @@ async def run_sales_analysis(
         # the shared runner does not hand it the asker's permissions, so they travel in a context
         # variable around the run. With none known the tool can only refuse (it fails closed).
         from app.modules.ai.agents.sales_intelligence.scope import branch_scope
+        from app.modules.ai.agents.sales_intelligence.topics import topic_for_path
 
+        _page_topic = topic_for_path(current_path)
+        _tool_topics = tool_topics or ((_page_topic,) if _page_topic else None)
         with (
             _permissions.asking_with(
                 actor_permissions,
@@ -923,6 +933,7 @@ async def run_sales_analysis(
                 # One brain, one policy: voice is an interface, recorded
                 # as the channel by the v2 kernel shadow wiring.
                 channel="voice" if spoken else "chat",
+                tool_topics=_tool_topics,
             )
     except Exception:
         _recorded_task.cancel()
@@ -1061,6 +1072,7 @@ async def run_sales_analysis(
         stock_totals=stock_totals,
         window_days=window_days_from_evidence(evidence),
         labelled_facts=labelled_item_facts(evidence),
+        typed_facts=typed_evidence_from_facts(evidence),
     )
     rewritten: str | None = None
     if problems:

@@ -206,7 +206,7 @@ def test_the_openapi_document_publishes_no_open_object_for_ai() -> None:
     )
 
 
-def test_the_ai_surface_has_79_routes_to_cover() -> None:
+def test_the_ai_surface_has_80_routes_to_cover() -> None:
     """Keeps the gate honest: a walk over an empty route list passes anything.
 
     45 before the owner-memory screen; it added six (list, add, switch, edit, delete one, delete
@@ -232,9 +232,10 @@ def test_the_ai_surface_has_79_routes_to_cover() -> None:
     (GET /ai/handovers/metrics) makes 72. Batch L (eval/observability)
     adds seven, typed like the rest: feedback capture/list/promote/
     dismiss/export (5), handover assign (1) and the production
-    evaluation run (1): 72 + 7 = 79.
+    evaluation run (1): 72 + 7 = 79. Batch N adds the one approval
+    inbox aggregation (GET /ai/approval-inbox): 79 + 1 = 80.
     """
-    assert len(_routes()) == 79, f"expected 79 AI routes, found {len(_routes())}"
+    assert len(_routes()) == 80, f"expected 80 AI routes, found {len(_routes())}"
 
 
 def test_persisted_sales_analysis_publishes_its_evidence_and_findings() -> None:
