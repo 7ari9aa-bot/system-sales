@@ -2,36 +2,37 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
-const pulse = read("../../apparel/dashboard/components/ApparelPulse.jsx");
-const perf = read("../../apparel/dashboard/components/ApparelSalesPerformance.jsx");
+const home = read("../../apparel/dashboard/homepage/Homepage.jsx");
+const parts = read("../../apparel/dashboard/homepage/HomepageParts.jsx");
 const hook = read("../../hooks/useSalesStats.js");
 const chart = read("./sections/SalesAreaChart.jsx");
 const skeletons = read("../PageSkeletons.jsx");
 const search = read("./GlobalSearch.jsx");
 
 describe("live18-b dashboard guards", () => {
-  it("net sales KPI opens the sales log, not the cashier POS", () => {
-    expect(pulse).not.toContain('to="/cashier/pos"');
-    expect(pulse).toContain('to="/cashier/sales"');
+  it("net sales drawer opens the sales log; the POS is only the new-sale action", () => {
+    expect(home).toContain('sales: "/cashier/sales"');
+    expect(home).toContain("home.command.hero.goSales");
+    expect(home).toContain('pos: "/cashier/pos"');
   });
 
-  it("failed/absent KPI figures are an honest dash, not an eternal skeleton", () => {
-    expect(pulse).toContain("overviewPending");
-    expect(pulse).toContain('pending ? <Skeleton');
-    expect(pulse).toContain(': "—"');
+  it("homepage loading is a skeleton and failure is a retryable error, not an eternal skeleton", () => {
+    expect(home).toContain("HomepageSkeleton");
+    expect(home).toContain('data-testid="homepage-error"');
+    expect(home).toContain("home.command.retry");
   });
 
   it("AOV is the server net_aov, visible on mobile, skeleton only while loading", () => {
     expect(hook).toContain("overview.net_aov");
-    expect(perf).toContain("formatCurrency(live.netAov)");
-    expect(perf).not.toContain("Math.round(netSales / orders)");
-    expect(perf).not.toContain("hidden sm:block");
+    expect(home).toContain("money(today.aov)");
+    expect(home).not.toContain("net / orders");
+    expect(home).not.toContain("hidden sm:block");
   });
 
   it("chart keeps negative net days: domain below zero, all-negative is not 'no sales'", () => {
     expect(chart).toContain("Math.min(0, dataMin)");
     expect(chart).not.toContain('domain={[0, "auto"]}');
-    expect(perf).toContain("Number(d.revenue) === 0");
+    expect(parts).toContain("Math.min(...values, 0)");
   });
 
   it("dashboard skeleton matches final geometry: title row, no phantom attention strip", () => {

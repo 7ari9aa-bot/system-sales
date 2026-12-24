@@ -3,7 +3,8 @@
 ``/activity`` is the read-only record of what happened in the shop: sales, shifts, stock moves.
 It was served without asking, so a workspace whose subscription does not include
 ``retail.core`` could read the whole operational history through the API while the screen
-stayed hidden. The bar is the audit permission the screen uses (``activity:read``, owner/admin) plus the product.
+stayed hidden. The bar is the audit permission the screen uses
+(``activity:read``, owner/admin) plus the product.
 """
 
 from __future__ import annotations

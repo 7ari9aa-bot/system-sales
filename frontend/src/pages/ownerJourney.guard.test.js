@@ -22,7 +22,7 @@ const src = (rel) => fs.readFileSync(path.join(process.cwd(), "src", rel), "utf8
 
 describe("dashboard destinations stay inside the app", () => {
   it.each([
-    "apparel/dashboard/components/ApparelNeedsAttention.jsx",
+    "apparel/dashboard/homepage/Homepage.jsx",
     "components/dashboard/sections/NeedsAttention.jsx",
     "components/dashboard/sections/BusinessPulse.jsx",
   ])("%s does not link to the marketing /ai redirect", (file) => {

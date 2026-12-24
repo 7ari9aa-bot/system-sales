@@ -7,8 +7,8 @@ describe("live3-a dashboard+shifts",()=>{
   expect(read("./components/dashboard/ui.jsx")).not.toContain("break-all");
  });
  it("chart loading is not false-empty and net total not duplicated",()=>{
-  const s=read("./apparel/dashboard/components/ApparelSalesPerformance.jsx");
-  expect(s).toContain("{chartPending ? (");
+  const s=read("./apparel/dashboard/homepage/Homepage.jsx");
+  expect(s).toContain("HomepageSkeleton");
   expect(s).not.toContain('صافي المبيعات (30 يوم)');
  });
  it("shift pieces unknown is dash and Main till Arabic",()=>{

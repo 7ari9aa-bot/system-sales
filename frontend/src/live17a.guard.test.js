@@ -24,12 +24,11 @@ describe("live17-a dashboard defects", () => {
     expect(formatTokens(950)).toBe("950");
   });
 
-  it("attention card does not repeat stock; dashboard content follows UI direction", () => {
-    const attention = read("./apparel/dashboard/components/ApparelNeedsAttention.jsx");
-    expect(attention).not.toContain("lowStock");
-    expect(attention).not.toContain("outOfStock");
-    const dash = read("./apparel/dashboard/ApparelDashboard.jsx");
-    expect(dash).toContain('dir={isRtl ? "rtl" : "ltr"}');
+  it("homepage has no attention card repeating stock; content follows UI direction", () => {
+    const home = read("./apparel/dashboard/homepage/Homepage.jsx");
+    expect(home).not.toContain("NeedsAttention");
+    expect(home).not.toContain("home.attention");
+    expect(home).toContain('dir={isRtl ? "rtl" : "ltr"}');
   });
 
   it("chart is linear (no invented between-day values) and tooltip date matches axis", () => {
@@ -37,20 +36,21 @@ describe("live17-a dashboard defects", () => {
     expect(chart).toContain('type="linear"');
     expect(chart).not.toContain('type="monotone"');
     expect(formatDayLabel("2026-12-08")).toBe("8/12");
-    for (const p of [
-      "./apparel/dashboard/components/ApparelSalesPerformance.jsx",
-      "./components/dashboard/sections/SalesPerformance.jsx",
-    ]) {
-      expect(read(p)).toContain("formatDayLabel(payload[0]?.payload?.label)");
-    }
+    expect(read("./components/dashboard/sections/SalesPerformance.jsx")).toContain(
+      "formatDayLabel(payload[0]?.payload?.label)",
+    );
+    // The homepage chart is hourly bars, labelled at the peak and now.
+    const parts = read("./apparel/dashboard/homepage/HomepageParts.jsx");
+    expect(parts).toContain("is-peak");
+    expect(parts).toContain("is-now");
   });
 
   it("KPI icons match currency/orders and amounts never orphan the currency", () => {
-    const pulse = read("./apparel/dashboard/components/ApparelPulse.jsx");
-    expect(pulse).not.toContain("DollarSign");
-    expect(pulse).toContain("Banknote");
-    expect(pulse).toContain("ReceiptText");
-    expect(pulse).toContain("whitespace-nowrap");
+    const home = read("./apparel/dashboard/homepage/Homepage.jsx");
+    expect(home).not.toContain("DollarSign");
+    expect(home).toContain("Wallet");
+    expect(home).toContain("MonitorSmartphone");
+    expect(read("./apparel/dashboard/homepage/homepage.css")).toContain("white-space: nowrap");
   });
 
   it("bell has one filter row (tabs), no digest duplicate, rows carry a time", () => {

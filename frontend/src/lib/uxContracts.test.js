@@ -24,7 +24,7 @@ const read = (rel) => fs.readFileSync(path.join(SRC, rel), "utf8");
 
 describe("dashboard links land inside the dashboard", () => {
   const files = [
-    "apparel/dashboard/components/ApparelNeedsAttention.jsx",
+    "apparel/dashboard/homepage/Homepage.jsx",
     "components/dashboard/sections/BusinessPulse.jsx",
     "components/dashboard/sections/NeedsAttention.jsx",
     "cashier/components/products/ProductsCatalogPage.jsx",

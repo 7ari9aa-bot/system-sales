@@ -33,6 +33,7 @@ from app.modules.analytics.routers._deps import (
     _zone_source,
     require_permission,
 )
+from app.modules.analytics.routers.homepage import analytics_homepage
 from app.modules.analytics.routers.metrics import (
     compute_metric,
     list_metric_definitions,
@@ -60,6 +61,7 @@ for _endpoint in (
     daily_series,
     stock_health,
     analytics_overview,
+    analytics_homepage,
     retention_position,
     choose_retention_policy,
 ):
@@ -91,6 +93,7 @@ __all__ = [
     "_window",
     "_window_failure",
     "_zone_source",
+    "analytics_homepage",
     "analytics_overview",
     "analytics_service",
     "choose_retention_policy",

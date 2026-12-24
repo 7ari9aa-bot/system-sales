@@ -1,0 +1,306 @@
+// @vitest-environment jsdom
+import React from "react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { I18nProvider } from "@/lib/i18n";
+import ar from "@/lib/i18n/ar";
+import en from "@/lib/i18n/en";
+import { CHANNEL_KEYS, KIND_KEYS } from "./format";
+
+const { apiCachedMock, accessMock, usageMock } = vi.hoisted(() => ({
+  apiCachedMock: vi.fn(),
+  accessMock: vi.fn(),
+  usageMock: vi.fn(),
+}));
+vi.mock("@/lib/api", () => ({
+  apiCached: apiCachedMock,
+  peekCache: () => null,
+  subscribeCache: () => () => {},
+  isWorkspaceUnavailableError: (error) => Boolean(error?.workspaceUnavailable),
+}));
+vi.mock("@/lib/realtimeHub", () => ({ subscribeRealtime: () => () => {} }));
+vi.mock("@/lib/settingsAccess", () => ({ loadSettingsAccess: accessMock }));
+vi.mock("@/hooks/useUsageSummary", () => ({ default: usageMock }));
+
+import Homepage, { HomepageView } from "./Homepage";
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const BUSY = {
+  as_of: "2026-12-24T15:20:00Z",
+  timezone: "Africa/Cairo",
+  currency: "EGP",
+  business_date: "2026-12-24",
+  first_day: false,
+  today: {
+    gross: "1410000.00",
+    refunded: "86000.00",
+    net: "1284951.00",
+    orders: 1842,
+    aov: "697.00",
+    previous_same_time_net: "1367000.00",
+    delta_pct: -6,
+    hourly: [
+      { hour: 10, gross: "40000.00", refunded: "0.00", net: "38000.00", orders: 60 },
+      { hour: 16, gross: "190000.00", refunded: "4000.00", net: "186000.00", orders: 260 },
+      { hour: 17, gross: "150000.00", refunded: "8000.00", net: "142000.00", orders: 200 },
+    ],
+    channels: [
+      { channel: "pos", orders: 1197, net: "900000.00" },
+      { channel: "whatsapp", orders: 294, net: "200000.00" },
+      { channel: "instagram", orders: 203, net: "120000.00" },
+      { channel: "web", orders: 148, net: "64951.00" },
+    ],
+  },
+  shift: {
+    open_count: 1,
+    sessions: [
+      {
+        id: "s1",
+        opened_at: "2026-12-24T08:02:00Z",
+        opening_float: "5000.00",
+        cashier_name: "محمود عبد الفتاح",
+        register_name: "الكاشير الرئيسي",
+      },
+    ],
+    cash_in: "176200.00",
+    cash_out: "52800.00",
+  },
+  dues: {
+    supplier: {
+      total: "294000.00",
+      overdue: "0.00",
+      documents: [
+        {
+          id: "d1",
+          number: "INV-9",
+          supplier_name: "شركة النيل للملابس الجاهزة",
+          balance: "294000.00",
+          due_date: "2026-12-25",
+          days_overdue: 0,
+        },
+      ],
+    },
+    customer: {
+      total_owed: "120000.00",
+      overdue_amount: "0.00",
+      due_next_7_days: "86300.00",
+      items: [
+        {
+          customer_id: "c1",
+          customer_name: "أحمد سمير",
+          remaining: "86300.00",
+          due_date: "2026-12-27",
+          overdue: false,
+        },
+      ],
+    },
+  },
+  sizes: {
+    low: 3,
+    out: 1,
+    rows: [
+      {
+        variant_id: "v1",
+        product_name: "هودي أسود",
+        size: "L",
+        color: "أسود",
+        on_hand: 0,
+        sold_7d: 21,
+        revenue_7d: "42000.00",
+        incoming: 40,
+        status: "out",
+      },
+      {
+        variant_id: "v2",
+        product_name: "جاكيت جينز",
+        size: "M",
+        color: "أزرق",
+        on_hand: 2,
+        sold_7d: 9,
+        revenue_7d: "27000.00",
+        incoming: 0,
+        status: "low",
+      },
+    ],
+  },
+  incoming: {
+    total_pieces: 120,
+    orders: [
+      {
+        id: "p1",
+        number: "PO-1",
+        supplier_name: "شركة النيل",
+        status: "ordered",
+        expected_at: "2026-12-25",
+        total: "180000.00",
+        pieces: 120,
+        received_pieces: 0,
+      },
+    ],
+  },
+  timeline: [
+    { at: "2026-12-24T15:02:00Z", kind: "sale", amount: "18450.00", label: "INV-1842" },
+    { at: "2026-12-24T14:47:00Z", kind: "receipt", amount: "60000.00", label: "GR-7" },
+  ],
+};
+
+const USAGE = {
+  days: 24,
+  totals: { cost: "212.00", tokens_in: 900000, tokens_out: 300000 },
+  error: "",
+  retry: vi.fn(),
+};
+
+function renderView(data = BUSY, lang = "ar", props = {}) {
+  return render(
+    <MemoryRouter>
+      <I18nProvider forceLang={lang}>
+        <HomepageView data={data} usage={USAGE} showAssistant onRetryUsage={vi.fn()} {...props} />
+      </I18nProvider>
+    </MemoryRouter>,
+  );
+}
+
+describe("homepage command centre", () => {
+  it("renders the busy day: hero, shift, chart, rows, no alerts or messages card", () => {
+    const { container } = renderView();
+    const text = container.textContent;
+    expect(text).toContain("مركز قيادة المحل");
+    expect(text).toContain("1.28");
+    expect(text).toContain("مليون ج.م");
+    expect(text).toContain("أقل 6% من أمس في نفس الوقت");
+    expect(text).toContain("176.2");
+    expect(text).toContain("محمود عبد الفتاح");
+    expect(text).toContain("المقاسات المتحركة");
+    expect(text).toContain("نافد");
+    expect(text).toContain("المستحقات القريبة");
+    expect(text).toContain("الوارد القادم");
+    expect(text).toContain("الكاشير والقنوات اليوم");
+    expect(text).toContain("المساعد والتسويق");
+    expect(text).toContain("خط اليوم");
+    expect(text).not.toContain("يحتاج انتباه");
+    expect(text).not.toContain("رسائل غير مقروءة");
+    expect(container.querySelector('[dir="rtl"]')).toBeTruthy();
+    expect(screen.getByRole("link", { name: /بيع جديد/ }).getAttribute("href")).toBe("/cashier/pos");
+    expect(screen.getByRole("link", { name: /تسجيل توريد/ }).getAttribute("href")).toBe("/cashier/purchases");
+  });
+
+  it("opens the hero drawer with the exact figure, traps focus, Escape returns focus", async () => {
+    renderView();
+    const hero = screen.getByRole("button", { name: /صافي مبيعات اليوم/ });
+    hero.focus();
+    fireEvent.click(hero);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("1,284,951 ج.م");
+    expect(dialog.textContent).toContain("1,367,000 ج.م");
+    const close = screen.getByRole("button", { name: "إغلاق" });
+    await waitFor(() => expect(document.activeElement).toBe(close));
+    const goLink = screen.getByRole("link", { name: "فتح سجل المبيعات" });
+    expect(goLink.getAttribute("href")).toBe("/cashier/sales");
+    goLink.focus();
+    fireEvent.keyDown(dialog, { key: "Tab" });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(hero);
+  });
+
+  it("surfaces problems inside their natural cards", () => {
+    const problem = structuredClone(BUSY);
+    problem.dues.supplier.overdue = "294000.00";
+    problem.dues.supplier.documents[0].days_overdue = 3;
+    problem.incoming.orders[0].expected_at = "2026-12-23";
+    const { container } = renderView(problem);
+    expect(container.textContent).toContain("متأخر 3 يوم");
+    expect(container.textContent).toContain("توريد متأخر");
+    expect(container.querySelectorAll(".hp-card.is-problem").length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("first day shows first steps, never zeros", () => {
+    const first = structuredClone(BUSY);
+    first.first_day = true;
+    first.today = { ...first.today, gross: "0.00", refunded: "0.00", net: "0.00", orders: 0, aov: "0.00", delta_pct: null, hourly: [], channels: [] };
+    first.shift = { open_count: 0, sessions: [], cash_in: "0.00", cash_out: "0.00" };
+    first.dues = { supplier: null, customer: null };
+    first.sizes = { low: 0, out: 0, rows: [] };
+    first.incoming = { total_pieces: 0, orders: [] };
+    first.timeline = [];
+    const { container } = renderView(first);
+    const text = container.textContent;
+    expect(text).toContain("أول عملية بيع");
+    expect(text).toContain("افتح أول وردية");
+    expect(text).toContain("سجّل أول توريد");
+    expect(text).not.toContain("0 ج.م");
+    expect(text).not.toContain("فاتورة اليوم");
+  });
+
+  it("hides null permission sections and reflows", () => {
+    const restricted = { ...structuredClone(BUSY), shift: null, dues: null, sizes: null, incoming: null };
+    const { container } = renderView(restricted, "ar", { showAssistant: false });
+    const text = container.textContent;
+    expect(text).not.toContain("الوردية والخزنة");
+    expect(text).not.toContain("المستحقات القريبة");
+    expect(text).not.toContain("المساعد والتسويق");
+    expect(container.querySelector(".hp-row-hero.is-single")).toBeTruthy();
+    expect(text).toContain("الكاشير والقنوات اليوم");
+  });
+
+  it("renders in English, LTR, with the same figures", () => {
+    const { container } = renderView(BUSY, "en");
+    expect(container.textContent).toContain("Shop command centre");
+    expect(container.textContent).toContain("Today's net sales so far");
+    expect(container.textContent).toContain("6% below yesterday at this time");
+    expect(container.querySelector('[dir="ltr"]')).toBeTruthy();
+  });
+
+  it("every homepage i18n key exists in both dictionaries", () => {
+    const arKeys = Object.keys(ar).filter((key) => key.startsWith("home.command."));
+    const enKeys = Object.keys(en).filter((key) => key.startsWith("home.command."));
+    expect(arKeys.sort()).toEqual(enKeys.sort());
+    expect(arKeys.length).toBeGreaterThan(100);
+    for (const key of [...Object.values(CHANNEL_KEYS), ...Object.values(KIND_KEYS)]) {
+      expect(key in ar).toBe(true);
+      expect(key in en).toBe(true);
+    }
+  });
+});
+
+describe("homepage container", () => {
+  it("fetches /analytics/homepage through apiCached and renders it", async () => {
+    apiCachedMock.mockResolvedValue(BUSY);
+    accessMock.mockResolvedValue({ permissions: new Set(["billing:read"]) });
+    usageMock.mockReturnValue(USAGE);
+    render(
+      <MemoryRouter>
+        <I18nProvider forceLang="ar">
+          <Homepage />
+        </I18nProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("homepage-skeleton")).toBeTruthy();
+    await screen.findByTestId("homepage-command-centre");
+    expect(apiCachedMock).toHaveBeenCalledWith("/analytics/homepage", undefined);
+  });
+
+  it("shows a retryable error when the read fails", async () => {
+    apiCachedMock.mockRejectedValueOnce(new Error("boom")).mockResolvedValue(BUSY);
+    accessMock.mockResolvedValue({ permissions: new Set() });
+    usageMock.mockReturnValue(null);
+    render(
+      <MemoryRouter>
+        <I18nProvider forceLang="ar">
+          <Homepage />
+        </I18nProvider>
+      </MemoryRouter>,
+    );
+    await screen.findByTestId("homepage-error");
+    fireEvent.click(screen.getByRole("button", { name: "إعادة المحاولة" }));
+    await screen.findByTestId("homepage-command-centre");
+    expect(apiCachedMock).toHaveBeenLastCalledWith("/analytics/homepage", { ttlMs: 0 });
+  });
+});

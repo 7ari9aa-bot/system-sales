@@ -463,3 +463,181 @@ class AnalyticsCardsOut(BaseModel):
     period: dict[str, Any]
     cards: dict[str, MetricEnvelopeOut]
     items: list[dict[str, Any]] = []
+
+
+# ============================================================ homepage ===
+
+
+class HomepageHourOut(BaseModel):
+    """One elapsed merchant-local hour of today (0..current hour)."""
+
+    hour: int = Field(ge=0, le=23, description="Merchant-local hour the bucket starts at.")
+    gross: MoneyStr
+    refunded: MoneyStr
+    net: MoneyStr
+    orders: int
+
+
+class HomepageChannelOut(BaseModel):
+    """Today's orders and net money for one channel ('unknown' = unrecorded)."""
+
+    channel: str
+    orders: int
+    net: MoneyStr
+
+
+class HomepageTodayOut(BaseModel):
+    """Today so far in the tenant's day, against yesterday at the same time.
+
+    ``aov`` is net/orders, matching the net hero. ``delta_pct`` is a
+    one-decimal string, or null when yesterday's same-time net was not
+    positive. Gross/refunded/net are the analytics revenue definitions.
+    """
+
+    gross: MoneyStr
+    refunded: MoneyStr
+    net: MoneyStr
+    orders: int
+    aov: MoneyStr
+    previous_same_time_net: MoneyStr
+    delta_pct: str | None = Field(
+        pattern=r"^-?\d+\.\d$",
+        description=(
+            "Percent change vs yesterday at the same elapsed time; "
+            "null if that base was not positive."
+        ),
+    )
+    hourly: list[HomepageHourOut]
+    channels: list[HomepageChannelOut]
+
+
+class HomepageShiftSessionOut(BaseModel):
+    id: str
+    opened_at: IsoInstant
+    opening_float: MoneyStr
+    cashier_name: str | None
+    register_name: str
+
+
+class HomepageShiftOut(BaseModel):
+    """Open shifts and drawer cash crossed. No expected-cash figure, ever:
+    a blind count stays blind."""
+
+    open_count: int
+    sessions: list[HomepageShiftSessionOut]
+    cash_in: MoneyStr
+    cash_out: MoneyStr
+
+
+class HomepageSupplierDocumentOut(BaseModel):
+    id: str
+    number: str
+    supplier_name: str | None
+    balance: MoneyStr
+    due_date: str | None = Field(description="ISO date, or null when no due date was agreed.")
+    days_overdue: int | None = Field(
+        description="Whole days past due, clamped at 0; null when no due date was agreed."
+    )
+
+
+class HomepageSupplierDuesOut(BaseModel):
+    """Payables from purchasing's own ledger: total owed and the overdue part."""
+
+    total: MoneyStr
+    overdue: MoneyStr
+    documents: list[HomepageSupplierDocumentOut]
+
+
+class HomepageCustomerDueOut(BaseModel):
+    customer_id: str
+    customer_name: str
+    remaining: MoneyStr
+    due_date: str = Field(description="ISO date the installment falls due.")
+    overdue: bool
+
+
+class HomepageCustomerDuesOut(BaseModel):
+    """Receivables: ledger total owed; dated buckets from installments."""
+
+    total_owed: MoneyStr
+    overdue_amount: MoneyStr
+    due_next_7_days: MoneyStr
+    items: list[HomepageCustomerDueOut]
+
+
+class HomepageDuesOut(BaseModel):
+    """Either side is null when the caller lacks its permission."""
+
+    supplier: HomepageSupplierDuesOut | None
+    customer: HomepageCustomerDuesOut | None
+
+
+class HomepageSizeOut(BaseModel):
+    """One low/out size, ranked by the revenue it brought in over 7 days.
+
+    ``on_hand`` is sellable pieces (physical minus quarantined).
+    """
+
+    variant_id: str
+    product_name: str
+    size: str | None
+    color: str | None
+    on_hand: int
+    sold_7d: int
+    revenue_7d: MoneyStr
+    incoming: int = Field(description="Pieces still to arrive on sent/partial purchase orders.")
+    status: str = Field(description="'low' or 'out', by the stock screen's rule.")
+
+
+class HomepageSizesOut(BaseModel):
+    low: int
+    out: int
+    rows: list[HomepageSizeOut]
+
+
+class HomepageIncomingOrderOut(BaseModel):
+    id: str
+    number: str
+    supplier_name: str | None
+    status: str = Field(description="'sent' or 'partially_received'.")
+    expected_at: str | None = Field(description="ISO date the supplier promised, or null.")
+    total: MoneyStr
+    pieces: int = Field(description="Ordered pieces minus closed-short.")
+    received_pieces: int
+
+
+class HomepageIncomingOut(BaseModel):
+    total_pieces: int = Field(description="Pieces still to arrive across every open order.")
+    orders: list[HomepageIncomingOrderOut]
+
+
+class HomepageTimelineEventOut(BaseModel):
+    at: IsoInstant
+    kind: str = Field(description="'sale', 'return' (amount signed negative) or 'receipt'.")
+    amount: MoneyStr
+    label: str
+
+
+class HomepageOut(BaseModel):
+    """``GET /analytics/homepage`` — the command centre in one call.
+
+    ``business_date`` is today in the tenant's timezone. A section is null
+    when the caller lacks the permission that section answers to (shift:
+    orders:read; supplier dues + incoming: purchasing:read or
+    inventory:write; customer dues: customers:read; sizes:
+    inventory:read) — null is "not yours to see", never "nothing there".
+    ``first_day`` is true when the shop has never sold and has no active
+    product.
+    """
+
+    as_of: IsoInstant
+    timezone: str
+    currency: str
+    business_date: str = Field(description="ISO date: today in the tenant's timezone.")
+    first_day: bool
+    today: HomepageTodayOut
+    shift: HomepageShiftOut | None
+    dues: HomepageDuesOut | None
+    sizes: HomepageSizesOut | None
+    incoming: HomepageIncomingOut | None
+    timeline: list[HomepageTimelineEventOut]
