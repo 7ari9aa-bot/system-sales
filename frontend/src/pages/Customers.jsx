@@ -27,8 +27,9 @@ import { useNotificationSounds } from "@/hooks/useNotificationSounds";
  * name, collect or send a statement — without leaving the page.
  *
  * Clean work header (no hero image — spec proposal, flagged to HAMED),
- * white surface, one prominent money card, filters in ONE row that
- * scrolls thin instead of wrapping, table fills the remaining height
+ * white surface, one prominent money card, filter chips wrap fully
+ * visible (never clipped in a horizontal scroll), table fills the
+ * remaining height
  * with internal scroll only. State comes from the data: the money strip
  * exists only when debt/deposit exists, first-day ≠ filtered-empty ≠
  * search-empty, and a failed receivables read is a visible error with
@@ -408,8 +409,13 @@ export default function Customers() {
       (Date.parse(`${customer.nearest_due_date}T12:00:00Z`) - Date.parse(`${cairoToday}T12:00:00Z`)) / 86400000,
     );
     return (
-      <span className="flex flex-col items-start gap-1">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="tabular-nums">{formatArabicDate(customer.nearest_due_date, isAr)}</span>
+        {customer.nearest_due_remaining != null && Number(customer.nearest_due_remaining) > 0 ? (
+          <span className="text-[12px] leading-[18px] text-muted-foreground tabular-nums">
+            {isAr ? "المتبقي " : "Remaining "}{formatCurrency(Number(customer.nearest_due_remaining))}
+          </span>
+        ) : null}
         {overdueDays != null && overdueDays > 0 ? (
           <Badge tone="destructive">
             {isAr ? `متأخر ${overdueDays} يوم` : `${overdueDays}d overdue`}
@@ -667,12 +673,14 @@ export default function Customers() {
           </section>
         )}
 
-        {/* Filters: ONE row, never wraps — chips scroll thin horizontally.
-            First day has nothing to filter: the row waits for customers. */}
+        {/* Filters: chips WRAP onto as many rows as they need — every
+            chip fully visible, never clipped inside a horizontal
+            scroll strip (HAMED 2026-12-24). Search and sort wrap
+            with them. First day has nothing to filter. */}
         {!isFirstDay && (
-        <div className="flex w-full min-w-0 max-w-full flex-nowrap items-center gap-2 overflow-hidden">
+        <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2">
           <div
-            className="scrollbar-thin -my-1.5 flex min-w-0 flex-1 flex-nowrap gap-1.5 overflow-x-auto overflow-y-hidden px-1 py-1.5 [scroll-padding-inline:4px]"
+            className="flex min-w-0 flex-wrap items-center gap-1.5"
             role="group"
             aria-label={isAr ? "تصفية العملاء" : "Filter customers"}
           >
@@ -705,7 +713,7 @@ export default function Customers() {
               </button>
             ))}
           </div>
-          <div className="relative w-[260px] shrink-0 max-sm:min-w-[160px] max-sm:flex-1">
+          <div className="relative min-w-[220px] flex-1 basis-[260px]">
             <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               value={query}
@@ -729,7 +737,7 @@ export default function Customers() {
             aria-label={isAr ? "ترتيب العملاء" : "Sort customers"}
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
-            className="h-9 shrink-0 rounded-lg border border-border bg-card px-2 text-[14px] font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/40 max-sm:hidden"
+            className="h-9 shrink-0 rounded-lg border border-border bg-card px-2 text-[14px] font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/40"
           >
             <option value="due_asc">{isAr ? "الأقرب استحقاقًا" : "Nearest due first"}</option>
             <option value="balance_desc">{isAr ? "الأعلى رصيدًا عليه" : "Highest balance owed"}</option>
@@ -770,8 +778,8 @@ export default function Customers() {
           )}
         >
           {isFirstDay ? (
-            <div className="grid flex-1 place-items-center p-8 text-center">
-              <div>
+            <div className="flex min-h-0 flex-1 flex-col justify-between gap-6 overflow-y-auto p-6 text-center sm:p-8">
+              <div className="mx-auto w-full max-w-3xl">
                 <Users className="mx-auto h-8 w-8 text-muted-foreground/50" />
                 <h2 className="mt-3 text-[16px] font-semibold leading-6">
                   {isAr ? "أول يوم: لا عملاء بعد" : "First day: no customers yet"}
@@ -781,7 +789,7 @@ export default function Customers() {
                     ? "استورد عملاءك الحاليين من ملف، أو أضف أول عميل — وهيظهر هنا تلقائيًا أول ما يشتري من الكاشير أو يبعت رسالة."
                     : "Import your existing customers from a file, or add the first one — they also appear here after a till purchase or a message."}
                 </p>
-                <div className="mx-auto mt-5 grid max-w-2xl gap-3 text-start sm:grid-cols-3">
+                <div className="mx-auto mt-6 grid w-full max-w-3xl gap-3 text-start sm:grid-cols-3">
                   {[
                     isAr
                       ? ["استورد من ملف", "Excel أو CSV: الاسم والهاتف والوسوم."]
@@ -793,7 +801,7 @@ export default function Customers() {
                       ? ["ابدأ التحصيل", "الأقساط القادمة والمتأخرة تظهر هنا، والتذكير بموافقتك فقط."]
                       : ["Start collecting", "Due and overdue installments land here; reminders need your click."],
                   ].map(([title, body], i) => (
-                    <div key={title} className="rounded-xl border border-border bg-card p-4">
+                    <div key={title} className="flex min-h-[132px] flex-col rounded-xl border border-border bg-card p-4">
                       <div className="grid h-7 w-7 place-items-center rounded-full bg-primary/10 text-[12px] font-bold text-primary tabular-nums">
                         {i + 1}
                       </div>
@@ -815,8 +823,8 @@ export default function Customers() {
               </div>
             </div>
           ) : isSearchEmpty || isFilteredEmpty ? (
-            <div className="grid flex-1 place-items-center p-8 text-center">
-              <div>
+            <div className="flex min-h-0 flex-1 flex-col justify-between gap-6 overflow-y-auto p-6 text-center sm:p-8">
+              <div className="mx-auto w-full max-w-3xl">
                 <Users className="mx-auto h-8 w-8 text-muted-foreground/50" />
                 <h2 className="mt-3 text-[16px] font-semibold leading-6">
                   {isSearchEmpty
@@ -862,6 +870,22 @@ export default function Customers() {
                     </button>
                   )}
                 </div>
+                {/* The rest of the book, one tap away — real segment
+                    counts, so the empty panel carries the workflow
+                    instead of a void. */}
+                <div className="mx-auto mt-8 grid w-full max-w-3xl grid-cols-2 gap-3 text-start sm:grid-cols-4">
+                  {segments.filter((seg) => seg.id !== filterSegment).slice(0, 8).map((seg) => (
+                    <button
+                      key={seg.id}
+                      type="button"
+                      onClick={() => { setQuery(""); setFilterSegment(seg.id); }}
+                      className="rounded-xl border border-border bg-card px-4 py-3 text-start transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                    >
+                      <span className="block text-[20px] font-bold leading-7 tabular-nums">{seg.count != null ? fmtCount(seg.count) : "—"}</span>
+                      <span className="block text-[12px] leading-[18px] text-muted-foreground">{seg.label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           ) : (
@@ -902,31 +926,41 @@ export default function Customers() {
               </div>
 
               <div
-                className="scrollbar-thin hidden min-h-0 flex-1 overflow-auto sm:block"
+                className={cn(
+                  "scrollbar-thin hidden min-h-0 overflow-auto sm:block",
+                  // Few rows: the table keeps its compact height and
+                  // the work panel below takes the remaining space —
+                  // rows are never stretched to fill the screen.
+                  filtered.length > 0 && filtered.length <= 8 ? "flex-none" : "flex-1",
+                )}
                 onScroll={(e) => {
                   const el = e.currentTarget;
                   if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) loadMore();
                 }}
               >
-                <table className="w-full min-w-[900px] table-fixed text-start [&_td]:whitespace-normal [&_th]:whitespace-normal" aria-label={isAr ? "العملاء" : "Customers"}>
+                <table className="w-full min-w-[1180px] table-fixed text-start [&_td]:whitespace-normal [&_th]:whitespace-normal" aria-label={isAr ? "العملاء" : "Customers"}>
                   <colgroup>
-                    <col style={{ width: "23%" }} />
+                    <col style={{ width: "18%" }} />
+                    <col style={{ width: "9%" }} />
+                    <col style={{ width: "11%" }} />
+                    <col style={{ width: "8%" }} />
                     <col style={{ width: "10%" }} />
+                    <col style={{ width: "11%" }} />
                     <col style={{ width: "12%" }} />
-                    <col style={{ width: "12%" }} />
-                    <col style={{ width: "12%" }} />
-                    <col style={{ width: "14%" }} />
-                    <col style={{ width: "10%" }} />
-                    <col style={{ width: "7%" }} />
+                    <col style={{ width: "8%" }} />
+                    <col style={{ width: "8%" }} />
+                    <col style={{ width: "5%" }} />
                   </colgroup>
                   <thead className="sticky top-0 z-10 bg-card">
                     <tr className="border-b border-border text-[12px] font-semibold leading-[18px] text-muted-foreground">
                       <th className="px-3 py-2 text-start">{t("customers.col.customer")}</th>
                       <th className="px-3 py-2 text-start">{t("customers.col.lastPurchase")}</th>
                       <th className="px-3 py-2 text-end">{t("customers.col.purchases")}</th>
+                      <th className="px-3 py-2 text-end">{t("customers.col.ordersCount")}</th>
+                      <th className="px-3 py-2 text-end">{t("customers.col.avgPurchase")}</th>
                       <th className="px-3 py-2 text-end">{t("customers.col.balance")}</th>
                       <th className="px-3 py-2 text-start">{t("customers.col.nearestDue")}</th>
-                      <th className="px-3 py-2 text-start">{t("customers.col.tags")}</th>
+                      <th className="px-3 py-2 text-start">{t("customers.col.customerSince")}</th>
                       <th className="px-3 py-2 text-start">{t("customers.col.status")}</th>
                       <th className="px-3 py-2 text-end">{t("customers.col.actions")}</th>
                     </tr>
@@ -938,7 +972,7 @@ export default function Customers() {
                           <td className="px-3 py-2">
                             <span className="block h-4 w-32 rounded bg-muted motion-safe:animate-pulse" />
                           </td>
-                          {Array.from({ length: 7 }, (_, j) => (
+                          {Array.from({ length: 9 }, (_, j) => (
                             <td key={j} className="px-3 py-2">
                               <span className="block h-4 w-16 rounded bg-muted motion-safe:animate-pulse" />
                             </td>
@@ -948,12 +982,11 @@ export default function Customers() {
                     {filtered.map((customer) => (
                       <tr
                         key={customer.id}
-                        style={filtered.length <= 5 ? { height: "120px" } : filtered.length <= 8 ? { height: "104px" } : undefined}
                         onClick={(e) => {
                           if (e.target.closest("a,button")) return;
                           openProfile(customer, e);
                         }}
-                        className="cursor-pointer transition-colors hover:bg-surface/60 [content-visibility:auto] [&_td]:py-2"
+                        className="cursor-pointer transition-colors hover:bg-surface/60 [content-visibility:auto] [&_td]:py-1.5"
                       >
                         <td className="px-3 py-2">
                           <span className="block min-w-0">
@@ -979,64 +1012,24 @@ export default function Customers() {
                             ? formatArabicDate(customer.last_purchase_at, isAr)
                             : "—"}
                         </td>
-                        <td className="px-3 py-2 text-end">
-                          <span className="block font-semibold tabular-nums">
-                            {formatCurrency(Number(customer.lifetime_value || 0))}
-                          </span>
-                          <span className="block text-[12px] leading-[18px] text-muted-foreground">
-                            <span className="tabular-nums">{customer.orders_count ?? 0}</span>{" "}
-                            {isAr ? "عملية شراء" : "purchases"}
-                            {Number(customer.orders_count) > 0 && (
-                              <>
-                                {" · "}
-                                {isAr ? "متوسط" : "avg"}{" "}
-                                {formatCurrency(Number(customer.lifetime_value || 0) / Number(customer.orders_count))}
-                              </>
-                            )}
-                          </span>
+                        <td className="px-3 py-2 text-end font-semibold tabular-nums">
+                          {formatCurrency(Number(customer.lifetime_value || 0))}
+                        </td>
+                        <td className="px-3 py-2 text-end tabular-nums">{customer.orders_count ?? 0}</td>
+                        <td className="px-3 py-2 text-end tabular-nums">
+                          {Number(customer.orders_count) > 0
+                            ? formatCurrency(Number(customer.lifetime_value || 0) / Number(customer.orders_count))
+                            : "—"}
                         </td>
                         <td className="px-3 py-2 text-end text-[14px]">{balanceCell(customer)}</td>
                         <td className="px-3 py-2 text-[14px]">{dueCell(customer)}</td>
-                        <td className="px-3 py-2">
-                          {(customer.tags || []).length === 0 ? (
-                            <span className="text-muted-foreground">—</span>
-                          ) : (
-                            <span className="flex flex-nowrap items-center gap-1">
-                              {(customer.tags || []).slice(0, 2).map((tag, tagIndex) => (
-                                <span
-                                  key={tag}
-                                  className={cn(
-                                    "whitespace-nowrap rounded-full bg-muted px-2 py-0.5 text-[12px] font-medium leading-4 text-muted-foreground",
-                                    tagIndex === 1 && "max-[1500px]:hidden",
-                                  )}
-                                >
-                                  {tag}
-                                </span>
-                              ))}
-                              {(customer.tags || []).length > 2 && (
-                                <span
-                                  title={(customer.tags || []).slice(2).join(isAr ? "، " : ", ")}
-                                  className="whitespace-nowrap rounded-full bg-muted px-2 py-0.5 text-[12px] font-medium leading-4 text-muted-foreground"
-                                >
-                                  +
-                                  <span className="tabular-nums max-[1500px]:hidden">
-                                    {customer.tags.length - 2}
-                                  </span>
-                                  <span className="hidden tabular-nums max-[1500px]:inline">
-                                    {customer.tags.length - 1}
-                                  </span>
-                                </span>
-                              )}
-                              {(customer.tags || []).length === 2 && (
-                                <span
-                                  title={(customer.tags || []).join(isAr ? "، " : ", ")}
-                                  className="hidden whitespace-nowrap rounded-full bg-muted px-2 py-0.5 text-[12px] font-medium leading-4 text-muted-foreground max-[1500px]:inline"
-                                >
-                                  +<span className="tabular-nums">1</span>
-                                </span>
-                              )}
+                        <td className="px-3 py-2 text-[14px] tabular-nums">
+                          {customer.created_at ? formatArabicDate(customer.created_at, isAr) : "—"}
+                          {(customer.tags || []).length > 0 ? (
+                            <span className="block truncate text-[12px] leading-[18px] text-muted-foreground" title={(customer.tags || []).join(isAr ? "، " : ", ")}>
+                              {(customer.tags || []).join(isAr ? "، " : ", ")}
                             </span>
-                          )}
+                          ) : null}
                         </td>
                         <td className="px-3 py-2">{statusCell(customer)}</td>
                         <td className="px-3 py-2">{rowActions(customer)}</td>
@@ -1045,6 +1038,54 @@ export default function Customers() {
                   </tbody>
                 </table>
               </div>
+
+              {filtered.length > 0 && filtered.length <= 8 && summary && (
+                <section
+                  aria-label={isAr ? "شغل العملاء" : "Customer work"}
+                  className="hidden min-h-0 flex-1 flex-col gap-3 border-t border-border bg-card p-4 sm:flex"
+                >
+                  <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 xl:grid-cols-4">
+                    {[
+                      { id: "overdue", label: isAr ? "متأخر عن الاستحقاق" : "Overdue", count: summary.overdue, hint: isAr ? "افتحهم ورتّب التذكير بموافقتك" : "Open them and queue reminders with your approval" },
+                      { id: "due_7", label: isAr ? "قسط خلال 7 أيام" : "Due in 7 days", count: summary.due_7_days, hint: isAr ? "الأقساط القادمة هذا الأسبوع" : "Installments landing this week" },
+                      { id: "debtors", label: isAr ? "عليهم مبلغ" : "Owe money", count: summary.debtors, hint: isAr ? "كل الحسابات المفتوحة" : "Every open account" },
+                      { id: "deposits", label: isAr ? "لهم عربون عندنا" : "Deposits held", count: summary.deposits, hint: isAr ? "دفعوه مقدمًا ويُخصم من فواتيرهم" : "Paid in advance, deducted from invoices" },
+                    ].map((card) => (
+                      <button
+                        key={card.id}
+                        type="button"
+                        onClick={() => setFilterSegment(card.id)}
+                        className="flex min-h-0 flex-col justify-between rounded-xl border border-border bg-card px-4 py-3 text-start transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                      >
+                        <span className="block w-full text-start">
+                          <span className="block text-[24px] font-bold leading-8 tabular-nums">{fmtCount(card.count ?? 0)}</span>
+                          <span className="block text-[14px] font-semibold leading-5">{card.label}</span>
+                          <span className="mt-1 block truncate text-[12px] leading-[18px] text-muted-foreground">
+                            {filtered.filter((row) => (row.segments || []).includes(card.id)).slice(0, 3).map((row) => row.name).join("، ") || (isAr ? "مفيش أسماء في الشريحة دي دلوقتي" : "No names in this segment right now")}
+                          </span>
+                        </span>
+                        <span className="mt-2 block w-full text-start text-[12px] leading-[18px] text-muted-foreground">{card.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 xl:grid-cols-4">
+                    {[
+                      { value: fmtCount(summary.total ?? 0), label: isAr ? "كل العملاء" : "All customers", hint: isAr ? `معروض ${fmtCount(filtered.length)} منهم في الجدول` : `${fmtCount(filtered.length)} of them in the table` },
+                      { value: fmtCount(summary.active ?? 0), label: isAr ? "عميل نشط" : "Active customers", hint: isAr ? "اشتروا أو تواصلوا مؤخرًا" : "Bought or contacted recently" },
+                      { value: formatCurrency(Number(summary.total_lifetime_value || 0)), label: isAr ? "إجمالي المشتريات" : "Lifetime purchases", hint: isAr ? "قيمة كل ما اشتروه من المحل" : "Everything they ever bought" },
+                      { value: formatCurrency(Number(summary.average_lifetime_value || 0)), label: isAr ? "متوسط قيمة العميل" : "Average customer value", hint: isAr ? `VIP: ${fmtCount(summary.vip ?? 0)} عميل` : `VIP: ${fmtCount(summary.vip ?? 0)} customers` },
+                    ].map((card) => (
+                      <div key={card.label} className="flex min-h-0 flex-col justify-between rounded-xl border border-border bg-card px-4 py-3">
+                        <span className="block w-full text-start">
+                          <span className="block text-[24px] font-bold leading-8 tabular-nums">{card.value}</span>
+                          <span className="block text-[14px] font-semibold leading-5">{card.label}</span>
+                        </span>
+                        <span className="mt-2 block w-full text-start text-[12px] leading-[18px] text-muted-foreground">{card.hint}</span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
 
               {customers === null && loading && !error && (
                 <span role="status" className="sr-only">

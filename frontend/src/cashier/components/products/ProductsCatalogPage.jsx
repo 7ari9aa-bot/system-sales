@@ -24,7 +24,6 @@ import { newProductHref } from "@/products/intake/intakeDraft";
 import { arabicCount, fmtInt, fmtNumber } from "@/cashier/lib/format";
 import { useOptionalT } from "@/lib/i18n";
 import { PRODUCTS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
-import { TableFillerRows } from "@/lib/tableDensity";
 
 const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/9f08bfb9b_generated_f96caf77.jpg";
 
@@ -369,7 +368,7 @@ export default function ProductsCatalogPage() {
               ))}
             </div>
           ) : rows.length === 0 && viewMode !== "table" ? (
-            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto p-4 text-center">
+            <div className="flex min-h-0 flex-1 flex-col justify-between gap-5 overflow-y-auto p-4 text-center sm:p-6">
               {(() => {
                 // First use and filtered-out are different empties: the
                 // default status filter is "active", so a shop whose
@@ -401,17 +400,33 @@ export default function ProductsCatalogPage() {
                         </>
                       )}
                     </div>
+                    <ol className="grid w-full flex-1 gap-3 text-start sm:grid-cols-2 xl:grid-cols-4">
+                      {[
+                        ["عرّف الموديل", "الاسم والتصنيف والعلامة وسعر البيع."],
+                        ["المقاسات والألوان", "كل تركيبة لها كودها وسعرها."],
+                        ["الكميات من المشتريات", "إدخال البضاعة وعدد القطع في صفحة المشتريات فقط."],
+                        ["اطبع الباركود وبِع", "ملصقات لكل تركيبة، ثم البيع من الكاشير."],
+                      ].map(([title, body], i) => (
+                        <li key={title} className="flex min-h-[120px] flex-col justify-between rounded-2xl border border-border bg-card px-4 py-3">
+                          <span>
+                            <span className="grid h-7 w-7 place-items-center rounded-full bg-primary/10 text-[12px] font-bold text-primary tabular-nums">{i + 1}</span>
+                            <p className="mt-2 text-[14px] font-semibold leading-5">{title}</p>
+                          </span>
+                          <p className="mt-2 text-[12px] leading-[18px] text-muted-foreground">{body}</p>
+                        </li>
+                      ))}
+                    </ol>
                   </>
                 );
               })()}
             </div>
           ) : viewMode === "cards" ? (
             /* عرض البطاقات مع مساحة بارزة للصورة */
-            <div className={`scrollbar-thin grid min-h-0 flex-1 auto-rows-[minmax(280px,1fr)] content-stretch grid-cols-2 gap-3 overflow-y-auto p-4 transition-opacity lg:grid-cols-4 xl:grid-cols-5 ${refreshing ? "opacity-60" : ""}`}>
+            <div className={`scrollbar-thin grid min-h-0 flex-1 auto-rows-[304px] content-start grid-cols-2 gap-3 overflow-y-auto p-4 transition-opacity lg:grid-cols-4 xl:grid-cols-5 ${refreshing ? "opacity-60" : ""}`}>
               {rows.map((row, index) => (
                 <div
                   key={row.id}
-                  className="group relative flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,36,43,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_10px_24px_-8px_rgba(23,36,43,.12)]"> {/* مكان الصورة المخصص للمنتج */} <Link to={`/cashier/products/${row.id}/edit`} className="relative block min-h-[104px] w-full flex-1 overflow-hidden border-b border-border bg-[#f1f4f5]"
+                  className="group relative flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,36,43,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_10px_24px_-8px_rgba(23,36,43,.12)]"> {/* مكان الصورة المخصص للمنتج */} <Link to={`/cashier/products/${row.id}/edit`} className="relative block h-[124px] w-full shrink-0 overflow-hidden border-b border-border bg-[#f1f4f5]"
                     title={t("catalog.editProduct", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: `تعديل ${row.title || "المنتج"}` })}
                   >
                     <ProductCardImage key={row.imageUrl || "none"} row={row} t={t} priority={index < 10} pending={products.isFetching} />
@@ -477,7 +492,7 @@ export default function ProductsCatalogPage() {
                             {t("catalog.matchedOnlyBadge", { n: fmtInt(row.variantCount), total: fmtInt(row.totalVariantCount), _fallback: "المطابق فقط: {n} من {total}" })}
                           </span>
                         )}
-                        <span className="whitespace-nowrap">{t("catalog.variantStock", { variants: fmtInt(row.variantCount), pieces: fmtInt(row.stockPieces ?? 0), _fallback: `${arabicCount(row.variantCount, { zero: "لا تركيبات", one: "تركيبة واحدة", two: "تركيبتان", few: "تركيبات", many: "تركيبة" })} · ${arabicCount(row.stockPieces ?? 0, { zero: "لا قطع", one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" })}` })}</span>
+                        <span className="whitespace-nowrap">{arabicCount(row.variantCount, { zero: "لا تركيبات", one: "تركيبة واحدة", two: "تركيبتان", few: "تركيبات", many: "تركيبة" })}</span>
                       </span>
                     </div>
                   </div>
@@ -532,7 +547,6 @@ export default function ProductsCatalogPage() {
                     <th className={TH}>{t("catalog.brand", "العلامة التجارية")}</th>
                     <th className={TH}>{t("catalog.colSeasonMaterial", "الموسم / الخامة")}</th>
                     <th className={TH}>{t("catalog.colVariants", "التركيبات")}</th>
-                    <th className={TH}>{t("catalog.colStock", "الرصيد (قطعة)")}</th>
                     <th className={TH}>{t("catalog.colPrice", "السعر")}</th>
                     <th className={TH}>{t("catalog.status", "الحالة")}</th>
                     <th className={TH}>{t("catalog.colActions", "إجراءات")}</th>
@@ -579,7 +593,6 @@ export default function ProductsCatalogPage() {
                           </span>
                         )}
                       </td>
-                      <td className={`${TD} num`}>{fmtInt(row.stockPieces ?? 0)}</td>
                       <td className={`${TD} num whitespace-nowrap`}>{priceRangeLabel(row, (n) => fmtNumber(n, 2))}</td>
                       <td className={TD}>
                         <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold ${(PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).tone}`}>
@@ -604,12 +617,6 @@ export default function ProductsCatalogPage() {
                       </td>
                     </tr>
                   ))}
-                  <TableFillerRows
-                    rowCount={rows.length}
-                    startIndex={from - 1 + rows.length}
-                    columns={9}
-                    rowClassName="border-b border-border text-muted-foreground/70"
-                  />
                 </tbody>
               </table>
             </div>
@@ -636,6 +643,28 @@ export default function ProductsCatalogPage() {
               </div>
             )}
             </>
+          )}
+          {rows.length > 0 && rows.length <= 5 && (
+            <section aria-label="شغل الكتالوج" className="grid shrink-0 gap-3 border-t border-border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
+              {[
+                { value: fmtInt(rows.filter((row) => !row.imageUrl).length), label: "منتج بلا صورة في هذه الصفحة", href: null },
+                { value: fmtInt(rows.reduce((sum, row) => sum + (row.variantCount || 0), 0)), label: "تركيبة مقاس ولون في هذه الصفحة", href: null },
+                { value: "المشتريات", label: "إدخال الكميات والتوريد من هناك", href: "/cashier/purchases" },
+                { value: "الباركود", label: "اطبع ملصقات التركيبات الجاهزة", href: "/cashier/labels" },
+              ].map((card) => {
+                const inner = (
+                  <>
+                    <span className="block text-[20px] font-bold leading-7 tabular-nums">{card.value}</span>
+                    <span className="mt-1 block text-[12px] leading-[18px] text-muted-foreground">{card.label}</span>
+                  </>
+                );
+                return card.href ? (
+                  <Link key={card.label} to={card.href} className="rounded-2xl border border-border bg-card px-4 py-3 transition-colors hover:border-primary/40">{inner}</Link>
+                ) : (
+                  <div key={card.label} className="rounded-2xl border border-border bg-card px-4 py-3">{inner}</div>
+                );
+              })}
+            </section>
           )}
           {total > 0 && (
             <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-8 gap-y-2 px-4 py-3 border-t border-border bg-card">

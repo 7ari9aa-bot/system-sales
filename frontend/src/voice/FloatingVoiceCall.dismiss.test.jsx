@@ -100,11 +100,21 @@ describe("floating voice circle — dismissible (1)", () => {
     expect(mockVoice.toggleCall).not.toHaveBeenCalled();
   });
 
-  it("defaults above the bottom action bars, not in the corner they occupy", () => {
-    renderIdle();
-    const widget = screen.getByTestId("floating-voice-call");
-    expect(widget.className).toContain("bottom-24");
-    expect(widget.className).not.toContain("bottom-5");
+  it("docks inside the sidebar slot when one exists, never over content", async () => {
+    const mount = document.createElement("div");
+    mount.setAttribute("data-voice-orb-mount", "");
+    document.body.appendChild(mount);
+    try {
+      renderIdle();
+      const widget = await screen.findByTestId("floating-voice-call");
+      // Portalled into the reserved sidebar slot: relative, not fixed.
+      expect(mount.contains(widget)).toBe(true);
+      expect(widget.className).toContain("relative");
+      expect(widget.className).not.toContain("fixed");
+      expect(widget.className).not.toContain("284px");
+    } finally {
+      mount.remove();
+    }
   });
 
   it("shows the circle again while a call runs, even when it was dismissed", () => {

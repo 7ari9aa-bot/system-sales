@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import VoiceOrbDock from "@/voice/VoiceOrbDock";
 import { accountPrimaryName } from "@/lib/accountDisplay";
 import { preloadRedesignRoute } from "./settingsRedesignRoutes";
 
@@ -120,6 +121,7 @@ export default function SettingsRedesignSidebar({
           })}
         </nav>
 
+        <VoiceOrbDock className="-mx-3 border-sidebar-border" />
         <div className="rs-side-foot">
           <Link to="/dashboard" onClick={() => onNavigate?.()} className="rs-nav-item">
             <ArrowLeft aria-hidden="true" />

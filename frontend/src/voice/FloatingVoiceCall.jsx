@@ -311,6 +311,23 @@ function readSavedPosition() {
   return null;
 }
 
+/** Inbox/channels are excepted from every general rule (HAMED
+ *  2026-12-24): there the circle keeps its exact previous placement. */
+export function isInboxPath(pathname = "") {
+  return ["/inbox", "/instagram", "/facebook"].some(
+    (base) => pathname === base || pathname.startsWith(`${base}/`),
+  );
+}
+
+/** Resting position: inbox keeps free placement (clamp only); elsewhere
+ *  the gutter snap applies until the sidebar dock takes over. */
+function settlePosition(pos, viewport) {
+  if (typeof window !== "undefined" && isInboxPath(window.location.pathname)) {
+    return clampCirclePosition(pos, viewport.width, viewport.height);
+  }
+  return snapCircleToSafeZone(pos, viewport.width, viewport.height);
+}
+
 export default function FloatingVoiceCall() {
   const t = useT();
   const { lang } = useI18n();
@@ -322,11 +339,36 @@ export default function FloatingVoiceCall() {
     const saved = readSavedPosition();
     if (!saved) return null;
     const viewport = viewportSize();
-    return snapCircleToSafeZone(saved, viewport.width, viewport.height);
+    // Inbox/channels are excepted: there the circle keeps its exact
+    // previous free placement (clamped only), never the gutter snap.
+    return settlePosition(saved, viewport);
   });
   // The panel opens with the call, so the timer, transcript and controls are
   // visible without hunting for them; tapping the circle toggles it.
   const [panelOpen, setPanelOpen] = React.useState(() => Boolean(voice.calling));
+  // Docked home (HAMED 2026-12-24): on desktop the circle lives in
+  // the reserved slot at the bottom of the left sidebar
+  // (VoiceOrbDock) — portalled into it, so it can never float over
+  // page content. Below lg the sidebar is a closed drawer, so the
+  // circle collapses to a slim tab hugging the physical left edge.
+  // Inbox/channels keep the legacy placement untouched.
+  const [dockMount, setDockMount] = React.useState(null);
+  React.useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    const find = () => {
+      const el = document.querySelector("[data-voice-orb-mount]");
+      setDockMount((current) => (current === el ? current : el));
+    };
+    find();
+    const observer = new MutationObserver(find);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+  const pathname = typeof window !== "undefined" ? window.location.pathname : "";
+  const inboxPath = isInboxPath(pathname);
+  const viewportWidthNow = typeof window !== "undefined" ? viewportSize().width : undefined;
+  const docked = Boolean(dockMount) && !inboxPath && (viewportWidthNow ?? 0) >= 1024;
+  const tabMode = !inboxPath && (viewportWidthNow ?? 0) < 1024;
   const [fallbackElapsed, setFallbackElapsed] = React.useState(0);
   const dragRef = React.useRef(null);
   const draggedRef = React.useRef(false);
@@ -342,7 +384,7 @@ export default function FloatingVoiceCall() {
       if (!dragRef.current) {
         const viewport = viewportSize();
         setPos((current) =>
-          current ? snapCircleToSafeZone(current, viewport.width, viewport.height) : current,
+          current ? settlePosition(current, viewport) : current,
         );
       }
       bump();
@@ -386,6 +428,7 @@ export default function FloatingVoiceCall() {
   };
 
   const onPointerDown = (e) => {
+    if (docked || tabMode) return;
     if (e.button !== undefined && e.button !== 0) return;
     draggedRef.current = false;
     // The starting rect is captured ONCE, here: re-reading it on every move
@@ -423,7 +466,7 @@ export default function FloatingVoiceCall() {
     const viewport = viewportSize();
     setPos((current) => {
       if (!current) return current;
-      const docked = snapCircleToSafeZone(current, viewport.width, viewport.height);
+      const docked = settlePosition(current, viewport);
       savePosition(docked);
       return docked;
     });
@@ -451,6 +494,7 @@ export default function FloatingVoiceCall() {
   // spot is the CSS bottom/end corner, so the current rect is the starting
   // point. Enter/Space activate through the native button click.
   const onKeyDown = (e) => {
+    if (docked || tabMode) return;
     if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
     e.preventDefault();
     const step = e.shiftKey ? 40 : 12;
@@ -458,13 +502,7 @@ export default function FloatingVoiceCall() {
     const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
     const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
     const viewport = viewportSize();
-    setPos(
-      snapCircleToSafeZone(
-        { x: (pos?.x ?? rect.left) + dx, y: (pos?.y ?? rect.top) + dy },
-        viewport.width,
-        viewport.height,
-      ),
-    );
+    setPos(settlePosition({ x: (pos?.x ?? rect.left) + dx, y: (pos?.y ?? rect.top) + dy }, viewport));
   };
 
   const stateText =
@@ -499,7 +537,7 @@ export default function FloatingVoiceCall() {
 
   const viewport = typeof window !== "undefined" ? viewportSize() : null;
   const placement =
-    pos && viewport
+    !docked && !tabMode && pos && viewport
       ? floatingWidgetPlacement({
           pos,
           viewportWidth: viewport.width,
@@ -543,13 +581,19 @@ export default function FloatingVoiceCall() {
         onClick={() => voice.restoreCircle?.()}
         aria-label={t("voice.floating.showCircle", "إظهار زر الصوت")}
         title={t("voice.floating.showCircle", "إظهار زر الصوت")}
-        className={`fixed left-0 top-1/2 lg:left-[248px] ${IDLE_Z} grid h-11 w-7 -translate-y-1/2 place-items-center rounded-r-full border border-l-0 border-border bg-card text-muted-foreground shadow-lg transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}
+        className={
+          docked
+            ? `grid h-11 w-11 place-items-center rounded-full border border-dashed border-border bg-card text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`
+            : tabMode
+              ? `fixed left-0 bottom-24 ${IDLE_Z} grid h-11 w-7 place-items-center rounded-r-full border border-l-0 border-border bg-card text-muted-foreground shadow-lg transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`
+              : `fixed left-0 top-1/2 lg:left-[248px] ${IDLE_Z} grid h-11 w-7 -translate-y-1/2 place-items-center rounded-r-full border border-l-0 border-border bg-card text-muted-foreground shadow-lg transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`
+        }
       >
         <Mic className="h-4 w-4" aria-hidden="true" />
       </button>
     );
     if (typeof document === "undefined") return restore;
-    return createPortal(restore, document.body);
+    return createPortal(restore, docked ? dockMount : document.body);
   }
 
   const tree = (
@@ -567,18 +611,21 @@ export default function FloatingVoiceCall() {
       // the default bottom/end classes too would over-constrain the fixed box
       // (left AND inline-end), stretch the wrapper, and pin the circle to the
       // wrapper's end edge — so a horizontal drag would visibly do nothing.
-      className={`fixed ${voice.calling ? LIVE_Z : IDLE_Z} flex touch-none select-none flex-col items-end gap-2 ${
-        // Opening downward: the circle is the last child in the DOM, so the
-        // column runs in reverse — the circle renders on top, the panel
-        // below it. Upward keeps the normal order (panel above the circle).
-        placement?.opensDown ? "flex-col-reverse " : ""
-      }${pos ? "" : "bottom-5 left-4 lg:left-[284px]"}`}
+      className={
+        docked
+          ? `relative h-11 w-11 ${voice.calling ? LIVE_Z : IDLE_Z}`
+          : tabMode
+            ? `fixed left-0 bottom-24 ${voice.calling ? LIVE_Z : IDLE_Z} flex touch-none select-none flex-col items-start gap-2`
+            : `fixed ${voice.calling ? LIVE_Z : IDLE_Z} flex touch-none select-none flex-col items-end gap-2 ${
+                placement?.opensDown ? "flex-col-reverse " : ""
+              }${pos ? "" : "bottom-5 left-4 lg:left-[284px]"}`
+      }
     >
       {voice.inactivePrompt && voice.calling ? (
         <div
           data-testid="floating-voice-inactive"
           dir={contentDir}
-          className="flex w-72 items-center gap-2 rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-2 text-[12.5px] shadow-lg"
+          className={`flex w-72 items-center gap-2 rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-2 text-[12.5px] shadow-lg ${(docked || tabMode) ? "absolute bottom-[52px] left-0 z-10" : ""}`}
         >
           <span className="min-w-0 flex-1">{t("voice.floating.stillThere")}</span>
           <button
@@ -595,7 +642,7 @@ export default function FloatingVoiceCall() {
           data-testid="floating-voice-reconnect"
           dir={contentDir}
           role="status"
-          className="flex w-72 items-center gap-2 rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-2 text-[12.5px] shadow-lg"
+          className={`flex w-72 items-center gap-2 rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-2 text-[12.5px] shadow-lg ${(docked || tabMode) ? "absolute bottom-[52px] left-0 z-10" : ""}`}
         >
           <span className="min-w-0 flex-1">
             {t(
@@ -628,7 +675,7 @@ export default function FloatingVoiceCall() {
           data-testid="floating-voice-error"
           dir={contentDir}
           role="alert"
-          className="flex w-72 items-center gap-2 rounded-2xl border border-destructive/40 rounded-2xl border border-border bg-card shadow-card px-3 py-2 text-[12.5px] shadow-lg"
+          className={`flex w-72 items-center gap-2 rounded-2xl border border-destructive/40 rounded-2xl border border-border bg-card shadow-card px-3 py-2 text-[12.5px] shadow-lg ${(docked || tabMode) ? "absolute bottom-[52px] left-0 z-10" : ""}`}
         >
           <span className="min-w-0 flex-1 text-destructive">{voice.callFailure.message}</span>
           <button
@@ -655,7 +702,7 @@ export default function FloatingVoiceCall() {
         <div
           data-testid="floating-voice-panel"
           dir={contentDir}
-          className="w-72 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur"
+          className={`w-72 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur ${(docked || tabMode) ? "absolute bottom-[52px] left-0 z-10" : ""}`}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="min-w-0 truncate text-[12.5px] font-medium">{stateText}</span>
@@ -731,7 +778,7 @@ export default function FloatingVoiceCall() {
         </div>
       ) : null}
       <div className="relative shrink-0" style={circleStyle}>
-        {!voice.calling && !voice.interruptedCall && !voice.callFailure ? (
+        {!tabMode && !voice.calling && !voice.interruptedCall && !voice.callFailure ? (
           <button
             type="button"
             data-testid="floating-voice-circle-dismiss"
@@ -767,7 +814,11 @@ export default function FloatingVoiceCall() {
           onPointerCancel={onPointerUp}
           onKeyDown={onKeyDown}
           onClick={onCircleClick}
-          className="grid h-11 w-11 shrink-0 touch-none place-items-center rounded-full shadow-lg transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className={
+            tabMode
+              ? "grid h-11 w-7 shrink-0 touch-none place-items-center overflow-hidden rounded-r-full border border-l-0 border-border bg-card shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              : "grid h-11 w-11 shrink-0 touch-none place-items-center rounded-full shadow-lg transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          }
         >
           <VoiceCircle state={voice.calling ? voice.callState : "idle"} meter={voice.meter} />
         </button>
@@ -776,5 +827,5 @@ export default function FloatingVoiceCall() {
   );
 
   if (typeof document === "undefined") return tree;
-  return createPortal(tree, document.body);
+  return createPortal(tree, docked ? dockMount : document.body);
 }
