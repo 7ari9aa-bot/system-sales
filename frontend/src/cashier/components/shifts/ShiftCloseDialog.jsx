@@ -118,7 +118,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
             </div>
             <div className="num flex justify-between py-0.5">
               <span className="text-muted-foreground">إجمالي المرتجعات ({ready ? preview.return_count : "…"})</span>
-              <span className="text-rose-600">{!ready ? "…" : preview?.returns_total == null ? "بعد الإغلاق" : fmtMoneyDeduction(preview.returns_total)}</span>
+              <span className="text-destructive">{!ready ? "…" : preview?.returns_total == null ? "بعد الإغلاق" : fmtMoneyDeduction(preview.returns_total)}</span>
             </div>
             <div className="num mt-1 flex justify-between border-t border-border pt-1.5 font-bold">
               <span>الرصيد الدفتري لنهاية اليوم</span>
@@ -176,13 +176,13 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
                   </p>
                 ) : null}
                 {allocationBad ? (
-                  <p role="alert" className="text-[11px] font-semibold text-rose-600">
+                  <p role="alert" className="text-[11px] font-semibold text-destructive">
                     عهدة اليوم التالي لا يمكن أن تتجاوز المعدود.
                   </p>
                 ) : null}
               </div>
               {gap !== null ? (
-                <div className={`num flex justify-between font-bold ${gap === 0 ? "text-emerald-600" : "text-rose-600"}`} data-testid="drawer-gap">
+                <div className={`num flex justify-between font-bold ${gap === 0 ? "text-success" : "text-destructive"}`} data-testid="drawer-gap">
                   <span>{gap === 0 ? "الدرج مطابق" : gap < 0 ? "عجز" : "زيادة"}</span>
                   <span>{gap === 0 ? "" : fmtMoney(Math.abs(gap) / 100)}</span>
                 </div>
@@ -194,7 +194,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
                 </label>
               ) : null}
               {gap !== null && gap !== 0 && (rules?.threshold ?? 0) > 0 && Math.abs(gap) > Math.round(rules.threshold * 100) ? (
-                <p className="text-[11px] leading-relaxed text-amber-700">الفرق أكبر من الحد المسموح ({fmtMoney(rules.threshold)}): الإغلاق يحتاج مديرًا بصلاحية الموافقة.</p>
+                <p className="text-[11px] leading-relaxed text-warning">الفرق أكبر من الحد المسموح ({fmtMoney(rules.threshold)}): الإغلاق يحتاج مديرًا بصلاحية الموافقة.</p>
               ) : null}
             </div>
           ) : null}
@@ -219,7 +219,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
                       aria-label={`المعدود ${methodLabel(m)}`}
                     />
                     {g !== null ? (
-                      <div className={`num flex justify-between font-semibold ${g === 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                      <div className={`num flex justify-between font-semibold ${g === 0 ? "text-success" : "text-destructive"}`}>
                         <span>{g === 0 ? "مطابق" : g < 0 ? "ناقص" : "زيادة"}</span>
                         <span>{g === 0 ? "" : fmtMoney(Math.abs(g) / 100)}</span>
                       </div>
@@ -233,7 +233,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
                 </p>
               ) : null}
               {methodGaps.length ? (
-                <ul className="list-inside list-disc text-[11px] font-semibold text-rose-600">
+                <ul className="list-inside list-disc text-[11px] font-semibold text-destructive">
                   {methodGaps.map((t) => (
                     <li key={t}>{t}</li>
                   ))}
@@ -248,7 +248,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
           )}
 
           {heldCount > 0 ? (
-            <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+            <div role="status" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-xs text-warning">
               <p className="font-semibold">
                 {`تنبيه: ${heldInvoicesPhrase(heldCount)} على هذه الوردية.`}
               </p>
@@ -257,13 +257,13 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
               </p>
               <Link
                 to="/cashier/pos?held=1"
-                className="mt-2 inline-flex h-8 items-center rounded-md border border-amber-300 rounded-2xl border border-border bg-card shadow-card px-3 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                className="mt-2 inline-flex h-8 items-center rounded-md border border-warning/40 rounded-2xl border border-border bg-card shadow-card px-3 text-xs font-bold text-warning hover:bg-warning/10"
               >
                 مراجعة الفواتير المعلقة
               </Link>
             </div>
           ) : null}
-          {error ? <p role="alert" className="text-xs font-semibold text-rose-600">{error}</p> : null}
+          {error ? <p role="alert" className="text-xs font-semibold text-destructive">{error}</p> : null}
         </div>
 
         <DialogFooter className="gap-3">

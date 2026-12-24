@@ -146,7 +146,7 @@ export default function VaultPanel({ employees = {}, openShiftId = null }) {
       </div>
 
       {action ? (
-        <div className="mt-2 grid gap-2 rounded-xl border border-amber-300 bg-amber-50 p-2.5">
+        <div className="mt-2 grid gap-2 rounded-xl border border-warning/40 bg-warning/10 p-2.5">
           <p className="text-xs font-semibold">
             {action === "bank" ? t("cashier.vault.bankDepositHint") : t("cashier.vault.reverseTitle")}
           </p>
@@ -188,7 +188,7 @@ export default function VaultPanel({ employees = {}, openShiftId = null }) {
         {vault.isLoading ? (
           <p role="status" className="p-3 text-center text-xs text-muted-foreground">{t("cashier.vault.loading")}</p>
         ) : vault.isError ? (
-          <div role="alert" className="flex items-center justify-between rounded-md border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
+          <div role="alert" className="flex items-center justify-between rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-xs text-destructive">
             <span>{t("cashier.vault.loadFailed")}</span>
             <Button variant="outline" size="sm" onClick={() => vault.refetch()}>إعادة المحاولة</Button>
           </div>

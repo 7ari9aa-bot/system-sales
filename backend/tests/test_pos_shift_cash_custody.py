@@ -378,7 +378,12 @@ async def test_handover_denominations_and_history(db, tenant_ctx) -> None:
     from app.modules.identity.models import User
 
     _, shift = await _funded_shift(db, tenant_ctx, opening="500.00")
-    other = User(id=uuid.uuid4(), email=f"h{uuid.uuid4().hex[:8]}@example.com", full_name="Next")
+    other = User(
+        id=uuid.uuid4(),
+        email=f"h{uuid.uuid4().hex[:8]}@example.com",
+        full_name="Next",
+        password_hash="test-only",
+    )
     db.add(other)
     await db.flush()
     await PosService.handover_session(

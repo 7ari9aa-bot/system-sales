@@ -154,12 +154,12 @@ export default function ShiftProfile({ open, onOpenChange, shift, employees = {}
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <StatusBadge kind="shift" value={shift.status} />
           {r?.session?.force_closed ? (
-            <span className="rounded-md bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">
+            <span className="rounded-md bg-destructive/10 px-2 py-0.5 text-[11px] font-bold text-destructive">
               {t("cashier.shifts.forceClosedBadge")}
             </span>
           ) : null}
           {r?.session?.reopen_count ? (
-            <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+            <span className="rounded-md bg-warning/10 px-2 py-0.5 text-[11px] font-bold text-warning">
               {t("cashier.shifts.reopenedBadge", { n: r.session.reopen_count })}
             </span>
           ) : null}
@@ -183,7 +183,7 @@ export default function ShiftProfile({ open, onOpenChange, shift, employees = {}
         </div>
 
         {action ? (
-          <div className="grid gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 print:hidden">
+          <div className="grid gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 print:hidden">
             <label className="text-xs font-semibold" htmlFor="shift-action-reason">
               {t("cashier.shifts.reasonRequired")}
             </label>
@@ -208,14 +208,14 @@ export default function ShiftProfile({ open, onOpenChange, shift, employees = {}
         {report.isLoading ? (
           <p role="status" className="p-4 text-center text-sm text-muted-foreground">جارٍ تحميل ملف الوردية…</p>
         ) : report.isError ? (
-          <div role="alert" className="flex items-center justify-between rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+          <div role="alert" className="flex items-center justify-between rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
             <span>{t("cashier.shifts.profileLoadFailed")}</span>
             <Button variant="outline" size="sm" onClick={() => report.refetch()}>إعادة المحاولة</Button>
           </div>
         ) : r ? (
           <div className="print-area grid gap-3">
             {r.blind ? (
-              <p className="rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+              <p className="rounded-md bg-warning/10 px-3 py-2 text-xs font-semibold text-warning">
                 {t("cashier.shifts.blindNote")}
               </p>
             ) : null}
@@ -227,13 +227,13 @@ export default function ShiftProfile({ open, onOpenChange, shift, employees = {}
                   <Row
                     label={t("cashier.shifts.openingDiscrepancy")}
                     value={fmtMoney(Number(r.opening_discrepancy))}
-                    tone="text-rose-600"
+                    tone="text-destructive"
                   />
                 ) : null}
                 <Row label={`إجمالي المبيعات (${r.sales.invoice_count == null ? "—" : fmtInt(r.sales.invoice_count)} فاتورة • ${r.sales.pieces == null ? "—" : fmtInt(r.sales.pieces)} قطعة)`} value={fmtMoneyOrDash(r.sales.total)} strong />
                 <Row label={t("cashier.shifts.discounts")} value={fmtMoneyOrDash(r.sales.discounts_total)} />
                 <Row label={t("cashier.shifts.tax")} value={fmtMoneyOrDash(r.sales.taxes_total)} />
-                <Row label={`المرتجعات (${r.returns.return_count == null ? "—" : fmtInt(r.returns.return_count)})`} value={r.returns.total == null ? "—" : fmtMoneyDeduction(r.returns.total)} tone="text-rose-600" />
+                <Row label={`المرتجعات (${r.returns.return_count == null ? "—" : fmtInt(r.returns.return_count)})`} value={r.returns.total == null ? "—" : fmtMoneyDeduction(r.returns.total)} tone="text-destructive" />
                 <Row label={`فرق الاستبدال (${r.exchanges.exchange_count == null ? "—" : fmtInt(r.exchanges.exchange_count)})`} value={fmtMoneyOrDash(r.exchanges.difference_total)} />
                 <Row label={t("cashier.shifts.voids")} value={r.voids.void_count == null ? "—" : fmtInt(r.voids.void_count)} />
                 <Row label="صافي المبيعات" value={fmtMoneyOrDash(r.net_sales)} strong />
@@ -252,7 +252,7 @@ export default function ShiftProfile({ open, onOpenChange, shift, employees = {}
                   <Row
                     label={t("cashier.shifts.variance")}
                     value={variance === 0 ? "مطابق" : `${variance < 0 ? "عجز" : "زيادة"} ${fmtMoney(Math.abs(variance))}`}
-                    tone={variance === 0 ? "text-emerald-600" : "text-rose-600"}
+                    tone={variance === 0 ? "text-success" : "text-destructive"}
                     strong
                   />
                 ) : null}
@@ -270,7 +270,7 @@ export default function ShiftProfile({ open, onOpenChange, shift, employees = {}
                   </>
                 ) : null}
                 {r.session.force_close_reason ? (
-                  <Row label={t("cashier.shifts.forceClose")} value={r.session.force_close_reason} tone="text-rose-600" />
+                  <Row label={t("cashier.shifts.forceClose")} value={r.session.force_close_reason} tone="text-destructive" />
                 ) : null}
               </Section>
             </div>
@@ -283,7 +283,7 @@ export default function ShiftProfile({ open, onOpenChange, shift, employees = {}
                         key={m.method}
                         label={`${METHOD_LABEL[m.method] ?? m.method} — متوقع ${fmtMoney(m.expected_amount)} • معدود ${fmtMoney(m.counted_amount)}`}
                         value={Number(m.variance) === 0 ? "مطابق" : fmtMoney(Number(m.variance))}
-                        tone={Number(m.variance) === 0 ? "text-emerald-600" : "text-rose-600"}
+                        tone={Number(m.variance) === 0 ? "text-success" : "text-destructive"}
                       />
                     ))
                   : Object.entries(r.by_method).map(([m, v]) => (
@@ -360,7 +360,7 @@ export default function ShiftProfile({ open, onOpenChange, shift, employees = {}
                 {sales.isLoading ? (
                   <p role="status" className="p-3 text-center text-sm text-muted-foreground">جارٍ تحميل الفواتير…</p>
                 ) : sales.isError ? (
-                  <p role="alert" className="p-3 text-center text-sm text-rose-600">تعذّر تحميل الفواتير.</p>
+                  <p role="alert" className="p-3 text-center text-sm text-destructive">تعذّر تحميل الفواتير.</p>
                 ) : (sales.data ?? []).length === 0 ? (
                   <p className="p-3 text-center text-sm text-muted-foreground">لا توجد فواتير في هذا اليوم.</p>
                 ) : (
@@ -370,7 +370,7 @@ export default function ShiftProfile({ open, onOpenChange, shift, employees = {}
                       to={`/cashier/sales/${inv.id}?shift=${encodeURIComponent(shift.id)}`}
                       className="flex items-center justify-between gap-2 border-b border-border/60 px-1 py-1.5 text-[13px] last:border-0 hover:bg-muted/50"
                     >
-                      <span className="num font-bold text-[#d9600a]">{inv.number}</span>
+                      <span className="num font-bold text-primary">{inv.number}</span>
                       <span className="num text-xs text-muted-foreground">{fmtDateTime(inv.date)}</span>
                       <span className="num text-xs text-muted-foreground">{fmtInt(inv.pieces)} قطعة</span>
                       <span className="num font-bold">{fmtMoney(inv.total)}</span>

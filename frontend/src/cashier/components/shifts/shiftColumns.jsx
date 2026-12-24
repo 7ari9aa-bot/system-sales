@@ -8,8 +8,8 @@ import { tillLabel } from "@/cashier/components/pos/WorkingSessionGate";
 
 // لون الفرق: مطابق، زيادة، أو عجز.
 function differenceTone(value) {
-  if (value === 0) return "text-emerald-600";
-  return value > 0 ? "text-sky-600" : "text-rose-600";
+  if (value === 0) return "text-success";
+  return value > 0 ? "text-info" : "text-destructive";
 }
 
 // أعمدة جدول الورديات: الفتح والإغلاق، الأرصدة، المتوقع والفعلي والفرق.
@@ -50,10 +50,10 @@ export default function shiftColumns({ onClose, onDetails, onReport }) {
         <span className="flex flex-wrap items-center gap-1">
           <StatusBadge kind="shift" value={r.status} />
           {r.forceClosed ? (
-            <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">قسري</span>
+            <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] font-bold text-destructive">قسري</span>
           ) : null}
           {r.reopenCount ? (
-            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">أُعيد فتحها {r.reopenCount}</span>
+            <span className="rounded bg-warning/10 px-1.5 py-0.5 text-[10px] font-bold text-warning">أُعيد فتحها {r.reopenCount}</span>
           ) : null}
         </span>
       ),
@@ -66,7 +66,7 @@ export default function shiftColumns({ onClose, onDetails, onReport }) {
       headerClassName: TH,
       className: TD,
       align: "end",
-      render: (r) => <span className={`${CELL_NUM} text-rose-600`}>{r.returnsTotal == null ? "—" : fmtMoneyDeduction(r.returnsTotal)}</span>,
+      render: (r) => <span className={`${CELL_NUM} text-destructive`}>{r.returnsTotal == null ? "—" : fmtMoneyDeduction(r.returnsTotal)}</span>,
     },
     { key: "closingBalance", header: "الرصيد الدفتري لنهاية اليوم", headerClassName: TH, className: TD, align: "end", render: (r) => <span className={CELL_ACCENT}>{fmtMoneyOrDash(r.closingBalance)}</span> },
     {
