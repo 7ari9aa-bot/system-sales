@@ -35,8 +35,11 @@ describe("white fill-screen shell rule", () => {
 
   it("homepage rows distribute content instead of leaving voids", () => {
     const css = read("../../apparel/dashboard/homepage/homepage.css");
-    expect(css).toContain(".hp-card .hp-rows { margin-top: auto; }");
-    expect(css).toContain(".hp-chart-card .hp-chart-wrap svg { height: 100px; }");
+    expect(css).toContain(".hp-card .hp-rows { margin-top: auto; flex: 1 1 auto; min-height: min-content; }");
+    // Rows stretch to fill but never shrink below their text — the
+    // dues/incoming bottom lines overlapped the card border live.
+    expect(css).toContain(".hp-card .hp-row { flex: 1 1 auto; min-height: min-content; }");
+    expect(css).toContain(".hp-chart-card .hp-chart-wrap svg { width: 100%; height: 100%; min-height: 88px; }");
   });
 
   it("orders queue fills its height empty and busy", () => {

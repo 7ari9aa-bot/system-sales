@@ -213,3 +213,20 @@ test("filter chips wrap fully visible, never clipped in a scroll strip", async (
   expect(group.className).not.toContain("overflow-x-auto");
   expect(container.innerHTML).not.toContain("bg-warning-soft");
 });
+
+test("work cards cannot be clipped by a viewport-height calc (live overlap)", async () => {
+  const { container } = renderPage();
+  await screen.findAllByText(DEBTOR.name);
+  // The page is bounded by the shell wrapper, not a hand-computed
+  // 100dvh offset that drifted from the shell padding and clipped
+  // the work cards' bottoms.
+  expect(container.innerHTML).not.toContain("customers-shell-offset");
+  expect(container.innerHTML).not.toContain("100dvh");
+  const panel = screen.getByLabelText("شغل العملاء");
+  expect(panel.className).toContain("min-h-min");
+  // Count+label share one line and cards keep a natural floor, so the
+  // hint line stays inside the card at short viewports.
+  const card = panel.querySelector("button");
+  expect(card.className).toContain("min-h-[92px]");
+  expect(card.className).toContain("overflow-hidden");
+});

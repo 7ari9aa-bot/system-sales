@@ -563,12 +563,13 @@ export default function Customers() {
   return (
     <div
       dir={isAr ? "rtl" : "ltr"}
-      // The shell column is min-h-dvh (grows with content) and its main
-      // padding differs per breakpoint; bound the page to the viewport
-      // minus that padding so the table scrolls internally and the page
-      // itself never does. Offsets mirror DashboardLayout's main classes.
-      style={{ height: "calc(100dvh - var(--customers-shell-offset))", flex: "0 0 auto" }}
-      className="flex min-h-0 w-full flex-col gap-3 bg-card px-5 py-4 [--customers-shell-offset:176px] motion-safe:animate-fade-in sm:[--customers-shell-offset:136px] lg:[--customers-shell-offset:32px]"
+      // The shell wrapper already bounds this page to the main content
+      // box (flex-1 + min-h-0). A hand-computed 100dvh-minus-offset
+      // height drifted from the shell padding (32px assumed vs 56px
+      // real at lg) and pushed the work cards' bottoms past the
+      // overflow-hidden main, clipping them live. Never reintroduce
+      // a viewport-height calc here.
+      className="flex min-h-0 w-full flex-1 flex-col gap-3 bg-card px-5 py-4 motion-safe:animate-fade-in"
     >
       {/* Profile replaces the list inside the same page; the list stays
           mounted (hidden) so scroll/filters survive the round trip. */}
@@ -930,8 +931,11 @@ export default function Customers() {
                   "scrollbar-thin hidden min-h-0 overflow-auto sm:block",
                   // Few rows: the table keeps its compact height and
                   // the work panel below takes the remaining space —
-                  // rows are never stretched to fill the screen.
-                  filtered.length > 0 && filtered.length <= 8 ? "flex-none" : "flex-1",
+                  // rows are never stretched to fill the screen. The
+                  // table may still SHRINK (and scroll internally) so
+                  // the work panel keeps its natural height instead of
+                  // its cards overlapping their bottom border.
+                  filtered.length > 0 && filtered.length <= 8 ? "flex-[0_1_auto]" : "flex-1",
                 )}
                 onScroll={(e) => {
                   const el = e.currentTarget;
@@ -1042,7 +1046,7 @@ export default function Customers() {
               {filtered.length > 0 && filtered.length <= 8 && summary && (
                 <section
                   aria-label={isAr ? "شغل العملاء" : "Customer work"}
-                  className="hidden min-h-0 flex-1 flex-col gap-3 border-t border-border bg-card p-4 sm:flex"
+                  className="hidden min-h-min flex-1 flex-col gap-3 border-t border-border bg-card p-3 sm:flex"
                 >
                   <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 xl:grid-cols-4">
                     {[
@@ -1055,12 +1059,18 @@ export default function Customers() {
                         key={card.id}
                         type="button"
                         onClick={() => setFilterSegment(card.id)}
-                        className="flex min-h-0 flex-col justify-between rounded-xl border border-border bg-card px-4 py-3 text-start transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                        className="flex min-h-[92px] flex-col justify-between overflow-hidden rounded-xl border border-border bg-card px-4 py-2.5 text-start transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                       >
                         <span className="block w-full text-start">
-                          <span className="block text-[24px] font-bold leading-8 tabular-nums">{fmtCount(card.count ?? 0)}</span>
-                          <span className="block text-[14px] font-semibold leading-5">{card.label}</span>
-                          <span className="mt-1 block truncate text-[12px] leading-[18px] text-muted-foreground">
+                          {/* Count and label share one line: stacked, the
+                              card's natural height exceeded its grid row
+                              at short viewports and the hint line crossed
+                              the card's bottom border live. */}
+                          <span className="flex items-baseline gap-2">
+                            <span className="text-[24px] font-bold leading-8 tabular-nums">{fmtCount(card.count ?? 0)}</span>
+                            <span className="truncate text-[14px] font-semibold leading-5">{card.label}</span>
+                          </span>
+                          <span className="mt-0.5 block truncate text-[12px] leading-[18px] text-muted-foreground">
                             {filtered.filter((row) => (row.segments || []).includes(card.id)).slice(0, 3).map((row) => row.name).join("، ") || (isAr ? "مفيش أسماء في الشريحة دي دلوقتي" : "No names in this segment right now")}
                           </span>
                         </span>
@@ -1075,10 +1085,12 @@ export default function Customers() {
                       { value: formatCurrency(Number(summary.total_lifetime_value || 0)), label: isAr ? "إجمالي المشتريات" : "Lifetime purchases", hint: isAr ? "قيمة كل ما اشتروه من المحل" : "Everything they ever bought" },
                       { value: formatCurrency(Number(summary.average_lifetime_value || 0)), label: isAr ? "متوسط قيمة العميل" : "Average customer value", hint: isAr ? `VIP: ${fmtCount(summary.vip ?? 0)} عميل` : `VIP: ${fmtCount(summary.vip ?? 0)} customers` },
                     ].map((card) => (
-                      <div key={card.label} className="flex min-h-0 flex-col justify-between rounded-xl border border-border bg-card px-4 py-3">
+                      <div key={card.label} className="flex min-h-[92px] flex-col justify-between overflow-hidden rounded-xl border border-border bg-card px-4 py-2.5">
                         <span className="block w-full text-start">
-                          <span className="block text-[24px] font-bold leading-8 tabular-nums">{card.value}</span>
-                          <span className="block text-[14px] font-semibold leading-5">{card.label}</span>
+                          <span className="flex items-baseline gap-2">
+                            <span className="text-[24px] font-bold leading-8 tabular-nums">{card.value}</span>
+                            <span className="truncate text-[14px] font-semibold leading-5">{card.label}</span>
+                          </span>
                         </span>
                         <span className="mt-2 block w-full text-start text-[12px] leading-[18px] text-muted-foreground">{card.hint}</span>
                       </div>

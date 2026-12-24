@@ -366,3 +366,15 @@ describe("homepage container", () => {
     expect(apiCachedMock).toHaveBeenLastCalledWith("/analytics/homepage", { ttlMs: 0 });
   });
 });
+
+describe("homepage short-viewport geometry (live overlap guard)", () => {
+  it("rows never shrink below their text and density steps at 1024px height", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/apparel/dashboard/homepage/homepage.css", "utf8");
+    // min-height:0 let label+sub rows squeeze until the dues/incoming
+    // bottom lines crossed the card border at ~852px live height.
+    expect(css).toContain(".hp-card .hp-row { flex: 1 1 auto; min-height: min-content; }");
+    expect(css).toContain("@media (max-height: 1024px)");
+    expect(css).toContain("@media (max-height: 900px)");
+  });
+});
