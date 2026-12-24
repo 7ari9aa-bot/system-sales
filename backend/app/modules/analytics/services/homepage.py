@@ -443,7 +443,7 @@ async def _customer_dues(
                  WHERE i.tenant_id = :tenant_id
                    AND NOT i.cancelled
                    AND i.paid_amount < i.amount
-                   AND i.due_date <= :today + 7
+                   AND i.due_date <= CAST(:today AS date) + 7
                    AND c.deleted_at IS NULL
                  ORDER BY i.due_date, remaining DESC, i.id
                  LIMIT :limit
