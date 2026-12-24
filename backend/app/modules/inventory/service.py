@@ -24,7 +24,6 @@ from app.modules.inventory.services import (
     InventoryReservationService,
     InventoryService,
     NotFoundError,
-    QualityInspectionService,
     ReplenishmentService,
     StocktakeService,
     TraceabilityService,
@@ -39,7 +38,6 @@ from app.modules.inventory.services.expiry import find_or_create_lot
 # Preserve __module__ for test reflection and introspection
 InventoryService.__module__ = "app.modules.inventory.service"
 InventoryReservationService.__module__ = "app.modules.inventory.service"
-InventoryService.QualityInspectionService = QualityInspectionService  # type: ignore[attr-defined]
 InventoryService.ReplenishmentService = ReplenishmentService  # type: ignore[attr-defined]
 InventoryService.StocktakeService = StocktakeService  # type: ignore[attr-defined]
 InventoryService.WarehouseLocationService = WarehouseLocationService  # type: ignore[attr-defined]
@@ -52,7 +50,6 @@ InventoryService.find_or_create_lot = staticmethod(find_or_create_lot)  # type: 
 __all__ = [
     "InventoryService",
     "InventoryReservationService",
-    "QualityInspectionService",
     "ReplenishmentService",
     "StocktakeService",
     "WarehouseLocationService",

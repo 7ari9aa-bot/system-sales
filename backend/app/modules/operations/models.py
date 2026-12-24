@@ -1,4 +1,4 @@
-"""OPERATIONS domain models (spec §46, §83) — tasks, SLA, business calendars."""
+"""OPERATIONS domain models (spec §46) — SLA policies, calendars, events."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
-    Text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -20,32 +19,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.db import Base
 from app.core.ids import uuid7
 from app.core.model_kit import TenantMixin, TimestampMixin, WorkspaceScopeMixin
-
-
-class Task(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
-    """Spec §83: independent task entity — sources: human|ai|automation|system."""
-
-    __tablename__ = "tasks"
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid7)
-    title: Mapped[str] = mapped_column(String(255))
-    description: Mapped[str | None] = mapped_column(Text)
-    assignee_user_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
-    )
-    due_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    priority: Mapped[int] = mapped_column(Integer, server_default="2")  # 1 high 2 normal 3 low
-    # allowed: todo | in_progress | done | cancelled
-    status: Mapped[str] = mapped_column(String(15), server_default="todo")
-    related_entity_type: Mapped[str | None] = mapped_column(String(63))
-    related_entity_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
-    source: Mapped[str] = mapped_column(String(15), server_default="human")
-    created_by: Mapped[str | None] = mapped_column(String(63))  # automation actor
-
-    __table_args__ = (
-        Index("ix_tasks_tenant_status_assignee", "tenant_id", "status", "assignee_user_id"),
-        Index("ix_tasks_tenant_due", "tenant_id", "due_date"),
-    )
 
 
 class SLAPolicy(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):

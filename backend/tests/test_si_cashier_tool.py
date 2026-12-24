@@ -33,7 +33,12 @@ from app.modules.pos.models import (
 
 pytestmark = pytest.mark.usefixtures("db")
 
-NOW = datetime.now(UTC)
+
+def _now() -> datetime:
+    """Seed relative to when the test runs, not when the module was imported: a suite that
+    imports this file before Cairo midnight and runs it after would seed "today" sales into
+    yesterday and fail the day-window tests."""
+    return datetime.now(UTC)
 
 
 def _d(x) -> Decimal:
@@ -66,7 +71,7 @@ async def _register(db, t) -> PosRegister:
 
 async def _shift(db, t, register=None, *, status="OPEN", days_ago=0, cashier=None):
     register = register or await _register(db, t)
-    opened = NOW - timedelta(days=days_ago, hours=2)
+    opened = _now() - timedelta(days=days_ago, hours=2)
     s = PosSession(
         tenant_id=t,
         register_id=register.id,
@@ -95,7 +100,7 @@ async def _sale(db, t, shift, total, *, tax=0, sold_by=None, days_ago=0, hours_a
     )
     db.add(order)
     await db.flush()
-    issued = NOW - timedelta(days=days_ago, hours=hours_ago)
+    issued = _now() - timedelta(days=days_ago, hours=hours_ago)
     rc = PosReceipt(
         tenant_id=t,
         order_id=order.id,
@@ -133,7 +138,7 @@ async def _return(db, t, shift, sale_receipt, refund, *, days_ago=0, lines=1):
         session_id=shift.id,
         number=f"RR-{uuid.uuid4().hex[:8]}",
         kind="return",
-        issued_at=NOW - timedelta(days=days_ago, hours=1),
+        issued_at=_now() - timedelta(days=days_ago, hours=1),
     )
     db.add(rc)
     await db.flush()

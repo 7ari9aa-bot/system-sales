@@ -27,15 +27,6 @@ describe("supplyChainApi client", () => {
     });
   });
 
-  it("calls relocate stock", async () => {
-    vi.mocked(api).mockResolvedValueOnce({ success: true });
-    await supplyChainApi.relocate({ warehouse_id: "wh1", quantity: 5 });
-    expect(api).toHaveBeenCalledWith("/inventory/relocate", {
-      method: "POST",
-      body: { warehouse_id: "wh1", quantity: 5 },
-    });
-  });
-
   it("calls goods receipts endpoints", async () => {
     vi.mocked(api).mockResolvedValueOnce([]);
     await supplyChainApi.listReceiptsForPo("po1");
@@ -51,22 +42,6 @@ describe("supplyChainApi client", () => {
     vi.mocked(api).mockResolvedValueOnce({ id: "gr1", status: "posted" });
     await supplyChainApi.postReceipt("gr1");
     expect(api).toHaveBeenCalledWith("/goods-receipts/gr1/post", { method: "POST" });
-  });
-
-  it("calls quality inspection endpoints", async () => {
-    vi.mocked(api).mockResolvedValueOnce({ id: "insp1" });
-    await supplyChainApi.createInspection({ source_type: "goods_receipt" });
-    expect(api).toHaveBeenCalledWith("/inventory/inspections", {
-      method: "POST",
-      body: { source_type: "goods_receipt" },
-    });
-
-    vi.mocked(api).mockResolvedValueOnce({ id: "insp1" });
-    await supplyChainApi.completeInspection("insp1", { verdict: "passed" });
-    expect(api).toHaveBeenCalledWith("/inventory/inspections/insp1/complete", {
-      method: "POST",
-      body: { verdict: "passed" },
-    });
   });
 
   it("calls transfers endpoints", async () => {
@@ -119,17 +94,10 @@ describe("supplyChainApi client", () => {
     expect(api).toHaveBeenCalledWith("/inventory/transfers?limit=500&offset=500");
   });
 
-  it("calls valuation and landed cost endpoints", async () => {
+  it("calls valuation endpoint", async () => {
     vi.mocked(api).mockResolvedValueOnce({ total_value: "100.00" });
     await supplyChainApi.getValuation("wh1");
     expect(api).toHaveBeenCalledWith("/inventory/valuation?warehouse_id=wh1");
-
-    vi.mocked(api).mockResolvedValueOnce({ id: "lc1" });
-    await supplyChainApi.createLandedCost({ total: 50 });
-    expect(api).toHaveBeenCalledWith("/inventory/landed-costs", {
-      method: "POST",
-      body: { total: 50 },
-    });
   });
 
   it("calls traceability endpoints", async () => {
@@ -151,28 +119,6 @@ describe("supplyChainApi client", () => {
     vi.mocked(api).mockResolvedValueOnce([]);
     await supplyChainApi.listSerials("v1");
     expect(api).toHaveBeenCalledWith("/inventory/variants/v1/serials");
-  });
-
-  it("calls reporting endpoints", async () => {
-    vi.mocked(api).mockResolvedValueOnce({ on_hand: 50 });
-    await supplyChainApi.getSummaryReport("wh1");
-    expect(api).toHaveBeenCalledWith("/inventory/reports/summary?warehouse_id=wh1");
-
-    vi.mocked(api).mockResolvedValueOnce([]);
-    await supplyChainApi.getDeadStockReport(60, "wh1");
-    expect(api).toHaveBeenCalledWith(
-      "/inventory/reports/dead-stock?days_inactive=60&warehouse_id=wh1",
-    );
-
-    vi.mocked(api).mockResolvedValueOnce([]);
-    await supplyChainApi.getLowStockAlerts("wh1");
-    expect(api).toHaveBeenCalledWith("/inventory/reports/low-stock-alerts?warehouse_id=wh1");
-
-    vi.mocked(api).mockResolvedValueOnce({});
-    await supplyChainApi.getApparelInsights(45, "wh1");
-    expect(api).toHaveBeenCalledWith(
-      "/inventory/reports/apparel-insights?days=45&warehouse_id=wh1",
-    );
   });
 
   it("calls checkout traceability endpoints", async () => {

@@ -12,26 +12,17 @@ from app.modules.catalog.models import Product, ProductVariant
 from app.modules.identity.deps import TenantContext
 from app.modules.inventory.models import Warehouse
 from app.modules.inventory.router import (
-    InspectionCompleteRequest,
-    InspectionCreateRequest,
-    InspectionResultRequest,
-    LandedCostCreateRequest,
     LocationCreateRequest,
     PolicySetRequest,
     TransferCreateRequest,
     TransferLineIn,
-    complete_inspection,
-    create_inspection,
-    create_landed_cost,
     create_transfer,
     create_warehouse_location,
-    get_inspection,
     get_transfer,
     get_valuation,
     list_replenishment_policies,
     list_transfers,
     list_warehouse_locations,
-    record_inspection_result,
     set_replenishment_policy,
 )
 from app.modules.purchasing.router import (
@@ -83,45 +74,6 @@ async def test_inventory_location_routes(db, tenant_ctx):
     locs = await list_warehouse_locations(wh.id, ctx)
     assert len(locs) == 1
     assert locs[0].id == loc.id
-
-
-@pytest.mark.asyncio
-async def test_inventory_inspection_routes(db, tenant_ctx):
-    ctx = _ctx(db, tenant_ctx)
-    tid = tenant_ctx.tenant_id
-
-    wh = Warehouse(tenant_id=tid, name="WH-Insp", code="WHINSP", is_active=True)
-    prod = Product(tenant_id=tid, title="T-Shirt", slug="t-shirt-insp", status="active")
-    db.add_all([wh, prod])
-    await db.flush()
-
-    var = ProductVariant(
-        tenant_id=tid, product_id=prod.id, sku="TSHIRT-WHT", title="White", price=Decimal("150")
-    )
-    db.add(var)
-    await db.flush()
-
-    # 1. Create inspection
-    insp_req = InspectionCreateRequest(source_type="goods_receipt", warehouse_id=wh.id)
-    insp = await create_inspection(insp_req, ctx)
-    insp_id = uuid.UUID(insp["id"])
-
-    # 2. Get inspection
-    got = await get_inspection(insp_id, ctx)
-    assert got["status"] == "open"
-
-    # 3. Record result
-    res_req = InspectionResultRequest(
-        variant_id=var.id,
-        quantity=10,
-        verdict="pass",
-    )
-    await record_inspection_result(insp_id, res_req, ctx)
-
-    # 4. Complete inspection
-    comp_req = InspectionCompleteRequest(verdict="passed")
-    done = await complete_inspection(insp_id, comp_req, ctx)
-    assert done["status"] == "passed"
 
 
 @pytest.mark.asyncio
@@ -190,15 +142,6 @@ async def test_inventory_replenishment_and_valuation_routes(db, tenant_ctx):
     val = await get_valuation(ctx)
     assert "total_valuation" in val
 
-    # Landed Cost
-    lc_req = LandedCostCreateRequest(
-        warehouse_id=wh.id,
-        total=Decimal("1500.00"),
-        note="Customs Clearance",
-    )
-    lc = await create_landed_cost(lc_req, ctx)
-    assert lc["status"] == "draft"
-
 
 @pytest.mark.asyncio
 async def test_purchasing_goods_receipt_routes(db, tenant_ctx):
@@ -262,17 +205,6 @@ async def test_purchasing_goods_receipt_routes(db, tenant_ctx):
     receipts = await list_goods_receipts_for_po(po_id, ctx)
     assert len(receipts) == 1
     assert receipts[0].id == gr.id
-
-
-@pytest.mark.asyncio
-async def test_apparel_insights_route(db, tenant_ctx):
-    ctx = _ctx(db, tenant_ctx)
-    from app.modules.inventory.router import get_apparel_insights
-
-    res = await get_apparel_insights(ctx, days=30)
-    assert "top_selling_variants" in res
-    assert "stockout_risk_variants" in res
-    assert "branch_rebalance_opportunities" in res
 
 
 @pytest.mark.asyncio

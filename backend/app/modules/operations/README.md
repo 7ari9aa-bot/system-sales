@@ -1,31 +1,35 @@
 # operations
 
-OPERATIONS domain — tasks, SLA, business calendars (spec §46, §83).
+OPERATIONS domain — global search (§45) and the SLA engine (§46).
+
+The tasks/jobs/SLA-admin/SLO HTTP surface was removed as dormant (no UI,
+mobile, desktop or agent caller). The SLA engine stays: conversations and
+the scheduler sweep call `sla.py` directly, and tenant bootstrap seeds the
+default policy/calendar. The `tasks` table remains in the database (no
+drop); the customer-360 view still reads it by SQL.
 
 ## Where things are
 
-- `models.py`
-- `router.py`
-- `routers/`
-- `schemas.py`
-- `sla.py`
-- `slo_service.py`
-- `task_service.py`
+- `models.py` — SLA policies, business calendars, SLA events
+- `router.py` — re-exports the search router
+- `routers/search.py` — `GET /search`
+- `schemas.py` — `SearchHit`
+- `sla.py` — business clock + first-response SLA service
 
 ## HTTP
 
-20 endpoints. Route prefixes: `/search`, `/sla`. Registered in `app/main.py`.
+1 endpoint. Route prefix: `/search`. Registered in `app/main.py`.
 
 ## Tables
 
 - `business_calendars`
 - `sla_events`
 - `sla_policies`
-- `tasks`
+- `tasks` (dormant; no model, no writer)
 
 ## Depends on
 
-Other modules imported from here: `ai`, `identity`, `platform`.
+Other modules imported from here: `applications`, `identity`, `platform`.
 Import boundaries between modules are ratcheted by `tests/test_module_boundaries.py`; do not add
 new cross-module imports without a reason, and never raise that baseline yourself.
 
@@ -36,5 +40,3 @@ new cross-module imports without a reason, and never raise that baseline yoursel
 - Every tenant table has row-level security. Bind the tenant before touching data.
 - Emit events through the outbox in the same transaction as the change.
 - Tests for this module are in `backend/tests/` (search for `operations` in the file names and imports).
-
-_The sections above are derived from the code; if you change the structure, update them._

@@ -174,7 +174,6 @@ GROUPS: dict[str, Group] = {
 CAPABILITY_ROUTES: tuple[tuple[str, str], ...] = (
     ("/matrix", "variant_matrix"),
     ("/apparel/", "variant_matrix"),
-    ("/apparel-insights", "variant_matrix"),
     ("/lots", "lot_expiry"),
     ("/expiry-report", "lot_expiry"),
     ("/serials", "serial_tracking"),

@@ -112,13 +112,7 @@ from app.modules.marketing.workspace_service import assistant_control_executor
 from app.modules.notifications.router import me_router as notifications_me_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.operations.router import (
-    router as operations_router,
-)
-from app.modules.operations.router import (
     search_router as operations_search_router,
-)
-from app.modules.operations.router import (
-    sla_router as operations_sla_router,
 )
 from app.modules.orders.draft_carts import public_router as draft_cart_public_router
 from app.modules.orders.router import router as orders_router
@@ -690,9 +684,7 @@ def create_app() -> FastAPI:
         marketing_router,
         analytics_router,
         ai_router,
-        operations_router,
         operations_search_router,
-        operations_sla_router,
         realtime_router,
         notifications_router,
         notifications_me_router,

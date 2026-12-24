@@ -201,17 +201,19 @@ async def test_scoped_insert_stamps_the_row(db, tenant_ctx) -> None:
     assert plain.location_id is None
 
 
-async def test_operations_task_carries_the_scope_columns(db, tenant_ctx) -> None:
+async def test_operations_sla_policy_carries_the_scope_columns(db, tenant_ctx) -> None:
     """Q4 concretization: operations entities join the hierarchy — the
     columns must exist and stamp like every other WorkspaceScopeMixin row."""
-    from app.modules.operations.models import Task
+    from app.modules.operations.models import SLAPolicy
 
     ws, loc = await _make_hierarchy(db, tenant_ctx.tenant_id)
     token = set_current_scope(ws.id, loc.id)
     try:
-        task = Task(
+        task = SLAPolicy(
             tenant_id=tenant_ctx.tenant_id,
-            title="Q4 task",
+            name="Q4 policy",
+            first_response_minutes=60,
+            resolution_minutes=480,
         )
         db.add(task)
         await db.flush()

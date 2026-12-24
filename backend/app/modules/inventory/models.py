@@ -46,7 +46,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 from app.core.model_kit import (
-    MONEY,
     AppendOnlyCreatedAtMixin,
     IdMixin,
     TenantMixin,
@@ -710,166 +709,9 @@ class WarehouseLocation(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixi
     )
 
 
-class InventoryLocationBalance(TenantMixin, TimestampMixin, IdMixin, Base):
-    """How much of a variant's stock sits at one location.
-
-    The warehouse-level balance stays the truth; the sum of a variant's
-    location balances at a warehouse may never exceed that warehouse's
-    `on_hand` — a rule the service enforces.
-
-    Deliberately WITHOUT WorkspaceScopeMixin: this table's `location_id` is a
-    WAREHOUSE location (a shelf, a bin), not the hierarchy location the mixin
-    stamps, and the two names would collide.
-    """
-
-    __tablename__ = "inventory_location_balances"
-
-    warehouse_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("warehouses.id", ondelete="CASCADE")
-    )
-    location_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("warehouse_locations.id", ondelete="CASCADE")
-    )
-    variant_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("product_variants.id", ondelete="CASCADE")
-    )
-    on_hand: Mapped[int] = mapped_column(Integer, server_default="0")
-
-    __table_args__ = (
-        UniqueConstraint(
-            "tenant_id", "location_id", "variant_id", name="uq_inv_location_balances_position"
-        ),
-        CheckConstraint("on_hand >= 0", name="ck_inv_location_balances_on_hand"),
-        Index("ix_inv_location_balances_wh_variant", "tenant_id", "warehouse_id", "variant_id"),
-    )
-
-
-class InventoryLocationMovement(
-    TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, IdMixin, Base
-):
-    """One move of stock between two locations of the SAME warehouse (append-only).
-
-    The warehouse-level `on_hand` does not change, so no in/out movement is
-    written for this: the row here IS the record of the move.
-    """
-
-    __tablename__ = "inventory_location_movements"
-
-    warehouse_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("warehouses.id", ondelete="CASCADE")
-    )
-    from_location_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("warehouse_locations.id", ondelete="RESTRICT"),
-        nullable=True,
-    )
-    to_location_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("warehouse_locations.id", ondelete="RESTRICT"),
-        nullable=True,
-    )
-    variant_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("product_variants.id", ondelete="CASCADE")
-    )
-    quantity: Mapped[int] = mapped_column(Integer)
-    # allowed: putaway | replenishment | pick | transfer | adjustment | relocation
-    reason: Mapped[str] = mapped_column(String(31))
-    moved_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
-    )
-
-    __table_args__ = (
-        CheckConstraint("quantity > 0", name="ck_inv_location_movements_quantity"),
-        CheckConstraint(
-            "reason IN ('putaway','replenishment','pick','transfer','adjustment','relocation')",
-            name="ck_inv_location_movements_reason",
-        ),
-        Index(
-            "ix_inv_location_movements_wh_variant",
-            "tenant_id",
-            "warehouse_id",
-            "variant_id",
-            "created_at",
-        ),
-    )
-
-
 # ---------------------------------------------------------------------------
 # Quality: what arrived and whether it may be sold.
 # ---------------------------------------------------------------------------
-
-
-class InventoryQualityInspection(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
-    """An inspection of goods that arrived: a receipt, a return, or a transfer receipt.
-
-    `source_type` + `source_id` name what is being inspected. There is NO
-    foreign key on the source: it points at rows of several kinds, exactly like
-    `inventory_movements.reference_id` does.
-    """
-
-    __tablename__ = "inventory_quality_inspections"
-
-    # allowed: goods_receipt | return_receipt | transfer_receipt
-    source_type: Mapped[str] = mapped_column(String(31))
-    # Polymorphic reference to the document being inspected — intentionally no FK.
-    source_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
-    warehouse_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("warehouses.id", ondelete="RESTRICT")
-    )
-    # allowed: open | passed | quarantined | rejected
-    status: Mapped[str] = mapped_column(String(15), server_default="open")
-    inspected_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
-    )
-    inspected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    note: Mapped[str | None] = mapped_column(Text, nullable=True)
-
-    __table_args__ = (
-        CheckConstraint(
-            "source_type IN ('goods_receipt','return_receipt','transfer_receipt')",
-            name="ck_inv_quality_inspections_source_type",
-        ),
-        CheckConstraint(
-            "status IN ('open','passed','quarantined','rejected')",
-            name="ck_inv_quality_inspections_status",
-        ),
-        Index("ix_inv_quality_inspections_wh_status", "tenant_id", "warehouse_id", "status"),
-        Index("ix_inv_quality_inspections_source", "tenant_id", "source_type", "source_id"),
-    )
-
-
-class InventoryInspectionResult(
-    TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, IdMixin, Base
-):
-    """What the inspection decided about one variant: sell it, hold it, or reject it."""
-
-    __tablename__ = "inventory_inspection_results"
-
-    inspection_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("inventory_quality_inspections.id", ondelete="CASCADE")
-    )
-    variant_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("product_variants.id", ondelete="RESTRICT")
-    )
-    quantity: Mapped[int] = mapped_column(Integer)
-    # allowed: pass | quarantine | reject
-    verdict: Mapped[str] = mapped_column(String(15))
-    note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    inspected_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
-    )
-
-    __table_args__ = (
-        UniqueConstraint(
-            "tenant_id", "inspection_id", "variant_id", name="uq_inv_inspection_results_variant"
-        ),
-        CheckConstraint("quantity > 0", name="ck_inv_inspection_results_quantity"),
-        CheckConstraint(
-            "verdict IN ('pass','quarantine','reject')",
-            name="ck_inv_inspection_results_verdict",
-        ),
-        Index("ix_inv_inspection_results_inspection", "tenant_id", "inspection_id"),
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -927,62 +769,6 @@ class InventoryCostLayer(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMix
             "lot_id",
             postgresql_where=text("lot_id IS NOT NULL"),
         ),
-    )
-
-
-class InventoryLandedCost(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
-    """The extra cost of getting goods into the warehouse: freight, duty, insurance.
-
-    `draft` is a calculation nobody has committed to; `posted` is a cost that
-    has been allocated to the stock it belongs to.
-    """
-
-    __tablename__ = "inventory_landed_costs"
-
-    warehouse_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("warehouses.id", ondelete="CASCADE")
-    )
-    # The purchase order this cost came from (no model import: string FK only).
-    purchase_order_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("purchase_orders.id", ondelete="SET NULL"),
-        nullable=True,
-    )
-    total: Mapped[Decimal] = mapped_column(MONEY, server_default="0")
-    # allowed: draft | posted
-    status: Mapped[str] = mapped_column(String(15), server_default="draft")
-    note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
-    )
-
-    __table_args__ = (
-        CheckConstraint("total >= 0", name="ck_inv_landed_costs_total"),
-        CheckConstraint("status IN ('draft','posted')", name="ck_inv_landed_costs_status"),
-        Index("ix_inv_landed_costs_warehouse", "tenant_id", "warehouse_id"),
-    )
-
-
-class InventoryLandedCostLine(
-    TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, IdMixin, Base
-):
-    """How much of a landed cost belongs to one variant."""
-
-    __tablename__ = "inventory_landed_cost_lines"
-
-    landed_cost_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("inventory_landed_costs.id", ondelete="CASCADE")
-    )
-    variant_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("product_variants.id", ondelete="RESTRICT")
-    )
-    quantity: Mapped[int] = mapped_column(Integer)
-    amount: Mapped[Decimal] = mapped_column(MONEY)
-
-    __table_args__ = (
-        CheckConstraint("quantity > 0", name="ck_inv_landed_cost_lines_quantity"),
-        CheckConstraint("amount >= 0", name="ck_inv_landed_cost_lines_amount"),
-        Index("ix_inv_landed_cost_lines_cost", "tenant_id", "landed_cost_id"),
     )
 
 
