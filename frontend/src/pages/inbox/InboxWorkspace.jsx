@@ -7,6 +7,7 @@ import CreateOrderFromConversation from "@/components/inbox/CreateOrderFromConve
 import ConversationAvatar from "@/components/inbox/ConversationAvatar";
 import MessengerRowText from "@/components/inbox/MessengerRowText";
 import ChatList from "@/components/inbox/whatsapp/ChatList";
+import IncomingCall from "@/components/inbox/whatsapp/IncomingCall";
 import { cn } from "@/lib/utils";
 import { CHAT_LIST_MIN_WIDTH, CHAT_LIST_MAX_WIDTH, useInbox } from "./InboxProvider";
 
@@ -102,6 +103,7 @@ export default function InboxWorkspace({ embedded = false }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
+      {isWhatsApp && <IncomingCall />}
       {/* With a chat open, ChannelChat (or its send dialog) shows the error
           once; this banner is only for when no chat is on screen. */}
       {!embedded && error && !current && (

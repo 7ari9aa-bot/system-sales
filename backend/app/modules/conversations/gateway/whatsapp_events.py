@@ -32,6 +32,10 @@ FIELDS = frozenset(
         "phone_number_name_update",
         "security",
         "user_preferences",
+        "group_lifecycle_update",
+        "group_participants_update",
+        "group_settings_update",
+        "group_status_update",
     }
 )
 
@@ -99,6 +103,16 @@ def _call_events(value: dict) -> list[dict]:
                 "duration": _int_or_none(call.get("duration")),
                 "timestamp": _int_or_none(call.get("timestamp")),
                 "phone_number_id": _phone_number_id(value),
+                # SDP is session material: ingest keeps it in Redis for 90s
+                # so the inbox can answer, never in Postgres.
+                "sdp": (
+                    (call.get("session") or {}).get("sdp")
+                    if isinstance(call.get("session"), dict)
+                    else None
+                ),
+                "sdp_type": _short((call.get("session") or {}).get("sdp_type"), 16) or None
+                if isinstance(call.get("session"), dict)
+                else None,
                 # Recording/transcript availability names a media id (kept ~7
                 # days at Meta); the id is recorded, the bytes are not fetched
                 # here — answering/recording is the Calling batch, not ingest.
@@ -206,6 +220,20 @@ def parse_whatsapp_events(payload: dict) -> list[dict]:
                     "display_phone_number": _short(value.get("display_phone_number"), 32) or None,
                     "phone_number_id": _phone_number_id(value) or None,
                     "waba_id": entry_id or None,
+                }
+            )
+        elif field.startswith("group_"):
+            group = value.get("group") if isinstance(value.get("group"), dict) else value
+            events.append(
+                {
+                    "kind": "group",
+                    "field": field,
+                    "group_id": _short(group.get("id") or value.get("group_id"), 128) or None,
+                    "subject": _short(group.get("subject"), 100) or None,
+                    "invite_link": _short(group.get("invite_link") or value.get("invite_link"), 300)
+                    or None,
+                    "event": _short(value.get("event") or group.get("event"), 64) or None,
+                    "phone_number_id": _phone_number_id(value),
                 }
             )
         elif field == "user_preferences":
