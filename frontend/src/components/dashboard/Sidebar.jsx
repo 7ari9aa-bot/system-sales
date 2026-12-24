@@ -20,6 +20,7 @@ import { prefetchHandlers } from "@/lib/routePrefetch";
 import { useAuth } from "@/lib/AuthContext";
 import Logo from "@/components/dashboard/Logo";
 import ProfileCard from "@/components/dashboard/ProfileCard";
+import VoiceOrbDock from "@/voice/VoiceOrbDock";
 import useSidebarBadges from "@/hooks/useSidebarBadges";
 import useApplicationPlanGate from "@/hooks/useApplicationPlanGate";
 import { BRAND_MARKETING_APPLICATION } from "@/lib/planGate";
@@ -380,6 +381,14 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
           <div aria-hidden="true" data-testid="sidebar-nav-fade-down" className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-7 bg-gradient-to-t from-sidebar to-transparent" />
         ) : null}
         </div>
+
+        {/* Voice orb dock: reserved slot inside the sidebar bottom so
+            the circle never floats over page content (HAMED
+            2026-12-24). Inbox/channels are excepted from every
+            general rule — their shell stays exactly as it was. */}
+        {!["/inbox", "/instagram", "/facebook"].some(
+          (base) => pathname === base || pathname.startsWith(`${base}/`),
+        ) && <VoiceOrbDock collapsed={collapsed} />}
 
         {/* Account menu — the profile card (prototype fidelity,
             no-scroll): identity, app switching, daily shortcuts,

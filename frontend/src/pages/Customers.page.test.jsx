@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Customers page (approved model 2026-12-24): dynamic money strip,
- * balance + nearest-due columns, one-row filters, designed states,
+ * balance + nearest-due columns, wrapping filter chips, designed states,
  * visible receivables/export failures, Arabic import reasons, and
  * write buttons gated by the caller's grant.
  */
@@ -100,12 +100,20 @@ test("money strip, balance and nearest-due columns come from real data", async (
   expect(screen.getAllByText(/عليه/).length).toBeGreaterThan(0);
   expect(screen.getAllByText("متأخر 6 يوم").length).toBeGreaterThan(0);
   expect(screen.getByText("47")).toBeTruthy();
-  // Tags collapse with +N, full list in the title.
-  expect(screen.getByTitle("زبون قديم")).toBeTruthy();
+  // Tags ride under customer-since, full list in the title; the
+  // useful columns are real columns now (count, average, since).
+  expect(screen.getByTitle("جملة، مقاسات كبيرة، زبون قديم")).toBeTruthy();
+  expect(screen.getByText("عدد العمليات")).toBeTruthy();
+  expect(screen.getByText("متوسط الشراء")).toBeTruthy();
+  expect(screen.getByText("عميل منذ")).toBeTruthy();
+  // Few rows: compact row (no stretched height) + work panel below.
+  const row = screen.getAllByText(DEBTOR.name).map((el) => el.closest("tr")).find(Boolean);
+  expect(row.style.height).toBe("");
+  expect(screen.getByLabelText("شغل العملاء")).toBeTruthy();
   // Every chip carries its server count in a pill, no parentheses (model).
-  expect(screen.getByRole("button", { name: /عليه مبلغ/ }).textContent).toContain("214");
-  expect(screen.getByRole("button", { name: /قسط خلال 7 أيام/ }).textContent).toContain("29");
-  expect(screen.getByRole("button", { name: /له عربون/ }).textContent).toContain("16");
+  expect(screen.getAllByRole("button", { name: /عليه مبلغ/ })[0].textContent).toContain("214");
+  expect(screen.getAllByRole("button", { name: /قسط خلال 7 أيام/ })[0].textContent).toContain("29");
+  expect(screen.getAllByRole("button", { name: /له عربون/ })[0].textContent).toContain("16");
   expect(screen.getByRole("button", { name: /الكل/ }).textContent).toContain("1,284");
   expect(screen.getByRole("button", { name: /الكل/ }).textContent).not.toContain("(");
 });
@@ -197,11 +205,11 @@ test("clicking the name opens the profile inside the page", async () => {
   expect(screen.queryByRole("button", { name: "سجل العميل" })).toBeNull();
 });
 
-test("filters are one non-wrapping row with thin horizontal scroll", async () => {
+test("filter chips wrap fully visible, never clipped in a scroll strip", async () => {
   const { container } = renderPage();
   await screen.findAllByText(DEBTOR.name);
   const group = screen.getByRole("group", { name: "تصفية العملاء" });
-  expect(group.className).toContain("overflow-x-auto");
-  expect(group.className).not.toContain("flex-wrap");
+  expect(group.className).toContain("flex-wrap");
+  expect(group.className).not.toContain("overflow-x-auto");
   expect(container.innerHTML).not.toContain("bg-warning-soft");
 });

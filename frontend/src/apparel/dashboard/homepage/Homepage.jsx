@@ -66,6 +66,22 @@ function firstSteps(t, keys) {
   );
 }
 
+/** Empty-card workflow rows: what fills this card, from where, and
+ *  the next real action — distributed over the card height instead
+ *  of one centred line in a void (HAMED 2026-12-24). */
+function emptySteps(t, emptyKey, keys) {
+  return (
+    <>
+      <span className="hp-empty">{t(emptyKey)}</span>
+      <span className="hp-rows">
+        {keys.map(([label, sub]) => (
+          <Row key={label} label={t(label)} sub={sub ? t(sub) : undefined} />
+        ))}
+      </span>
+    </>
+  );
+}
+
 /**
  * The shop command centre: today's money, the shift, hourly sales, sizes
  * on the move, near dues, incoming goods, channels, the assistant and
@@ -500,10 +516,9 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
         detail={t("home.command.details")}
         onOpen={open("chart")}
       >
-        {hourly.length && !firstDay ? (
-          <>
+        <>
             <HourlyChart
-              hourly={hourly}
+              hourly={hourly.length && !firstDay ? hourly : Array.from({ length: 24 }, (_, hour) => ({ hour, net: "0", gross: "0", refunded: "0", orders: 0 }))}
               currentHour={currentHour}
               lang={lang}
               ariaLabel={t("home.command.chart.aria", {
@@ -519,14 +534,13 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
               emptyLabel={t("home.command.chart.empty")}
             />
             <span className="hp-basis">
-              {t("home.command.chart.basis", { time: formatTime(data.as_of, timeZone) })}
+              {hourly.length && !firstDay
+                ? t("home.command.chart.basis", { time: formatTime(data.as_of, timeZone) })
+                : firstDay
+                  ? t("home.command.chart.firstEmpty")
+                  : t("home.command.chart.empty")}
             </span>
-          </>
-        ) : (
-          <span className="hp-empty">
-            {firstDay ? t("home.command.chart.firstEmpty") : t("home.command.chart.empty")}
-          </span>
-        )}
+        </>
       </Card>
 
       <section className="hp-grid hp-row-3">
@@ -566,7 +580,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                     })}
                   </span>
                 ) : (
-                  <span className="hp-empty">{t("home.command.sizes.empty")}</span>
+                  emptySteps(t, "home.command.sizes.empty", [["home.command.sizes.emptyCheck", "home.command.sizes.emptyCheckSub"], ["home.command.sizes.emptyReorder", "home.command.sizes.emptyReorderSub"], ["home.command.first.registerSupply", "home.command.first.registerSupplySub"]])
                 )}
               </>
             )}
@@ -636,7 +650,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                       ))
                     : null}
                   {!(dues.supplier?.documents || []).length && !(dues.customer?.items || []).length ? (
-                    <span className="hp-empty">{t("home.command.dues.empty")}</span>
+                    emptySteps(t, "home.command.dues.empty", [["home.command.dues.emptySupplier", "home.command.dues.emptySupplierSub"], ["home.command.dues.emptyCustomer", "home.command.dues.emptyCustomerSub"]])
                   ) : null}
                 </span>
               </>
@@ -678,7 +692,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                     })}
                   </span>
                 ) : (
-                  <span className="hp-empty">{t("home.command.incoming.empty")}</span>
+                  emptySteps(t, "home.command.incoming.empty", [["home.command.incoming.emptyRegister", "home.command.incoming.emptyRegisterSub"], ["home.command.incoming.emptyReceive", "home.command.incoming.emptyReceiveSub"], ["home.command.first.addSupplier", "home.command.first.addSupplierSub"]])
                 )}
               </>
             )}
@@ -724,7 +738,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
               </span>
             </>
           ) : (
-            <span className="hp-empty">{t("home.command.channels.empty")}</span>
+            emptySteps(t, "home.command.channels.empty", [["home.command.channels.emptyCashier", "home.command.channels.emptyCashierSub"], ["home.command.channels.emptyOnline", "home.command.channels.emptyOnlineSub"]])
           )}
         </Card>
 
@@ -765,9 +779,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                 </span>
               </>
             ) : (
-              <span className="hp-empty">
-                {usage?.error ? t("home.command.assistant.error") : t("home.command.assistant.loading")}
-              </span>
+emptySteps(t, usage?.error ? "home.command.assistant.error" : "home.command.assistant.loading", [["home.command.assistant.emptyCost", "home.command.assistant.emptyCostSub"], ["home.command.assistant.emptyReview", "home.command.assistant.emptyReviewSub"]])
             )}
           </Card>
         ) : null}
@@ -804,7 +816,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
               </span>
             </>
           ) : (
-            <span className="hp-empty">{t("home.command.timeline.empty")}</span>
+            emptySteps(t, "home.command.timeline.empty", [["home.command.timeline.emptySale", "home.command.timeline.emptySaleSub"], ["home.command.timeline.emptyStock", "home.command.timeline.emptyStockSub"], ["home.command.first.openShift", "home.command.first.openShiftSub"]])
           )}
         </Card>
       </section>

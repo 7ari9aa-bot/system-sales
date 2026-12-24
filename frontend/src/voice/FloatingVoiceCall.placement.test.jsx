@@ -117,6 +117,10 @@ function circleScreenX() {
 }
 
 beforeEach(() => {
+  // Free floating placement is now the inbox/channels legacy only
+  // (HAMED 2026-12-24 exception); elsewhere the circle docks in the
+  // sidebar. This suite pins the legacy geometry, so it runs there.
+  window.history.pushState({}, "", "/inbox");
   setViewport(1024, 768);
   setSavedPosition(null);
   mockVoice.calling = false;
@@ -176,17 +180,19 @@ describe("floating panel placement — saved position at the left edge (docks ri
     expect(style.left + style.width).toBeLessThanOrEqual(1024);
   });
 
-  it("docks a saved left-edge position into the safe gutter, circle stable when the panel opens", () => {
-    // Live-review round 2: a persisted position is restored into the
-    // physical-right safe gutter, never verbatim over content/sidebar.
-    // 1024 viewport: dock x range is [1024-96+16, 1024-44-16-8] =
-    // [944, 956]; the panel then opens left, fully inside.
+  it("keeps a saved left-edge position clamped in place (inbox legacy), panel inside", () => {
+    // HAMED 2026-12-24: inbox is excepted from the dock/gutter rules —
+    // the circle keeps its exact previous free placement, clamped to
+    // the viewport margin, and the panel opens toward the interior.
     setSavedPosition({ x: 8, y: 600 });
     mockVoice.calling = true;
     mockVoice.callState = "live";
     mockVoice.elapsedSeconds = 27;
     renderWidget();
-    expect(circleScreenX()).toBe(948);
+    expect(circleScreenX()).toBe(24);
+    const style = wrapperPx();
+    expect(style.left).toBeGreaterThanOrEqual(0);
+    expect(style.left + style.width).toBeLessThanOrEqual(1024);
   });
 });
 
