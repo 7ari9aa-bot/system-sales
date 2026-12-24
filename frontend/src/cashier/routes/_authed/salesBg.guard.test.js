@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// Sales log must use the dashboard theme tokens, not the old warm beige palette.
+// Sales log is white fill-screen (HAMED 2026-12-24), never the old warm beige palette.
 const files = [
   "./sales.index.jsx",
   "../../components/sales/InvoiceRowActions.jsx",
@@ -10,8 +10,9 @@ const files = [
 ].map((f) => readFileSync(new URL(f, import.meta.url), "utf8"));
 
 describe("sales log theme", () => {
-  it("page background uses bg-background token", () => {
-    expect(files[0]).toContain("bg-background");
+  it("page background is white and fills the screen", () => {
+    expect(files[0]).toContain("bg-white");
+    expect(files[0]).not.toContain("PageHero");
   });
   it("no warm beige hex palette remains", () => {
     for (const src of files) {

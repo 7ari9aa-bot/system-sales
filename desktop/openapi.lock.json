@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 913,
-    "sha256": "2c46b2171681fd0d546c6df80892aa979cd6e55c85f848736e7e84cfba8d2702",
+    "operations": 915,
+    "sha256": "f8589f6a1914a03648df2958eab099e9531bc964c28e887ca7360fca12b3986f",
     "typed_operations": 487
   },
   "spec": {
@@ -7637,6 +7637,47 @@
             "payment_id"
           ],
           "title": "CodSettlementRequest",
+          "type": "object"
+        },
+        "CollectRemainingRequest": {
+          "description": "Collect what one invoice still owes, into the open drawer.",
+          "properties": {
+            "amount": {
+              "maxLength": 32,
+              "minLength": 1,
+              "title": "Amount",
+              "type": "string"
+            },
+            "method": {
+              "maxLength": 31,
+              "minLength": 1,
+              "title": "Method",
+              "type": "string"
+            },
+            "order_id": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            },
+            "reference": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reference"
+            }
+          },
+          "required": [
+            "order_id",
+            "amount",
+            "method"
+          ],
+          "title": "CollectRemainingRequest",
           "type": "object"
         },
         "ColourIn": {
@@ -26815,6 +26856,35 @@
             "name"
           ],
           "title": "PrescriptionRef",
+          "type": "object"
+        },
+        "PriceAdjustmentRequest": {
+          "description": "Refund part of the price with no goods back; manager override + reason.",
+          "properties": {
+            "amount": {
+              "maxLength": 32,
+              "minLength": 1,
+              "title": "Amount",
+              "type": "string"
+            },
+            "order_id": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            },
+            "reason": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Reason",
+              "type": "string"
+            }
+          },
+          "required": [
+            "order_id",
+            "amount",
+            "reason"
+          ],
+          "title": "PriceAdjustmentRequest",
           "type": "object"
         },
         "PriceListIn": {
@@ -107774,6 +107844,122 @@
           ]
         }
       },
+      "/api/v1/pos/sessions/{session_id}/collections": {
+        "post": {
+          "description": "The invoice's remaining, collected from the sales log: drawer + account in one move.",
+          "operationId": "collect_remaining_api_v1_pos_sessions__session_id__collections_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "session_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Session Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectRemainingRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Collect Remaining",
+          "tags": [
+            "pos"
+          ]
+        }
+      },
       "/api/v1/pos/sessions/{session_id}/drawer": {
         "get": {
           "description": "Expected cash + per-method net. Blind for a cashier on an OPEN shift.",
@@ -108584,6 +108770,122 @@
             }
           },
           "summary": "Browse Items",
+          "tags": [
+            "pos"
+          ]
+        }
+      },
+      "/api/v1/pos/sessions/{session_id}/price-adjustments": {
+        "post": {
+          "description": "A partial refund / price correction that never touches stock.",
+          "operationId": "price_adjustment_api_v1_pos_sessions__session_id__price_adjustments_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "session_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Session Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceAdjustmentRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Price Adjustment",
           "tags": [
             "pos"
           ]

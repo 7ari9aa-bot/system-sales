@@ -219,6 +219,23 @@ export const posApi = {
       { order_id: String(orderId), reason: String(reason ?? "").trim() },
       needIntent(intent),
     ),
+  collectRemaining: async (id, { orderId, amount, method, reference }, intent) =>
+    post(
+      `/pos/sessions/${seg(id)}/collections`,
+      {
+        order_id: String(orderId),
+        amount: String(amount),
+        method: String(method),
+        ...(reference ? { reference: String(reference) } : {}),
+      },
+      needIntent(intent),
+    ),
+  priceAdjustment: async (id, { orderId, amount, reason }, intent) =>
+    post(
+      `/pos/sessions/${seg(id)}/price-adjustments`,
+      { order_id: String(orderId), amount: String(amount), reason: String(reason ?? "").trim() },
+      needIntent(intent),
+    ),
   handoverSession: async (id, { newCashierId, countedCash, varianceReason, denominations } = {}, intent) =>
     post(
       `/pos/sessions/${seg(id)}/handover`,

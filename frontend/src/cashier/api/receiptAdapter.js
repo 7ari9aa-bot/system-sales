@@ -20,7 +20,7 @@ export function statusOf(order, items) {
 
 export function receiptFromApi(data, { cashier = "", customerName = "", names = {} } = {}) {
   const { receipt, order, lines = [], tenders = [], shop } = data;
-  const payments = tenders.map((t) => ({ method: t.method, label: LABELS[t.method] ?? t.method, amount: num(t.amount) }));
+  const payments = tenders.map((t) => ({ method: t.method, label: LABELS[t.method] ?? t.method, amount: num(t.amount), status: t.status, provider: t.provider, referenceLast4: t.reference_last4 ?? null }));
   const nonCash = payments.filter((p) => p.method !== "cash").reduce((s, p) => s + p.amount, 0);
   const cashPaid = payments.filter((p) => p.method === "cash").reduce((s, p) => s + p.amount, 0);
   const change = num(receipt.change_amount);
@@ -69,7 +69,12 @@ export function receiptFromApi(data, { cashier = "", customerName = "", names = 
     // fallback for a sale just rung up. Without this a named sale read as
     // «عميل نقدي» in the log and on the return (finding 6).
     customerName: customerName.trim() || String(order.customer_name ?? "").trim() || "عميل نقدي",
-    customerPhone: "—",
+    customerPhone: String(order.customer_phone ?? "").trim() || "—",
+    customerId: order.customer_id ?? null,
+    etaStatus: order.eta_status ?? null,
+    etaReturnStatus: order.eta_return_status ?? null,
+    voidReceiptNumber: order.void_receipt_number ?? null,
+    exchangeReceiptNumber: order.exchange_receipt_number ?? null,
     items,
     pieces: items.reduce((s, i) => s + i.qty, 0),
     subTotal: +subTotal.toFixed(2),

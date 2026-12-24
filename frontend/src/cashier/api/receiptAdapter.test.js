@@ -23,7 +23,10 @@ describe("receiptFromApi", () => {
     expect(+(r.paid - r.change).toFixed(2)).toBe(r.total); // the books balance
   });
   it("a split payment is listed as every method with its amount", () => {
-    expect(r.payments).toEqual([{ method: "cash", label: "نقدي", amount: 32.5 }, { method: "card", label: "بطاقة", amount: 10 }]);
+    expect(r.payments).toEqual([
+      expect.objectContaining({ method: "cash", label: "نقدي", amount: 32.5 }),
+      expect.objectContaining({ method: "card", label: "بطاقة", amount: 10 }),
+    ]);
     expect(r.paymentLabel).toBe("نقدي + بطاقة");
   });
   it("lines carry name, sku, qty and the server's price/total", () => {

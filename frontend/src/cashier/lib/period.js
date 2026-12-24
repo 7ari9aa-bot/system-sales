@@ -11,6 +11,16 @@ export const shopDayKey = (iso, tz = SHOP_TZ) => dayKey(new Date(iso), tz);
 const dayKey = (date, tz = SHOP_TZ) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 const dayNumber = (key) => Math.floor(Date.parse(`${key}T00:00:00Z`) / 86_400_000);
 
+/** The shop calendar day ("2026-10-21") an instant falls on, in shop time.
+ * The ONE day-cut for every log filter: slicing the ISO string cuts the day
+ * in UTC, so a 01:00 Cairo invoice landed in yesterday. Naive = UTC. */
+export function shopDayOf(iso, tz = SHOP_TZ) {
+  if (!iso) return "";
+  const text = String(iso);
+  const d = new Date(/(?:Z|[+-]\d{2}:?\d{2})$/.test(text) ? text : `${text}Z`);
+  return Number.isNaN(d.getTime()) ? "" : dayKey(d, tz);
+}
+
 /** The shop's calendar date ("2026-10-21") for an instant. NOT toISOString(): that is the UTC date, which is
  * still yesterday between 00:00 and 03:00 in Cairo, so "today" would be wrong every night. */
 export const shopToday = (now = new Date(), tz = SHOP_TZ) => dayKey(now, tz);
