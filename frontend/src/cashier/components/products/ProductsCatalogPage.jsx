@@ -24,6 +24,8 @@ import { newProductHref } from "@/products/intake/intakeDraft";
 import { arabicCount, fmtInt, fmtNumber } from "@/cashier/lib/format";
 import { useOptionalT } from "@/lib/i18n";
 import { PRODUCTS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
+import { TableFillerRows } from "@/lib/tableDensity";
+import PageHero from "@/cashier/components/ui-kit/PageHero";
 
 const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/9f08bfb9b_generated_f96caf77.jpg";
 
@@ -32,11 +34,11 @@ const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ff
 // تبحث، تفلتر، تفتح للتعديل، تأرشف، أو ترجّع للبيع. عرض كروت مع مكان مخصص للصورة وعرض جدول بديل.
 
 const PRIMARY =
-  "inline-flex h-11 items-center gap-3 rounded-xl border px-5 text-[14px] font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0d5c52] border-[#17242b] bg-[#17242b] text-white! hover:bg-[#24333d] hover:border-[#24333d]";
+  "inline-flex h-11 items-center gap-3 rounded-xl border px-5 text-[14px] font-bold shadow-[0_8px_20px_-10px_rgba(232,118,26,.8)] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] border-primary bg-[#A94C08] text-white hover:bg-[#8F4006] hover:border-[#8F4006]";
 const GHOST =
   "inline-flex h-11 items-center gap-3 rounded-xl border px-4 text-[14px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary";
 const FIELD =
-  "h-11 min-w-0 rounded-xl border px-3 text-[14px] transition-[border-color,box-shadow] focus:shadow-[0_0_0_3px_rgba(13,92,82,.15)] border-border bg-card text-foreground outline-none focus:border-primary";
+  "h-11 min-w-0 rounded-xl border px-3 text-[14px] transition-[border-color,box-shadow] focus:shadow-[0_0_0_3px_rgba(232,118,26,.15)] border-border bg-card text-foreground outline-none focus:border-primary";
 const SELECT = `${FIELD} min-w-[150px] flex-1 basis-[160px] truncate appearance-none pe-9 bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23666%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[position:left_0.75rem_center] bg-no-repeat`;
 const TH = "h-8 px-2.5 py-0 text-[12px] font-semibold text-start text-muted-foreground";
 const TD = "h-[34px] px-2.5 py-0 text-[13px] align-middle text-start text-foreground";
@@ -62,8 +64,8 @@ function ProductCardImage({ row, t, priority = false, pending = false }) {
   }
   if (!row.imageUrl || state === "error") {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center transition-colors group-hover:bg-[#f1f4f5]">
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border shadow-xs transition-colors group-hover:border-primary/50 group-hover:text-primary bg-card text-muted-foreground">
+      <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center transition-colors group-hover:bg-[#f2efe9]">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#e2dcd3] shadow-xs transition-colors group-hover:border-[#A94C08]/50 group-hover:text-[#A94C08] bg-card text-muted-foreground">
           <ImageIcon className="h-6 w-6 stroke-[1.75]" />
         </div>
         <span className="text-[11px] font-semibold text-muted-foreground group-hover:text-foreground">
@@ -207,35 +209,9 @@ export default function ProductsCatalogPage() {
   }
 
   return (
-    <div
-      // Model page (HAMED 2026-12-24): white canvas, no grey/beige, fills
-      // the screen like the homepage. The cashier island tokens are warm,
-      // so this page re-points the neutral roles at natural neutrals and
-      // teal (DESIGN.md) for its subtree only. Negative margins cancel
-      // DashboardLayout's main padding (same pattern as Orders); the
-      // explicit height (viewport minus the mobile shell header) bounds
-      // the page so hero/filters/pagination stay put and only the
-      // catalog scrolls. If the shell padding for /cashier changes,
-      // these offsets must change with it.
-      style={{ height: "calc(100dvh - var(--products-shell-offset))" }}
-      className="-m-4 flex min-h-0 flex-col bg-white text-foreground [--products-shell-offset:48px] [--background:0_0%_100%] [--foreground:215_25%_13%] [--card:0_0%_100%] [--card-foreground:215_25%_13%] [--muted:210_14%_96%] [--muted-foreground:210_9%_40%] [--border:210_14%_88%] [--primary:174_62%_26%] sm:-m-6 lg:-m-8 lg:[--products-shell-offset:0px]"
-    >
-      <div className="flex min-h-0 w-full flex-1 flex-col gap-3 px-4 py-4 sm:px-6 lg:p-7">
-        <header className="flex shrink-0 flex-wrap items-center gap-4">
-          <img
-            src={HERO_IMAGE}
-            alt={t("catalog.heroAlt", "رف ملابس في المحل")}
-            loading="eager"
-            fetchPriority="high"
-            decoding="async"
-            className="hidden h-[72px] w-[112px] shrink-0 rounded-xl border border-border object-cover object-center sm:block"
-          />
-          <div className="min-w-0 flex-1">
-            <h1 className="font-heading text-[20px] font-bold leading-snug text-foreground">{t("products.title", "المنتجات")}</h1>
-            <p className="mt-1 line-clamp-2 max-w-[620px] text-[13px] leading-relaxed text-muted-foreground">
-              {countsPending ? t("catalog.loading", "جارٍ تحميل المنتجات…") : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })} · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}
-            </p>
-          </div>
+    <div className="-mx-2 -my-2 px-4 py-3 sm:-mx-3 bg-muted text-foreground">
+      <div className="flex w-full flex-col gap-3">
+        <PageHero image={HERO_IMAGE} imageAlt="رف ملابس في المحل" title={t("products.title", "المنتجات")} description={countsPending ? t("catalog.loading", "جارٍ تحميل المنتجات…") : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })} · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}>
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center rounded-xl border p-1 shadow-xs border-border bg-card">
               <button
@@ -243,7 +219,7 @@ export default function ProductsCatalogPage() {
                 onClick={() => changeViewMode("cards")}
                 className={`inline-flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
                   viewMode === "cards"
-                    ? "bg-[#0d5c52] text-white shadow-xs"
+                    ? "bg-[#A94C08] text-white shadow-xs"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted"
                 }`}
                 title={t("catalog.viewCards", "عرض البطاقات")}
@@ -257,7 +233,7 @@ export default function ProductsCatalogPage() {
                 onClick={() => changeViewMode("table")}
                 className={`inline-flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
                   viewMode === "table"
-                    ? "bg-[#0d5c52] text-white shadow-xs"
+                    ? "bg-[#A94C08] text-white shadow-xs"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted"
                 }`}
                 title={t("catalog.viewTable", "عرض الجدول")}
@@ -285,11 +261,11 @@ export default function ProductsCatalogPage() {
               <Plus className="h-4 w-4" /> {t("products.add", "إضافة منتج")}
             </Link>
           </div>
-        </header>
+        </PageHero>
 
-        <div className="shrink-0 rounded-[18px] border p-3 shadow-[0_1px_2px_rgba(23,36,43,.05)] border-border bg-card">
+        <div className="rounded-[18px] border p-4 shadow-[0_1px_2px_rgba(40,30,20,.05)] border-border bg-card">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="relative min-w-[240px] flex-[2_1_300px]">
+            <div className="relative min-w-[220px] flex-[2_1_260px]">
               <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input
                 value={filters.term}
@@ -304,6 +280,7 @@ export default function ProductsCatalogPage() {
                   <X className="h-4 w-4" />
                 </button>
               )}
+              <span className="mt-1 block text-[11px] text-muted-foreground">{t("catalog.searchHint", "يعمل البحث أثناء الكتابة — أو اضغط Enter للبحث فورًا")}</span>
             </div>
             <select value={filters.status} onChange={(e) => patch({ status: e.target.value })} className={SELECT} aria-label={t("catalog.status", "الحالة")}>
               {STATUS_ORDER.map((value) => (
@@ -339,9 +316,9 @@ export default function ProductsCatalogPage() {
           </div>
         </div>
 
-        <div aria-busy={refreshing || pagePending} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-border bg-card shadow-[0_1px_2px_rgba(23,36,43,.05)]">
+        <div aria-busy={refreshing || pagePending} className="overflow-hidden rounded-[18px] border border-border bg-card shadow-[0_1px_2px_rgba(40,30,20,.05)]">
           {refreshing && (
-            <div role="status" className="flex shrink-0 items-center gap-2 border-b border-border bg-muted/60 px-4 py-2 text-[12px] font-semibold text-muted-foreground">
+            <div role="status" className="flex items-center gap-2 border-b border-border bg-muted/60 px-4 py-2 text-[12px] font-semibold text-muted-foreground">
               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
               {t("catalog.refreshing", "جارٍ تحديث النتائج…")}
             </div>
@@ -349,7 +326,7 @@ export default function ProductsCatalogPage() {
           {products.isError && rows.length === 0 ? (
             // A failed load is not an empty catalog: saying "no products"
             // here tells the owner their products are gone.
-            <div role="alert" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto p-4 text-center">
+            <div role="alert" className="flex flex-col items-center gap-3 p-4 text-center">
               <p className="text-[15px] font-semibold text-foreground">{t("catalog.loadError", "تعذّر تحميل المنتجات")}</p>
               <p className="max-w-[420px] text-[13px] text-muted-foreground">
                 {t("catalog.loadErrorBody", "المنتجات موجودة، لكن التحميل توقف. تأكد من الاتصال وحاول مرة أخرى.")}
@@ -359,7 +336,7 @@ export default function ProductsCatalogPage() {
               </button>
             </div>
           ) : pagePending ? (
-            <div className="scrollbar-thin grid min-h-0 flex-1 auto-rows-max content-start grid-cols-2 gap-3 overflow-y-auto p-4 lg:grid-cols-4 xl:grid-cols-5" role="status" aria-label={t("catalog.loading", "جارٍ تحميل المنتجات…")}>
+            <div className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-4 xl:grid-cols-5" role="status" aria-label={t("catalog.loading", "جارٍ تحميل المنتجات…")}>
               {Array.from({ length: 10 }).map((_, i) => (
                 <div key={i} aria-hidden="true" className="overflow-hidden rounded-2xl border border-border">
                   <div className="aspect-[4/3] animate-pulse bg-muted" />
@@ -368,7 +345,7 @@ export default function ProductsCatalogPage() {
               ))}
             </div>
           ) : rows.length === 0 && viewMode !== "table" ? (
-            <div className="flex min-h-0 flex-1 flex-col justify-between gap-5 overflow-y-auto p-4 text-center sm:p-6">
+            <div className="flex flex-col items-center gap-3 p-4 text-center">
               {(() => {
                 // First use and filtered-out are different empties: the
                 // default status filter is "active", so a shop whose
@@ -400,33 +377,17 @@ export default function ProductsCatalogPage() {
                         </>
                       )}
                     </div>
-                    <ol className="grid w-full flex-1 gap-3 text-start sm:grid-cols-2 xl:grid-cols-4">
-                      {[
-                        ["عرّف الموديل", "الاسم والتصنيف والعلامة وسعر البيع."],
-                        ["المقاسات والألوان", "كل تركيبة لها كودها وسعرها."],
-                        ["الكميات من المشتريات", "إدخال البضاعة وعدد القطع في صفحة المشتريات فقط."],
-                        ["اطبع الباركود وبِع", "ملصقات لكل تركيبة، ثم البيع من الكاشير."],
-                      ].map(([title, body], i) => (
-                        <li key={title} className="flex min-h-[120px] flex-col justify-between rounded-2xl border border-border bg-card px-4 py-3">
-                          <span>
-                            <span className="grid h-7 w-7 place-items-center rounded-full bg-primary/10 text-[12px] font-bold text-primary tabular-nums">{i + 1}</span>
-                            <p className="mt-2 text-[14px] font-semibold leading-5">{title}</p>
-                          </span>
-                          <p className="mt-2 text-[12px] leading-[18px] text-muted-foreground">{body}</p>
-                        </li>
-                      ))}
-                    </ol>
                   </>
                 );
               })()}
             </div>
           ) : viewMode === "cards" ? (
             /* عرض البطاقات مع مساحة بارزة للصورة */
-            <div className={`scrollbar-thin grid min-h-0 flex-1 auto-rows-[304px] content-start grid-cols-2 gap-3 overflow-y-auto p-4 transition-opacity lg:grid-cols-4 xl:grid-cols-5 ${refreshing ? "opacity-60" : ""}`}>
+            <div className={`grid grid-cols-2 gap-3 p-4 transition-opacity lg:grid-cols-4 xl:grid-cols-5 ${refreshing ? "opacity-60" : ""}`}>
               {rows.map((row, index) => (
                 <div
                   key={row.id}
-                  className="group relative flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,36,43,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_10px_24px_-8px_rgba(23,36,43,.12)]"> {/* مكان الصورة المخصص للمنتج */} <Link to={`/cashier/products/${row.id}/edit`} className="relative block h-[124px] w-full shrink-0 overflow-hidden border-b border-border bg-[#f1f4f5]"
+                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(40,30,20,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_10px_24px_-8px_rgba(40,30,20,.12)]"> {/* مكان الصورة المخصص للمنتج */} <Link to={`/cashier/products/${row.id}/edit`} className="relative block aspect-[4/3] w-full overflow-hidden border-b border-border bg-[#f8f6f3]"
                     title={t("catalog.editProduct", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: `تعديل ${row.title || "المنتج"}` })}
                   >
                     <ProductCardImage key={row.imageUrl || "none"} row={row} t={t} priority={index < 10} pending={products.isFetching} />
@@ -478,27 +439,27 @@ export default function ProductsCatalogPage() {
                       </div>
                     </div>
 
-<div className="mt-4 flex flex-wrap items-baseline justify-between gap-3 border-t border-border pt-3">
+<div className="mt-4 flex flex-wrap items-baseline justify-between gap-3 border-t border-[#f4f1ec] pt-3">
                       <div className="flex items-baseline gap-1.5">
                         <span className="whitespace-nowrap text-[11px] font-medium text-muted-foreground">{t("catalog.priceLabel", "السعر:")}</span>
                         <span className="font-heading whitespace-nowrap text-[15px] font-bold text-foreground">
                           {priceRangeLabel(row, (n) => fmtNumber(n, 2))}
                         </span>
                       </div>
-                      <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                      <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md border border-border bg-background px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
                         <Layers className="h-3 w-3 text-muted-foreground" />
                         {row.matchedOnly && (
-                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[#fdf0d8] px-2 py-0.5 text-[10.5px] font-bold text-[#92600a]">
+                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">
                             {t("catalog.matchedOnlyBadge", { n: fmtInt(row.variantCount), total: fmtInt(row.totalVariantCount), _fallback: "المطابق فقط: {n} من {total}" })}
                           </span>
                         )}
-                        <span className="whitespace-nowrap">{t("catalog.variantsCount", { n: fmtInt(row.variantCount), _fallback: "{n} تركيبة" })}</span>
+                        <span className="whitespace-nowrap">{t("catalog.variantStock", { variants: fmtInt(row.variantCount), pieces: fmtInt(row.stockPieces ?? 0), _fallback: `${arabicCount(row.variantCount, { zero: "لا تركيبات", one: "تركيبة واحدة", two: "تركيبتان", few: "تركيبات", many: "تركيبة" })} · ${arabicCount(row.stockPieces ?? 0, { zero: "لا قطع", one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" })}` })}</span>
                       </span>
                     </div>
                   </div>
 
                   {/* الإجراءات السريعة */}
-                  <div className="flex items-center gap-3 border-border px-3.5 py-2.5 border-t bg-card">
+                  <div className="flex items-center gap-3 border-[#f2eee9] px-3.5 py-2.5 border-t bg-background">
                     <Link
                       to={`/cashier/products/${row.id}/edit`}
                       className="inline-flex min-h-9 flex-1 items-center justify-center gap-3 rounded-lg border py-1.5 text-[12px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary"
@@ -511,7 +472,7 @@ export default function ProductsCatalogPage() {
                         type="button"
                         disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "active")}
                         aria-label={confirming === row.id ? t("catalog.confirmRestoreLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تأكيد إعادة {title} إلى البيع" }) : t("catalog.restoreLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "رجّع {title} للبيع" })}
-                        className="inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#a9d8bc] bg-[#e2f3e8] px-2.5 py-1.5 text-[12px] font-semibold text-[#177245] transition-colors hover:border-[#177245]"
+                        className="inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#bfe6cb] bg-[#eaf7ee] px-2.5 py-1.5 text-[12px] font-semibold text-[#1e7a3c] transition-colors hover:border-[#1e7a3c]"
                       >
                         <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                         {confirming === row.id ? t("catalog.confirm", "تأكيد؟") : t("catalog.restore", "إعادته إلى البيع")}
@@ -523,7 +484,7 @@ export default function ProductsCatalogPage() {
                         aria-label={confirming === row.id ? t("catalog.confirmArchiveLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تأكيد أرشفة {title}" }) : t("catalog.archiveLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "أرشفة {title}" })}
                         className={`inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
                           confirming === row.id
-                            ? "border-primary bg-[#fdf0d8] text-[#92600a]"
+                            ? "border-primary bg-[#fff1e6] text-[#B45309]"
                             : "border-border bg-card text-muted-foreground hover:border-primary hover:text-primary"
                         }`}
                       >
@@ -537,16 +498,17 @@ export default function ProductsCatalogPage() {
             </div>
           ) : (
             <>
-            <div className={`min-h-0 flex-1 overflow-auto scroll-slim transition-opacity ${refreshing ? "opacity-60" : ""}`}>
+            <div className={`overflow-auto scroll-slim transition-opacity ${refreshing ? "opacity-60" : ""}`}>
               <table className="w-full min-w-[900px] border-collapse">
-                <thead className="sticky top-0 z-10 border-b border-border bg-card">
+                <thead className="sticky top-0 z-10 border-b border-border bg-background">
                   <tr>
-                    <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center text-[12px] font-semibold text-muted-foreground">{t("cashier.returns.colIndex", "م")}</th>
+                    <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center text-[12px] font-semibold text-[#8a8277]">{t("cashier.returns.colIndex", "م")}</th>
                     <th className={TH}>{t("catalog.colProduct", "المنتج")}</th>
                     <th className={TH}>{t("catalog.category", "التصنيف")}</th>
                     <th className={TH}>{t("catalog.brand", "العلامة التجارية")}</th>
                     <th className={TH}>{t("catalog.colSeasonMaterial", "الموسم / الخامة")}</th>
                     <th className={TH}>{t("catalog.colVariants", "التركيبات")}</th>
+                    <th className={TH}>{t("catalog.colStock", "الرصيد (قطعة)")}</th>
                     <th className={TH}>{t("catalog.colPrice", "السعر")}</th>
                     <th className={TH}>{t("catalog.status", "الحالة")}</th>
                     <th className={TH}>{t("catalog.colActions", "إجراءات")}</th>
@@ -554,8 +516,8 @@ export default function ProductsCatalogPage() {
                 </thead>
                 <tbody>
                   {rows.map((row, index) => (
-                    <tr key={row.id} className="border-b border-border hover:bg-[#f7fafa]">
-                      <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{from + index}</td>
+                    <tr key={row.id} className="border-b border-[#f2eee9] hover:bg-[#fbfaf8]">
+                      <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-[#8a8277]">{from + index}</td>
                       <td className={TD}>
                         <div className="flex items-center gap-3">
                           {row.imageUrl ? (
@@ -588,11 +550,12 @@ export default function ProductsCatalogPage() {
                       <td className={`${TD} num`}>
                         {fmtInt(row.variantCount)}
                         {row.matchedOnly && (
-                          <span className="ms-2 inline-block shrink-0 whitespace-nowrap rounded-full bg-[#fdf0d8] px-2 py-0.5 align-middle text-[10.5px] font-bold text-[#92600a]">
+                          <span className="ms-2 inline-block shrink-0 whitespace-nowrap rounded-full bg-[#fff1e6] px-2 py-0.5 align-middle text-[10.5px] font-bold text-[#B45309]">
                             {t("catalog.matchedOnlyBadge", { n: fmtInt(row.variantCount), total: fmtInt(row.totalVariantCount), _fallback: "المطابق فقط: {n} من {total}" })}
                           </span>
                         )}
                       </td>
+                      <td className={`${TD} num`}>{fmtInt(row.stockPieces ?? 0)}</td>
                       <td className={`${TD} num whitespace-nowrap`}>{priceRangeLabel(row, (n) => fmtNumber(n, 2))}</td>
                       <td className={TD}>
                         <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold ${(PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).tone}`}>
@@ -605,11 +568,11 @@ export default function ProductsCatalogPage() {
                             <Pencil className="h-3.5 w-3.5" /> {t("catalog.edit", "تعديل")}
                           </Link>
                           {row.status === "archived" ? (
-                            <button type="button" disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "active")} className="inline-flex items-center gap-1 rounded-lg border border-[#a9d8bc] bg-[#e2f3e8] px-2.5 py-1.5 text-[12px] font-semibold text-[#177245] hover:border-[#177245]">
+                            <button type="button" disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "active")} className="inline-flex items-center gap-1 rounded-lg border border-[#bfe6cb] bg-[#eaf7ee] px-2.5 py-1.5 text-[12px] font-semibold text-[#1e7a3c] hover:border-[#1e7a3c]">
                               <RotateCcw className="h-3.5 w-3.5" /> {confirming === row.id ? t("catalog.confirmRestore", "تأكيد الرجوع؟") : t("catalog.restore", "إعادته إلى البيع")}
                             </button>
                           ) : (
-                            <button type="button" disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "archived")} className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold ${confirming === row.id ? "border-primary bg-[#fdf0d8] text-[#92600a]" : "border-border text-muted-foreground hover:border-primary hover:text-primary"}`}>
+                            <button type="button" disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "archived")} className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold ${confirming === row.id ? "border-primary bg-[#fff1e6] text-[#B45309]" : "border-border text-muted-foreground hover:border-primary hover:text-primary"}`}>
                               <Archive className="h-3.5 w-3.5 shrink-0" /> {confirming === row.id ? t("catalog.confirmArchive", "تأكيد الأرشفة؟") : t("catalog.archive", "أرشفة")}
                             </button>
                           )}
@@ -617,12 +580,18 @@ export default function ProductsCatalogPage() {
                       </td>
                     </tr>
                   ))}
+                  <TableFillerRows
+                    rowCount={rows.length}
+                    startIndex={from - 1 + rows.length}
+                    columns={9}
+                    rowClassName="border-b border-[#f2eee9] text-[#a9a29a]/70"
+                  />
                 </tbody>
               </table>
             </div>
             {rows.length === 0 && (
-              <div className="flex shrink-0 flex-wrap items-center justify-center gap-3 border-t border-border px-2.5 py-1.5 text-center">
-                <p className="text-[13px] text-muted-foreground">
+              <div className="flex flex-wrap items-center justify-center gap-3 border-t border-[#eee9e2] px-2.5 py-1.5 text-center">
+                <p className="text-[13px] text-[#8a8277]">
                   {isFiltered
                     ? t("catalog.emptyFiltered", "لا يوجد منتج مطابق للبحث والفلاتر")
                     : t("catalog.empty", "لا توجد منتجات معروضة للبيع بعد")}
@@ -645,7 +614,7 @@ export default function ProductsCatalogPage() {
             </>
           )}
           {total > 0 && (
-            <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-8 gap-y-2 px-4 py-3 border-t border-border bg-card">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-background">
               <p className="text-[12px] text-muted-foreground">
                 {t("catalog.rangeOf", { from: fmtInt(from), to: fmtInt(to), total: fmtInt(total), _fallback: `${fmtInt(from)}–${fmtInt(to)} من ${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })}` })}
               </p>

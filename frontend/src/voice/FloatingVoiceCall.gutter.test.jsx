@@ -121,7 +121,10 @@ describe("voice-circle gutter reservation (live-review A)", () => {
   );
 
   it("dashboard clears the voice circle with bottom padding", () => {
-    expect(dashboard).not.toContain("pb-28");
+    // Products rollback (HAMED 2026-12-25) restores pb-28 on that
+    // page only; everywhere else the dock removed the reserve.
+    expect(dashboard.match(/pb-28/g)?.length).toBe(3);
+    expect(dashboard).toContain("isProductsPage");
     expect(dashboard).not.toContain("pb-36");
     expect(dashboard).not.toContain("max-w-[1440px]");
   });
@@ -144,9 +147,10 @@ describe("voice-circle gutter reservation (live-review A)", () => {
   it("dashboard reserves the physical-right SAFE_GUTTER at lg", () => {
     expect(SAFE_GUTTER).toBe(96);
     // normal pages + full-height surfaces (inbox/assistant/brand/POS)
-    // Only the inbox/channels keep the right gutter; every other
-    // page fills to the edge (HAMED 2026-12-24, no void strip).
-    expect(dashboard.match(/lg:pr-24/g)?.length).toBe(1);
+    // Inbox/channels keep the right gutter, and products got its
+    // pre-void-fix gutter back (HAMED 2026-12-25); every other page
+    // fills to the edge (HAMED 2026-12-24, no void strip).
+    expect(dashboard.match(/lg:pr-24/g)?.length).toBe(2);
     expect(dashboard).toContain("lg:pr-8");
   });
 

@@ -45,6 +45,10 @@ export default function DashboardLayout() {
   // work-surface shell; assistant/brand-marketing are already
   // full-height workspaces.
   const isFillPage = !isFullHeight && !pathname.startsWith("/cashier");
+  // Products rollback (HAMED 2026-12-25): this page returns to its
+  // pre-void-fix shell geometry (voice gutter + bottom reserve);
+  // the fill-screen shell stays scoped to the approved pages.
+  const isProductsPage = pathname === "/cashier/products";
   const isNoScrollFill = isDashboardHome || pathname === "/customers" || pathname === "/orders";
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Mobile drawer: Esc closes + focus trap, like the settings drawer.
@@ -135,7 +139,8 @@ export default function DashboardLayout() {
           // Cards with comfortable spacing (HAMED 2026-12-10): normal page
           // padding around separated cards; below lg the circle is a
           // dismissible FAB and the bottom padding clears the page end.
-          !isFullHeight && "flex flex-1 flex-col p-4 pb-8 sm:p-6 sm:pb-8 lg:py-8 lg:pl-8 lg:pr-8 lg:pb-8",
+          !isFullHeight && !isProductsPage && "flex flex-1 flex-col p-4 pb-8 sm:p-6 sm:pb-8 lg:py-8 lg:pl-8 lg:pr-8 lg:pb-8",
+          isProductsPage && "flex flex-1 flex-col p-4 pb-28 sm:p-6 sm:pb-28 md:pr-24 lg:py-8 lg:pl-8 lg:pr-24 lg:pb-28",
           // Homepage fills the viewport: the voice circle already has
           // its right gutter, so the 112px bottom reserve would only
           // leave a dead band under the command centre.
@@ -166,7 +171,9 @@ export default function DashboardLayout() {
                 // item's automatic minimum size lets a fill page grow
                 // past main's content box, and main's overflow-hidden
                 // clips the page bottom (customers work cards, live).
-                "flex min-h-0 w-full min-w-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:w-full [&>*]:min-w-0 [&>*]:flex-1",
+                isProductsPage
+                  ? "flex w-full min-w-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:flex-1"
+                  : "flex min-h-0 w-full min-w-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:w-full [&>*]:min-w-0 [&>*]:flex-1",
                 // Long pages scroll inside the filled white screen
                 // instead of stretching the shell past the viewport;
                 // the three command pages distribute without scroll.

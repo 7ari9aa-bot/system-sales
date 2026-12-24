@@ -3947,8 +3947,6 @@ export default {
   "catalog.variantSku": "كود تركيبة:",
   "catalog.noSku": "لا كود تركيبة بعد",
   "catalog.matchedOnly": "المطابق للبحث:",
-  "catalog.heroAlt": "رف ملابس في المحل",
-  "catalog.variantsCount": "{n} تركيبة",
   "catalog.matchedOnlyBadge": "المطابق فقط: {n} من {total}",
   "catalog.clearSearch": "مسح البحث",
   "catalog.noCategories": "لا تصنيفات بعد",
