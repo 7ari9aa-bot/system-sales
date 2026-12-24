@@ -346,6 +346,27 @@ class DeletionService:
             {"t": tenant_id, "c": customer_id, "erased": '{"erased": true}'},
         )
         report["steps"].append({"step": "approval_requests_scrubbed", "rows": result.rowcount or 0})
+        # Staff feedback on an AI reply snapshots the customer's message and
+        # the reply verbatim (``ai_reply_feedback.snapshot``) — the same
+        # trace, one table over. Scrubbed before ``agent_runs`` below,
+        # while ``run_scope`` can still find runs by the customer id stamped
+        # into their input. The verdict itself (rating/reason/status) is
+        # aggregate quality accounting and stays.
+        result = await session.execute(
+            text(
+                "UPDATE ai_reply_feedback SET snapshot = CAST(:erased AS jsonb), "
+                "note = NULL "
+                "WHERE tenant_id = :t AND ("
+                f"  run_id IN ({run_scope})"
+                "  OR conversation_id IN ("
+                "    SELECT id FROM conversations WHERE customer_id = :c)"
+                "  OR message_id IN ("
+                "    SELECT id FROM messages WHERE tenant_id = :t AND conversation_id IN ("
+                "      SELECT id FROM conversations WHERE customer_id = :c)))"
+            ),
+            {"t": tenant_id, "c": customer_id, "erased": '{"erased": true}'},
+        )
+        report["steps"].append({"step": "ai_reply_feedback_scrubbed", "rows": result.rowcount or 0})
         result = await session.execute(
             text(
                 "UPDATE agent_runs SET input = CAST(:erased AS jsonb), "

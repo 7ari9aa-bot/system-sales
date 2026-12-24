@@ -192,7 +192,7 @@ async def test_destructive_memory_actions_fail_closed_without_a_human_turn(db, t
 
 
 async def test_erasure_scrubs_agent_runs_tool_calls_and_pending_approvals(db, tenant_ctx):
-    from app.modules.ai.models import Agent, AgentRun, ApprovalRequest, ToolCall
+    from app.modules.ai.models import Agent, AgentRun, AIReplyFeedback, ApprovalRequest, ToolCall
     from app.modules.conversations.models import Conversation
     from app.modules.customers.service import CustomerService
     from app.modules.privacy.service import DeletionService
@@ -264,10 +264,32 @@ async def test_erasure_scrubs_agent_runs_tool_calls_and_pending_approvals(db, te
         payload_hash="a" * 64,
         status="PENDING",
     )
-    db.add_all([call, approval])
+    # Staff feedback snapshots the customer's words too (batch L store).
+    feedback = AIReplyFeedback(
+        tenant_id=tenant_ctx.tenant_id,
+        conversation_id=conversation.id,
+        run_id=run.id,
+        created_by_user_id=tenant_ctx.user.id,
+        rating="down",
+        reason="tone",
+        note=secret,
+        snapshot={"customer_message": secret, "ai_reply": f"تمام، {secret}"},
+        status="new",
+    )
+    other_feedback = AIReplyFeedback(
+        tenant_id=tenant_ctx.tenant_id,
+        conversation_id=None,
+        run_id=other.id,
+        created_by_user_id=tenant_ctx.user.id,
+        rating="up",
+        snapshot={"customer_message": "سؤال عميل تاني"},
+        status="new",
+    )
+    db.add_all([call, approval, feedback, other_feedback])
     await db.flush()
     run_id, unlinked_id, other_id = run.id, unlinked.id, other.id
     call_id, approval_id = call.id, approval.id
+    feedback_id, other_feedback_id = feedback.id, other_feedback.id
 
     report = await DeletionService.propagate_customer_deletion(
         db, tenant_ctx.tenant_id, subject.id, reason="data_subject_request"
@@ -276,6 +298,7 @@ async def test_erasure_scrubs_agent_runs_tool_calls_and_pending_approvals(db, te
     assert steps["agent_runs_scrubbed"]["rows"] == 2
     assert steps["tool_calls_scrubbed"]["rows"] == 1
     assert steps["approval_requests_scrubbed"]["rows"] == 1
+    assert steps["ai_reply_feedback_scrubbed"]["rows"] == 1
 
     db.expire_all()
     scrubbed = (
@@ -305,11 +328,24 @@ async def test_erasure_scrubs_agent_runs_tool_calls_and_pending_approvals(db, te
     assert scrubbed_approval.entity_id == "erased"
     assert scrubbed_approval.status == "CANCELLED"
 
+    scrubbed_feedback = (
+        await db.execute(sa.select(AIReplyFeedback).where(AIReplyFeedback.id == feedback_id))
+    ).scalar_one()
+    assert scrubbed_feedback.snapshot == {"erased": True}
+    assert scrubbed_feedback.note is None
+    # The verdict is aggregate quality accounting; it stays.
+    assert scrubbed_feedback.rating == "down"
+    kept_feedback = (
+        await db.execute(sa.select(AIReplyFeedback).where(AIReplyFeedback.id == other_feedback_id))
+    ).scalar_one()
+    assert kept_feedback.snapshot["customer_message"] == "سؤال عميل تاني"
+
     # Nothing anywhere in the trace tables still carries the secret.
     for table, columns in (
         ("agent_runs", "CAST(input AS text) || CAST(output AS text) || coalesce(error, '')"),
         ("tool_calls", "CAST(args AS text) || CAST(result AS text) || coalesce(error, '')"),
         ("approval_requests", "CAST(payload AS text) || entity_id"),
+        ("ai_reply_feedback", "CAST(snapshot AS text) || coalesce(note, '')"),
     ):
         found = (
             await db.execute(

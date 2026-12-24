@@ -122,10 +122,13 @@ class _ErasureSession:
         if sql.strip().upper().startswith("UPDATE") and "identity_merge_events" in sql:
             # Profile snapshots in the merge log are scrubbed with the subject.
             return _Result(rowcount=1)
-        if sql.strip().upper().startswith("UPDATE") and "messages" in sql:
+        if sql.strip().upper().startswith("UPDATE MESSAGES"):
             return _Result(rowcount=2)
         if sql.strip().upper().startswith("UPDATE") and (
-            "tool_calls" in sql or "approval_requests" in sql or "agent_runs" in sql
+            "tool_calls" in sql
+            or "approval_requests" in sql
+            or "agent_runs" in sql
+            or "ai_reply_feedback" in sql
         ):
             # The agent trace of the subject is scrubbed with the transcript.
             return _Result(rowcount=1)
