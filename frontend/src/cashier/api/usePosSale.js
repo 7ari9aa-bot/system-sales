@@ -589,8 +589,8 @@ export function useExchangesLog() {
 }
 
 /** Sales per shop day for a period (the backend counts each day from the receipts). */
-export function useSalesReport(period, enabled = true) {
-  const { since, until } = periodRange(period);
+export function useSalesReport(period, enabled = true, range = null) {
+  const { since, until } = range ?? periodRange(period);
   return useQuery({
     queryKey: ["cashier", "sales-report", since, until],
     enabled,
@@ -600,8 +600,8 @@ export function useSalesReport(period, enabled = true) {
 }
 
 /** Best sellers for a period (ranked by net revenue on the server). */
-export function useTopProducts(period, enabled = true) {
-  const { since, until } = periodRange(period);
+export function useTopProducts(period, enabled = true, range = null) {
+  const { since, until } = range ?? periodRange(period);
   return useQuery({
     queryKey: ["cashier", "top-products", since, until],
     enabled,

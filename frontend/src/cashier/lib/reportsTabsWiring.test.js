@@ -9,7 +9,7 @@ const page = read("routes/_authed/reports.jsx");
 
 describe("the sell-through tab", () => {
   it("is registered, labelled in Arabic, and has its content", () => {
-    expect(page).toMatch(/\{ key: "sellthrough", label: "نسبة البيع" \}/);
+    expect(page).toMatch(/"sellthrough"/); expect(page).toMatch(/tab\.sellthrough/);
     expect(page).toMatch(/<TabsContent value="sellthrough"/);
   });
   it("asks the server only while its tab is open, so a cashier never triggers a refused request", () => {
@@ -40,7 +40,7 @@ describe("the sell-through tab", () => {
 
 describe("the dead-stock tab", () => {
   it("is registered, labelled in Arabic, and has its content", () => {
-    expect(page).toMatch(/\{ key: "deadstock", label: "المخزون الراكد" \}/);
+    expect(page).toMatch(/"deadstock"/); expect(page).toMatch(/tab\.deadstock/);
     expect(page).toMatch(/<TabsContent value="deadstock"/);
   });
   it("asks the server only while its tab is open", () => {
@@ -60,8 +60,8 @@ describe("the dead-stock tab", () => {
 
 describe("the other tabs are untouched", () => {
   it("every earlier tab is still registered, in order", () => {
-    const keys = [...page.matchAll(/\{ key: "(\w+)", label:/g)].map((m) => m[1]);
-    expect(keys).toEqual(["sales", "products", "inventory", "profit", "sellthrough", "deadstock", "stockage", "reorder", "custody", "zreport"]);
+    const keys = [...page.matchAll(/"(overview|sales|products|inventory|profit|sellthrough|deadstock|stockage|reorder|custody|zreport)"/g)].map((m) => m[1]).filter((k, i, a) => a.indexOf(k) === i);
+    expect(keys).toEqual(["overview", "sales", "products", "inventory", "profit", "sellthrough", "deadstock", "stockage", "reorder", "custody", "zreport"]);
   });
 });
 
@@ -115,8 +115,8 @@ describe("the sections draw what the pure modules decide", () => {
 
 describe("the stock-age and reorder tabs", () => {
   it("are registered, labelled in Arabic, and have their content", () => {
-    expect(page).toMatch(/\{ key: "stockage", label: "عمر المخزون" \}/);
-    expect(page).toMatch(/\{ key: "reorder", label: "إعادة الطلب" \}/);
+    expect(page).toMatch(/"stockage"/); expect(page).toMatch(/tab\.stockage/);
+    expect(page).toMatch(/"reorder"/); expect(page).toMatch(/tab\.reorder/);
     expect(page).toMatch(/<TabsContent value="stockage"/);
     expect(page).toMatch(/<TabsContent value="reorder"/);
   });

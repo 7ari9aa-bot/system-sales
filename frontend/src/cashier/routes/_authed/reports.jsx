@@ -41,7 +41,11 @@ import { reorderErrorNotice } from "@/cashier/components/reports/reorderView";
 import { profitErrorNotice } from "@/cashier/components/reports/profitView";
 import { useBrands } from "@/cashier/api/useCatalogWrite";
 import { summarizeSales } from "@/cashier/api/salesReport";
-import { inShopPeriod } from "@/cashier/lib/period";
+import { arabicDay, inRange, previousRange, rangeLabel, resolveRange, shopToday } from "@/cashier/lib/period";
+import OverviewSection from "@/cashier/components/reports/OverviewSection";
+import { usePayablesAging, useProfitSummary } from "@/cashier/api/useReportOverview";
+import { exactMoney, statementRows } from "@/cashier/api/reportOverview";
+import { exportCsv } from "@/cashier/lib/exportCsv";
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 
 // Only reports that read the backend are listed. The rest (returns by reason, purchases, expenses)
@@ -49,17 +53,9 @@ import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 // as the shop's real numbers. Profit is listed because GET /reports/profit/by-variant computes it
 // from the real purchase layers, and it says out loud when a cost is missing.
 const REPORTS = [
-  { key: "sales", label: "المبيعات" },
-  { key: "products", label: "الأصناف" },
-  { key: "inventory", label: "تقييم المخزون" },
-  { key: "profit", label: "الربح" },
-  { key: "sellthrough", label: "نسبة البيع" },
-  { key: "deadstock", label: "المخزون الراكد" },
-  { key: "stockage", label: "عمر المخزون" },
-  { key: "reorder", label: "إعادة الطلب" },
-  { key: "custody", label: "عهدة الكاشير" },
-  { key: "zreport", label: "إغلاق اليوم (Z)" },
-];
+  "overview", "sales", "products", "inventory", "profit", "sellthrough",
+  "deadstock", "stockage", "reorder", "custody", "zreport",
+].map((key) => ({ key }));
 
 const TAB_TRIGGER =
   "rounded-md px-3 py-1.5 text-[12px] font-normal text-muted-foreground transition-colors hover:bg-primary-soft hover:text-foreground data-[state=active]:bg-[#33322E] data-[state=active]:text-[#F7F5F0] data-[state=active]:shadow-none";
@@ -83,15 +79,47 @@ export default function ReportsPage() {
   const t = useOptionalT();
   const lang = useOptionalLang();
   const L = (key, ar, vars) => localize(t, `cashier.reports.${key}`, ar, vars);
+  const tabLabel = (key) => {
+    switch (key) {
+      case "overview": return L("tab.overview", "ملخص الفترة");
+      case "sales": return L("tab.sales", "المبيعات");
+      case "products": return L("tab.products", "الأصناف");
+      case "inventory": return L("tab.inventory", "تقييم المخزون");
+      case "profit": return L("tab.profit", "الربح");
+      case "sellthrough": return L("tab.sellthrough", "نسبة البيع");
+      case "deadstock": return L("tab.deadstock", "المخزون الراكد");
+      case "stockage": return L("tab.stockage", "عمر المخزون");
+      case "reorder": return L("tab.reorder", "إعادة الطلب");
+      case "custody": return L("tab.custody", "عهدة الكاشير");
+      default: return L("tab.zreport", "إغلاق اليوم (Z)");
+    }
+  };
   // Tab + period live in the URL: refresh, Back and a shared link keep place.
   const [params, setParams] = useSearchParams();
-  const tab = REPORTS.some((r) => r.key === params.get("tab")) ? params.get("tab") : "sales";
-  const period = PERIODS.some((p) => p.key === params.get("period")) ? params.get("period") : "7d";
+  const tab = REPORTS.some((r) => r.key === params.get("tab")) ? params.get("tab") : "overview";
+  const period = [...PERIODS.map((p) => p.key), "custom"].includes(params.get("period"))
+    ? params.get("period") : "7d";
+  const custom = { from: params.get("from") ?? "", to: params.get("to") ?? "" };
+  const compare = params.get("compare") !== "0";
+  const range = resolveRange(period, custom);
+  const prevRange = previousRange(range);
   const setTab = (next) => setParams((prev) => {
     const p = new URLSearchParams(prev); p.set("tab", next); return p;
   }, { replace: true });
   const setPeriod = (next) => setParams((prev) => {
-    const p = new URLSearchParams(prev); p.set("period", next); return p;
+    const p = new URLSearchParams(prev); p.set("period", next);
+    if (next === "custom" && !p.get("from")) {
+      p.set("from", range.since); p.set("to", range.until);
+    }
+    return p;
+  }, { replace: true });
+  const setCustom = (next) => setParams((prev) => {
+    const p = new URLSearchParams(prev);
+    p.set("period", "custom"); p.set("from", next.from); p.set("to", next.to);
+    return p;
+  }, { replace: true });
+  const setCompare = (next) => setParams((prev) => {
+    const p = new URLSearchParams(prev); p.set("compare", next ? "1" : "0"); return p;
   }, { replace: true });
   // فلتر العلامة والموسم والخامة بتاع تقرير الربح لوحده: الفترة هي فلتر الصفحة المشترك.
   const [profitFilters, setProfitFilters] = useState({ brand: "", season: "", material: "" });
@@ -100,8 +128,12 @@ export default function ReportsPage() {
   // longer fires stock+sales+top+shifts+brands+seasons+materials upfront.
   const stockQuery = useStock({}, tab === "inventory");
   const valuation = valuationByCategory(stockQuery.data ?? []);
-  const salesQuery = useSalesReport(period, tab === "sales");
-  const topQuery = useTopProducts(period, tab === "products");
+  const salesQuery = useSalesReport(period, tab === "sales" || tab === "overview", range);
+  const topQuery = useTopProducts(period, tab === "products" || tab === "overview", range);
+  const prevSalesQuery = useSalesReport(period, tab === "overview" && compare, prevRange);
+  const profitSummaryQuery = useProfitSummary(range, { enabled: tab === "overview" });
+  const prevProfitSummaryQuery = useProfitSummary(prevRange, { enabled: tab === "overview" && compare });
+  const payablesQuery = usePayablesAging({ enabled: tab === "overview" });
   const daily = salesQuery.data ?? [];
 
   // التقرير بيتطلب لما تاب الربح يتفتح: كاشير مش من حقه يشوفه، فمش محتاج طلب يترفض بـ403
@@ -112,6 +144,7 @@ export default function ReportsPage() {
     season: profitFilters.season,
     material: profitFilters.material,
     enabled: tab === "profit",
+    range,
   });
   // التصريف بيستخدم نفس فلاتر الربح (علامة وموسم وخامة)، والراكد مالوش فلاتر: مدته من إعدادات المحل.
   const sellThroughResult = useSellThrough({
@@ -120,13 +153,14 @@ export default function ReportsPage() {
     season: profitFilters.season,
     material: profitFilters.material,
     enabled: tab === "sellthrough",
+    range,
   });
   const deadStockResult = useDeadStock({ enabled: tab === "deadstock" });
   // عمر المخزون وإعادة الطلب عن الرف دلوقتي، مش عن فترة: بيطلبوا لما تابهم يفتح بس.
   const stockAgeResult = useStockAge({ enabled: tab === "stockage" });
   const reorderResult = useReorder({ enabled: tab === "reorder" });
   // عهدة الكاشير للمدير بس (pos:override): بتتطلب لما تابها يتفتح بس، والـ403 جملة مش إعادة محاولة.
-  const custodyResult = useCashierCustody(period, { enabled: tab === "custody" });
+  const custodyResult = useCashierCustody(period, { enabled: tab === "custody", range });
   const custodyMembers = useTenantUsers({ enabled: tab === "custody" });
   // تجميعات الربح بنفس فترة وفلاتر تاب الربح، طلب لوحده عشان جدول الأصناف ما يستناهاش.
   const profitRollupsResult = useProfitRollups({
@@ -135,6 +169,7 @@ export default function ReportsPage() {
     season: profitFilters.season,
     material: profitFilters.material,
     enabled: tab === "profit",
+    range,
   });
   const filterListsEnabled = tab === "profit" || tab === "sellthrough";
   const brandsQuery = useBrands(filterListsEnabled);
@@ -160,10 +195,17 @@ export default function ReportsPage() {
     employees: user?.id ? { [user.id]: user.full_name || user.email } : {},
     enabled: tab === "zreport",
   });
-  const zRows = (shifts.data ?? []).filter((r) => inShopPeriod(r.date, period));
+  const zRows = (shifts.data ?? []).filter((r) => inRange(r.date, range));
 
-  const periodLabel = localize(t, `cashier.reports.period.${period}`,
-    PERIODS.find((p) => p.key === period)?.label ?? "");
+  const periodLabel = period === "custom"
+    ? rangeLabel(range, lang)
+    : localize(t, `cashier.reports.period.${period}`,
+      PERIODS.find((p) => p.key === period)?.label ?? "");
+  const rangeText = compare
+    ? L("overview.rangeCompare", "{range} • تقارن بـ {prev}", {
+        range: rangeLabel(range, lang), prev: rangeLabel(prevRange, lang),
+      })
+    : rangeLabel(range, lang);
   const totals = summarizeSales(daily);
   const periodApplies = tab !== "inventory" && tab !== "deadstock" && tab !== "stockage" && tab !== "reorder";
   const retryLabel = L("retry", "إعادة المحاولة");
@@ -193,15 +235,67 @@ export default function ReportsPage() {
     </div>
   );
 
+  const overviewSales = { ...totals, rows: daily };
+  const overviewPrevSales = prevSalesQuery.data
+    ? { ...summarizeSales(prevSalesQuery.data), rows: prevSalesQuery.data }
+    : null;
+  const profitForbidden = profitSummaryQuery.error?.status === 403;
+  const overviewEmpty = !salesQuery.isLoading && !salesQuery.isError
+    && totals.invoices === 0 && (payablesQuery.data?.total ?? 0) === 0
+    && !(topQuery.data?.length);
+  const firstDay = overviewEmpty && period !== "custom"
+    && (!compare || (overviewPrevSales?.invoices ?? 0) === 0);
+
+  const exportReportCsv = () => {
+    if (tab === "sales") {
+      exportCsv(`fihrist-sales-${range.since}-${range.until}.csv`, [
+        { key: "date", header: L("col.date", "التاريخ") },
+        { key: "invoices", header: L("col.invoices", "عدد الفواتير") },
+        { key: "pieces", header: L("col.piecesSold", "القطع المباعة") },
+        { key: "gross", header: L("col.grossBeforeDiscount", "الإجمالي قبل الخصم"), value: (r) => exactMoney(r.gross) },
+        { key: "discount", header: L("col.discounts", "الخصومات"), value: (r) => exactMoney(r.discount) },
+        { key: "returns", header: L("col.returns", "المرتجعات"), value: (r) => exactMoney(r.returns) },
+        { key: "net", header: L("col.netSales", "صافي المبيعات"), value: (r) => exactMoney(r.net) },
+      ], daily);
+      return;
+    }
+    const rows = statementRows({
+      sales: overviewSales,
+      profit: profitSummaryQuery.data ?? null,
+      prevSales: compare ? overviewPrevSales : null,
+      prevProfit: compare ? (prevProfitSummaryQuery.data ?? null) : null,
+    });
+    exportCsv(`fihrist-report-${range.since}-${range.until}.csv`, [
+      { key: "item", header: L("overview.colItem", "البند"), value: (r) => L(`overview.csv.${r.key}`, r.key) },
+      { key: "value", header: rangeLabel(range, lang), value: (r) => exactMoney(r.value) },
+      ...(compare ? [{ key: "prev", header: rangeLabel(prevRange, lang), value: (r) => (r.prev === null ? "" : exactMoney(r.prev)) }] : []),
+    ], rows);
+  };
+
   return (
     <LedgerPage
+      className="bg-white"
       hero={
         <PageHero
+          compact
           image={HERO_IMAGE}
           imageAlt={HERO_ALT}
           title={L("pageTitle", "تقارير المحل")}
           description={L("pageDesc", "مبيعات وربح ومخزون المحل من الفواتير ودفاتر المخزون الفعلية")}
-        />
+        >
+          <span className="flex gap-2 print:hidden">
+            <button type="button" onClick={() => window.print()}
+              className="h-9 rounded-lg border border-white/50 bg-white/10 px-3.5 text-sm font-semibold text-white hover:bg-white/20">
+              {L("overview.print", "طباعة التقرير")}
+            </button>
+            {(tab === "overview" || tab === "sales") ? (
+              <button type="button" onClick={exportReportCsv}
+                className="h-9 rounded-lg bg-white px-3.5 text-sm font-semibold text-[#17242b] hover:bg-[#e7f2f0]">
+                {L("overview.exportCsv", "تصدير CSV")}
+              </button>
+            ) : null}
+          </span>
+        </PageHero>
       }
     >
       <div className="print:hidden">
@@ -209,6 +303,11 @@ export default function ReportsPage() {
           <ReportsFilters
             period={period}
             onPeriod={setPeriod}
+            custom={custom}
+            onCustom={setCustom}
+            compare={tab === "overview" ? compare : null}
+            onCompare={tab === "overview" ? setCompare : null}
+            rangeText={rangeText}
             onReset={() => {
               setPeriod("7d");
               if (tab === "profit" || tab === "sellthrough") {
@@ -246,7 +345,7 @@ export default function ReportsPage() {
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-none border border-border border-b-0 rounded-2xl border border-border bg-card shadow-card p-1.5 print:hidden">
           {REPORTS.map((report) => (
             <TabsTrigger key={report.key} value={report.key} className={TAB_TRIGGER}>
-              {L(`tab.${report.key}`, report.label)}
+              {tabLabel(report.key)}
             </TabsTrigger>
           ))}
           {/* سجل العمليات يعيش تحت التقارير (مش في السايدبار الرئيسي) */}
@@ -258,6 +357,54 @@ export default function ReportsPage() {
           </Link>
         </TabsList>
 
+        <TabsContent value="overview" className="mt-0 min-h-0">
+          <div className="print-area flex min-h-0 flex-col gap-3 bg-white">
+            <div className="hidden print:block">
+              <h1 className="text-xl font-bold">{L("pageTitle", "تقارير المحل")} — {L("tab.overview", "ملخص الفترة")}</h1>
+              <p className="text-sm">{rangeText}</p>
+              <p className="text-sm">{L("overview.generatedOn", "أُنشئ {date}", { date: arabicDay(shopToday(), lang) })}</p>
+            </div>
+            {salesQuery.isLoading ? loading("loadingSales", "جارٍ تحميل المبيعات…")
+              : salesQuery.isError ? (
+                <ErrorRetry message={L("salesFailed", "تعذّر تحميل تقرير المبيعات. حاول مرة أخرى.")}
+                  onRetry={() => salesQuery.refetch()} retryLabel={retryLabel} />
+              ) : firstDay ? (
+                <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-[#e3e8ea] bg-white p-8 text-center">
+                  <h2 className="text-base font-semibold">{L("overview.firstTitle", "لسه ما فيش تقرير يتعرض")}</h2>
+                  <p className="mt-1 max-w-xl text-sm leading-6 text-[#5b6d74]">
+                    {L("overview.firstBody", "التقرير بيتبني من فواتيرك ومشترياتك ومصروفاتك الفعلية. أول ما تبيع وتسجل تكلفة، هتلاقي هنا صافي المبيعات والربح والمستحقات.")}
+                  </p>
+                  <div className="mt-4 grid gap-3 text-start sm:grid-cols-3">
+                    <div className="w-[230px] rounded-xl border border-[#e3e8ea] p-3.5">
+                      <b className="text-sm">{L("overview.firstStep1", "1 — سجل مشترياتك")}</b>
+                      <p className="mt-1 text-xs leading-[18px] text-[#5b6d74]">{L("overview.firstStep1Body", "فاتورة الشراء هي اللي بتدي كل قطعة تكلفتها، ومنها يتحسب الربح صح.")}</p>
+                    </div>
+                    <div className="w-[230px] rounded-xl border border-[#e3e8ea] p-3.5">
+                      <b className="text-sm">{L("overview.firstStep2", "2 — افتح وردية وبِع")}</b>
+                      <p className="mt-1 text-xs leading-[18px] text-[#5b6d74]">{L("overview.firstStep2Body", "كل فاتورة من الكاشير تدخل تقرير المبيعات في يومها بتوقيت القاهرة.")}</p>
+                    </div>
+                    <div className="w-[230px] rounded-xl border border-[#e3e8ea] p-3.5">
+                      <b className="text-sm">{L("overview.firstStep3", "3 — سجل المصروفات")}</b>
+                      <p className="mt-1 text-xs leading-[18px] text-[#5b6d74]">{L("overview.firstStep3Body", "الإيجار والمرتبات والنقل تتخصم من الربح الإجمالي ليطلع صافي الربح.")}</p>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <OverviewSection
+                  sales={overviewSales}
+                  prevSales={overviewPrevSales}
+                  profit={profitSummaryQuery.data ?? null}
+                  prevProfit={prevProfitSummaryQuery.data ?? null}
+                  profitForbidden={profitForbidden}
+                  payables={payablesQuery.data ?? null}
+                  topProducts={topQuery.data ?? []}
+                  range={range}
+                  prevRange={prevRange}
+                  compare={compare}
+                />
+              )}
+          </div>
+        </TabsContent>
         <TabsContent value="sales" className="mt-0">
           {salesQuery.isLoading ? loading("loadingSales", "جارٍ تحميل المبيعات…")
             : salesQuery.isError ? (

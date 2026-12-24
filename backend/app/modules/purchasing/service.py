@@ -720,7 +720,17 @@ class SupplierService:
         document balances from `_payable_ledger`, so the aging total is
         the sum of positive supplier statement balances.
         """
-        as_of = as_of or datetime.now(UTC).date()
+        if as_of is None:
+            # "Overdue" is judged on the shop's calendar day, not UTC's:
+            # at 00:30 in Cairo a bill due today is due today, not tomorrow.
+            from zoneinfo import ZoneInfo
+
+            from app.modules.identity.models import Tenant
+
+            tz = (
+                await session.execute(select(Tenant.timezone).where(Tenant.id == tenant_id))
+            ).scalar_one_or_none()
+            as_of = datetime.now(ZoneInfo((tz or "UTC").strip() or "UTC")).date()
         ledger = await SupplierService._payable_ledger(session, tenant_id, supplier_id=supplier_id)
         documents = ledger["documents"]
 

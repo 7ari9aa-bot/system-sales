@@ -30,6 +30,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import and_, case, func, select
@@ -892,7 +893,36 @@ class _ProfitGate:
 ProfitCtx = Annotated[TenantContext, Depends(_ProfitGate())]
 
 
-def _parse(value: str, what: str) -> datetime:
+async def _shop_zone(session: AsyncSession, tenant_id: UUID) -> ZoneInfo:
+    """The zone this merchant counts its days in (``tenants.timezone``).
+
+    A bare report date is a SHOP day, never a UTC day: a sale at 00:30 in
+    Cairo belongs to that Cairo day even though UTC still says yesterday
+    (the sales-by-day report already reads it this way, so profit and
+    sell-through must agree with it). An unset zone falls back to UTC; a
+    stored zone that no longer resolves fails loudly, never as UTC.
+    """
+    from app.modules.identity.models import Tenant
+
+    tz = (
+        await session.execute(select(Tenant.timezone).where(Tenant.id == tenant_id))
+    ).scalar_one_or_none()
+    name = (tz or "UTC").strip() or "UTC"
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValidationError(f"unknown shop timezone {name!r}") from exc
+
+
+def _parse(value: str, what: str, zone: ZoneInfo | None = None) -> datetime:
+    text = value.strip()
+    if len(text) == 10:
+        # A bare date is the start of that shop day.
+        try:
+            day = date.fromisoformat(text)
+        except ValueError:
+            raise ValidationError(f"{what} must be an ISO date or datetime") from None
+        return datetime.combine(day, time.min, tzinfo=zone or UTC)
     try:
         at = datetime.fromisoformat(value)
     except ValueError:
@@ -900,11 +930,11 @@ def _parse(value: str, what: str) -> datetime:
     return at if at.tzinfo else at.replace(tzinfo=UTC)
 
 
-def _parse_end(value: str) -> datetime:
+def _parse_end(value: str, zone: ZoneInfo | None = None) -> datetime:
     """The exclusive upper bound for an ``end`` the owner picked.
 
     A date means the whole of that day: the owner who asks for 1 December to 3 December means
-    the 3rd too, so a bare date ends at the next midnight. Shopify and every merchant report
+    the 3rd too, so a bare date ends at the next SHOP midnight. Shopify and every merchant report
     reads a picked end date the same way (Shopify: a selected range is inclusive of the current
     period). An explicit datetime keeps its exact instant, so a caller that already computed an
     exclusive bound still gets one.
@@ -914,8 +944,8 @@ def _parse_end(value: str) -> datetime:
             day = date.fromisoformat(value.strip())
         except ValueError:
             raise ValidationError("end must be an ISO date or datetime") from None
-        return datetime.combine(day + timedelta(days=1), time.min, tzinfo=UTC)
-    return _parse(value, "end")
+        return datetime.combine(day + timedelta(days=1), time.min, tzinfo=zone or UTC)
+    return _parse(value, "end", zone)
 
 
 @router.get("")
@@ -923,11 +953,12 @@ async def profit_summary(
     ctx: ProfitCtx, start: str, end: str, channel: str | None = None
 ) -> dict[str, Any]:
     """Gross profit, expenses, net profit and stock at cost over [start, end)."""
+    zone = await _shop_zone(ctx.session, ctx.tenant_id)
     return await ProfitReportService.summary(
         ctx.session,
         ctx.tenant_id,
-        start=_parse(start, "start"),
-        end=_parse_end(end),
+        start=_parse(start, "start", zone),
+        end=_parse_end(end, zone),
         channel=channel,
     )
 
@@ -944,11 +975,12 @@ async def profit_by_variant(
 ) -> dict[str, Any]:
     """One row per model, colour and size, most profitable first; optionally one season, fabric or
     brand."""
+    zone = await _shop_zone(ctx.session, ctx.tenant_id)
     return await ProfitReportService.by_variant(
         ctx.session,
         ctx.tenant_id,
-        start=_parse(start, "start"),
-        end=_parse_end(end),
+        start=_parse(start, "start", zone),
+        end=_parse_end(end, zone),
         channel=channel,
         season=season,
         material=material,
@@ -967,11 +999,12 @@ async def profit_rollups(
     brand_id: UUID | None = None,
 ) -> dict[str, Any]:
     """The same profit cut by product, size, colour and branch, reconciling to the variant rows."""
+    zone = await _shop_zone(ctx.session, ctx.tenant_id)
     return await ProfitReportService.rollups(
         ctx.session,
         ctx.tenant_id,
-        start=_parse(start, "start"),
-        end=_parse_end(end),
+        start=_parse(start, "start", zone),
+        end=_parse_end(end, zone),
         channel=channel,
         season=season,
         material=material,
