@@ -30,6 +30,7 @@ breaks on a laptop.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 from typing import Any
 
@@ -91,7 +92,11 @@ class _FakeTransport:
 
     async def recv_event(self) -> dict[str, Any]:
         if not self.events:
-            return {"type": "session.idle"}
+            # Block like a real socket with nothing to say. Returning
+            # session.idle instantly made the collector busy-spin until its
+            # deadline, starving timers under parallel CI — the flake this
+            # fake caused, not one it measured.
+            await asyncio.Event().wait()
         return self.events.pop(0)
 
     async def close(self) -> None:

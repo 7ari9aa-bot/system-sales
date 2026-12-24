@@ -22,10 +22,10 @@ async def test_the_heartbeat_renews_on_the_clock_not_on_audio(monkeypatch) -> No
     renewed: list[uuid.UUID] = []
     session_id = uuid.uuid4()
 
-    async def fake_renew(target):
+    async def fake_renew(target, _tenant_id=None):
         renewed.append(target)
 
-    async def fake_close_overlong(target):
+    async def fake_close_overlong(target, _tenant_id=None):
         return False
 
     monkeypatch.setattr(voice_sessions, "_renew_lease", fake_renew)

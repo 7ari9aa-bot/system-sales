@@ -144,6 +144,9 @@ async def append_user_message(
     *,
     content: str,
     idempotency_key: str | None,
+    input_modality: str | None = None,
+    voice_session_id: uuid.UUID | None = None,
+    transcript_status: str | None = None,
 ):
     """Persist the merchant's turn. Returns (row, created).
 
@@ -184,6 +187,14 @@ async def append_user_message(
                 # silently returning the old question answered a question
                 # the owner did not ask this time.
                 raise ConflictError("idempotency_key was already used with different content")
+            if voice_session_id is not None and existing.voice_session_id is None:
+                # A replay of a spoken question whose first write predates
+                # stamping: stamp it now, or the transcript purge (which
+                # keys on voice_session_id) can never see this row.
+                existing.input_modality = input_modality
+                existing.voice_session_id = voice_session_id
+                existing.transcript_status = transcript_status
+                await session.flush()
             return existing, False
 
     next_seq = (
@@ -202,6 +213,12 @@ async def append_user_message(
         status="completed",
         content=clean,
         idempotency_key=key,
+        # How the words arrived. Typed turns leave these NULL; a spoken
+        # turn stamps them at birth so the row is a transcript from its
+        # first commit, not from whenever bookkeeping catches up.
+        input_modality=input_modality,
+        voice_session_id=voice_session_id,
+        transcript_status=transcript_status,
     )
     session.add(row)
     thread.last_message_at = func.now()

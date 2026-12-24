@@ -53,6 +53,7 @@ def runtime(monkeypatch):
         prefetched_context=None,
         prefetched_numbers=(),
         spoken=False,
+        voice_session_id=None,
     ):
         calls.append((thread.id, visual_context, visual_image_urls, current_path))
         return SimpleNamespace(

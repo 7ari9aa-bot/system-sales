@@ -306,6 +306,49 @@ async def purge_stale_voice_transcripts(
     return result.rowcount or 0
 
 
+async def stamp_voice_messages(
+    session: Any,
+    *,
+    tenant_id: uuid.UUID,
+    voice_session_id: uuid.UUID,
+    messages: TurnMessages,
+) -> None:
+    """Stamp both message rows of a spoken turn as voice transcripts.
+
+    The question is stamped when it is appended and the answer when its row
+    is created, but a replayed or retried row can predate that stamping —
+    and the retention purge keys on ``voice_session_id``, so an unstamped
+    spoken row is a transcript that is kept forever. This runs in the same
+    savepoint as ``record_voice_turn``: the turn row and the stamps land
+    together or not at all. Tenant-scoped like every other write here.
+    """
+    await session.execute(
+        update(AIChatMessage)
+        .where(
+            AIChatMessage.tenant_id == tenant_id,
+            AIChatMessage.id == messages.user_message_id,
+        )
+        .values(
+            input_modality=VOICE_MODALITY,
+            voice_session_id=voice_session_id,
+            transcript_status="final",
+        )
+    )
+    if messages.assistant_message_id is not None:
+        await session.execute(
+            update(AIChatMessage)
+            .where(
+                AIChatMessage.tenant_id == tenant_id,
+                AIChatMessage.id == messages.assistant_message_id,
+            )
+            .values(
+                output_modality=VOICE_MODALITY,
+                voice_session_id=voice_session_id,
+                transcript_status="final",
+            )
+        )
+
+
 async def record_voice_turn(
     session: Any,
     *,

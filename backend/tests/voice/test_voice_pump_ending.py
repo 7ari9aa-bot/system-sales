@@ -27,6 +27,18 @@ USER = uuid.uuid4()
 # --- التصنيف: تلات نهايات مش نهاية واحدة ------------------------------------------------
 
 
+async def _not_refused(_session_id, _tenant_id):
+    return False
+
+
+async def _activate_noop(_session_id, _tenant_id, _provider_session_id):
+    return None
+
+
+async def _fail_noop(_session_id, _tenant_id):
+    return None
+
+
 def test_the_three_endings_are_named_separately() -> None:
     assert voice_routes.pump_reason(voice_routes.PUMP_CLOSED) == "provider_closed"
     assert voice_routes.pump_reason(voice_routes.PUMP_PROTOCOL_ERROR) == "provider_protocol_error"
@@ -57,6 +69,7 @@ class _Call:
 
     def __init__(self, *, closes_after: int = 1, raises: BaseException | None = None) -> None:
         self.closed = False
+        self.provider_session_id = "provider-test"
         self.pumps = 0
         self.pushed: list[bytes] = []
         self.interrupted = False
@@ -112,6 +125,10 @@ class _FakeSession:
 
     async def commit(self) -> None:
         self.committed = True
+
+    async def execute(self, *_args, **_kwargs):
+        # bind_tenant's set_config round trip.
+        return None
 
 
 def _wire_announcer(monkeypatch, *, changed: bool):
@@ -216,7 +233,7 @@ def _wire_stream(monkeypatch, call: _Call):
     async def _noop(_session_id):
         return None
 
-    async def _sleep_forever(_session_id):
+    async def _sleep_forever(_session_id, _tenant_id=None):
         await asyncio.sleep(3600)
 
     async def _announce(session_id, tenant_id, reason):
@@ -227,6 +244,9 @@ def _wire_stream(monkeypatch, call: _Call):
     monkeypatch.setattr(voice_routes, "_call_factory", lambda: _factory)
     monkeypatch.setattr(voice_routes, "_call_config", _config)
     monkeypatch.setattr(voice_routes, "_renew_lease", _noop)
+    monkeypatch.setattr(voice_routes, "_stream_session_refused", _not_refused)
+    monkeypatch.setattr(voice_routes, "_activate_live_session", _activate_noop)
+    monkeypatch.setattr(voice_routes, "_fail_refused_session", _fail_noop)
     monkeypatch.setattr(voice_routes, "_lease_heartbeat", _sleep_forever)
     monkeypatch.setattr(voice_routes, "_announce_call_ended", _announce)
     # The real sender is a coroutine factory for the live socket; this test has no transcript.

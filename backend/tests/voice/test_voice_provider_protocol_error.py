@@ -38,6 +38,10 @@ class _FakeSession:
     async def commit(self) -> None:
         self.committed = True
 
+    async def execute(self, *_args, **_kwargs):
+        # bind_tenant's set_config round trip.
+        return None
+
 
 def _wire(monkeypatch, *, changed: bool):
     """يحقن sessionmaker مزيّف ومدير مزيّف ويسجّل الحدث اللي بيتكتب."""
