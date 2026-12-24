@@ -105,6 +105,7 @@ from app.modules.voice.runtime.pipecat_protocol import (
     out_channel,
     parse_claim_value,
     parse_session_start,
+    parse_session_start_voice_config,
 )
 from app.workers.voice.sawtak_tts import SawtakClient, SawtakConfig
 from app.workers.voice.stt import DeepgramConfig
@@ -245,6 +246,7 @@ class PipecatVoiceService:
         self._probe_refusal: str | None = None
         self._probed = False
         self._preload_task: asyncio.Task | None = None
+        self._presence_task: asyncio.Task | None = None
         #: One Sawtak client for the unit's life: its pooled HTTP
         #: connection survives between calls, so no call pays a fresh
         #: TLS handshake for its greeting.
@@ -284,6 +286,13 @@ class PipecatVoiceService:
                     await task
             raise
         logger.info("voice.pipecat_unit_started concurrency=%s", MAX_CONCURRENT_CALLS)
+        # Presence for the API readiness probe: this unit exists only
+        # under VOICE_RUNTIME=pipecat in workers, so its refreshed key
+        # proves the flag is on both services before a call discovers
+        # otherwise at the ready timeout.
+        self._presence_task = asyncio.create_task(
+            self._presence_loop(), name="pipecat-voice-presence"
+        )
         # Warm preload: import Pipecat + load Silero NOW, in a thread so
         # the pools never wait on it, instead of inside the first call's
         # setup (11.5 s cold, production 2026-12-19). Memory-gated on
@@ -317,8 +326,43 @@ class PipecatVoiceService:
             self._memory_snapshot_detail(),
         )
 
+    async def _presence_loop(self) -> None:
+        """Refresh the unit presence key; failures never cost the unit."""
+        import json as _json
+
+        from app.modules.voice.runtime.pipecat_protocol import (
+            UNIT_PRESENCE_KEY,
+            UNIT_PRESENCE_REFRESH_SECONDS,
+            UNIT_PRESENCE_TTL_SECONDS,
+        )
+
+        while not self._stopping:
+            try:
+                payload = _json.dumps(
+                    {
+                        "runtime": "pipecat",
+                        "concurrency": MAX_CONCURRENT_CALLS,
+                        "config_refusals": self._config_refusals(),
+                    }
+                )
+                await self._redis.set(UNIT_PRESENCE_KEY, payload, ex=UNIT_PRESENCE_TTL_SECONDS)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - presence is a probe, not the call path
+                logger.warning("voice.pipecat_presence_failed", exc_info=True)
+            await asyncio.sleep(UNIT_PRESENCE_REFRESH_SECONDS)
+
     async def stop(self) -> None:
         self._stopping = True
+        if self._presence_task is not None:
+            self._presence_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._presence_task
+            self._presence_task = None
+            from app.modules.voice.runtime.pipecat_protocol import UNIT_PRESENCE_KEY
+
+            with contextlib.suppress(Exception):
+                await self._redis.delete(UNIT_PRESENCE_KEY)
         if self._preload_task is not None:
             self._preload_task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -447,7 +491,13 @@ class PipecatVoiceService:
                         continue
                     self._active_generations.add(generation)
                     task = asyncio.create_task(
-                        self._handle_call(session_id, tenant_id, user_id, generation),
+                        self._handle_call(
+                            session_id,
+                            tenant_id,
+                            user_id,
+                            generation,
+                            voice_config=parse_session_start_voice_config(payload),
+                        ),
                         name=f"pipecat-call-{session_id}",
                     )
                     self._call_tasks.add(task)
@@ -844,7 +894,12 @@ class PipecatVoiceService:
                 return
 
     async def _handle_call(
-        self, session_id: uuid.UUID, tenant_id, user_id, generation: str
+        self,
+        session_id: uuid.UUID,
+        tenant_id,
+        user_id,
+        generation: str,
+        voice_config: dict | None = None,
     ) -> None:
         """Claim, gate, build, run one call. Every refusal is published."""
         owner_token = uuid.uuid4().hex
@@ -905,7 +960,13 @@ class PipecatVoiceService:
                 return
             call_task = asyncio.create_task(
                 self._run_claimed_call(
-                    session_id, tenant_id, user_id, generation, pubsub, ownership
+                    session_id,
+                    tenant_id,
+                    user_id,
+                    generation,
+                    pubsub,
+                    ownership,
+                    voice_config=voice_config,
                 ),
                 name=f"pipecat-pipeline-{session_id}",
             )
@@ -998,7 +1059,14 @@ class PipecatVoiceService:
                 await self._claim_compare_act(session_id, expected, renew=False)
 
     async def _run_claimed_call(
-        self, session_id, tenant_id, user_id, generation, pubsub, ownership: _ClaimOwnership
+        self,
+        session_id,
+        tenant_id,
+        user_id,
+        generation,
+        pubsub,
+        ownership: _ClaimOwnership,
+        voice_config: dict | None = None,
     ) -> None:
         refusals = self._config_refusals()
         if refusals:
@@ -1028,7 +1096,15 @@ class PipecatVoiceService:
                 return
             await self._semaphore.acquire()
         try:
-            await self._run_pipeline(session_id, tenant_id, user_id, generation, pubsub, ownership)
+            await self._run_pipeline(
+                session_id,
+                tenant_id,
+                user_id,
+                generation,
+                pubsub,
+                ownership,
+                voice_config=voice_config,
+            )
         finally:
             self._semaphore.release()
 
@@ -1062,7 +1138,14 @@ class PipecatVoiceService:
                 visual["ref"] = _visual_ref_from_payload(payload.get("ref"))
 
     async def _run_pipeline(
-        self, session_id, tenant_id, user_id, generation, pubsub, ownership: _ClaimOwnership
+        self,
+        session_id,
+        tenant_id,
+        user_id,
+        generation,
+        pubsub,
+        ownership: _ClaimOwnership,
+        voice_config: dict | None = None,
     ) -> None:
         visual: dict = {"ref": None}
         reassembler = JsonReassembler()
@@ -1103,6 +1186,7 @@ class PipecatVoiceService:
                 session_id=session_id,
                 tenant_id=tenant_id,
                 user_id=user_id,
+                voice_config=voice_config,
                 visual=visual,
                 send_audio=send_audio,
                 send_transcript=send_transcript,
@@ -1207,6 +1291,9 @@ class PipecatVoiceService:
         finally:
             with contextlib.suppress(Exception):
                 await session.close()
+            # Carrier minutes into the budget ledger, once per call,
+            # before the ended frame: the spend already happened.
+            await self._book_carrier_usage(session_id, tenant_id, session)
             # Atomic ended+finished, owner-only: an ex-owner cancelled
             # by its heartbeat publishes nothing here, so the relay
             # serving the successor is never closed by our teardown.
@@ -1350,8 +1437,19 @@ class PipecatVoiceService:
         send_audio,
         send_transcript,
         send_playback_stop,
+        voice_config: dict | None = None,
     ):
         if self._session_factory is not None:
+            # Test seam: hand the carrier config only to factories that
+            # declare it, so existing fakes keep their exact signature.
+            import inspect
+
+            kwargs = {}
+            params = inspect.signature(self._session_factory).parameters
+            if "voice_config" in params or any(
+                param.kind is inspect.Parameter.VAR_KEYWORD for param in params.values()
+            ):
+                kwargs["voice_config"] = voice_config
             return self._session_factory(
                 session_id=session_id,
                 tenant_id=tenant_id,
@@ -1360,6 +1458,7 @@ class PipecatVoiceService:
                 send_audio=send_audio,
                 send_transcript=send_transcript,
                 send_playback_stop=send_playback_stop,
+                **kwargs,
             )
         # Probe the native stack once: a broken Pipecat install
         # refuses every call with the same named reason instead of
@@ -1389,6 +1488,20 @@ class PipecatVoiceService:
         turn_runner = _turn_runner(
             session_id, tenant_id, user_id, send_transcript, visual, prefetch
         )
+
+        async def on_turn_metrics(metrics: dict) -> None:
+            from app.modules.voice.application.turn_metrics import persist_turn_metrics
+
+            assistant_message_id = metrics.pop("assistant_message_id", None)
+            await persist_turn_metrics(
+                tenant_id=tenant_id,
+                assistant_message_id=assistant_message_id,
+                metrics=metrics,
+                interruption_state=(
+                    str(metrics.get("interruption_reason")) if metrics.get("interrupted") else None
+                ),
+            )
+
         return build_call_session(
             session_id=session_id,
             turn_runner=turn_runner,
@@ -1397,7 +1510,102 @@ class PipecatVoiceService:
             send_transcript=send_transcript,
             sawtak_client=self._shared_sawtak_client(),
             stt_config=DeepgramConfig.from_settings(self._settings),
+            voice_config=voice_config,
+            on_turn_metrics=on_turn_metrics,
         )
+
+    async def _book_carrier_usage(self, session_id, tenant_id, session) -> None:
+        """Book this call's STT/TTS minutes into ai_usage, once, at call end.
+
+        Carrier minutes were the last spend invisible to the budget cap:
+        the brain's tokens booked, Deepgram/Sawtak minutes did not. Priced
+        at the operator per-minute rates, bucketed to the session's agent
+        when resolvable (else the platform bucket), best-effort — booking
+        must never break call teardown.
+        """
+        usage_seconds = getattr(session, "usage_seconds", None)
+        if usage_seconds is None:
+            return
+        try:
+            stt_seconds, tts_seconds = usage_seconds()
+            if stt_seconds <= 0 and tts_seconds <= 0:
+                return
+            from decimal import Decimal
+
+            from app.modules.ai.usage import PLATFORM_BUCKET, book_usage_best_effort
+            from app.modules.voice.application.turn_metrics import carrier_cost
+
+            cost, stt_minutes, tts_minutes = carrier_cost(
+                stt_seconds=stt_seconds,
+                tts_seconds=tts_seconds,
+                stt_cost_per_minute=Decimal(
+                    str(getattr(self._settings, "ai_stt_cost_per_minute", 0.01))
+                ),
+                tts_cost_per_minute=Decimal(
+                    str(getattr(self._settings, "ai_tts_cost_per_minute", 0.01))
+                ),
+            )
+            agent_id = await self._agent_id_for_session(session_id, tenant_id)
+            # book_usage_best_effort wants a caller session for its
+            # fallback; the booking itself commits on its own session.
+            from app.core.db import get_sessionmaker
+
+            async with get_sessionmaker()() as booking_session:
+                await book_usage_best_effort(
+                    booking_session,
+                    uuid.UUID(str(tenant_id)),
+                    agent_id=agent_id if agent_id is not None else PLATFORM_BUCKET,
+                    cost=cost,
+                )
+            logger.info(
+                "voice.pipecat_carrier_booked session=%s stt_minutes=%s "
+                "tts_minutes=%s cost=%s agent_bucket=%s",
+                session_id,
+                round(float(stt_minutes), 3),
+                round(float(tts_minutes), 3),
+                cost,
+                agent_id is not None,
+            )
+        except Exception:  # noqa: BLE001 - booking never breaks teardown
+            logger.warning(
+                "voice.pipecat_carrier_booking_failed session=%s",
+                session_id,
+                exc_info=True,
+            )
+
+    async def _agent_id_for_session(self, session_id, tenant_id):
+        """The agent this voice session speaks as, via its thread, or None."""
+        try:
+            from sqlalchemy import select
+
+            from app.core.db import bind_tenant, get_sessionmaker
+            from app.modules.ai.models import AIChatThread
+            from app.modules.voice.domain.models import VoiceSessionRow
+
+            async with get_sessionmaker()() as session:
+                await bind_tenant(session, uuid.UUID(str(tenant_id)))
+                row = (
+                    await session.execute(
+                        select(VoiceSessionRow).where(
+                            VoiceSessionRow.id == uuid.UUID(str(session_id)),
+                            VoiceSessionRow.tenant_id == uuid.UUID(str(tenant_id)),
+                        )
+                    )
+                ).scalar_one_or_none()
+                if row is None or row.ai_chat_thread_id is None:
+                    return None
+                thread = (
+                    await session.execute(
+                        select(AIChatThread).where(
+                            AIChatThread.id == row.ai_chat_thread_id,
+                            AIChatThread.tenant_id == uuid.UUID(str(tenant_id)),
+                        )
+                    )
+                ).scalar_one_or_none()
+                return thread.agent_id if thread is not None else None
+        except Exception:  # noqa: BLE001 - bucket fallback is the platform bucket
+            logger.warning("voice.carrier_agent_resolve_failed", exc_info=True)
+            return None
 
 
 def _visual_ref_from_payload(payload):

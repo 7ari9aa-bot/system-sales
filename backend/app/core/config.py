@@ -375,6 +375,14 @@ class Settings(BaseSettings):
     # provider call. Operator-tunable for the same reason as the cap above.
     ai_stt_cost_per_minute: float = 0.01
 
+    # Live-voice carrier rates (Batch J): Deepgram STT minutes reuse
+    # AI_STT_COST_PER_MINUTE above; Sawtak TTS minutes book at this rate.
+    # Both are operator-tunable estimates of the provider's per-minute
+    # price — the point is that carrier minutes land in ai_usage at a
+    # named rate instead of being invisible to the budget cap. Set them
+    # to the contracted Deepgram/Sawtak prices when voice is enabled.
+    ai_tts_cost_per_minute: float = 0.01
+
     # Customer voice notes may go DIRECTLY to an Omni-capable model (text reply
     # only), bypassing separate STT. Off by default: enable only after the
     # tenant's `omni` model_configs alias has been verified to accept the

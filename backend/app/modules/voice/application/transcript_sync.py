@@ -358,6 +358,8 @@ async def record_voice_turn(
     state: str = "completed",
     speaker: str = "caller",
     completion_reason: str | None = None,
+    latency_breakdown: dict | None = None,
+    interruption_state: str | None = None,
 ) -> VoiceTurnRow:
     """The turn row: which two messages a spoken turn became.
 
@@ -394,6 +396,11 @@ async def record_voice_turn(
         user_message_id=messages.user_message_id,
         assistant_message_id=messages.assistant_message_id,
         completion_reason=completion_reason,
+        # The carrier's per-turn numbers (latency, STT confidence,
+        # interruption) persist on the turn row — they used to exist
+        # only in log lines, so no p50/p95 could ever be answered.
+        latency_breakdown=dict(latency_breakdown) if latency_breakdown else None,
+        interruption_state=interruption_state[:32] if interruption_state else None,
     )
     session.add(row)
     return row

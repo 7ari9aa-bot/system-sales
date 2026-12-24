@@ -518,6 +518,69 @@ _PREVIEW_PROMPT_TRAILING_SILENCE_SECONDS = 0.8
 _PREVIEW_CACHE: dict[str, bytes] = {}
 
 
+@router.get("/readiness")
+async def voice_readiness(ctx: VoiceCtx) -> dict:
+    """One checklist proving the voice path before a call tries it.
+
+    Flag on both services (workers presence over Redis), provider config
+    refusals named, kill switch, relay bus, frontend origin. Booleans and
+    refusal names only — no secret ever leaves through here, and no paid
+    session is opened to answer it.
+    """
+    from app.core.config import get_settings
+    from app.modules.voice.application.readiness import (
+        build_voice_readiness,
+        parse_unit_presence,
+    )
+    from app.modules.voice.runtime.pipecat_protocol import UNIT_PRESENCE_KEY, make_voice_redis
+
+    presence = None
+    redis_reachable = False
+    client = make_voice_redis()
+    try:
+        presence = parse_unit_presence(await client.get(UNIT_PRESENCE_KEY))
+        redis_reachable = True
+    except Exception:  # noqa: BLE001 - unreachable bus is a check result, not a 500
+        logger.warning("voice.readiness_redis_unreachable", exc_info=True)
+    finally:
+        with contextlib.suppress(Exception):
+            await client.aclose()
+    return build_voice_readiness(
+        get_settings(), unit_presence=presence, redis_reachable=redis_reachable
+    )
+
+
+@router.get("/metrics")
+async def voice_metrics(ctx: VoiceCtx, days: int = 7) -> dict:
+    """Per-turn latency p50/p95, interruptions and STT confidence, this shop.
+
+    Reads the persisted ``voice_turns.latency_breakdown`` rows the carrier
+    now writes — the numbers used to live only in log lines, so "how slow
+    is voice" had no answer a screen could show.
+    """
+    from app.core.db import bind_tenant
+    from app.modules.voice.application.turn_metrics import summarize_turn_metrics
+    from app.modules.voice.domain.models import VoiceTurnRow
+
+    bounded_days = max(1, min(int(days or 7), 90))
+    since = dt.datetime.now(dt.UTC) - dt.timedelta(days=bounded_days)
+    await bind_tenant(ctx.session, ctx.tenant_id)
+    rows = (
+        (
+            await ctx.session.execute(
+                select(VoiceTurnRow.latency_breakdown).where(
+                    VoiceTurnRow.tenant_id == ctx.tenant_id,
+                    VoiceTurnRow.started_at >= since,
+                    VoiceTurnRow.latency_breakdown.is_not(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {"days": bounded_days, **summarize_turn_metrics(list(rows))}
+
+
 @router.get("/voices")
 async def list_voices(ctx: VoiceCtx) -> list[dict]:
     """Every voice the provider offers, with the picker line for each."""
@@ -1162,6 +1225,7 @@ async def _call_config(tenant_id, session_id=None) -> dict:
         VOICES_BY_ID,
         ShopVoiceSettings,
         call_config_for,
+        pipecat_call_config,
         shop_voice_settings,
     )
 
@@ -1198,10 +1262,16 @@ async def _call_config(tenant_id, session_id=None) -> dict:
                 env_voice = (get_settings().gpt_live_voice or "").strip()
                 if env_voice in VOICES_BY_ID:
                     config = {**config, "voice": env_voice}
-            return config
+            # The Pipecat carrier's slice of the same shop settings
+            # (dialect/shop/greeting). GPT-Live reads voice/instructions
+            # only; the relay forwards this sub-dict to the workers unit.
+            return {**config, "pipecat": pipecat_call_config(settings)}
     except Exception:  # noqa: BLE001 - a call is more important than the persona read
         logger.warning("voice.persona_read_failed tenant=%s", tenant_id, exc_info=True)
-        return call_config_for(ShopVoiceSettings())
+        return {
+            **call_config_for(ShopVoiceSettings()),
+            "pipecat": pipecat_call_config(ShopVoiceSettings()),
+        }
 
 
 #: The reason recorded on a drop announcement: the socket went away, the call did not hang up.

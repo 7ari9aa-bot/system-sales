@@ -62,10 +62,10 @@ ocr = [
 # imports it, lazily, when VOICE_RUNTIME=pipecat. Dev includes it so CI
 # exercises the real pipeline classes, not a stand-in.
 voice = [
-    "pipecat-ai[deepgram]>=1.18,<2",
+    "pipecat-ai[deepgram]==1.18.0",  # exact pin: pipeline frame APIs move between minors
 ]
 dev = [
-    "pipecat-ai[deepgram]>=1.18,<2",  # voice unit tests import the real pipeline
+    "pipecat-ai[deepgram]==1.18.0",  # voice unit tests import the real pipeline
     "pytest>=8.3",
     "pytest-asyncio>=0.23",
     "pytest-cov>=5.0",
