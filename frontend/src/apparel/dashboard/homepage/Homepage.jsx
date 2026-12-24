@@ -7,8 +7,6 @@ import {
   Plus,
   Shirt,
   Sparkles,
-  TrendingDown,
-  TrendingUp,
   Truck,
   Wallet,
 } from "lucide-react";
@@ -138,6 +136,12 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
             { label: t("home.command.hero.netExact"), value: money(today.net) },
             { label: t("home.command.hero.gross"), value: money(today.gross) },
             { label: t("home.command.hero.refunded"), value: money(today.refunded) },
+            ...(today.exchange != null
+              ? [{ label: t("home.command.hero.exchange"), value: money(today.exchange) }]
+              : []),
+            ...(today.expenses != null || shift?.cash_out != null
+              ? [{ label: t("home.command.hero.expenses"), value: money(today.expenses ?? shift.cash_out) }]
+              : []),
             { label: t("home.command.hero.orders"), value: formatCount(today.orders) },
             { label: t("home.command.hero.aov"), value: money(today.aov) },
             ...(today.previous_same_time_net != null
@@ -183,7 +187,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
     if (sizes) {
       map.sizes = {
         title: t("home.command.sizes.title"),
-        basis: t("home.command.sizes.basis", { out: formatCount(sizes.out), low: formatCount(sizes.low) }),
+        basis: t("home.command.sizes.basisCounts", { out: formatCount(sizes.out), low: formatCount(sizes.low) }),
         facts: (sizes.rows || []).length
           ? sizes.rows.map((row) => ({
               label: [row.product_name, row.size, row.color].filter(Boolean).join(" • "),
@@ -386,7 +390,6 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                 </span>
                 {delta != null ? (
                   <span className={`hp-delta ${delta < 0 ? "is-down" : delta > 0 ? "is-up" : ""}`}>
-                    {delta < 0 ? <TrendingDown aria-hidden="true" /> : delta > 0 ? <TrendingUp aria-hidden="true" /> : null}
                     {delta === 0
                       ? t("home.command.hero.deltaFlat")
                       : t(delta > 0 ? "home.command.hero.deltaUp" : "home.command.hero.deltaDown", {
@@ -397,26 +400,35 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
               </span>
               <span className="hp-basis">
                 {t("home.command.hero.basis", {
+                  time: formatTime(data.as_of, timeZone),
                   orders: formatCount(today.orders),
                   aov: money(today.aov),
                 })}
               </span>
               <span className="hp-equation">
                 <span>
-                  <span>{t("home.command.hero.gross")}</span>
-                  <b className="num">{abbrev(today.gross).value}{"\u00A0"}{abbrev(today.gross).unit}</b>
+                  <span>{t("home.command.hero.sales")}</span>
+                  <b className="num">{abbrevNumber(today.gross, lang)}</b>
                 </span>
                 <span>
-                  <span>{t("home.command.hero.refunded")}</span>
-                  <b className="num">−{abbrev(today.refunded).value}{"\u00A0"}{abbrev(today.refunded).unit}</b>
+                  <span>{t("home.command.hero.returns")}</span>
+                  <b className="num">−{abbrevNumber(today.refunded, lang)}</b>
                 </span>
                 <span>
-                  <span>{t("home.command.hero.orders")}</span>
-                  <b className="num">{formatCount(today.orders)}</b>
+                  <span>{t("home.command.hero.exchange")}</span>
+                  <b className="num">
+                    {today.exchange != null
+                      ? `${num(today.exchange) < 0 ? "−" : "+"}${abbrevNumber(Math.abs(num(today.exchange)), lang)}`
+                      : "—"}
+                  </b>
                 </span>
                 <span>
-                  <span>{t("home.command.hero.aov")}</span>
-                  <b className="num">{abbrev(today.aov).value}{"\u00A0"}{abbrev(today.aov).unit}</b>
+                  <span>{t("home.command.hero.expenses")}</span>
+                  <b className="num">
+                    {today.expenses != null || shift?.cash_out != null
+                      ? `−${abbrevNumber(today.expenses ?? shift.cash_out, lang)}`
+                      : "—"}
+                  </b>
                 </span>
               </span>
             </>
@@ -428,6 +440,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
             icon={Wallet}
             title={t("home.command.shift.title")}
             detail={t("home.command.details")}
+            className="hp-shift-card"
             problem={!firstDay && num(shift.open_count) === 0}
             onOpen={open("shift")}
           >
@@ -521,7 +534,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
           <Card
             icon={Shirt}
             title={t("home.command.sizes.title")}
-            detail={t("home.command.sizes.go")}
+            detail={t("home.command.sizes.detail")}
             problem={!firstDay && num(sizes.out) > 0}
             onOpen={open("sizes")}
           >
@@ -533,12 +546,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
               ])
             ) : (
               <>
-                <span className="hp-basis">
-                  {t("home.command.sizes.basis", {
-                    out: formatCount(sizes.out),
-                    low: formatCount(sizes.low),
-                  })}
-                </span>
+                <span className="hp-basis">{t("home.command.sizes.basis")}</span>
                 {(sizes.rows || []).length ? (
                   <span className="hp-rows">
                     {sizes.rows.slice(0, 3).map((row) => {
@@ -548,11 +556,11 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                       return (
                         <Row
                           key={row.variant_id}
-                          badge={isOut ? t("home.command.sizes.out") : isLow ? t("home.command.sizes.low") : t("home.command.sizes.ok")}
-                          badgeTone={isOut ? "bad" : isLow ? "warn" : "ok"}
+                          badge={isOut ? t("home.command.sizes.out") : isLow ? t("home.command.sizes.low") : t("home.command.sizes.stale")}
+                          badgeTone={isOut ? "bad" : isLow ? "warn" : "neutral"}
                           label={[row.product_name, row.size, row.color].filter(Boolean).join(" ")}
                           sub={`${t("home.command.sizes.sold7", { n: formatCount(row.sold_7d) })}${num(row.incoming) > 0 ? ` • ${t("home.command.sizes.incoming", { n: formatCount(row.incoming) })}` : ""}`}
-                          value={t("home.command.sizes.onHand", { n: formatCount(row.on_hand) })}
+                          value={num(row.on_hand) === 0 ? "0" : t("home.command.sizes.onHand", { n: formatCount(row.on_hand) })}
                         />
                       );
                     })}
@@ -589,7 +597,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                 </span>
                 <span className="hp-basis">{t("home.command.dues.basis")}</span>
                 <span className="hp-rows">
-                  {(dues.supplier?.documents || []).slice(0, 2).map((doc) => (
+                  {(dues.supplier?.documents || []).slice(0, 1).map((doc) => (
                     <Row
                       key={doc.id}
                       badge={num(doc.days_overdue) > 0 ? t("home.command.dues.overdueDays", { n: formatCount(doc.days_overdue) }) : undefined}
@@ -599,16 +607,34 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                       value={`${abbrev(doc.balance).value}\u00A0${abbrev(doc.balance).unit}`}
                     />
                   ))}
-                  {(dues.customer?.items || []).slice(0, 1).map((item) => (
+                  {num(dues.customer?.due_next_7_days) > 0 ? (
                     <Row
-                      key={item.customer_id}
-                      badge={item.overdue ? t("home.command.dues.overdue") : undefined}
+                      label={t("home.command.dues.customerWeek")}
+                      value={`${abbrev(dues.customer.due_next_7_days).value}\u00A0${abbrev(dues.customer.due_next_7_days).unit}`}
+                    />
+                  ) : null}
+                  {(dues.supplier?.documents || []).slice(1, 2).map((doc) => (
+                    <Row
+                      key={doc.id}
+                      badge={num(doc.days_overdue) > 0 ? t("home.command.dues.overdueDays", { n: formatCount(doc.days_overdue) }) : undefined}
                       badgeTone="bad"
-                      label={item.customer_name}
-                      sub={t("home.command.dues.due", { date: formatDay(item.due_date, lang, timeZone) })}
-                      value={`${abbrev(item.remaining).value}\u00A0${abbrev(item.remaining).unit}`}
+                      label={doc.supplier_name}
+                      sub={doc.due_date ? t("home.command.dues.due", { date: formatDay(doc.due_date, lang, timeZone) }) : doc.number}
+                      value={`${abbrev(doc.balance).value}\u00A0${abbrev(doc.balance).unit}`}
                     />
                   ))}
+                  {!(dues.supplier?.documents || [])[1]
+                    ? (dues.customer?.items || []).slice(0, 1).map((item) => (
+                        <Row
+                          key={item.customer_id}
+                          badge={item.overdue ? t("home.command.dues.overdue") : undefined}
+                          badgeTone="bad"
+                          label={item.customer_name}
+                          sub={t("home.command.dues.due", { date: formatDay(item.due_date, lang, timeZone) })}
+                          value={`${abbrev(item.remaining).value}\u00A0${abbrev(item.remaining).unit}`}
+                        />
+                      ))
+                    : null}
                   {!(dues.supplier?.documents || []).length && !(dues.customer?.items || []).length ? (
                     <span className="hp-empty">{t("home.command.dues.empty")}</span>
                   ) : null}
@@ -622,7 +648,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
           <Card
             icon={Truck}
             title={t("home.command.incoming.title")}
-            detail={t("home.command.incoming.go")}
+            detail={t("home.command.incoming.detail")}
             problem={!firstDay && delayedOrders.length > 0}
             onOpen={open("incoming")}
           >
@@ -634,10 +660,6 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
               ])
             ) : (
               <>
-                <span className="hp-value">
-                  <span className="num">{formatCount(incoming.total_pieces)}</span>
-                  <span className="hp-unit">{t("home.command.incoming.pieces")}</span>
-                </span>
                 <span className="hp-basis">{t("home.command.incoming.basis")}</span>
                 {(incoming.orders || []).length ? (
                   <span className="hp-rows">
@@ -700,7 +722,6 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                   </span>
                 ))}
               </span>
-              <span className="hp-basis">{t("home.command.channels.basis")}</span>
             </>
           ) : (
             <span className="hp-empty">{t("home.command.channels.empty")}</span>
@@ -754,7 +775,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
         <Card
           icon={Clock}
           title={t("home.command.timeline.title")}
-          detail={t("home.command.timeline.go")}
+          detail={t("home.command.timeline.detail")}
           onOpen={open("timeline")}
         >
           {firstDay ? (

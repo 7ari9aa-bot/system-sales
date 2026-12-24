@@ -95,10 +95,10 @@ export default function DashboardLayout() {
     <Suspense fallback={null}>
       <CommandPalette />
     </Suspense>
-    <div data-dashboard-theme-scope className={cn("min-h-screen", isFillPage ? "bg-card" : "bg-background")}>
+    <div data-dashboard-theme-scope className={cn("min-h-screen", isFillPage ? "bg-white" : "bg-background")}>
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} collapsed={collapsed} onToggleCollapse={toggleCollapsed} />
       <div className={cn("flex min-h-dvh flex-col transition-[padding] duration-300", isFillPage && "lg:h-dvh lg:overflow-hidden", collapsed ? "lg:pl-[68px]" : "lg:pl-[248px]")}>
-        {isDashboardHome ? (
+        {isDashboardHome && !isFillPage ? (
           <Header onMenu={() => setSidebarOpen(true)} menuOpen={sidebarOpen} />
         ) : (
           <div className="flex h-12 items-center gap-3 px-4 sm:px-6 lg:hidden">
@@ -141,7 +141,7 @@ export default function DashboardLayout() {
           // Fill pages own exactly the viewport height on desktop:
           // content distributes inside, nothing clips below the fold
           // and no grey band survives under it (white canvas).
-          isFillPage && "min-h-0 bg-card lg:overflow-hidden lg:py-4 lg:pb-4"
+          isFillPage && "min-h-0 bg-white lg:overflow-hidden lg:pb-7 lg:pl-7 lg:pr-7 lg:pt-7"
         )}>
           {/* The shell (sidebar/header) never unmounts for a route chunk:
               only the content area shows a skeleton while the page code
@@ -161,7 +161,7 @@ export default function DashboardLayout() {
                 chunk-wait geometry equals final geometry. */}
             {isFullHeight ? <Outlet /> : (
               <div className={cn(
-                "flex w-full min-w-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:flex-1",
+                "flex w-full min-w-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:w-full [&>*]:min-w-0 [&>*]:flex-1",
                 // Long pages scroll inside the filled white screen
                 // instead of stretching the shell past the viewport;
                 // the three command pages distribute without scroll.

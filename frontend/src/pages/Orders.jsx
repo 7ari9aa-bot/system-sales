@@ -10,8 +10,8 @@ import {
   Download,
   Loader2,
   MessageCircle,
+  Plus,
   Printer,
-  RefreshCw,
   Search,
   Truck,
   X,
@@ -82,6 +82,16 @@ import { cn } from "@/lib/utils";
  */
 
 const PAGE_LIMIT = 50;
+
+// Queue-head hints exactly as the approved model.
+const STAGE_HINTS = {
+  confirm: ["اتصل أو ابعت واتساب", "Call or send WhatsApp"],
+  pick: ["اجمع القطع من الرف", "Pick the pieces from the shelf"],
+  ship: ["استلام من الفرع أو مندوب", "Branch pickup or courier"],
+  cod: ["اتحصّل ولسه ما اتورّدش", "Collected, not yet settled"],
+  problem: ["رفض، عنوان، RTO", "Refusal, address, RTO"],
+  all: ["كل الطلبات، الأحدث أولًا", "Every order, newest first"],
+};
 
 function label(pair, isAr, raw) {
   if (pair) return isAr ? pair[0] : pair[1];
@@ -160,20 +170,20 @@ function statusTone(status) {
   return "neutral";
 }
 
-/** The one badge a queue row earns, by what needs attention first. */
-function rowBadge(order, isAr) {
+/** The one badge a queue row earns, as in the approved model: how the
+ * order leaves / where its cash is — never its status, which the stage
+ * rail already says. Fully-paid delivery orders earn no badge. */
+function rowBadge(order, isAr, stageId) {
   if (isCounterSale(order)) return { tone: "neutral", text: label(CHANNEL_LABELS.pos, isAr) };
-  if (["returned", "refunded", "cancelled"].includes(order.status)) {
-    return { tone: "danger", text: label(STATUS_LABELS[order.status], isAr, order.status) };
+  if (stageId === "problem" || ["returned", "refunded", "cancelled"].includes(order.status)) {
+    return { tone: "danger", text: isAr ? "مشكلة" : "Problem" };
   }
   if (moneyCents(order.cod_awaiting_settlement) > 0) {
     return { tone: "warning", text: isAr ? "COD لم يُورَّد" : "COD not settled" };
   }
   if (isPickup(order)) return { tone: "accent", text: isAr ? "استلام فرع" : "Branch pickup" };
-  if (["shipped", "delivered"].includes(order.status) && moneyCents(order.remaining) > 0) {
-    return { tone: "neutral", text: "COD" };
-  }
-  return { tone: statusTone(order.status), text: label(STATUS_LABELS[order.status], isAr, order.status) };
+  if (moneyCents(order.remaining) > 0) return { tone: "neutral", text: "COD" };
+  return null;
 }
 
 export default function Orders() {
@@ -185,15 +195,9 @@ export default function Orders() {
   const stageId = resolveStage(searchParams);
   const stage = ORDER_STAGES.find((entry) => entry.id === stageId);
   const selectedId = searchParams.get("order");
-  const fulfillment = ["delivery", "pickup"].includes(searchParams.get("fulfillment"))
-    ? searchParams.get("fulfillment")
-    : "";
-  const sort =
-    searchParams.get("sort") === "newest" || searchParams.get("sort") === "oldest"
-      ? searchParams.get("sort")
-      : stageId === "all"
-        ? "newest"
-        : "oldest";
+  // No fulfilment/sort controls (approved model: search only). The
+  // queue order is the workflow's: oldest waiting first, "all" newest.
+  const sort = stageId === "all" ? "newest" : "oldest";
 
   const [query, setQuery] = useState(searchParams.get("q") || "");
   const [debouncedQuery, setDebouncedQuery] = useState(query.trim());
@@ -217,7 +221,7 @@ export default function Orders() {
   const [notice, setNotice] = useState(null);
   const [access, setAccess] = useState(null);
   const listTokenRef = useRef(0);
-  // Which queue (stage+search+fulfilment+sort) the loaded rows belong
+  // Which queue (stage+search) the loaded rows belong
   // to. Rows from a previous key never paint, print or export under a
   // new heading while the new queue loads.
   const [rowsKey, setRowsKey] = useState(null);
@@ -266,7 +270,7 @@ export default function Orders() {
     setQuery((current) => (current.trim() === urlQuery ? current : urlQuery));
   }, [urlQuery]);
 
-  const queueKey = [stageId, debouncedQuery, fulfillment, sort].join("|");
+  const queueKey = [stageId, debouncedQuery].join("|");
   const visibleOrders = rowsKey === queueKey ? orders : null;
 
   const listPath = useCallback(
@@ -277,11 +281,10 @@ export default function Orders() {
         limit: String(PAGE_LIMIT),
       });
       if (debouncedQuery) params.set("q", debouncedQuery);
-      if (fulfillment) params.set("fulfillment", fulfillment);
       if (cursor) params.set("cursor", cursor);
       return `/orders?${params.toString()}`;
     },
-    [stageId, sort, debouncedQuery, fulfillment],
+    [stageId, sort, debouncedQuery],
   );
 
   const loadStages = useCallback(() => {
@@ -395,19 +398,6 @@ export default function Orders() {
     (sum, id) => sum + (Number(counts[id]) || 0),
     0,
   );
-  const codAwaitingTotal = stages?.cod_awaiting_settlement;
-  // Cash held by couriers, per currency: never summed across
-  // currencies under one label.
-  const codAwaitingByCurrency = Object.entries(
-    stages?.cod_awaiting_settlement_by_currency || {},
-  ).filter(([, amount]) => moneyCents(amount) > 0);
-  const codAwaitingText = codAwaitingByCurrency.length
-    ? codAwaitingByCurrency
-        .map(([currency, amount]) => formatCurrency(Number(amount), false, currency))
-        .join(" + ")
-    : moneyCents(codAwaitingTotal) > 0
-      ? String(codAwaitingTotal)
-      : "";
   const selectedRow = useMemo(
     () => (orders || []).find((row) => row.id === selectedId) || null,
     [orders, selectedId],
@@ -602,25 +592,25 @@ export default function Orders() {
             onBack={closeOrder}
             onRetry={() => setDetailTick((tick) => tick + 1)}
             onPrint={printSection}
+            onExportCsv={exportCsv}
+            csvCount={visibleOrders?.length || 0}
           />
         ) : (
           <>
-            {/* Header: title, live subline, search, honest print/export.
-                Grid so the long subline gets its own full-width row
-                instead of pushing search/buttons onto a second row and
-                leaving the title row half empty. */}
-            <header className="grid items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto]">
-              <h1 className="text-[20px] font-bold leading-[28px] sm:col-start-1 sm:row-start-1">
-                {isAr ? "الطلبات" : "Orders"}
-              </h1>
-              <p
-                className={cn(secondary, "sm:col-span-2 sm:row-start-2")}
-                aria-live="polite"
-              >
+            {/* Header, exactly as the approved model: title + live
+                subline, search, and the one primary action. No
+                refresh/print/CSV toolbar — print and CSV live in the
+                order detail (SPEC §8/§19). */}
+            <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
+              <div className="min-w-0">
+                <h1 className="text-[24px] font-bold leading-8">
+                  {isAr ? "الطلبات" : "Orders"}
+                </h1>
+                <p className={secondary} aria-live="polite">
                   {stages
                     ? isAr
-                      ? `${workCount} طلب يحتاج شغل${codAwaitingText ? ` · نقد محصّل عند شركات الشحن ${codAwaitingText}` : ""}${lastUpdated ? ` · آخر تحديث ${formatOrderTime(lastUpdated.toISOString(), isAr)} بتوقيت القاهرة` : ""}`
-                      : `${workCount} orders need work${codAwaitingText ? ` · collected cash with couriers ${codAwaitingText}` : ""}${lastUpdated ? ` · updated ${formatOrderTime(lastUpdated.toISOString(), isAr)} Cairo time` : ""}`
+                      ? `طابور شغل اليوم${lastUpdated ? ` · آخر تحديث ${formatOrderTime(lastUpdated.toISOString(), isAr)}` : ""} · التوقيت بتوقيت القاهرة`
+                      : `Today's work queue${lastUpdated ? ` · updated ${formatOrderTime(lastUpdated.toISOString(), isAr)}` : ""} · Cairo time`
                     : stagesError
                       ? isAr
                         ? "تعذر تحميل عدّادات المراحل — الطابور نفسه يعمل."
@@ -628,82 +618,62 @@ export default function Orders() {
                       : isAr
                         ? "جارٍ تحميل طابور اليوم…"
                         : "Loading today's queue…"}
-              </p>
-              <div className="flex flex-wrap items-center gap-2 sm:col-start-2 sm:row-start-1 sm:justify-end">
-                <div className="relative w-full min-w-[220px] sm:w-[320px]">
-                  <Search
-                    className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  <input
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    type="search"
-                    aria-label={
-                      isAr
-                        ? "ابحث برقم الطلب أو العميل أو الموبايل"
-                        : "Search by order number, customer or phone"
-                    }
-                    placeholder={
-                      isAr
-                        ? "ابحث برقم الطلب أو العميل أو الموبايل"
-                        : "Search by order, customer or phone"
-                    }
-                    className={cn(inputClass, "ps-9 pe-9")}
-                  />
-                  {query && (
-                    <button
-                      type="button"
-                      onClick={() => setQuery("")}
-                      aria-label={isAr ? "مسح البحث" : "Clear search"}
-                      className={cn(
-                        "absolute end-1 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted",
-                        focusRing,
-                      )}
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setReloadTick((tick) => tick + 1)}
-                  aria-label={isAr ? "تحديث الطابور" : "Refresh the queue"}
-                  className={cn(btnGhost, "px-3")}
-                >
-                  <RefreshCw
-                    className={cn("h-4 w-4", loading && "animate-spin")}
-                    aria-hidden="true"
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => printSection("queue")}
-                  disabled={!visibleOrders?.length}
-                  className={btnGhost}
-                >
-                  <Printer className="h-4 w-4" aria-hidden="true" />
-                  {isAr
-                    ? `طباعة المعروض (${visibleOrders?.length || 0})`
-                    : `Print shown (${visibleOrders?.length || 0})`}
-                </button>
-                <button
-                  type="button"
-                  onClick={exportCsv}
-                  disabled={!visibleOrders?.length}
-                  className={btnGhost}
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  {isAr
-                    ? `تصدير CSV المعروض (${visibleOrders?.length || 0})`
-                    : `Export shown CSV (${visibleOrders?.length || 0})`}
-                </button>
+                </p>
               </div>
+              <div className="relative ms-auto w-full min-w-[220px] sm:w-[340px]">
+                <Search
+                  className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  type="search"
+                  aria-label={
+                    isAr
+                      ? "ابحث برقم الطلب أو العميل أو الموبايل"
+                      : "Search by order number, customer or phone"
+                  }
+                  placeholder={
+                    isAr
+                      ? "ابحث برقم الطلب أو العميل أو الموبايل"
+                      : "Search by order, customer or phone"
+                  }
+                  className={cn(inputClass, "ps-9 pe-9")}
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    aria-label={isAr ? "مسح البحث" : "Clear search"}
+                    className={cn(
+                      "absolute end-1 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted",
+                      focusRing,
+                    )}
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              {/* New orders are created from a conversation today
+                  (no manual-create form exists yet), so the model's
+                  primary action goes where creation actually lives. */}
+              <Link
+                to="/inbox"
+                className={cn(btnPrimary, "shrink-0")}
+              >
+                {/* Span: a global link-colour rule overrides the
+                    utility on the <a> itself in this theme. */}
+                <span className="inline-flex items-center gap-1.5 text-primary-foreground">
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  {isAr ? "طلب جديد" : "New order"}
+                </span>
+              </Link>
             </header>
 
             {/* One connected stage rail — the workflow, not KPI cards. */}
             <nav
-              className="mt-4 flex overflow-x-auto rounded-[12px] border border-border bg-card"
+              className="mt-4 flex shrink-0 overflow-x-auto rounded-[12px] border border-border bg-card"
               aria-label={isAr ? "مراحل الطلبات" : "Order stages"}
             >
               {ORDER_STAGES.map((entry, index) => {
@@ -716,10 +686,7 @@ export default function Orders() {
                     data-testid={`orders-stage-${entry.id}`}
                     aria-current={active ? "page" : undefined}
                     onClick={() =>
-                      updateParams({
-                        stage: entry.id,
-                        sort: null,
-                      })
+                      updateParams({ stage: entry.id })
                     }
                     className={cn(
                       // Segment width follows its label so every stage
@@ -817,49 +784,15 @@ export default function Orders() {
               aria-busy={loading || undefined}
               aria-label={isAr ? "طابور الطلبات" : "Orders queue"}
             >
-              <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3 sm:px-6">
-                <h2 className="text-[16px] font-semibold leading-6">
+              <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-4 sm:px-6">
+                <h2 className="text-[18px] font-semibold leading-[26px]">
                   {isAr ? stage.labelAr : stage.labelEn}
                 </h2>
                 <span className={cn(secondary, "ms-auto")}>
-                  {isAr ? stage.hintAr : stage.hintEn}
+                  {STAGE_HINTS[stage.id]?.[isAr ? 0 : 1] ||
+                    (isAr ? stage.hintAr : stage.hintEn)}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 sm:px-6">
-                {[
-                  ["", isAr ? "الكل" : "All"],
-                  ["delivery", isAr ? "توصيل" : "Delivery"],
-                  ["pickup", isAr ? "استلام من الفرع" : "Branch pickup"],
-                ].map(([value, text]) => (
-                  <button
-                    key={value || "all-fulfillment"}
-                    type="button"
-                    aria-pressed={fulfillment === value}
-                    onClick={() => updateParams({ fulfillment: value || null })}
-                    className={cn(
-                      "h-8 rounded-full border px-3 text-[12px] font-semibold leading-[18px] transition-colors",
-                      fulfillment === value
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-input bg-card text-muted-foreground hover:text-foreground",
-                      focusRing,
-                    )}
-                  >
-                    {text}
-                  </button>
-                ))}
-                <label className={cn(secondary, "ms-auto flex items-center gap-2")}>
-                  {isAr ? "الترتيب" : "Sort"}
-                  <select
-                    value={sort}
-                    onChange={(event) => updateParams({ sort: event.target.value })}
-                    className={cn(inputClass, "h-8 w-auto px-2 text-[12px]")}
-                  >
-                    <option value="oldest">{isAr ? "الأقدم أولًا" : "Oldest first"}</option>
-                    <option value="newest">{isAr ? "الأحدث أولًا" : "Newest first"}</option>
-                  </select>
-                </label>
-              </div>
-
               {visibleOrders === null ? (
                 <div className="min-h-0 flex-1 space-y-3 overflow-hidden p-4 sm:p-6" aria-busy="true">
                   {[0, 1, 2, 3].map((row) => (
@@ -867,7 +800,7 @@ export default function Orders() {
                   ))}
                 </div>
               ) : visibleOrders.length === 0 ? (
-                <div className="grid min-h-0 flex-1 place-items-center">
+                <div className="grid min-h-0 w-full flex-1 place-items-center">
                 <QueueEmpty
                   isAr={isAr}
                   stage={stage}
@@ -889,32 +822,31 @@ export default function Orders() {
                       key={order.id}
                       order={order}
                       isAr={isAr}
+                      stageId={stageId}
                       onOpen={() => openOrder(order.id)}
                     />
                   ))}
                 </ul>
               )}
 
-              {visibleOrders !== null && visibleOrders.length > 0 && (
+              {visibleOrders !== null && visibleOrders.length > 0 && nextCursor && (
                 <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3 sm:px-6">
                   <span className={secondary}>
                     {isAr
-                      ? `معروض ${visibleOrders.length} طلب محمّل${!debouncedQuery && !fulfillment && counts[stageId] !== undefined ? ` من ${counts[stageId]} في المرحلة` : ""}${nextCursor ? " — في طلبات تانية لسه ما اتحمّلتش" : ""}`
-                      : `Showing ${visibleOrders.length} loaded orders${!debouncedQuery && !fulfillment && counts[stageId] !== undefined ? ` of ${counts[stageId]} in this stage` : ""}${nextCursor ? " — more are not loaded yet" : ""}`}
+                      ? `معروض ${visibleOrders.length} طلب — في طلبات تانية لسه ما اتحمّلتش`
+                      : `Showing ${visibleOrders.length} orders — more are not loaded yet`}
                   </span>
-                  {nextCursor && (
-                    <button
-                      type="button"
-                      onClick={loadMore}
-                      disabled={loadingMore}
-                      className={cn(btnGhost, "ms-auto")}
-                    >
-                      {loadingMore && (
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      )}
-                      {isAr ? "تحميل المزيد" : "Load more"}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={loadMore}
+                    disabled={loadingMore}
+                    className={cn(btnGhost, "ms-auto")}
+                  >
+                    {loadingMore && (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    )}
+                    {isAr ? "تحميل المزيد" : "Load more"}
+                  </button>
                 </div>
               )}
             </section>
@@ -936,7 +868,7 @@ export default function Orders() {
 function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch }) {
   if (query) {
     return (
-      <div className="px-6 py-10 text-center">
+      <div className="flex h-full w-full flex-col items-center justify-center px-6 py-10 text-center">
         <p className="text-[16px] font-semibold leading-6">
           {isAr ? "مفيش طلبات مطابقة للبحث" : "No orders match this search"}
         </p>
@@ -953,7 +885,7 @@ function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch }) {
   }
   if (firstDay) {
     return (
-      <div className="px-6 py-10 text-center">
+      <div className="flex h-full w-full flex-col items-center justify-center px-6 py-10 text-center">
         <p className="text-[16px] font-semibold leading-6">
           {isAr ? "لسه مفيش طلبات" : "No orders yet"}
         </p>
@@ -969,7 +901,7 @@ function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch }) {
     );
   }
   return (
-    <div className="px-6 py-10 text-center">
+    <div className="flex h-full w-full flex-col items-center justify-center px-6 py-10 text-center">
       <p className="text-[16px] font-semibold leading-6">
         {isAr ? `مفيش طلبات في «${stage.labelAr}»` : `Nothing in ${stage.labelEn}`}
       </p>
@@ -982,8 +914,8 @@ function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch }) {
   );
 }
 
-function QueueRow({ order, isAr, onOpen }) {
-  const badge = rowBadge(order, isAr);
+function QueueRow({ order, isAr, stageId, onOpen }) {
+  const badge = rowBadge(order, isAr, stageId);
   const age = ageInfo(order.created_at, isAr);
   const pieces = order.pieces_count ?? order.items_count;
   const money = (value) => formatCurrency(Number(value), false, order.currency);
@@ -995,44 +927,32 @@ function QueueRow({ order, isAr, onOpen }) {
         data-testid={`order-row-${order.number}`}
         title={itemsSummaryText(order.items_summary) || undefined}
         className={cn(
-          "block w-full px-4 py-3 text-start transition-colors hover:bg-muted/50 sm:px-6",
+          "block w-full px-4 py-4 text-start transition-colors hover:bg-muted/50 sm:px-6",
           focusRing,
         )}
       >
+        {/* Model row, two lines: customer + badge + amount, then
+            pieces · place · age. Phone, order number, channel and
+            status live in the detail, not in the queue. */}
         <span className="flex items-baseline gap-2">
           <span className="min-w-0 truncate text-[16px] font-semibold leading-6">
             <bdi>{order.customer_name || order.number}</bdi>
           </span>
-          <Badge tone={badge.tone}>{badge.text}</Badge>
-          <span className="ms-auto shrink-0 text-end">
-            <span className="block text-[16px] font-bold leading-6 tabular-nums [unicode-bidi:normal]">
-              <bdi>{money(order.grand_total)}</bdi>
-            </span>
-            {moneyCents(order.remaining) > 0 &&
-              moneyCents(order.remaining) !== moneyCents(order.grand_total) && (
-                <span className="block text-[12px] leading-[18px] text-muted-foreground tabular-nums [unicode-bidi:normal]">
-                  {isAr ? "المتبقي" : "Remaining"} <bdi>{money(order.remaining)}</bdi>
-                </span>
-              )}
+          {badge && <Badge tone={badge.tone}>{badge.text}</Badge>}
+          <span className="ms-auto shrink-0 text-[16px] font-bold leading-6 tabular-nums [unicode-bidi:normal]">
+            <bdi>{money(order.grand_total)}</bdi>
           </span>
         </span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] leading-[18px] text-muted-foreground">
-          <bdi className="tabular-nums">{order.number}</bdi>
           {pieces !== undefined && pieces !== null && (
             <span>
-              · {pieces} {isAr ? "قطعة" : "pieces"}
+              {pieces} {isAr ? "قطعة" : "pieces"} ·
             </span>
           )}
-          <span>· {placeLabel(order, isAr)}</span>
-          {order.channel && !isCounterSale(order) && (
-            <span>· {label(CHANNEL_LABELS[order.channel], isAr, order.channel)}</span>
-          )}
-          {order.customer_phone && (
-            <bdi className="tabular-nums">· {order.customer_phone}</bdi>
-          )}
+          <span>{placeLabel(order, isAr)}</span>
           {age.text && (
             <span className={cn("font-semibold", age.late && "text-destructive")}>
-              · {age.text}
+              {age.text}
             </span>
           )}
           {isCounterSale(order) && (
@@ -1065,6 +985,8 @@ function OrderDetailPage({
   onBack,
   onRetry,
   onPrint,
+  onExportCsv,
+  csvCount,
 }) {
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
   const backButton = (
@@ -1127,6 +1049,8 @@ function OrderDetailPage({
       notice={notice}
       act={act}
       onPrint={onPrint}
+      onExportCsv={onExportCsv}
+      csvCount={csvCount}
       onRetry={onRetry}
     />
   );
@@ -1142,6 +1066,8 @@ function OrderDetailBody({
   notice,
   act,
   onPrint,
+  onExportCsv,
+  csvCount,
   onRetry,
 }) {
   const { order, payments, shipments, history, sectionErrors } = detail;
@@ -1489,20 +1415,31 @@ function OrderDetailBody({
             );
           })}
         </ul>
-        {!counterSale && (
-          <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
+          {!counterSale && (
             <button type="button" onClick={() => onPrint("picking")} className={btnGhost}>
               <Printer className="h-4 w-4" aria-hidden="true" />
               {isAr ? "طباعة قائمة التجهيز" : "Print picking list"}
             </button>
-            {!pickup && (
-              <button type="button" onClick={() => onPrint("label")} className={btnGhost}>
-                <Printer className="h-4 w-4" aria-hidden="true" />
-                {isAr ? "طباعة ملصق COD" : "Print COD label"}
-              </button>
-            )}
-          </div>
-        )}
+          )}
+          {!counterSale && !pickup && (
+            <button type="button" onClick={() => onPrint("label")} className={btnGhost}>
+              <Printer className="h-4 w-4" aria-hidden="true" />
+              {isAr ? "طباعة ملصق COD" : "Print COD label"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onExportCsv}
+            disabled={!csvCount}
+            className={btnGhost}
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            {isAr
+              ? `تصدير CSV المعروض (${csvCount || 0})`
+              : `Export shown CSV (${csvCount || 0})`}
+          </button>
+        </div>
       </section>
 
       {/* Money, with COD in its three stages. */}
