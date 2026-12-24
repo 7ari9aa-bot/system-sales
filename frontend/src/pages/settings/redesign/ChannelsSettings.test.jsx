@@ -143,13 +143,14 @@ describe("ChannelsSettings (redesign)", () => {
     expect(html).not.toContain("رسائل صفحتك على فيسبوك توصل هنا");
   });
 
-  test("webchat without a key offers creation; the missing embed widget is honest", () => {
+  test("webchat without a key offers creation and promises the embed code after", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter><I18nProvider forceLang="ar"><ChannelsSettings /></I18nProvider></MemoryRouter>
     );
     expect(html).toContain('data-testid="rd-connect-webchat"');
     expect(html).toContain('data-testid="rd-webchat-widget-note"');
-    expect(html).toContain("أداة التضمين الجاهزة");
+    expect(html).toContain("كود التضمين جاهز");
+    expect(html).toContain('href="/settings/channels/inbox-tools"');
   });
 
   test("each channel function has its own page; the list page only links to them", () => {

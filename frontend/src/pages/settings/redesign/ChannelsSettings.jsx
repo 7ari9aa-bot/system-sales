@@ -10,9 +10,9 @@
  *   Page's private messages are Messenger (meta_page_events routes them
  *   there), so the row says so instead of promising Page messages.
  * - Web chat creation works from here: POST /integrations/connect with
- *   provider "webchat" mints the public key (backend ready). The embed
- *   WIDGET does not exist yet, so no fake snippet — the note says the key
- *   alone shows nothing on the owner's site until the widget ships.
+ *   provider "webchat" mints the public key, and the hosted embed widget
+ *   (frontend/public/webchat-widget.html) is shown with its real snippet
+ *   once a key exists.
  * - Manual Meta credentials (Facebook/Messenger/Instagram) live on their
  *   own page (/settings/channels/manual-connect) — the backend specs
  *   verify them. WhatsApp has no manual door (Embedded Signup only).
@@ -21,8 +21,8 @@
  * - Instagram ice breakers link to their existing home /instagram/settings.
  * - WhatsApp templates are managed here (draft, submit to Meta, sync,
  *   archive — WhatsAppTemplatesManager); Flows stay a read-only list.
- * - No general greeting, no away message, no stored quick replies on the
- *   backend — none is faked, and no note-only card stands in for them.
+ * - Saved replies, greeting/away + business hours and the reply-team
+ *   report live in the inbox-tools section (InboxToolsSettings).
  *
  * One function, one page (2026-12-16): `section` picks the single
  * function this route renders — the channel list, Messenger profile,
@@ -58,6 +58,7 @@ import {
 import { SettingsButton, SettingsTextInput, SettingsNotice, Field } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
 import WhatsAppTemplatesManager from "./WhatsAppTemplatesManager";
+import InboxToolsSettings from "./InboxToolsSettings";
 
 /** The six channels, in the order HAMED named them. */
 export const CHANNEL_ORDER = ["facebook", "messenger", "whatsapp", "instagram", "telegram", "webchat"];
@@ -167,7 +168,14 @@ function lines(text, max) {
     .slice(0, max);
 }
 
-export const CHANNEL_SECTIONS = ["list", "messenger", "whatsapp-templates", "manual"];
+/** The hosted website-chat embed: an iframe bubble served by FIHRIST. */
+export function webchatSnippet(publicKey, lang = "ar") {
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://fihrist.world";
+  const src = `${origin}/webchat-widget.html?key=${encodeURIComponent(publicKey)}&lang=${lang === "en" ? "en" : "ar"}`;
+  return `<iframe src="${src}" title="FIHRIST chat" style="position:fixed;bottom:0;inset-inline-end:0;width:392px;max-width:100vw;height:620px;max-height:100vh;border:0;background:transparent;z-index:2147483000" loading="lazy"></iframe>`;
+}
+
+export const CHANNEL_SECTIONS = ["list", "messenger", "whatsapp-templates", "manual", "inbox-tools"];
 
 export function ChannelsSettings({ openChannel, subscription: subscriptionProp = null, section: sectionProp = "list" } = {}) {
   const section = CHANNEL_SECTIONS.includes(sectionProp) ? sectionProp : "list";
@@ -490,7 +498,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
 
   function statusFor(channel) {
     if (channel.id === "webchat" && (channel.integrationId || channel.publicKey)) {
-      return t("rd.channels.webchat.keyReady", "المفتاح جاهز — أداة التضمين غير متاحة بعد");
+      return t("rd.channels.webchat.keyReady");
     }
     if (channel.connected) return t("channels.connected");
     if (
@@ -751,7 +759,18 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                             ` · ${new Intl.DateTimeFormat(isAr ? "ar-EG-u-nu-latn" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(channel.lastWebhookAt))}`}
                         </p>
                       )}
-                      {channel.id === "webchat" && (
+                      {channel.id === "webchat" && channel.publicKey && (
+                        <div data-testid="rd-webchat-snippet" className="mb-3 rounded-2xl border border-[#e6dbc6] bg-[#fdf9f0] p-3 dark:border-border dark:bg-card">
+                          <p className="text-[13px] font-bold">{t("inboxTools.webchat.snippet")}</p>
+                          <p className="mt-0.5 text-[12px] leading-5 text-muted-foreground">{t("inboxTools.webchat.snippetDesc")}</p>
+                          <pre dir="ltr" className="scrollbar-thin mt-2 overflow-x-auto rounded-xl bg-[#2b2118] p-3 text-start text-[11px] leading-5 text-[#f5e9d3]">{webchatSnippet(channel.publicKey, lang)}</pre>
+                          <SettingsButton type="button" variant="secondary" size="sm" className="mt-2" onClick={() => copyValue(webchatSnippet(channel.publicKey, lang), "webchat-snippet")}>
+                            <Copy className="h-3.5 w-3.5" />
+                            {copiedTarget === "webchat-snippet" ? t("channels.copied") : t("inboxTools.webchat.snippet")}
+                          </SettingsButton>
+                        </div>
+                      )}
+                      {channel.id === "webchat" && !channel.publicKey && (
                         <p data-testid="rd-webchat-widget-note" className="mb-2 text-[12px] leading-5 text-muted-foreground">
                           {t("rd.channels.webchat.widgetNote")}
                         </p>
@@ -896,6 +915,12 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
               desc: t("rd.channels.instagram.ice.desc"),
             },
             {
+              to: "/settings/channels/inbox-tools",
+              testId: "rd-channels-link-inbox-tools",
+              label: t("inboxTools.title"),
+              desc: t("inboxTools.desc"),
+            },
+            {
               to: "/settings/channels/manual-connect",
               testId: "rd-channels-link-manual",
               label: t("rd.channels.manual.title"),
@@ -904,6 +929,8 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
           ]}
         />
       )}
+
+      {section === "inbox-tools" && <InboxToolsSettings lang={lang} />}
 
       {section === "messenger" && (
       <Card title={t("rd.channels.messenger.title")} desc={t("rd.channels.messenger.desc")} data-testid="rd-messenger-extras" pad>

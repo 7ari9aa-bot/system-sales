@@ -83,3 +83,34 @@ describe("root redirect + trailing slash (loading-review2)", () => {
     expect(nested.destination).toBe("/:prefix/:rest+");
   });
 });
+
+/**
+ * The hosted website-chat widget is the one page shops embed in an
+ * iframe on their own site. The blanket rule (frame-ancestors 'none',
+ * X-Frame-Options DENY) must exclude exactly that page, and the widget
+ * rule must open framing to https shops without loosening anything else.
+ */
+describe("webchat widget framing", () => {
+  const config = createVercelConfig({ environment: "production" });
+  const blanket = config.headers[0];
+  const widget = config.headers.find((h) => h.source === "/webchat-widget.html");
+
+  it("excludes only the widget page from the blanket deny", () => {
+    const re = new RegExp(`^${blanket.source}$`);
+    expect(re.test("/dashboard")).toBe(true);
+    expect(re.test("/settings/channels")).toBe(true);
+    expect(re.test("/webchat-widget.html")).toBe(false);
+    expect(re.test("/webchat-widget.js")).toBe(true);
+    const csp = blanket.headers.find((h) => h.key === "Content-Security-Policy").value;
+    expect(csp).toContain("frame-ancestors 'none'");
+  });
+
+  it("lets https shops frame the widget, nothing more", () => {
+    expect(widget).toBeTruthy();
+    const csp = widget.headers.find((h) => h.key === "Content-Security-Policy").value;
+    expect(csp).toContain("frame-ancestors https:");
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("connect-src 'self'");
+    expect(widget.headers.some((h) => h.key === "X-Frame-Options")).toBe(false);
+  });
+});

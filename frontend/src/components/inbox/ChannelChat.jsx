@@ -29,6 +29,7 @@ import { approvalActionSentence, approvalPayloadLines } from "@/lib/approvalPayl
 import ConversationAvatar from "@/components/inbox/ConversationAvatar";
 import AssignmentMenu from "@/components/inbox/AssignmentMenu";
 import ConversationNotesPanel from "@/components/inbox/ConversationNotesPanel";
+import { InboxToolsRow } from "@/components/inbox/InboxTools";
 import { assigneeLabel } from "@/lib/inboxAssignment";
 import { MESSENGER_CHAT_THEMES } from "@/lib/channels";
 
@@ -621,12 +622,24 @@ export default function ChannelChat({
               onToggle={onToggleConversationClosed}
             />
           )}
+          <InboxToolsRow
+            conversation={conversation}
+            channel={conversation.channel || channel?.id}
+            lang={lang}
+            onInsert={(body) => setText((prev) => (prev ? `${prev}\n${body}` : body))}
+          />
           <span className="ms-auto">{headerAction}</span>
         </div>
       )}
 
-      {!isWhatsApp && (headerAction || onToggleConversationClosed) && (
+      {!isWhatsApp && (
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-b border-border/60 bg-card px-3 py-1.5">
+          <InboxToolsRow
+            conversation={conversation}
+            channel={conversation.channel || channel?.id}
+            lang={lang}
+            onInsert={(body) => setText((prev) => (prev ? `${prev}\n${body}` : body))}
+          />
           {onToggleConversationClosed && (
             <CloseConversationButton
               conversation={conversation}

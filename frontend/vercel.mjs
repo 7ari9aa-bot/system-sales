@@ -110,7 +110,9 @@ export function createVercelConfig({
     },
     headers: [
       {
-        source: "/(.*)",
+        // Everything except the hosted website-chat widget, which shops
+        // embed in an iframe on their own site (its own rule below).
+        source: "/((?!webchat-widget\\.html$).*)",
         headers: [
           {
             key: "Content-Security-Policy",
@@ -123,6 +125,23 @@ export function createVercelConfig({
           // microphone for THIS origin only. Camera and location stay off; no third party gets any.
           { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
           { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+        ],
+      },
+      {
+        // The one page allowed inside someone else's iframe: the hosted
+        // website-chat widget. No X-Frame-Options, frame-ancestors open
+        // to https shops; everything else stays locked to this origin.
+        source: "/webchat-widget.html",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value:
+              "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors https:; form-action 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src https: data:; connect-src 'self'",
+          },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
         ],
       },
       // Vite fingerprints every /assets/* file name with a content hash, so a

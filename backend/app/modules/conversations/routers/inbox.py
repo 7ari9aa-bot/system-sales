@@ -29,6 +29,13 @@ from app.modules.conversations.gateway.telegram_media import (
 )
 from app.modules.conversations.gateway.whatsapp import REACTION_REMOVED
 from app.modules.conversations.inbox import InboxQuery, decode_keyset
+from app.modules.conversations.inbox_tools import (
+    ConversationConsentService,
+    InboxAutomationService,
+    InboxReportService,
+    ProductCardService,
+    SavedReplyService,
+)
 from app.modules.conversations.outbound_media import (
     ABSOLUTE_MAX_BYTES,
     OutboundMediaSpec,
@@ -41,10 +48,15 @@ from app.modules.conversations.outbound_media_service import OutboundMediaServic
 from app.modules.conversations.routers._deps import (
     AssignmentRuleRequest,
     AssignRequest,
+    ConversationConsentRequest,
     ConversationNoteRequest,
+    InboxAutomationRequest,
     ListStateRequest,
+    ProductCardRequest,
     ReactionRequest,
     ReadSignalRequest,
+    SavedReplyRequest,
+    SavedReplyUseRequest,
     SendMessageRequest,
     TenantContext,
     TenantCtxDep,
@@ -1332,3 +1344,195 @@ async def reconcile_messages(
         ctx.session, ctx.tenant_id, stuck_threshold_minutes=minutes
     )
     return {"reconciled_count": len(reconciled), "items": reconciled}
+
+
+# ------------------------------------------------------- inbox completion --
+# Saved replies, greeting/away + business hours, in-conversation consent,
+# product cards and the team report (inbox_tools.py). Same permission and
+# channel-access rules as the rest of the inbox; automation changes are a
+# settings decision, so they need settings:write, not just reply rights.
+
+
+@router.get("/inbox/saved-replies")
+async def list_saved_replies(
+    channel: str | None = None,
+    ctx: TenantContext = Depends(require_permission("conversations:read")),
+):
+    return {"items": await SavedReplyService.list(ctx.session, ctx.tenant_id, channel=channel)}
+
+
+@router.post("/inbox/saved-replies", status_code=201)
+async def create_saved_reply(
+    body: SavedReplyRequest,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    return await SavedReplyService.create(
+        ctx.session,
+        ctx.tenant_id,
+        actor_user_id=ctx.user.id,
+        title=body.title,
+        shortcut=body.shortcut,
+        body=body.body,
+        channels=body.channels,
+    )
+
+
+@router.put("/inbox/saved-replies/{reply_id}")
+async def update_saved_reply(
+    reply_id: uuid.UUID,
+    body: SavedReplyRequest,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    return await SavedReplyService.update(
+        ctx.session,
+        ctx.tenant_id,
+        reply_id,
+        actor_user_id=ctx.user.id,
+        title=body.title,
+        shortcut=body.shortcut,
+        body=body.body,
+        channels=body.channels,
+    )
+
+
+@router.delete("/inbox/saved-replies/{reply_id}")
+async def delete_saved_reply(
+    reply_id: uuid.UUID,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    await SavedReplyService.delete(ctx.session, ctx.tenant_id, reply_id, actor_user_id=ctx.user.id)
+    return {"ok": True}
+
+
+@router.post("/inbox/saved-replies/{reply_id}/use")
+async def use_saved_reply(
+    reply_id: uuid.UUID,
+    body: SavedReplyUseRequest,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    """Render one reply into the composer; sending stays a human action."""
+    return await SavedReplyService.use(
+        ctx.session, ctx.tenant_id, reply_id, customer_name=body.customer_name
+    )
+
+
+@router.get("/inbox/automation")
+async def get_inbox_automation(
+    ctx: TenantContext = Depends(require_permission("conversations:read")),
+):
+    return await InboxAutomationService.get(ctx.session, ctx.tenant_id)
+
+
+@router.put("/inbox/automation")
+async def put_inbox_automation(
+    body: InboxAutomationRequest,
+    ctx: TenantContext = Depends(require_permission("settings:write")),
+):
+    return await InboxAutomationService.put(
+        ctx.session, ctx.tenant_id, actor_user_id=ctx.user.id, payload=body.model_dump()
+    )
+
+
+@router.get("/conversations/{conversation_id}/consent")
+async def conversation_consent(
+    conversation_id: uuid.UUID,
+    ctx: TenantContext = Depends(require_permission("conversations:read")),
+):
+    conversation = await ConversationService.resolve_conversation_for_read(
+        ctx.session, ctx.tenant_id, conversation_id
+    )
+    await _ensure_channel_access(ctx, conversation)
+    return await ConversationConsentService.state(ctx.session, ctx.tenant_id, conversation)
+
+
+@router.post("/conversations/{conversation_id}/consent")
+async def record_conversation_consent(
+    conversation_id: uuid.UUID,
+    body: ConversationConsentRequest,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    conversation = await ConversationService.resolve_conversation_for_read(
+        ctx.session, ctx.tenant_id, conversation_id
+    )
+    await _ensure_channel_access(ctx, conversation)
+    return await ConversationConsentService.record(
+        ctx.session,
+        ctx.tenant_id,
+        conversation,
+        actor_user_id=ctx.user.id,
+        granted=body.granted,
+        method=body.method,
+        note=body.note,
+    )
+
+
+@router.post("/conversations/{conversation_id}/product-card", status_code=201)
+async def send_product_card(
+    conversation_id: uuid.UUID,
+    body: ProductCardRequest,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    conversation = await ConversationService.resolve_conversation_for_read(
+        ctx.session, ctx.tenant_id, conversation_id
+    )
+    await _ensure_channel_access(ctx, conversation)
+    await _ensure_channel_send(ctx, conversation)
+    return await ProductCardService.send(
+        ctx.session,
+        ctx.tenant_id,
+        conversation,
+        actor_user_id=ctx.user.id,
+        variant_id=body.variant_id,
+        lang=body.lang,
+        note=body.note,
+    )
+
+
+@router.get("/inbox/report")
+async def inbox_report(
+    days: Annotated[int, Query()] = 30,
+    ctx: TenantContext = Depends(require_permission("conversations:read")),
+):
+    return await InboxReportService.report(
+        ctx.session, ctx.tenant_id, days=days, channels=await _allowed_channels(ctx)
+    )
+
+
+@router.get("/inbox/report.csv")
+async def inbox_report_csv(
+    days: Annotated[int, Query()] = 30,
+    ctx: TenantContext = Depends(require_permission("conversations:read")),
+):
+    """The same report as CSV (BOM so Excel reads the Arabic names)."""
+    import csv
+    import io
+
+    from fastapi.responses import Response
+
+    report = await InboxReportService.report(
+        ctx.session, ctx.tenant_id, days=days, channels=await _allowed_channels(ctx)
+    )
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["section", "key", "value", "extra"])
+    for key, value in report["summary"].items():
+        writer.writerow(["summary", key, value, ""])
+    for key, value in report["first_response"].items():
+        writer.writerow(["first_response", key, value, ""])
+    for row in report["by_channel"]:
+        writer.writerow(["channel", row["channel"], row["inbound"], row["replies"]])
+    for row in report["by_agent"]:
+        # A teammate name starting with = + - @ would run as a formula
+        # when the owner opens the export in Excel.
+        name = str(row["name"])
+        if name[:1] in ("=", "+", "-", "@", "\t", "\r"):
+            name = "'" + name
+        writer.writerow(["agent", name, row["replies"], row["conversations"]])
+    await ConversationService.audit(
+        ctx.session, ctx.tenant_id, ctx.user.id, "inbox.report.exported", str(days)
+    )
+    return Response(
+        content="\ufeff" + buffer.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="inbox-report-{days}d.csv"'},
+    )

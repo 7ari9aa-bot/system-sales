@@ -185,6 +185,24 @@ export function useI18n() {
   return ctx;
 }
 
+/** Translate outside a provider (ChannelChat renders with a lang prop and
+ * no I18nProvider in its fidelity tests). Uses the already-loaded
+ * dictionaries; the app preloads the active language before first render
+ * and tests preload both. */
+export function translate(lang, key, varsOrFallback) {
+  const dict = DICTS[lang] || DICTS.en || {};
+  let str = dict[key] ?? DICTS.en?.[key];
+  if (str == null) {
+    str = typeof varsOrFallback === "string" ? varsOrFallback : key;
+  }
+  if (varsOrFallback && typeof varsOrFallback === "object") {
+    str = str.replace(/\{(\w+)\}/g, (_, k2) =>
+      varsOrFallback[k2] != null ? String(varsOrFallback[k2]) : `{${k2}}`
+    );
+  }
+  return str;
+}
+
 export function useT() {
   return useI18n().t;
 }
