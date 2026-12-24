@@ -242,22 +242,25 @@ export default function PurchaseFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={requestClose}>
-      <DialogContent dir={dir} className="flex max-h-[94vh] w-[calc(100vw-1rem)] max-w-6xl flex-col overflow-y-auto scroll-slim lg:overflow-hidden bg-surface-subtle [&>*]:min-w-0">
+      <DialogContent dir={dir} className="flex max-h-[94vh] w-[calc(100vw-1rem)] max-w-6xl flex-col overflow-y-auto scroll-slim bg-surface-subtle [&>*]:min-w-0">
         <DialogHeader className="shrink-0">
           <DialogTitle className="font-heading text-base">
             {initial ? t("pur.editDraft", "تعديل المسودة") : t("pur.new", "تسجيل توريد جديد")}
           </DialogTitle>
           <DialogDescription className="sr-only">{t("pur.subtitle", "مدخل البضاعة الوحيد")}</DialogDescription>
           {/* Mode FIRST: the one decision that changes what saving does. */}
-          <div className="grid grid-cols-2 gap-2 pt-1" role="radiogroup" aria-label={t("pur.modeReceive", "وصلت بضاعة")}>
+          <p className="pt-1 text-[12px] font-bold">{t("pur.modeQuestion", "البضاعة وصلت المحل، أم ما زالت طلبًا عند المورد؟")}</p>
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("pur.modeQuestion", "البضاعة وصلت المحل، أم ما زالت طلبًا عند المورد؟")}>
             {[
-              ["receive", t("pur.modeReceive", "وصلت بضاعة"), t("pur.modeReceiveHint", "تدخل المخزن والتكلفة الآن")],
-              ["order", t("pur.modeOrder", "طلبت من مورد"), t("pur.modeOrderHint", "مسودة لا تحرّك كمية حتى الاستلام")],
+              ["receive", t("pur.modeReceive", "وصلت بضاعة"), t("pur.modeReceiveHint", "استلمتها فعلًا: الكمية تدخل المخزن الآن وتُسجَّل مديونية المورد")],
+              ["order", t("pur.modeOrder", "طلبت من مورد"), t("pur.modeOrderHint", "لم تصل بعد: طلب فقط، لا كمية في المخزن ولا مديونية حتى الاستلام")],
             ].map(([key, label, hint]) => (
               <button key={key} type="button" role="radio" aria-checked={mode === key} disabled={Boolean(initial)}
                 onClick={() => setMode(key)}
-                className={`rounded-lg border px-3 py-2 text-start transition-colors ${mode === key ? "border-primary bg-primary-soft" : "border-border bg-surface hover:bg-muted"}`}>
-                <span className="block text-sm font-bold">{label}</span>
+                className={`rounded-lg border-2 px-3 py-2 text-start transition-colors ${mode === key ? "border-primary bg-primary-soft ring-2 ring-primary/40" : "border-border bg-surface opacity-70 hover:bg-muted hover:opacity-100"}`}>
+                <span className="flex items-center gap-2 text-sm font-bold">{label}
+                  {mode === key && <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-white">{t("pur.modeSelected", "المختار")}</span>}
+                </span>
                 <span className="block text-[11px] text-muted-foreground">{hint}</span>
               </button>
             ))}
@@ -565,15 +568,15 @@ export default function PurchaseFormDialog({
                     </SelectContent>
                   </Select>
                 ))}
-                {field(t("pur.date", "تاريخ التوريد"),
-                  <Input type="date" className="num" aria-label={t("pur.date", "تاريخ التوريد")} value={form.date} onChange={(e) => set("date", e.target.value)} />)}
+                {field(mode === "order" ? t("pur.orderDate", "تاريخ الطلب") : t("pur.receiveDate", "تاريخ الاستلام"),
+                  <Input type="date" className="num" aria-label={mode === "order" ? t("pur.orderDate", "تاريخ الطلب") : t("pur.receiveDate", "تاريخ الاستلام")} value={form.date} onChange={(e) => set("date", e.target.value)} />)}
               </div>
               {activeWarehouses.length === 0 && <p className="text-[11px] text-muted-foreground">{t("pur.noWarehouse", "لا يوجد مخزن ظاهر بعد")}</p>}
               <div className="grid grid-cols-2 gap-2">
-                {field(t("pur.invoiceRef", "رقم فاتورة المورد"),
+                {mode === "receive" && field(t("pur.invoiceRef", "رقم فاتورة المورد"),
                   <Input value={form.supplierInvoiceRef} maxLength={64} onChange={(e) => set("supplierInvoiceRef", e.target.value)}
                     aria-label={t("pur.invoiceRef", "رقم فاتورة المورد")} />)}
-                {field(t("pur.invoiceDate", "تاريخ فاتورة المورد"),
+                {mode === "receive" && field(t("pur.invoiceDate", "تاريخ فاتورة المورد"),
                   <Input type="date" className="num" value={form.supplierInvoiceDate} onChange={(e) => set("supplierInvoiceDate", e.target.value)}
                     aria-label={t("pur.invoiceDate", "تاريخ فاتورة المورد")} />)}
                 {field(t("pur.vatRate", "ضريبة %"),

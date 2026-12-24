@@ -14,7 +14,7 @@ export default function LedgerStats({ stats, className, loading = false, variant
       <div
         data-testid="ledger-summary-strip"
         className={cn(
-          "grid grid-cols-2 divide-border rounded-2xl border border-border bg-card shadow-card lg:grid-cols-4 lg:divide-x lg:divide-x-reverse",
+          "grid grid-cols-2 divide-border rounded-2xl border border-border bg-surface-subtle shadow-card lg:grid-cols-4 lg:divide-x lg:divide-x-reverse",
           className
         )}
       >

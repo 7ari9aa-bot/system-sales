@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { MessageCircle, Instagram, MessagesSquare, MessageSquare, Send, Facebook, Loader2, Lock, SlidersHorizontal } from "lucide-react";
+import { MessageCircle, Instagram, MessagesSquare, MessageSquare, Send, Facebook, Loader2, Lock } from "lucide-react";
 import { CHANNELS } from "@/lib/channels";
 import { api } from "@/lib/api";
 import { translate } from "@/lib/i18n";
@@ -14,9 +13,10 @@ const ICONS = { MessageCircle, Instagram, MessagesSquare, MessageSquare, Send, F
  * huge empty column under them. The rail now earns its height: every
  * channel carries its connection status dot and unread count, and the
  * foot of the rail shows how many channels are connected, whether the
- * shop is inside its business hours, and the door to the inbox tools
- * (saved replies, greeting/away, report). Warm tint, never plain white;
- * it scrolls (thin) only when the channel list itself overflows.
+ * shop is inside its business hours. The rail keeps the inbox reference
+ * surface (no beige tint — HAMED 2026-12-24), channels spread over the
+ * height instead of clustering at the top over a void, and no settings
+ * door lives here (settings are in settings).
  */
 export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS, unreadByChannel = {}, lang = "ar" }) {
   const t = React.useCallback((key, vars) => translate(lang, key, vars), [lang]);
@@ -31,8 +31,8 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
   const connectedCount = channels.filter((ch) => ch.connected).length;
   const totalUnread = Object.values(unreadByChannel).reduce((sum, v) => sum + (Number(v) || 0), 0);
   return (
-    <div className="flex min-h-0 w-full flex-1 flex-col bg-[var(--warm-bg)] dark:bg-card" data-testid="channel-rail">
-    <nav aria-label={t("inbox.title")} className="scrollbar-thin flex flex-col items-center gap-1.5 overflow-y-auto overflow-x-hidden px-1 py-2">
+    <div className="flex min-h-0 w-full flex-1 flex-col border-s border-border bg-card" data-testid="channel-rail">
+    <nav aria-label={t("inbox.title")} className="scrollbar-thin flex min-h-0 flex-1 flex-col items-center justify-evenly gap-1.5 overflow-y-auto overflow-x-hidden px-1 py-2">
       {channels.map((ch) => {
         const Icon = ICONS[ch.icon] || MessageCircle;
         const isWhatsAppChannel = ch.id === "whatsapp";
@@ -57,7 +57,7 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
                 ? "text-muted-foreground/60 cursor-not-allowed"
                 : isActive
                   ? "text-white shadow-sm"
-                  : "text-muted-foreground hover:bg-[var(--warm-hover)] hover:text-foreground dark:hover:bg-surface"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:bg-surface"
             )}
             style={isActive && !locked ? { background: ch.accent } : undefined}
           >
@@ -72,7 +72,7 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
             ) : locked ? (
               <Lock aria-hidden="true" className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full bg-background p-px opacity-75" />
             ) : (
-              <span aria-hidden="true" data-testid={`channel-status-${ch.id}`} className="absolute bottom-1 right-1 h-2 w-2 rounded-full bg-[var(--warm-success-dot)] ring-2 ring-[var(--warm-bg)] dark:ring-card" />
+              <span aria-hidden="true" data-testid={`channel-status-${ch.id}`} className="absolute bottom-1 right-1 h-2 w-2 rounded-full bg-[var(--warm-success-dot)] ring-2 ring-card dark:ring-card" />
             )}
             {unread > 0 && (
               <span aria-label={`${unread} unread`} className="absolute -right-0.5 -top-0.5 min-w-[17px] rounded-full bg-[var(--tg-accent)] px-1 text-center text-[9px] font-semibold leading-[17px] tabular-nums text-white shadow-sm">
@@ -83,8 +83,8 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
         );
       })}
     </nav>
-    <div className="mt-auto flex flex-col items-center gap-2 border-t border-[var(--warm-border-rail)] px-1 py-2.5 text-center dark:border-border">
-      <span data-testid="rail-connected-count" title={t("inboxTools.rail.connected", { count: connectedCount })} className="text-[10px] font-semibold leading-4 text-[var(--warm-text)] dark:text-muted-foreground">
+    <div className="mt-auto flex flex-col items-center gap-2 border-t border-border px-1 py-2.5 text-center">
+      <span data-testid="rail-connected-count" title={t("inboxTools.rail.connected", { count: connectedCount })} className="text-[10px] font-semibold leading-4 text-muted-foreground">
         {connectedCount}/{channels.length}
         <span className="block font-normal">{t("channels.connected")}</span>
       </span>
@@ -97,9 +97,6 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
           {openNow ? t("inboxTools.rail.open") : t("inboxTools.rail.closed")}
         </span>
       )}
-      <Link to="/settings/channels/inbox-tools" data-testid="rail-inbox-tools" title={t("inboxTools.rail.tools")} aria-label={t("inboxTools.rail.tools")} className="grid h-9 w-9 place-items-center rounded-xl text-[var(--warm-text)] transition-colors hover:bg-[var(--warm-hover)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-muted-foreground dark:hover:bg-surface">
-        <SlidersHorizontal className="h-[17px] w-[17px]" />
-      </Link>
     </div>
     </div>
   );

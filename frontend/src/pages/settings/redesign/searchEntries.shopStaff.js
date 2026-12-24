@@ -239,7 +239,7 @@ export const shopStaffSearchEntries = [
   // ---- v2 audit homes ----
   { id: "shop-tenant-name", label: "اسم النشاط في النظام", helper: "مختلف عن اسم المحل في الفاتورة.", synonyms: ["اسم النشاط", "اسم البراند", "brand name", "tenant name"], route: "/settings/shop", controlId: "shop-tenant-name" },
   { id: "shop-inventory", label: "المخزون والطلبات", helper: "الحجز التلقائي والراكد ومواعيد خصم المخزون.", synonyms: ["مخزون", "حجز", "راكد", "inventory", "stock"], route: "/settings/shop/inventory", controlId: "reg-inventory-auto-reserve" },
-  { id: "shop-purchasing", label: "المشتريات", helper: "اعتماد أمر الشراء والاستلام.", synonyms: ["مشتريات", "أمر شراء", "purchasing", "purchase order"], route: "/settings/shop/purchasing", controlId: "reg-purchasing-approval-required" },
+  { id: "shop-purchasing", label: "المشتريات", helper: "الاستلام الجزئي وإعدادات الشراء.", synonyms: ["مشتريات", "أمر شراء", "purchasing", "purchase order"], route: "/settings/shop/purchasing", controlId: "reg-purchasing-allow-partial-receipt" },
   { id: "shop-catalog", label: "المنتجات: الرمز والمقاسات", helper: "صيغة SKU ونظام المقاسات والمتغيرات.", synonyms: ["SKU", "رمز المنتج", "نظام المقاسات", "متغيرات"], route: "/settings/shop/catalog", controlId: "reg-catalog-sku-format" },
   { id: "shop-policies", label: "سياسات المحل", helper: "الضمان والإلغاء والشحن وطريقة الطلب.", synonyms: ["ضمان", "إلغاء", "شحن", "سياسة الشحن", "warranty", "shipping policy"], route: "/settings/shop/policies", controlId: "policy-warranty" },
   { id: "staff-require-2fa", label: "إلزام المصادقة الثنائية", helper: "يجب على جميع الأعضاء تفعيل التحقق بخطوتين.", synonyms: ["مصادقة ثنائية", "تحقق بخطوتين", "2FA", "two factor"], route: "/settings/staff/policy", controlId: "reg-team-require-2fa" },

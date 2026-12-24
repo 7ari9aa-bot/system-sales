@@ -52,7 +52,8 @@ describe("purchases 100% screens", () => {
     const html = draw(<PurchaseFormDialog open onOpenChange={() => {}} suppliers={[supplier]} catalog={[]}
       warehouses={[{ id: "w1", name: "الرئيسي", is_active: true }]} onSubmit={() => {}} pending={false} error={null} />);
     for (const text of ["وصلت بضاعة", "طلبت من مورد", "بند بند", "سيريا / دستة", "موديل جديد",
-      "رقم فاتورة المورد", "ضريبة %", "أجل الدفع (أيام)", "تاريخ الاستحقاق", "حفظ واستلام البضاعة"]) {
+      "رقم فاتورة المورد", "ضريبة %", "أجل الدفع (أيام)", "تاريخ الاستحقاق", "حفظ واستلام البضاعة",
+      "البضاعة وصلت المحل، أم ما زالت طلبًا عند المورد؟", "المختار", "تاريخ الاستلام"]) {
       expect(html).toContain(text);
     }
     expect(html).not.toContain("372px");
@@ -87,7 +88,7 @@ describe("purchases 100% screens", () => {
     expect(html).not.toContain("372px");
   });
 
-  it("page: compact header, summary once, no hero image, table surface", () => {
+  it("page: compact hero image, summary once, table surface", () => {
     const html = renderToStaticMarkup(
       <QueryClientProvider client={new QueryClient()}>
         <I18nProvider forceLang="ar">
@@ -98,7 +99,10 @@ describe("purchases 100% screens", () => {
     expect(html).toContain("المشتريات");
     expect(html).toContain("تسجيل توريد جديد");
     expect(html).toContain("المستحق");
-    expect(html).not.toContain("base44");
+    expect(html).toContain("base44"); // HAMED: page images stay, compact
+    expect(html).toContain("min-h-[92px]");
+    expect(html).toContain('aria-label="حالة الاستلام"');
+    expect(html).toContain('aria-label="حالة الدفع"');
     expect(html).not.toContain("جدول فواتير التوريد");
   });
 

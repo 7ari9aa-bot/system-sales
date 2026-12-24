@@ -26,7 +26,7 @@ describe("openShiftFlow (what the Start Day button does)", () => {
     boot.mockResolvedValue({ id: "reg-new" });
     await openShiftFlow({ openingCash: "150" });
     expect(boot).toHaveBeenCalledTimes(1);
-    expect(pos.openDay).toHaveBeenCalledWith("reg-new", "150");
+    expect(pos.openDay).toHaveBeenCalledWith("reg-new", "150", undefined);
   });
 
   it("one-till shop: starts the day on it without asking, and does not bootstrap again", async () => {
@@ -34,7 +34,7 @@ describe("openShiftFlow (what the Start Day button does)", () => {
     pos.listSessions.mockResolvedValue([]);
     await openShiftFlow({ openingCash: "0" });
     expect(boot).not.toHaveBeenCalled();
-    expect(pos.openDay).toHaveBeenCalledWith("reg-1", "0");
+    expect(pos.openDay).toHaveBeenCalledWith("reg-1", "0", undefined);
   });
 
   it("the balance is REQUIRED: blank or invalid never reaches the server", async () => {
@@ -50,7 +50,7 @@ describe("openShiftFlow (what the Start Day button does)", () => {
     pos.listRegisters.mockResolvedValue([reg("reg-1"), reg("reg-2")]);
     pos.listSessions.mockResolvedValue([day("s0", "reg-1")]);
     await openShiftFlow({ openingCash: "5" });
-    expect(pos.openDay).toHaveBeenCalledWith("reg-2", "5");
+    expect(pos.openDay).toHaveBeenCalledWith("reg-2", "5", undefined);
   });
 
   it("two free registers and no pick: asks instead of guessing, backend untouched", async () => {
@@ -64,7 +64,7 @@ describe("openShiftFlow (what the Start Day button does)", () => {
     pos.listRegisters.mockResolvedValue([reg("reg-1"), reg("reg-2")]);
     pos.listSessions.mockResolvedValue([]);
     await openShiftFlow({ openingCash: "5", registerId: "reg-2" });
-    expect(pos.openDay).toHaveBeenCalledWith("reg-2", "5");
+    expect(pos.openDay).toHaveBeenCalledWith("reg-2", "5", undefined);
   });
 
   it("a pick whose day started meanwhile is refused with a clear message", async () => {

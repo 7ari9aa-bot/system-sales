@@ -130,7 +130,9 @@ test("channel rail shows status, unread, connected count, open-now and tools doo
   expect(screen.getByTestId("rail-connected-count").textContent).toContain("1/2");
   expect(screen.getByTestId("rail-total-unread").textContent).toBe("4");
   expect(await screen.findByTestId("rail-open-now")).toBeTruthy();
-  expect(screen.getByTestId("rail-inbox-tools").getAttribute("href")).toBe("/settings/channels/inbox-tools");
-  // The rail is warm-tinted, never plain white, and its list scrolls thin.
-  expect(screen.getByTestId("channel-rail").className).toContain("bg-[var(--warm-bg)]");
+  // HAMED 2026-12-24: no settings door in the rail, no beige tint —
+  // the rail matches the inbox reference surface.
+  expect(screen.queryByTestId("rail-inbox-tools")).toBeNull();
+  expect(screen.getByTestId("channel-rail").className).toContain("bg-card");
+  expect(screen.getByTestId("channel-rail").className).not.toContain("warm-bg");
 });

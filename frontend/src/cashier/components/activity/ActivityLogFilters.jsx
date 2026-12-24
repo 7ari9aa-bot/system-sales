@@ -33,6 +33,7 @@ export default function ActivityLogFilters({
 }) {
   const t = useOptionalT();
   const lang = useOptionalLang();
+  const dateLang = lang === "en" ? "en-GB" : "ar-EG";
   const uid = useId();
   const [viewName, setViewName] = useState("");
   const L = (k, ar, vars) => localize(t, `cashier.activity.${k}`, ar, vars);
@@ -136,12 +137,12 @@ export default function ActivityLogFilters({
         <div className="grid grid-cols-2 gap-2">
           <div>
             <Label htmlFor={`${uid}-from`} className={FIELD_LABEL}>{L("filter.from", "من تاريخ")}</Label>
-            <Input id={`${uid}-from`} type="date" value={from} max={to || undefined}
+            <Input id={`${uid}-from`} type="date" lang={dateLang} value={from} max={to || undefined}
               onChange={(e) => { onPreset("custom"); onFrom(e.target.value); }} className={FIELD} />
           </div>
           <div>
             <Label htmlFor={`${uid}-to`} className={FIELD_LABEL}>{L("filter.to", "إلى تاريخ")}</Label>
-            <Input id={`${uid}-to`} type="date" value={to} min={from || undefined}
+            <Input id={`${uid}-to`} type="date" lang={dateLang} value={to} min={from || undefined}
               onChange={(e) => { onPreset("custom"); onTo(e.target.value); }} className={FIELD} />
           </div>
         </div>

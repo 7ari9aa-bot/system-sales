@@ -310,7 +310,7 @@ describe("opening balance: required, and checked before any request", () => {
   it("startDay sends the cleaned balance and returns the session", async () => {
     pos.openDay.mockResolvedValue({ started: true, session: SESSION });
     expect(await startDay("r1", "٢٥٠٫٥٠")).toEqual({ ...SESSION, tender: null });
-    expect(pos.openDay).toHaveBeenCalledWith("r1", "250.50");
+    expect(pos.openDay).toHaveBeenCalledWith("r1", "250.50", undefined);
   });
 
   it("startDay hands back the rules of the till it just opened", async () => {

@@ -71,11 +71,11 @@ export default function DataTable({
   }
 
   return (
-    <div className={cn("relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border shadow-card border-border bg-card", className)}>
+    <div className={cn("relative flex min-h-0 flex-col overflow-hidden rounded-2xl border shadow-card border-border bg-card", isEmpty && minRows === 0 ? "flex-none" : "flex-1", className)}>
       {toolbar && <div className={cn("border-b border-border px-2.5 py-1.5", toolbarClassName)}>{toolbar}</div>}
 
       <div
-        className="relative min-h-0 flex-1 overflow-auto scroll-slim"
+        className={cn("relative min-h-0 overflow-auto scroll-slim", isEmpty && minRows === 0 ? "h-[190px] flex-none" : "flex-1")}
         style={{ maxHeight: minRows > 0 && sorted.length > minRows ? TABLE_SCROLL_MAX_HEIGHT_PX : undefined }}
         data-testid={isLoading ? "data-table-loading" : undefined}
         role={isLoading ? "status" : undefined}

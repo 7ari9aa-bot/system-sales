@@ -6,6 +6,7 @@ import { Button } from "@/cashier/components/ui/button";
 import ConfirmDialog from "@/cashier/components/ui-kit/ConfirmDialog";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
 import PurchaseFilters from "@/cashier/components/purchases/PurchaseFilters";
+import PageHero from "@/cashier/components/ui-kit/PageHero";
 import purchaseColumns from "@/cashier/components/purchases/purchaseColumns";
 import PurchaseFormDialog from "@/cashier/components/purchases/PurchaseFormDialog";
 import PurchaseDetailsDialog from "@/cashier/components/purchases/PurchaseDetailsDialog";
@@ -30,14 +31,17 @@ import { shopToday } from "@/cashier/lib/period";
 import { fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { useOptionalT } from "@/lib/i18n";
 
-// Warm ledger surface (no pure white, no dark hero): the table is the big
+const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/eb4cf191f_generated_image.png";
+const HERO_ALT = "صناديق بضاعة جديدة تصل إلى مخزن البوتيك";
+
+// Warm ledger surface (no pure white): the table is the big
 // surface and fills the remaining height; its own thin scrollbar appears
 // only on overflow.
 const TABLE_SURFACE =
   "ledger-rows overflow-hidden rounded-lg border border-border bg-surface-subtle !shadow-none [&_thead_tr]:bg-muted [&_thead_tr:hover]:bg-muted [&_tbody_tr]:border-b [&_tbody_tr]:border-border [&_tbody_tr:hover]:bg-surface";
 
 /**
- * Purchases — the sole goods entry. Compact header (no hero), one filter
+ * Purchases — the sole goods entry. Compact hero image, one filter
  * line, summary stated ONCE, table fills the height. Invoice and supplier
  * profiles are deep-linked (?invoice=<id> / ?supplier=<id>) and cross-link.
  */
@@ -231,12 +235,10 @@ export default function PurchasesPage() {
 
   return (
     <div dir={dir} className="flex h-full min-h-0 flex-col gap-2 bg-muted/40 p-2 text-foreground sm:p-3">
-      {/* Compact header — no hero waste on a daily work page */}
-      <header className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <h1 className="font-heading text-lg font-bold leading-tight">{t("pur.title", "المشتريات")}</h1>
-          <p className="truncate text-[12px] text-muted-foreground">{t("pur.subtitle", "مدخل البضاعة الوحيد: توريدات، مستحق للموردين، واستلام")}</p>
-        </div>
+      {/* Compact hero image like the other ledger pages (HAMED: images stay) */}
+      <PageHero compact image={HERO_IMAGE} imageAlt={HERO_ALT}
+        title={t("pur.title", "المشتريات")}
+        description={t("pur.subtitle", "مدخل البضاعة الوحيد: توريدات، مستحق للموردين، واستلام")}>
         <Button variant="outline" className="h-10 bg-surface-subtle" disabled={exporting} onClick={exportPurchasesCsv}>
           <Download className="h-4 w-4" />{t("pur.exportCsv", "تصدير ملف CSV")}
         </Button>
@@ -246,7 +248,7 @@ export default function PurchasesPage() {
           onClick={() => { createOrder.reset(); setEditing(null); setFormOpen(true); }}>
           <Plus className="h-4 w-4" />{t("pur.new", "تسجيل توريد جديد")}
         </Button>
-      </header>
+      </PageHero>
 
       {partialLoad && (
         <div role="alert" className={WARN_ALERT}>
@@ -273,7 +275,7 @@ export default function PurchasesPage() {
       />
 
       {/* Summary ONCE: owed is the big number; alerts + aging ride the same strip */}
-      <div className={`${CARD} scroll-slim flex items-center gap-4 overflow-x-auto px-3 py-2`}>
+      <div className={`${CARD} scroll-slim flex w-fit max-w-full flex-wrap items-center gap-x-5 gap-y-1 overflow-x-auto px-3 py-2`}>
         <div className="shrink-0 rounded-md bg-primary-soft px-3 py-1">
           <p className="text-[11px] text-muted-foreground">{t("pur.due", "المستحق")}</p>
           <p className="num font-heading text-xl font-bold leading-tight">{summaryQuery.isLoading || !summary ? "…" : fmtMoney(summary.openPayable)}</p>
@@ -300,7 +302,7 @@ export default function PurchasesPage() {
             </p>
           </div>
         )}
-        <div className="ms-auto flex shrink-0 flex-col gap-0.5 text-[12px] font-semibold">
+        <div className="flex shrink-0 flex-col gap-0.5 text-[12px] font-semibold empty:hidden">
           {overdueDocs.length > 0 && (
             <span className="flex items-center gap-1 text-destructive">
               <AlertTriangle className="h-3.5 w-3.5" />

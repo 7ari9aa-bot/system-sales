@@ -13,7 +13,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { useAuth } from "@/lib/AuthContext";
+import { useOptionalAuth } from "@/lib/AuthContext";
 import { useSettings } from "@/components/settings/useSettings";
 import { playSynthTone, previewSynthTone } from "@/lib/notificationToneSynth";
 import {
@@ -29,7 +29,7 @@ import {
 } from "@/lib/notificationSounds";
 
 export function useNotificationSounds() {
-  const { user } = useAuth();
+  const { user } = useOptionalAuth() ?? {};
   // User scope, the caller's own id: a user setting can only be changed by its user.
   const settings = useSettings({ domain: "notifications", scope: "user", scopeId: user?.id ?? null });
   const { setValue, reload } = settings;
