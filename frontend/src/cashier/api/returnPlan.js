@@ -82,7 +82,32 @@ export function estimateRefundMinor(saleDetail, lines) {
 export const estimateRefund = (saleDetail, lines) => fromMinor(estimateRefundMinor(saleDetail, lines));
 
 /**
- * The five conditions a returned piece can come back in, and what each does to stock. The server
+ * Per-tender refund preview, mirroring the backend allocation (cash first, then the
+ * tenders in the order taken, never more than a tender collected) so the cashier can
+ * tell the customer before recording: "700 cash now, 520 back to the card".
+ * Card/wallet slices wait for the terminal reference; on-account value is not cash.
+ * An estimate: prior partial refunds already consumed part of a tender server-side.
+ */
+export function refundPreview(saleDetail, lines) {
+  let remaining = estimateRefundMinor(saleDetail, lines);
+  if (remaining <= 0) return [];
+  const tenders = (saleDetail?.tenders ?? []).filter((t) => t.provider !== "exchange_credit");
+  const ordered = [...tenders.filter((t) => t.method === "cash"), ...tenders.filter((t) => t.method !== "cash")];
+  const out = [];
+  for (const t of ordered) {
+    if (remaining <= 0) break;
+    const take = Math.min(remaining, toMinor(t.amount ?? "0"));
+    if (take <= 0) continue;
+    remaining -= take;
+    out.push({ method: t.method, amount: Number(fromMinor(take)), pending: ["card", "wallet"].includes(t.method) });
+  }
+  if (remaining > 0) out.push({ method: "uncollected", amount: Number(fromMinor(remaining)), pending: false });
+  return out;
+}
+
+/**
+ * The four conditions a returned piece can come back in (a piece bound for the supplier
+ * is "quarantine" until the supplier-returns page documents it — never a fifth path), and what each does to stock. The server
  * owns the effect (``PosService._restock_returned``); these labels only tell the cashier the truth
  * before the piece is accepted, so a torn shirt is never silently put back on the rail.
  */
@@ -91,7 +116,6 @@ export const CONDITIONS = [
   { value: "quarantine", label: "تحت الفحص", labelEn: "Under inspection", effect: "تُحتسب في المخزن لكنها غير متاحة للبيع", effectEn: "Counted in stock but not available for sale" },
   { value: "damaged", label: "تالفة", labelEn: "Damaged", effect: "تُحتسب في المخزن ومعزولة، غير متاحة للبيع", effectEn: "Counted in stock and quarantined, not available for sale" },
   { value: "writeoff", label: "شطب", labelEn: "Write-off", effect: "لا ترجع إلى المخزون إطلاقاً", effectEn: "Never goes back into stock" },
-  { value: "supplier", label: "ترجع للمورد", labelEn: "Return to supplier", effect: "لا ترجع إلى المخزون", effectEn: "Does not go back into stock" },
 ];
 
 export const conditionLabel = (value, lang = "ar") => {

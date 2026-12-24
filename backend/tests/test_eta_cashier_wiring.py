@@ -392,6 +392,24 @@ class TestReturnAndExchange:
         )
         assert returned["receipt_number"] and await _docs(db, tid) == []
 
+    async def test_a_void_issues_a_return_e_receipt_referencing_the_original(self, db, tenant_ctx):
+        # A sent receipt cannot be deleted at ETA, only reversed by a return receipt:
+        # voiding without one left the sale live at the Tax Authority.
+        import json
+
+        tid = tenant_ctx.tenant_id
+        _, shift, variant, ctx = await _shop(db, tid)
+        sold = await _sell(db, tid, shift, variant, ctx, qty=2)
+        voided = await PosService.void_sale(
+            db, tid, shift.id, order_id=sold["order_id"], reason="wrong size rung up"
+        )
+        sale_doc, void_doc = await _docs(db, tid)
+        assert void_doc.document_type == "return_receipt"
+        assert void_doc.invoice_number == voided["void_receipt_number"]
+        body = json.loads(void_doc.raw_payload)
+        assert body["header"]["referenceUUID"] == sale_doc.invoice_hash
+        assert Decimal(str(body["totalAmount"])) == Decimal("228")
+
     async def test_an_exchange_sends_the_return_half_before_the_new_sale(self, db, tenant_ctx):
         tid = tenant_ctx.tenant_id
         _, shift, variant, ctx = await _shop(db, tid)

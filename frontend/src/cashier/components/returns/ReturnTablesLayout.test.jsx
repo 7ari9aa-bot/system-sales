@@ -8,7 +8,7 @@ import ReturnOriginalTable from "./ReturnOriginalTable";
 import ReturnSettlementBar from "./ReturnSettlementBar";
 import ReturnTotalsBar from "./ReturnTotalsBar";
 import ReturnHeaderBar from "./ReturnHeaderBar";
-import { RETURNS_VISIBLE_ROWS, RETURN_TABLE_HEIGHT_PX, RETURN_TABLE_SCROLL_HEIGHT_PX } from "./returnTableLayout";
+import { RETURNS_VISIBLE_ROWS } from "./returnTableLayout";
 
 const line = { key: "v1", variantId: "v1", name: "قميص", barcode: "SKU-0001-0101", code: "SKU-0001-0101", qty: 2, maxQty: 2, returnQty: 1, unitNet: 270, total: 540, size: "", color: "", restock: null };
 const wrap = (node) => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>);
@@ -40,15 +40,13 @@ describe("return tables share one 10-row layout", () => {
     expect(rowCount(h)).toBe(RETURNS_VISIBLE_ROWS);
   });
 
-  it("both tables are one fixed height with all 10 rows visible, never shrunk", () => {
+  it("both tables fill their column and scroll internally, no fixed height", () => {
     const original = wrap(<ReturnOriginalTable invoice={invoice} lines={[line]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />);
     const items = wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />);
-    expect(RETURN_TABLE_SCROLL_HEIGHT_PX).toBe((RETURNS_VISIBLE_ROWS + 2) * 32);
-    expect(RETURN_TABLE_HEIGHT_PX).toBe(40 + RETURN_TABLE_SCROLL_HEIGHT_PX);
     for (const h of [original, items]) {
-      expect(h).toContain(`height:${RETURN_TABLE_HEIGHT_PX}px`);
-      expect(h).toContain(`height:${RETURN_TABLE_SCROLL_HEIGHT_PX}px`);
-      expect(h).not.toContain("max-height");
+      expect(h).toContain("min-h-0 flex-1");
+      expect(h).toContain("overflow-auto scroll-slim");
+      expect(h).not.toMatch(/height:\d+px/);
     }
   });
 
@@ -160,23 +158,17 @@ describe("the settlement summary box is compact", () => {
   });
 });
 
-describe("the returns page uses the shared row layout, not a viewport fill", () => {
-  it("the page passes the shared row count and no longer measures the viewport", () => {
-    const src = readFileSync(new URL("../../routes/_authed/returns.index.jsx", import.meta.url), "utf8");
-    expect(src).toContain("RETURNS_VISIBLE_ROWS");
-    expect(src).not.toContain("useFillRowCount");
-    // Tables never squeeze to fit the screen or the bars below them: no fixed-height
-    // page, no 1fr row splitting the available height between the two tables.
-    expect(src).not.toContain("overflow-hidden");
-    expect(src).not.toContain("grid-rows-[minmax(0,1fr)");
+describe("the returns page fills the screen, tables side by side from 1024px", () => {
+  it("page and shell carry the fixed work-surface geometry", () => {
+    for (const page of ["returns.index.jsx", "exchanges.index.jsx"]) {
+      const src = readFileSync(new URL(`../../routes/_authed/${page}`, import.meta.url), "utf8");
+      expect(src).toContain("RETURNS_VISIBLE_ROWS");
+      expect(src).toContain("min-[1024px]:grid-cols-2");
+      expect(src).toContain("h-full min-h-0");
+      expect(src).not.toContain("1800px");
+    }
     const shell = readFileSync(new URL("../../../components/dashboard/DashboardLayout.jsx", import.meta.url), "utf8");
-    // Sell (and, since Purchases 100%, the purchases ledger) is the fixed work
-    // surface; returns AND exchanges deliberately are not:
-    // their stacked fixed-size tables overflow a laptop viewport, so the page must scroll
-    // or the complete button is clipped off-screen with no scroll to reach it.
-    expect(shell).toContain("(pos|purchases)");
-    expect(shell).not.toContain("(pos|exchanges)");
-    expect(shell).not.toContain("(pos|returns");
+    expect(shell).toContain("(pos|purchases|returns|exchanges)");
   });
 
   it("the page carries the invoice's real customer name, never a hardcoded cash customer", () => {

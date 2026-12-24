@@ -4,7 +4,7 @@ import { newIntent, posApi } from "./posApi";
 
 vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: vi.fn(async () => ({ ok: true })) }));
 import { api } from "@/lib/api";
-import { sendReturn, tableLine, estimateRefund, estimateRefundMinor, returnErrorMessage, returnRequest, returnableLines, setQty, setLineRestock, setLineCondition, conditionSplit, lineRestock, returnSettlementSummary } from "./returnPlan";
+import { sendReturn, tableLine, estimateRefund, refundPreview, estimateRefundMinor, returnErrorMessage, returnRequest, returnableLines, setQty, setLineRestock, setLineCondition, conditionSplit, lineRestock, returnSettlementSummary } from "./returnPlan";
 
 const sale = (over = {}) => ({
   order: { id: "o1", grand_total: "340.00", discount_total: "20.00" },
@@ -401,5 +401,33 @@ describe("cash-only manual settlement figures", () => {
     });
     expect(text).toContain("آجل 60.00");
     expect(text).not.toContain("manual");
+  });
+});
+
+describe("refundPreview", () => {
+  const detail = {
+    order: { discount_total: "0" },
+    lines: [{ variant_id: "v1", quantity: 2, unit_price: "610.00", discount_pct: "0" }],
+    tenders: [
+      { method: "card", amount: "520.00" },
+      { method: "cash", amount: "700.00" },
+    ],
+  };
+  const lines = [{ variantId: "v1", returnQty: 2, unitPriceMinor: 61000, linePct: 0 }];
+  it("allocates cash first, card slice pending the terminal", () => {
+    expect(refundPreview(detail, lines)).toEqual([
+      { method: "cash", amount: 700, pending: false },
+      { method: "card", amount: 520, pending: true },
+    ]);
+  });
+  it("never exceeds what a tender collected; the rest is uncollected", () => {
+    const d = { ...detail, tenders: [{ method: "cash", amount: "100.00" }] };
+    expect(refundPreview(d, lines)).toEqual([
+      { method: "cash", amount: 100, pending: false },
+      { method: "uncollected", amount: 1120, pending: false },
+    ]);
+  });
+  it("empty when nothing is picked", () => {
+    expect(refundPreview(detail, [])).toEqual([]);
   });
 });

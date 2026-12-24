@@ -603,6 +603,9 @@ class PosReceiptReads:
                             "quantity": int(row.quantity),
                             "unit_price": str(row.unit_price),
                             "total": str(row.refund_total),
+                            # The log answers why/what-state without a detail fan-out.
+                            "reason": row.reason,
+                            "condition": row.condition,
                             "serial_codes": list(row.serial_codes or []),
                             "lot_id": str(row.lot_id) if row.lot_id else None,
                         }
@@ -633,6 +636,17 @@ class PosReceiptReads:
                     .scalars()
                     .all()
                 }
+        sold_by_names: dict = {}
+        seller_ids = {r.sold_by_user_id for r in rows if r.sold_by_user_id}
+        if seller_ids:
+            from app.modules.identity.models import User
+
+            sold_by_names = {
+                u.id: u.full_name
+                for u in (await session.execute(select(User).where(User.id.in_(list(seller_ids)))))
+                .scalars()
+                .all()
+            }
         out: list[dict] = []
         for r in rows:
             units, refunded = returned.get(r.order_id, (0, Decimal("0")))
@@ -659,6 +673,7 @@ class PosReceiptReads:
                     # the invoice out of sales totals, not count it as a sale.
                     "order_status": order.status if order else None,
                     "sold_by_user_id": (str(r.sold_by_user_id) if r.sold_by_user_id else None),
+                    "sold_by_name": sold_by_names.get(r.sold_by_user_id),
                     # Sales-log facts, so the log never fans out per invoice.
                     "grand_total": str(order.grand_total) if order else None,
                     "discount_total": str(order.discount_total) if order else None,

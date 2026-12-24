@@ -6,9 +6,9 @@ import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 import ColorSwatch from "@/cashier/components/ui-kit/ColorSwatch";
 import { fmtInt, fmtMoney, fmtMoneyOrDash } from "@/cashier/lib/format";
 import { cn } from "@/cashier/lib/utils";
-import { RETURNS_VISIBLE_ROWS, RETURN_TABLE_HEIGHT_PX, RETURN_TABLE_SCROLL_HEIGHT_PX } from "./returnTableLayout";
+import { RETURNS_VISIBLE_ROWS } from "./returnTableLayout";
 
-// Under an 860px container (a 1024 till, or one half of the 1800px two-table layout) the
+// Under an 860px container (a 1024 till, or one half of the side-by-side layout from 1024px) the
 // columns below switch to their narrow widths and headers may wrap at 10px instead of
 // truncating — the table fits its container, it never scrolls sideways to reach a column.
 const HCELL = "whitespace-nowrap border border-slate-700 bg-slate-800 px-0.5 py-1.5 text-[11px] text-slate-50 @max-[860px]:whitespace-normal @max-[860px]:py-0.5 @max-[860px]:text-[10px] @max-[860px]:leading-tight";
@@ -22,7 +22,7 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
   const rows = Array.from({ length: Math.max(RETURNS_VISIBLE_ROWS, lines.length) }, (_, index) => lines[index] ?? null);
 
   return (
-    <div className="flex min-w-0 shrink flex-col overflow-hidden rounded-2xl border shadow-card border-border bg-card" style={{ height: RETURN_TABLE_HEIGHT_PX }}>
+    <div className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border shadow-card border-border bg-card">
       <div className="flex h-10 shrink-0 flex-nowrap items-center justify-between gap-3 overflow-hidden border-b border-border bg-muted/40 px-2.5">
         <p className="font-heading text-[13px] font-bold">{t("cashier.returns.itemsTitle", "أصناف المرتجع")}</p>
         <p className="text-[11px] text-muted-foreground">
@@ -34,18 +34,18 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
           inside while the header and the totals footer stay pinned. Columns carry narrow
           container widths, so a narrow screen fits the whole table instead of scrolling it
           sideways or truncating headers. */}
-      <div className="@container shrink-0 overflow-auto scroll-slim" style={{ height: RETURN_TABLE_SCROLL_HEIGHT_PX }}>
-        <table className="w-full table-fixed border-collapse text-[13px]">
+      <div className="@container min-h-0 flex-1 overflow-auto scroll-slim">
+        <table className="ret-table w-full table-fixed border-collapse text-[13px]">
           <colgroup>
             <col className="w-[36px] @min-[860px]:w-[46px]" />
             <col className="w-[68px] @min-[860px]:w-[120px]" />
             <col />
             <col className="w-[48px] @min-[860px]:w-[52px]" />
             <col className="w-[52px] @min-[860px]:w-[84px]" />
-            <col className="w-[96px] @min-[860px]:w-[98px]" />
+            <col className="w-[96px] @max-[560px]:w-[76px] @min-[860px]:w-[98px]" />
             <col className="w-[64px] @min-[860px]:w-[92px]" />
             <col className="w-[64px] @min-[860px]:w-[92px]" />
-            <col className="w-[108px] @min-[860px]:w-[118px]" />
+            <col className="w-[108px] @max-[560px]:w-[78px] @min-[860px]:w-[118px]" />
             {/* Delete: 36 narrow still fits the 24px button + 4px cell padding, and
                 keeps the narrow total inside the 646px box with the name column >= 72px
                 after the size column widened to 48. */}

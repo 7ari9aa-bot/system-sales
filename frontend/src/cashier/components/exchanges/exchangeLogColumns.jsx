@@ -3,10 +3,11 @@ import StatusBadge from "@/cashier/components/ui-kit/StatusBadge";
 import { CELL_MAIN, CELL_NUM, CELL_SUB, TD, TH } from "@/cashier/components/ui-kit/ledgerStyles";
 import { fmtDateTime, fmtMoney } from "@/cashier/lib/format";
 import { settlementOf } from "@/cashier/api/exchangesLog";
+import { Printer } from "lucide-react";
 
 // أعمدة سجل الاستبدال: الرقم والتاريخ، الفاتورة الأصلية، الصنف المرتجع، البديل، قيمتيهما، الفرق، والتسوية.
 // الموظف وحالة المراجعة غير محفوظة في الباك فلا تُعرض؛ العميل محفوظ ويُعرض لأن البحث يعد به.
-export default function exchangeLogColumns() {
+export default function exchangeLogColumns(onPrint = null) {
   return [
     {
       key: "number",
@@ -54,5 +55,7 @@ export default function exchangeLogColumns() {
       },
     },
     { key: "settlement", header: "التسوية", headerClassName: TH, className: TD, render: (r) => <StatusBadge kind="settlement" value={settlementOf(r).kind} /> },
+    ...(onPrint ? [{ key: "print", header: "طباعة", headerClassName: TH, className: TD, align: "center",
+      render: (r) => (<button type="button" onClick={() => onPrint(r)} aria-label="إعادة طباعة مستند الاستبدال" className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border hover:bg-muted"><Printer className="h-3.5 w-3.5" /></button>) }] : []),
   ];
 }

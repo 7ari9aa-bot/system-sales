@@ -195,3 +195,15 @@
   opacity: 1;
   cursor: not-allowed;
 }
+
+/* Returns/exchange side by side from 1024px (HAMED): each table is ~362px there, so
+   secondary columns (index, code, colour, unit price) hide in a narrow container
+   instead of forcing sideways scroll; name/size/qty/total/action always stay. */
+@container (max-width: 560px) {
+  .cashier-root .ret-table th:nth-child(1), .cashier-root .ret-table td:nth-child(1),
+  .cashier-root .ret-table th:nth-child(2), .cashier-root .ret-table td:nth-child(2),
+  .cashier-root .ret-table th:nth-child(5), .cashier-root .ret-table td:nth-child(5),
+  .cashier-root .ret-table th:nth-child(7), .cashier-root .ret-table td:nth-child(7) { display: none; }
+  .cashier-root .ret-table col:nth-child(1), .cashier-root .ret-table col:nth-child(2),
+  .cashier-root .ret-table col:nth-child(5), .cashier-root .ret-table col:nth-child(7) { width: 0; }
+}

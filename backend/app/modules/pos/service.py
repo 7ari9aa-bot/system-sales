@@ -5611,7 +5611,7 @@ class PosService(PosReceiptReads):
 
     #: The states a returned garment can come back in. The condition, not the return itself,
     #: decides whether the unit is stock again and whether it can be sold.
-    RETURN_CONDITIONS = ("sellable", "quarantine", "damaged", "writeoff", "supplier")
+    RETURN_CONDITIONS = ("sellable", "quarantine", "damaged", "writeoff")
     #: Conditions where the goods are physically in the shop but NOT sellable: they are counted in
     #: `on_hand` and in `quarantined`, so availability (on_hand - quarantined - reserved) never
     #: offers them to a customer.
@@ -5626,6 +5626,11 @@ class PosService(PosReceiptReads):
             if raw in (None, ""):
                 continue
             value = str(raw).strip().lower()
+            if value == "supplier":
+                # Legacy clients: a piece bound for the supplier is quarantined in
+                # stock until the supplier-returns page documents it — it must never
+                # vanish from stock with no supplier-return document (HAMED model).
+                value = "quarantine"
             if value not in PosService.RETURN_CONDITIONS:
                 raise ValidationError(
                     f"condition must be one of {list(PosService.RETURN_CONDITIONS)}"
@@ -5865,21 +5870,19 @@ class PosService(PosReceiptReads):
           supplier claim.
         * ``writeoff`` — destroyed or lost. Nothing returns to stock: counting it would inflate the
           shelf and hide the loss.
-        * ``supplier`` — going back to the supplier. Also not stock.
+        A piece bound for the supplier is ``quarantine``: supplier returns are documented
+        only on the supplier-returns page, never by a customer-return condition.
         """
         from app.modules.inventory.services import BalanceServiceMixin, InventoryService
 
         condition = entry.get("condition") or "sellable"
+        if condition == "supplier":  # defensive: normalised earlier, never vanish
+            condition = "quarantine"
         codes = list(entry.get("serial_codes") or [])
-        if condition in {"writeoff", "supplier"}:
-            # Not stock, but the serial's story still ends here: writeoff is
-            # damaged, a supplier return is returned — neither is sellable.
+        if condition == "writeoff":
+            # Not stock, but the serial's story still ends here: damaged, not sellable.
             await PosService._set_serial_status(
-                session,
-                tenant_id,
-                entry["variant_id"],
-                codes,
-                "damaged" if condition == "writeoff" else "returned",
+                session, tenant_id, entry["variant_id"], codes, "damaged"
             )
             return False
         # Pin the shelf's pre-transaction sellable count before the
@@ -6208,6 +6211,9 @@ class PosService(PosReceiptReads):
             sold_by_user_id=actor_user_id,
         )
         await session.flush()
+        # A voided sale that was sent to ETA stays live at the Tax Authority unless a
+        # return e-receipt reverses it: a sent receipt cannot be deleted, only returned.
+        await PosService._issue_eta_receipt(session, tenant_id, pos_session, void_receipt)
         await add_outbox_event(
             session,
             aggregate_type="pos_session",

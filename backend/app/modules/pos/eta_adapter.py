@@ -1,4 +1,4 @@
-"""Turn a till document (sale, return, exchange half) into an ETA e-receipt context.
+"""Turn a till document (sale, return, void, exchange half) into an ETA e-receipt context.
 
 The till records goods and values, and nothing else the authority needs: no tax, no payment
 method, no registered item codes. This module is the ONE place that bridges the gap, and it never
@@ -304,7 +304,7 @@ async def build_context(
     original_uuid: str | None = None
     sold_at: datetime | None = None
     reference_less = False
-    if receipt.kind == "return":
+    if receipt.kind in ("return", "void"):
         sale = (
             await session.execute(
                 select(PosReceipt)
@@ -318,7 +318,7 @@ async def build_context(
             )
         ).scalar_one_or_none()
         if sale is None:
-            raise NotReady("the original sale receipt of this return was not found")
+            raise NotReady("the original sale receipt of this return/void was not found")
         original_number, sold_at = sale.number, sale.issued_at
         ref = (
             await session.execute(
@@ -339,6 +339,25 @@ async def build_context(
                 f"the original sale {sale.number} has no e-receipt to refer to, and it was not "
                 "sold before this shop started issuing e-receipts"
             )
+        if receipt.kind == "void":
+            # The whole sale is reversed: every original line, at what was paid for it.
+            for item in (
+                await session.execute(
+                    select(OrderItem).where(
+                        OrderItem.tenant_id == tenant_id, OrderItem.order_id == receipt.order_id
+                    )
+                )
+            ).scalars():
+                raw.append(
+                    {
+                        "variant_id": item.variant_id,
+                        "title": item.title,
+                        "sku": item.sku,
+                        "quantity": int(item.quantity),
+                        "gross_unit_price": Decimal(str(item.unit_price)),
+                        "net_paid": Decimal(str(item.total)),
+                    }
+                )
         originals = {
             r.variant_id: r
             for r in (
@@ -410,7 +429,7 @@ async def build_context(
         "store_profile": await eta_branch(session, tenant_id),
     }
     document_type = "sale_receipt"
-    if receipt.kind == "return":
+    if receipt.kind in ("return", "void"):
         document_type = "return_receipt"
         extras["sales_issued_at"] = sold_at
         extras["return_reason"] = None

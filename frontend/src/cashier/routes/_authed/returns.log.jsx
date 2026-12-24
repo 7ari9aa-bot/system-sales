@@ -10,6 +10,8 @@ import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
 import PageHero from "@/cashier/components/ui-kit/PageHero";
 import ReturnLogFilters from "@/cashier/components/returns/ReturnLogFilters";
 import returnLogColumns from "@/cashier/components/returns/returnLogColumns";
+import ReturnDocumentDialog from "@/cashier/components/returns/ReturnDocumentDialog";
+import { conditionLabel } from "@/cashier/api/returnPlan";
 import { BTN, BTN_PRIMARY, LEDGER, LEDGER_FOOTER, LEDGER_TOOLBAR } from "@/cashier/components/ui-kit/ledgerStyles";
 import { useReturnsLog } from "@/cashier/api/usePosSale";
 import { filterReturns, summarizeReturns } from "@/cashier/api/returnsLog";
@@ -24,6 +26,10 @@ const exportColumns = (t) => [
   { header: t("cashier.returns.numberLabel", "رقم المرتجع"), key: "number" },
   { header: t("cashier.returns.log.colDate", "التاريخ"), value: (r) => fmtDateTime(r.date) },
   { header: t("cashier.returns.originalInvoice", "الفاتورة الأصلية"), key: "invoiceNumber" },
+  { header: t("cashier.shared.customer", "العميل"), key: "customerName" },
+  { header: t("cashier.shared.cashier", "الكاشير"), key: "cashier" },
+  { header: t("cashier.returns.reason", "سبب الإرجاع"), key: "reason" },
+  { header: t("cashier.returns.condition", "حالة القطع"), value: (r) => (r.conditions ?? []).map((c) => conditionLabel(c)).join("، ") },
   { header: t("cashier.returns.colQty", "الكمية"), key: "qty" },
   { header: t("cashier.returns.log.colValue", "القيمة"), key: "amount" },
 ];
@@ -38,7 +44,8 @@ export default function ReturnsLogPage() {
   const statsUnknown = isLoading || isError;
   const rows = filterReturns(all, { term, from, to });
   const summary = summarizeReturns(rows);
-  const columns = returnLogColumns(t);
+  const [documentId, setDocumentId] = useState(null);
+  const columns = returnLogColumns(t, (r) => setDocumentId(r.id));
 
   return (
     <LedgerPage
@@ -107,6 +114,7 @@ export default function ReturnsLogPage() {
           { label: t("cashier.returns.log.pieces", "القطع المرتجعة"), value: statsUnknown ? "—" : fmtInt(summary.qty), hint: t("cashier.returns.log.piecesHint", "من كل الورديات") },
         ]}
       />
+      <ReturnDocumentDialog receiptId={documentId} onClose={() => setDocumentId(null)} />
     </LedgerPage>
   );
 }

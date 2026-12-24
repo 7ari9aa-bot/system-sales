@@ -1,12 +1,13 @@
 import { fmtMoneyOrDash } from "@/cashier/lib/format";
-import { conditionSplit } from "@/cashier/api/returnPlan";
+import { conditionSplit, METHOD_LABEL, METHOD_LABEL_EN } from "@/cashier/api/returnPlan";
+import { fmtMoney } from "@/cashier/lib/format";
 import ReturnReasonSelect from "@/cashier/components/returns/ReturnReasonSelect";
 import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 
 // ملخص أسفل جدول المرتجع. الخادم هو اللي بيرد المبلغ على وسائل الدفع الأصلية للفاتورة،
 // والقيمة المعروضة تقدير بنفس معادلة الخادم؛ النتيجة النهائية (المردود فعليًا واللي ما اتحصّلش)
 // بتيجي منه بعد الاعتماد وتظهر في رسالة التأكيد والإيصال.
-export default function ReturnSettlementBar({ value, restock, onRestockChange, reasons, reason, onReasonChange, lines = [], takePayments = null, readOnly = false }) {
+export default function ReturnSettlementBar({ value, restock, onRestockChange, reasons, reason, onReasonChange, lines = [], takePayments = null, readOnly = false, preview = [] }) {
   const t = useOptionalT();
   const lang = useOptionalLang();
   const split = conditionSplit(lines, lang);
@@ -38,6 +39,18 @@ export default function ReturnSettlementBar({ value, restock, onRestockChange, r
           <p className="text-[11px] text-muted-foreground">
             {split.map((c) => `${c.units} ${c.label}`).join(" · ")}
           </p>
+        </div>
+      ) : null}
+
+      {preview.length ? (
+        <div className="flex flex-wrap items-center justify-center gap-1" data-testid="refund-preview">
+          <span className="text-[11px] font-semibold text-foreground/70">{t("cashier.returns.refundTo", "الرد إلى")}</span>
+          {preview.map((p, i) => (
+            <span key={i} className={`num rounded-full px-2 py-0.5 text-[11px] font-semibold ${p.pending ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}>
+              {(lang === "en" ? METHOD_LABEL_EN : METHOD_LABEL)[p.method] ?? (p.method === "uncollected" ? t("cashier.returns.uncollected", "يلغي مديونية/عربون") : p.method)} {fmtMoney(p.amount)}
+              {p.pending ? ` · ${t("cashier.returns.pendingTerminal", "ينتظر الماكينة")}` : ""}
+            </span>
+          ))}
         </div>
       ) : null}
 
