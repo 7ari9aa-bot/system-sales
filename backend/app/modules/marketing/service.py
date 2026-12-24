@@ -71,13 +71,20 @@ class MarketingService:
         provider: str = "manual",
         external_id: str | None = None,
         objective: str | None = None,
-        budget: float | None = None,
+        budget: Decimal | None = None,
     ) -> Campaign:
         if provider not in _ALLOWED_PROVIDERS:
             raise ValidationError(
                 f"provider must be one of {sorted(_ALLOWED_PROVIDERS)}",
                 details={"provider": provider},
             )
+        if budget is not None:
+            # Money is Decimal end to end (batch K): a float caller is
+            # converted through str() so 0.1 cannot become 0.10000000001,
+            # and a negative budget is refused instead of stored.
+            budget = Decimal(str(budget))
+            if budget < 0:
+                raise ValidationError("budget cannot be negative")
         campaign = Campaign(
             tenant_id=tenant_id,
             name=name,

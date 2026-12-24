@@ -1,10 +1,16 @@
 """Real catalog fact provider for the studio compiler + Publish Gate.
 
 One read model over products / product_variants / inventory_balances,
-tenant-filtered in SQL in addition to RLS. Prices are the cheapest active
-variant (the price a post may claim), availability is sellable stock
-(on_hand - quarantined - reserved) summed across warehouses, and an
-out-of-stock or archived product is unavailable — never guessed.
+tenant-filtered in SQL in addition to RLS. Price, compare-at, stock and
+availability all come from ONE variant (batch K): the cheapest active
+variant that actually has sellable stock (on_hand - quarantined -
+reserved across warehouses), falling back to the cheapest active
+variant when none is in stock. Before, the cheapest variant's price was
+paired with stock summed over every variant, so a post could claim the
+price of a sold-out size as "in stock" because another size remained.
+``variant_title`` / ``variant_size`` / ``variant_colour`` name that same
+variant. An out-of-stock or archived product is unavailable — never
+guessed.
 
 ``fetch_snapshot`` feeds the studio compiler (late binding);
 ``PublishFactProvider.current_state`` feeds the gate's pre-publish
@@ -32,31 +38,36 @@ from app.modules.marketing.studio.facts import FactsSnapshot, FactValue
 
 _PRODUCT_SQL = text(
     """
+    WITH variant_stock AS (
+        SELECT v.id, v.product_id, v.tenant_id, v.title, v.option_values,
+               v.price, v.compare_at_price,
+               COALESCE(SUM(CASE
+                 WHEN b.on_hand - b.quarantined - b.reserved > 0
+                 THEN b.on_hand - b.quarantined - b.reserved
+                 ELSE 0 END), 0) AS sellable
+          FROM product_variants v
+          LEFT JOIN inventory_balances b
+            ON b.variant_id = v.id AND b.tenant_id = v.tenant_id
+         WHERE v.is_active AND v.tenant_id = :tenant_id
+           AND v.product_id = :product_id
+         GROUP BY v.id, v.product_id, v.tenant_id, v.title, v.option_values,
+                  v.price, v.compare_at_price
+    ),
+    chosen AS (
+        SELECT * FROM variant_stock
+         ORDER BY (sellable > 0) DESC, price ASC, id ASC
+         LIMIT 1
+    )
     SELECT p.id, p.title, p.status, p.category_id,
-           cheapest.price AS price,
-           cheapest.compare_at_price AS compare_at_price,
-           COALESCE(SUM(CASE
-             WHEN b.on_hand - b.quarantined - b.reserved > 0
-             THEN b.on_hand - b.quarantined - b.reserved
-             ELSE 0 END), 0)
-               AS sellable
-    FROM products p
-    LEFT JOIN (
-        SELECT product_id, tenant_id, price, compare_at_price,
-               ROW_NUMBER() OVER (
-                   PARTITION BY tenant_id, product_id ORDER BY price ASC
-               ) AS rn
-        FROM product_variants
-        WHERE is_active AND tenant_id = :tenant_id
-    ) cheapest
-      ON cheapest.product_id = p.id AND cheapest.tenant_id = p.tenant_id
-     AND cheapest.rn = 1
-    LEFT JOIN product_variants v
-      ON v.product_id = p.id AND v.tenant_id = p.tenant_id AND v.is_active
-    LEFT JOIN inventory_balances b
-      ON b.variant_id = v.id AND b.tenant_id = p.tenant_id
-    WHERE p.tenant_id = :tenant_id AND p.id = :product_id
-    GROUP BY p.id, p.title, p.status, p.category_id, cheapest.price, cheapest.compare_at_price
+           chosen.id AS variant_id,
+           chosen.title AS variant_title,
+           chosen.option_values AS variant_option_values,
+           chosen.price AS price,
+           chosen.compare_at_price AS compare_at_price,
+           COALESCE(chosen.sellable, 0) AS sellable
+      FROM products p
+      LEFT JOIN chosen ON chosen.product_id = p.id AND chosen.tenant_id = p.tenant_id
+     WHERE p.tenant_id = :tenant_id AND p.id = :product_id
     """
 )
 
@@ -109,7 +120,7 @@ async def _live_offer(session, tenant_id, *, product_id, category_id, now):
                          OR (scope = 'variant' AND target_id IN (
                                SELECT id FROM product_variants
                                 WHERE tenant_id = :tenant_id
-                                  AND product_id = CAST(:product_id AS uuid)
+                                  AND product_id = :product_id
                                   AND is_active))
                        )
                      ORDER BY priority DESC, value DESC
@@ -151,6 +162,15 @@ def _offer_label(offer, *, price, compare) -> str | None:
     return None
 
 
+def _axis_value(option_values: dict, axis: str) -> str | None:
+    from app.core.apparel_axes import axis_for_key
+
+    for key, value in (option_values or {}).items():
+        if axis_for_key(key) == axis and value not in (None, ""):
+            return str(value)
+    return None
+
+
 async def fetch_snapshot(
     session: AsyncSession,
     *,
@@ -185,9 +205,20 @@ async def fetch_snapshot(
     sellable = int(row["sellable"] or 0)
     price = Decimal(str(row["price"])) if row["price"] is not None else None
     compare = Decimal(str(row["compare_at_price"])) if row["compare_at_price"] is not None else None
+    variant_ref = (
+        f"product_variants:{row['variant_id']}" if row["variant_id"] else "product_variants:none"
+    )
     put("product_title", row["title"], f"products:{row['id']}")
-    put("price", price, f"product_variants:{row['id']}")
-    put("compare_at_price", compare, f"product_variants:{row['id']}")
+    put("price", price, variant_ref)
+    put("compare_at_price", compare, variant_ref)
+    put("variant_title", row["variant_title"], variant_ref)
+    option_values = row["variant_option_values"] or {}
+    if isinstance(option_values, str):
+        import json
+
+        option_values = json.loads(option_values) if option_values else {}
+    put("variant_size", _axis_value(option_values, "size"), variant_ref)
+    put("variant_colour", _axis_value(option_values, "color"), variant_ref)
     put("currency", currency, "tenant_currency")
     put("availability", _availability(row["status"], sellable), "inventory_balances")
     put("stock_count", sellable, "inventory_balances")

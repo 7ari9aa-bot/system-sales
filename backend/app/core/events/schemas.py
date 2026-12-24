@@ -168,6 +168,7 @@ DOMAIN_EVENT_TYPES: tuple[str, ...] = (
     "conversation.note_mentioned",
     # A merge was undone from its snapshot; the tombstoned customer is live again.
     "customer.merge_undone",
+    "journey.created",
     "journey.run.completed",
     "journey.run.started",
     "message.outbound",

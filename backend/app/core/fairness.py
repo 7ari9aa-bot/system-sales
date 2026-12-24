@@ -179,6 +179,7 @@ DOMAIN_PRIORITIES: dict[str, EventPriority] = {
     "saga.started": EventPriority.NORMAL_AUTOMATION,
     "saga.completed": EventPriority.NORMAL_AUTOMATION,
     "saga.failed": EventPriority.NORMAL_AUTOMATION,
+    "journey.created": EventPriority.NORMAL_AUTOMATION,
     "journey.run.started": EventPriority.NORMAL_AUTOMATION,
     "journey.run.completed": EventPriority.NORMAL_AUTOMATION,
     # Bulk / Campaign: the throttled tier.

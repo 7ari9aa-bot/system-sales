@@ -157,9 +157,28 @@ def _config(body) -> dict:
         "body": body.body or "",
         "template": body.template,
         "template_language": body.template_language,
+        "template_variables": body.template_variables or {},
         "channel": body.channel,
         "cost_per_message": (
             str(body.cost_per_message) if body.cost_per_message is not None else None
+        ),
+        "max_cost": str(body.max_cost) if body.max_cost is not None else None,
+        "frequency_cap": (
+            {
+                "max_messages": body.frequency_max_messages,
+                "window_days": body.frequency_window_days,
+            }
+            if body.frequency_cap_enabled
+            else None
+        ),
+        "quiet_hours": (
+            {
+                "start": body.quiet_hours_start,
+                "end": body.quiet_hours_end,
+                "timezone": body.quiet_hours_timezone,
+            }
+            if body.quiet_hours_enabled
+            else None
         ),
     }
 
@@ -177,6 +196,7 @@ async def preview_campaign(campaign_id: uuid.UUID, ctx: WriteCtx, body: Campaign
         config=_config(body),
     )
     preview.pop("_consented_ids", None)
+    preview.pop("_config", None)
     return preview
 
 

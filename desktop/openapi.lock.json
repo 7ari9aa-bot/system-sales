@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 847,
-    "sha256": "023d4b1e6831318846f13cb0655c484d7e8a033a333f7cf8d78174ae6d21096b",
-    "typed_operations": 476
+    "operations": 848,
+    "sha256": "1d19f86c8458813a7de138bf59f0772f1f6196cda3e177e5c246f82e5c3a7475",
+    "typed_operations": 477
   },
   "spec": {
     "components": {
@@ -4468,6 +4468,10 @@
               ],
               "title": "Cost Per Message"
             },
+            "eligible_count": {
+              "title": "Eligible Count",
+              "type": "integer"
+            },
             "estimated_cost": {
               "anyOf": [
                 {
@@ -4478,6 +4482,38 @@
                 }
               ],
               "title": "Estimated Cost"
+            },
+            "frequency_blocked_count": {
+              "title": "Frequency Blocked Count",
+              "type": "integer"
+            },
+            "frequency_cap": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Frequency Cap"
+            },
+            "max_cost": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Cost"
+            },
+            "quiet_hours": {
+              "additionalProperties": true,
+              "title": "Quiet Hours",
+              "type": "object"
             },
             "segment_id": {
               "title": "Segment Id",
@@ -4509,7 +4545,12 @@
             "segment_size",
             "consented_count",
             "consent_blocked_count",
+            "eligible_count",
+            "frequency_blocked_count",
+            "frequency_cap",
+            "quiet_hours",
             "budget",
+            "max_cost",
             "cost_per_message",
             "estimated_cost",
             "audience_hash",
@@ -4554,6 +4595,67 @@
               ],
               "title": "Cost Per Message"
             },
+            "frequency_cap_enabled": {
+              "default": true,
+              "title": "Frequency Cap Enabled",
+              "type": "boolean"
+            },
+            "frequency_max_messages": {
+              "default": 3,
+              "maximum": 100.0,
+              "minimum": 1.0,
+              "title": "Frequency Max Messages",
+              "type": "integer"
+            },
+            "frequency_window_days": {
+              "default": 7,
+              "maximum": 90.0,
+              "minimum": 1.0,
+              "title": "Frequency Window Days",
+              "type": "integer"
+            },
+            "max_cost": {
+              "anyOf": [
+                {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Cost"
+            },
+            "quiet_hours_enabled": {
+              "default": true,
+              "title": "Quiet Hours Enabled",
+              "type": "boolean"
+            },
+            "quiet_hours_end": {
+              "default": "08:00",
+              "title": "Quiet Hours End",
+              "type": "string"
+            },
+            "quiet_hours_start": {
+              "default": "22:00",
+              "title": "Quiet Hours Start",
+              "type": "string"
+            },
+            "quiet_hours_timezone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Quiet Hours Timezone"
+            },
             "segment_id": {
               "format": "uuid",
               "title": "Segment Id",
@@ -4575,6 +4677,20 @@
               "default": "ar",
               "title": "Template Language",
               "type": "string"
+            },
+            "template_variables": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Template Variables"
             }
           },
           "required": [
@@ -4844,6 +4960,25 @@
               ],
               "title": "Cost Per Message"
             },
+            "frequency_cap_enabled": {
+              "default": true,
+              "title": "Frequency Cap Enabled",
+              "type": "boolean"
+            },
+            "frequency_max_messages": {
+              "default": 3,
+              "maximum": 100.0,
+              "minimum": 1.0,
+              "title": "Frequency Max Messages",
+              "type": "integer"
+            },
+            "frequency_window_days": {
+              "default": 7,
+              "maximum": 90.0,
+              "minimum": 1.0,
+              "title": "Frequency Window Days",
+              "type": "integer"
+            },
             "idempotency_key": {
               "anyOf": [
                 {
@@ -4855,6 +4990,48 @@
                 }
               ],
               "title": "Idempotency Key"
+            },
+            "max_cost": {
+              "anyOf": [
+                {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Cost"
+            },
+            "quiet_hours_enabled": {
+              "default": true,
+              "title": "Quiet Hours Enabled",
+              "type": "boolean"
+            },
+            "quiet_hours_end": {
+              "default": "08:00",
+              "title": "Quiet Hours End",
+              "type": "string"
+            },
+            "quiet_hours_start": {
+              "default": "22:00",
+              "title": "Quiet Hours Start",
+              "type": "string"
+            },
+            "quiet_hours_timezone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Quiet Hours Timezone"
             },
             "segment_id": {
               "anyOf": [
@@ -4884,6 +5061,20 @@
               "default": "ar",
               "title": "Template Language",
               "type": "string"
+            },
+            "template_variables": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Template Variables"
             }
           },
           "title": "CampaignStartRequest",
@@ -15715,6 +15906,101 @@
           "title": "JobOut",
           "type": "object"
         },
+        "JourneyCreateRequest": {
+          "properties": {
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description"
+            },
+            "name": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Name",
+              "type": "string"
+            },
+            "status": {
+              "default": "draft",
+              "pattern": "^(draft|active|paused|archived)$",
+              "title": "Status",
+              "type": "string"
+            },
+            "steps": {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "maxItems": 50,
+              "minItems": 1,
+              "title": "Steps",
+              "type": "array"
+            },
+            "trigger": {
+              "additionalProperties": true,
+              "title": "Trigger",
+              "type": "object"
+            }
+          },
+          "required": [
+            "name",
+            "steps"
+          ],
+          "title": "JourneyCreateRequest",
+          "type": "object"
+        },
+        "JourneyOut": {
+          "properties": {
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "steps": {
+              "items": {},
+              "title": "Steps",
+              "type": "array"
+            },
+            "trigger": {
+              "additionalProperties": true,
+              "title": "Trigger",
+              "type": "object"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "description",
+            "trigger",
+            "steps",
+            "status"
+          ],
+          "title": "JourneyOut",
+          "type": "object"
+        },
         "JourneyRunListOut": {
           "properties": {
             "items": {
@@ -15839,13 +16125,19 @@
               "type": "string"
             },
             "journey_id": {
-              "format": "uuid",
-              "title": "Journey Id",
-              "type": "string"
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Journey Id"
             }
           },
           "required": [
-            "journey_id",
             "customer_id"
           ],
           "title": "JourneyStartRequest",
@@ -27709,6 +28001,13 @@
             "count": {
               "title": "Count",
               "type": "integer"
+            },
+            "marketing_consented_by_channel": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "title": "Marketing Consented By Channel",
+              "type": "object"
             },
             "sample": {
               "items": {
@@ -76683,6 +76982,114 @@
           "summary": "Retry Job",
           "tags": [
             "operations"
+          ]
+        }
+      },
+      "/api/v1/journeys": {
+        "post": {
+          "description": "Create a journey definition (batch K — no creation route existed).\n\nSteps are validated at setup: condition expressions must be segment\nDSL or true/false, branch indexes must land inside the journey, and\nmessage templates must exist, be approved MARKETING templates, and\nhave their variables filled exactly.",
+          "operationId": "create_journey_api_v1_journeys_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JourneyCreateRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/JourneyOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Create Journey",
+          "tags": [
+            "marketing"
           ]
         }
       },
