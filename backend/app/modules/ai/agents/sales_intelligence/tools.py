@@ -7550,7 +7550,6 @@ async def _memory_confirmation_gate(
                 "read_back": read_back,
             },
         )
-        await session.flush()
         return (
             {
                 **read_back,
@@ -7679,7 +7678,6 @@ async def _memory_tool(
                         "removed": removed,
                     },
                 )
-                await session.flush()
         elif action == "resume":
             await service.set_enabled(True)
         elif action != "list":
