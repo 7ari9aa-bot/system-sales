@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
 import StatusBadge from "@/cashier/components/ui-kit/StatusBadge";
 import ActivityLogFilters from "@/cashier/components/activity/ActivityLogFilters";
+import PageHero from "@/cashier/components/ui-kit/PageHero";
 import ActivityDetailDrawer from "@/cashier/components/activity/ActivityDetailDrawer";
 import ActivityExceptionsPanel from "@/cashier/components/activity/ActivityExceptionsPanel";
 import { BTN } from "@/cashier/components/ui-kit/ledgerStyles";
@@ -17,6 +18,7 @@ import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 import { localize } from "@/cashier/lib/reportText";
 
 const VIEWS_KEY = "fihrist.activity.savedViews";
+const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/62d4eef78_generated_image.png";
 
 function loadViews() {
   try {
@@ -141,13 +143,10 @@ export default function ActivityLogPage() {
         }
       `}</style>
 
-      <header className="activity-no-print flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-[17px] font-bold leading-6">{L("pageTitle", "سجل العمليات")}</h1>
-          <p className="truncate text-[11.5px] text-muted-foreground">
-            {L("pageDescShort", "رقابة صاحب المحل: بيع وإلغاء وخصومات ودرج ومخزون وإعدادات — من السجلات الأصلية نفسها")}
-          </p>
-        </div>
+      <div className="activity-no-print">
+      <PageHero compact image={HERO_IMAGE} imageAlt={L("pageTitle", "سجل العمليات")}
+        title={L("pageTitle", "سجل العمليات")}
+        description={L("pageDescShort", "رقابة صاحب المحل: بيع وإلغاء وخصومات ودرج ومخزون وإعدادات — من السجلات الأصلية نفسها")}>
         {feed.isFetching && rows.length ? (
           <span role="status" className="text-[11px] text-muted-foreground">{L("refreshing", "جارٍ التحديث…")}</span>
         ) : null}
@@ -163,7 +162,8 @@ export default function ActivityLogPage() {
           <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
           {exporting ? L("exporting", "جارٍ التصدير…") : L("export", "تصدير السجل")}
         </button>
-      </header>
+      </PageHero>
+      </div>
 
       <div className="activity-no-print">
         <ActivityLogFilters

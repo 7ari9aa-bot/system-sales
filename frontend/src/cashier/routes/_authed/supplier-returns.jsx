@@ -136,7 +136,7 @@ export default function SupplierReturnsPage() {
   return (
     <LedgerPage
       hero={
-        <PageHero
+        <PageHero compact
           image={HERO_IMAGE}
           imageAlt={HERO_ALT}
           title="مرتجعات الموردين"
@@ -200,6 +200,16 @@ export default function SupplierReturnsPage() {
         }}
       />
 
+      <LedgerStats variant="strip"
+        loading={returns.isLoading}
+        stats={[
+          { label: t("sret.countAll", "عدد المرتجعات (الكل)"), value: fmtInt(summary.count), hint: t("sret.qtyHint", { qty: fmtInt(summary.qty), _fallback: "{qty} قطعة خرجت من المخزن — لا تتغير بالفلاتر" }) },
+          { label: t("sret.creditAll", "خصم من الحساب (الكل)"), value: fmtMoney(summary.credit), hint: "مرتجعات المورد قبلها" },
+          { label: t("sret.cashAll", "تسوية نقدية (الكل)"), value: fmtMoney(summary.cash), hint: "دخلت درج الوردية عند القبول واتخصمت من المستحق للمورد" },
+          { label: t("sret.pendingAll", "بانتظار المورد (الكل)"), value: fmtInt(summary.review), hint: `قيمتها ${fmtMoney(summary.pendingAmount)} (ليست مالاً بعد)`, accent: true },
+        ]}
+      />
+
       <DataTable
         className={LEDGER}
         toolbarClassName={LEDGER_TOOLBAR}
@@ -229,15 +239,6 @@ export default function SupplierReturnsPage() {
         }
       />
 
-      <LedgerStats
-        loading={returns.isLoading}
-        stats={[
-          { label: t("sret.countAll", "عدد المرتجعات (الكل)"), value: fmtInt(summary.count), hint: t("sret.qtyHint", { qty: fmtInt(summary.qty), _fallback: "{qty} قطعة خرجت من المخزن — لا تتغير بالفلاتر" }) },
-          { label: t("sret.creditAll", "خصم من الحساب (الكل)"), value: fmtMoney(summary.credit), hint: "مرتجعات المورد قبلها" },
-          { label: t("sret.cashAll", "تسوية نقدية (الكل)"), value: fmtMoney(summary.cash), hint: "دخلت درج الوردية عند القبول واتخصمت من المستحق للمورد" },
-          { label: t("sret.pendingAll", "بانتظار المورد (الكل)"), value: fmtInt(summary.review), hint: `قيمتها ${fmtMoney(summary.pendingAmount)} (ليست مالاً بعد)`, accent: true },
-        ]}
-      />
 
       <SupplierReturnDialog
         open={dialogOpen}

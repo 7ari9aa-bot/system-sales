@@ -46,9 +46,9 @@ export default function PurchaseFilters({ term, onTerm, supplierId, onSupplier, 
       <Pick label={t("pur.supplier", "المورد")} value={supplierId} onChange={onSupplier}
         allLabel={t("pur.allSuppliers", "كل الموردين")} options={suppliers.map((s) => [s.id, s.name])} className="flex-[1_1_150px]" />
       <Pick label={t("pur.receiptState", "حالة الاستلام")} value={receipt} onChange={onReceipt}
-        allLabel={t("pur.allStates", "كل الحالات")} options={RECEIPT_STATES.map((s) => [s, t(`pur.receipt.${s}`, s)])} className="flex-[1_1_130px]" />
+        allLabel={t("pur.allReceiptStates", "حالة الاستلام: الكل")} options={RECEIPT_STATES.map((s) => [s, t(`pur.receipt.${s}`, s)])} className="flex-[1_1_130px]" />
       <Pick label={t("pur.paymentState", "حالة الدفع")} value={payment} onChange={onPayment}
-        allLabel={t("pur.allStates", "كل الحالات")} options={PAYMENT_STATES.map((s) => [s, t(`pur.payment.${s}`, s)])} className="flex-[1_1_130px]" />
+        allLabel={t("pur.allPaymentStates", "حالة الدفع: الكل")} options={PAYMENT_STATES.map((s) => [s, t(`pur.payment.${s}`, s)])} className="flex-[1_1_130px]" />
       {active && (
         <Button type="button" variant="ghost" className="h-9 shrink-0 px-2 text-[12px]" onClick={onReset}>
           <X className="h-3.5 w-3.5" />

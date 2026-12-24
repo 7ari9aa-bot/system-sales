@@ -2,12 +2,12 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 describe("inbox original shape", () => {
-  it("voice SAFE_GUTTER at lg; 52px icon rail; facebook own page; no all-channels", () => {
+  it("voice SAFE_GUTTER at lg; 60px icon rail (status dot + unread); facebook own page; no all-channels", () => {
     // 2026-12-15 live review: lg:pr-24 reserves the voice-circle strip
     // (FloatingVoiceCall.gutter.test.jsx pins the same contract).
     expect(read("./components/dashboard/DashboardLayout.jsx")).toContain("lg:pr-24");
     const ws = read("./pages/inbox/InboxWorkspace.jsx");
-    expect(ws).toContain("grid-cols-[minmax(0,1fr)_52px]");
+    expect(ws).toContain("grid-cols-[minmax(0,1fr)_60px]");
     expect(ws).toContain('navigate("/facebook/posts"');
     expect(ws).not.toContain("empty-connect-list");
     const sw = read("./components/inbox/ChannelSwitcher.jsx");

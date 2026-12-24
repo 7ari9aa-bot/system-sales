@@ -52,13 +52,15 @@ describe("plain-Arabic owner-facing copy", () => {
   it("date filters ask the browser for day-first dates in the UI language", () => {
     for (const rel of [
       "../cashier/components/sales/SalesLogFilters.jsx",
-      "../cashier/components/activity/ActivityLogFilters.jsx",
       "../cashier/components/inventory/MovementFilters.jsx",
     ]) {
       expect(src(rel), rel).toContain('lang="ar-EG"');
     }
     // Round 3: the returns log follows the UI language (ar-EG / en-GB,
     // both day-first) instead of forcing Arabic dates in English mode.
+    const activity = src("../cashier/components/activity/ActivityLogFilters.jsx");
+    expect(activity).toContain('lang === "en" ? "en-GB" : "ar-EG"');
+    expect(activity).toContain("lang={dateLang}");
     const returns = src("../cashier/components/returns/ReturnLogFilters.jsx");
     expect(returns).toContain('useOptionalLang() === "en" ? "en-GB" : "ar-EG"');
     expect(returns).toContain("lang={dateLang}");

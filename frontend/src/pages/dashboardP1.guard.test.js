@@ -39,8 +39,7 @@ describe("P1 declutter — navigation", () => {
 
 describe("P1 declutter — ledger summary strips", () => {
   const LEDGER_PAGES = [
-    "suppliers", "expenses", "shifts",
-    "activity-log", "labels", "inventory.movements",
+    "suppliers", "expenses", "labels", "inventory.movements",
   ];
   it.each(LEDGER_PAGES)("%s: summary strip renders above the table", (page) => {
     const source = SRC(`../cashier/routes/_authed/${page}.jsx`);
@@ -49,6 +48,15 @@ describe("P1 declutter — ledger summary strips", () => {
       source.indexOf("<DataTable")
     );
   });
+
+  it.each([["shifts", "shifts-summary", "<DataTable"], ["activity-log", "stat.today", "<table"]])(
+    "%s: its own summary renders above the table (100% pages replaced LedgerStats)",
+    (page, marker, table) => {
+      const source = SRC(`../cashier/routes/_authed/${page}.jsx`);
+      expect(source).toContain(marker);
+      expect(source.indexOf(marker)).toBeLessThan(source.indexOf(table));
+    },
+  );
 
   it("purchases: its own summary strip (owed biggest, aging + alerts) renders above the table", () => {
     // Purchases 100% replaced the shared LedgerStats strip with a bespoke
