@@ -1961,7 +1961,10 @@ _reg(
         key="customer_agent.response_language",
         domain="customer_agent",
         type=SettingType.ENUM,
-        default="ar",
+        # Default AUTO: match the customer's own language. Forcing Arabic
+        # by default answered an English-speaking customer in Arabic until
+        # the owner found this setting; "ar"/"en" remain explicit choices.
+        default="auto",
         scopes=(Scope.TENANT,),
         allowed_values=("ar", "en", "auto"),
         label_ar="لغة الرد",

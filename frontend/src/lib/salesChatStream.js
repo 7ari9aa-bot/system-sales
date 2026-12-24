@@ -71,6 +71,7 @@ export async function streamSalesChatMessage({
   content,
   idempotencyKey,
   photoId,
+  currentPath,
   onDelta,
   onDone,
   signal,
@@ -87,7 +88,7 @@ export async function streamSalesChatMessage({
       ...(csrfToken() ? { "X-CSRF-Token": csrfToken() } : {}),
       ...scopeHeaders(),
     },
-    body: JSON.stringify({ content, idempotency_key: idempotencyKey, ...(photoId ? { photo_id: photoId } : {}) }),
+    body: JSON.stringify({ content, idempotency_key: idempotencyKey, ...(photoId ? { photo_id: photoId } : {}), ...(currentPath ? { current_path: currentPath } : {}) }),
   });
 
   const type = response.headers?.get?.("content-type") ?? "";
@@ -109,7 +110,9 @@ export async function streamSalesChatMessage({
       buffer = rest;
       for (const frame of frames) {
         if (frame.event === "delta" && typeof frame.data?.text === "string") {
-          onDelta?.(frame.data.text);
+          // validated=false on deltas: the draft has not passed the
+          // numbers gate yet — the caller shows the draft affordance.
+          onDelta?.(frame.data.text, frame.data.validated === true);
         } else if (frame.event === "done") {
           message = frame.data;
         } else if (frame.event === "error") {

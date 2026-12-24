@@ -466,8 +466,12 @@ def check_grounding(
     if kind_failure is not None:
         return kind_failure
     if labelled:
-        return check_labelled_binding(reply, labelled)
-    return None
+        binding = check_labelled_binding(reply, labelled)
+        if binding is not None:
+            return binding
+    return check_entity_grounding(
+        reply, facts, labelled=labelled, customer_message=customer_message
+    )
 
 
 # ------------------------------------------------------- labelled binding --
@@ -606,6 +610,179 @@ def check_labelled_binding(reply: str, labelled: list[dict]) -> str | None:
                 status = labelled[i].get("status")
                 if status in _STATUS_PERMITS and claim not in _STATUS_PERMITS[status]:
                     return f"availability {claim} claimed for a labelled fact that is {status}"
+    return None
+
+
+# ------------------------------------------------------- entity claims --
+#
+# The numeric gate cannot see a non-numeric invention: "متوفر باللون
+# الأحمر" when the tool returned only black, or "خامة قطن ١٠٠٪" with no
+# material fact, passed every check. Entity grounding holds the three
+# attribute families a reply can invent about apparel — colour, size
+# word, material — to the same evidence: each claimed value must appear
+# in the tool facts, the labelled rows, or the customer's own message
+# (echoing what they asked for is not a claim about the shelf).
+
+_COLOUR_WORDS = (
+    "اسود",
+    "سوداء",
+    "black",
+    "ابيض",
+    "بيضاء",
+    "white",
+    "احمر",
+    "حمراء",
+    "red",
+    "ازرق",
+    "زرقاء",
+    "blue",
+    "اخضر",
+    "خضراء",
+    "green",
+    "اصفر",
+    "صفراء",
+    "yellow",
+    "رمادي",
+    "رصاصي",
+    "gray",
+    "grey",
+    "بني",
+    "brown",
+    "بيج",
+    "beige",
+    "وردي",
+    "بينك",
+    "pink",
+    "بنفسجي",
+    "موف",
+    "purple",
+    "برتقالي",
+    "orange",
+    "كحلي",
+    "navy",
+    "زيتي",
+    "olive",
+    "عنابي",
+    "نبيتي",
+    "burgundy",
+    "ذهبي",
+    "دهبي",
+    "gold",
+    "فضي",
+    "silver",
+    "سماوي",
+    "لبني",
+    "تركوازي",
+    "فيروزي",
+    "turquoise",
+    "كريمي",
+    "cream",
+    "خردلي",
+    "mustard",
+    "جملي",
+    "camel",
+    "فوشيا",
+    "fuchsia",
+    "خوخي",
+    "peach",
+    "نعناعي",
+    "mint",
+)
+_SIZE_WORDS = (
+    "سمول",
+    "small",
+    "ميديم",
+    "medium",
+    "لارج",
+    "large",
+    "اكس لارج",
+    "extra large",
+    "دبل اكس",
+)
+_MATERIAL_WORDS = (
+    "قطن",
+    "cotton",
+    "جلد",
+    "leather",
+    "صوف",
+    "wool",
+    "كتان",
+    "linen",
+    "حرير",
+    "silk",
+    "بوليستر",
+    "polyester",
+    "جينز",
+    "denim",
+    "شيفون",
+    "chiffon",
+    "ساتان",
+    "satin",
+    "مخمل",
+    "velvet",
+    "كشمير",
+    "cashmere",
+    "ليكرا",
+    "lycra",
+    "ضد الميه",
+    "ضد المياه",
+    "waterproof",
+    "مبطن",
+    "فرو",
+    "fur",
+)
+
+
+def _entity_corpus(facts: list[str], labelled, customer_message) -> str:
+    parts = list(facts or [])
+    for row in labelled or []:
+        parts.append(str(row.get("title") or ""))
+        parts.extend(str(label) for label in row.get("labels") or [])
+    if customer_message:
+        parts.append(customer_message)
+    return " ".join(normalize_arabic_token(t) for t in " ".join(parts).split())
+
+
+def check_entity_grounding(
+    reply: str,
+    facts: list[str],
+    *,
+    labelled: list[dict] | None = None,
+    customer_message: str | None = None,
+) -> str | None:
+    """A failure reason when a colour/size/material claim has no evidence."""
+    corpus = _entity_corpus(facts, labelled, customer_message)
+    corpus_tokens = set(corpus.split())
+    corpus_colours = {canonical_color(t) for t in corpus_tokens}
+    corpus_sizes = {canonical_size(t) for t in corpus_tokens}
+    folded_reply = " ".join(normalize_arabic_token(t) for t in reply.split())
+    reply_tokens = folded_reply.split()
+    for token in reply_tokens:
+        bare = token[1:] if token.startswith("و") and len(token) > 2 else token
+        candidates = {token, bare}
+        # «الأسود» / «والأحمر»: the definite article is not part of the claim.
+        candidates |= {c[2:] for c in list(candidates) if c.startswith("ال") and len(c) > 4}
+        for candidate in candidates:
+            if candidate in _COLOUR_WORDS and canonical_color(candidate) not in corpus_colours:
+                return f"ungrounded colour claim: {candidate}"
+            if candidate in _SIZE_WORDS and canonical_size(candidate) not in corpus_sizes:
+                return f"ungrounded size claim: {candidate}"
+    for phrase in _SIZE_WORDS:
+        if " " in phrase and phrase in folded_reply and phrase not in corpus:
+            # Multi-word size ("اكس لارج") — grounded only if the corpus
+            # carries the phrase or its canonical form.
+            if canonical_size(phrase) not in corpus_sizes:
+                return f"ungrounded size claim: {phrase}"
+    reply_token_set = set(reply_tokens) | {
+        t[2:] for t in reply_tokens if t.startswith("ال") and len(t) > 4
+    }
+    for material in _MATERIAL_WORDS:
+        needle = " ".join(normalize_arabic_token(t) for t in material.split())
+        # Single words match whole tokens only: «فرو» inside «فروق
+        # الأسعار» is not a fur claim.
+        claimed = needle in reply_token_set if " " not in needle else needle in folded_reply
+        if claimed and needle not in corpus:
+            return f"ungrounded material claim: {material}"
     return None
 
 

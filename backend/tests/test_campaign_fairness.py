@@ -256,6 +256,12 @@ async def test_pump_caps_a_batch_at_the_outbound_budget_and_queues_the_next(
     # One recipient processed this batch — send or policy-refused, the cursor
     # advances exactly one and the run continues.
     assert run.sent_count + run.failed_count == 1
+    # M-E5: the charge is queued inside the transaction and lands only
+    # when the owner flushes after commit — not before.
+    assert int(await fake.get(key)) == limit - 1
+    from app.core.fairness import flush_pending_charges
+
+    await flush_pending_charges(db)
     # The budget was charged for what was ACTUALLY sent.
     counter_now = int(await fake.get(key))
     assert counter_now == (limit - 1) + run.sent_count

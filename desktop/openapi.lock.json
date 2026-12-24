@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 867,
-    "sha256": "12ec8e228ba5dd77f270cde972210092b22611ceb937aa71d6ba682cf9050d72",
+    "sha256": "ef648c40f3f399a0cfb0e211825e38ff154982796c5b4f64d15c186e30ab77ec",
     "typed_operations": 495
   },
   "spec": {
@@ -6785,6 +6785,47 @@
             "chosen"
           ],
           "title": "ChosenRetentionPolicyOut",
+          "type": "object"
+        },
+        "CitationItem": {
+          "properties": {
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "label"
+          ],
+          "title": "CitationItem",
+          "type": "object"
+        },
+        "CitationsBlock": {
+          "description": "Sources this answer rests on, built from the run's tool calls.",
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/CitationItem"
+              },
+              "title": "Items",
+              "type": "array"
+            },
+            "type": {
+              "const": "citations",
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "title": "CitationsBlock",
           "type": "object"
         },
         "ClosePeriodRequest": {
@@ -18955,6 +18996,29 @@
               ],
               "title": "Analysis Id"
             },
+            "author_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Author Name"
+            },
+            "author_user_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Author User Id"
+            },
             "content": {
               "title": "Content",
               "type": "string"
@@ -19044,6 +19108,7 @@
                     "discriminator": {
                       "mapping": {
                         "chart": "#/components/schemas/ChartBlock",
+                        "citations": "#/components/schemas/CitationsBlock",
                         "findings": "#/components/schemas/FindingsBlock",
                         "kpi": "#/components/schemas/KpiBlock",
                         "notice": "#/components/schemas/NoticeBlock",
@@ -19070,6 +19135,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/RefsBlock"
+                      },
+                      {
+                        "$ref": "#/components/schemas/CitationsBlock"
                       }
                     ]
                   },
@@ -19100,6 +19168,11 @@
                 }
               ],
               "title": "Trace"
+            },
+            "validated": {
+              "default": true,
+              "title": "Validated",
+              "type": "boolean"
             }
           },
           "required": [
@@ -19125,6 +19198,19 @@
               "minLength": 1,
               "title": "Content",
               "type": "string"
+            },
+            "current_path": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "pattern": "^/[A-Za-z0-9/_-]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Current Path"
             },
             "idempotency_key": {
               "anyOf": [
@@ -29063,11 +29149,16 @@
           "type": "object"
         },
         "SalesChatStreamDelta": {
-          "description": "The ``data:`` payload of a ``delta`` frame: one piece of the answer.",
+          "description": "The ``data:`` payload of a ``delta`` frame: one piece of the answer.\n\n``validated`` is False on every delta: streamed text has NOT passed\nthe numbers/grounding gate yet, and the client must be able to say\nso (draft affordance) instead of presenting it as the final answer.\nThe ``done`` frame's stored message carries ``validated: true``.",
           "properties": {
             "text": {
               "title": "Text",
               "type": "string"
+            },
+            "validated": {
+              "default": false,
+              "title": "Validated",
+              "type": "boolean"
             }
           },
           "required": [

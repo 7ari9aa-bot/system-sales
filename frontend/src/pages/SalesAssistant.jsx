@@ -241,6 +241,7 @@ export default function SalesAssistant() {
           content,
           idempotencyKey: idempotency_key,
           photoId: photo_id,
+          currentPath: window.location.pathname,
           signal: controller.signal,
           onDelta: (fragment) => setStreamingText((cur) => (cur ?? "") + fragment),
           onDone: (message) => setStreamingText(message?.content ?? null),
@@ -261,7 +262,7 @@ export default function SalesAssistant() {
         // بروكسي بلع الستريم: نفس السؤال يروح للمسار العادي بدل ما الشاشة تفضل معلّقة.
         return await api(`/ai/sales-chat/threads/${id}/messages`, {
           method: "POST",
-          body: { content, idempotency_key, ...(photo_id ? { photo_id } : {}) },
+          body: { content, idempotency_key, ...(photo_id ? { photo_id } : {}), current_path: window.location.pathname },
           timeoutMs: ANSWER_TIMEOUT_MS,
           signal: controller.signal,
         });

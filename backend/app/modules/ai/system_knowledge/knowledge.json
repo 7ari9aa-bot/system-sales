@@ -1,5 +1,5 @@
 {
- "version": "1.d3df79c56573",
+ "version": "1.675a6138ccb7",
  "generated_by": "backend/scripts/generate_assistant_knowledge.py",
  "sources": [
   "backend/app/modules/settings/registry.py",
@@ -2979,7 +2979,7 @@
    "id": "setting-customer_agent.response_language",
    "kind": "setting",
    "title": "لغة الرد",
-   "body": "لغة الرد على العملاء: عربي، إنجليزي، أو تلقائي حسب رسالتهم. القيمة الافتراضية: ar. الاختيارات: ar، en، auto. تغييره بصلاحية كتابة الإعدادات. تقدر توصله بالبحث عنه باسمه في بحث الإعدادات.",
+   "body": "لغة الرد على العملاء: عربي، إنجليزي، أو تلقائي حسب رسالتهم. القيمة الافتراضية: auto. الاختيارات: ar، en، auto. تغييره بصلاحية كتابة الإعدادات. تقدر توصله بالبحث عنه باسمه في بحث الإعدادات.",
    "path": "الإعدادات ← الوكيل",
    "keywords": [
     "Response Language",

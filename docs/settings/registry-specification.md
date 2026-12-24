@@ -181,7 +181,7 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 |---|---|---|---|---|---|---|---|---|---|---|
 | `customer_agent.enabled` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
 | `customer_agent.formality` | enum | `friendly` | TENANT | normal | validated | — | — | ✅ | formal, friendly, casual | all |
-| `customer_agent.response_language` | enum | `ar` | TENANT | normal | validated | — | — | ✅ | ar, en, auto | all |
+| `customer_agent.response_language` | enum | `auto` | TENANT | normal | validated | — | — | ✅ | ar, en, auto | all |
 | `customer_agent.handoff_enabled` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
 | `customer_agent.max_turns_before_handoff` | number | 5 | TENANT | normal | validated | 1 | 50 | ✅ | — | all |
 | `customer_agent.show_prices` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |

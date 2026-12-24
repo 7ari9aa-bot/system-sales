@@ -38,7 +38,13 @@ from app.core.errors import ValidationError
 from app.core.events.bus import Event
 from app.core.events.schemas import deserialize_event
 from app.core.events.writer import add_outbox_event
-from app.core.fairness import ResourceType, check_budget, consume
+from app.core.fairness import (
+    ResourceType,
+    charge_after_commit,
+    check_budget,
+    discard_pending_charges,
+    flush_pending_charges,
+)
 from app.workers.base import DeferredError, StreamWorker, defer_unless_tenant_allows
 
 logger = logging.getLogger(__name__)
@@ -120,8 +126,12 @@ async def process_campaign_run_event(
     sent = run.sent_count - previous_sent
     if sent > 0:
         # Charge ACTUAL consumption, not intent: refused recipients
-        # (consent / channel policy) never spent the tenant's queue budget.
-        await consume(tenant_id, ResourceType.MESSAGES_OUTBOUND, units=sent)
+        # (consent / channel policy) never spent the tenant's queue
+        # budget. Queued for AFTER commit (M-E5): charging Redis inside
+        # this transaction billed the tenant even when the batch later
+        # rolled back, and the retry charged a second time. The
+        # transaction owner flushes/discards (CampaignWorker.handle).
+        charge_after_commit(session, tenant_id, ResourceType.MESSAGES_OUTBOUND, units=sent)
 
     if run.status == CampaignRunStatus.RUNNING.value:
         staged = await add_outbox_event(
@@ -153,20 +163,29 @@ class CampaignWorker(StreamWorker):
             return
         tenant_id = envelope.tenant_id
         async with SessionLocal() as session:
-            async with session.begin():
-                await bind_tenant(session, tenant_id)
-                # §48: a non-operational tenant's campaign work defers — the
-                # run row and its paced events resume on reactivation. A
-                # DeferredError raised inside (budget or lifecycle) reaches
-                # the base worker's defer path with the transaction rolled
-                # back and nothing consumed.
-                await defer_unless_tenant_allows(session, tenant_id, "allows_automation")
-                outcome = await process_campaign_run_event(
-                    session, tenant_id, envelope.aggregate_id
-                )
-                logger.info(
-                    "campaign.pumped run=%s tenant=%s outcome=%s",
-                    envelope.aggregate_id,
-                    tenant_id,
-                    outcome,
-                )
+            try:
+                await self._handle_in_transaction(session, envelope, tenant_id)
+            except BaseException:
+                # Rolled back: the queued fairness charge dies with the
+                # transaction instead of billing uncommitted work.
+                discard_pending_charges(session)
+                raise
+            # Committed: now the Redis charge may land (M-E5).
+            await flush_pending_charges(session)
+
+    async def _handle_in_transaction(self, session, envelope, tenant_id) -> None:
+        async with session.begin():
+            await bind_tenant(session, tenant_id)
+            # §48: a non-operational tenant's campaign work defers — the
+            # run row and its paced events resume on reactivation. A
+            # DeferredError raised inside (budget or lifecycle) reaches
+            # the base worker's defer path with the transaction rolled
+            # back and nothing consumed.
+            await defer_unless_tenant_allows(session, tenant_id, "allows_automation")
+            outcome = await process_campaign_run_event(session, tenant_id, envelope.aggregate_id)
+            logger.info(
+                "campaign.pumped run=%s tenant=%s outcome=%s",
+                envelope.aggregate_id,
+                tenant_id,
+                outcome,
+            )

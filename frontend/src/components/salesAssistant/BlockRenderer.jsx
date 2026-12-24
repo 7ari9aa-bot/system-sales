@@ -202,6 +202,13 @@ export default function BlockRenderer({ blocks }) {
                 <ChartBlocks blocks={[b]} />
               </React.Suspense>
             );
+          case "citations":
+            return (
+              <p key={`cite-${gi}`} data-testid="assistant-citations" className="text-[11.5px] leading-6 text-muted-foreground">
+                <span className="font-medium">{t("salesAssistant.citations")}:</span>{" "}
+                {(b.items ?? []).map((item) => item.label || item.tool).filter(Boolean).join(" · ")}
+              </p>
+            );
           case "notice":
             return (
               <div

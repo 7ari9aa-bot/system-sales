@@ -432,6 +432,46 @@ async def charge_extra(
         )
 
 
+# ------------------------------------------------------- after-commit ----
+#
+# M-E5: a Redis charge made INSIDE a database transaction survives a
+# later rollback — the tenant is billed for work that never committed,
+# and a retry charges again. Charges for work done in a transaction
+# are therefore queued on the session and flushed by the transaction
+# owner AFTER commit; a rollback simply discards the queue with the
+# session. Pre-flight gates (the AI gateway reserving tokens before a
+# call) still consume immediately: there the charge IS the gate.
+_PENDING_KEY = "fairness_pending_charges"
+
+
+def charge_after_commit(
+    session, tenant_id: uuid.UUID, resource: ResourceType, *, units: int
+) -> None:
+    """Queue a fairness charge to land only if the caller's txn commits."""
+    if units <= 0:
+        return
+    pending = session.info.setdefault(_PENDING_KEY, [])
+    pending.append((tenant_id, resource, units))
+
+
+async def flush_pending_charges(session) -> int:
+    """Apply queued charges. Call AFTER the transaction commits.
+
+    Returns how many charges landed. The queue is cleared first, so a
+    second flush (or a flush after rollback, where the owner discards
+    instead) can never double-charge.
+    """
+    pending = session.info.pop(_PENDING_KEY, [])
+    for tenant_id, resource, units in pending:
+        await consume(tenant_id, resource, units=units)
+    return len(pending)
+
+
+def discard_pending_charges(session) -> int:
+    """Drop queued charges without applying them (the rollback path)."""
+    return len(session.info.pop(_PENDING_KEY, []))
+
+
 async def get_usage(tenant_id: uuid.UUID) -> dict:
     """§144: return the current usage snapshot for all resources."""
     result: dict[str, dict] = {}
@@ -461,6 +501,9 @@ __all__ = [
     "check_budget",
     "daily_limit",
     "consume",
+    "charge_after_commit",
+    "flush_pending_charges",
+    "discard_pending_charges",
     "get_usage",
     "priority_for",
     "refund",

@@ -208,7 +208,12 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                 }
               >
                 {isUser ? (
-                  <p dir="auto" className="text-[13.5px] leading-6 whitespace-pre-wrap break-words">{m.content}</p>
+                  <>
+                    {m.author_name ? (
+                      <p data-testid="user-message-author" className="text-[11px] font-medium text-muted-foreground">{m.author_name}</p>
+                    ) : null}
+                    <p dir="auto" className="text-[13.5px] leading-6 whitespace-pre-wrap break-words">{m.content}</p>
+                  </>
                 ) : isStreaming ? (
                   <p
                     dir="auto"
@@ -217,6 +222,9 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                   >
                     {m.content}
                     <span className="ml-0.5 inline-block h-3.5 w-[2px] animate-pulse bg-foreground/60 align-middle" />
+                    <span data-testid="assistant-streaming-draft" className="block text-[11px] text-muted-foreground/80">
+                      {t("salesAssistant.streamingDraft")}
+                    </span>
                   </p>
                 ) : isGenerating ? (
                   <Thinking steps={m.steps ?? []} trace={m.trace ?? null} />

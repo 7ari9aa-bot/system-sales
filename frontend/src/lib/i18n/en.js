@@ -409,6 +409,8 @@ export default {
   "salesAssistant.voiceMarker": "Voice",
   "salesAssistant.transcriptNote": "The transcript may not be verbatim — what was heard on the call can differ slightly from what is written here.",
   "salesAssistant.memoryUpdated": "Memory updated",
+  "salesAssistant.streamingDraft": "Draft — numbers still being verified…",
+  "salesAssistant.citations": "Sources",
   "salesAssistant.liveInterim": "Interim caption while speaking — not saved yet",
   "salesAssistant.turnError.run_failed": "This reply could not be completed.",
   "salesAssistant.turnError.unknown": "This reply could not be completed — try again.",

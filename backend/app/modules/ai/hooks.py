@@ -782,6 +782,26 @@ async def _do_auto_reply(
         )
     customer_id: uuid.UUID | None = conversation.customer_id
 
+    # ai_processing consent gate: a customer whose latest ledger decision
+    # revoked AI processing must not have their messages read by the
+    # agent — the purpose was recordable but gated nothing. Hand over to
+    # a human instead of silence; no model/history/knowledge processing
+    # happens past this point for them. No record = allowed (the service
+    # conversation they started), only an explicit revocation blocks.
+    from app.core.consent import evaluate_ai_processing_consent
+
+    ai_consent = await evaluate_ai_processing_consent(
+        session, tenant_id, customer_id=customer_id, channel=conversation.channel or ""
+    )
+    if not ai_consent.allowed:
+        created = await handover("policy", "customer revoked ai_processing consent", None)
+        logger.info(
+            "auto-reply skipped: ai_processing consent revoked conversation=%s handover_created=%s",
+            conversation_id,
+            created,
+        )
+        return
+
     # Abuse caps: a rolling-hour ceiling per conversation and per
     # customer (across conversations). Hitting one is a handover, not
     # silence and not another paid turn.
@@ -1063,7 +1083,16 @@ async def _do_auto_reply(
         elif resp_lang == "en":
             directive_parts.append("Always reply in English")
             fallback_language = "en"
-        # "auto" = no directive (model matches the customer's language)
+        else:
+            # "auto" (the default) = no directive (model matches the
+            # customer's language); the deterministic fallback follows
+            # the customer's own script so an English message never
+            # earns an Arabic canned reply just because no locale is set.
+            customer_text = (body or transcript or "").strip()
+            if customer_text and customer_text.isascii():
+                fallback_language = "en"
+            elif customer_text:
+                fallback_language = "ar"
         style_directive = "، ".join(directive_parts) if directive_parts else None
 
         # §settings: customer_agent.max_turns_before_handoff — after this many
