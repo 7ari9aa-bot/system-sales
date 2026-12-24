@@ -74,6 +74,10 @@ async def build_browser_call(
             user_id=user_id,
             send_audio=send_audio,
             send_transcript=send_transcript,
+            # The shop's carrier config (dialect/shop/greeting) the router
+            # resolved. It used to be computed and then dropped here, so
+            # every Pipecat call greeted in fixed فصحى whatever the shop.
+            voice_config=(config or {}).get("pipecat"),
         )
     live_config = GptLiveConfig.from_settings()
     if live_config is None:
@@ -245,14 +249,30 @@ def _turn_runner(
 
     _turn_lock = _asyncio.Lock()
 
-    async def run(transcript: str, idempotency_key: str, *, on_partial=None, on_delta=None) -> str:
+    async def run(
+        transcript: str,
+        idempotency_key: str,
+        *,
+        on_partial=None,
+        on_delta=None,
+        turn_metrics: dict | None = None,
+    ) -> str:
         async with _turn_lock:
             return await _run_locked(
-                transcript, idempotency_key, on_partial=on_partial, on_delta=on_delta
+                transcript,
+                idempotency_key,
+                on_partial=on_partial,
+                on_delta=on_delta,
+                turn_metrics=turn_metrics,
             )
 
     async def _run_locked(
-        transcript: str, idempotency_key: str, *, on_partial=None, on_delta=None
+        transcript: str,
+        idempotency_key: str,
+        *,
+        on_partial=None,
+        on_delta=None,
+        turn_metrics: dict | None = None,
     ) -> str:
         if not (transcript or "").strip():
             return ""
@@ -302,7 +322,16 @@ def _turn_runner(
                 on_delta=on_delta,
                 prefetched_context=snapshot[0] if snapshot else None,
                 prefetched_numbers=snapshot[1] if snapshot else (),
+                turn_metrics=turn_metrics,
             )
+            if turn_metrics is not None:
+                # The carrier's post-turn metrics merge into this turn's
+                # row by assistant message id (turn_metrics module).
+                turn_metrics["assistant_message_id"] = (
+                    str(result.assistant_message_id)
+                    if getattr(result, "assistant_message_id", None)
+                    else None
+                )
             answer = str(result.content or "")
             stored_blocks = getattr(result.message, "structured_content", None) or []
             try:

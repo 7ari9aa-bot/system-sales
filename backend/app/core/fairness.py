@@ -116,6 +116,26 @@ DOMAIN_PRIORITIES: dict[str, EventPriority] = {
     "website.purchase.confirmed": EventPriority.HUMAN_RESPONSE,
     "website.published": EventPriority.NORMAL_AUTOMATION,
     "website.rolled_back": EventPriority.NORMAL_AUTOMATION,
+    # Purchasing money/document events ride the money tier.
+    "supplier.created": EventPriority.CRITICAL_SYSTEM,
+    "supplier.updated": EventPriority.CRITICAL_SYSTEM,
+    "purchase_order.created": EventPriority.CRITICAL_SYSTEM,
+    "purchase_order.updated": EventPriority.CRITICAL_SYSTEM,
+    "purchase_order.approved": EventPriority.CRITICAL_SYSTEM,
+    "purchase_order.sent": EventPriority.CRITICAL_SYSTEM,
+    "purchase_order.partially_received": EventPriority.CRITICAL_SYSTEM,
+    "purchase_order.received": EventPriority.CRITICAL_SYSTEM,
+    "purchase_order.closed_short": EventPriority.CRITICAL_SYSTEM,
+    "purchase_order.cancelled": EventPriority.CRITICAL_SYSTEM,
+    "goods_receipt.created": EventPriority.CRITICAL_SYSTEM,
+    "goods_receipt.updated": EventPriority.CRITICAL_SYSTEM,
+    "goods_receipt.posted": EventPriority.CRITICAL_SYSTEM,
+    "goods_receipt.cancelled": EventPriority.CRITICAL_SYSTEM,
+    "supplier_payment.created": EventPriority.CRITICAL_SYSTEM,
+    "supplier_payment.reversed": EventPriority.CRITICAL_SYSTEM,
+    "supplier_return.created": EventPriority.CRITICAL_SYSTEM,
+    "supplier_return.accepted": EventPriority.CRITICAL_SYSTEM,
+    "supplier_return.rejected": EventPriority.CRITICAL_SYSTEM,
     "order.created": EventPriority.CRITICAL_SYSTEM,
     "order.status_changed": EventPriority.CRITICAL_SYSTEM,
     "order.cancelled": EventPriority.CRITICAL_SYSTEM,
@@ -153,6 +173,9 @@ DOMAIN_PRIORITIES: dict[str, EventPriority] = {
     # clock STOPPED. Nobody is waiting on it the way they wait on a created
     # handover, so it is lifecycle work, not interactive work.
     "ai.handover.resolved": EventPriority.NORMAL_AUTOMATION,
+    # I10 escalation: the customer has already waited past the SLA —
+    # same interactive tier as created, for the same reason.
+    "ai.handover.escalated": EventPriority.AI_RESPONSE,
     # Customer Webhooks: provider deliveries (§22 ingress, §24 replay,
     # outbound deliveries) outrank automation but not interactive paths.
     "webhook.ingest": EventPriority.CUSTOMER_WEBHOOK,
@@ -179,6 +202,7 @@ DOMAIN_PRIORITIES: dict[str, EventPriority] = {
     "saga.started": EventPriority.NORMAL_AUTOMATION,
     "saga.completed": EventPriority.NORMAL_AUTOMATION,
     "saga.failed": EventPriority.NORMAL_AUTOMATION,
+    "journey.created": EventPriority.NORMAL_AUTOMATION,
     "journey.run.started": EventPriority.NORMAL_AUTOMATION,
     "journey.run.completed": EventPriority.NORMAL_AUTOMATION,
     # Bulk / Campaign: the throttled tier.

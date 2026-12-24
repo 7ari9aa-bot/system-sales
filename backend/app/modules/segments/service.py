@@ -11,6 +11,13 @@ A segment is a visual AST/DSL definition — never free SQL from the UI:
 
 Supported combinator: all/any/not. Operators: eq, neq, gt, gte, lt, lte,
 in, contains. Field whitelists prevent arbitrary column access.
+
+Apparel/marketing fields (batch K): ``marketing_consent`` (value = channel
+whose LATEST marketing consent is granted), ``channel`` (customer has an
+identity on the channel), ``purchased_category`` (category name bought),
+``purchased_size`` / ``purchased_colour`` (variant axis bought, Arabic and
+English spellings folded via ``app.core.apparel_axes``). Purchases count
+only live orders (not draft/cancelled/refunded, not tombstoned).
 """
 
 from __future__ import annotations
@@ -24,6 +31,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.apparel_axes import axis_keys, axis_value_variants
 from app.core.db import Base, bind_tenant
 from app.core.errors import ValidationError
 from app.core.ids import uuid7
@@ -38,8 +46,37 @@ _ALLOWED_FIELDS = {
     "is_blocked",
     "has_email",
     "has_phone",
+    # Batch K apparel/marketing fields — EXISTS-shaped, see _exists_sql.
+    "marketing_consent",
+    "channel",
+    "purchased_category",
+    "purchased_size",
+    "purchased_colour",
+    "purchased_color",
 }
 _ALLOWED_OPS = {"eq", "neq", "gt", "gte", "lt", "lte", "in", "contains"}
+#: EXISTS fields take a match value, not a comparable scalar: ordering ops
+#: on them would be a lie, so the validator refuses them at the boundary.
+_EXISTS_FIELDS = {
+    "marketing_consent",
+    "channel",
+    "purchased_category",
+    "purchased_size",
+    "purchased_colour",
+    "purchased_color",
+}
+_EXISTS_OPS = {"eq", "neq", "in", "contains"}
+#: Channels a consent/identity leaf may name (facebook = messenger alias,
+#: the same pairing the campaign consent door uses).
+_SEGMENT_CHANNELS = {
+    "whatsapp",
+    "messenger",
+    "facebook",
+    "instagram",
+    "telegram",
+    "webchat",
+    "email",
+}
 
 
 class Segment(TenantMixin, TimestampMixin, Base):
@@ -99,6 +136,21 @@ def validate_dsl(node: Any) -> None:
     # the bind, before the database.
     if node["op"] == "in" and isinstance(node["value"], list) and not node["value"]:
         raise ValidationError("`in` requires at least one value")
+    if node["field"] in _EXISTS_FIELDS:
+        if node["op"] not in _EXISTS_OPS:
+            raise ValidationError(f"operator {node['op']} is not allowed for field {node['field']}")
+        values = node["value"] if isinstance(node["value"], list) else [node["value"]]
+        if node["op"] != "in" and isinstance(node["value"], list):
+            raise ValidationError(f"{node['field']} {node['op']} takes one value, not a list")
+        for value in values:
+            if not isinstance(value, str) or not value.strip():
+                raise ValidationError(f"{node['field']} value must be non-empty text")
+        if node["field"] in ("marketing_consent", "channel"):
+            if node["op"] == "contains":
+                raise ValidationError(f"contains is not allowed for field {node['field']}")
+            for value in values:
+                if value.strip().lower() not in _SEGMENT_CHANNELS:
+                    raise ValidationError(f"unknown channel: {value!r}")
 
 
 def _field_sql(field: str) -> str:
@@ -127,6 +179,104 @@ def _field_sql(field: str) -> str:
     return mapping[field]
 
 
+def _channel_aliases(channel: str) -> list[str]:
+    channel = channel.strip().lower()
+    return ["facebook", "messenger"] if channel in ("facebook", "messenger") else [channel]
+
+
+def _exists_sql(field: str, op: str, value: object, params: dict) -> str:
+    """EXISTS-shaped leaf (batch K): consent / channel / purchased apparel.
+
+    ``eq``/``in``/``contains`` assert a matching row exists; ``neq`` asserts
+    none does — so "never bought size L" is the exact complement of "bought
+    size L", never a NULL-comparison accident. Every value is a bind param;
+    axis keys come from the apparel_axes whitelist, never from the DSL.
+    Tenant predicates ride on every joined table in addition to RLS (the
+    synthetic-row prospective path has no rows for its id, so these fields
+    read false there, exactly as a just-created customer would).
+    """
+    values = value if isinstance(value, list) else [value]
+
+    def bind(item: object) -> str:
+        name = f"p{len(params)}"
+        params[name] = item
+        return f":{name}"
+
+    if field == "marketing_consent":
+        channels: list[str] = []
+        for item in values:
+            channels.extend(_channel_aliases(str(item)))
+        marks = ", ".join(bind(c) for c in sorted(set(channels)))
+        # Latest decision per channel wins; an exact tie reads revoked —
+        # the same ledger rule the campaign preview and send door enforce.
+        sql = (
+            "EXISTS (SELECT 1 FROM ("
+            "SELECT DISTINCT ON (c.channel) c.channel, c.status FROM consents c "
+            "WHERE c.tenant_id = customers.tenant_id AND c.customer_id = customers.id "
+            f"AND c.purpose = 'marketing' AND c.channel IN ({marks}) "
+            "ORDER BY c.channel, "
+            "GREATEST(c.captured_at, COALESCE(c.revoked_at, c.captured_at)) DESC, "
+            "(c.status = 'revoked') DESC"
+            ") latest WHERE latest.status = 'granted')"
+        )
+    elif field == "channel":
+        channels = []
+        for item in values:
+            channels.extend(_channel_aliases(str(item)))
+        marks = ", ".join(bind(c) for c in sorted(set(channels)))
+        sql = (
+            "EXISTS (SELECT 1 FROM customer_identities ci "
+            "WHERE ci.tenant_id = customers.tenant_id AND ci.customer_id = customers.id "
+            f"AND ci.channel IN ({marks}))"
+        )
+    else:
+        purchase_joins = (
+            "FROM orders o "
+            "JOIN order_items oi ON oi.order_id = o.id AND oi.tenant_id = o.tenant_id "
+            "JOIN product_variants v ON v.id = oi.variant_id AND v.tenant_id = o.tenant_id "
+        )
+        purchase_where = (
+            "WHERE o.tenant_id = customers.tenant_id AND o.customer_id = customers.id "
+            "AND o.deleted_at IS NULL "
+            "AND o.status NOT IN ('draft', 'cancelled', 'refunded') "
+        )
+        if field == "purchased_category":
+            if op == "contains":
+                cond = " OR ".join(
+                    "cat.name ILIKE " + bind(like_pattern(str(item))) + " ESCAPE '\\'"
+                    for item in values
+                )
+            else:
+                marks = ", ".join(bind(str(item).strip().lower()) for item in values)
+                cond = f"lower(cat.name) IN ({marks})"
+            sql = (
+                "EXISTS (SELECT 1 "
+                + purchase_joins
+                + "JOIN products pr ON pr.id = v.product_id AND pr.tenant_id = o.tenant_id "
+                "JOIN categories cat ON cat.id = pr.category_id "
+                "AND cat.tenant_id = o.tenant_id " + purchase_where + "AND (" + cond + "))"
+            )
+        else:
+            axis = "size" if field == "purchased_size" else "color"
+            axis_exprs = [f"lower(trim(v.option_values->>'{k}'))" for k in axis_keys(axis)]
+            if op == "contains":
+                cond = " OR ".join(
+                    f"{expr} ILIKE "
+                    + bind(like_pattern(str(item).strip().lower()))
+                    + " ESCAPE '\\'"
+                    for item in values
+                    for expr in axis_exprs
+                )
+            else:
+                spellings: set[str] = set()
+                for item in values:
+                    spellings.update(axis_value_variants(axis, item))
+                marks = ", ".join(bind(sp) for sp in sorted(spellings))
+                cond = " OR ".join(f"{expr} IN ({marks})" for expr in axis_exprs)
+            sql = "EXISTS (SELECT 1 " + purchase_joins + purchase_where + "AND (" + cond + "))"
+    return f"(NOT {sql})" if op == "neq" else f"({sql})"
+
+
 def _compile_where(node: dict, params: dict) -> str:
     """Compile the DSL into a WHERE fragment with monotonic bind params.
 
@@ -141,6 +291,8 @@ def _compile_where(node: dict, params: dict) -> str:
         return "(NOT " + _compile_where(node["not"], params) + ")"
 
     # leaf condition
+    if node["field"] in _EXISTS_FIELDS:
+        return _exists_sql(node["field"], node["op"], node["value"], params)
     field_sql = _field_sql(node["field"])
     op = node["op"]
     value = node["value"]
@@ -284,6 +436,67 @@ class SegmentService:
         )
         await bind_tenant(session, tenant_id)
         return (await session.execute(text(sql), params)).first() is not None
+
+    @staticmethod
+    async def preview_audience(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        definition: dict,
+        *,
+        sample_limit: int = 0,
+    ) -> dict:
+        """Audience preview for an unsaved definition: size, a sample, and
+        how many of the matched customers actually consented to marketing
+        per channel — so a segment that matches 500 people nobody may
+        message reads as exactly that before it is saved or blasted.
+        Persists nothing (unlike evaluate, no last_count stamp)."""
+        validate_dsl(definition)
+        params: dict = {"t": tenant_id}
+        where = _compile_where(definition, params)
+        await bind_tenant(session, tenant_id)
+        matched = (
+            (
+                await session.execute(
+                    text(
+                        "SELECT id FROM customers WHERE tenant_id = :t "
+                        f"AND deleted_at IS NULL AND {where} ORDER BY id"
+                    ),
+                    params,
+                )
+            )
+            .scalars()
+            .all()
+        )
+        consented: dict[str, int] = {}
+        if matched:
+            rows = (
+                await session.execute(
+                    text(
+                        """
+                        SELECT channel, count(*) AS n FROM (
+                          SELECT DISTINCT ON (c.customer_id, c.channel)
+                                 c.customer_id, c.channel, c.status
+                            FROM consents c
+                           WHERE c.tenant_id = :t
+                             AND c.customer_id = ANY(CAST(:ids AS uuid[]))
+                             AND c.purpose = 'marketing'
+                           ORDER BY c.customer_id, c.channel,
+                             GREATEST(c.captured_at,
+                                      COALESCE(c.revoked_at, c.captured_at)) DESC,
+                             (c.status = 'revoked') DESC
+                        ) latest WHERE status = 'granted'
+                        GROUP BY channel
+                        """
+                    ),
+                    {"t": tenant_id, "ids": [str(c) for c in matched]},
+                )
+            ).mappings()
+            consented = {row["channel"]: int(row["n"]) for row in rows}
+        return {
+            "count": len(matched),
+            "sample": [str(c) for c in matched[:sample_limit]],
+            "marketing_consented_by_channel": consented,
+        }
 
     @staticmethod
     async def list_segment_customers(

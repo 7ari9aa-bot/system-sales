@@ -4,6 +4,7 @@ import { Gauge, ChevronDown } from "lucide-react";
 import { formatCount, formatCurrency } from "@/lib/regional";
 import { cn } from "@/lib/utils";
 import useUsageSummary from "@/hooks/useUsageSummary";
+import { loadSettingsAccess } from "@/lib/settingsAccess";
 import { useT } from "@/lib/i18n";
 import {
   DropdownMenu,
@@ -35,7 +36,21 @@ export default function TokenIndicator() {
   const [open, setOpen] = React.useState(false);
   const navigate = useNavigate();
   const t = useT();
-  const usage = useUsageSummary();
+  // /ai/usage/summary is billing:read-gated (PR 473). A member without it
+  // used to collect a 403 and a broken "—" chip on every page; the
+  // indicator simply does not exist for them, and the request never
+  // fires. Unknown (still loading / read failed) also renders nothing:
+  // hiding a courtesy chip beats flashing a broken one.
+  const [mayReadBilling, setMayReadBilling] = React.useState(false);
+  React.useEffect(() => {
+    let alive = true;
+    loadSettingsAccess()
+      .then((access) => alive && setMayReadBilling(access.permissions.has("billing:read")))
+      .catch(() => alive && setMayReadBilling(false));
+    return () => { alive = false; };
+  }, []);
+  const usage = useUsageSummary(mayReadBilling);
+  if (!mayReadBilling) return null;
 
   const tokens = usage?.totals ? (usage.totals.tokens_in ?? 0) + (usage.totals.tokens_out ?? 0) : null;
   const cost = usage?.totals?.cost ?? null;

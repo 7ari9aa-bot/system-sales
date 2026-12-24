@@ -76,6 +76,9 @@ class SegmentPreviewOut(BaseModel):
 
     count: int
     sample: list[str]
+    # How many matched customers consented to marketing, per channel
+    # (latest decision wins) — the reachable audience, not just the match.
+    marketing_consented_by_channel: dict[str, int] = Field(default_factory=dict)
 
 
 class SegmentArchiveOut(BaseModel):
@@ -160,13 +163,9 @@ async def preview_segment(ctx: TenantCtxDep, body: SegmentPreviewRequest):
     The definition is validated first, so a bad DSL is a 400 (``ValidationError``)
     and never reaches the database.
     """
-    validate_dsl(body.definition)
-    probe = Segment(tenant_id=ctx.tenant_id, name="__preview__", definition=body.definition)
-    matched = await SegmentService.evaluate(ctx.session, ctx.tenant_id, probe)
-    return {
-        "count": len(matched),
-        "sample": [str(customer_id) for customer_id in matched[: body.sample_limit]],
-    }
+    return await SegmentService.preview_audience(
+        ctx.session, ctx.tenant_id, body.definition, sample_limit=body.sample_limit
+    )
 
 
 @router.get("/{segment_id}", response_model=SegmentOut)

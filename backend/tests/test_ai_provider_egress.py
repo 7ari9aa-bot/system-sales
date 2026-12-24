@@ -673,3 +673,112 @@ async def test_blocked_base_url_is_recorded_as_a_failed_model_call(db, tenant_ct
     )
     assert row.status == "error"
     assert "cfg-key" not in str(row.__dict__)
+
+
+async def _failover_setup(db, tenant_id, monkeypatch, *, fallback_policy: dict):
+    """Primary (settings, openai) allowed; fallback alias points at a
+    different provider whose policy is the one under test."""
+    monkeypatch.setattr(ai_gateway, "get_settings", lambda: _StubSettings())
+    # Stub hosts must not depend on ambient DNS (a wildcard resolver can
+    # map *.test to a CGNAT address and trip the SSRF guard before the
+    # mock transport runs); the guard itself is covered elsewhere.
+    monkeypatch.setattr("app.modules.ai.providers._net_guard_assert_public_url", lambda url: url)
+    db.add(
+        AIProviderPolicy(
+            tenant_id=tenant_id,
+            provider="openai",
+            status="allowed",
+            allowed_models=[],
+            pii_redaction_required=False,
+            data_classification="restricted",
+        )
+    )
+    db.add(
+        AIProviderPolicy(
+            tenant_id=tenant_id,
+            provider="otherco",
+            allowed_models=[],
+            **fallback_policy,
+        )
+    )
+    db.add(
+        ModelConfig(
+            tenant_id=tenant_id,
+            alias="fallback",
+            provider="otherco",
+            model="fallback-model",
+            config={"base_url": "https://fallback.test/v1", "api_key": "fb-key"},
+        )
+    )
+    await db.flush()
+
+
+async def test_failover_rechecks_egress_for_the_fallback_provider(db, tenant_ctx, monkeypatch):
+    """HIGH-3: the primary was evaluated/redacted, then failover
+    re-sent the same payload to a different provider with no policy
+    re-evaluation. A tenant-denied fallback must never receive it."""
+    tenant_id = tenant_ctx.tenant_id
+    await _failover_setup(
+        db,
+        tenant_id,
+        monkeypatch,
+        fallback_policy=dict(
+            status="denied", pii_redaction_required=False, data_classification="restricted"
+        ),
+    )
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        if "fallback.test" in str(request.url):
+            raise AssertionError("denied fallback provider must not be called")
+        return httpx.Response(500, json={"error": {"message": "boom"}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(ValidationError, match="data-egress"):
+            await AIGateway().chat(
+                db,
+                tenant_id,
+                alias="fast",
+                messages=[{"role": "user", "content": "hi"}],
+                _client=client,
+            )
+    assert len(calls) == 1  # primary only; failover refused at the gate
+
+
+async def test_failover_redacts_when_only_the_fallback_policy_requires_it(
+    db, tenant_ctx, monkeypatch
+):
+    """The primary needed no redaction; the fallback does. The payload
+    that reaches the fallback is the redacted one, not the
+    primary-cleared original."""
+    tenant_id = tenant_ctx.tenant_id
+    await _failover_setup(
+        db,
+        tenant_id,
+        monkeypatch,
+        fallback_policy=dict(
+            status="allowed", pii_redaction_required=True, data_classification="restricted"
+        ),
+    )
+    bodies: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(request.content.decode())
+        if "fallback.test" in str(request.url):
+            return httpx.Response(200, json=_ok_chat_response())
+        return httpx.Response(500, json={"error": {"message": "boom"}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        result = await AIGateway().chat(
+            db,
+            tenant_id,
+            alias="fast",
+            messages=[{"role": "user", "content": "my email is nour@example.com"}],
+            _client=client,
+        )
+    assert result.content == "pong"
+    assert len(bodies) == 2
+    assert "nour@example.com" in bodies[0]  # primary policy allowed it raw
+    assert "nour@example.com" not in bodies[1]  # fallback demanded redaction
+    assert "[REDACTED_EMAIL]" in bodies[1]

@@ -28,6 +28,9 @@ MATRIX: dict[str, set[str]] = {
     # Same VoiceCtx gate as every other voice route (CanUseAI + analytics:read).
     "/voice/voices": {"GET"},
     "/voice/voices/{voice_id}/preview": {"POST"},
+    # Batch J: readiness checklist + per-turn metrics. Same VoiceCtx gate.
+    "/voice/readiness": {"GET"},
+    "/voice/metrics": {"GET"},
 }
 
 #: مسار السوكت مسوّى بتذكرة ستريم مش ببوابة الصلاحية، فبينفصل وبيتحرس بحاله.

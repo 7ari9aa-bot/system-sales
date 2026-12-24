@@ -117,6 +117,7 @@ class _FakeCall:
 
     def __init__(self) -> None:
         self.pushed: list[bytes] = []
+        self.provider_session_id = "provider-test"
         self.closed = False
         self.closes = 0
 
@@ -144,6 +145,26 @@ def stream_client(monkeypatch, grants):
     monkeypatch.setattr(voice_sessions, "_stream_issuer", lambda: _issuer())
     # One store for the whole test, so a ticket minted here can be redeemed there.
     monkeypatch.setattr(voice_sessions, "_grant_store", lambda: grants)
+
+    # The stream gate + activation read/write the session record; this file
+    # pins the ticket door, and the record side is pinned with a real DB in
+    # tests/voice/test_voice_lifecycle_wiring.py.
+    async def _not_refused(_session_id, _tenant_id) -> bool:
+        return False
+
+    async def _activate_noop(_session_id, _tenant_id, _provider_session_id) -> None:
+        return None
+
+    async def _config(_tenant_id, session_id=None) -> dict:
+        return {}
+
+    async def _fail_noop(_session_id, _tenant_id) -> None:
+        return None
+
+    monkeypatch.setattr(voice_sessions, "_stream_session_refused", _not_refused)
+    monkeypatch.setattr(voice_sessions, "_activate_live_session", _activate_noop)
+    monkeypatch.setattr(voice_sessions, "_call_config", _config)
+    monkeypatch.setattr(voice_sessions, "_fail_refused_session", _fail_noop)
     return TestClient(app)
 
 
@@ -175,11 +196,16 @@ def test_a_valid_ticket_carries_pcm_into_the_call_and_closes_it(stream_client, g
     ticket = _issuer().issue(session_id=SESSION, tenant_id=TENANT, jti=jti)
 
     with stream_client.websocket_connect(f"/voice/sessions/{SESSION}/stream?ticket={ticket}") as ws:
+        # Socket-open is not readiness: audio sent before call_ready races
+        # the gate/factory/activation the socket runs first.
+        assert "call_ready" in ws.receive_text()
         ws.send_bytes(b"\x01\x02" * 4)
         ws.send_bytes(b"\x03\x04" * 4)
         import time
 
-        time.sleep(0.1)
+        deadline = time.monotonic() + 5
+        while len(call.pushed) < 2 and time.monotonic() < deadline:
+            time.sleep(0.01)
 
     assert call.pushed == [b"\x01\x02" * 4, b"\x03\x04" * 4]
     assert seen["tenant_id"] == str(TENANT)

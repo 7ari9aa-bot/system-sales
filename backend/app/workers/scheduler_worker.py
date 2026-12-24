@@ -124,6 +124,11 @@ RECURRING_JOBS: dict[str, tuple[timedelta, dict]] = {
     # deployment-declaration guard flagged them as orphans. Both are
     # tenant-scoped and read their gating setting at execution time.
     "inventory.low_stock_alerts": (timedelta(hours=6), {}),
+    # Purchases: supplier payments due soon/overdue and partial receipts
+    # pending too long ring the owner's bell (deduped per document per day
+    # in SupplierService.payable_alerts). Internal only — nothing messages
+    # the supplier.
+    "purchasing.payable_alerts": (timedelta(hours=6), {}),
     "pos.auto_close_shifts": (timedelta(hours=1), {}),
     # §settings: security.audit_retention_days — a daily sweep that deletes
     # audit_logs older than the retention window. 0 means skip (no deletion).
@@ -133,6 +138,15 @@ RECURRING_JOBS: dict[str, tuple[timedelta, dict]] = {
     # over a 24h window, and each pass measures then ramps one step when the
     # rate holds — hourly reaches full rollout in ~4h of good measurements.
     "ai.canary_monitor": (timedelta(hours=1), {}),
+    # Handover SLA escalation (I10): open handovers past their first-reply
+    # deadline escalate to assignee + owners. 15 minutes matches the
+    # tightest SLA (customer_request) so a breach is shouted about while
+    # the customer is still waiting, not at the next hour.
+    "ai.handover_escalation": (timedelta(minutes=15), {}),
+    # Production evaluation producer: deterministic graders over finished
+    # runs, one measured evaluation row per agent per day. No model
+    # spend — the paid live eval stays a HAMED decision.
+    "ai.production_eval": (timedelta(days=1), {}),
     # Stored model thinking is kept 30 days for the timing report and audit,
     # then stripped (ai.chat.trace.purge_stale_reasoning). Daily is plenty:
     # the retention window is a month, so a day's drift is invisible.
@@ -1506,6 +1520,74 @@ async def _handle_low_stock_alerts(session, tenant_id, payload: dict) -> dict:
 register_job_handler("inventory.low_stock_alerts", _handle_low_stock_alerts)
 
 
+async def _handle_payable_alerts(session, tenant_id, payload: dict) -> dict:
+    """Supplier money due soon/overdue + stale partial receipts -> bell.
+
+    The purchasing service decides WHAT is alertable (same numbers as the
+    aging screen); this handler only delivers it to owners, like the
+    low-stock sweep. Sound/preferences ride NotificationService routing.
+    """
+    from app.modules.notifications.service import NotificationService
+    from app.modules.purchasing.service import SupplierService
+
+    alerts = await SupplierService.payable_alerts(session, tenant_id)
+    if not alerts:
+        return {"alerts": 0, "notifications": 0}
+    owner_ids = await _tenant_owner_ids(session, tenant_id)
+    created = 0
+    copy = {
+        "supplier_payment_overdue": (
+            "Supplier payment overdue",
+            "دفعة مورد متأخرة",
+            "Payment of {amount} to {supplier} on {number} was due {due}.",
+            "دفعة {amount} للمورد {supplier} على {number} استحقت في {due}.",
+        ),
+        "supplier_payment_due_soon": (
+            "Supplier payment due soon",
+            "دفعة مورد قرب استحقاقها",
+            "Payment of {amount} to {supplier} on {number} is due {due}.",
+            "دفعة {amount} للمورد {supplier} على {number} تستحق في {due}.",
+        ),
+        "purchase_partial_pending": (
+            "Partial receipt still pending",
+            "استلام جزئي لم يكتمل",
+            "{number} from {supplier} still has {qty} units pending.",
+            "{number} من {supplier} ما تزال تنقصه {qty} قطعة.",
+        ),
+    }
+    for alert in alerts:
+        title, title_ar, body_t, body_ar_t = copy[alert["kind"]]
+        fields = {
+            "amount": f"{alert['amount']:.2f}" if alert.get("amount") is not None else "",
+            "supplier": alert.get("supplier_name") or "بدون مورد",
+            "number": alert["number"],
+            "due": alert["due_date"].isoformat() if alert.get("due_date") else "",
+            "qty": alert.get("remaining_quantity") or "",
+        }
+        for uid in owner_ids:
+            await NotificationService.create(
+                session,
+                tenant_id,
+                uid,
+                kind=alert["kind"],
+                title=title,
+                title_ar=title_ar,
+                body=body_t.format(**fields),
+                body_ar=body_ar_t.format(**fields),
+                action_url=alert["action_url"],
+                payload={
+                    "purchase_order_id": str(alert["purchase_order_id"]),
+                    "number": alert["number"],
+                },
+                dedup_key=alert["dedup_key"],
+            )
+            created += 1
+    return {"alerts": len(alerts), "notifications": created}
+
+
+register_job_handler("purchasing.payable_alerts", _handle_payable_alerts)
+
+
 async def _handle_auto_close_shifts(session, tenant_id, payload: dict) -> dict:
     """§settings: branch.auto_close_shift — auto-close POS sessions past shift_end_time.
 
@@ -1628,6 +1710,40 @@ async def _handle_ai_canary_monitor(session, tenant_id, payload: dict) -> dict:
 
 
 register_job_handler("ai.canary_monitor", _handle_ai_canary_monitor)
+
+
+async def _handle_ai_handover_escalation(session, tenant_id, payload: dict) -> dict:
+    """Escalate open handovers past their SLA deadline (I10)."""
+    from app.modules.ai.handover import escalate_overdue_handovers
+
+    outcomes = await escalate_overdue_handovers(session, tenant_id)
+    if outcomes:
+        logger.warning(
+            "scheduler.ai_handover_escalation tenant=%s escalated=%d",
+            tenant_id,
+            len(outcomes),
+        )
+    return {"escalated": len(outcomes), "outcomes": outcomes}
+
+
+register_job_handler("ai.handover_escalation", _handle_ai_handover_escalation)
+
+
+async def _handle_ai_production_eval(session, tenant_id, payload: dict) -> dict:
+    """Daily deterministic production evaluation (no model spend)."""
+    from app.modules.ai.production_eval import produce_production_evaluations
+
+    outcomes = await produce_production_evaluations(session, tenant_id, days=7)
+    logger.info(
+        "scheduler.ai_production_eval tenant=%s agents=%d measured=%d",
+        tenant_id,
+        len(outcomes),
+        sum(1 for o in outcomes if o.get("outcome") in ("passed", "failed")),
+    )
+    return {"agents": len(outcomes), "outcomes": outcomes}
+
+
+register_job_handler("ai.production_eval", _handle_ai_production_eval)
 
 
 async def _handle_ai_reasoning_purge(session, tenant_id, payload: dict) -> dict:

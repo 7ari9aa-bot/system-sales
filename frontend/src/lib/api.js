@@ -397,6 +397,9 @@ export async function api(path, {
   method = "GET",
   body,
   rawBody = false,
+  // "text" for the CSV export: the success body is not JSON, and parsing
+  // it as JSON threw away a perfectly good file.
+  responseType = "json",
   contentType,
   retry = true,
   headers = {},
@@ -442,7 +445,7 @@ export async function api(path, {
       await sleepAbortable(TRANSIENT_RETRY_DELAYS_MS[attempt], signal);
       return api(path, {
         method, body, rawBody, contentType, retry, headers, signal, timeoutMs,
-        netRetry, attempt: attempt + 1,
+        netRetry, attempt: attempt + 1, responseType,
       });
     }
     if (networkErr instanceof ApiError) {
@@ -492,7 +495,7 @@ export async function api(path, {
     await sleepAbortable(delay, signal);
     return api(path, {
       method, body, rawBody, contentType, retry, headers, signal, timeoutMs,
-      netRetry, attempt: attempt + 1,
+      netRetry, attempt: attempt + 1, responseType,
     });
   }
 
@@ -509,7 +512,7 @@ export async function api(path, {
       if (shouldReportFailure(method, path, refreshError)) reportFailure(path, refreshError);
       throw refreshError;
     }
-    if (ok) return api(path, { method, body, rawBody, contentType, retry: false, headers, signal, timeoutMs, netRetry, attempt });
+    if (ok) return api(path, { method, body, rawBody, contentType, retry: false, headers, signal, timeoutMs, netRetry, attempt, responseType });
     setTokens(null);
   }
 
@@ -547,7 +550,7 @@ export async function api(path, {
     }
     throw err;
   }
-  const data = res.status === 204 ? null : await res.json();
+  const data = res.status === 204 ? null : responseType === "text" ? await res.text() : await res.json();
   // Mutations can change any derived dashboard view. Clear cached reads so the
   // next screen load cannot present the pre-mutation value as current.
   if (method !== "GET") invalidateCache();

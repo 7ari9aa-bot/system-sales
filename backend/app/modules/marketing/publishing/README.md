@@ -52,9 +52,10 @@ sweep submits at the approved time.
   Rerouting manual publish is a separate decision (the flag is off
   by default and must not break the inbox).
 - The worker composition (`app/workers/marketing_publish.py`) wires
-  a fail-closed fact provider until the catalog/pricing/inventory
-  read model lands: records block with `facts_unavailable` and
-  nothing publishes on approval-time facts.
+  the real catalog fact provider (`marketing/fact_provider.py`,
+  variant-level price/stock) with the platform credentials resolver:
+  unreadable facts still block with `facts_unavailable`, and nothing
+  publishes on approval-time facts alone.
 
 ## Tables
 

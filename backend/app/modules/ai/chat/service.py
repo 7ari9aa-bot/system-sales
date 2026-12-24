@@ -144,6 +144,9 @@ async def append_user_message(
     *,
     content: str,
     idempotency_key: str | None,
+    input_modality: str | None = None,
+    voice_session_id: uuid.UUID | None = None,
+    transcript_status: str | None = None,
 ):
     """Persist the merchant's turn. Returns (row, created).
 
@@ -184,7 +187,30 @@ async def append_user_message(
                 # silently returning the old question answered a question
                 # the owner did not ask this time.
                 raise ConflictError("idempotency_key was already used with different content")
+            if voice_session_id is not None and existing.voice_session_id is None:
+                # A replay of a spoken question whose first write predates
+                # stamping: stamp it now, or the transcript purge (which
+                # keys on voice_session_id) can never see this row.
+                existing.input_modality = input_modality
+                existing.voice_session_id = voice_session_id
+                existing.transcript_status = transcript_status
+                await session.flush()
             return existing, False
+
+    # An archived (or deleted) thread accepts no NEW turn — chat or voice,
+    # this is the one writer both carriers share. Archiving used to be
+    # cosmetic: the next message silently continued the thread the owner
+    # had put away. An idempotent replay above still returns its row, so a
+    # retried submit of an already-recorded turn is not an error; restore
+    # the thread (archived -> active) to continue it.
+    # getattr: real rows always carry status; lightweight test doubles
+    # for the lock/sequence contract may not, and they are not archived.
+    status = getattr(thread, "status", "active")
+    if status != "active":
+        raise ConflictError(
+            f"thread is {status}; restore it before sending another message",
+            details={"reason": "thread_not_active", "status": status},
+        )
 
     next_seq = (
         await session.execute(
@@ -202,6 +228,12 @@ async def append_user_message(
         status="completed",
         content=clean,
         idempotency_key=key,
+        # How the words arrived. Typed turns leave these NULL; a spoken
+        # turn stamps them at birth so the row is a transcript from its
+        # first commit, not from whenever bookkeeping catches up.
+        input_modality=input_modality,
+        voice_session_id=voice_session_id,
+        transcript_status=transcript_status,
     )
     session.add(row)
     thread.last_message_at = func.now()

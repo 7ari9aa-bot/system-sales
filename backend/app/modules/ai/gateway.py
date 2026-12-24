@@ -516,41 +516,61 @@ class AIGateway:
                 raise AIBudgetExhaustedError(
                     "tenant AI token fairness budget exhausted — daily limit reached"
                 )
-            if egress_decision.redact_required:
-                if _contains_nontext_media(messages):
-                    # Text redaction cannot remove spoken PII, labels embedded
-                    # in a photo, or the media itself. Do not send any
-                    # multimodal payload under a policy that requires
-                    # redaction we cannot faithfully perform.
-                    raise ValidationError(
-                        "AI provider policy requires redaction, but this request contains "
-                        "non-text media that cannot be redacted"
+
+            # One egress gate for every send this call makes — primary
+            # here, failover below. The decision gathered above is the
+            # primary's first evaluation; the gate redacts/re-evaluates
+            # when the policy demands it and refuses what stays blocked.
+            async def _egress_gate(active: dict, msgs: list[dict], decision=None) -> list[dict]:
+                active_region = str((active.get("extra") or {}).get("region") or "")
+                active_class = classify_data(msgs)
+                if decision is None:
+                    decision = await AIProviderPolicyService.evaluate(
+                        session,
+                        tenant_id,
+                        provider=active["provider"],
+                        model=active["model"],
+                        data_class=active_class,
+                        region=active_region or None,
                     )
-                # §43: actually redact PII before sending to the provider.
-                class_before_redaction = data_class
-                messages = _redact_pii(messages)
-                data_class = classify_data(messages)
-                egress_decision = await AIProviderPolicyService.evaluate(
-                    session,
-                    tenant_id,
-                    provider=config["provider"],
-                    model=config["model"],
-                    data_class=data_class,
-                    region=region or None,
-                )
-                logger.info(
-                    "ai.provider_redaction_applied tenant=%s provider=%s "
-                    "class_before=%s class_after=%s allowed=%s",
-                    tenant_id,
-                    config["provider"],
-                    class_before_redaction,
-                    data_class,
-                    egress_decision.allowed,
-                )
-            if not egress_decision.allowed:
-                raise ValidationError(
-                    f"AI provider blocked by data-egress policy: {egress_decision.reason}"
-                )
+                if decision.redact_required:
+                    if _contains_nontext_media(msgs):
+                        # Text redaction cannot remove spoken PII, labels
+                        # embedded in a photo, or the media itself. Do not
+                        # send any multimodal payload under a policy that
+                        # requires redaction we cannot faithfully perform.
+                        raise ValidationError(
+                            "AI provider policy requires redaction, but this request "
+                            "contains non-text media that cannot be redacted"
+                        )
+                    # §43: actually redact PII before sending.
+                    class_before_redaction = active_class
+                    msgs = _redact_pii(msgs)
+                    active_class = classify_data(msgs)
+                    decision = await AIProviderPolicyService.evaluate(
+                        session,
+                        tenant_id,
+                        provider=active["provider"],
+                        model=active["model"],
+                        data_class=active_class,
+                        region=active_region or None,
+                    )
+                    logger.info(
+                        "ai.provider_redaction_applied tenant=%s provider=%s "
+                        "class_before=%s class_after=%s allowed=%s",
+                        tenant_id,
+                        active["provider"],
+                        class_before_redaction,
+                        active_class,
+                        decision.allowed,
+                    )
+                if not decision.allowed:
+                    raise ValidationError(
+                        f"AI provider blocked by data-egress policy: {decision.reason}"
+                    )
+                return msgs
+
+            messages = await _egress_gate(config, messages, egress_decision)
 
             # §47: the ONE provider HTTP request goes through the breaker for
             # THIS provider endpoint (see _provider_breaker), so a dead or slow
@@ -616,7 +636,11 @@ class AIGateway:
                 if status_code not in _PROVIDER_TRANSIENT_STATUSES or alias == "fallback":
                     raise
                 fallback = await resolve_model_config(session, tenant_id, "fallback")
-                if fallback.get("model") == config.get("model"):
+                if (
+                    fallback.get("model") == config.get("model")
+                    and fallback.get("provider") == config.get("provider")
+                    and fallback.get("base_url") == config.get("base_url")
+                ):
                     raise
                 logger.warning(
                     "ai.provider_failover alias=%s model=%s status=%s to=%s",
@@ -626,6 +650,14 @@ class AIGateway:
                     fallback.get("model"),
                 )
                 config = fallback
+                # Failover is a NEW egress: the primary's policy verdict
+                # says nothing about this provider/model/region. A
+                # fallback the tenant denied, or one that demands
+                # redaction the primary did not, must be re-evaluated
+                # (and redacted) before the payload leaves — the old
+                # path re-sent the primary-cleared payload unchecked.
+                _budget.enforce_ai_kill_switch(f"chat:{alias}:failover")
+                messages = await _egress_gate(config, messages)
                 result = await _send(config)
             if result is not None and not result.tool_calls and not (result.content or "").strip():
                 # An empty completion is a provider failure the caller

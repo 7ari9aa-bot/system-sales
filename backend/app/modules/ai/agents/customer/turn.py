@@ -50,6 +50,7 @@ from app.modules.ai.agents.customer.intake import InboundTurn, build_turn
 from app.modules.ai.agents.customer.ledger import (
     facts_from_tool_calls,
     labelled_facts_from_tool_calls,
+    typed_facts_from_tool_calls,
 )
 from app.modules.ai.agents.customer.state import (
     StaleStateError,
@@ -90,12 +91,15 @@ async def _default_classify_image_kind(
     gateway,
     alias: str,
     agent_id: uuid.UUID | None = None,
-) -> ImageKind:
+) -> ImageKind | None:
     """One closed-vocabulary classification call through the governed gateway.
 
-    Failure degrades to OTHER (no retrieval; the model still sees the image
-    and answers) — never to PRODUCT, which would egress an unclassified photo
-    to the embedding provider. The call's tokens are booked into ``ai_usage``:
+    Failure returns None — UNCLASSIFIED, distinct from a classified OTHER.
+    An unclassified photo may be a payment proof the classifier never got
+    to judge, so it must not ride to the main model either (P3-18): the
+    coordinator suppresses the image for the whole turn. It also never
+    degrades to PRODUCT, which would egress it to the embedding provider.
+    The call's tokens are booked into ``ai_usage``:
     the gateway reserves and settles, but only the runner books chat calls, and
     a classification is not a run — without this, every photo turn spent a
     model call the cap and the usage card never saw. ``agent_id`` is None when
@@ -136,13 +140,14 @@ async def _default_classify_image_kind(
         for kind in ImageKind:
             if kind.value in raw:
                 return kind
-        return ImageKind.OTHER
+        logger.warning("ai.image_classify_unparseable raw=%r — unclassified", raw[:80])
+        return None
     except Exception:  # noqa: BLE001 — the classify call must never fail the turn
         logger.warning(
-            "ai.image_classify_failed — degrading to unclassified (no retrieval)",
+            "ai.image_classify_failed — unclassified; the photo will not be sent on",
             exc_info=True,
         )
-        return ImageKind.OTHER
+        return None
 
 
 logger = logging.getLogger(__name__)
@@ -223,6 +228,10 @@ class TurnInput:
     # (dialect, formality, response_language). Rides after the persona in the
     # system prompt so it colours the reply without diluting the rules.
     style_directive: str | None = None
+    # Labelled staff turns + rolling summary of older messages, built by
+    # the hook from the durable thread (agents/customer/history.py).
+    # Rides the system-owned context block, never the user message.
+    history_context: str | None = None
 
 
 @dataclass(slots=True)
@@ -327,6 +336,7 @@ def _context_lines(
     vision_failures: int = 0,
     audio_rides: bool = False,
     include_ambient: bool = True,
+    history_context: str | None = None,
 ) -> str | None:
     """The system-owned context block, or None when there is nothing to say.
 
@@ -345,6 +355,8 @@ def _context_lines(
         lines.append("النهارده " + _ARABIC_WEEKDAYS[_today_weekday(tenant_timezone)])
         if channel:
             lines.append(f"القناة: {channel}")
+    if history_context:
+        lines.append(history_context)
     if customer_name:
         line = f"اسم العميل: {customer_name}"
         if customer_locale:
@@ -431,15 +443,22 @@ async def run_customer_turn(
     processed = 0
     vision_failures = 0
     classified_kind: ImageKind | None = None
+    classifier_failed = False
     precomputed_match: MatchResult | None = None
     for key in turn.image_keys[:MAX_PHOTOS_PER_TURN]:
         url = params.image_urls.get(key)
         if not url:
             continue
         processed += 1
-        if classified_kind is None:
+        if classified_kind is None and not classifier_failed:
             if image_classifier is not None:
-                classified_kind = await image_classifier(session, params.tenant_id, url)
+                try:
+                    classified_kind = await image_classifier(session, params.tenant_id, url)
+                except Exception:  # noqa: BLE001 — a broken classifier suppresses, never sends
+                    logger.warning("ai.image_classifier_raised — photo suppressed", exc_info=True)
+                    classified_kind = None
+                if classified_kind is None:
+                    classifier_failed = True
             else:
                 from app.modules.ai.core.resolver import resolve_agent_by_kind_optional
 
@@ -460,6 +479,15 @@ async def run_customer_turn(
                     alias=alias,
                     agent_id=agent_row.id if agent_row is not None else None,
                 )
+        if classified_kind is None:
+            classifier_failed = True
+        if classifier_failed:
+            # Unclassified (classifier down/unparseable): the photo does
+            # not ride to the main model and no retrieval runs. The turn
+            # still answers the customer's words; the context line says
+            # the photo could not be analysed (vision_failures below).
+            vision_failures += 1
+            continue
         if classified_kind in _SENSITIVE_IMAGE_KINDS:
             # §12.5 enforced SERVER-SIDE, before any embedding/rerank egress:
             # a payment proof or complaint photo goes to a human, no matter
@@ -541,6 +569,7 @@ async def run_customer_turn(
         vision_failures,
         audio_rides=params.audio_rides,
         include_ambient=has_content,
+        history_context=params.history_context,
     )
     user_message = _message_text(turn, bool(vision_results))
     # A held message (instruction override, another shop's data) is
@@ -582,7 +611,14 @@ async def run_customer_turn(
         knowledge_context=params.knowledge_context,
         context_lines=context,
         vision_state={
-            "classified_kind": (classified_kind.value if classified_kind is not None else None),
+            "classified_kind": (
+                classified_kind.value
+                if classified_kind is not None
+                else ("unclassified" if classifier_failed else None)
+            ),
+            # The runtime must not attach the photo (or hand its URL to a
+            # tool) when the sensitive-image classifier never judged it.
+            "suppress_image": classifier_failed,
             "match": precomputed_match,
         },
         style_directive=params.style_directive,
@@ -628,6 +664,7 @@ async def run_customer_turn(
                 result.content,
                 facts,
                 labelled=labelled_facts_from_tool_calls(result.tool_calls_made),
+                typed=typed_facts_from_tool_calls(result.tool_calls_made),
                 customer_message=user_message,
             )
             if reason is None:

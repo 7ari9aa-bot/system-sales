@@ -42,8 +42,46 @@ def _conversation_models():
     return models
 
 
+#: How long a customer-requested handover holds the AI off when nobody has
+#: replied yet. The generic re-arm (below) exists for handovers the SYSTEM
+#: created and nobody picked up; a handover the CUSTOMER asked for is
+#: different — the agent jumping back in on the next message undoes the
+#: one thing they explicitly requested. It holds until a staff reply (or
+#: resolution), or this visible timeout, after which the agent re-arms
+#: rather than leaving the customer in silence for days (Oct-18 shape).
+CUSTOMER_REQUEST_HOLD_HOURS = 24
+
 KNOWLEDGE_SNIPPETS = 3
 HISTORY_MESSAGES = 10
+
+#: Burst coalescing (team2 customer P2-12): fragments a customer sends in
+#: quick succession are ONE thought ("عايز الهودي" / "مقاس لارج" / "اسود"),
+#: not three paid turns with three replies. Text fragments within this
+#: window of the answered message, with no outbound reply between them,
+#: ride a single turn; the reply threads to the newest fragment and the
+#: other fragments' events find it through the duplicate guard.
+BURST_WINDOW_SECONDS = 20
+MAX_BURST_FRAGMENTS = 5
+
+#: Per-customer / per-conversation abuse caps (team2 customer P2-12, team3
+#: F7): budget and fairness are tenant-level, so one spammer could burn
+#: the shop's daily cap and silence real customers. These bound AI
+#: replies in a rolling hour; hitting one hands the conversation to a
+#: human instead of spending another model turn. Generous on purpose —
+#: the episode max-turns setting is the conversational cap, this is the
+#: abuse ceiling behind it (and across conversations, where the episode
+#: cap cannot see).
+MAX_AI_REPLIES_PER_CONVERSATION_HOUR = 20
+MAX_AI_REPLIES_PER_CUSTOMER_HOUR = 40
+
+#: Deterministic STOP acknowledgement (team2 customer P2-13): an opt-out
+#: is a compliance signal, not a sales conversation — it never spends a
+#: model turn that could pitch the customer who just said stop. Wording
+#: promises only what the consent ledger already recorded at ingest.
+_STOP_ACKS = {
+    "ar": "تم إيقاف الرسائل التسويقية. لو احتجت أي حاجة، ابعتلنا في أي وقت.",
+    "en": "Marketing messages stopped. Message us any time if you need anything.",
+}
 
 
 def agent_answers_on(agent_channels: list | None, channel: str | None) -> bool:
@@ -168,7 +206,188 @@ async def _handover_commitment_active(
     ).first()
     if staff_reply is not None:
         return True, handover.created_at.isoformat()
+    if handover.reason == "customer_request":
+        # The customer asked for a human and none has answered: the AI
+        # does not re-arm on their next message. Only the visible timeout
+        # (CUSTOMER_REQUEST_HOLD_HOURS, logged at re-arm) dissolves it.
+        from datetime import timedelta
+
+        try:
+            age = customer_message_at - handover.created_at
+        except TypeError:  # naive/aware mix from a test double: hold, don't crash
+            return True, handover.created_at.isoformat()
+        if age < timedelta(hours=CUSTOMER_REQUEST_HOLD_HOURS):
+            return True, handover.created_at.isoformat()
+        logger.info(
+            "ai.customer_request_hold_expired conversation=%s handover=%s "
+            "age_hours=%.1f — re-arming after the visible timeout",
+            conversation_id,
+            handover.created_at.isoformat(),
+            age.total_seconds() / 3600,
+        )
     return False, handover.created_at.isoformat()
+
+
+async def _ai_replies_in_current_episode(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+) -> int:
+    """AI replies since the current episode began, for the max-turns cap.
+
+    The cap is "exchanges without resolution", NOT a lifetime budget: the
+    old count summed every AI reply the conversation had ever received, so
+    a long-lived thread hit the default 5 once and the agent was muted (or
+    handed over) on every later message forever, even after staff had
+    served the customer and closed the matter.
+
+    The episode boundary is the latest durable marker that a human took
+    over or finished:
+
+    * the newest outbound staff (``sender_type='agent'``) message, or
+    * the newest resolved handover's ``resolved_at``.
+
+    There is no reopen timestamp to read: a closed conversation is
+    replaced by a fresh row on the next inbound (``get_or_create``), and
+    ``conversations.updated_at`` moves on any write (unread counts, pins),
+    so it cannot mark a reopen without resetting the cap constantly.
+    Messages carry only ``created_at`` as an ordering key, so the boundary
+    is a strict ``>`` on it.
+    """
+    from app.modules.ai.models import AIHandover
+
+    Message = _conversation_models().Message
+
+    last_staff_at = (
+        await session.execute(
+            select(func.max(Message.created_at)).where(
+                Message.tenant_id == tenant_id,
+                Message.conversation_id == conversation_id,
+                Message.direction == "outbound",
+                Message.sender_type == "agent",
+            )
+        )
+    ).scalar_one()
+    last_resolved_at = (
+        await session.execute(
+            select(func.max(AIHandover.resolved_at)).where(
+                AIHandover.tenant_id == tenant_id,
+                AIHandover.conversation_id == conversation_id,
+                AIHandover.status == "resolved",
+                AIHandover.resolved_at.is_not(None),
+            )
+        )
+    ).scalar_one()
+    boundary = max(
+        (stamp for stamp in (last_staff_at, last_resolved_at) if stamp is not None),
+        default=None,
+    )
+
+    conditions = [
+        Message.tenant_id == tenant_id,
+        Message.conversation_id == conversation_id,
+        Message.direction == "outbound",
+        Message.sender_type == "ai",
+    ]
+    if boundary is not None:
+        conditions.append(Message.created_at > boundary)
+    return (
+        await session.execute(select(func.count()).select_from(Message).where(*conditions))
+    ).scalar_one()
+
+
+#: The reply sent when the agent cannot answer AND handover is disabled.
+#: It promises nothing — no staff member is coming, because the shop
+#: switched handover off — and it keeps the conversation usable instead of
+#: answering a customer with silence.
+_FALLBACK_REPLIES = {
+    "ar": (
+        "معلش، مش قادر أكمّل الرد على النقطة دي دلوقتي. "
+        "جرّب تصيغ طلبك بشكل أبسط، أو اسألني عن منتج أو سياسة محددة وأنا أساعدك."
+    ),
+    "en": (
+        "Sorry, I can't continue with that point right now. "
+        "Try rephrasing it more simply, or ask me about a specific product "
+        "or policy and I'll help."
+    ),
+}
+
+
+async def _burst_fragments(session, tenant_id, conversation_id, anchor) -> list:
+    """Unanswered text fragments around ``anchor``, chronological.
+
+    Only inbound customer TEXT within the burst window, and only the
+    contiguous run with no outbound message inside it: a fragment after
+    a staff/AI reply starts a new thought and gets its own turn. The
+    anchor itself is always included when it is text.
+    """
+    from datetime import timedelta
+
+    if not (anchor.body and anchor.body.strip()):
+        return [anchor]
+    Message = _conversation_models().Message
+    window = timedelta(seconds=BURST_WINDOW_SECONDS)
+    rows = (
+        (
+            await session.execute(
+                select(Message)
+                .where(
+                    Message.tenant_id == tenant_id,
+                    Message.conversation_id == conversation_id,
+                    Message.deleted_at.is_(None),
+                    Message.created_at >= anchor.created_at - window,
+                    Message.created_at <= anchor.created_at + window,
+                )
+                .order_by(Message.created_at, Message.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    fragments: list = []
+    for row in rows:
+        if row.direction == "outbound":
+            # A reply inside the window ends the burst: fragments before
+            # it were already answered, fragments after a reply that
+            # follows the anchor belong to the next thought.
+            if row.created_at <= anchor.created_at:
+                fragments = []
+                continue
+            break
+        if (row.sender_type or "customer") != "customer":
+            continue
+        if not (row.body and row.body.strip()):
+            continue
+        fragments.append(row)
+    if anchor.id not in {row.id for row in fragments}:
+        return [anchor]
+    # Keep the contiguous tail ending at/after the anchor, capped: the
+    # newest fragments are the thought; older ones already had events.
+    return fragments[-MAX_BURST_FRAGMENTS:]
+
+
+async def _ai_replies_last_hour(
+    session, tenant_id, *, conversation_id=None, customer_id=None
+) -> int:
+    """AI replies in the rolling hour, per conversation or per customer."""
+    from datetime import UTC, datetime, timedelta
+
+    models = _conversation_models()
+    Message = models.Message
+    conditions = [
+        Message.tenant_id == tenant_id,
+        Message.direction == "outbound",
+        Message.sender_type == "ai",
+        Message.created_at >= datetime.now(UTC) - timedelta(hours=1),
+    ]
+    stmt = select(func.count()).select_from(Message)
+    if conversation_id is not None:
+        conditions.append(Message.conversation_id == conversation_id)
+    if customer_id is not None:
+        Conversation = models.Conversation
+        stmt = stmt.join(Conversation, Conversation.id == Message.conversation_id)
+        conditions.append(Conversation.customer_id == customer_id)
+    return (await session.execute(stmt.where(*conditions))).scalar_one()
 
 
 async def maybe_auto_reply(
@@ -223,52 +442,6 @@ async def _do_auto_reply(
             note=note,
             run_id=run_id,
         )
-
-    # §165: whether the plan includes AI is an entitlement, and it is checked in
-    # ONE service rather than here. A tenant without it is not an error (never
-    # raise: a raised error would retry and dead-letter the customer's message) —
-    # but it is also not "nobody's problem". Without AI the conversation owes the
-    # customer a human answer, so the withhold is recorded like every other one:
-    # the row, the status and the event. §37's `policy` reason had no producer
-    # before this; a plan that excludes AI is exactly what it names.
-    from app.modules.billing.service import EntitlementService
-
-    if not await EntitlementService.can(session, tenant_id, "CanUseAI"):
-        created = await handover("policy", "plan does not include AI", None)
-        logger.info(
-            "auto-reply skipped: plan does not include AI conversation=%s handover_created=%s",
-            conversation_id,
-            created,
-        )
-        return
-
-    # §settings: customer_agent.enabled is the shop's own switch — a plan that
-    # includes AI but a shop that turned the agent off should NOT reply. Unlike
-    # the entitlement gate, this is a preference, not a plan limitation, so the
-    # conversation simply waits for a human instead of creating a handover row.
-    SettingsService = _settings_service()
-
-    agent_enabled = await SettingsService(session, tenant_id).value("customer_agent.enabled")
-    if not agent_enabled:
-        logger.info(
-            "auto-reply skipped: customer_agent disabled conversation=%s",
-            conversation_id,
-        )
-        return
-
-    agent = await resolve_agent_by_kind_optional(session, tenant_id, "customer")
-    if agent is None:
-        # Entitled to AI, but the canonical customer agent is not provisioned:
-        # a misconfiguration, not a customer problem. Record it as a failure so a
-        # human takes over, instead of the message sitting unanswered in a
-        # conversation with no owner.
-        created = await handover("failure", "customer agent is not provisioned", None)
-        logger.warning(
-            "auto-reply skipped: no customer agent conversation=%s handover_created=%s",
-            conversation_id,
-            created,
-        )
-        return
 
     # Answer the message the event carried — not "whatever is newest by the time
     # the worker gets here". With A and B queued and A's delivery delayed, the old
@@ -341,6 +514,118 @@ async def _do_auto_reply(
             )
             return
 
+    # Burst coalescing: fragments around the answered message ride ONE
+    # turn. The duplicate guard above only knew the anchor; a coalesced
+    # reply threads to the NEWEST fragment, so a sibling fragment's event
+    # finds that reply here and does not spend a second turn.
+    burst = await _burst_fragments(session, tenant_id, conversation_id, last_inbound)
+    reply_anchor = burst[-1] if burst else last_inbound
+    if inbound_message_id is not None and reply_anchor.id != last_inbound.id:
+        already = await ConversationService.find_ai_reply(session, tenant_id, reply_anchor.id)
+        if already is not None:
+            logger.info(
+                "ai.burst_already_answered conversation=%s inbound=%s reply=%s",
+                conversation_id,
+                last_inbound.id,
+                already.id,
+            )
+            return
+
+    # STOP: a whole-message opt-out (the same phrases the consent ledger
+    # records at ingest) gets a deterministic acknowledgement and NO
+    # model turn — before entitlement/agent gates, because the ack is a
+    # compliance service message, not an AI reply a plan can withhold.
+    # A sentence containing "stop" is not an opt-out (consent_signal
+    # matches whole messages only) and flows to the agent normally.
+    from app.core.consent import consent_signal
+
+    stop_fragment = next(
+        (row for row in burst if consent_signal(row.body) == "revoked"),
+        None,
+    )
+    if stop_fragment is not None:
+        if await ConversationService.find_ai_reply(session, tenant_id, reply_anchor.id):
+            return  # ack already sent; a replay must not ack twice
+        ack_language = "en" if (stop_fragment.body or "").strip().isascii() else "ar"
+        try:
+            ack = await ConversationService.add_message(
+                session,
+                tenant_id,
+                conversation_id=conversation_id,
+                direction="outbound",
+                sender_type="ai",
+                body=_STOP_ACKS[ack_language],
+                reply_to_message_id=reply_anchor.id,
+            )
+        except OutboundBlockedError:
+            ack = None
+        if ack is not None:
+            await add_outbox_event(
+                session,
+                aggregate_type="message",
+                aggregate_id=ack.id,
+                event_type="message.outbound",
+                tenant_id=tenant_id,
+                payload={
+                    "message_id": str(ack.id),
+                    "conversation_id": str(conversation_id),
+                },
+                aggregate_version=1,
+            )
+        logger.info(
+            "ai.stop_ack conversation=%s inbound=%s sent=%s",
+            conversation_id,
+            stop_fragment.id,
+            ack is not None,
+        )
+        return
+
+    # §165: whether the plan includes AI is an entitlement, and it is checked in
+    # ONE service rather than here. A tenant without it is not an error (never
+    # raise: a raised error would retry and dead-letter the customer's message) —
+    # but it is also not "nobody's problem". Without AI the conversation owes the
+    # customer a human answer, so the withhold is recorded like every other one:
+    # the row, the status and the event. §37's `policy` reason had no producer
+    # before this; a plan that excludes AI is exactly what it names.
+    from app.modules.billing.service import EntitlementService
+
+    if not await EntitlementService.can(session, tenant_id, "CanUseAI"):
+        created = await handover("policy", "plan does not include AI", None)
+        logger.info(
+            "auto-reply skipped: plan does not include AI conversation=%s handover_created=%s",
+            conversation_id,
+            created,
+        )
+        return
+
+    # §settings: customer_agent.enabled is the shop's own switch — a plan that
+    # includes AI but a shop that turned the agent off should NOT reply. Unlike
+    # the entitlement gate, this is a preference, not a plan limitation, so the
+    # conversation simply waits for a human instead of creating a handover row.
+    SettingsService = _settings_service()
+
+    agent_enabled = await SettingsService(session, tenant_id).value("customer_agent.enabled")
+    if not agent_enabled:
+        logger.info(
+            "auto-reply skipped: customer_agent disabled conversation=%s",
+            conversation_id,
+        )
+        return
+
+    agent = await resolve_agent_by_kind_optional(session, tenant_id, "customer")
+    if agent is None:
+        # Entitled to AI, but the canonical customer agent is not provisioned:
+        # a misconfiguration, not a customer problem. Record it as a failure so a
+        # human takes over, instead of the message sitting unanswered in a
+        # conversation with no owner.
+        created = await handover("failure", "customer agent is not provisioned", None)
+        logger.warning(
+            "auto-reply skipped: no customer agent conversation=%s handover_created=%s",
+            conversation_id,
+            created,
+        )
+        return
+
     # §8: intake belongs to the turn coordinator, not to six inline ways of
     # asking "did the customer send a photo?". Fetch the attachments once and
     # hand the coordinator the raw shape (§155 kinds + (mime, key) pairs).
@@ -398,6 +683,10 @@ async def _do_auto_reply(
             transcript = att.transcript_text.strip() or None
 
     body = last_inbound.body.strip() if last_inbound.body and last_inbound.body.strip() else None
+    if body is not None and len(burst) > 1:
+        # One thought, several fragments: the turn reads them together,
+        # in order, instead of answering the first fragment alone.
+        body = "\n".join(row.body.strip() for row in burst if row.body and row.body.strip())
     synthetic_body = False
     # A placeholder survives only where the coordinator has no vocabulary: an
     # image whose bytes were never captured durably has no key to mint a URL
@@ -493,6 +782,55 @@ async def _do_auto_reply(
         )
     customer_id: uuid.UUID | None = conversation.customer_id
 
+    # Abuse caps: a rolling-hour ceiling per conversation and per
+    # customer (across conversations). Hitting one is a handover, not
+    # silence and not another paid turn.
+    conversation_replies = await _ai_replies_last_hour(
+        session, tenant_id, conversation_id=conversation_id
+    )
+    customer_replies = (
+        await _ai_replies_last_hour(session, tenant_id, customer_id=customer_id)
+        if customer_id is not None
+        else 0
+    )
+    if (
+        conversation_replies >= MAX_AI_REPLIES_PER_CONVERSATION_HOUR
+        or customer_replies >= MAX_AI_REPLIES_PER_CUSTOMER_HOUR
+    ):
+        created = await handover(
+            "policy",
+            f"rate_cap: conversation={conversation_replies}/"
+            f"{MAX_AI_REPLIES_PER_CONVERSATION_HOUR} customer={customer_replies}/"
+            f"{MAX_AI_REPLIES_PER_CUSTOMER_HOUR} per hour",
+            None,
+        )
+        logger.warning(
+            "ai.rate_cap_handover conversation=%s conversation_replies=%s "
+            "customer_replies=%s handover_created=%s",
+            conversation_id,
+            conversation_replies,
+            customer_replies,
+            created,
+        )
+        return
+
+    # Labelled staff turns + rolling summary of older messages. Best
+    # effort like the other context reads: a failure here degrades to
+    # the plain provider window, never blocks the reply.
+    history_block: str | None = None
+    try:
+        from app.modules.ai.agents.customer.history import (
+            HISTORY_LOAD_LIMIT,
+            history_context,
+        )
+
+        thread = await ConversationService.list_messages(
+            session, tenant_id, conversation_id, limit=HISTORY_LOAD_LIMIT
+        )
+        history_block = history_context(thread)
+    except Exception:  # noqa: BLE001 — context is optional, the reply is not
+        logger.warning("auto-reply continuing WITHOUT history context", exc_info=True)
+
     # The customer's name/locale ride the CONTEXT as store-owned facts (the
     # get_customer tool is gone). Best-effort: a missing row never blocks the
     # reply — the agent just talks to an unnamed customer.
@@ -571,6 +909,119 @@ async def _do_auto_reply(
     pre_turn_state = await load_state(session, tenant_id, conversation_id)
     pre_turn_sent: set[str] = set(pre_turn_state.sent_media or []) if pre_turn_state else set()
 
+    # The language of the no-handover fallback (below): the shop's response
+    # language once read, else the customer's locale, else Arabic.
+    fallback_language = "en" if (customer_locale or "").lower().startswith("en") else "ar"
+
+    async def send_fallback(reason: str) -> None:
+        """Answer instead of silence when handover is disabled.
+
+        A blocked reply or a spent turn budget with ``handoff_enabled``
+        off used to return without a word: no handover row (disabled) and
+        no message either. The fallback promises no human — none is
+        coming — and if the channel window forbids even that, the policy
+        handover is the critical path that can still reach the customer
+        with an approved template.
+        """
+        # Posted as a normal AI outbound message, threaded to the inbound
+        # it answers, so the duplicate-answer guard treats a replayed
+        # event as already answered.
+        body = _FALLBACK_REPLIES.get(fallback_language, _FALLBACK_REPLIES["ar"])
+        try:
+            message = await ConversationService.add_message(
+                session,
+                tenant_id,
+                conversation_id=conversation_id,
+                direction="outbound",
+                sender_type="ai",
+                body=body,
+                reply_to_message_id=reply_anchor.id,
+            )
+        except OutboundBlockedError:
+            message = None
+        sent = message is not None
+        if sent:
+            await add_outbox_event(
+                session,
+                aggregate_type="message",
+                aggregate_id=message.id,
+                event_type="message.outbound",
+                tenant_id=tenant_id,
+                payload={
+                    "message_id": str(message.id),
+                    "conversation_id": str(conversation_id),
+                },
+                aggregate_version=1,
+            )
+        if not sent:
+            await handover(
+                "messaging_window_closed",
+                f"policy:fallback reply blocked ({reason})",
+                None,
+            )
+        logger.warning(
+            "ai.fallback_reply conversation=%s reason=%s sent=%s — handoff disabled",
+            conversation_id,
+            reason,
+            sent,
+        )
+
+    # Deterministic human-request floor (P1-4): an explicit "عايز أكلم حد"
+    # is not the model's choice to honour. Before any model call, hand the
+    # conversation over with a fixed ack; the model never gets to talk the
+    # customer out of the person they asked for. Handoff disabled in
+    # settings keeps the honest no-human fallback — no promise either way.
+    from app.modules.ai.agents.customer.human_request import explicit_human_request
+
+    if not synthetic_body and explicit_human_request(body or transcript):
+        handoff_enabled = await SettingsService(session, tenant_id).value(
+            "customer_agent.handoff_enabled"
+        )
+        if not handoff_enabled:
+            await send_fallback("customer_request")
+            return
+        ack = (
+            "تمام، حوّلتك لفريقنا وهما هيتابعوا معاك هنا في أقرب وقت."
+            if fallback_language == "ar"
+            else "Done — I've passed you to our team and they'll continue with you here shortly."
+        )
+        try:
+            ack_message = await ConversationService.add_message(
+                session,
+                tenant_id,
+                conversation_id=conversation_id,
+                direction="outbound",
+                sender_type="ai",
+                body=ack,
+                reply_to_message_id=last_inbound.id,
+            )
+        except OutboundBlockedError:
+            ack_message = None
+        if ack_message is not None:
+            await add_outbox_event(
+                session,
+                aggregate_type="message",
+                aggregate_id=ack_message.id,
+                event_type="message.outbound",
+                tenant_id=tenant_id,
+                payload={
+                    "message_id": str(ack_message.id),
+                    "conversation_id": str(conversation_id),
+                },
+                aggregate_version=1,
+            )
+        await handover(
+            "customer_request",
+            f"customer explicitly asked for a human: {(body or transcript or '')[:200]}",
+            None,
+        )
+        logger.info(
+            "ai.human_request_floor conversation=%s — explicit request handed over "
+            "deterministically, no model turn",
+            conversation_id,
+        )
+        return
+
     try:
         # §settings: build the style directive from customer_agent settings
         # (formality, response_language) plus the shop's ONE dialect — the
@@ -608,33 +1059,27 @@ async def _do_auto_reply(
             directive_parts.append(_FORMALITY_AR[formality])
         if resp_lang == "ar":
             directive_parts.append("ردّ بالعربية دائماً")
+            fallback_language = "ar"
         elif resp_lang == "en":
             directive_parts.append("Always reply in English")
+            fallback_language = "en"
         # "auto" = no directive (model matches the customer's language)
         style_directive = "، ".join(directive_parts) if directive_parts else None
 
         # §settings: customer_agent.max_turns_before_handoff — after this many
         # customer-AI exchanges without resolution, hand off to a human staff
         # member instead of continuing the loop. Count outbound AI replies as
-        # a proxy for completed exchanges.
+        # a proxy for completed exchanges — in the CURRENT episode only
+        # (since the last staff reply or resolved handover), never over the
+        # conversation's whole life: a lifetime count muted the agent
+        # permanently once a long-lived thread crossed the cap.
         max_turns = await SettingsService(session, tenant_id).value(
             "customer_agent.max_turns_before_handoff"
         )
         if max_turns and max_turns > 0:
-            Message = _conversation_models().Message
-
-            ai_reply_count = (
-                await session.execute(
-                    select(func.count())
-                    .select_from(Message)
-                    .where(
-                        Message.tenant_id == tenant_id,
-                        Message.conversation_id == conversation_id,
-                        Message.direction == "outbound",
-                        Message.sender_type == "ai",
-                    )
-                )
-            ).scalar_one()
+            ai_reply_count = await _ai_replies_in_current_episode(
+                session, tenant_id, conversation_id
+            )
             if ai_reply_count >= max_turns:
                 handoff_enabled = await SettingsService(session, tenant_id).value(
                     "customer_agent.handoff_enabled"
@@ -659,6 +1104,7 @@ async def _do_auto_reply(
                     ai_reply_count,
                     max_turns,
                 )
+                await send_fallback("max_turns")
                 return
 
         outcome = await run_customer_turn(
@@ -681,6 +1127,7 @@ async def _do_auto_reply(
                 audio_rides=audio_rides,
                 knowledge_context=knowledge_context,  # §132: separate from system prompt
                 style_directive=style_directive,
+                history_context=history_block,
             ),
         )
     except AIBudgetExhaustedError as exc:
@@ -722,6 +1169,7 @@ async def _do_auto_reply(
                 conversation_id,
                 outcome.blocked_reason,
             )
+            await send_fallback(f"blocked:{outcome.blocked_reason}")
             return
         # §37: a reply withheld by the grounding re-check or the output
         # guardrail is a plain failure only when the run never looked at the
@@ -778,7 +1226,7 @@ async def _do_auto_reply(
             direction="outbound",
             sender_type="ai",
             body=outcome.reply,
-            reply_to_message_id=last_inbound.id,
+            reply_to_message_id=reply_anchor.id,
         )
     except OutboundBlockedError as exc:
         # §30: outside the customer-service window a free-form AI reply is not
@@ -854,7 +1302,7 @@ async def _do_auto_reply(
                     media_url=item["image_url"],
                     media_type="image",
                     content_type="image",
-                    reply_to_message_id=last_inbound.id,
+                    reply_to_message_id=reply_anchor.id,
                 )
             except OutboundBlockedError as exc:
                 # The text went out; the window closed mid-delivery. Stop

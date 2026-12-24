@@ -1404,7 +1404,8 @@ _DRAWER_SESSIONS_SQL = (
     " LEFT JOIN pos_registers r ON r.id = s.register_id"
     " WHERE s.tenant_id = :tenant_id AND s.status = 'CLOSED'"
     "  AND s.closed_at >= :start AND s.closed_at < :end"
-    " ORDER BY s.closed_at DESC"
+    + workspace_predicate("s")[0]
+    + " ORDER BY s.closed_at DESC"
 )
 
 _DRAWER_METHODS_SQL = (
@@ -1414,7 +1415,8 @@ _DRAWER_METHODS_SQL = (
     " JOIN pos_sessions s ON s.id = rec.session_id AND s.tenant_id = rec.tenant_id"
     " WHERE rec.tenant_id = :tenant_id AND s.status = 'CLOSED'"
     "  AND s.closed_at >= :start AND s.closed_at < :end"
-    " GROUP BY rec.method ORDER BY rec.method"
+    + workspace_predicate("s")[0]
+    + " GROUP BY rec.method ORDER BY rec.method"
 )
 
 
@@ -1433,7 +1435,12 @@ async def _si_shop_drawer(
     # A drawer is counted at close, and a close happens at the end of a trading day: the window
     # ends at the question's own moment, so the shift that closed this evening is inside it.
     window = await _resolve_window(session, tenant_id, days)
-    params = {"tenant_id": str(tenant_id), "start": window.start, "end": window.end}
+    params = {
+        "tenant_id": str(tenant_id),
+        "start": window.start,
+        "end": window.end,
+        **workspace_param(),
+    }
     rows = (await session.execute(_sql(_DRAWER_SESSIONS_SQL), params)).all()
     if not rows:
         return {
@@ -1609,7 +1616,8 @@ _RECEIVABLES_SQL = (
     "   ON a.customer_id = c.id AND a.tenant_id = c.tenant_id"
     " WHERE c.tenant_id = :tenant_id AND c.deleted_at IS NULL"
     "  AND c.merged_into_customer_id IS NULL"
-    " GROUP BY c.id, c.name, c.phone"
+    + workspace_predicate("c")[0]
+    + " GROUP BY c.id, c.name, c.phone"
     " HAVING COALESCE(SUM(l.amount), 0) > 0"
     " ORDER BY owed DESC, c.name"
     " LIMIT :limit"
@@ -1631,7 +1639,10 @@ async def _si_shop_receivables(
     """
     window = await _resolve_window(session, tenant_id, 1)
     rows = (
-        await session.execute(_sql(_RECEIVABLES_SQL), {"tenant_id": str(tenant_id), "limit": limit})
+        await session.execute(
+            _sql(_RECEIVABLES_SQL),
+            {"tenant_id": str(tenant_id), "limit": limit, **workspace_param()},
+        )
     ).all()
 
     def _money(value) -> str:
@@ -1711,7 +1722,9 @@ _REFUND_LINES_SQL = (
     " JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id"
     " WHERE rl.tenant_id = :tenant_id"
     "  AND r.issued_at >= :start AND r.issued_at < :end"
-    " ORDER BY r.issued_at DESC"
+    + workspace_predicate("rl")[0]
+    + workspace_predicate("o")[0]
+    + " ORDER BY r.issued_at DESC"
 )
 
 
@@ -1777,7 +1790,12 @@ async def _si_shop_refunds(
     # A till receipt and a return exist the moment they happen, and the shared window ends at the
     # question's own moment, so a return made today is inside it (same rule as the cashier read).
     window = await _resolve_window(session, tenant_id, days)
-    win = {"tenant_id": str(tenant_id), "start": window.start, "end": window.end}
+    win = {
+        "tenant_id": str(tenant_id),
+        "start": window.start,
+        "end": window.end,
+        **workspace_param(),
+    }
     rows = (await session.execute(_sql(_REFUND_LINES_SQL), win)).all()
     sales = (await session.execute(_sql(_CASHIER_SALES_SQL), win)).all()
 
@@ -2005,13 +2023,17 @@ async def _si_data_status(
     # One UNION round trip, not seven sequential counts: this read also
     # runs after every assistant turn (recorded-days gate), so its
     # round trips were measured overhead on every reply.
+    # Every source table is workspace-scoped; the table name doubles as
+    # its alias for the predicate (no alias in the FROM).
     union = " UNION ALL ".join(
         f"SELECT '{name}' AS source, COUNT(*) AS n, MIN({date_col})::text AS first,"
         f" MAX({date_col})::text AS last FROM {table}"
-        f" WHERE tenant_id = :tenant_id AND {extra}"
+        f" WHERE tenant_id = :tenant_id AND {extra}" + workspace_predicate(table)[0]
         for name, table, date_col, extra in _DATA_SOURCES
     )
-    rows = (await session.execute(_sql(union), {"tenant_id": str(tenant_id)})).all()
+    rows = (
+        await session.execute(_sql(union), {"tenant_id": str(tenant_id), **workspace_param()})
+    ).all()
     by_source = {r.source: r for r in rows}
     sources = []
     for name, _table, _date_col, _extra in _DATA_SOURCES:
@@ -2085,7 +2107,12 @@ async def _si_top_products(
     # ranks by revenue and caps at 100, so a wider cap is asked for and the units ranking is done
     # here, the way the owner reads «أكتر صنف اتباع».
     till = await PosService.top_products(
-        session, tenant_id, since=first_day, until=last_day, limit=100
+        session,
+        tenant_id,
+        since=first_day,
+        until=last_day,
+        limit=100,
+        workspace_id=workspace_param()["scope_workspace_id"],
     )
     totals: dict[str, dict] = {}
     for row in till:
@@ -2117,7 +2144,8 @@ async def _si_top_products(
                 " AND o.status NOT IN ('cancelled', 'draft', 'returned', 'refunded') "
                 " AND COALESCE(o.placed_at, o.created_at) >= :start "
                 " AND COALESCE(o.placed_at, o.created_at) < :end "
-                " AND NOT EXISTS ("
+                + workspace_predicate("o")[0]
+                + " AND NOT EXISTS ("
                 "  SELECT 1 FROM pos_receipts pr "
                 "  WHERE pr.tenant_id = oi.tenant_id AND pr.order_id = oi.order_id"
                 "  AND pr.kind = 'sale'"
@@ -2127,7 +2155,8 @@ async def _si_top_products(
                 " FROM refunds f "
                 " JOIN order_payments p ON p.id = f.payment_id AND p.tenant_id = f.tenant_id "
                 " WHERE f.tenant_id = :tenant_id "
-                " AND f.status IN ('approved', 'processed') "
+                + workspace_predicate("f")[0]
+                + " AND f.status IN ('approved', 'processed') "
                 " AND COALESCE(f.processed_at, f.created_at) >= :start "
                 " AND COALESCE(f.processed_at, f.created_at) < :end "
                 " AND NOT EXISTS ("
@@ -2152,6 +2181,7 @@ async def _si_top_products(
                 "tenant_id": str(tenant_id),
                 "start": current.start,
                 "end": current.end,
+                **workspace_param(),
             },
         )
     ).all()
@@ -2182,9 +2212,10 @@ async def _si_top_products(
                     "LEFT JOIN order_items oi ON oi.variant_id = v.id "
                     "AND oi.tenant_id = v.tenant_id "
                     "WHERE v.tenant_id = :tenant_id AND v.id::text = ANY(:ids) "
-                    "GROUP BY v.id, v.option_values, p.season"
+                    + workspace_predicate("v")[0]
+                    + "GROUP BY v.id, v.option_values, p.season"
                 ),
-                {"tenant_id": str(tenant_id), "ids": list(totals)},
+                {"tenant_id": str(tenant_id), "ids": list(totals), **workspace_param()},
             )
         ).all():
             labels[row.variant_id] = {
@@ -3045,7 +3076,7 @@ _EXPENSES_SQL = (
     "FROM expenses e "
     "JOIN expense_categories c ON c.id = e.category_id AND c.tenant_id = e.tenant_id "
     "WHERE e.tenant_id = :tenant_id AND e.status = 'posted' "
-    "AND e.expense_date >= :start_date AND e.expense_date < :end_date"
+    "AND e.expense_date >= :start_date AND e.expense_date < :end_date" + workspace_predicate("e")[0]
 )
 
 
@@ -3070,7 +3101,12 @@ async def _expenses_total(session: AsyncSession, tenant_id: uuid.UUID, window) -
     rows = (
         await session.execute(
             _sql(_EXPENSES_SQL),
-            {"tenant_id": str(tenant_id), "start_date": start_date, "end_date": end_date},
+            {
+                "tenant_id": str(tenant_id),
+                "start_date": start_date,
+                "end_date": end_date,
+                **workspace_param(),
+            },
         )
     ).all()
     return sum((Decimal(str(r.amount)) for r in rows), Decimal(0))
@@ -3092,7 +3128,12 @@ async def _si_expenses_summary(
     rows = (
         await session.execute(
             _sql(_EXPENSES_SQL),
-            {"tenant_id": str(tenant_id), "start_date": start_date, "end_date": end_date},
+            {
+                "tenant_id": str(tenant_id),
+                "start_date": start_date,
+                "end_date": end_date,
+                **workspace_param(),
+            },
         )
     ).all()
     total = sum((Decimal(str(r.amount)) for r in rows), Decimal(0))
@@ -3165,7 +3206,7 @@ _PROFIT_REVENUE_SQL = (
     "AND o.id IN ("
     " SELECT DISTINCT s.order_id FROM shipments s"
     " WHERE s.tenant_id = :tenant_id AND s.status = 'delivered'"
-    " AND s.delivered_at >= :start AND s.delivered_at < :end)"
+    " AND s.delivered_at >= :start AND s.delivered_at < :end)" + workspace_predicate("o")[0]
 )
 
 #: One row per sold line with its unit cost. avg_cost NULL (or no row) = UNKNOWN, never zero.
@@ -3178,7 +3219,7 @@ _PROFIT_LINES_SQL = (
     "AND o.id IN ("
     " SELECT DISTINCT s.order_id FROM shipments s"
     " WHERE s.tenant_id = :tenant_id AND s.status = 'delivered'"
-    " AND s.delivered_at >= :start AND s.delivered_at < :end)"
+    " AND s.delivered_at >= :start AND s.delivered_at < :end)" + workspace_predicate("o")[0]
 )
 
 
@@ -3193,7 +3234,7 @@ _PROFIT_EMPTY_ORDERS_SQL = (
     "AND o.id IN ("
     " SELECT DISTINCT s.order_id FROM shipments s"
     " WHERE s.tenant_id = :tenant_id AND s.status = 'delivered'"
-    " AND s.delivered_at >= :start AND s.delivered_at < :end)"
+    " AND s.delivered_at >= :start AND s.delivered_at < :end)" + workspace_predicate("o")[0]
 )
 
 
@@ -3210,7 +3251,12 @@ async def _si_profit_summary(
     cost is unknown, not free, so when any is missing this reports how many lines and how much
     revenue are uncosted and gives NO profit figure."""
     window = await _resolve_window(session, tenant_id, days)
-    params = {"tenant_id": str(tenant_id), "start": window.start, "end": window.end}
+    params = {
+        "tenant_id": str(tenant_id),
+        "start": window.start,
+        "end": window.end,
+        **workspace_param(),
+    }
     head = (await session.execute(_sql(_PROFIT_REVENUE_SQL), params)).one()
     revenue = Decimal(str(head.revenue))
     lines = (await session.execute(_sql(_PROFIT_LINES_SQL), params)).all()
@@ -3283,14 +3329,100 @@ class SIPurchasingArgs(_StrictArgs):
     limit: int = Field(default=8, ge=1, le=25)
 
 
+#: The received value of one purchase order (`po`), EXACTLY as
+#: SupplierService.received_value computes it for the statement screen:
+#: posted receipt lines that entered stock (good/quarantine) at receipt
+#: cost, plus direct-received quantity at order cost, plus document
+#: charges (VAT unless included, freight, minus discount) pro-rated by
+#: kept goods at ORDER prices (quantity share for free goods; an
+#: all-rejected delivery owes no charges). The old formula
+#: (SUM(po.total) for fully received orders) disagreed with the
+#: statement on every partial delivery, damaged line and
+#: receipt-price difference.
+_PO_LEGACY_SQL = (
+    "(po.status = 'received'"
+    " AND NOT EXISTS (SELECT 1 FROM goods_receipts gr"
+    "   JOIN goods_receipt_lines grl ON grl.goods_receipt_id = gr.id"
+    "   WHERE gr.purchase_order_id = po.id AND gr.tenant_id = po.tenant_id"
+    "     AND gr.status = 'posted')"
+    " AND NOT EXISTS (SELECT 1 FROM purchase_order_lines pol0"
+    "   WHERE pol0.purchase_order_id = po.id AND pol0.tenant_id = po.tenant_id"
+    "     AND pol0.removed_at IS NULL AND pol0.quantity_received > 0))"
+)
+# Kept quantity on one order line `pol`: good/quarantine receipt units
+# plus direct-received units (quantity_received minus every receipt unit).
+_POL_KEPT_QTY_SQL = (
+    "(COALESCE((SELECT SUM(grl.quantity) FROM goods_receipt_lines grl"
+    "   JOIN goods_receipts gr ON gr.id = grl.goods_receipt_id"
+    "     AND gr.tenant_id = grl.tenant_id"
+    "   WHERE grl.purchase_order_line_id = pol.id"
+    "     AND grl.tenant_id = po.tenant_id"
+    "     AND gr.purchase_order_id = po.id AND gr.status = 'posted'"
+    "     AND grl.condition IN ('good', 'quarantine')), 0)"
+    " + GREATEST(0, pol.quantity_received - COALESCE("
+    "     (SELECT SUM(grl.quantity) FROM goods_receipt_lines grl"
+    "      JOIN goods_receipts gr ON gr.id = grl.goods_receipt_id"
+    "        AND gr.tenant_id = grl.tenant_id"
+    "      WHERE grl.purchase_order_line_id = pol.id"
+    "        AND grl.tenant_id = po.tenant_id"
+    "        AND gr.purchase_order_id = po.id AND gr.status = 'posted'), 0)))"
+)
+_POL_FROM_SQL = (
+    " FROM purchase_order_lines pol"
+    " WHERE pol.purchase_order_id = po.id AND pol.tenant_id = po.tenant_id"
+    "   AND pol.removed_at IS NULL"
+)
+_RECEIVED_VALUE_SQL = (
+    "(CASE WHEN po.status NOT IN ('partially_received', 'received', 'closed_short')"
+    " THEN 0 ELSE ROUND("
+    "  (CASE WHEN " + _PO_LEGACY_SQL + " THEN po.total"
+    "   ELSE COALESCE((SELECT SUM("
+    "     COALESCE((SELECT SUM(grl.quantity * grl.unit_cost)"
+    "       FROM goods_receipt_lines grl"
+    "       JOIN goods_receipts gr ON gr.id = grl.goods_receipt_id"
+    "         AND gr.tenant_id = grl.tenant_id"
+    "       WHERE grl.purchase_order_line_id = pol.id"
+    "         AND grl.tenant_id = po.tenant_id"
+    "         AND gr.purchase_order_id = po.id AND gr.status = 'posted'"
+    "         AND grl.condition IN ('good', 'quarantine')), 0)"
+    "     + GREATEST(0, pol.quantity_received - COALESCE("
+    "         (SELECT SUM(grl.quantity) FROM goods_receipt_lines grl"
+    "          JOIN goods_receipts gr ON gr.id = grl.goods_receipt_id"
+    "            AND gr.tenant_id = grl.tenant_id"
+    "          WHERE grl.purchase_order_line_id = pol.id"
+    "            AND grl.tenant_id = po.tenant_id"
+    "            AND gr.purchase_order_id = po.id AND gr.status = 'posted'), 0))"
+    "       * pol.unit_cost)" + _POL_FROM_SQL + "), 0)"
+    "   END)"
+    "  + ((CASE WHEN po.vat_included THEN 0 ELSE po.vat_amount END)"
+    "     + po.freight_amount - po.discount_amount)"
+    "    * (CASE WHEN " + _PO_LEGACY_SQL + " THEN 1"
+    "        WHEN po.total > 0 THEN LEAST(1,"
+    "          COALESCE((SELECT SUM("
+    + _POL_KEPT_QTY_SQL
+    + " * pol.unit_cost)"
+    + _POL_FROM_SQL
+    + "), 0) / po.total)"
+    "        WHEN COALESCE((SELECT SUM(pol.quantity)" + _POL_FROM_SQL + "), 0) > 0"
+    "        THEN LEAST(1,"
+    "          COALESCE((SELECT SUM(" + _POL_KEPT_QTY_SQL + ")" + _POL_FROM_SQL + "), 0)"
+    "          / (SELECT SUM(pol.quantity)" + _POL_FROM_SQL + "))"
+    "        ELSE 0 END)"
+    " , 2) END)"
+)
+
 #: Purchases in the window are RECEIVED orders only. A draft is not bought until it arrives.
 _PURCHASES_SQL = (
-    "SELECT po.status AS status, po.total AS total, s.name AS supplier, "
-    "po.order_date AS order_date "
+    "SELECT po.status AS status, "
+    " CASE WHEN po.status IN ('partially_received', 'received', 'closed_short')"
+    "  THEN " + _RECEIVED_VALUE_SQL + " ELSE po.total END AS total, "
+    "s.name AS supplier, po.order_date AS order_date "
     "FROM purchase_orders po "
-    "JOIN suppliers s ON s.id = po.supplier_id AND s.tenant_id = po.tenant_id "
-    "WHERE po.tenant_id = :tenant_id AND po.status IN ('received', 'draft') "
-    "AND po.order_date >= :start_date AND po.order_date < :end_date"
+    "LEFT JOIN suppliers s ON s.id = po.supplier_id AND s.tenant_id = po.tenant_id "
+    "WHERE po.tenant_id = :tenant_id "
+    "AND po.status IN ('received', 'partially_received', 'closed_short',"
+    " 'draft', 'approved', 'sent') "
+    "AND po.order_date >= :start_date AND po.order_date < :end_date" + workspace_predicate("po")[0]
 )
 
 #: What each supplier is owed, by the SAME formula as the supplier statement screen:
@@ -3298,16 +3430,21 @@ _PURCHASES_SQL = (
 #: A standing balance, so it does not depend on the window.
 _OWED_SQL = (
     "SELECT s.name AS supplier, "
-    " COALESCE((SELECT SUM(po.total) FROM purchase_orders po"
+    " COALESCE((SELECT SUM(" + _RECEIVED_VALUE_SQL + ") FROM purchase_orders po"
     "  WHERE po.supplier_id = s.id AND po.tenant_id = s.tenant_id"
-    "  AND po.status = 'received'), 0)"
+    + workspace_predicate("po")[0]
+    + "), 0)"
     " - COALESCE((SELECT SUM(CASE WHEN sp.reverses_payment_id IS NULL"
     "  THEN sp.amount ELSE -sp.amount END) FROM supplier_payments sp"
-    "  WHERE sp.supplier_id = s.id AND sp.tenant_id = s.tenant_id), 0)"
+    "  WHERE sp.supplier_id = s.id AND sp.tenant_id = s.tenant_id"
+    + workspace_predicate("sp")[0]
+    + "), 0)"
     " - COALESCE((SELECT SUM(sr.total) FROM supplier_returns sr"
     "  WHERE sr.supplier_id = s.id AND sr.tenant_id = s.tenant_id"
-    "  AND sr.status = 'accepted' AND sr.settlement = 'credit'), 0) AS owed "
-    "FROM suppliers s WHERE s.tenant_id = :tenant_id"
+    "  AND sr.status = 'accepted' AND sr.settlement = 'credit'"
+    + workspace_predicate("sr")[0]
+    + "), 0) AS owed "
+    "FROM suppliers s WHERE s.tenant_id = :tenant_id" + workspace_predicate("s")[0]
 )
 
 
@@ -3325,26 +3462,35 @@ _OWED_SQL = (
 _SUPPLIERS_SQL = (
     "SELECT s.id AS supplier_id, s.name AS name, s.company AS company,"
     " s.contact_name AS contact_name, s.phone AS phone, s.city AS city, s.status AS status,"
-    " COALESCE((SELECT SUM(po.total) FROM purchase_orders po"
+    " COALESCE((SELECT SUM(" + _RECEIVED_VALUE_SQL + ") FROM purchase_orders po"
     "  WHERE po.supplier_id = s.id AND po.tenant_id = s.tenant_id"
-    "  AND po.status = 'received'), 0) AS purchases_total,"
+    + workspace_predicate("po")[0]
+    + "), 0) AS purchases_total,"
     " (SELECT COUNT(*) FROM purchase_orders po"
     "  WHERE po.supplier_id = s.id AND po.tenant_id = s.tenant_id"
-    "  AND po.status = 'received') AS received_orders,"
+    "  AND po.status IN ('partially_received', 'received', 'closed_short')"
+    + workspace_predicate("po")[0]
+    + ") AS received_orders,"
     " (SELECT MAX(po.received_at) FROM purchase_orders po"
     "  WHERE po.supplier_id = s.id AND po.tenant_id = s.tenant_id"
-    "  AND po.status = 'received') AS last_purchase_at,"
-    " COALESCE((SELECT SUM(po.total) FROM purchase_orders po"
+    "  AND po.status = 'received'" + workspace_predicate("po")[0] + ") AS last_purchase_at,"
+    " COALESCE((SELECT SUM(" + _RECEIVED_VALUE_SQL + ") FROM purchase_orders po"
     "  WHERE po.supplier_id = s.id AND po.tenant_id = s.tenant_id"
-    "  AND po.status = 'received'), 0)"
+    + workspace_predicate("po")[0]
+    + "), 0)"
     " - COALESCE((SELECT SUM(CASE WHEN sp.reverses_payment_id IS NULL"
     "  THEN sp.amount ELSE -sp.amount END) FROM supplier_payments sp"
-    "  WHERE sp.supplier_id = s.id AND sp.tenant_id = s.tenant_id), 0)"
+    "  WHERE sp.supplier_id = s.id AND sp.tenant_id = s.tenant_id"
+    + workspace_predicate("sp")[0]
+    + "), 0)"
     " - COALESCE((SELECT SUM(sr.total) FROM supplier_returns sr"
     "  WHERE sr.supplier_id = s.id AND sr.tenant_id = s.tenant_id"
-    "  AND sr.status = 'accepted' AND sr.settlement = 'credit'), 0) AS owed"
+    "  AND sr.status = 'accepted' AND sr.settlement = 'credit'"
+    + workspace_predicate("sr")[0]
+    + "), 0) AS owed"
     " FROM suppliers s WHERE s.tenant_id = :tenant_id"
-    " ORDER BY purchases_total DESC, s.name"
+    + workspace_predicate("s")[0]
+    + " ORDER BY purchases_total DESC, s.name"
 )
 
 
@@ -3364,7 +3510,7 @@ async def _si_suppliers_summary(
     from app.modules.ai.agents.sales_intelligence.permissions import require
 
     require("purchasing:read", what="the suppliers")
-    params = {"tenant_id": str(tenant_id)}
+    params = {"tenant_id": str(tenant_id), **workspace_param()}
     rows = (await session.execute(_sql(_SUPPLIERS_SQL), params)).all()
     if query:
         needle = query.strip().casefold()
@@ -3473,7 +3619,7 @@ async def _si_purchasing_summary(
     start_date, end_date = _window_dates(window)
     if days is None:
         start_date = date(1970, 1, 1)
-    params = {"tenant_id": str(tenant_id)}
+    params = {"tenant_id": str(tenant_id), **workspace_param()}
     owed_rows = (await session.execute(_sql(_OWED_SQL), params)).all()
     if not owed_rows:
         return {
@@ -3504,10 +3650,11 @@ async def _si_purchasing_summary(
     by_supplier: dict[str, Decimal] = {}
     for r in rows:
         total = Decimal(str(r.total))
-        if r.status == "received":
+        if r.status in ("received", "partially_received", "closed_short"):
             purchased += total
             received += 1
-            by_supplier[r.supplier] = by_supplier.get(r.supplier, Decimal(0)) + total
+            name = r.supplier or "بدون مورد"
+            by_supplier[name] = by_supplier.get(name, Decimal(0)) + total
         else:
             pending += 1
             pending_value += total
@@ -3580,6 +3727,8 @@ _CASHIER_SALES_SQL = (
     "WHERE r.tenant_id = :tenant_id AND r.kind = 'sale' "
     "AND o.status <> 'cancelled' "
     "AND r.issued_at >= :start AND r.issued_at < :end"
+    + workspace_predicate("r")[0]
+    + workspace_predicate("o")[0]
 )
 
 #: Returns come from the return lines (what was actually refunded), by the receipt's own date.
@@ -3588,7 +3737,7 @@ _CASHIER_RETURNS_SQL = (
     "FROM pos_return_lines rl "
     "JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id "
     "WHERE rl.tenant_id = :tenant_id "
-    "AND r.issued_at >= :start AND r.issued_at < :end"
+    "AND r.issued_at >= :start AND r.issued_at < :end" + workspace_predicate("rl")[0]
 )
 
 _CASHIER_SHIFTS_SQL = (
@@ -3596,9 +3745,13 @@ _CASHIER_SHIFTS_SQL = (
     "s.closed_at AS closed_at "
     "FROM pos_sessions s WHERE s.tenant_id = :tenant_id "
     "AND (s.status = 'OPEN' OR (s.closed_at >= :start AND s.closed_at < :end))"
+    + workspace_predicate("s")[0]
 )
 
-_CASHIER_REGISTERS_SQL = "SELECT COUNT(*) AS n FROM pos_registers WHERE tenant_id = :tenant_id"
+_CASHIER_REGISTERS_SQL = (
+    "SELECT COUNT(*) AS n FROM pos_registers r WHERE r.tenant_id = :tenant_id"
+    + workspace_predicate("r")[0]
+)
 
 
 def _return_rate_pct(sales_total: Decimal, returns_total: Decimal) -> Decimal | None:
@@ -3630,7 +3783,7 @@ async def _si_cashier_summary(
     # that with a +1 day start shift; keeping the shift now would push the start past today and
     # report «nothing sold» for a day that has sales.
     window = await _resolve_window(session, tenant_id, days)
-    params = {"tenant_id": str(tenant_id)}
+    params = {"tenant_id": str(tenant_id), **workspace_param()}
     registers = (await session.execute(_sql(_CASHIER_REGISTERS_SQL), params)).scalar_one()
     empty = {
         "invoice_count": 0,
@@ -4446,6 +4599,8 @@ _TOP_CUSTOMERS_FROM = (
     "AND c.deleted_at IS NULL AND c.merged_into_customer_id IS NULL "
     "AND COALESCE(o.placed_at, o.created_at) >= :start "
     "AND COALESCE(o.placed_at, o.created_at) < :end "
+    + workspace_predicate("o")[0]
+    + workspace_predicate("c")[0]
 )
 _TOP_CUSTOMERS_SQL = (
     "SELECT c.id::text AS customer_id, COALESCE(c.name, '') AS name, "
@@ -4482,13 +4637,19 @@ async def _si_top_customers(
                 "start": current.start,
                 "end": current.end,
                 "limit": limit,
+                **workspace_param(),
             },
         )
     ).all()
     total = (
         await session.execute(
             _sql(_TOP_CUSTOMERS_TOTAL_SQL),
-            {"tenant_id": str(tenant_id), "start": current.start, "end": current.end},
+            {
+                "tenant_id": str(tenant_id),
+                "start": current.start,
+                "end": current.end,
+                **workspace_param(),
+            },
         )
     ).one()
     if not rows:
@@ -4567,6 +4728,7 @@ async def _si_customer_activity(
         "tenant_id": str(tenant_id),
         "start": current.start,
         "end": current.end,
+        **workspace_param(),
     }
     rows = (
         await session.execute(
@@ -4584,7 +4746,8 @@ async def _si_customer_activity(
                 "WHERE conv.tenant_id = :tenant_id "
                 "AND conv.created_at >= :start "
                 "AND conv.created_at < :end "
-                "GROUP BY c.id, c.name "
+                + workspace_predicate("conv")[0]
+                + "GROUP BY c.id, c.name "
                 "ORDER BY inbound DESC, conversations DESC "
                 "LIMIT :limit"
             ),
@@ -4613,7 +4776,7 @@ async def _si_customer_activity(
                 "AND m.deleted_at IS NULL "
                 "WHERE conv.tenant_id = :tenant_id "
                 "AND conv.created_at >= :start "
-                "AND conv.created_at < :end"
+                "AND conv.created_at < :end" + workspace_predicate("conv")[0]
             ),
             window,
         )
@@ -4662,6 +4825,7 @@ async def _si_channel_activity(
         "tenant_id": str(tenant_id),
         "start": current.start,
         "end": current.end,
+        **workspace_param(),
     }
     conv_rows = (
         await session.execute(
@@ -4673,7 +4837,8 @@ async def _si_channel_activity(
                 "WHERE conv.tenant_id = :tenant_id "
                 "AND conv.created_at >= :start "
                 "AND conv.created_at < :end "
-                "GROUP BY conv.channel"
+                + workspace_predicate("conv")[0]
+                + "GROUP BY conv.channel"
             ),
             window,
         )
@@ -4691,8 +4856,7 @@ async def _si_channel_activity(
                 "WHERE m.tenant_id = :tenant_id "
                 "AND m.deleted_at IS NULL "
                 "AND m.created_at >= :start "
-                "AND m.created_at < :end "
-                "GROUP BY 1"
+                "AND m.created_at < :end " + workspace_predicate("conv")[0] + "GROUP BY 1"
             ),
             window,
         )
@@ -4782,6 +4946,7 @@ async def _si_social_comments(
         "tenant_id": str(tenant_id),
         "start": current.start,
         "end": current.end,
+        **workspace_param(),
     }
     per_platform = (
         await session.execute(
@@ -4789,8 +4954,9 @@ async def _si_social_comments(
                 "SELECT platform, COUNT(*) AS comments, "
                 "COUNT(DISTINCT post_id) AS posts, "
                 "COUNT(DISTINCT author_ref) AS commenters "
-                "FROM social_comments WHERE tenant_id = :tenant_id "
-                "AND commented_at >= :start "
+                "FROM social_comments sc WHERE sc.tenant_id = :tenant_id "
+                + workspace_predicate("sc")[0]
+                + "AND commented_at >= :start "
                 "AND commented_at < :end "
                 "AND status = 'visible' "
                 "GROUP BY platform ORDER BY comments DESC"
@@ -4802,8 +4968,9 @@ async def _si_social_comments(
         await session.execute(
             _sql(
                 "SELECT platform, post_id, COUNT(*) AS comments "
-                "FROM social_comments WHERE tenant_id = :tenant_id "
-                "AND commented_at >= :start "
+                "FROM social_comments sc WHERE sc.tenant_id = :tenant_id "
+                + workspace_predicate("sc")[0]
+                + "AND commented_at >= :start "
                 "AND commented_at < :end "
                 "AND status = 'visible' "
                 "GROUP BY platform, post_id ORDER BY comments DESC "
@@ -4816,8 +4983,9 @@ async def _si_social_comments(
         await session.execute(
             _sql(
                 "SELECT platform, post_id, author_name, body, commented_at, permalink "
-                "FROM social_comments WHERE tenant_id = :tenant_id "
-                "AND commented_at >= :start "
+                "FROM social_comments sc WHERE sc.tenant_id = :tenant_id "
+                + workspace_predicate("sc")[0]
+                + "AND commented_at >= :start "
                 "AND commented_at < :end "
                 "AND status = 'visible' "
                 "ORDER BY commented_at DESC "
@@ -6230,6 +6398,7 @@ async def _si_purchases(
         "start_date": start_date,
         "end_date": end_date,
         "limit": limit,
+        **workspace_param(),
     }
     match_sql = (
         "(NOT :has_query OR s.name ~* :text OR s.company ~* :text OR s.contact_name ~* :text "
@@ -6246,7 +6415,10 @@ async def _si_purchases(
                 "FROM purchase_orders po "
                 "JOIN suppliers s ON s.id = po.supplier_id AND s.tenant_id = po.tenant_id "
                 "LEFT JOIN warehouses w ON w.id = po.warehouse_id AND w.tenant_id = po.tenant_id "
-                "WHERE po.tenant_id = :tenant_id AND " + match_sql + " "
+                "WHERE po.tenant_id = :tenant_id AND "
+                + match_sql
+                + workspace_predicate("po")[0]
+                + " "
                 "AND (:has_query OR (po.order_date >= :start_date AND po.order_date < :end_date)) "
                 "ORDER BY po.order_date DESC, po.created_at DESC LIMIT :limit"
             ),
@@ -6262,7 +6434,10 @@ async def _si_purchases(
                 "'partially_received')) AS pending "
                 "FROM purchase_orders po "
                 "JOIN suppliers s ON s.id = po.supplier_id AND s.tenant_id = po.tenant_id "
-                "WHERE po.tenant_id = :tenant_id AND " + match_sql + " "
+                "WHERE po.tenant_id = :tenant_id AND "
+                + match_sql
+                + workspace_predicate("po")[0]
+                + " "
                 "AND po.order_date >= :start_date AND po.order_date < :end_date"
             ),
             params,
@@ -6276,11 +6451,12 @@ async def _si_purchases(
             supplier = (
                 await session.execute(
                     _sql(
-                        "SELECT name FROM suppliers WHERE tenant_id = :tenant_id "
-                        "AND (name ~* :text OR company ~* :text OR contact_name ~* :text) "
+                        "SELECT name FROM suppliers s WHERE s.tenant_id = :tenant_id "
+                        + workspace_predicate("s")[0]
+                        + "AND (name ~* :text OR company ~* :text OR contact_name ~* :text) "
                         "LIMIT 1"
                     ),
-                    {"tenant_id": str(tenant_id), **terms},
+                    {"tenant_id": str(tenant_id), **terms, **workspace_param()},
                 )
             ).first()
             if supplier is not None:
@@ -6330,7 +6506,7 @@ async def _si_purchases(
                     "JOIN product_variants v ON v.id = pol.variant_id "
                     "AND v.tenant_id = pol.tenant_id "
                     "JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id "
-                    "WHERE pol.tenant_id = :tenant_id "
+                    "WHERE pol.tenant_id = :tenant_id AND pol.removed_at IS NULL "
                     "AND pol.purchase_order_id = ANY(CAST(:po_ids AS uuid[])) "
                     "ORDER BY pol.position"
                 ),
@@ -6370,7 +6546,8 @@ async def _si_purchases(
                         "FROM supplier_payments sp "
                         "JOIN suppliers s ON s.id = sp.supplier_id AND s.tenant_id = sp.tenant_id "
                         "WHERE sp.tenant_id = :tenant_id "
-                        "AND sp.supplier_id = ANY(CAST(:supplier_ids AS uuid[])) "
+                        + workspace_predicate("sp")[0]
+                        + "AND sp.supplier_id = ANY(CAST(:supplier_ids AS uuid[])) "
                         "AND sp.reverses_payment_id IS NULL "
                         "ORDER BY sp.paid_on DESC LIMIT :limit"
                     ),
@@ -6378,6 +6555,7 @@ async def _si_purchases(
                         "tenant_id": str(tenant_id),
                         "supplier_ids": supplier_ids,
                         "limit": limit,
+                        **workspace_param(),
                     },
                 )
             ).all()
@@ -6397,13 +6575,15 @@ async def _si_purchases(
                         "s.name AS supplier FROM supplier_returns sr "
                         "JOIN suppliers s ON s.id = sr.supplier_id AND s.tenant_id = sr.tenant_id "
                         "WHERE sr.tenant_id = :tenant_id "
-                        "AND sr.supplier_id = ANY(CAST(:supplier_ids AS uuid[])) "
+                        + workspace_predicate("sr")[0]
+                        + "AND sr.supplier_id = ANY(CAST(:supplier_ids AS uuid[])) "
                         "ORDER BY sr.created_at DESC LIMIT :limit"
                     ),
                     {
                         "tenant_id": str(tenant_id),
                         "supplier_ids": supplier_ids,
                         "limit": limit,
+                        **workspace_param(),
                     },
                 )
             ).all()
@@ -6496,7 +6676,8 @@ async def _si_expense_items(
                 "AND e.expense_date >= :start_date AND e.expense_date < :end_date "
                 "AND (NOT :has_query OR e.description ~* :text OR c.name ~* :text "
                 "OR e.number ~* :code) "
-                "ORDER BY e.expense_date DESC, e.amount DESC LIMIT :limit"
+                + workspace_predicate("e")[0]
+                + "ORDER BY e.expense_date DESC, e.amount DESC LIMIT :limit"
             ),
             {
                 "tenant_id": str(tenant_id),
@@ -6505,6 +6686,7 @@ async def _si_expense_items(
                 "start_date": start_date,
                 "end_date": end_date,
                 "limit": limit,
+                **workspace_param(),
             },
         )
     ).all()

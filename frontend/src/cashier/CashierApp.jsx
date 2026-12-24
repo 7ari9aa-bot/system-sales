@@ -38,7 +38,7 @@ const Page21 = lazy(() => import("./routes/_authed/suppliers.jsx"));
 // المرتجع والاستبدال برّه: جدولاهما ثابتا المقاس و١٠ صفوفهما ظاهرة كلها ويتكدّسان تحت
 // 1800px، والحسابات تحتهما تأخذ مساحتها في التدفق الطبيعي — الصفحة تتمرّر بدل ما الجدول
 // ينكمش أو زر الإتمام يتقصّ برّه الشاشة بلا تمرير يوصل له.
-const WORK_SURFACE = /^\/cashier\/(pos)\/?$/;
+const WORK_SURFACE = /^\/cashier\/(pos|purchases)\/?$/;
 
 function CashierLayout() {
   const { pathname } = useLocation();

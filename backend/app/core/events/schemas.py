@@ -139,6 +139,9 @@ DOMAIN_EVENT_TYPES: tuple[str, ...] = (
     # §150 outcome half: the human closed it, and the queue's SLA math needs
     # the end of the clock, not just its start (ai/router.py resolve route).
     "ai.handover.resolved",
+    # I10: an open handover sat past its first-reply SLA and the sweep
+    # escalated it (ai/handover.py escalate_overdue_handovers).
+    "ai.handover.escalated",
     # §175: campaign + journey execution lifecycle (marketing/). The
     # campaign.run.batch continuation is staged by the CampaignWorker with a
     # pacing not_before (§144 bulk tier).
@@ -168,6 +171,7 @@ DOMAIN_EVENT_TYPES: tuple[str, ...] = (
     "conversation.note_mentioned",
     # A merge was undone from its snapshot; the tombstoned customer is live again.
     "customer.merge_undone",
+    "journey.created",
     "journey.run.completed",
     "journey.run.started",
     "message.outbound",
@@ -185,6 +189,29 @@ DOMAIN_EVENT_TYPES: tuple[str, ...] = (
     # notification.updated so message 2..n in a thread still rings.
     "notification.created",
     "notification.updated",
+    # Purchases 100% (purchasing/service.py _record): every purchasing
+    # mutation stages its event in the same transaction — supplier, order
+    # lifecycle incl. sent/closed_short, goods receipts, payments and
+    # returns. Payloads carry ids/numbers/amounts, never supplier PII.
+    "supplier.created",
+    "supplier.updated",
+    "purchase_order.created",
+    "purchase_order.updated",
+    "purchase_order.approved",
+    "purchase_order.sent",
+    "purchase_order.partially_received",
+    "purchase_order.received",
+    "purchase_order.closed_short",
+    "purchase_order.cancelled",
+    "goods_receipt.created",
+    "goods_receipt.updated",
+    "goods_receipt.posted",
+    "goods_receipt.cancelled",
+    "supplier_payment.created",
+    "supplier_payment.reversed",
+    "supplier_return.created",
+    "supplier_return.accepted",
+    "supplier_return.rejected",
     "order.cancelled",
     "order.created",
     "order.deposit_policy_changed",

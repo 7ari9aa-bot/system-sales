@@ -584,6 +584,7 @@ async def run_chat_turn(
     visual_numbers: tuple[str, ...] = (),
     current_path: str | None = None,
     spoken: bool = False,
+    voice_session_id=None,
     prefetched_context: str | None = None,
     prefetched_numbers: tuple[str, ...] = (),
 ) -> AIChatMessage:
@@ -657,6 +658,13 @@ async def run_chat_turn(
             role="assistant",
             status="generating",
             content="",
+            # A spoken answer is a voice transcript from its first commit:
+            # the retention purge keys on voice_session_id, and a row
+            # stamped only by later bookkeeping is kept forever when that
+            # bookkeeping fails.
+            output_modality="live_voice" if spoken else None,
+            voice_session_id=voice_session_id if spoken else None,
+            transcript_status="final" if spoken else None,
         )
         session.add(assistant)
     else:
@@ -664,6 +672,11 @@ async def run_chat_turn(
         assistant.error_code = None
         assistant.content = ""
         assistant.structured_content = None
+        if spoken:
+            # A retried spoken answer reuses this slot; stamp it too.
+            assistant.output_modality = "live_voice"
+            assistant.voice_session_id = voice_session_id
+            assistant.transcript_status = "final"
     await session.commit()  # durable BEFORE the model call (§lease lesson)
     phases["open"] = int((time.perf_counter() - _mark) * 1000)
     _mark = time.perf_counter()

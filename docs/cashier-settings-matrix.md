@@ -95,10 +95,10 @@
 | `customer_agent.enabled` | 1 | 3 | 1 | `app/modules/ai/hooks.py:232` | منطق + واجهة |
 | `customer_agent.formality` | 2 | 3 | 0 | `app/modules/ai/hooks.py:571` | مخرج + واجهة |
 | `customer_agent.response_language` | 2 | 3 | 0 | `app/modules/ai/hooks.py:572` | مخرج + واجهة |
-| `customer_agent.handoff_enabled` | 3 | 3 | 3 | `app/modules/ai/agents/customer/tools/support.py:251` | منطق + واجهة |
+| `customer_agent.handoff_enabled` | 4 | 3 | 4 | `app/modules/ai/agents/customer/tools/support.py:251` | منطق + واجهة |
 | `customer_agent.max_turns_before_handoff` | 1 | 3 | 1 | `app/modules/ai/hooks.py:602` | منطق + واجهة |
-| `customer_agent.show_prices` | 3 | 3 | 2 | `app/modules/ai/agents/customer/tools/catalog.py:329` | منطق + واجهة |
-| `customer_agent.show_stock` | 3 | 3 | 2 | `app/modules/ai/agents/customer/tools/catalog.py:330` | منطق + واجهة |
+| `customer_agent.show_prices` | 4 | 3 | 3 | `app/modules/ai/agents/customer/tools/catalog.py:298` | منطق + واجهة |
+| `customer_agent.show_stock` | 4 | 3 | 3 | `app/modules/ai/agents/customer/tools/catalog.py:299` | منطق + واجهة |
 | `analytics_agent.enabled` | 2 | 5 | 2 | `app/modules/ai/agents/sales_intelligence/agent.py:485` | منطق + واجهة |
 | `analytics_agent.default_period` | 3 | 3 | 2 | `app/modules/ai/agents/sales_intelligence/agent.py:522` | منطق + واجهة |
 | `analytics_agent.include_branches` | 2 | 5 | 2 | `app/modules/ai/agents/sales_intelligence/agent.py:535` | منطق + واجهة |
@@ -117,7 +117,7 @@
 | `catalog.barcode_auto_generate` | 2 | 7 | 2 | `app/modules/catalog/services/variants.py:142` | منطق + واجهة |
 | `catalog.size_system` | 1 | 2 | 1 | `app/modules/catalog/apparel/options.py:116` | منطق |
 | `catalog.default_tax_rate` | 1 | 9 | 1 | `app/modules/catalog/services/products.py:136` | منطق + واجهة |
-| `catalog.show_out_of_stock` | 2 | 2 | 1 | `app/modules/ai/agents/customer/tools/catalog.py:334` | منطق |
+| `catalog.show_out_of_stock` | 3 | 2 | 2 | `app/modules/ai/agents/customer/tools/catalog.py:300` | منطق |
 | `catalog.max_variants_per_product` | 3 | 2 | 3 | `app/modules/catalog/services/variants.py:78` | منطق |
 | `team.default_role` | 2 | 5 | 2 | `app/modules/identity/services/tenant.py:117` | منطق |
 | `team.require_2fa` | 3 | 6 | 3 | `app/modules/identity/services/auth.py:673` | منطق + واجهة |

@@ -217,6 +217,7 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.ai_evaluations", "delete"),
     ("public.ai_handovers", "delete"),
     ("public.ai_provider_policies", "delete"),
+    ("public.ai_reply_feedback", "delete"),
     ("public.ai_sessions", "delete"),
     ("public.ai_usage", "delete"),
     ("public.ai_usage_pre_partition", "delete"),

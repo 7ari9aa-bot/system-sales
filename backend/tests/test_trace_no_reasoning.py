@@ -120,3 +120,19 @@ def test_message_out_without_trace_is_unchanged():
     out = MessageOut.model_validate(_message_payload(trace=None))
     assert out.trace is None
     assert out.content == "المبيعات 100"
+
+
+def test_client_trace_strips_reasoning_keys_case_insensitively():
+    """Providers disagree on casing; "Reasoning" is still raw thinking."""
+    events = [
+        _model_end(
+            Reasoning=MARKER,
+            THINKING=MARKER,
+            nested={"ScratchPad": MARKER, "kept": 1},
+            tool_echo=json.dumps({"content": "hello", "Chain_Of_Thought": MARKER}),
+        )
+    ]
+    stripped = client_trace(events)
+    assert MARKER not in json.dumps(stripped)
+    assert stripped[0]["nested"] == {"kept": 1}
+    assert json.loads(stripped[0]["tool_echo"]) == {"content": "hello"}

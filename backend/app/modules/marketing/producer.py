@@ -20,6 +20,7 @@ import hashlib
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.marketing.studio.revisions import make_revision
@@ -154,10 +155,19 @@ async def produce_draft_spec(
     revision = make_revision(
         spec, author=f"assistant:{actor_id}", created_at=now, parent=None, parent_spec=None
     )
-    return await store.save_new_spec(
-        tenant_id=tenant_id,
-        workspace_id=workspace_id,
-        spec=spec,
-        revision=revision,
-        status="in_review",
-    )
+    try:
+        async with session.begin_nested():
+            return await store.save_new_spec(
+                tenant_id=tenant_id,
+                workspace_id=workspace_id,
+                spec=spec,
+                revision=revision,
+                status="in_review",
+            )
+    except IntegrityError:
+        # Concurrent produce of the same draft won the unique
+        # (tenant, spec_id) race: converge on its row, never 500.
+        existing = await store.get_spec(tenant_id=tenant_id, spec_id=spec.spec_id)
+        if existing is None:
+            raise
+        return existing

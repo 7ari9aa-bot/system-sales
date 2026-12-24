@@ -164,10 +164,11 @@ async def _start(db, tenant_id, campaign, segment=None, **kwargs):
         segment = await _segment_all(db, tenant_id)
         customer = await _customer(db, tenant_id, f"+1999{uuid.uuid4().int % 10**7:07d}")
         await _grant_marketing(db, tenant_id, customer.id)
-    config = {"body": "عرض جديد", "channel": "whatsapp"}
+    config = {"body": "عرض جديد", "channel": "whatsapp", "quiet_hours": None}
     preview = await CampaignExecutionService.preview_campaign(
         db, tenant_id, campaign_id=campaign.id, segment_id=segment.id, config=config
     )
+    kwargs.setdefault("idempotency_key", f"fairness-{uuid.uuid4().hex[:12]}")
     return await CampaignExecutionService.start_campaign(
         db,
         tenant_id,

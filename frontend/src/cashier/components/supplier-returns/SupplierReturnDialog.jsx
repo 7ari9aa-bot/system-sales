@@ -31,12 +31,12 @@ export default function SupplierReturnDialog({ open, onOpenChange, suppliers, or
   }, [open]);
 
   const set = (field, value) => setForm((prev) => ({ ...prev, [field]: value }));
-  const supplierOrders = useMemo(() => orders.filter((o) => o.supplierId === form.supplierId && o.receipt === "received"), [orders, form.supplierId]);
+  const supplierOrders = useMemo(() => orders.filter((o) => o.supplierId === form.supplierId && ["received", "partially_received", "closed_short"].includes(o.receipt)), [orders, form.supplierId]);
   const order = supplierOrders.find((o) => o.id === form.orderId) ?? null;
   // Against an order the choices are exactly what was bought on it; otherwise anything in the catalog.
   const allCandidates = order ? [] : searchCatalog(catalog ?? [], form.search, 1000);
   const candidates = order
-    ? order.items.map((i) => ({ id: i.variantId, label: [i.name, i.color, i.size].filter(Boolean).join(" · "), max: i.qty, cost: i.unitCost }))
+    ? order.items.map((i) => ({ id: i.variantId, label: [i.name, i.color, i.size].filter(Boolean).join(" · "), max: i.quantityReceivedGood ?? i.quantityReceived ?? 0, cost: i.unitCost }))
     : allCandidates.slice(0, 8).map((v) => ({ id: v.id, label: [v.productName, v.color, v.size].filter(Boolean).join(" · ") + (v.productStatus === "draft" ? " (مسودة)" : ""), max: null, cost: "" }));
   const chosen = order ? candidates.find((c) => c.id === form.variantId) : (catalog ?? []).find((v) => v.id === form.variantId);
   const chosenLabel = order ? chosen?.label : chosen ? [chosen.productName, chosen.color, chosen.size].filter(Boolean).join(" · ") : "";
@@ -56,8 +56,8 @@ export default function SupplierReturnDialog({ open, onOpenChange, suppliers, or
       setLocalError(built.error);
       return;
     }
-    if (order && chosen?.max && qty > chosen.max) {
-      setLocalError(`المشترى على هذه الفاتورة ${chosen.max} فقط`);
+    if (order && chosen && qty > chosen.max) {
+      setLocalError(`السليم المستلم على هذه الفاتورة ${chosen.max} فقط`);
       return;
     }
     setLocalError("");
@@ -85,7 +85,7 @@ export default function SupplierReturnDialog({ open, onOpenChange, suppliers, or
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label className="mb-1.5 block text-xs text-muted-foreground">المورد</Label>
-            {sel(form.supplierId, (v) => setForm((p) => ({ ...p, supplierId: v, orderId: "", variantId: "" })), "اختر المورد", suppliers.map((s) => [s.id, s.name]))}
+            {sel(form.supplierId, (v) => setForm((p) => ({ ...p, supplierId: v, orderId: "", variantId: "" })), "اختر المورد", suppliers.filter((s) => s.status === "active").map((s) => [s.id, s.name]))}
           </div>
           <div>
             <Label className="mb-1.5 block text-xs text-muted-foreground">فاتورة التوريد (اختياري)</Label>
@@ -94,7 +94,7 @@ export default function SupplierReturnDialog({ open, onOpenChange, suppliers, or
           <div className="sm:col-span-2">
             <Label className="mb-1.5 block text-xs text-muted-foreground">{order ? "الصنف (من بنود الفاتورة)" : "الصنف"}</Label>
             {order ? (
-              sel(form.variantId, (v) => set("variantId", v), "اختر الصنف", candidates.map((c) => [c.id, `${c.label} (اتشترى ${c.max})`]))
+              sel(form.variantId, (v) => set("variantId", v), "اختر الصنف", candidates.map((c) => [c.id, `${c.label} (سليم مستلم ${c.max})`]))
             ) : (
               <div className="relative">
                 <Input value={chosenLabel || form.search} placeholder="ابحث بالاسم أو الباركود أو الكود" onChange={(e) => setForm((p) => ({ ...p, variantId: "", search: e.target.value }))} />

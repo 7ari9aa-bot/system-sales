@@ -287,6 +287,57 @@ class VoiceSessionManager:
     async def activate(self, session_id: uuid.UUID) -> VoiceSessionRecord:
         return await self._move(await self.require(session_id), VoiceSessionState.ACTIVE)
 
+    async def activate_live(
+        self,
+        session_id: uuid.UUID,
+        provider_session_id: str,
+        *,
+        tenant_id: uuid.UUID | None = None,
+    ) -> VoiceSessionRecord:
+        """Attach the provider session a socket just opened and mark the call live.
+
+        This is the move the socket path never made: a session opened by
+        POST /sessions sits in CONFIGURING, and without attach+activate the
+        setup reaper closes a call that is carrying audio (``setup_timeout``)
+        while the duration cap, which keys off a live call, never gets its
+        chance. A reconnect of an already-live call rebinds to the new
+        provider session instead of pretending it connects again; a handoff
+        in progress keeps its state, because the human still owns the call.
+        A terminal session is refused, never resurrected.
+        """
+        record = await self._authorized(session_id, tenant_id)
+        if session_is_terminal(record.state):
+            raise ConflictError(f"voice session is already {record.state.value}")
+        if record.state in (
+            VoiceSessionState.CREATED,
+            VoiceSessionState.AUTHENTICATING,
+            VoiceSessionState.CONFIGURING,
+        ):
+            # Walk the machine honestly to CONFIGURING first (start() leaves
+            # it there; an older row may not have got that far).
+            while record.state is not VoiceSessionState.CONFIGURING:
+                record = await self._move(
+                    record,
+                    VoiceSessionState.AUTHENTICATING
+                    if record.state is VoiceSessionState.CREATED
+                    else VoiceSessionState.CONFIGURING,
+                )
+            await self.attach_provider(session_id, provider_session_id)
+            return await self.activate(session_id)
+        if record.state is VoiceSessionState.CONNECTING:
+            await self.rebind_provider(session_id, provider_session_id)
+            return await self.activate(session_id)
+        if record.state in (VoiceSessionState.DEGRADED, VoiceSessionState.INTERRUPTED):
+            await self.rebind_provider(session_id, provider_session_id)
+            return await self.resume(session_id)
+        if record.state in (
+            VoiceSessionState.ACTIVE,
+            VoiceSessionState.HANDOFF_PENDING,
+            VoiceSessionState.HUMAN_ACTIVE,
+        ):
+            return await self.rebind_provider(session_id, provider_session_id)
+        raise ConflictError(f"voice session cannot go live from {record.state.value}")
+
     async def degrade(self, session_id: uuid.UUID) -> VoiceSessionRecord:
         return await self._move(await self.require(session_id), VoiceSessionState.DEGRADED)
 

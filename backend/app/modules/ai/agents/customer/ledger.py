@@ -82,7 +82,39 @@ def _walk_scalars(value, out: list[str]) -> None:
 
 
 _PRICE_KEYS = frozenset({"price", "total", "amount", "unit_price", "compare_at_price"})
+
 _STATUS_WORDS = frozenset({"متوفر", "قليل", "خلص", "هيتجدد"})
+
+# Kind classification for typed grounding: which values a tool returned
+# AS price / stock / discount. The flat fact list loses this, and with
+# it the difference between «السعر 500 جنيه، متوفر 3 قطع» and the swap.
+# Key-shape rules, discount first (discount_total is money AND discount),
+# then stock (total_available is stock, not a money total), then price.
+_PRICE_KEY_WORDS = (
+    "price",
+    "total",
+    "amount",
+    "deposit",
+    "fee",
+    "balance",
+    "revenue",
+    "cost",
+    "subtotal",
+)
+
+
+def _kinds_for_key(key: str) -> tuple[str, ...]:
+    k = key.lower()
+    parts = set(k.split("_"))
+    if "discount" in parts or k in {"percent_off", "offer_percent"}:
+        return ("discount", "price") if parts & {"total", "amount"} else ("discount",)
+    if parts & {"matches", "count", "rows"}:
+        return ()  # total_matches counts rows; it is neither price nor stock
+    if "stock" in parts or "available" in parts or k.endswith("_quantity") or k == "quantity":
+        return ("stock",)
+    if parts & set(_PRICE_KEY_WORDS):
+        return ("price",)
+    return ()
 
 
 def _decimal_or_none(value: object) -> Decimal | None:
@@ -120,6 +152,8 @@ def _labelled_row(node: dict) -> dict | None:
 
     numbers: set[Decimal] = set()
     price_numbers: set[Decimal] = set()
+    stock_numbers: set[Decimal] = set()
+    discount_numbers: set[Decimal] = set()
 
     def _collect(value: object, key: str = "") -> None:
         if isinstance(value, dict):
@@ -134,6 +168,13 @@ def _labelled_row(node: dict) -> dict | None:
             if number is not None:
                 numbers.add(number)
                 if key in _PRICE_KEYS:
+                    price_numbers.add(number)
+                kinds = _kinds_for_key(key)
+                if "stock" in kinds:
+                    stock_numbers.add(number)
+                if "discount" in kinds:
+                    discount_numbers.add(number)
+                if "price" in kinds:
                     price_numbers.add(number)
 
     _collect(node)
@@ -150,6 +191,8 @@ def _labelled_row(node: dict) -> dict | None:
         "title": title,
         "numbers": numbers,
         "price_numbers": price_numbers,
+        "stock_numbers": stock_numbers,
+        "discount_numbers": discount_numbers,
         "status": status,
     }
 
@@ -220,3 +263,38 @@ def facts_from_tool_calls(
         if isinstance(result, dict):
             _walk_scalars(result, facts)
     return facts
+
+
+def typed_facts_from_tool_calls(
+    tool_calls_made: list[dict],
+) -> dict[str, set[Decimal]]:
+    """Values grouped by the kind their tool key declares.
+
+    ``{"price": {...}, "stock": {...}, "discount": {...}}`` from every
+    OK tool result — the evidence ``check_grounding`` needs to refuse a
+    price/stock swap or a discount borrowed from the stock count.
+    Failed/denied calls contribute nothing, like the flat ledger.
+    """
+    typed: dict[str, set[Decimal]] = {"price": set(), "stock": set(), "discount": set()}
+
+    def _walk(value: object, key: str = "") -> None:
+        if isinstance(value, dict):
+            for child_key, child in value.items():
+                if not _should_ignore_key(str(child_key)):
+                    _walk(child, str(child_key).lower())
+        elif isinstance(value, list):
+            for child in value:
+                _walk(child, key)
+        elif key not in {"sku", "barcode", "code"}:
+            kinds = _kinds_for_key(key)
+            if kinds:
+                number = _decimal_or_none(value)
+                if number is not None:
+                    for kind in kinds:
+                        typed[kind].add(number)
+
+    for call in tool_calls_made:
+        if call.get("status") != "ok":
+            continue
+        _walk(call.get("result"))
+    return typed

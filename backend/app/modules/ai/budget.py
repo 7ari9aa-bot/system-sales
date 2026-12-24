@@ -449,13 +449,16 @@ async def _raise_budget_alerts(
     threshold = max(crossed)
 
     NotificationService = _notification_service()
-    owner_ids = await _owner_ids(session, tenant_id)
+    owner_ids = await _alert_audience_ids(session, tenant_id)
     if not owner_ids:
         return
 
     period_key = datetime.now(UTC).strftime("%Y-%m")
     # The key carries the cap's scope so a tenant alert and an agent alert can
-    # never dedup each other away (same pattern as the soft-cap key below).
+    # never dedup each other away (same pattern as the soft-cap key below),
+    # AND the cap value: raising the cap mid-month is a new ceiling, and
+    # crossing the same threshold of the NEW cap must alert again — a
+    # cap-less key swallowed it for the rest of the period (I12 dedup).
     scope = f"agent:{agent_id}" if agent_id is not None else "tenant"
     for owner_id in owner_ids:
         await NotificationService.create(
@@ -470,14 +473,21 @@ async def _raise_budget_alerts(
                 f"وصل استهلاك الذكاء الاصطناعي إلى {ratio:.0f}% من الحد الشهري "
                 f"({committed} من {cap}). راجع الاستهلاك قبل توقف المساعد."
             ),
+            action_url="/settings/usage",
+            # At 100% the assistant is about to stop answering customers:
+            # that alert bypasses quiet-hours/digest holding. Below it,
+            # the person's own channel rules govern (I12 routing).
+            priority="critical" if threshold >= 100 else "information",
             payload={
                 "threshold": threshold,
                 "ratio": str(ratio.quantize(Decimal("0.01"))),
                 "cap": str(cap),
                 "committed": str(committed),
                 "period": period_key,
+                "scope": scope,
+                "agent_id": str(agent_id) if agent_id is not None else None,
             },
-            dedup_key=f"ai_budget:{tenant_id}:{period_key}:{threshold}:{scope}",
+            dedup_key=f"ai_budget:{tenant_id}:{period_key}:{threshold}:{scope}:{cap}",
         )
 
 
@@ -495,7 +505,7 @@ async def _raise_soft_cap_alert(
     window.
     """
     NotificationService = _notification_service()
-    owner_ids = await _owner_ids(session, tenant_id)
+    owner_ids = await _alert_audience_ids(session, tenant_id)
     if not owner_ids:
         return
 
@@ -524,12 +534,14 @@ async def _raise_soft_cap_alert(
                 "committed": str(committed),
                 "period": period_key,
             },
-            dedup_key=f"ai_budget_soft:{tenant_id}:{period_key}",
+            # Cap value in the key, same as the threshold alerts: a
+            # changed soft cap is a new warning line.
+            dedup_key=f"ai_budget_soft:{tenant_id}:{period_key}:{soft_cap}",
         )
 
 
 async def _owner_ids(session: AsyncSession, tenant_id: UUID) -> list:
-    """The tenant's owner-role user ids (the alert audience)."""
+    """The tenant's owner-role user ids."""
     return (
         (
             await session.execute(
@@ -537,6 +549,32 @@ async def _owner_ids(session: AsyncSession, tenant_id: UUID) -> list:
                     "SELECT tu.user_id FROM tenant_users tu "
                     "JOIN roles r ON r.id = tu.role_id "
                     "WHERE tu.tenant_id = :tenant_id AND r.code = 'owner'"
+                ),
+                {"tenant_id": str(tenant_id)},
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def _alert_audience_ids(session: AsyncSession, tenant_id: UUID) -> list:
+    """Who budget alerts route to (I12): owners PLUS billing:read
+    holders. The usage surface itself is gated billing:read (owner +
+    billing_manager); alerting owners only meant the person who can
+    actually raise the cap might never hear it was hit. SQL, not an
+    identity import — the same boundary shape as ``_owner_ids``."""
+    return (
+        (
+            await session.execute(
+                text(
+                    "SELECT DISTINCT tu.user_id FROM tenant_users tu "
+                    "JOIN roles r ON r.id = tu.role_id "
+                    "LEFT JOIN role_permissions rp ON rp.role_id = tu.role_id "
+                    "LEFT JOIN permissions p ON p.id = rp.permission_id "
+                    "AND p.code = 'billing:read' "
+                    "WHERE tu.tenant_id = :tenant_id "
+                    "AND (r.code = 'owner' OR p.id IS NOT NULL)"
                 ),
                 {"tenant_id": str(tenant_id)},
             )

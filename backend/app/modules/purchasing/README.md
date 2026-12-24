@@ -11,7 +11,17 @@ PURCHASING domain: suppliers, purchase orders, supplier payments/returns, moving
 
 ## HTTP
 
-18 endpoints. Route prefixes: see `router.py`. Registered in `app/main.py`.
+37 endpoints. Route prefixes: see `router.py`. Registered in `app/main.py`.
+
+Purchases 100% (2026-12-23): supplier invoice ref/date (unique per supplier),
+VAT rate/amount/included, discount/freight document charges (payable pro-rated
+by arrived goods), payment terms + stored due date, draft edit (PO + GR),
+send record + order document data (print/WhatsApp tap, never auto-send),
+close-short, payables aging (FIFO allocation of unallocated payments),
+inline new model/variants with selling price in the entry transaction,
+barcode-label handoff per good received quantity, audit + outbox on every
+mutation, payable alerts sweep, and `purchasing:pay` separate from
+`inventory:write` (owner-only by default).
 
 ## Tables
 
@@ -28,7 +38,7 @@ PURCHASING domain: suppliers, purchase orders, supplier payments/returns, moving
 
 ## Depends on
 
-Other modules imported from here: `catalog`, `expenses`, `identity`, `inventory`, `orders`.
+Other modules imported from here: `applications`, `catalog`, `expenses`, `identity`, `inventory`, `orders`, `pos`, `settings`.
 Import boundaries between modules are ratcheted by `tests/test_module_boundaries.py`; do not add
 new cross-module imports without a reason, and never raise that baseline yourself.
 

@@ -131,6 +131,19 @@ async def _unit_prices(
     }
 
 
+async def _price_currency(session: AsyncSession, tenant_id: uuid.UUID) -> str:
+    """The currency every price fact is denominated in.
+
+    A bare price number forces the model to guess جنيه/ريال (team2
+    customer P2-9 residual): every price this module emits carries its
+    currency beside it, resolved the same way ``_unit_prices`` resolves
+    the tier ladder's currency.
+    """
+    from app.core.tenancy import resolve_tenant_currency
+
+    return await resolve_tenant_currency(session, tenant_id)
+
+
 async def _availability_map(
     session: AsyncSession, tenant_id: uuid.UUID, variant_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, dict]:
@@ -210,7 +223,15 @@ async def _availability_map(
             status = "خلص"
         # The restock label only matters when the shelf is empty — attaching
         # it to an in-stock variant invites the model to promise an incoming
-        # shipment for something the customer can buy today.
+        # shipment for something the customer can buy today. The day count
+        # obeys the same gate, and an overdue expectation (expected_on in
+        # the past, still "open") yields no count at all: "after -3 days"
+        # is not a fact the model may quote.
+        restock_days = (
+            (restock.expected_on - datetime.now(UTC).date()).days
+            if restock is not None and status in ("خلص", "هيتجدد")
+            else None
+        )
         out[variant_id] = {
             "status": status,
             # Exact count only where it decides the answer (see docstring);
@@ -221,8 +242,8 @@ async def _availability_map(
             else None,
             # The model can only say "after 7 days" if 7 is a fact — a raw
             # integer here is what makes the arithmetic quotable.
-            "restock_in_days": (restock.expected_on - datetime.now(UTC).date()).days
-            if restock is not None
+            "restock_in_days": restock_days
+            if restock_days is not None and restock_days >= 0
             else None,
             "updated_at": updated_at.isoformat() if updated_at is not None else None,
         }
@@ -366,9 +387,12 @@ async def _search_catalog_unified(
             for variant, title in ordered
             if availability.get(variant.id, {}).get("status") not in ("خلص", "هيتجدد")
         ]
-        # total_matches counts what the customer may actually see (distinct
-        # in-stock products in the fetched window); a full window means
-        # more may sit beyond it — say so instead of overstating.
+        # total_matches must count what the customer may actually see:
+        # distinct in-stock PRODUCTS in the fetched window (the legacy
+        # path's semantics). candidates_considered counts pre-filter
+        # candidates, out-of-stock included, so it overstated the shelf.
+        # A full window means more may sit beyond it — say so instead of
+        # presenting a lower bound as the total.
         total_matches = len({variant.product_id for variant, _ in ordered})
         total_is_minimum = result.truncated or len(result.hits) >= fetch_limit
         ordered = ordered[:limit]
@@ -379,6 +403,7 @@ async def _search_catalog_unified(
         if show_prices
         else {}
     )
+    currency = await _price_currency(session, tenant_id) if prices else None
     out = {
         "total_matches": total_matches,
         **({"total_matches_is_minimum": True} if total_is_minimum else {}),
@@ -391,7 +416,11 @@ async def _search_catalog_unified(
                 # The variant's identity: without it two sizes/colours of
                 # one title are indistinguishable and prices swap freely.
                 "option_values": variant.option_values or {},
-                **({"price": _money(prices[variant.id])} if show_prices else {}),
+                **(
+                    {"price": _money(prices[variant.id]), "currency": currency}
+                    if show_prices
+                    else {}
+                ),
                 **({"availability": availability.get(variant.id)} if show_stock else {}),
             }
             for variant, product_title in ordered
@@ -567,6 +596,44 @@ async def _search_catalog(
         )
         conditions.append(in_stock)
 
+    # §settings: customer_agent.show_prices / show_stock gate whether the
+    # agent may quote prices or stock to customers, and
+    # catalog.show_out_of_stock whether empty shelves may be shown at all.
+    # Read BEFORE counting/fetching: the out-of-stock drop belongs in the
+    # query conditions, not after LIMIT — filtering a limit-sized page in
+    # Python returned short (or empty) pages and a total_matches that
+    # counted products the customer was never going to see, while in-stock
+    # matches sat beyond the cut. Function-scope import keeps the
+    # module-boundary ratchet intact (settings is cross-cutting).
+    SettingsService = _settings_service().SettingsService
+
+    show_prices = await SettingsService(session, tenant_id).value("customer_agent.show_prices")
+    show_stock = await SettingsService(session, tenant_id).value("customer_agent.show_stock")
+    show_out_of_stock = await SettingsService(session, tenant_id).value("catalog.show_out_of_stock")
+    if not show_out_of_stock:
+        # Same shelf arithmetic as _availability_map: summed
+        # (on_hand - reserved) over the selling warehouses must be
+        # positive. A variant with no balance row is out of stock.
+        InventoryBalance = _inventory_models().InventoryBalance
+
+        selling = await _selling_warehouse_ids(session, tenant_id)
+        balance_conditions = [
+            InventoryBalance.tenant_id == tenant_id,
+            InventoryBalance.variant_id == ProductVariant.id,
+        ]
+        if selling is not None:
+            balance_conditions.append(InventoryBalance.warehouse_id.in_(selling))
+        in_stock = (
+            select(InventoryBalance.variant_id)
+            .where(*balance_conditions)
+            .group_by(InventoryBalance.variant_id)
+            .having(
+                func.coalesce(func.sum(InventoryBalance.on_hand - InventoryBalance.reserved), 0) > 0
+            )
+            .exists()
+        )
+        conditions.append(in_stock)
+
     # The threshold is transaction-local: the % operator above reads it, and
     # the default 0.3 would miss the very insertions this arm exists for.
     await session.execute(text("SET LOCAL pg_trgm.similarity_threshold = 0.2"))
@@ -605,6 +672,7 @@ async def _search_catalog(
         if show_prices
         else {}
     )
+    currency = await _price_currency(session, tenant_id) if prices else None
     result = {
         "total_matches": int(total_matches),
         "results": [
@@ -616,7 +684,11 @@ async def _search_catalog(
                 # The variant's identity (size/colour): without it the
                 # model cannot tell two variants of one title apart.
                 "option_values": variant.option_values or {},
-                **({"price": _money(prices[variant.id])} if show_prices else {}),
+                **(
+                    {"price": _money(prices[variant.id]), "currency": currency}
+                    if show_prices
+                    else {}
+                ),
                 **({"availability": availability.get(variant.id)} if show_stock else {}),
             }
             for variant, product_title in rows
@@ -639,7 +711,12 @@ class GetProductDetailsArgs(_StrictArgs):
 async def _get_product_details(
     session: AsyncSession, tenant_id: uuid.UUID, *, product_id: uuid.UUID
 ) -> dict:
-    """Material, attributes and EVERY variant with price and availability."""
+    """Material, attributes and every ACTIVE variant with price and availability.
+
+    Inactive variants are excluded entirely: search_catalog never surfaces
+    them, and listing one here (priced, with no availability band) invited
+    the model to offer a size/colour the shop had withdrawn.
+    """
     Product = _catalog_models().Product
     ProductVariant = _catalog_models().ProductVariant
 
@@ -661,6 +738,7 @@ async def _get_product_details(
             .where(
                 ProductVariant.tenant_id == tenant_id,
                 ProductVariant.product_id == product_id,
+                ProductVariant.is_active.is_(True),
             )
             .order_by(ProductVariant.id.asc())
         )
@@ -671,11 +749,13 @@ async def _get_product_details(
 
     show_prices = await SettingsService(session, tenant_id).value("customer_agent.show_prices")
     show_stock = await SettingsService(session, tenant_id).value("customer_agent.show_stock")
-    active = [v for v in variant_rows if v.is_active]
     availability = (
-        await _availability_map(session, tenant_id, [v.id for v in active]) if show_stock else {}
+        await _availability_map(session, tenant_id, [v.id for v in variant_rows])
+        if show_stock
+        else {}
     )
     prices = await _unit_prices(session, tenant_id, variant_rows) if show_prices else {}
+    currency = await _price_currency(session, tenant_id) if prices else None
     attrs = product.attributes or {}
     return {
         "product_id": str(product.id),
@@ -692,7 +772,11 @@ async def _get_product_details(
                 "variant_id": str(variant.id),
                 "title": variant.title or product.title,
                 "sku": variant.sku,
-                **({"price": _money(prices[variant.id])} if show_prices else {}),
+                **(
+                    {"price": _money(prices[variant.id]), "currency": currency}
+                    if show_prices
+                    else {}
+                ),
                 "is_active": variant.is_active,
                 "option_values": variant.option_values or {},
                 **({"availability": availability.get(variant.id)} if show_stock else {}),

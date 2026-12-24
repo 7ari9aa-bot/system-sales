@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from app.core.errors import (
+    ConflictError,
     NotFoundError,
     PermissionDeniedError,
     RateLimitExceededError,
@@ -259,6 +260,9 @@ async def hand_off_session(ctx: VoiceCtx, session_id: uuid.UUID) -> SessionRespo
 async def close_session(
     ctx: VoiceCtx, session_id: uuid.UUID, body: CloseSessionRequest
 ) -> SessionResponse:
+    # Authorize first: a session id from another shop must not hang up that
+    # shop's live call on its way to a 404.
+    await _authorized(ctx, session_id)
     await live_calls.close(session_id)
     closed, changed = await _manager(ctx).close_if_live(
         session_id, reason=body.reason, tenant_id=ctx.tenant_id
@@ -350,6 +354,12 @@ async def open_stream_ticket(ctx: VoiceCtx, session_id: uuid.UUID) -> StreamTick
     """
     _require_ai_not_killed("voice:stream_ticket")
     record = await _authorized(ctx, session_id)
+    from app.modules.voice.domain.states import session_is_terminal
+
+    if session_is_terminal(record.state):
+        # A finished call gets no new door: minting a ticket for it would
+        # open a paid provider session on a session that already ended.
+        raise ConflictError(f"voice session is already {record.state.value}")
     # No runtime chosen (VOICE_RUNTIME=off, the default) = no door minted:
     # a ticket to a call that will be refused is a lie the screen repeats.
     from app.modules.voice.runtime.selector import require_voice_runtime
@@ -449,6 +459,20 @@ _SPEECH_MODEL_SPEC_VERSION = "4"
 #: HTTP path; a cold preview is a one-time cost per voice (cached 24h).
 _PREVIEW_REALTIME_START_TIMEOUT_SECONDS = 10.0
 _PREVIEW_REALTIME_AUDIO_TIMEOUT_SECONDS = 20.0
+#: The whole Realtime preview — prompt synthesis, open, nudge, prompt
+#: stream, collection —
+#: inside one budget. Each phase had its own timeout and they stacked: a
+#: slow open plus a real-time prompt plus a silent collection held the
+#: request (and the per-voice lock) far past any single bound. 40s covers
+#: the 10s open, a ~8s spoken prompt and the 20s collection with room to
+#: spare; past it the preview fails instead of stacking another wait.
+_PREVIEW_REALTIME_OVERALL_TIMEOUT_SECONDS = 40.0
+#: How long the collector rests after a non-audio event. A chatty socket
+#: (idle/transcript frames arriving instantly) used to spin this loop at
+#: full CPU until a deadline — under parallel CI that starved the very
+#: timers the deadlines rely on. 20ms is one audio frame: inaudible to the
+#: preview, fatal to the spin.
+_PREVIEW_NON_AUDIO_PACE_SECONDS = 0.02
 #: How long the collector waits after the last audio delta before deciding
 #: the model has stopped speaking. The gateway does not promise a turn-end
 #: event — it may simply stop sending audio — so a speaking session must
@@ -492,6 +516,69 @@ _PREVIEW_PROMPT_TRAILING_SILENCE_SECONDS = 0.8
 #: (one fixed sentence), so one entry per voice is the whole cache; a process restart
 #: re-generates at most one call per voice.
 _PREVIEW_CACHE: dict[str, bytes] = {}
+
+
+@router.get("/readiness")
+async def voice_readiness(ctx: VoiceCtx) -> dict:
+    """One checklist proving the voice path before a call tries it.
+
+    Flag on both services (workers presence over Redis), provider config
+    refusals named, kill switch, relay bus, frontend origin. Booleans and
+    refusal names only — no secret ever leaves through here, and no paid
+    session is opened to answer it.
+    """
+    from app.core.config import get_settings
+    from app.modules.voice.application.readiness import (
+        build_voice_readiness,
+        parse_unit_presence,
+    )
+    from app.modules.voice.runtime.pipecat_protocol import UNIT_PRESENCE_KEY, make_voice_redis
+
+    presence = None
+    redis_reachable = False
+    client = make_voice_redis()
+    try:
+        presence = parse_unit_presence(await client.get(UNIT_PRESENCE_KEY))
+        redis_reachable = True
+    except Exception:  # noqa: BLE001 - unreachable bus is a check result, not a 500
+        logger.warning("voice.readiness_redis_unreachable", exc_info=True)
+    finally:
+        with contextlib.suppress(Exception):
+            await client.aclose()
+    return build_voice_readiness(
+        get_settings(), unit_presence=presence, redis_reachable=redis_reachable
+    )
+
+
+@router.get("/metrics")
+async def voice_metrics(ctx: VoiceCtx, days: int = 7) -> dict:
+    """Per-turn latency p50/p95, interruptions and STT confidence, this shop.
+
+    Reads the persisted ``voice_turns.latency_breakdown`` rows the carrier
+    now writes — the numbers used to live only in log lines, so "how slow
+    is voice" had no answer a screen could show.
+    """
+    from app.core.db import bind_tenant
+    from app.modules.voice.application.turn_metrics import summarize_turn_metrics
+    from app.modules.voice.domain.models import VoiceTurnRow
+
+    bounded_days = max(1, min(int(days or 7), 90))
+    since = dt.datetime.now(dt.UTC) - dt.timedelta(days=bounded_days)
+    await bind_tenant(ctx.session, ctx.tenant_id)
+    rows = (
+        (
+            await ctx.session.execute(
+                select(VoiceTurnRow.latency_breakdown).where(
+                    VoiceTurnRow.tenant_id == ctx.tenant_id,
+                    VoiceTurnRow.started_at >= since,
+                    VoiceTurnRow.latency_breakdown.is_not(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {"days": bounded_days, **summarize_turn_metrics(list(rows))}
 
 
 @router.get("/voices")
@@ -783,12 +870,27 @@ _TURN_END_EVENTS = frozenset(
 )
 
 
+async def _pace_preview_loop(
+    deadline: float, first_audio_deadline: float, last_audio_at: float | None
+) -> None:
+    """Rest one frame after a non-audio event, never past the next deadline."""
+    now = time.monotonic()
+    wait = deadline - now
+    if last_audio_at is None:
+        wait = min(wait, first_audio_deadline - now)
+    else:
+        wait = min(wait, _PREVIEW_REALTIME_QUIET_SECONDS - (now - last_audio_at))
+    if wait > 0:
+        await asyncio.sleep(min(_PREVIEW_NON_AUDIO_PACE_SECONDS, wait))
+
+
 async def _collect_preview_audio(
     provider,
     session_id: str,
     text: str,
     *,
     tolerate_errors_until: float | None = None,
+    overall_deadline: float | None = None,
 ) -> bytes:
     """Read the spoken preview off a live session until the model stops.
 
@@ -821,9 +923,11 @@ async def _collect_preview_audio(
     spoken = bytearray()
     started_at = time.monotonic()
     deadline = started_at + _PREVIEW_REALTIME_AUDIO_TIMEOUT_SECONDS
-    first_audio_deadline = started_at + min(
-        _PREVIEW_REALTIME_FIRST_AUDIO_SECONDS, _PREVIEW_REALTIME_AUDIO_TIMEOUT_SECONDS
-    )
+    if overall_deadline is not None:
+        # The overall preview budget caps collection too: time already
+        # spent opening and prompting is not refunded here.
+        deadline = min(deadline, overall_deadline)
+    first_audio_deadline = min(started_at + _PREVIEW_REALTIME_FIRST_AUDIO_SECONDS, deadline)
     last_audio_at: float | None = None
     while True:
         now = time.monotonic()
@@ -848,6 +952,9 @@ async def _collect_preview_audio(
             if isinstance(delta, str) and delta:
                 spoken.extend(base64.b64decode(delta))
                 last_audio_at = time.monotonic()
+                continue
+            # An empty delta is not audio: pace it like any non-audio frame.
+            await _pace_preview_loop(deadline, first_audio_deadline, last_audio_at)
             continue
         if kind == "error":
             if tolerate_errors_until is not None and time.monotonic() < tolerate_errors_until:
@@ -856,6 +963,7 @@ async def _collect_preview_audio(
                     session_id,
                     event.get("error"),
                 )
+                await _pace_preview_loop(deadline, first_audio_deadline, last_audio_at)
                 continue
             raise GptLiveProtocolError(str(event.get("error", "preview failed")))
         if kind == "session.delegation.created":
@@ -865,13 +973,16 @@ async def _collect_preview_audio(
                 if answer is not None:
                     with contextlib.suppress(Exception):
                         await answer(session_id, delegation_id=request.delegation_id, content=text)
+            await _pace_preview_loop(deadline, first_audio_deadline, last_audio_at)
             continue
         if kind in _TURN_END_EVENTS:
             break
         # Any other event (transcript deltas, delegation completions, idle
-        # frames) is mid-turn noise: the wait timeout above already paces
-        # the loop when the socket is quiet, and the quiet rule bounds how
-        # long a chatty socket can keep it spinning.
+        # frames) is mid-turn noise. The wait timeout paces a QUIET socket;
+        # a chatty one returns instantly, so pace explicitly — without this
+        # the loop busy-spun at full CPU until a deadline, starving the
+        # timers (and, in tests, every other worker) it was waiting on.
+        await _pace_preview_loop(deadline, first_audio_deadline, last_audio_at)
     if not spoken:
         raise GptLiveProtocolError("the preview session never spoke")
     if not any(spoken):
@@ -938,12 +1049,25 @@ async def _synthesize_preview_realtime(voice_id: str) -> tuple[bytes, str]:
     provider = _preview_provider()
     if provider is None:
         raise StorageUnavailableError("voice previews are not configured")
-    prompt_pcm = await _synthesize_preview_prompt(voice_id)
+    # One budget for prompt synthesis + open + nudge + prompt stream +
+    # collection (see the constant): each phase's own timeout is capped by
+    # what the budget has left, so phases cannot stack past it.
+    overall_deadline = time.monotonic() + _PREVIEW_REALTIME_OVERALL_TIMEOUT_SECONDS
+    try:
+        prompt_pcm = await asyncio.wait_for(
+            _synthesize_preview_prompt(voice_id),
+            timeout=max(overall_deadline - time.monotonic(), 0.0),
+        )
+    except TimeoutError as exc:
+        raise StorageUnavailableError(f"voice preview is not available for {voice_id}") from exc
     instructions = _preview_instructions(voice_id)
     try:
         session_id = await asyncio.wait_for(
             provider.create_session({"voice": voice_id, "instructions": instructions}),
-            timeout=_PREVIEW_REALTIME_START_TIMEOUT_SECONDS,
+            timeout=min(
+                _PREVIEW_REALTIME_START_TIMEOUT_SECONDS,
+                max(overall_deadline - time.monotonic(), 0.0),
+            ),
         )
     except (GptLiveProtocolError, GptLiveUnavailable, TimeoutError) as exc:
         raise StorageUnavailableError(f"voice preview is not available for {voice_id}") from exc
@@ -958,12 +1082,16 @@ async def _synthesize_preview_realtime(voice_id: str) -> tuple[bytes, str]:
         with contextlib.suppress(Exception):
             await provider.request_response(session_id)
         if prompt_pcm:
-            await _stream_prompt_audio(provider, session_id, prompt_pcm)
+            await asyncio.wait_for(
+                _stream_prompt_audio(provider, session_id, prompt_pcm),
+                timeout=max(overall_deadline - time.monotonic(), 0.0),
+            )
         pcm = await _collect_preview_audio(
             provider,
             session_id,
             _preview_text(voice_id),
             tolerate_errors_until=nudge_at + _PREVIEW_REALTIME_NUDGE_ERROR_WINDOW_SECONDS,
+            overall_deadline=overall_deadline,
         )
     except (GptLiveProtocolError, GptLiveUnavailable, TimeoutError, OSError, RuntimeError) as exc:
         raise StorageUnavailableError(f"voice preview is not available for {voice_id}") from exc
@@ -1097,6 +1225,7 @@ async def _call_config(tenant_id, session_id=None) -> dict:
         VOICES_BY_ID,
         ShopVoiceSettings,
         call_config_for,
+        pipecat_call_config,
         shop_voice_settings,
     )
 
@@ -1133,10 +1262,16 @@ async def _call_config(tenant_id, session_id=None) -> dict:
                 env_voice = (get_settings().gpt_live_voice or "").strip()
                 if env_voice in VOICES_BY_ID:
                     config = {**config, "voice": env_voice}
-            return config
+            # The Pipecat carrier's slice of the same shop settings
+            # (dialect/shop/greeting). GPT-Live reads voice/instructions
+            # only; the relay forwards this sub-dict to the workers unit.
+            return {**config, "pipecat": pipecat_call_config(settings)}
     except Exception:  # noqa: BLE001 - a call is more important than the persona read
         logger.warning("voice.persona_read_failed tenant=%s", tenant_id, exc_info=True)
-        return call_config_for(ShopVoiceSettings())
+        return {
+            **call_config_for(ShopVoiceSettings()),
+            "pipecat": pipecat_call_config(ShopVoiceSettings()),
+        }
 
 
 #: The reason recorded on a drop announcement: the socket went away, the call did not hang up.
@@ -1153,35 +1288,44 @@ PROVIDER_TRANSPORT_REASON = "provider_transport_error"
 
 #: How often a live socket proves it is still there. The lease itself is an hour, so this is only
 #: a heartbeat: a call that keeps talking never expires, and a tab that dies stops renewing.
-LEASE_RENEW_EVERY = dt.timedelta(minutes=5)
+# Under the two-minute setup lease/reaper window on purpose: even if the
+# activation transaction were lost, a live socket's heartbeat renews (and
+# re-stamps ``updated_at``) before the reaper can call the call abandoned.
+LEASE_RENEW_EVERY = dt.timedelta(minutes=1)
 
 
-async def _renew_lease(session_id: uuid.UUID) -> None:
+async def _renew_lease(session_id: uuid.UUID, tenant_id: uuid.UUID | None = None) -> None:
     """Extend the session lease. A failed renewal never reaches the caller.
 
     The sweeper closes calls whose lease ran out, so this is the difference between "the tab
     died" and "the caller has been quiet for a while". The socket is the evidence, not the turn.
     """
-    from app.core.db import get_sessionmaker
+    from app.core.db import bind_tenant, get_sessionmaker
     from app.modules.voice.application.session_manager import VoiceSessionManager
     from app.modules.voice.infrastructure.sql_store import SqlSessionStore
 
     try:
         async with get_sessionmaker()() as session:
+            if tenant_id is not None:
+                # voice_sessions is FORCE-RLS: unbound, the row is invisible
+                # and the renewal silently renews nothing.
+                await bind_tenant(session, tenant_id)
             await VoiceSessionManager(SqlSessionStore(session)).renew(session_id)
             await session.commit()
     except Exception:  # noqa: BLE001 - a heartbeat is never worth dropping a live call
         logger.warning("voice.lease_renew_failed session=%s", session_id, exc_info=True)
 
 
-async def _close_overlong(session_id: uuid.UUID) -> bool:
+async def _close_overlong(session_id: uuid.UUID, tenant_id: uuid.UUID | None = None) -> bool:
     """End a call that has run past its cap, and say whether this heartbeat ended it."""
-    from app.core.db import get_sessionmaker
+    from app.core.db import bind_tenant, get_sessionmaker
     from app.modules.voice.application.session_manager import VoiceSessionManager
     from app.modules.voice.infrastructure.sql_store import SqlSessionStore
 
     try:
         async with get_sessionmaker()() as session:
+            if tenant_id is not None:
+                await bind_tenant(session, tenant_id)
             closed = await VoiceSessionManager(SqlSessionStore(session)).close_if_too_long(
                 session_id
             )
@@ -1192,7 +1336,7 @@ async def _close_overlong(session_id: uuid.UUID) -> bool:
         return False
 
 
-async def _lease_heartbeat(session_id: uuid.UUID) -> str:
+async def _lease_heartbeat(session_id: uuid.UUID, tenant_id: uuid.UUID | None = None) -> str:
     """Keep the lease alive for as long as the socket is open — not for as long as audio flows.
 
     The first cut renewed from the audio path, which quietly tied "this call is alive" to the
@@ -1207,9 +1351,9 @@ async def _lease_heartbeat(session_id: uuid.UUID) -> str:
     """
     while True:
         await asyncio.sleep(LEASE_RENEW_EVERY.total_seconds())
-        if await _close_overlong(session_id):
+        if await _close_overlong(session_id, tenant_id):
             return CALL_TOO_LONG
-        await _renew_lease(session_id)
+        await _renew_lease(session_id, tenant_id)
 
 
 def control_frame(text: str) -> str | None:
@@ -1261,7 +1405,7 @@ async def _announce_media_lost(session_id: uuid.UUID, tenant_id: uuid.UUID) -> N
     and changes nothing: the browser reconnects to the same session, and a real hang-up still ends
     in ``ended`` when the close arrives. A failed announcement never reaches the caller.
     """
-    from app.core.db import get_sessionmaker
+    from app.core.db import bind_tenant, get_sessionmaker
     from app.modules.voice.application.session_events import (
         EVENT_DISCONNECTED,
         emit_session_event,
@@ -1271,6 +1415,7 @@ async def _announce_media_lost(session_id: uuid.UUID, tenant_id: uuid.UUID) -> N
 
     try:
         async with get_sessionmaker()() as session:
+            await bind_tenant(session, tenant_id)
             row = await session.get(VoiceSessionRow, session_id)
             if row is None or row.tenant_id != tenant_id:
                 return
@@ -1308,13 +1453,14 @@ async def _announce_call_ended(session_id: uuid.UUID, tenant_id: uuid.UUID, reas
     moves to CLOSED in the same transaction that writes the event, so the shop's record and the
     platform agree on exactly one ending.
     """
-    from app.core.db import get_sessionmaker
+    from app.core.db import bind_tenant, get_sessionmaker
     from app.modules.voice.application.session_events import emit_session_event
     from app.modules.voice.application.session_manager import VoiceSessionManager
     from app.modules.voice.infrastructure.sql_store import SqlSessionStore
 
     try:
         async with get_sessionmaker()() as session:
+            await bind_tenant(session, tenant_id)
             closed, changed = await VoiceSessionManager(SqlSessionStore(session)).close_if_live(
                 session_id, reason=reason, tenant_id=tenant_id
             )
@@ -1413,6 +1559,78 @@ async def _pump(call, session_id: uuid.UUID) -> str:
     return PUMP_CLOSED
 
 
+#: The reason recorded when the call factory refuses to open a provider session.
+FACTORY_REFUSED_REASON = "provider_unavailable"
+
+
+async def _stream_session_refused(session_id: uuid.UUID, tenant_id: uuid.UUID) -> bool:
+    """True when this socket must not open a provider session at all.
+
+    A terminal (or foreign, or missing) session is refused BEFORE the factory
+    runs, so a finished call never opens a paid provider session on its way
+    to being told no. Infrastructure failures raise: the caller closes 1011
+    rather than guessing the session is fine.
+    """
+    from app.core.db import bind_tenant, get_sessionmaker
+    from app.modules.voice.domain.states import session_is_terminal
+
+    async with get_sessionmaker()() as session:
+        await bind_tenant(session, tenant_id)
+        try:
+            record = await VoiceSessionManager(SqlSessionStore(session)).for_tenant(
+                session_id, tenant_id
+            )
+        except (NotFoundError, PermissionDeniedError):
+            return True
+        return session_is_terminal(record.state)
+
+
+async def _activate_live_session(
+    session_id: uuid.UUID, tenant_id: uuid.UUID, provider_session_id: str
+) -> None:
+    """Attach + activate in one short transaction, and renew the lease with it.
+
+    The factory returning is the proof a provider session exists; until this
+    commits the record still says CONFIGURING, which the setup reaper reads
+    as abandoned and closes under a live call. Raises on refusal (terminal
+    session, foreign tenant, lost row): the caller closes the provider
+    session it just opened instead of carrying audio for a dead record.
+    """
+    from app.core.db import bind_tenant, get_sessionmaker
+
+    async with get_sessionmaker()() as session:
+        await bind_tenant(session, tenant_id)
+        manager = VoiceSessionManager(SqlSessionStore(session))
+        await manager.activate_live(session_id, provider_session_id, tenant_id=tenant_id)
+        await manager.renew(session_id)
+        await session.commit()
+
+
+async def _fail_refused_session(session_id: uuid.UUID, tenant_id: uuid.UUID) -> None:
+    """Mark a session FAILED when the factory refused to open its call.
+
+    Best-effort: the socket is already being refused, and a session another
+    path already ended stays ended. Without this the record sat in
+    CONFIGURING until the reaper named it ``setup_timeout``, blaming the
+    caller for a provider that never opened.
+    """
+    from app.core.db import bind_tenant, get_sessionmaker
+
+    try:
+        async with get_sessionmaker()() as session:
+            await bind_tenant(session, tenant_id)
+            manager = VoiceSessionManager(SqlSessionStore(session))
+            record = await manager.for_tenant(session_id, tenant_id)
+            from app.modules.voice.domain.states import session_is_terminal
+
+            if session_is_terminal(record.state):
+                return
+            await manager.fail(session_id, reason=FACTORY_REFUSED_REASON)
+            await session.commit()
+    except Exception:  # noqa: BLE001 - the refusal already reached the caller
+        logger.warning("voice.factory_refusal_unrecorded session=%s", session_id, exc_info=True)
+
+
 @router.websocket("/sessions/{session_id}/stream")
 async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str = "") -> None:
     """Carry one browser call: PCM in, model audio out.
@@ -1442,6 +1660,20 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
         logger.warning("voice.kill_switch_refused session=%s", session_id)
         await websocket.close(code=1011)
         return
+    try:
+        tenant_uuid = uuid.UUID(str(grant.tenant_id))
+    except (ValueError, AttributeError, TypeError):
+        await websocket.close(code=1008)
+        return
+    try:
+        refused = await _stream_session_refused(session_id, tenant_uuid)
+    except Exception:  # noqa: BLE001 - cannot prove the session is live: do not open a call
+        logger.warning("voice.stream_session_check_failed session=%s", session_id, exc_info=True)
+        await websocket.close(code=1011)
+        return
+    if refused:
+        await websocket.close(code=1008)
+        return
 
     # One live call per session, owned by the newest socket. A second tab, or a reload that beat
     # the old socket's close, used to open a second paid provider session on the same call; the
@@ -1463,6 +1695,11 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
             send_transcript=_transcript_sender(websocket),
         )
     except (GptLiveUnavailable, MediaPlaneUnavailable, VoiceRuntimeUnavailable):
+        # The factory refused: the record says so (FAILED), unless a newer
+        # socket took the session over while the factory was deciding — that
+        # socket's call is not this refusal's to end.
+        if live_calls.owns(session_id, token):
+            await _fail_refused_session(session_id, tenant_uuid)
         live_calls.release(session_id, token)
         await websocket.close(code=1011)
         return
@@ -1474,13 +1711,36 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
         await call.close()
         await websocket.close(code=1008)
         return
+    # The provider session exists; the record must say so before any audio
+    # flows. attach_provider + activate (+ lease renewal) in one short
+    # transaction — without it the session stayed CONFIGURING, the setup
+    # reaper closed the live call as setup_timeout minutes in, and the
+    # duration cap never saw a live call to cap. A refusal here (the session
+    # ended while the factory opened) closes the provider session instead
+    # of carrying audio for a dead record.
+    provider_session_id = getattr(call, "provider_session_id", None)
+    try:
+        if not provider_session_id:
+            raise ConflictError("the opened call named no provider session")
+        await _activate_live_session(session_id, tenant_uuid, str(provider_session_id))
+    except (ConflictError, NotFoundError, PermissionDeniedError):
+        logger.warning("voice.activation_refused session=%s", session_id, exc_info=True)
+        live_calls.release(session_id, token)
+        await call.close()
+        await websocket.close(code=1008)
+        return
+    except Exception:  # noqa: BLE001 - a call whose record cannot go live must not carry audio
+        logger.warning("voice.activation_failed session=%s", session_id, exc_info=True)
+        live_calls.release(session_id, token)
+        await call.close()
+        await websocket.close(code=1011)
+        return
     protocol_error = False
     #: How the model side ended, when it ended before the caller did. None means the caller did.
     ended_by_model: str | None = None
-    await _renew_lease(session_id)
     await _tell_the_caller_it_is_ready(websocket)
     pump = asyncio.create_task(_pump(call, session_id))
-    heartbeat = asyncio.create_task(_lease_heartbeat(session_id))
+    heartbeat = asyncio.create_task(_lease_heartbeat(session_id, tenant_uuid))
     try:
         while True:
             receive = asyncio.create_task(websocket.receive())
@@ -1557,7 +1817,6 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
         still_ours = live_calls.release(session_id, token)
         await call.close()
         if still_ours:
-            tenant_uuid = uuid.UUID(str(grant.tenant_id))
             if ended_by_model is not None:
                 # The model ended the call: close the session for real, so the record says so and
                 # nothing stays ACTIVE waiting for a lease that will never be renewed.

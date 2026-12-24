@@ -83,9 +83,14 @@ async def process_campaign_run_event(
         CampaignRunStatus,
     )
 
+    # Same row lock process_batch takes, held across the batch, so
+    # previous_sent is read under the lock and concurrent pumps for
+    # one run serialize instead of double-sending a batch.
     run = (
         await session.execute(
-            select(CampaignRun).where(CampaignRun.tenant_id == tenant_id, CampaignRun.id == run_id)
+            select(CampaignRun)
+            .where(CampaignRun.tenant_id == tenant_id, CampaignRun.id == run_id)
+            .with_for_update()
         )
     ).scalar_one_or_none()
     if run is None or run.status != CampaignRunStatus.RUNNING.value:

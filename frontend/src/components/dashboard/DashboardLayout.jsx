@@ -36,7 +36,7 @@ export default function DashboardLayout() {
   // with no way to scroll to them. Their totals flow below the tables in normal page flow
   // (HAMED): the page scrolls rather than a table shrinking and hiding rows, and the sticky
   // actions bar keeps the complete button on screen at every scroll position.
-  const isCashierWorkSurface = /^\/cashier\/(pos)\/?$/.test(pathname);
+  const isCashierWorkSurface = /^\/cashier\/(pos|purchases)\/?$/.test(pathname);
   const isReturns = /^\/cashier\/(returns|exchanges)\/?$/.test(pathname);
   const isFullHeight = isInbox || isAssistant || isBrandMarketing || isCashierWorkSurface;
   const [sidebarOpen, setSidebarOpen] = useState(false);

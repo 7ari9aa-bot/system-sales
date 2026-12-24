@@ -28,6 +28,18 @@ USER = uuid.uuid4()
 T0 = dt.datetime(2026, 12, 1, 12, 0, tzinfo=dt.UTC)
 
 
+async def _not_refused(_session_id, _tenant_id):
+    return False
+
+
+async def _activate_noop(_session_id, _tenant_id, _provider_session_id):
+    return None
+
+
+async def _fail_noop(_session_id, _tenant_id):
+    return None
+
+
 def test_a_call_is_too_long_only_when_it_reaches_the_cap() -> None:
     assert call_too_long(T0, T0 + dt.timedelta(minutes=59)) is False
     assert call_too_long(T0, T0 + MAX_CALL_DURATION) is True
@@ -88,6 +100,7 @@ async def test_a_call_within_its_cap_is_left_alone() -> None:
 class _Call:
     def __init__(self) -> None:
         self.closed = False
+        self.provider_session_id = "provider-test"
 
     async def pump(self) -> str:
         await asyncio.sleep(0.01)
@@ -151,7 +164,7 @@ async def test_the_caller_is_told_when_the_cap_ends_the_call(monkeypatch) -> Non
     async def _noop(_session_id):
         return None
 
-    async def _heartbeat_reports_the_cap(_session_id):
+    async def _heartbeat_reports_the_cap(_session_id, _tenant_id=None):
         return voice_routes.CALL_TOO_LONG
 
     async def _announce(_session_id, _tenant_id, reason):
@@ -163,6 +176,9 @@ async def test_the_caller_is_told_when_the_cap_ends_the_call(monkeypatch) -> Non
     monkeypatch.setattr(voice_routes, "_call_factory", lambda: _factory)
     monkeypatch.setattr(voice_routes, "_call_config", _config)
     monkeypatch.setattr(voice_routes, "_renew_lease", _noop)
+    monkeypatch.setattr(voice_routes, "_stream_session_refused", _not_refused)
+    monkeypatch.setattr(voice_routes, "_activate_live_session", _activate_noop)
+    monkeypatch.setattr(voice_routes, "_fail_refused_session", _fail_noop)
     monkeypatch.setattr(voice_routes, "_lease_heartbeat", _heartbeat_reports_the_cap)
     monkeypatch.setattr(voice_routes, "_announce_call_ended", _announce)
     monkeypatch.setattr(voice_routes, "_transcript_sender", lambda _ws: None)

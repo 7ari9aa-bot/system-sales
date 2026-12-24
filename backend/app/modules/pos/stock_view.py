@@ -182,6 +182,8 @@ PurchaseOrderLine = table(  # noqa: N816
     column("variant_id"),
     column("quantity"),
     column("quantity_received"),
+    column("quantity_closed_short"),
+    column("removed_at"),
 )
 #: Purchase orders that are really on their way. A draft is not ordered yet and
 #: a received/cancelled order has nothing left to arrive.
@@ -394,13 +396,18 @@ class StockViewService:
             select(
                 PurchaseOrderLine.c.variant_id.label("variant_id"),
                 func.coalesce(
-                    func.sum(PurchaseOrderLine.c.quantity - PurchaseOrderLine.c.quantity_received),
+                    func.sum(
+                        PurchaseOrderLine.c.quantity
+                        - PurchaseOrderLine.c.quantity_received
+                        - PurchaseOrderLine.c.quantity_closed_short
+                    ),
                     0,
                 ).label("qty"),
             )
             .join(PurchaseOrder, PurchaseOrder.c.id == PurchaseOrderLine.c.purchase_order_id)
             .where(
                 PurchaseOrderLine.c.tenant_id == tenant_id,
+                PurchaseOrderLine.c.removed_at.is_(None),
                 PurchaseOrder.c.tenant_id == tenant_id,
                 PurchaseOrder.c.status.in_(OPEN_PO_STATUSES),
             )
@@ -931,7 +938,9 @@ class StockViewService:
                 PurchaseOrder.c.warehouse_id.label("warehouse_id"),
                 PurchaseOrderLine.c.variant_id.label("variant_id"),
                 func.sum(
-                    PurchaseOrderLine.c.quantity - PurchaseOrderLine.c.quantity_received
+                    PurchaseOrderLine.c.quantity
+                    - PurchaseOrderLine.c.quantity_received
+                    - PurchaseOrderLine.c.quantity_closed_short
                 ).label("qty"),
             )
             .join(
@@ -942,6 +951,7 @@ class StockViewService:
             .where(
                 PurchaseOrder.c.tenant_id == tenant_id,
                 PurchaseOrder.c.status.in_(OPEN_PO_STATUSES),
+                PurchaseOrderLine.c.removed_at.is_(None),
                 PurchaseOrderLine.c.quantity > PurchaseOrderLine.c.quantity_received,
             )
             .group_by(PurchaseOrder.c.warehouse_id, PurchaseOrderLine.c.variant_id)

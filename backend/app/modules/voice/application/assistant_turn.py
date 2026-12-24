@@ -29,7 +29,12 @@ from app.modules.ai.assistant.contracts import LIVE_VOICE, AssistantTurnInput, A
 from app.modules.ai.assistant.service import AssistantTurnService
 from app.modules.ai.chat import service as chat_service
 from app.modules.voice.application.session_thread import ensure_session_thread
-from app.modules.voice.application.transcript_sync import TurnMessages, record_voice_turn
+from app.modules.voice.application.transcript_sync import (
+    VOICE_MODALITY,
+    TurnMessages,
+    record_voice_turn,
+    stamp_voice_messages,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +51,7 @@ async def run_voice_turn(
     on_delta=None,
     prefetched_context: str | None = None,
     prefetched_numbers: tuple[str, ...] = (),
+    turn_metrics: dict | None = None,
 ) -> AssistantTurnResult:
     """Answer one spoken turn on the thread its voice session belongs to.
 
@@ -65,7 +71,17 @@ async def run_voice_turn(
     thread_id = await ensure_session_thread(session, ctx, session_id=session_id)
     thread = await chat_service.get_thread(session, ctx, thread_id)
     user_row, created = await chat_service.append_user_message(
-        session, ctx, thread, content=text.strip(), idempotency_key=idempotency_key
+        session,
+        ctx,
+        thread,
+        content=text.strip(),
+        idempotency_key=idempotency_key,
+        # Stamped at birth: this row is a voice transcript from its first
+        # commit, so the retention purge can see it even if the turn's
+        # bookkeeping below never lands.
+        input_modality=VOICE_MODALITY,
+        voice_session_id=session_id,
+        transcript_status="final",
     )
     await session.commit()
     # COMMIT ends the transaction-local RLS binding; everything below reads
@@ -150,15 +166,31 @@ async def run_voice_turn(
     try:
         await bind_tenant(session, ctx.tenant_id)
         async with session.begin_nested():
+            messages = TurnMessages(
+                user_message_id=user_row.id,
+                assistant_message_id=getattr(result, "assistant_message_id", None),
+            )
+            # Both rows stamped in the turn row's own savepoint: a replayed
+            # question or a retried answer row that predates stamping is
+            # still a transcript the purge can delete.
+            await stamp_voice_messages(
+                session,
+                tenant_id=ctx.tenant_id,
+                voice_session_id=session_id,
+                messages=messages,
+            )
             await record_voice_turn(
                 session,
                 tenant_id=ctx.tenant_id,
                 voice_session_id=session_id,
-                messages=TurnMessages(
-                    user_message_id=user_row.id,
-                    assistant_message_id=getattr(result, "assistant_message_id", None),
-                ),
+                messages=messages,
                 completion_reason=getattr(result, "status", None),
+                latency_breakdown=dict(turn_metrics) if turn_metrics else None,
+                interruption_state=(
+                    str(turn_metrics.get("interruption_reason"))
+                    if turn_metrics and turn_metrics.get("interrupted")
+                    else None
+                ),
             )
             await session.flush()
     except Exception:  # noqa: BLE001 - the answer outranks the bookkeeping

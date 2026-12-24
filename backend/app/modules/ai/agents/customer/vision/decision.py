@@ -53,6 +53,11 @@ def decide(
     agrees = top.embedding_rank <= t.agreement_top_n
 
     if top.score >= t.high_floor and gap >= t.gap_min and agrees:
+        if not t.calibrated:
+            # E20: thresholds are uncalibrated placeholders (thresholds.py);
+            # until the labelled corpus measures them, no match may read
+            # HIGH however clean it looks on invented numbers.
+            return Confidence.MEDIUM, "clear_match_uncalibrated_thresholds"
         return Confidence.HIGH, "clear_match"
     if top2 is not None and (top.score - top2) <= t.medium_band:
         return Confidence.MEDIUM, "close_alternatives"

@@ -143,7 +143,8 @@ async def session():
             "CREATE TABLE public.product_images (id TEXT, tenant_id TEXT, "
             "product_id TEXT, position INT)",
             "CREATE TABLE public.product_variants (id TEXT, tenant_id TEXT, "
-            "product_id TEXT, price NUMERIC, compare_at_price NUMERIC, is_active INT)",
+            "product_id TEXT, price NUMERIC, compare_at_price NUMERIC, is_active INT, "
+            "title TEXT, option_values JSON)",
             "CREATE TABLE public.inventory_balances (tenant_id TEXT, variant_id TEXT, "
             "on_hand INT, quarantined INT, reserved INT)",
             "CREATE TABLE public.marketing_media_metadata (tenant_id TEXT, status TEXT)",
@@ -161,7 +162,9 @@ async def session():
                 {"i": f"img-{pid}", "t": str(TENANT), "p": pid},
             )
             await conn.execute(
-                sa.text("INSERT INTO public.product_variants VALUES (:i,:t,:p,450,NULL,1)"),
+                sa.text(
+                    "INSERT INTO public.product_variants VALUES (:i,:t,:p,450,NULL,1,NULL,NULL)"
+                ),
                 {"i": f"v-{pid}", "t": str(TENANT), "p": pid},
             )
             await conn.execute(
@@ -357,7 +360,7 @@ async def _blast_setup(db, tenant_id, *, consented=2, unconsented=1, budget=None
 async def test_blast_preview_counts_consent_and_start_needs_approval(db, tenant_ctx):
     tenant_id = tenant_ctx.tenant_id
     campaign, segment = await _blast_setup(db, tenant_id)
-    config = {"body": "عرض", "channel": "whatsapp"}
+    config = {"body": "عرض", "channel": "whatsapp", "quiet_hours": None}
     preview = await CampaignExecutionService.preview_campaign(
         db, tenant_id, campaign_id=campaign.id, segment_id=segment.id, config=config
     )
@@ -367,7 +370,24 @@ async def test_blast_preview_counts_consent_and_start_needs_approval(db, tenant_
     # One POST from draft with no approval is refused.
     with pytest.raises(ValidationError, match="approval_hash"):
         await CampaignExecutionService.start_campaign(
-            db, tenant_id, campaign_id=campaign.id, segment_id=segment.id, config=config
+            db,
+            tenant_id,
+            campaign_id=campaign.id,
+            segment_id=segment.id,
+            config=config,
+            idempotency_key="blast-no-approval",
+        )
+    # And a start with no idempotency key at all is refused server-side:
+    # double-click protection must not depend on the client sending one.
+    with pytest.raises(ValidationError, match="idempotency_key"):
+        await CampaignExecutionService.start_campaign(
+            db,
+            tenant_id,
+            campaign_id=campaign.id,
+            segment_id=segment.id,
+            config=config,
+            approval_hash=preview["approval_hash"],
+            approval_expires_at=datetime.fromisoformat(preview["approval_expires_at"]),
         )
     run = await CampaignExecutionService.start_campaign(
         db,
@@ -401,8 +421,22 @@ async def test_blast_preview_counts_consent_and_start_needs_approval(db, tenant_
             tenant_id,
             campaign_id=campaign.id,
             segment_id=segment.id,
-            config={"body": "different", "channel": "whatsapp"},
+            config={"body": "different", "channel": "whatsapp", "quiet_hours": None},
             idempotency_key="blast-1",
+        )
+    # The approval hash is single-use: replaying the SAME approved start
+    # under a FRESH key inside the TTL conflicts instead of double-sending.
+    assert run.approval_hash == preview["approval_hash"]
+    with pytest.raises(ConflictError, match="already consumed"):
+        await CampaignExecutionService.start_campaign(
+            db,
+            tenant_id,
+            campaign_id=campaign.id,
+            segment_id=segment.id,
+            config=config,
+            approval_hash=preview["approval_hash"],
+            approval_expires_at=datetime.fromisoformat(preview["approval_expires_at"]),
+            idempotency_key="blast-2-fresh-key",
         )
 
 
@@ -463,7 +497,7 @@ async def test_blast_refuses_no_consent_budget_and_bad_template(db, tenant_ctx):
 async def test_blast_failure_breakdown_counts_window_refusals(db, tenant_ctx):
     tenant_id = tenant_ctx.tenant_id
     campaign, segment = await _blast_setup(db, tenant_id, consented=2, unconsented=0)
-    config = {"body": "عرض", "channel": "whatsapp"}
+    config = {"body": "عرض", "channel": "whatsapp", "quiet_hours": None}
     preview = await CampaignExecutionService.preview_campaign(
         db, tenant_id, campaign_id=campaign.id, segment_id=segment.id, config=config
     )
@@ -475,6 +509,7 @@ async def test_blast_failure_breakdown_counts_window_refusals(db, tenant_ctx):
         config=config,
         approval_hash=preview["approval_hash"],
         approval_expires_at=datetime.fromisoformat(preview["approval_expires_at"]),
+        idempotency_key="blast-breakdown",
     )
     # No customer ever wrote in: free-form is outside the 24h window.
     run = await CampaignExecutionService.process_batch(db, tenant_id, run.id, batch_size=10)
@@ -482,6 +517,25 @@ async def test_blast_failure_breakdown_counts_window_refusals(db, tenant_ctx):
     assert run.failure_breakdown["window_template"] == run.failed_count
     finished = await CampaignExecutionService.process_batch(db, tenant_id, run.id, batch_size=10)
     assert finished.status == "completed"
+
+
+def test_batch_pump_locks_run_row_against_concurrent_pumps():
+    """Duplicate outbox delivery / racing started+batch events must
+    serialize on the run row, or both pumps read the same cursor and
+    the batch's recipients get the blast twice. Static guard: the
+    per-test transactional harness cannot hold two committed
+    connections, so real lock contention is not executed here."""
+    import inspect
+
+    from app.workers import campaign_worker
+
+    for fn in (
+        CampaignExecutionService.process_batch,
+        CampaignExecutionService.pause,
+        CampaignExecutionService.resume,
+        campaign_worker.process_campaign_run_event,
+    ):
+        assert "with_for_update" in inspect.getsource(fn), fn.__qualname__
 
 
 # --- marketing cost into AI budget (DB) ----------------------------------------

@@ -37,9 +37,11 @@ import SupplierPaymentDialog from "@/cashier/components/suppliers/SupplierPaymen
 import { useCatalog } from "@/cashier/api/usePosSale";
 import { sumMoney, toMinor } from "@/cashier/api/money";
 import { purchasingErrorMessage, suppliersSummary } from "@/cashier/api/purchasingAdapter";
-import { INVENTORY_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
+import { INVENTORY_WRITE, mayPurchase, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
+import { shopToday } from "@/cashier/lib/period";
+import { useNavigate } from "react-router-dom";
 import { useOptionalT } from "@/lib/i18n";
-import { useCreateSupplier, usePaySupplier, usePurchaseOrders, useSupplierReturns, useSuppliers, useUpdateSupplier } from "@/cashier/api/usePurchasing";
+import { useCreateSupplier, usePaySupplier, usePurchaseOrders, useSupplierPayments, useSupplierReturns, useSuppliers, useUpdateSupplier } from "@/cashier/api/usePurchasing";
 const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/58b7350d6_generated_image.png";
 const HERO_ALT = "أرفف قماش مطوي في مخزن البوتيك";
 export default function SuppliersPage() {
@@ -55,6 +57,8 @@ export default function SuppliersPage() {
   const variants = useMemo(() => Object.fromEntries((catalog.data ?? []).map((v) => [v.id, v])), [catalog.data]);
   const orders = usePurchaseOrders({ suppliers: names, variants, enabled: historyOpen });
   const returns = useSupplierReturns({ suppliers: names, variants, enabled: historyOpen });
+  const payments = useSupplierPayments();
+  const navigate = useNavigate();
 
   const createSupplier = useCreateSupplier();
   const updateSupplier = useUpdateSupplier();
@@ -116,7 +120,7 @@ export default function SuppliersPage() {
   }
 
   function submitPayment(payload) {
-    if (!canWrite) {
+    if (!mayPurchase(access, "pay")) {
       toast.error("اطلب من صاحب المحل يفتح لك صلاحية سداد الموردين.");
       return;
     }
@@ -238,8 +242,12 @@ export default function SuppliersPage() {
         onOpenChange={(open) => !open && setHistorySupplier(null)}
         supplier={historySupplier ? (rows.find((s) => s.id === historySupplier.id) ?? historySupplier) : null}
         canWrite={canWrite}
+        canPay={mayPurchase(access, "pay")}
+        todayIso={shopToday()}
         orders={orders.data ?? []}
         returns={returns.data ?? []}
+        payments={historyOpen ? (payments.data ?? []) : []}
+        onInvoice={(o) => navigate(`/cashier/purchases?invoice=${o.id}`)}
         onPay={(supplier, order) => {
           paySupplier.reset();
           setPaying({ supplier, order });

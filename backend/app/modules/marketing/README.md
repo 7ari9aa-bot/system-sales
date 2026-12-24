@@ -6,8 +6,11 @@ MARKETING domain — campaigns, ad_sets, ads, touchpoints, leads, conversions, a
 
 - `analytics.py`
 - `attribution_service.py`
-- `campaign.py`
-- `journey.py`
+- `campaign.py` — blast execution: preview/approval hash (single-use, idempotent start), audience snapshot, consent + template-variable + budget/cost-cap preflight, fatigue guardrails (per-customer frequency cap, quiet hours; defaults on, approval-bound)
+- `journey.py` — journey definitions + runs: creation validates steps (condition = segment DSL or true/false, template governance at setup), condition steps branch on the evaluated expression
+- `fact_provider.py` — catalog facts for studio/publish gate; price/stock/availability from one chosen variant (cheapest in-stock), plus variant_title/size/colour
+- `audience.py` — marketing's one door to segments (member ids + journey condition DSL)
+- `producer.py` — brain draft -> studio spec producer (idempotent)
 - `media_models.py` / `media_probe.py` / `media_service.py` / `readiness.py` — product-image measurement + marketing readiness, behind MARKETING_MEDIA_READINESS (default off)
 - `models/` — ORM (`models/orm.py`) + pinned model adapters, flags OFF
 - `publishing/` — governed Publish Gate (see `publishing/README.md`); `publishing/platform_specs.py` is the one Instagram/Facebook format table (feed/carousel/story limits) shared by spec compile + gate
@@ -26,7 +29,7 @@ MARKETING domain — campaigns, ad_sets, ads, touchpoints, leads, conversions, a
 
 ## HTTP
 
-21 endpoints (4 media/readiness, flag-gated off by default). Route prefixes: `/analytics`. Registered in `app/main.py`.
+68 endpoints under `/api/v1` (campaigns/blast preview+start, journeys incl. creation, touchpoints/leads/conversions, media/readiness flag-gated off by default, brand workspace/screens, analytics). Route prefixes: `/marketing`, `/campaigns`, `/journeys`, `/analytics`. Registered in `app/main.py`; the whole router is workspace-gated on `growth.marketing`, writes need `marketing:write`.
 
 ## Tables
 
@@ -48,6 +51,18 @@ MARKETING domain — campaigns, ad_sets, ads, touchpoints, leads, conversions, a
 - `marketing_media_metadata`
 - `marketing_publish_events`
 - `marketing_publish_records`
+- `marketing_brand_profiles`
+- `marketing_catalog_batch_events`
+- `marketing_catalog_batches`
+- `marketing_chat_messages`
+- `marketing_chat_threads`
+- `marketing_control_events`
+- `marketing_plan_items`
+- `marketing_studio_approvals`
+- `marketing_studio_artifacts`
+- `marketing_studio_revisions`
+- `marketing_studio_specs`
+- `marketing_week_plans`
 - `touchpoints`
 
 ## Depends on

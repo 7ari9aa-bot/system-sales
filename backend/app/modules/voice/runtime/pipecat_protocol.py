@@ -425,25 +425,77 @@ def decode_message(raw: object) -> tuple[str, Any] | None:
     return None
 
 
+#: The workers unit's presence key: written only by a unit constructed
+#: under ``VOICE_RUNTIME=pipecat`` in workers, refreshed while it listens,
+#: TTL-bounded so a dead unit's presence expires instead of lying. This is
+#: what lets the API readiness probe prove the flag is on BOTH services
+#: instead of discovering the workers half at the first call's timeout.
+UNIT_PRESENCE_KEY = "voice:pipecat:unit:presence"
+UNIT_PRESENCE_TTL_SECONDS = 45
+UNIT_PRESENCE_REFRESH_SECONDS = 15.0
+
+#: Bounds for the shop carrier config on the announcement: it is composed
+#: server-side, but the bus is shared, so the receiver re-validates shape
+#: and size instead of trusting the publisher.
+_VOICE_CONFIG_KEYS = ("dialect", "language", "shop_name", "greeting")
+_VOICE_CONFIG_MAX_CHARS = {"dialect": 32, "language": 16, "shop_name": 80, "greeting": 300}
+
+
+def sanitise_voice_config(raw: object) -> dict[str, str]:
+    """The shop carrier config from an announcement, or {} when unusable.
+
+    Only the four known string fields survive, each length-capped and
+    single-line. Anything else — a foreign publisher, a future field this
+    unit does not know — is dropped, never interpreted.
+    """
+    if not isinstance(raw, dict):
+        return {}
+    config: dict[str, str] = {}
+    for key in _VOICE_CONFIG_KEYS:
+        value = raw.get(key)
+        if isinstance(value, str) and value.strip():
+            config[key] = " ".join(value.split())[: _VOICE_CONFIG_MAX_CHARS[key]]
+    return config
+
+
 def session_start_payload(
-    *, session_id: object, tenant_id: object, user_id: object, generation: str
+    *,
+    session_id: object,
+    tenant_id: object,
+    user_id: object,
+    generation: str,
+    voice_config: dict | None = None,
 ) -> dict:
-    """The announcement the API publishes; ids only, never credentials.
+    """The announcement the API publishes; ids and carrier config, never credentials.
 
     The workers unit re-resolves the caller through the same tenant
     context builder every request uses, so this payload proves nothing
     by itself — it names whose permissions to re-check. The generation
     names this incarnation of the session; repeat announcements of the
     same call carry the same generation, a reconnect carries a newer
-    one.
+    one. ``voice_config`` is the shop's carrier config (dialect, shop
+    name, composed greeting — see ``voice_profile.pipecat_call_config``);
+    the personality block never rides the bus because the brain composes
+    it in the workers process itself.
     """
-    return {
+    payload = {
         "type": "session_start",
         "session_id": str(session_id),
         "tenant_id": str(tenant_id),
         "user_id": str(user_id),
         "generation": generation,
     }
+    config = sanitise_voice_config(voice_config)
+    if config:
+        payload["voice_config"] = config
+    return payload
+
+
+def parse_session_start_voice_config(payload: object) -> dict[str, str]:
+    """The sanitised carrier config from an announcement ({} when absent)."""
+    if not isinstance(payload, dict):
+        return {}
+    return sanitise_voice_config(payload.get("voice_config"))
 
 
 def parse_session_start(

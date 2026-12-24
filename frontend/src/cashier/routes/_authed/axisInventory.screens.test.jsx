@@ -21,14 +21,15 @@ describe("supplier edit is reachable", () => {
 });
 
 describe("write gates match the server", () => {
-  it("purchases gate create/receive/cancel/pay on inventory:write", () => {
+  it("purchases gate write and pay separately (legacy inventory:write implies both)", () => {
     const page = read("cashier/routes/_authed/purchases.jsx");
-    expect(page).toMatch(/mayWrite\(access, INVENTORY_WRITE\)/);
+    expect(page).toMatch(/mayPurchase\(access, "write"\)/);
+    expect(page).toMatch(/mayPurchase\(access, "pay"\)/);
     expect(page).toContain("purchase-create-readonly");
-    // create / receive / cancel / pay + partial draft / partial confirm /
-    // post draft receipt / cancel draft receipt: every stock-or-money
-    // action on the page refuses before it fires.
-    expect(page.match(/if \(!canWrite\) return refuseWrite\(\);/g)).toHaveLength(8);
+    // Every stock action refuses on write, every money action on pay,
+    // before it fires.
+    expect(page.match(/refuseWrite\(\)/g).length).toBeGreaterThanOrEqual(8);
+    expect(page.match(/refusePay\(\)/g).length).toBeGreaterThanOrEqual(3);
   });
 
   it("supplier returns gate create and accept/reject on inventory:write", () => {

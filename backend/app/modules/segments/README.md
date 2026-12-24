@@ -4,8 +4,13 @@ SEGMENTS domain — one shared entity for CRM/Marketing/Analytics/AI (§82).
 
 ## Where things are
 
-- `router.py`
-- `service.py`
+- `router.py` — CRUD + `/preview` audience preview (count, sample,
+  marketing-consented-by-channel; persists nothing)
+- `service.py` — DSL whitelist/compiler. Fields: orders_count,
+  lifetime_value, last_purchase_days, source, is_blocked, has_email,
+  has_phone, marketing_consent (value = channel, latest decision wins),
+  channel (identity on channel), purchased_category, purchased_size,
+  purchased_colour (apparel axis spellings folded, live orders only)
 
 ## HTTP
 

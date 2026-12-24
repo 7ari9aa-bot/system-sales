@@ -146,7 +146,14 @@ def _strip_reasoning(value):
     passes through unchanged.
     """
     if isinstance(value, dict):
-        return {k: _strip_reasoning(v) for k, v in value.items() if k not in REASONING_KEYS}
+        # Case-insensitive: providers and tool echoes do not agree on
+        # casing ("Reasoning", "THINKING"), and an exact-match strip let
+        # those spellings carry raw thinking to the client.
+        return {
+            k: _strip_reasoning(v)
+            for k, v in value.items()
+            if not (isinstance(k, str) and k.lower() in REASONING_KEYS)
+        }
     if isinstance(value, list):
         return [_strip_reasoning(v) for v in value]
     if isinstance(value, str):
@@ -549,7 +556,9 @@ async def purge_stale_reasoning(
     # owner of `%…%` — so a reasoning key's own underscores match literally
     # instead of widening to any one character (and the LIKE-pattern guard
     # keeps one canonical shape for every site).
-    like = " OR ".join(f"trace::text LIKE '{like_pattern(key)}'" for key in sorted(REASONING_KEYS))
+    # ILIKE: the strip is case-insensitive, so the candidate scan must be
+    # too, or a "Reasoning"-keyed row is never even loaded for purging.
+    like = " OR ".join(f"trace::text ILIKE '{like_pattern(key)}'" for key in sorted(REASONING_KEYS))
     rows = (
         await session.execute(
             text(

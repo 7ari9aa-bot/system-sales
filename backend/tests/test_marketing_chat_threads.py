@@ -116,7 +116,8 @@ async def session():
             "status TEXT, scope TEXT, target_id TEXT, segment_id TEXT, warehouse_id TEXT, "
             "priority INT)",
             "CREATE TABLE public.product_variants (id TEXT, tenant_id TEXT, "
-            "product_id TEXT, price NUMERIC, compare_at_price NUMERIC, is_active INT)",
+            "product_id TEXT, price NUMERIC, compare_at_price NUMERIC, is_active INT, "
+            "title TEXT, option_values JSON)",
             "CREATE TABLE public.inventory_balances (tenant_id TEXT, variant_id TEXT, "
             "on_hand INT, quarantined INT, reserved INT)",
             "CREATE TABLE public.integrations (tenant_id TEXT, provider TEXT, kind TEXT, "
