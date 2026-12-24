@@ -26,12 +26,12 @@
   --hp-neutral-bg: var(--ds-neutral-soft);
   background: var(--hp-surface);
   color: var(--hp-ink);
-  border: 1px solid var(--hp-line);
-  border-radius: 12px;
-  padding: 12px 16px;
+  border: 0;
+  border-radius: 0;
+  padding: 8px 16px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   /* Fill the shell's content column: the panel owns the whole
      available height and its rows share the slack, so no dead
@@ -64,7 +64,8 @@
 .hp-btn-secondary:hover { background: var(--hp-hover); }
 .hp-btn svg { width: 16px; height: 16px; flex: none; }
 
-.hp-status { display: flex; flex-wrap: wrap; gap: 8px; }
+.hp-status { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 640px) { .hp-status { grid-template-columns: 1fr; } }
 .hp-status-item {
   border: 1px solid var(--hp-line); border-radius: 8px; padding: 4px 16px;
   font-size: 12px; line-height: 18px; color: var(--hp-ink-2);
@@ -77,21 +78,23 @@
 .hp-grid { display: grid; gap: 8px; min-height: 0; }
 /* Rows share only the height that exists: every row stays fully
    visible inside the viewport, none is pushed below the fold. */
-.hp > .hp-grid { flex: 1 1 0; min-height: 0; }
-.hp > .hp-chart-card { flex: 1.05 1 0; min-height: 0; }
+.hp > .hp-grid { flex: 1.15 1 0; min-height: 0; }
+.hp > .hp-row-hero { flex: 1 1 0; }
+.hp > .hp-chart-card { flex: 0.85 1 0; min-height: 0; }
 .hp-grid > .hp-card { height: 100%; min-height: 0; overflow: hidden; }
 /* Content distributes through the card instead of huddling at the
    top with a void under it: rows stretch, equation cells stretch,
    the chart plot stretches. */
-.hp-card .hp-rows { flex: 1 1 0; min-height: 0; }
-.hp-card .hp-row { flex: 1 1 0; min-height: 0; }
-.hp-hero .hp-equation { flex: 1 1 0; min-height: 0; align-items: stretch; }
-.hp-equation > span { display: flex; flex-direction: column; justify-content: center; }
-.hp-chart-card .hp-chart-wrap { flex: 1 1 0; min-height: 0; display: flex; }
-.hp-chart-card .hp-chart-wrap svg { height: 100%; }
+.hp-card .hp-rows { margin-top: auto; }
+.hp-hero .hp-equation { margin-top: auto; }
+.hp-chart-card .hp-basis { margin-top: auto; }
+.hp-chart-card .hp-chart-wrap { flex: 1 1 0; min-height: 0; display: flex; align-items: center; }
+.hp-chart-card .hp-chart-wrap svg { height: 100px; }
+.hp-chart-card .hp-empty { margin: auto; text-align: center; }
 .hp-row-hero { grid-template-columns: 7fr 5fr; }
 .hp-row-hero.is-single { grid-template-columns: 1fr; }
-.hp-row-3 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.hp-row-3 { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 1023px) { .hp-row-3 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); } }
 @media (max-width: 900px) { .hp-row-hero { grid-template-columns: 1fr; } }
 
 .hp-card {
@@ -101,8 +104,8 @@
   font: inherit; cursor: pointer; transition: border-color 160ms ease;
 }
 button.hp-card:hover { border-color: var(--hp-line-strong); }
-.hp-card.is-problem { border-color: var(--hp-bad); }
-.hp-card-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+/* Problems speak through badges/status text, not a red frame (model). */
+.hp-card-head { display: flex; align-items: center; gap: 8px; min-height: 20px; }
 .hp-card-title { font-size: 14px; line-height: 20px; font-weight: 600; margin: 0; }
 .hp-detail { margin-inline-start: auto; font-size: 12px; line-height: 18px; color: var(--hp-ink-2); display: flex; align-items: center; gap: 4px; flex: none; }
 .hp-detail svg { width: 16px; height: 16px; }
@@ -135,16 +138,16 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
 .hp-delta.is-up { background: var(--hp-ok-bg); color: var(--hp-ok); }
 .hp-equation { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: auto; padding-top: 8px; }
 @media (max-width: 640px) { .hp-equation { grid-template-columns: repeat(2, 1fr); } }
-.hp-equation > span { border: 1px solid var(--hp-on-accent); border-radius: 8px; padding: 4px 12px; min-width: 0; }
+.hp-equation > span { border: 1px solid color-mix(in srgb, var(--hp-on-accent) 28%, transparent); border-radius: 8px; padding: 4px 12px; min-width: 0; }
 .hp-equation > span > span { display: block; font-size: 12px; line-height: 18px; opacity: 0.85; }
 .hp-equation b { display: block; font-size: 14px; line-height: 22px; font-weight: 600; white-space: nowrap; }
 
 .hp-rows { display: flex; flex-direction: column; margin-top: auto; }
 .hp-row-3 .hp-rows { margin-top: 0; }
-.hp-row { display: flex; align-items: center; gap: 12px; min-height: 32px; border-top: 1px solid var(--hp-line); padding-block: 4px; min-width: 0; }
-.hp-row-label { font-size: 14px; line-height: 22px; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-row { display: flex; align-items: center; gap: 12px; min-height: 28px; border-top: 1px solid var(--hp-line); padding-block: 4px; min-width: 0; }
+.hp-row-label { font-size: 14px; line-height: 22px; font-weight: 500; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
 .hp-row-sub { display: block; font-size: 12px; line-height: 18px; color: var(--hp-ink-2); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hp-row-val { margin-inline-start: auto; font-size: 14px; line-height: 22px; font-weight: 600; text-align: end; white-space: nowrap; }
+.hp-row-val { margin-inline-start: auto; flex: none; font-size: 14px; line-height: 22px; font-weight: 600; text-align: end; white-space: nowrap; }
 .hp-row-val .hp-unit { font-size: 12px; color: var(--hp-ink-2); font-weight: 400; }
 .hp-badge {
   font-size: 12px; line-height: 16px; font-weight: 600; border-radius: 999px;
@@ -159,7 +162,7 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
    current hour left); the wrapper stays LTR so the plot never flips
    twice. Every bar is hour-labelled and peak/now are named. */
 .hp-chart-wrap { direction: ltr; overflow-x: auto; scrollbar-width: thin; }
-.hp-chart-wrap svg { width: 100%; min-width: 640px; height: 100%; display: block; }
+.hp-chart-wrap svg { width: 100%; min-width: 640px; height: 100px; display: block; }
 .hp-chart-axis { font-size: 12px; fill: var(--hp-ink-2); }
 .hp-chart-bar { fill: var(--hp-accent); opacity: 0.35; }
 .hp-chart-bar.is-peak { opacity: 1; }
@@ -237,26 +240,28 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
   .hp-btn:active { transform: none; }
 }
 
+.hp-shift-card .hp-value { flex-wrap: nowrap; min-width: 0; }
+.hp-shift-card .hp-value .hp-unit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hp-shift-card .hp-basis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hp-hero .hp-row { border-top-color: var(--hp-on-accent); }
 .hp-hero .hp-row-sub { color: var(--hp-on-accent); opacity: 0.85; }
 
 @media (max-height: 960px) {
-  .hp { padding: 8px 12px; gap: 6px; }
-  .hp-header h1 { font-size: 18px; line-height: 24px; }
-  .hp-btn { height: 32px; }
-  .hp-status { display: none; }
+  .hp { padding: 6px 12px; gap: 6px; }
   .hp-card { padding: 6px 12px; gap: 2px; }
-  .hp-value { font-size: 20px; line-height: 28px; }
-  .hp-hero .hp-value { font-size: 24px; line-height: 32px; }
+  .hp-chart-card .hp-chart-wrap svg { height: 84px; }
+  .hp-row { min-height: 26px; padding-block: 2px; gap: 8px; }
   .hp-equation { padding-top: 6px; }
   .hp-equation > span { padding: 2px 10px; }
-  .hp-row { min-height: 28px; padding-block: 2px; gap: 8px; }
-  .hp-chart-card .hp-basis { display: none; }
-  /* hero basis repeats the equation row (orders + average) */
-  .hp-hero:has(.hp-equation) .hp-basis { display: none; }
 }
 
 @media (max-height: 820px) {
+  .hp-status { display: none; }
   .hp-row-3 .hp-basis { display: none; }
   .hp-row-sub { display: none; }
+  .hp-chart-card .hp-basis { display: none; }
+  .hp-value { font-size: 20px; line-height: 28px; }
+  .hp-hero .hp-value { font-size: 24px; line-height: 32px; }
+  .hp-card { padding: 12px; }
+  .hp-chart-card .hp-chart-wrap svg { height: 76px; }
 }

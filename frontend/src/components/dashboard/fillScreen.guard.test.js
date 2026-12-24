@@ -18,9 +18,14 @@ describe("white fill-screen shell rule", () => {
   });
 
   it("shell is white and exactly viewport-height on desktop", () => {
-    expect(layout).toContain('isFillPage ? "bg-card" : "bg-background"');
+    expect(layout).toContain('isFillPage ? "bg-white" : "bg-background"');
     expect(layout).toContain("lg:h-dvh lg:overflow-hidden");
-    expect(layout).toContain("min-h-0 bg-card lg:overflow-hidden");
+    expect(layout).toContain("min-h-0 bg-white lg:overflow-hidden");
+  });
+
+  it("model pages have no grey top header and model padding", () => {
+    expect(layout).toContain("isDashboardHome && !isFillPage");
+    expect(layout).toContain("lg:pb-7 lg:pl-7 lg:pr-7 lg:pt-7");
   });
 
   it("long pages scroll inside the filled screen, command pages do not", () => {
@@ -30,14 +35,14 @@ describe("white fill-screen shell rule", () => {
 
   it("homepage rows distribute content instead of leaving voids", () => {
     const css = read("../../apparel/dashboard/homepage/homepage.css");
-    expect(css).toContain(".hp-card .hp-row { flex: 1 1 0; min-height: 0; }");
-    expect(css).toContain(".hp-chart-card .hp-chart-wrap svg { height: 100%; }");
+    expect(css).toContain(".hp-card .hp-rows { margin-top: auto; }");
+    expect(css).toContain(".hp-chart-card .hp-chart-wrap svg { height: 100px; }");
   });
 
   it("orders queue fills its height empty and busy", () => {
     const orders = read("../../pages/Orders.jsx");
     expect(orders).toContain("flex min-h-0 flex-1 flex-col rounded-[12px]");
-    expect(orders).toContain("grid min-h-0 flex-1 place-items-center");
+    expect(orders).toContain("grid min-h-0 w-full flex-1 place-items-center");
     expect(orders).toContain("min-h-0 flex-1 divide-y divide-border overflow-y-auto");
   });
 });

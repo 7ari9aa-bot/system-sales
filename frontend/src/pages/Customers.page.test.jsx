@@ -93,7 +93,7 @@ beforeEach(() => {
 
 test("money strip, balance and nearest-due columns come from real data", async () => {
   renderPage();
-  expect(await screen.findByText("إجمالي الدين")).toBeTruthy();
+  expect(await screen.findByText("إجمالي الدين على العملاء")).toBeTruthy();
   expect(screen.getAllByText("متأخر").length).toBeGreaterThan(0);
   expect(screen.getByText("عربون لهم عندنا")).toBeTruthy();
   // Balance column speaks in words, due column names the overdue days.
@@ -102,10 +102,12 @@ test("money strip, balance and nearest-due columns come from real data", async (
   expect(screen.getByText("47")).toBeTruthy();
   // Tags collapse with +N, full list in the title.
   expect(screen.getByTitle("زبون قديم")).toBeTruthy();
-  // Every chip carries its server count.
-  expect(screen.getByText("(214)")).toBeTruthy();
-  expect(screen.getByText("(29)")).toBeTruthy();
-  expect(screen.getByText("(16)")).toBeTruthy();
+  // Every chip carries its server count in a pill, no parentheses (model).
+  expect(screen.getByRole("button", { name: /عليه مبلغ/ }).textContent).toContain("214");
+  expect(screen.getByRole("button", { name: /قسط خلال 7 أيام/ }).textContent).toContain("29");
+  expect(screen.getByRole("button", { name: /له عربون/ }).textContent).toContain("16");
+  expect(screen.getByRole("button", { name: /الكل/ }).textContent).toContain("1,284");
+  expect(screen.getByRole("button", { name: /الكل/ }).textContent).not.toContain("(");
 });
 
 test("no debt and no deposit: no money strip, no zero cards", async () => {
@@ -114,7 +116,7 @@ test("no debt and no deposit: no money strip, no zero cards", async () => {
   });
   renderPage();
   await screen.findAllByText(DEBTOR.name);
-  expect(screen.queryByText("إجمالي الدين")).toBeNull();
+  expect(screen.queryByText("إجمالي الدين على العملاء")).toBeNull();
   expect(screen.queryByLabelText("ملخص أموال العملاء")).toBeNull();
 });
 

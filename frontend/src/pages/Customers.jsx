@@ -5,10 +5,7 @@ import {
   Users,
   MessageCircle,
   Inbox,
-  Plus,
   X,
-  Upload,
-  Download,
   AlertCircle,
 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -18,7 +15,7 @@ import { api, apiCached, apiUrl, peekCache } from "@/lib/api";
 import { useI18n, useT } from "@/lib/i18n";
 import CustomerDrawer from "@/components/customers/CustomerDrawer";
 import { whatsappHref } from "@/lib/phoneLinks";
-import { customerInitials, isTopCustomer } from "@/lib/customerIdentity";
+import { isTopCustomer } from "@/lib/customerIdentity";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
 import { cn } from "@/lib/utils";
 import { useNotificationSounds } from "@/hooks/useNotificationSounds";
@@ -56,10 +53,12 @@ function formatArabicDate(value, isAr) {
   });
 }
 
+const fmtCount = (value) => Number(value || 0).toLocaleString("en-US");
+
 const btnSecondary =
   "inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-[14px] font-semibold text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
 const btnPrimary =
-  "inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3.5 text-[14px] font-bold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
+  "inline-flex h-9 items-center gap-2 rounded-lg bg-foreground px-3.5 text-[14px] font-bold text-card shadow-sm transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
 
 export default function Customers() {
   const t = useT();
@@ -263,8 +262,6 @@ export default function Customers() {
       });
       const matchesView = !debouncedQuery
         && (filterSegment === "all"
-          || (filterSegment === "active" && !created.is_blocked)
-          || (filterSegment === "has_phone" && created.phone)
           || (filterSegment === "vip" && isTopCustomer(created.lifetime_value)));
       if (matchesView) setCustomers((prev) => [created, ...(prev || [])]);
       setReloadAttempt((a) => a + 1);
@@ -361,12 +358,11 @@ export default function Customers() {
     { id: "due_7", label: isAr ? "قسط خلال 7 أيام" : "Due in 7 days", count: summary?.due_7_days },
     { id: "deposits", label: isAr ? "له عربون" : "Has deposit", count: summary?.deposits },
     { id: "vip", label: "VIP", count: metrics?.vips },
-    { id: "loyal", label: isAr ? "أوفياء" : "Loyal", count: summary?.loyal },
-    { id: "at_risk", label: isAr ? "معرّض للانقطاع" : "At risk", count: summary?.at_risk },
+    { id: "loyal", label: isAr ? "منتظم" : "Regular", count: summary?.loyal },
+    { id: "at_risk", label: isAr ? "معرض للانقطاع" : "At risk", count: summary?.at_risk },
     { id: "lapsed", label: isAr ? "منقطع" : "Lapsed", count: summary?.lapsed },
     { id: "blocked", label: isAr ? "محظور" : "Blocked", count: metrics?.blocked },
     { id: "archived", label: isAr ? "مؤرشف" : "Archived", count: summary?.archived },
-    { id: "has_phone", label: isAr ? "لديه هاتف" : "With phone", count: summary?.has_phone },
   ];
   const activeSegment = segments.find((s) => s.id === filterSegment);
 
@@ -406,14 +402,23 @@ export default function Customers() {
   function dueCell(customer) {
     if (!customer.nearest_due_date) return <span className="text-muted-foreground">—</span>;
     const overdueDays = customer.overdue_days;
+    // Days until due, Cairo-dated like the server's overdue_days.
+    const cairoToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date());
+    const dueInDays = Math.round(
+      (Date.parse(`${customer.nearest_due_date}T12:00:00Z`) - Date.parse(`${cairoToday}T12:00:00Z`)) / 86400000,
+    );
     return (
-      <span className="flex flex-wrap items-center gap-1.5">
+      <span className="flex flex-col items-start gap-1">
         <span className="tabular-nums">{formatArabicDate(customer.nearest_due_date, isAr)}</span>
-        {overdueDays != null && overdueDays > 0 && (
+        {overdueDays != null && overdueDays > 0 ? (
           <Badge tone="destructive">
             {isAr ? `متأخر ${overdueDays} يوم` : `${overdueDays}d overdue`}
           </Badge>
-        )}
+        ) : dueInDays === 0 ? (
+          <Badge tone="warning">{isAr ? "اليوم" : "Today"}</Badge>
+        ) : dueInDays > 0 && dueInDays <= 7 ? (
+          <Badge tone="warning">{isAr ? `خلال ${dueInDays} أيام` : `In ${dueInDays}d`}</Badge>
+        ) : null}
       </span>
     );
   }
@@ -421,8 +426,24 @@ export default function Customers() {
   function statusCell(customer) {
     if (customer.is_archived) return <Badge tone="muted">{isAr ? "مؤرشف" : "Archived"}</Badge>;
     if (customer.is_blocked) return <Badge tone="destructive">{isAr ? "محظور" : "Blocked"}</Badge>;
-    if (isTopCustomer(customer.lifetime_value)) return <Badge tone="primary">VIP</Badge>;
-    return <Badge tone="success">{isAr ? "نشط" : "Active"}</Badge>;
+    // Same definitions as the at_risk/lapsed segments server-side, so the
+    // badge and the chip that filters to it always agree.
+    const lastPurchase = customer.last_purchase_at ? Date.parse(customer.last_purchase_at) : NaN;
+    const daysSincePurchase = Number.isNaN(lastPurchase)
+      ? null
+      : (Date.now() - lastPurchase) / 86400000;
+    if (daysSincePurchase != null && customer.orders_count >= 1 && daysSincePurchase >= 120) {
+      return <Badge tone="muted">{isAr ? "منقطع" : "Lapsed"}</Badge>;
+    }
+    if (
+      daysSincePurchase != null &&
+      customer.orders_count >= 2 &&
+      daysSincePurchase >= 45 &&
+      daysSincePurchase < 120
+    ) {
+      return <Badge tone="warning">{isAr ? "معرض للانقطاع" : "At risk"}</Badge>;
+    }
+    return <Badge tone="success">{isAr ? "منتظم" : "Regular"}</Badge>;
   }
 
   function rowActions(customer) {
@@ -445,7 +466,7 @@ export default function Customers() {
             rel="noreferrer"
             title={isAr ? "محادثة واتساب" : "WhatsApp chat"}
             aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`}
-            className="grid h-8 w-8 place-items-center rounded-lg text-success transition-colors hover:bg-success/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+            className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
           >
             <MessageCircle className="h-4 w-4" />
           </a>
@@ -463,7 +484,7 @@ export default function Customers() {
           onClick={() => navigate(`/inbox?customer=${customer.id}`)}
           title={isAr ? "محادثات هذا العميل" : "This customer's conversations"}
           aria-label={isAr ? `محادثات ${customer.name}` : `${customer.name} conversations`}
-          className="grid h-8 w-8 place-items-center rounded-lg text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+          className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
         >
           <Inbox className="h-4 w-4" />
         </button>
@@ -475,27 +496,32 @@ export default function Customers() {
     ? [
         {
           key: "owed",
-          label: isAr ? "إجمالي الدين" : "Total owed",
+          label: isAr ? "إجمالي الدين على العملاء" : "Total owed by customers",
           value: Number(receivables.total_owed),
           badge: (
             <Badge tone="primary">
-              <span className="tabular-nums">{receivables.debtors}</span> {isAr ? "عميل" : "customers"}
+              <span className="tabular-nums">{fmtCount(receivables.debtors)}</span> {isAr ? "عميل" : "customers"}
             </Badge>
           ),
           basis: isAr ? "كل الحسابات المفتوحة، شامل المتأخر" : "All open accounts, including overdue",
-          important: overdueAmount <= 0,
+          important: true,
         },
         ...(overdueAmount > 0
           ? [
               {
                 key: "overdue",
-                label: isAr ? "متأخر" : "Overdue",
+                label: isAr ? "متأخر عن الاستحقاق" : "Overdue",
                 value: overdueAmount,
                 badge: <Badge tone="destructive">{isAr ? "يحتاج متابعة" : "Needs follow-up"}</Badge>,
-                basis: isAr
-                  ? `${receivables.overdue_count} قسط فات موعده`
-                  : `${receivables.overdue_count} installments past due`,
-                important: true,
+                basis:
+                  summary?.overdue != null
+                    ? isAr
+                      ? `${fmtCount(summary.overdue)} عميل فات موعد قسطه`
+                      : `${fmtCount(summary.overdue)} customers past their installment date`
+                    : isAr
+                      ? `${fmtCount(receivables.overdue_count)} قسط فات موعده`
+                      : `${fmtCount(receivables.overdue_count)} installments past due`,
+                important: false,
               },
             ]
           : []),
@@ -506,7 +532,14 @@ export default function Customers() {
                 label: isAr ? "مستحق خلال 7 أيام" : "Due in 7 days",
                 value: Number(receivables.due_next_7_days),
                 badge: <Badge tone="warning">{isAr ? "قريب" : "Soon"}</Badge>,
-                basis: isAr ? "أقساط قادمة هذا الأسبوع" : "Installments due this week",
+                basis:
+                  summary?.due_7_days != null
+                    ? isAr
+                      ? `${fmtCount(summary.due_7_days)} عميل يستحق حتى ${formatArabicDate(new Date(Date.now() + 7 * 86400000).toISOString(), isAr)}`
+                      : `${fmtCount(summary.due_7_days)} customers due by ${formatArabicDate(new Date(Date.now() + 7 * 86400000).toISOString(), isAr)}`
+                    : isAr
+                      ? "أقساط قادمة هذا الأسبوع"
+                      : "Installments due this week",
                 important: false,
               },
             ]
@@ -518,7 +551,14 @@ export default function Customers() {
                 label: isAr ? "عربون لهم عندنا" : "Deposits held for them",
                 value: Number(receivables.deposits_held),
                 badge: <Badge tone="success">{isAr ? "التزام علينا" : "We owe them"}</Badge>,
-                basis: isAr ? "دفعوه مقدمًا ويُخصم من فواتيرهم" : "Paid in advance, deducted from invoices",
+                basis:
+                  summary?.deposits != null
+                    ? isAr
+                      ? `${fmtCount(summary.deposits)} عميل دفع مقدمًا`
+                      : `${fmtCount(summary.deposits)} customers paid in advance`
+                    : isAr
+                      ? "دفعوه مقدمًا ويُخصم من فواتيرهم"
+                      : "Paid in advance, deducted from invoices",
                 important: false,
               },
             ]
@@ -534,7 +574,7 @@ export default function Customers() {
       // minus that padding so the table scrolls internally and the page
       // itself never does. Offsets mirror DashboardLayout's main classes.
       style={{ height: "calc(100dvh - var(--customers-shell-offset))", flex: "0 0 auto" }}
-      className="flex min-h-0 w-full flex-col gap-3 bg-card p-4 [--customers-shell-offset:176px] motion-safe:animate-fade-in sm:[--customers-shell-offset:136px] lg:[--customers-shell-offset:32px]"
+      className="flex min-h-0 w-full flex-col gap-3 bg-card px-5 py-4 [--customers-shell-offset:176px] motion-safe:animate-fade-in sm:[--customers-shell-offset:136px] lg:[--customers-shell-offset:32px]"
     >
       {/* Profile replaces the list inside the same page; the list stays
           mounted (hidden) so scroll/filters survive the round trip. */}
@@ -545,33 +585,31 @@ export default function Customers() {
           <div className="min-w-0">
             <h1 className="text-[20px] font-bold leading-7">{isAr ? "العملاء" : t("customers.title")}</h1>
             <p className="text-[12px] leading-[18px] text-muted-foreground">
-              {metrics
+              {isFirstDay
                 ? isAr
-                  ? `${metrics.total} عميل${updatedAt ? ` · آخر تحديث ${updatedAt.toLocaleTimeString("ar-EG-u-nu-latn", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Cairo" })}` : ""}`
-                  : `${metrics.total} customers`
-                : isAr
-                  ? "من عليه مبلغ مستحق ومن حان موعد سداده — وحساب أي عميل من اسمه."
-                  : "Who owes money, whose turn to pay — and any account from their name."}
+                  ? "لا عملاء بعد — ابدأ بالاستيراد أو أضف أول عميل"
+                  : "No customers yet — import or add the first customer"
+                : metrics
+                  ? isAr
+                    ? `${fmtCount(metrics.total)} عميل · الأرصدة محدثة حتى ${formatArabicDate((updatedAt || new Date()).toISOString(), isAr)} · اليوم ${formatArabicDate(new Date().toISOString(), isAr)}`
+                    : `${fmtCount(metrics.total)} customers · balances updated to ${formatArabicDate((updatedAt || new Date()).toISOString(), isAr)} · today ${formatArabicDate(new Date().toISOString(), isAr)}`
+                  : isAr
+                    ? "جارٍ تحميل العملاء…"
+                    : "Loading customers…"}
             </p>
           </div>
           <div className="ms-auto flex flex-wrap items-center gap-2">
-            {canWrite && (
-              <a href="/customers/merge-review" className={btnSecondary}>
-                {isAr ? "مراجعة دمج الهويات" : "Identity merge review"}
-              </a>
-            )}
             {canWrite && (
               <button
                 type="button"
                 onClick={() => { setImportReport(null); setShowImport(true); }}
                 className={btnSecondary}
               >
-                <Upload className="h-4 w-4" />
                 {isAr ? "استيراد" : "Import"}
               </button>
             )}
             <button type="button" onClick={handleExport} disabled={exporting} className={cn(btnSecondary, "disabled:opacity-50")}>
-              {exporting ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" /> : <Download className="h-4 w-4" />}
+              {exporting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
               {isAr ? "تصدير" : "Export"}
             </button>
             {canWrite && (
@@ -580,7 +618,6 @@ export default function Customers() {
                 onClick={() => { setAddError(null); setShowAddForm(true); }}
                 className={btnPrimary}
               >
-                <Plus className="h-4 w-4" />
                 <span>{isAr ? "إضافة عميل" : "Add Customer"}</span>
               </button>
             )}
@@ -618,7 +655,7 @@ export default function Customers() {
           <section aria-label={isAr ? "ملخص أموال العملاء" : "Customer money summary"}>
             <div
               className="grid gap-3"
-              style={{ gridTemplateColumns: `repeat(${moneyCards.length}, minmax(0, 1fr))` }}
+              style={{ gridTemplateColumns: moneyCards.length === 4 ? "1.25fr 1fr 1fr 0.85fr" : `repeat(${moneyCards.length}, minmax(0, 1fr))` }}
             >
               {moneyCards.map((card) => (
                 <div
@@ -645,9 +682,9 @@ export default function Customers() {
         {/* Filters: ONE row, never wraps — chips scroll thin horizontally.
             First day has nothing to filter: the row waits for customers. */}
         {!isFirstDay && (
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex w-full min-w-0 max-w-full flex-nowrap items-center gap-2 overflow-hidden">
           <div
-            className="scrollbar-thin -my-1.5 flex min-w-0 flex-1 gap-2 overflow-x-auto px-0.5 py-1.5"
+            className="scrollbar-thin -my-1.5 flex min-w-0 flex-1 flex-nowrap gap-2 overflow-x-auto overflow-y-hidden px-0.5 py-1.5"
             role="group"
             aria-label={isAr ? "تصفية العملاء" : "Filter customers"}
           >
@@ -658,15 +695,24 @@ export default function Customers() {
                 aria-pressed={filterSegment === seg.id}
                 onClick={() => setFilterSegment(seg.id)}
                 className={cn(
-                  "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[14px] leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+                  "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[14px] leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
                   filterSegment === seg.id
-                    ? "border-primary bg-primary font-semibold text-primary-foreground"
+                    ? "border-foreground bg-foreground font-semibold text-card"
                     : "border-border bg-card text-muted-foreground hover:bg-surface hover:text-foreground",
                 )}
               >
                 {seg.label}
                 {seg.count != null ? (
-                  <span className="tabular-nums opacity-80">({seg.count})</span>
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 text-[12px] font-semibold leading-4 tabular-nums",
+                      filterSegment === seg.id
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {fmtCount(seg.count)}
+                  </span>
                 ) : null}
               </button>
             ))}
@@ -678,7 +724,7 @@ export default function Customers() {
               onChange={(e) => setQuery(e.target.value)}
               aria-label={t("customers.search")}
               placeholder={isAr ? "ابحث بالاسم أو رقم الهاتف" : t("customers.search")}
-              className="h-9 w-52 rounded-lg border border-border bg-card pe-8 ps-9 text-[14px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 max-sm:w-36"
+              className="h-9 w-60 rounded-lg border border-border bg-card pe-8 ps-9 text-[14px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 max-sm:w-36"
             />
             {query && (
               <button
@@ -731,7 +777,7 @@ export default function Customers() {
         <div
           aria-busy={loading || undefined}
           className={cn(
-            "flex min-h-[240px] flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card transition-opacity",
+            "relative flex min-h-[240px] flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card transition-opacity",
             loading && customers !== null && "opacity-60",
           )}
         >
@@ -771,11 +817,9 @@ export default function Customers() {
                 {canWrite && (
                   <div className="mt-4 flex justify-center gap-2">
                     <button type="button" onClick={() => { setImportReport(null); setShowImport(true); }} className={btnPrimary}>
-                      <Upload className="h-4 w-4" />
                       {isAr ? "استيراد العملاء" : "Import customers"}
                     </button>
                     <button type="button" onClick={() => { setAddError(null); setShowAddForm(true); }} className={btnSecondary}>
-                      <Plus className="h-4 w-4" />
                       {isAr ? "إضافة عميل يدويًا" : "Add manually"}
                     </button>
                   </div>
@@ -822,7 +866,6 @@ export default function Customers() {
                       }}
                       className={btnPrimary}
                     >
-                      <Plus className="h-4 w-4" />
                       {searchLooksLikePhone && isAr
                         ? `إضافة عميل برقم ${debouncedQuery}`
                         : isAr
@@ -836,7 +879,13 @@ export default function Customers() {
           ) : (
             <>
               {/* Mobile cards */}
-              <div className="scrollbar-thin min-h-0 flex-1 divide-y divide-border overflow-y-auto sm:hidden">
+              <div
+                className="scrollbar-thin min-h-0 flex-1 divide-y divide-border overflow-y-auto sm:hidden"
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) loadMore();
+                }}
+              >
                 {filtered.map((customer) => (
                   <div key={customer.id} className="space-y-2 p-4">
                     <button
@@ -845,9 +894,6 @@ export default function Customers() {
                       aria-label={isAr ? `فتح سجل ${customer.name || "العميل"}` : `Open ${customer.name || "customer"}'s profile`}
                       className="flex w-full items-center gap-3 rounded-lg text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                     >
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-[14px] font-bold text-primary">
-                        {customerInitials(customer.name)}
-                      </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-[14px] font-semibold" title={customer.name}>
                           {customer.name || (isAr ? "عميل بدون اسم" : "Unnamed")}
@@ -858,7 +904,7 @@ export default function Customers() {
                       </span>
                       <span className="shrink-0 text-end">{statusCell(customer)}</span>
                     </button>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 ps-[52px] text-[12px]">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
                       <span>{balanceCell(customer)}</span>
                       <span>{dueCell(customer)}</span>
                       <span className="ms-auto">{rowActions(customer)}</span>
@@ -867,17 +913,23 @@ export default function Customers() {
                 ))}
               </div>
 
-              <div className="scrollbar-thin hidden min-h-0 flex-1 overflow-auto sm:block">
+              <div
+                className="scrollbar-thin hidden min-h-0 flex-1 overflow-auto sm:block"
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) loadMore();
+                }}
+              >
                 <table className="w-full min-w-[900px] table-fixed text-start [&_td]:whitespace-normal [&_th]:whitespace-normal" aria-label={isAr ? "العملاء" : "Customers"}>
                   <colgroup>
-                    <col style={{ width: "22%" }} />
-                    <col style={{ width: "11%" }} />
+                    <col style={{ width: "23%" }} />
+                    <col style={{ width: "10%" }} />
                     <col style={{ width: "12%" }} />
-                    <col style={{ width: "13%" }} />
-                    <col style={{ width: "13%" }} />
                     <col style={{ width: "12%" }} />
-                    <col style={{ width: "8%" }} />
-                    <col style={{ width: "9%" }} />
+                    <col style={{ width: "12%" }} />
+                    <col style={{ width: "14%" }} />
+                    <col style={{ width: "10%" }} />
+                    <col style={{ width: "7%" }} />
                   </colgroup>
                   <thead className="sticky top-0 z-10 bg-card">
                     <tr className="border-b border-border text-[12px] font-semibold leading-[18px] text-muted-foreground">
@@ -896,10 +948,7 @@ export default function Customers() {
                       Array.from({ length: 10 }, (_, i) => (
                         <tr key={`skeleton-${i}`} aria-hidden="true" className="h-11">
                           <td className="px-3 py-2">
-                            <div className="flex items-center gap-3">
-                              <span className="h-8 w-8 shrink-0 rounded-full bg-muted motion-safe:animate-pulse" />
-                              <span className="h-4 w-32 rounded bg-muted motion-safe:animate-pulse" />
-                            </div>
+                            <span className="block h-4 w-32 rounded bg-muted motion-safe:animate-pulse" />
                           </td>
                           {Array.from({ length: 7 }, (_, j) => (
                             <td key={j} className="px-3 py-2">
@@ -915,32 +964,26 @@ export default function Customers() {
                           if (e.target.closest("a,button")) return;
                           openProfile(customer, e);
                         }}
-                        className="cursor-pointer transition-colors hover:bg-surface/60 [content-visibility:auto] [&_td]:py-3.5"
+                        className="cursor-pointer transition-colors hover:bg-surface/60 [content-visibility:auto] [&_td]:py-2"
                       >
                         <td className="px-3 py-2">
-                          <div className="flex items-center gap-3">
-                            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary/10 text-[12px] font-bold text-primary">
-                              {customerInitials(customer.name)}
+                          <span className="block min-w-0">
+                            <button
+                              onClick={(e) => openProfile(customer, e)}
+                              aria-label={isAr ? `فتح سجل ${customer.name || "العميل"}` : `Open ${customer.name || "customer"}'s profile`}
+                              title={customer.name}
+                              className="block w-full max-w-full rounded text-start text-[14px] font-semibold leading-5 text-foreground [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                            >
+                              {customer.name || (isAr ? "عميل بدون اسم" : "Unnamed")}
+                            </button>
+                            <span className="block text-[12px] leading-[18px] text-muted-foreground">
+                              {customer.phone ? (
+                                <bdi className="tabular-nums">{customer.phone}</bdi>
+                              ) : (
+                                isAr ? "بدون رقم هاتف" : "No phone number"
+                              )}
                             </span>
-                            <span className="min-w-0 flex-1">
-                              <button
-                                type="button"
-                                onClick={(e) => openProfile(customer, e)}
-                                aria-label={isAr ? `فتح سجل ${customer.name || "العميل"}` : `Open ${customer.name || "customer"}'s profile`}
-                                title={customer.name}
-                                className="block w-full max-w-full rounded text-start text-[14px] font-semibold leading-5 text-foreground [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-                              >
-                                {customer.name || (isAr ? "عميل بدون اسم" : "Unnamed")}
-                              </button>
-                              <span className="block text-[12px] leading-[18px] text-muted-foreground">
-                                {customer.phone ? (
-                                  <bdi className="tabular-nums">{customer.phone}</bdi>
-                                ) : (
-                                  isAr ? "بدون رقم هاتف" : "No phone number"
-                                )}
-                              </span>
-                            </span>
-                          </div>
+                          </span>
                         </td>
                         <td className="px-3 py-2 text-[14px] tabular-nums [overflow-wrap:anywhere]">
                           {customer.last_purchase_at
@@ -1013,19 +1056,13 @@ export default function Customers() {
                 </span>
               )}
 
-              {nextCursor && customers !== null && (
-                <div className="border-t border-border p-2 text-center">
-                  <button
-                    type="button"
-                    onClick={loadMore}
-                    disabled={loadingMore}
-                    className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-4 text-[14px] font-medium transition-colors hover:bg-surface disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-                  >
-                    {loadingMore && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
-                    {isAr
-                      ? `تحميل المزيد (${filtered.length} معروض)`
-                      : t("common.loadMore", "Load more")}
-                  </button>
+              {loadingMore && (
+                <div
+                  role="status"
+                  className="pointer-events-none absolute bottom-3 start-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-[12px] font-medium text-muted-foreground shadow-sm rtl:translate-x-1/2"
+                >
+                  <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
+                  {isAr ? "جارٍ تحميل المزيد…" : "Loading more…"}
                 </div>
               )}
             </>

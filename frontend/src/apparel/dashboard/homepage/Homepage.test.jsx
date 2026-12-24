@@ -173,10 +173,15 @@ describe("homepage command centre", () => {
     expect(text).toContain("مركز قيادة المحل");
     expect(text).toContain("1.28");
     expect(text).toContain("مليون\u00A0ج.م");
-    expect(text).toContain("أقل 6% من أمس في نفس الوقت");
+    expect(text).toContain("أقل 6% من أمس");
+    // Model equation cells: sales / returns / exchange / expenses.
+    for (const cell of ["مبيعات", "مرتجع", "استبدال", "مصروفات"]) expect(text).toContain(cell);
+    expect(text).toContain("في نفس الوقت (17:20)");
+    expect(text).toContain("الوردية مفتوحة");
+    expect(text).toContain("شحنة مؤكدة");
     expect(text).toContain("176.2");
     expect(text).toContain("محمود عبد الفتاح");
-    expect(text).toContain("المقاسات المتحركة");
+    expect(text).toContain("المقاسات اللي بتتحرك");
     expect(text).toContain("نافد");
     expect(text).toContain("المستحقات القريبة");
     expect(text).toContain("الوارد القادم");
@@ -254,11 +259,11 @@ describe("homepage command centre", () => {
     const { container } = renderView(BUSY, "en");
     expect(container.textContent).toContain("Shop command centre");
     expect(container.textContent).toContain("Today's net sales so far");
-    expect(container.textContent).toContain("6% below yesterday at this time");
+    expect(container.textContent).toContain("6% below yesterday");
     expect(container.querySelector('[dir="ltr"]')).toBeTruthy();
   });
 
-  it("all-zero hourly chart is a labelled empty state, not blank, with the now marker at the current hour on the RTL axis", () => {
+  it("all-zero hourly chart is a labelled empty state, not blank, with the now slot on the model axis", () => {
     const quiet = structuredClone(BUSY);
     quiet.today = {
       ...quiet.today,
@@ -292,38 +297,27 @@ describe("homepage command centre", () => {
     expect(gridYs.length).toBeGreaterThanOrEqual(3);
     // Every elapsed hour keeps a visible baseline stub.
     expect(chart.querySelectorAll(".hp-chart-bar.is-zero").length).toBe(18);
-    // RTL time axis: earliest hour on the right, current hour on the left,
-    // and the now marker stands on the current hour's slot.
+    // Model axis: chronological left-to-right, current hour last and
+    // named on the axis.
     const firstBar = chart.querySelector('rect[data-hour="0"]');
     const nowBar = chart.querySelector('rect[data-hour="17"]');
-    const marker = chart.querySelector('[data-testid="hp-chart-now-marker"]');
-    expect(marker).toBeTruthy();
-    expect(marker.getAttribute("data-hour")).toBe("17");
-    expect(Number(nowBar.getAttribute("x"))).toBeLessThan(Number(firstBar.getAttribute("x")));
-    const markerX = Number(marker.getAttribute("x1"));
-    const nowX = Number(nowBar.getAttribute("x"));
-    const nowWidth = Number(nowBar.getAttribute("width"));
-    expect(markerX).toBeGreaterThanOrEqual(nowX);
-    expect(markerX).toBeLessThanOrEqual(nowX + nowWidth);
+    expect(nowBar.getAttribute("data-now")).toBe("true");
+    expect(Number(nowBar.getAttribute("x"))).toBeGreaterThan(Number(firstBar.getAttribute("x")));
+    expect(chart.textContent).toContain("الآن");
     // Assistant cost is rounded to cents on the card.
     expect(container.textContent).toContain("0.85");
     expect(container.textContent).not.toContain("0.850784");
   });
 
-  it("populated chart keeps the now marker on the current hour (RTL left, English right)", () => {
-    const rtl = renderView(BUSY, "ar");
-    const rtlChart = rtl.container.querySelector(".hp-chart-wrap svg");
-    const rtlNow = rtlChart.querySelector('rect[data-hour="17"]');
-    const rtlFirst = rtlChart.querySelector('rect[data-hour="10"]');
-    expect(Number(rtlNow.getAttribute("x"))).toBeLessThan(Number(rtlFirst.getAttribute("x")));
-    expect(rtlChart.querySelector('[data-testid="hp-chart-now-marker"]')?.getAttribute("data-hour")).toBe("17");
-    cleanup();
-    const ltr = renderView(BUSY, "en");
-    const ltrChart = ltr.container.querySelector(".hp-chart-wrap svg");
-    const ltrNow = ltrChart.querySelector('rect[data-hour="17"]');
-    const ltrFirst = ltrChart.querySelector('rect[data-hour="10"]');
-    expect(Number(ltrNow.getAttribute("x"))).toBeGreaterThan(Number(ltrFirst.getAttribute("x")));
-    expect(ltrChart.querySelector('[data-testid="hp-chart-now-marker"]')?.getAttribute("data-hour")).toBe("17");
+  it("populated chart labels peak and now above their bars (model)", () => {
+    const { container } = renderView(BUSY, "ar");
+    const chart = container.querySelector(".hp-chart-wrap svg");
+    expect(chart.textContent).toContain("الذروة 186 ألف");
+    expect(chart.textContent).toContain("الآن 142 ألف");
+    expect(container.textContent).toContain("عمود «الآن» لسه بيكمل");
+    const now = chart.querySelector('rect[data-hour="17"]');
+    const first = chart.querySelector('rect[data-hour="10"]');
+    expect(Number(now.getAttribute("x"))).toBeGreaterThan(Number(first.getAttribute("x")));
   });
 
   it("every homepage i18n key exists in both dictionaries", () => {

@@ -50,5 +50,5 @@ test("typing a search queries the server and shows its match", async () => {
   // lives on the «جميع العملاء» filter chip itself, in parentheses.
   expect(searchCall).toContain("segment=all");
   expect(searchCall).toContain("sort=due_asc");
-  expect(screen.getByText("(999)")).toBeTruthy();
+  expect(screen.getByText("999")).toBeTruthy();
 });

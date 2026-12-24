@@ -535,17 +535,32 @@ test("an over-cap COD amount is refused before it is sent", async () => {
   ).toBe(false);
 });
 
-test("a failed refresh keeps the rows and offers retry", async () => {
+test("queue matches the approved model: search + new order only, clean rows", async () => {
   renderPage();
-  await screen.findByTestId("order-row-ORD-100");
-  failList = true;
-  fireEvent.click(screen.getByRole("button", { name: "تحديث الطابور" }));
-  await screen.findByText(/الصفوف المعروضة هي آخر نسخة وصلت/);
-  expect(screen.getByTestId("order-row-ORD-100")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "إعادة المحاولة" })).toBeTruthy();
+  const row = await screen.findByTestId("order-row-ORD-100");
+  expect(screen.getByRole("link", { name: /طلب جديد/ })).toBeTruthy();
+  expect(screen.getByPlaceholderText(/ابحث برقم الطلب/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "تحديث الطابور" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /طباعة المعروض/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /تصدير CSV/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "استلام من الفرع" })).toBeNull();
+  expect(screen.queryByLabelText(/الترتيب/)).toBeNull();
+  // Row: customer, COD badge, pieces/place/age — no phone, order
+  // number, channel or status badge.
+  expect(row.textContent).toContain("أم يوسف عبد الرحمن");
+  expect(row.textContent).toContain("COD");
+  expect(row.textContent).toContain("2 قطعة");
+  expect(row.textContent).not.toContain("0100 123 4567");
+  expect(row.textContent).not.toContain("ORD-100");
+  expect(row.textContent).not.toContain("واتساب");
+  expect(row.textContent).not.toContain("قيد التجهيز");
+  // Print/CSV live in the detail.
+  fireEvent.click(row);
+  expect(await screen.findByRole("button", { name: /طباعة قائمة التجهيز/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /تصدير CSV المعروض/ })).toBeTruthy();
 });
 
-test("B1: counts come from stages.stages, COD header never sums currencies", async () => {
+test("B1: counts come from stages.stages; model header subline", async () => {
   stagesResponse = {
     stages: { confirm: 2, pick: 3, ship: 2, cod: 1, problem: 1, all: 9 },
     cod_awaiting_settlement: "80.00",
@@ -556,13 +571,8 @@ test("B1: counts come from stages.stages, COD header never sums currencies", asy
   expect(row.getAttribute("title")).toContain("عباية سودا مطرزة");
   expect(row.getAttribute("title")).toContain("×2");
   expect(screen.getByTestId("orders-stage-pick").textContent).toContain("3");
-  const header = screen.getByText(/نقد محصّل عند شركات الشحن/);
-  expect(header.textContent).toContain("70");
-  expect(header.textContent).toContain("10");
-  expect(header.textContent).toMatch(/US\$|دولار/);
-  expect(header.textContent).toMatch(/EGP|ج\.م/);
-  expect(header.textContent).not.toContain("80");
-  expect(header.textContent).toContain("9 طلب يحتاج شغل");
+  expect(screen.getByText(/طابور شغل اليوم/)).toBeTruthy();
+  expect(screen.queryByText(/نقد محصّل عند شركات الشحن/)).toBeNull();
 });
 
 test("B1: first-day empty state uses the real counts", async () => {
@@ -644,9 +654,7 @@ test("M5: switching stage clears the previous rows while loading", async () => {
   await waitFor(() =>
     expect(screen.queryByTestId("order-row-ORD-100")).toBeNull(),
   );
-  expect(
-    screen.getByRole("button", { name: /تصدير CSV المعروض \(0\)/ }).disabled,
-  ).toBe(true);
+  expect(screen.queryByRole("button", { name: /تصدير CSV/ })).toBeNull();
 });
 
 test("M4: shipped order with no shipment row can be marked delivered", async () => {
@@ -790,12 +798,14 @@ test("M5: search input syncs when ?q= changes externally", async () => {
   await waitFor(() => expect(input.value).toBe("سارة"));
 });
 
-test("unknown channel falls back to its raw value", async () => {
+test("unknown channel falls back to its raw value in the detail, not the row", async () => {
   ordersById[A].channel = "tiktok_shop";
   listRows = [A];
   renderPage("/orders?stage=all");
-  await screen.findByTestId("order-row-ORD-100");
-  expect(screen.getByText(/tiktok_shop/)).toBeTruthy();
+  const row = await screen.findByTestId("order-row-ORD-100");
+  expect(row.textContent).not.toContain("tiktok_shop");
+  fireEvent.click(row);
+  expect(await screen.findByText(/tiktok_shop/)).toBeTruthy();
 });
 
 test("message dialog reports a copy failure instead of silence", async () => {

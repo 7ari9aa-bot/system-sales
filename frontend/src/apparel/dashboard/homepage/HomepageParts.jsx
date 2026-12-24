@@ -155,16 +155,12 @@ export function Drawer({ drawer, closeLabel, onClose }) {
 }
 
 /**
- * Hourly net bars. The time axis follows the page direction: in Arabic
- * the earliest hour sits on the right and the day fills towards the
- * left, so the current hour (and its now marker) is the leftmost slot;
- * in English it runs left-to-right. Peak and current hour are labelled
- * directly, and the drawer carries the same hours as exact facts.
- *
- * An all-zero day is still a chart, not a blank card: the grid keeps
- * its three lines, every elapsed hour keeps a baseline stub, the hour
- * axis and the now marker stay put, and the empty message sits inside
- * the plot instead of leaving white space.
+ * Hourly net bars, model geometry (homepage-command-lessons): a
+ * 1280x100 plot, chronological left-to-right in both languages with
+ * the value axis on the left, peak and current hour labelled directly
+ * above their bars and the current slot named on the axis. The svg
+ * scales with `meet`, never `none`, so fill height cannot stretch
+ * bars or type. An all-zero day keeps grid, baseline stubs and axis.
  */
 export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, nowLabel, emptyLabel }) {
   const rows = [...(hourly || [])].sort((a, b) => num(a.hour) - num(b.hour));
@@ -175,31 +171,20 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
   const min = Math.min(...values, 0);
   const allZero = values.every((value) => value === 0);
   const peakIndex = values.indexOf(Math.max(...values));
-  const width = 1200;
-  // Short plot: with height:auto the svg fills the card width at this
-  // aspect (~100px tall on a 1600 screen) instead of letterboxing.
-  const height = 148;
-  const base = min < 0 ? 104 : 120;
-  const top = 24;
-  const bottom = 128;
-  // The value axis labels live on the reading-start side: left in
-  // English, right in Arabic, with the plot mirrored to match.
-  const plotLeft = isRtl ? 16 : 64;
-  const plotRight = isRtl ? width - 64 : width - 16;
+  const width = 1280;
+  const height = 100;
+  const base = 80;
+  const top = 16;
+  const plotLeft = 56;
+  const plotRight = width - 8;
   const slot = (plotRight - plotLeft) / rows.length;
   const barWidth = Math.min(76, slot * 0.62);
-  const slotX = (index) => {
-    const visualIndex = isRtl ? rows.length - 1 - index : index;
-    return plotLeft + visualIndex * slot + (slot - barWidth) / 2;
-  };
+  const slotX = (index) => plotLeft + index * slot + (slot - barWidth) / 2;
   const scale = (value) => {
     if (value >= 0) return max > 0 ? (value / max) * (base - top) : 0;
-    return min < 0 ? (value / Math.abs(min)) * (bottom - base) : 0;
+    return min < 0 ? (value / Math.abs(min)) * (height - 12 - base) : 0;
   };
   const labelEvery = rows.length > 16 ? 3 : rows.length > 10 ? 2 : 1;
-  // With no sales there is no scale to label beyond the baseline 0;
-  // the upper lines stay as an unlabelled grid so the card reads as an
-  // empty chart rather than collapsing onto one line.
   const grid = allZero
     ? [
         { y: top, label: null },
@@ -211,20 +196,24 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
         label: abbrevNumber(gridValue, lang),
       }));
   const nowIndex = rows.findIndex((row) => currentHour != null && num(row.hour) === currentHour);
+  const shortHour = (hour, index) => {
+    if (index === nowIndex) return isRtl ? "الآن" : "Now";
+    const h = ((Math.round(num(hour)) % 24) + 24) % 24;
+    if (!isRtl) return hourLabel(hour, lang);
+    if (h === 0) return "12";
+    if (h < 12) return index === 0 ? `${h}ص` : `${h}`;
+    if (h === 12) return "12";
+    return `${h - 12}`;
+  };
 
   return (
     <span className="hp-chart-wrap">
-      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={ariaLabel}>
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={ariaLabel}>
         {grid.map((line, index) => (
           <g key={index}>
             <line className="hp-chart-grid" x1={plotLeft} x2={plotRight} y1={line.y} y2={line.y} />
             {line.label != null ? (
-              <text
-                className="hp-chart-axis"
-                x={isRtl ? plotRight + 8 : plotLeft - 8}
-                y={line.y + 4}
-                textAnchor={isRtl ? "start" : "end"}
-              >
+              <text className="hp-chart-axis" x={plotLeft - 8} y={line.y + 4} textAnchor="end">
                 {line.label}
               </text>
             ) : null}
@@ -241,23 +230,10 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
             {emptyLabel}
           </text>
         ) : null}
-        {nowIndex >= 0 ? (
-          <line
-            className="hp-chart-now-line"
-            data-testid="hp-chart-now-marker"
-            data-hour={rows[nowIndex].hour}
-            x1={slotX(nowIndex) + barWidth / 2}
-            x2={slotX(nowIndex) + barWidth / 2}
-            y1={top - 6}
-            y2={base}
-          />
-        ) : null}
         {rows.map((row, index) => {
           const value = num(row.net);
           const barHeight = Math.abs(scale(value));
           const x = slotX(index);
-          // Zero hours keep a 3px baseline stub: the hour elapsed, it
-          // just sold nothing — visibly different from a missing hour.
           const stub = value === 0 ? 3 : 0;
           const y = value >= 0 ? base - Math.max(barHeight, stub) : base;
           const isPeak = index === peakIndex && value > 0;
@@ -267,6 +243,7 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
               <rect
                 className={`hp-chart-bar ${value === 0 ? "is-zero" : ""} ${isPeak ? "is-peak" : isNow ? "is-now" : ""}`}
                 data-hour={row.hour}
+                data-now={isNow || undefined}
                 x={x}
                 y={y}
                 width={barWidth}
@@ -284,8 +261,8 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
                 </text>
               ) : null}
               {index % labelEvery === 0 || isNow ? (
-                <text className="hp-chart-axis" x={x + barWidth / 2} y={bottom + 12} textAnchor="middle">
-                  {hourLabel(row.hour, lang)}
+                <text className="hp-chart-axis" x={x + barWidth / 2} y={base + 18} textAnchor="middle">
+                  {shortHour(row.hour, index)}
                 </text>
               ) : null}
             </g>

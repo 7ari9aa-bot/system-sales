@@ -129,6 +129,10 @@ describe("header images on every hero page", () => {
       expect(read(`cashier/routes/_authed/${f}`), f).toMatch(/<PageHero[^>]*image=/s);
     }
     expect(read("cashier/components/labels/LabelsHero.jsx")).toMatch(/<PageHero[^>]*image=/s);
-    expect(read("cashier/components/products/ProductsCatalogPage.jsx")).toMatch(/<PageHero[^>]*image=/s);
+    // Products is a white model page (2026-12-24): its hero image is
+    // shrunk/integrated light in the page itself, not the dark PageHero.
+    const products = read("cashier/components/products/ProductsCatalogPage.jsx");
+    expect(products).toContain("src={HERO_IMAGE}");
+    expect(products).not.toContain("<PageHero");
   });
 });
