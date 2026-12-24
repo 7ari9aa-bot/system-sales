@@ -135,16 +135,21 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
 .hp-badge-ok { background: var(--hp-ok-bg); color: var(--hp-ok); }
 .hp-badge-neutral { background: var(--hp-neutral-bg); color: var(--hp-ink-2); }
 
-/* Time axis is the one LTR exception inside RTL content; every bar is
-   hour-labelled and peak/now are named, so the direction is explicit. */
+/* The svg geometry itself is mirrored for RTL (earliest hour right,
+   current hour left); the wrapper stays LTR so the plot never flips
+   twice. Every bar is hour-labelled and peak/now are named. */
 .hp-chart-wrap { direction: ltr; overflow-x: auto; scrollbar-width: thin; }
 .hp-chart-wrap svg { width: 100%; min-width: 640px; height: auto; display: block; }
 .hp-chart-axis { font-size: 12px; fill: var(--hp-ink-2); }
 .hp-chart-bar { fill: var(--hp-accent); opacity: 0.35; }
 .hp-chart-bar.is-peak { opacity: 1; }
 .hp-chart-bar.is-now { opacity: 0.65; }
+.hp-chart-bar.is-zero { fill: var(--hp-line-strong); opacity: 0.55; }
+.hp-chart-bar.is-zero.is-now { fill: var(--hp-accent); opacity: 0.65; }
 .hp-chart-grid { stroke: var(--hp-line); stroke-width: 1; }
 .hp-chart-label { font-size: 12px; font-weight: 600; fill: var(--hp-ink); }
+.hp-chart-empty { font-size: 14px; fill: var(--hp-ink-2); }
+.hp-chart-now-line { stroke: var(--hp-ink-2); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.7; }
 
 .hp-stack { display: flex; height: 12px; border-radius: 999px; overflow: hidden; margin-block: 4px; background: var(--hp-neutral-bg); }
 .hp-stack i { display: block; background: var(--hp-accent); }

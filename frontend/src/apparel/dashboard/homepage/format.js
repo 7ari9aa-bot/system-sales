@@ -45,18 +45,17 @@ function groupInt(digits) {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-/** Exact grouped amount with currency, e.g. "1,284,951 ج.م" / "EGP 1,284,951". */
+/**
+ * Exact grouped amount with currency, e.g. "1,284,951 ج.م" / "EGP 1,284,951".
+ * Money is cents: sub-cent inputs (the assistant's per-token cost arrives
+ * as e.g. "0.850784") round half away from zero to "0.85" instead of
+ * printing raw precision no one can act on.
+ */
 export function exactMoney(value, lang, currency) {
-  const text = String(value ?? "0").trim();
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text);
-  let amount;
-  if (match) {
-    const [, sign, whole, frac = ""] = match;
-    const trimmed = frac.replace(/0+$/, "");
-    amount = `${sign}${groupInt(whole)}${trimmed ? `.${trimmed.padEnd(2, "0")}` : ""}`;
-  } else {
-    amount = groupInt(String(Math.round(num(value))));
-  }
+  const [whole, frac = ""] = centsToMoney(moneyCents(value)).split(".");
+  const sign = whole.startsWith("-") ? "-" : "";
+  const trimmed = frac.replace(/0+$/, "");
+  const amount = `${sign}${groupInt(whole.replace("-", ""))}${trimmed ? `.${trimmed.padEnd(2, "0")}` : ""}`;
   const label = currencyLabel(currency, lang);
   return lang === "en" ? `${label} ${amount}` : `${amount} ${label}`;
 }
