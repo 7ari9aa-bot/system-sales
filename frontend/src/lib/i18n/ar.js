@@ -409,6 +409,8 @@ export default {
   "salesAssistant.voiceMarker": "صوت",
   "salesAssistant.transcriptNote": "النص قد لا يكون حرفياً — ما سُمع في المكالمة قد يختلف قليلاً عن المكتوب هنا.",
   "salesAssistant.memoryUpdated": "تم تحديث الذاكرة",
+  "salesAssistant.streamingDraft": "مسودة — جارٍ التحقق من الأرقام…",
+  "salesAssistant.citations": "المصادر",
   "salesAssistant.liveInterim": "نص مؤقت أثناء الكلام — لم يُحفظ بعد",
   "salesAssistant.turnError.run_failed": "تعذّر إكمال هذا الرد.",
   "salesAssistant.turnError.unknown": "تعذّر إكمال هذا الرد — حاول مرة أخرى.",

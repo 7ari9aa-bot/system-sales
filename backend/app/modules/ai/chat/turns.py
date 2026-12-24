@@ -358,6 +358,9 @@ def build_structured_blocks(result) -> list[dict]:
                 "message": f"safe response: {result.guardrail_reason}",
             }
         )
+    citations = _citations_block(result)
+    if citations is not None:
+        blocks.append(citations)
     if result.saved_evidence_id or result.run_id:
         blocks.append(
             {
@@ -369,6 +372,47 @@ def build_structured_blocks(result) -> list[dict]:
             }
         )
     return blocks
+
+
+def _citations_block(result) -> dict | None:
+    """Which tools/evidence this answer actually rests on, server-built.
+
+    Citations are derived from the run's OWN tool calls (status ok) and
+    the typed facts they registered — never from the model's prose, so
+    an answer cannot cite a source it never read. Deduped, capped, and
+    absent entirely when no tool ran (a how-to answer cites nothing
+    rather than dressing up as evidence-backed).
+    """
+    items: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for call in getattr(result, "tool_calls_made", None) or []:
+        if not isinstance(call, dict) or call.get("status") != "ok":
+            continue
+        tool = str(call.get("name") or "").strip()
+        if not tool:
+            continue
+        key = (tool, "")
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append({"tool": tool, "label": tool.replace("_", " ")})
+    for fact in getattr(result, "facts", None) or []:
+        if not isinstance(fact, dict):
+            continue
+        source = str(fact.get("source") or "").strip()
+        label = str(fact.get("label_ar") or fact.get("metric") or "").strip()
+        # A fact with no source is not a citation: dressing its metric
+        # name up as a source ("refund_amount") invents provenance.
+        if not source:
+            continue
+        key = (source, label)
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append({"tool": source, "label": label or source.replace("_", " ")})
+    if not items:
+        return None
+    return {"type": "citations", "items": items[:8]}
 
 
 #: What a stored line that the inbound screen refused is replaced with in later turns. The note
@@ -779,13 +823,12 @@ async def run_chat_turn(
     # its own session — like the title upgrade below. It used to run inline
     # here, before the response was returned, so every signal turn made the
     # owner wait for an extra LLM round-trip on top of the answer. The
-    # trade-off is the notice: ``memory_updated`` on this response is now
-    # always empty (the memory still lands, and the Memory panel shows it) —
-    # a per-turn notice cannot ride a response that has already been sent.
-    # The field stays in the contract (``MessageOut.memory_updated``) so the
-    # frontend's notice path keeps working if a future path fills it again.
-    assistant.memory_updated = []
-    _schedule_memory_extraction(ctx, thread, user_row)
+    # notice no longer dies with the response: the background task
+    # persists what it saved onto THIS row (``memory_updated``), so the
+    # next list read shows "learned: …" under the answer it came from.
+    if not isinstance(getattr(assistant, "memory_updated", None), list):
+        assistant.memory_updated = []
+    _schedule_memory_extraction(ctx, thread, user_row, assistant_id=assistant.id)
     _schedule_title_upgrade(ctx, thread, user_row)
     return assistant
 
@@ -798,7 +841,7 @@ _TITLE_TASKS: set[asyncio.Task] = set()
 _MEMORY_TASKS: set[asyncio.Task] = set()
 
 
-def _schedule_memory_extraction(ctx, thread, user_row) -> None:
+def _schedule_memory_extraction(ctx, thread, user_row, *, assistant_id=None) -> None:
     """Extract one inferred memory in the background, on its own session.
 
     Mirrors ``_schedule_title_upgrade``: plain values are captured while the
@@ -821,13 +864,21 @@ def _schedule_memory_extraction(ctx, thread, user_row) -> None:
         async with get_sessionmaker()() as background:
             try:
                 await bind_tenant(background, tenant_id)
-                await extract_memories(
+                saved = await extract_memories(
                     background,
                     tenant_id,
                     user_id,
                     question=question,
                     agent_id=agent_id,
                 )
+                if saved and assistant_id is not None:
+                    # The visible learned-memory notice, persisted on the
+                    # answer row in the same transaction as the memory.
+                    from app.modules.ai.models import AIChatMessage
+
+                    row = await background.get(AIChatMessage, assistant_id)
+                    if row is not None and row.tenant_id == tenant_id:
+                        row.memory_updated = saved
                 await background.commit()
             except Exception:  # noqa: BLE001 — extraction is a nicety
                 logger.warning(

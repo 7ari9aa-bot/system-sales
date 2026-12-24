@@ -46,8 +46,9 @@ CONSENT_PURPOSES = frozenset({"service_messages", MARKETING_PURPOSE, "ai_process
 #
 # Only "marketing". A service message is the customer's own order/support
 # conversation, and refusing a shipping notification for lack of *marketing*
-# consent would be a serious regression; ai_processing/analytics are processing
-# consents, not send-time gates.
+# consent would be a serious regression. ai_processing is gated at
+# PROCESSING time (evaluate_ai_processing_consent), not send time;
+# analytics remains a recorded purpose with no gate yet.
 CONSENT_REQUIRED_PURPOSES = frozenset({MARKETING_PURPOSE})
 
 
@@ -101,6 +102,88 @@ _LATEST_CONSENT_STATUS = text(
 )
 
 
+def _channel_aliases(channel: str) -> list[str]:
+    """facebook/messenger are one Meta surface with two names (see above)."""
+    if channel in ("facebook", "messenger"):
+        return [channel, "messenger" if channel == "facebook" else "facebook"]
+    return [channel]
+
+
+async def _latest_consent_status(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    customer_id: uuid.UUID,
+    channel: str,
+    purpose: str,
+) -> str | None:
+    return (
+        await session.execute(
+            _LATEST_CONSENT_STATUS,
+            {
+                "tenant_id": tenant_id,
+                "customer_id": customer_id,
+                "channels": _channel_aliases(channel),
+                "purpose": purpose,
+            },
+        )
+    ).scalar_one_or_none()
+
+
+AI_PROCESSING_PURPOSE = "ai_processing"
+
+
+async def evaluate_ai_processing_consent(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    customer_id: uuid.UUID | None,
+    channel: str,
+) -> ConsentDecision:
+    """May the AI agent process this customer's messages at all?
+
+    The ``ai_processing`` purpose was recordable in the ledger but never
+    gated anything: a customer (or staff, on their behalf) could revoke
+    it and the agent kept reading and answering. Semantics mirror the
+    marketing gate's ledger but not its default: marketing requires an
+    affirmative grant, while AI processing is part of the service
+    conversation the customer started, so NO record means allowed and
+    only an explicit latest ``revoked`` blocks. Requiring a grant would
+    silence the agent for every existing customer overnight. A blocked
+    turn must hand over to a human — never silence, never a model call.
+    """
+    if customer_id is None:
+        return ConsentDecision(
+            allowed=True,
+            reason="no customer identity to hold an ai_processing consent",
+            purpose=AI_PROCESSING_PURPOSE,
+            channel=channel,
+            required=False,
+        )
+    status = await _latest_consent_status(
+        session,
+        tenant_id,
+        customer_id=customer_id,
+        channel=channel,
+        purpose=AI_PROCESSING_PURPOSE,
+    )
+    if status == "revoked":
+        return ConsentDecision(
+            allowed=False,
+            reason=f"ai_processing consent revoked for channel {channel!r}",
+            purpose=AI_PROCESSING_PURPOSE,
+            channel=channel,
+            required=True,
+        )
+    return ConsentDecision(
+        allowed=True,
+        reason=f"ai_processing consent state: {status or 'no consent on record'}",
+        purpose=AI_PROCESSING_PURPOSE,
+        channel=channel,
+        required=True,
+    )
+
+
 async def evaluate_outbound_consent(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -124,19 +207,9 @@ async def evaluate_outbound_consent(
             required=False,
         )
 
-    status = (
-        await session.execute(
-            _LATEST_CONSENT_STATUS,
-            {
-                "tenant_id": tenant_id,
-                "customer_id": customer_id,
-                "channels": [channel, "messenger" if channel == "facebook" else "facebook"]
-                if channel in ("facebook", "messenger")
-                else [channel],
-                "purpose": resolved,
-            },
-        )
-    ).scalar_one_or_none()
+    status = await _latest_consent_status(
+        session, tenant_id, customer_id=customer_id, channel=channel, purpose=resolved
+    )
 
     if status == "granted":
         return ConsentDecision(
@@ -166,6 +239,8 @@ __all__ = [
     "MARKETING_PURPOSE",
     "ConsentDecision",
     "evaluate_outbound_consent",
+    "evaluate_ai_processing_consent",
+    "AI_PROCESSING_PURPOSE",
     "purpose_requires_consent",
     "validate_purpose",
 ]

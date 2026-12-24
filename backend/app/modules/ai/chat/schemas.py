@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.modules.ai.chat.trace import client_trace
 from app.modules.analytics.contracts import Finding
@@ -120,8 +120,21 @@ class RefsBlock(BaseModel):
     run_id: uuid.UUID | None = None
 
 
+class CitationItem(BaseModel):
+    #: The tool/evidence source the fact came from (server-derived).
+    tool: str
+    label: str
+
+
+class CitationsBlock(BaseModel):
+    """Sources this answer rests on, built from the run's tool calls."""
+
+    type: Literal["citations"]
+    items: list[CitationItem]
+
+
 Blocks = Annotated[
-    TextBlock | KpiBlock | ChartBlock | FindingsBlock | NoticeBlock | RefsBlock,
+    TextBlock | KpiBlock | ChartBlock | FindingsBlock | NoticeBlock | RefsBlock | CitationsBlock,
     Field(discriminator="type"),
 ]
 
@@ -148,10 +161,26 @@ class MessageOut(BaseModel):
     # row is what knows, so a reader can mark spoken lines without parsing the conversation.
     modality: str | None = None
     # Memories the post-turn extraction saved for this answer (B6): [{id, content}].
-    # Empty on every read that is not the turn that saved them — the frontend shows the
-    # "Memory updated" notice from this list on the send/stream/retry response only.
+    # Persisted on the row, so the "Memory updated" notice shows on list
+    # reads too, not only on the response of the turn that saved them.
     memory_updated: list[dict] = Field(default_factory=list)
+    # Who wrote a user turn (null on assistant rows / pre-attribution rows).
+    # author_name is resolved by the list route; a thread the owner reads
+    # but did not write must say whose words these are.
+    author_user_id: uuid.UUID | None = None
+    author_name: str | None = None
+    # Stored rows are validated by construction (the numbers gate ran
+    # before commit). Streamed delta frames carry validated=False; this
+    # flag is the same affordance on the final message.
+    validated: bool = True
     created_at: datetime
+
+    @field_validator("memory_updated", mode="before")
+    @classmethod
+    def _memory_updated_list(cls, value):
+        # The column is nullable (rows predating the notice); the wire
+        # contract is always a list. Never mutate the ORM row on read.
+        return value if isinstance(value, list) else []
 
     @model_validator(mode="after")
     def _strip_reasoning_from_trace(self):
@@ -168,6 +197,10 @@ class MessageOut(BaseModel):
 class MessageSendRequest(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
     idempotency_key: str | None = Field(default=None, max_length=64)
+    #: Where the owner is standing in the app ("/inventory", …). A
+    #: ranking hint for system-knowledge retrieval, never an authority;
+    #: validated to a plain in-app path so it cannot smuggle a URL.
+    current_path: str | None = Field(default=None, max_length=200, pattern=r"^/[A-Za-z0-9/_-]*$")
     #: One photo the owner uploaded for the assistant (the same upload the
     #: voice visual deck uses). Resolved server-side, tenant-scoped, into
     #: the turn's visual context — chat and voice see the same picture.

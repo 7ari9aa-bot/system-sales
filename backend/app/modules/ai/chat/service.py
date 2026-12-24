@@ -101,7 +101,21 @@ async def list_threads(
     if not _is_tenant_owner(ctx):
         stmt = stmt.where(AIChatThread.created_by_user_id == ctx.user.id)
     if search:
-        stmt = stmt.where(AIChatThread.title.ilike(like_pattern(search.strip()), escape="\\"))
+        # Title OR message content: a thread the owner remembers by what
+        # was SAID in it ("اللي سألت فيه عن المرتجعات") was unfindable
+        # when the auto-title named something else. The EXISTS is
+        # tenant-scoped like every other read here.
+        pattern = like_pattern(search.strip())
+        content_hit = (
+            select(AIChatMessage.id)
+            .where(
+                AIChatMessage.tenant_id == ctx.tenant_id,
+                AIChatMessage.thread_id == AIChatThread.id,
+                AIChatMessage.content.ilike(pattern, escape="\\"),
+            )
+            .exists()
+        )
+        stmt = stmt.where(AIChatThread.title.ilike(pattern, escape="\\") | content_hit)
     if before is not None:
         stmt = stmt.where(AIChatThread.updated_at < before)
     stmt = stmt.order_by(AIChatThread.updated_at.desc()).limit(cap)
@@ -212,6 +226,20 @@ async def append_user_message(
             details={"reason": "thread_not_active", "status": status},
         )
 
+    # No invisible continuation: a tenant owner may READ a staff member's
+    # thread (oversight), but posting into it made the owner's words
+    # indistinguishable from the creator's — the history the model and
+    # the staff member later read attributed them to the wrong person.
+    # Only the creator continues a thread; anyone else starts their own.
+    creator_id = getattr(thread, "created_by_user_id", None)
+    author_id = getattr(getattr(ctx, "user", None), "id", None)
+    if creator_id is not None and author_id is not None and creator_id != author_id:
+        raise ConflictError(
+            "this thread belongs to another team member; start your own "
+            "thread instead of continuing theirs",
+            details={"reason": "thread_not_yours"},
+        )
+
     next_seq = (
         await session.execute(
             select(func.coalesce(func.max(AIChatMessage.sequence_no), 0)).where(
@@ -234,6 +262,7 @@ async def append_user_message(
         input_modality=input_modality,
         voice_session_id=voice_session_id,
         transcript_status=transcript_status,
+        author_user_id=author_id,
     )
     session.add(row)
     thread.last_message_at = func.now()

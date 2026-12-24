@@ -100,6 +100,11 @@ async def _chat_turn_input(session, ctx, thread, body) -> AssistantTurnInput:
         modality=TEXT,
         visual_context=visual_context,
         visual_image_urls=visual_image_urls,
+        # Page context: where the owner is standing. The schema already
+        # constrained it to a plain in-app path; retrieval treats it as
+        # a ranking hint only. It was accepted by every layer below and
+        # never set by this router, so the hint never fired.
+        current_path=getattr(body, "current_path", None),
     )
 
 
@@ -337,11 +342,36 @@ async def _with_modality(ctx, rows) -> list[SalesChatMessageOut]:
     except Exception:  # noqa: BLE001 - the conversation is more important than the label
         logger.warning("chat.modality_read_failed tenant=%s", ctx.tenant_id, exc_info=True)
         spoken = {}
+    # Author attribution: resolve display names for user turns so a
+    # thread read by someone other than its writer names whose words
+    # these are. Direct SQL on users (no identity import — boundary
+    # ratchet), best-effort like the modality read above.
+    author_names: dict = {}
+    author_ids = {row.author_user_id for row in rows if getattr(row, "author_user_id", None)}
+    if author_ids:
+        try:
+            from sqlalchemy import text as _text
+
+            found = (
+                await ctx.session.execute(
+                    _text("SELECT id, full_name FROM users WHERE id = ANY(:ids)"),
+                    {"ids": list(author_ids)},
+                )
+            ).all()
+            author_names = {row_id: name for row_id, name in found}
+        except Exception:  # noqa: BLE001 — attribution label, not the conversation
+            logger.warning("chat.author_read_failed tenant=%s", ctx.tenant_id, exc_info=True)
     out = []
     for row in rows:
         message = SalesChatMessageOut.model_validate(row)
+        update = {}
         modality = spoken.get(row.id)
-        out.append(message.model_copy(update={"modality": modality}) if modality else message)
+        if modality:
+            update["modality"] = modality
+        author_name = author_names.get(getattr(row, "author_user_id", None))
+        if author_name:
+            update["author_name"] = author_name
+        out.append(message.model_copy(update=update) if update else message)
     return out
 
 
@@ -425,9 +455,16 @@ async def send_sales_chat_message(
 
 
 class SalesChatStreamDelta(BaseModel):
-    """The ``data:`` payload of a ``delta`` frame: one piece of the answer."""
+    """The ``data:`` payload of a ``delta`` frame: one piece of the answer.
+
+    ``validated`` is False on every delta: streamed text has NOT passed
+    the numbers/grounding gate yet, and the client must be able to say
+    so (draft affordance) instead of presenting it as the final answer.
+    The ``done`` frame's stored message carries ``validated: true``.
+    """
 
     text: str
+    validated: bool = False
 
 
 class SalesChatStreamError(BaseModel):
@@ -484,7 +521,7 @@ async def stream_sales_chat_message(
     queue: asyncio.Queue = asyncio.Queue()
 
     async def on_delta(text: str) -> None:
-        await queue.put(("delta", {"text": text}))
+        await queue.put(("delta", {"text": text, "validated": False}))
 
     async def run() -> None:
         try:

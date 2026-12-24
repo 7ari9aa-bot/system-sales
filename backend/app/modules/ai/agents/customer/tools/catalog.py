@@ -397,7 +397,17 @@ async def _search_catalog_unified(
         total_is_minimum = result.truncated or len(result.hits) >= fetch_limit
         ordered = ordered[:limit]
     else:
-        total_matches = max(len(ordered), result.candidates_considered)
+        # E13 honesty: candidates_considered counts pre-filter
+        # candidates (inactive/withdrawn variants included), so
+        # max(len, candidates) presented a number larger than anything
+        # the customer could be shown as the total. Count distinct
+        # sellable PRODUCTS actually in the fetched window — the same
+        # semantics as the out-of-stock-hidden branch — and flag the
+        # total as a minimum when the fetch window filled/truncated,
+        # because more matches may sit beyond the cap.
+        total_matches = len({variant.product_id for variant, _ in ordered})
+        total_is_minimum = result.truncated or len(result.hits) >= fetch_limit
+        ordered = ordered[:limit]
     prices = (
         await _unit_prices(session, tenant_id, [variant for variant, _ in ordered])
         if show_prices
@@ -412,6 +422,11 @@ async def _search_catalog_unified(
                 "variant_id": str(variant.id),
                 "product_id": str(variant.product_id),
                 "title": variant.title or product_title,
+                # The product's own name: variant.title is often just
+                # the size ("M"), so without this the model never sees
+                # what the product IS — and entity grounding rightly
+                # refuses a material/colour word from its name.
+                "product_title": product_title,
                 "sku": variant.sku,
                 # The variant's identity: without it two sizes/colours of
                 # one title are indistinguishable and prices swap freely.
@@ -428,6 +443,15 @@ async def _search_catalog_unified(
     }
     if not ordered:
         out["hint"] = "مفيش مطابق — جرب كلمة واحدة بس، أو تهجئة مختلفة للكلمة، أو شيل الفلاتر."
+    elif total_is_minimum and len(ordered) < limit:
+        # The fetch window filled but drops left a short page: in-stock
+        # matches may exist beyond the cap. Say so instead of letting
+        # the model present this page as everything there is.
+        out["results_may_be_incomplete"] = True
+        out["hint"] = (
+            "دي مش كل النتائج بالضرورة — فيه مطابقات تانية ممكن تكون بره "
+            "نطاق البحث الحالي، جرّب تضيّق البحث بكلمة أو فلتر."
+        )
     return out
 
 
@@ -680,6 +704,11 @@ async def _search_catalog(
                 "variant_id": str(variant.id),
                 "product_id": str(variant.product_id),
                 "title": variant.title or product_title,
+                # The product's own name: variant.title is often just
+                # the size ("M"), so without this the model never sees
+                # what the product IS — and entity grounding rightly
+                # refuses a material/colour word from its name.
+                "product_title": product_title,
                 "sku": variant.sku,
                 # The variant's identity (size/colour): without it the
                 # model cannot tell two variants of one title apart.
