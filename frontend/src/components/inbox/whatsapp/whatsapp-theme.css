@@ -14,6 +14,7 @@
   --wa-bubble-out-inner: #cfe9ca; /* a document card inside an outgoing bubble */
   --wa-bubble-in: #ffffff;
   --wa-text: #111b21;
+  --wa-text-primary: #111b21;
   --wa-text-secondary: #5b6b76; /* WhatsApp's #667781 is 4.29:1 on the hover grey; this clears 4.5:1 on every light surface */
   --wa-text-icon: #54656f;
   --wa-text-faint: #8696a0;
@@ -51,6 +52,7 @@
   --wa-bubble-out-inner: #025144;
   --wa-bubble-in: #202c33;
   --wa-text: #e9edef;
+  --wa-text-primary: #e9edef;
   --wa-text-secondary: #8696a0;
   --wa-text-icon: #aebac1;
   --wa-text-faint: #8696a0;

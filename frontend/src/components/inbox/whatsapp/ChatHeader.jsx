@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { BackIcon, ClockIcon, MoreIcon, SearchIcon } from "./icons";
+import { BackIcon, ClockIcon, MoreIcon, MuteIcon, PushPinIcon, SearchIcon } from "./icons";
 import ChatListMenu from "./ChatListMenu";
 import { displayPhone } from "./contactInfo";
 import { headerSubtitle, replyWindow } from "./replyWindow";
@@ -58,8 +58,8 @@ export default function ChatHeader({
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-3">
             <span dir="auto" data-testid="header-name" className="truncate text-[16px] font-normal leading-[21px] text-[color:var(--wa-text)]">{conversation.customer}</span>
-            {conversation.pinnedAt && <span title={w.pinned} role="img" aria-label={w.pinned} className="text-[color:var(--wa-text-faint)]">📌</span>}
-            {isMuted(conversation) && <span title={w.muted} role="img" aria-label={w.muted} className="text-[color:var(--wa-text-faint)]">🔇</span>}
+            {conversation.pinnedAt && <span title={w.pinned} role="img" aria-label={w.pinned} className="text-[color:var(--wa-text-faint)]"><PushPinIcon size={14} /></span>}
+            {isMuted(conversation) && <span title={w.muted} role="img" aria-label={w.muted} className="text-[color:var(--wa-text-faint)]"><MuteIcon size={14} /></span>}
           </span>
           {subtitle && (
             <span data-testid="header-subtitle" data-window={windowInfo.state} dir="auto" className={cn("flex items-center gap-1 truncate text-[13px]", warn ? "text-[color:var(--wa-warn)]" : "text-[color:var(--wa-text-secondary)]")}>
