@@ -19,10 +19,6 @@ WriteCtx = Annotated[TenantContext, Depends(require_permission("customers:write"
 ReadCtx = Annotated[TenantContext, Depends(require_permission("customers:read"))]
 SettingsReadCtx = Annotated[TenantContext, Depends(require_permission("settings:read"))]
 
-# The contact report renames a phone before it reports it, and §146 redacts by
-# FIELD NAME — so the renamed ones have to be listed alongside PII_FIELDS.
-_EXTRA_PHONE_FIELDS = frozenset({"legacy_raw", "suspected_phone", "canonical_phone"})
-
 
 def _customer_summary(customer, *, permission_codes: set[str] | None = None) -> dict:
     """Serialize a customer — §146: PII fields redacted without pii:read permission."""
@@ -42,24 +38,6 @@ def _customer_summary(customer, *, permission_codes: set[str] | None = None) -> 
     if permission_codes is None:
         return raw
     return redact_customer(raw, permission_codes=permission_codes)
-
-
-def _redact_issue_item(item: dict, ctx: TenantContext) -> dict:
-    """§146 on a queue item — every phone column, including the ones the
-    backfill RENAMED (``legacy_raw``/``suspected_phone``/``canonical_phone``),
-    redacted unless the caller holds ``pii:read``. The redaction set is only
-    applied when it must be: ``redact_fields`` with an explicit set redacts
-    UNCONDITIONALLY, so passing it for a ``pii:read`` caller would hide the
-    very values the operator is there to judge."""
-    from app.core.field_auth import PII_FIELDS, redact_fields
-
-    if "pii:read" in ctx.permission_codes:
-        return dict(item)
-    return redact_fields(
-        item,
-        permission_codes=ctx.permission_codes,
-        fields_to_redact=PII_FIELDS | _EXTRA_PHONE_FIELDS,
-    )
 
 
 def _canonicalize_contact_fields(fields: dict) -> dict:

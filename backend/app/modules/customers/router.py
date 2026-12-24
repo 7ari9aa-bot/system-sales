@@ -20,10 +20,6 @@ from app.modules.customers.routers._deps import (  # noqa: F401
     WriteCtx,
     _canonicalize_contact_fields,
     _customer_summary,
-    _redact_issue_item,
-)
-from app.modules.customers.routers.customers import (
-    list_contact_data_issues as list_contact_data_issues,
 )
 
 # Re-export from the routers sub-package.
@@ -56,9 +52,7 @@ from app.modules.customers.routers.integrations import (
 )
 from app.modules.customers.schemas import (  # noqa: F401
     ArchiveBody,
-    ContactIssueResolution,
     CustomerUpdate,
-    MergeBody,
     NoteBody,
     TagBody,
 )

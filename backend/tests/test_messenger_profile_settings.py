@@ -1,4 +1,4 @@
-"""Messenger Platform settings: greeting, Get Started, menu, ice breakers, labels.
+"""Messenger Platform settings: greeting, Get Started, menu, ice breakers.
 
 Verified before building: nothing in the backend touched /me/messenger_profile at all, so none of
 these settings had a lifecycle. Each test pins the exact JSON Meta documents.
@@ -84,19 +84,6 @@ async def test_metas_limits_are_enforced_before_the_call():
         with pytest.raises(ValidationError):
             await MessengerProfile().set_greeting(http, token=TOKEN, text="x" * 161)
     assert seen == []
-
-
-@pytest.mark.asyncio
-async def test_labels_go_on_the_conversation_and_removal_uses_fields():
-    seen, transport = _record()
-    profile = MessengerProfile()
-    async with httpx.AsyncClient(transport=transport) as http:
-        await profile.add_labels(http, token=TOKEN, psid="PSID1", labels=["VIP"])
-        await profile.remove_labels(http, token=TOKEN, psid="PSID1", labels=["VIP"])
-    assert json.loads(seen[0].content) == {"custom_labels": ["VIP"]}
-    assert seen[0].url.path.endswith("/PSID1/custom_labels")
-    assert seen[1].method == "DELETE"
-    assert seen[1].url.params["fields"] == "VIP"
 
 
 @pytest.mark.asyncio

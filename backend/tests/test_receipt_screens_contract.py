@@ -2,7 +2,8 @@
 
 The shop profile and the printed-invoice screens are drawn from the settings engine: they list the
 settings that are enforced and settable shop-wide. These tests pin the lists the screens ask for
-(frontend: ShopProfileForm / PrintAndBarcodeSettings) against the engine and the receipt, so a
+(frontend: ShopProfileForm, and the redesign ReceiptSettings + AdvancedBarcodeSettings print keys)
+against the engine and the receipt, so a
 setting that stops being enforced, or a receipt key nobody can edit, fails here instead of leaving
 an owner with a field that does nothing.
 """
@@ -20,19 +21,28 @@ from app.modules.settings.registry import ENFORCED_KEYS, REGISTRY, Scope
 from app.modules.settings.service import SettingsService
 from tests._pos_helpers import till
 
-SCREENS = Path(__file__).resolve().parents[2] / "frontend/src/cashier/components/settings"
+FRONTEND = Path(__file__).resolve().parents[2] / "frontend/src"
+SCREENS = FRONTEND / "cashier/components/settings"
+REDESIGN = FRONTEND / "pages/settings/redesign"
 
 
-def _keys_in(screen: str, name: str) -> list[str]:
+def _keys_in(screen: Path, name: str) -> list[str]:
     """The key list a screen file declares, read from the source so the two cannot drift apart."""
-    text = (SCREENS / screen).read_text(encoding="utf-8")
-    block = re.search(rf"export const {name} = \[(.*?)\];", text, re.S)
-    assert block, f"{screen} no longer declares {name}"
+    text = screen.read_text(encoding="utf-8")
+    block = re.search(rf"(?:export )?const {name} = \[(.*?)\];", text, re.S)
+    assert block, f"{screen.name} no longer declares {name}"
     return re.findall(r'"([a-z_.0-9]+)"', block.group(1))
 
 
-PROFILE = _keys_in("ShopProfileForm.jsx", "SHOP_PROFILE_KEYS")
-PRINT = _keys_in("PrintAndBarcodeSettings.jsx", "PRINT_KEYS")
+PROFILE = _keys_in(SCREENS / "ShopProfileForm.jsx", "SHOP_PROFILE_KEYS")
+# The duplicate cashier PrintAndBarcodeSettings screen was removed 2026-12-23:
+# the live homes are the redesign receipt page and the barcode page.
+PRINT = [
+    key
+    for key in _keys_in(REDESIGN / "ReceiptSettings.jsx", "RECEIPT_KEYS")
+    + _keys_in(REDESIGN / "AdvancedBarcodeSettings.jsx", "BARCODE_KEYS")
+    if key.startswith("print.")
+]
 
 
 @pytest.mark.parametrize("key", [*PROFILE, *PRINT])
@@ -71,7 +81,10 @@ def _keys_homed_to_business_policies() -> set[str]:
 
 def test_no_receipt_setting_is_missing_from_the_screens() -> None:
     """A key the receipt reads must be editable somewhere."""
-    offered = set(PROFILE) | set(PRINT) | _keys_homed_to_business_policies()
+    # print.show_logo has no designed control; it is editable in the full
+    # registry editor (/settings/registry embeds UnifiedSettings, which
+    # renders every registry definition grouped by domain).
+    offered = set(PROFILE) | set(PRINT) | _keys_homed_to_business_policies() | {"print.show_logo"}
     missing = set(RECEIPT_KEYS) - offered
     assert not missing, f"the receipt reads {sorted(missing)} but no screen offers them"
 

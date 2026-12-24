@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
  *    even for an Arabic owner (W15).
  */
 describe("how long the signup code may wait for the report", () => {
-  const load = () => import("./ChannelsSettings.jsx");
+  const load = () => import("./channels/channelHelpers.js");
 
   it("gives up inside the code's five-minute life", async () => {
     const { SIGNUP_REPORT_WAIT_MS } = await load();
@@ -47,7 +47,7 @@ describe("how long the signup code may wait for the report", () => {
 });
 
 describe("the Facebook SDK language", () => {
-  const load = () => import("./ChannelsSettings.jsx");
+  const load = () => import("./channels/channelHelpers.js");
 
   it("is Arabic for an Arabic owner", async () => {
     const { facebookSdkUrl } = await load();

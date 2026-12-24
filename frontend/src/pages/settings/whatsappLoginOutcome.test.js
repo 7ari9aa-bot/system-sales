@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
  */
 describe("whatsappLoginOutcome", () => {
   it("hands over the authorization code when Facebook returned one", async () => {
-    const { whatsappLoginOutcome } = await import("./ChannelsSettings.jsx");
+    const { whatsappLoginOutcome } = await import("./channels/channelHelpers.js");
     expect(whatsappLoginOutcome({ authResponse: { code: "abc" } }, true)).toEqual({ code: "abc" });
   });
 
@@ -20,7 +20,7 @@ describe("whatsappLoginOutcome", () => {
     ["no answer object at all", undefined],
     ["an empty code", { authResponse: { code: "" } }],
   ])("frees the button at once when %s, with a reason the owner can act on", async (_n, response) => {
-    const { whatsappLoginOutcome } = await import("./ChannelsSettings.jsx");
+    const { whatsappLoginOutcome } = await import("./channels/channelHelpers.js");
     for (const isAr of [true, false]) {
       const out = whatsappLoginOutcome(response, isAr);
       expect(out.code).toBeUndefined();
@@ -30,7 +30,7 @@ describe("whatsappLoginOutcome", () => {
   });
 
   it("tells the owner a stuck Meta message is the Meta app's setup, not this page", async () => {
-    const { whatsappLoginOutcome } = await import("./ChannelsSettings.jsx");
+    const { whatsappLoginOutcome } = await import("./channels/channelHelpers.js");
     expect(whatsappLoginOutcome(undefined, false).error.message).toMatch(/can't onboard customers/i);
     expect(whatsappLoginOutcome(undefined, true).error.message).toMatch(/تأهيل العملاء/);
   });
@@ -38,7 +38,7 @@ describe("whatsappLoginOutcome", () => {
 
 describe("connectingHint", () => {
   it("says nothing while the connect is young, then points at the Meta app once it has run long", async () => {
-    const { connectingHint } = await import("./ChannelsSettings.jsx");
+    const { connectingHint } = await import("./channels/channelHelpers.js");
     expect(connectingHint(5_000, "whatsapp", false)).toBe("");
     const late = connectingHint(60_000, "whatsapp", false);
     expect(late).toMatch(/Meta/);
@@ -47,7 +47,7 @@ describe("connectingHint", () => {
   });
 
   it("only speaks for WhatsApp, whose window gives no signal while it sits on a Meta message", async () => {
-    const { connectingHint } = await import("./ChannelsSettings.jsx");
+    const { connectingHint } = await import("./channels/channelHelpers.js");
     for (const id of ["facebook", "messenger", "instagram"]) expect(connectingHint(600_000, id, false)).toBe("");
   });
 });

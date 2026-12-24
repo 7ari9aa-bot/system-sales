@@ -15,16 +15,9 @@ from __future__ import annotations
 # Re-export every public symbol from the services sub-package so all
 # existing imports resolve without changes.
 from app.modules.customers.services._common import (  # noqa: F401
-    _BACKFILL_KEY,
-    _ISSUE_MARK_KEYS,
-    _ISSUE_RESOLUTIONS,
     _RESOLVE_ATTEMPTS,
-    ISSUE_CANONICAL_COLLISION,
-    ISSUE_LEGACY_DEFAULT,
     _canonical_or_raw,
-    _contact_flag,
     _now,
-    _open_contact_issues,
 )
 from app.modules.customers.services.customer import CustomerService  # noqa: F401
 from app.modules.customers.services.merge import IdentityMergeService  # noqa: F401

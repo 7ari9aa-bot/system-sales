@@ -1,6 +1,6 @@
-# Messenger: policy enforcement and conversation labels
+# Messenger: policy enforcement
 
-Two Messenger gaps from the report, both closed in the same place the rest of Messenger lives
+A Messenger gap from the report, closed in the same place the rest of Messenger lives
 (`gateway/messenger.py`, `routers/messenger_profile.py`) so Messenger stays its own FIHRIST function
 with its own `pages_messaging` permission.
 
@@ -27,30 +27,14 @@ Rules the hook keeps:
 * the notification is written through the Page activity feed with the event's own timestamp in the
   dedup key, so Meta's multi-day retries update one row instead of nagging the owner per delivery.
 
-## Conversation labels
-
-Meta keeps a label on the thread itself (`custom_labels` on the PSID), so two staff members on two
-devices see the same label, and the owner's Meta inbox sees it too.
-
-| Route | What it does |
-|---|---|
-| `POST /api/v1/messenger/labels/{conversation_id}` | attach labels to one thread |
-| `DELETE /api/v1/messenger/labels/{conversation_id}` | remove labels from one thread |
-
-The PSID is read from the conversation's own Messenger identity (`customer_identities`), never from
-the request body, unless the caller names one explicitly — a PSID typed into a request could label
-somebody else's thread, and the Page token has the power to do it. The permission is checked
-**before** the thread is looked up, so a caller without `pages_messaging` is told that, not whether
-the id exists.
-
 ## Tests
 
 * `tests/test_messenger_policy_enforcement.py` — both field spellings, an action-less event ignored,
   BLOCK restricts an active channel and notifies, WARN records without restricting, a disconnected
   channel is not moved, a redelivery keeps one dedup key.
-* `tests/test_messenger_profile_routes.py` — labels reach the conversation's own PSID, removal sends
-  the names as `fields`, an empty list never leaves the server, and a missing `pages_messaging` is a
-  `403` with no Meta call.
+* `tests/test_messenger_profile_routes.py` — profile settings read/write/clear against Meta, and a
+  missing `pages_messaging` is a `403` with no Meta call. (Conversation labels were removed
+  2026-12-23: no client ever called them.)
 
 ## Referral / ad context
 
