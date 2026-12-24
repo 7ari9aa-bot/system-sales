@@ -197,6 +197,21 @@ async def append_user_message(
                 await session.flush()
             return existing, False
 
+    # An archived (or deleted) thread accepts no NEW turn — chat or voice,
+    # this is the one writer both carriers share. Archiving used to be
+    # cosmetic: the next message silently continued the thread the owner
+    # had put away. An idempotent replay above still returns its row, so a
+    # retried submit of an already-recorded turn is not an error; restore
+    # the thread (archived -> active) to continue it.
+    # getattr: real rows always carry status; lightweight test doubles
+    # for the lock/sequence contract may not, and they are not archived.
+    status = getattr(thread, "status", "active")
+    if status != "active":
+        raise ConflictError(
+            f"thread is {status}; restore it before sending another message",
+            details={"reason": "thread_not_active", "status": status},
+        )
+
     next_seq = (
         await session.execute(
             select(func.coalesce(func.max(AIChatMessage.sequence_no), 0)).where(

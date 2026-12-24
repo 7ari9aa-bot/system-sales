@@ -3449,8 +3449,13 @@ class PosService(PosReceiptReads):
         since: date,
         until: date,
         limit: int = 20,
+        workspace_id: UUID | str | None = None,
     ) -> list[dict]:
         """Best sellers over ``[since, until]`` (shop days, inclusive), ranked by net revenue.
+
+        ``workspace_id`` (the assistant's validated scope) excludes rows
+        pinned to another workspace; NULL-workspace rows are tenant-wide
+        and stay visible, matching the SI scope predicate contract.
 
         Per variant, straight from the order lines of ``sale`` receipts: quantity and revenue (the
         line's NET after the cashier's discount), minus what was RETURNED in the same window, so a
@@ -3497,6 +3502,16 @@ class PosService(PosReceiptReads):
                     # counting it here ranked a product nobody kept as a hit.
                     Order.status.notin_(("cancelled", "draft")),
                     Order.deleted_at.is_(None),
+                    *(
+                        [
+                            or_(
+                                PosReceipt.workspace_id.is_(None),
+                                PosReceipt.workspace_id == workspace_id,
+                            )
+                        ]
+                        if workspace_id is not None
+                        else []
+                    ),
                 )
                 .order_by(PosReceipt.order_id, OrderItem.id)
             )
@@ -3543,6 +3558,16 @@ class PosService(PosReceiptReads):
                         PosReturnLine.tenant_id == tenant_id,
                         PosReceipt.issued_at >= lo,
                         PosReceipt.issued_at < hi,
+                        *(
+                            [
+                                or_(
+                                    PosReturnLine.workspace_id.is_(None),
+                                    PosReturnLine.workspace_id == workspace_id,
+                                )
+                            ]
+                            if workspace_id is not None
+                            else []
+                        ),
                     )
                     .group_by(PosReturnLine.variant_id)
                 )
