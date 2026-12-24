@@ -257,6 +257,13 @@ class TurnOutcome:
     # itself; this field is only for exits the model never sees.
     handover_reason: str | None = None
     handover_note: str | None = None
+    # WhatsApp dressing derived from this turn's tool evidence (size
+    # buttons/list, a product card). Never a sale: a tap returns as an
+    # ordinary inbound message. See interactive_reply.py.
+    interactive: dict | None = None
+    interactive_preview: str | None = None
+    interactive_sizes: list[str] = field(default_factory=list)
+    product_card_variant_id: str | None = None
 
 
 #: §12.5: the classifier's handoff verdicts, exactly as they surface in a
@@ -708,6 +715,20 @@ async def run_customer_turn(
     # the conversation moves even if the model's own reply was vague.
     image_handoff = _image_handoff_reason(result.tool_calls_made)
 
+    from app.modules.ai.agents.customer.interactive_reply import derive_interactive_reply
+
+    dressing = (
+        derive_interactive_reply(
+            channel=params.channel,
+            inbound_text=params.body,
+            reply_text=reply,
+            tool_calls_made=result.tool_calls_made,
+            lang="en" if (params.customer_locale or "").startswith("en") else "ar",
+        )
+        if reply and not blocked_reason
+        else None
+    )
+
     return TurnOutcome(
         reply=reply,
         media=result.media,
@@ -729,4 +750,8 @@ async def run_customer_turn(
         run_id=result.run_id,
         handover_reason="policy" if image_handoff else None,
         handover_note=f"image:{image_handoff}" if image_handoff else None,
+        interactive=dressing.spec if dressing else None,
+        interactive_preview=dressing.preview if dressing else None,
+        interactive_sizes=dressing.sizes if dressing else [],
+        product_card_variant_id=dressing.product_card_variant_id if dressing else None,
     )

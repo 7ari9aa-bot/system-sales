@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const EMOJI_CATEGORIES = [
+export const EMOJI_CATEGORIES = [
   {
     id: "smileys",
     name: "Smileys",

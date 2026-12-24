@@ -4,8 +4,8 @@ import { fileExtension, fileNameOf, parseContact, parseLocation } from "./messag
 import { cn } from "@/lib/utils";
 
 const WORDS = {
-  ar: { orderTitle: "طلب من الكتالوج", orderQty: "الكمية", orderUnreadable: "{n} سطر لم نستطع قراءته. راجع الطلب مع العميل.", orderNote: "ملاحظة العميل", orderTotal: "الإجمالي بسعر المحل", orderUnknown: "صنف غير معروف في منتجاتك", orderStock: "المخزون", orderShown: "السعر الظاهر للعميل", choices: "الخيارات", location: "الموقع", contact: "جهة اتصال", document: "مستند", download: "تنزيل", open: "فتح", saveAs: "حفظ باسم...", video: "فيديو", play: "تشغيل الفيديو", sticker: "ملصق", buttonReply: "ردّ بزر", listReply: "اختيار من قائمة", unsupported: "رسالة غير مدعومة. افتحها من تطبيق واتساب على الهاتف.", photoFailed: "تعذّر تحميل الصورة", mediaFailed: "تعذّر تحميل الملف", photo: "صورة", noNumber: "بدون رقم" , voiceCall: "مكالمة صوتية", missedCall: "مكالمة صوتية فائتة", noAnswer: "لا رد", callRecording: "تسجيل المكالمة", callTranscript: "نص المكالمة", callAvailable: "متاح لدى Meta لفترة محدودة", callNotAnswerable: "الرد من FIHRIST غير متاح بعد", min: "دقيقة", mins: "دقائق", sec: "ثانية" },
-  en: { orderTitle: "Catalog order", orderQty: "Qty", orderUnreadable: "{n} line(s) could not be read. Check the order with the customer.", orderNote: "Customer note", orderTotal: "Total at shop price", orderUnknown: "Not in your products", orderStock: "Stock", orderShown: "Price shown to customer", choices: "Choices", location: "Location", contact: "Contact", document: "Document", download: "Download", open: "Open", saveAs: "Save as...", video: "Video", play: "Play video", sticker: "Sticker", buttonReply: "Button reply", listReply: "List choice", unsupported: "This message type is not supported. Open it in the WhatsApp app on your phone.", photoFailed: "Could not load the photo", mediaFailed: "Could not load the file", photo: "Photo", noNumber: "No number", voiceCall: "Voice call", missedCall: "Missed voice call", noAnswer: "No answer", callRecording: "Call recording", callTranscript: "Call transcript", callAvailable: "Available at Meta for a limited time", callNotAnswerable: "Answering in FIHRIST is not available yet", min: "min", mins: "min", sec: "sec" },
+  ar: { viewProduct: "عرض المنتج", viewItems: "عرض المنتجات", viewCatalog: "عرض الكتالوج", sendLocation: "إرسال الموقع", orderTitle: "طلب من الكتالوج", orderQty: "الكمية", orderUnreadable: "{n} سطر لم نستطع قراءته. راجع الطلب مع العميل.", orderNote: "ملاحظة العميل", choices: "الخيارات", location: "الموقع", contact: "جهة اتصال", document: "مستند", download: "تنزيل", open: "فتح", saveAs: "حفظ باسم...", video: "فيديو", play: "تشغيل الفيديو", sticker: "ملصق", buttonReply: "ردّ بزر", listReply: "اختيار من قائمة", unsupported: "رسالة غير مدعومة. افتحها من تطبيق واتساب على الهاتف.", photoFailed: "تعذّر تحميل الصورة", mediaFailed: "تعذّر تحميل الملف", photo: "صورة", noNumber: "بدون رقم", orderTotal: "الإجمالي بسعر المحل", orderUnknown: "صنف غير معروف في منتجاتك", orderStock: "المخزون", orderShown: "السعر الظاهر للعميل", voiceCall: "مكالمة صوتية", missedCall: "مكالمة صوتية فائتة", noAnswer: "لا رد", callRecording: "تسجيل المكالمة", callTranscript: "نص المكالمة", callAvailable: "متاح لدى Meta لفترة محدودة", callNotAnswerable: "الرد من FIHRIST غير متاح بعد", min: "دقيقة", mins: "دقائق", sec: "ثانية" },
+  en: { viewProduct: "View product", viewItems: "View items", viewCatalog: "View catalog", sendLocation: "Send location", orderTitle: "Catalog order", orderQty: "Qty", orderUnreadable: "{n} line(s) could not be read. Check the order with the customer.", orderNote: "Customer note", choices: "Choices", location: "Location", contact: "Contact", document: "Document", download: "Download", open: "Open", saveAs: "Save as...", video: "Video", play: "Play video", sticker: "Sticker", buttonReply: "Button reply", listReply: "List choice", unsupported: "This message type is not supported. Open it in the WhatsApp app on your phone.", photoFailed: "Could not load the photo", mediaFailed: "Could not load the file", photo: "Photo", noNumber: "No number", orderTotal: "Total at shop price", orderUnknown: "Not in your products", orderStock: "Stock", orderShown: "Price shown to customer", voiceCall: "Voice call", missedCall: "Missed voice call", noAnswer: "No answer", callRecording: "Call recording", callTranscript: "Call transcript", callAvailable: "Available at Meta for a limited time", callNotAnswerable: "Answering in FIHRIST is not available yet", min: "min", mins: "min", sec: "sec" },
 };
 const t = (lang) => WORDS[lang] || WORDS.en;
 
@@ -99,24 +99,38 @@ export function DocumentBody({ src, label, lang, out }) {
 
 // The gateway keeps only the place's name and address (no coordinates), so this
 // shows exactly that. No map is drawn: there is nothing true to draw it from.
-export function LocationBody({ body, lang }) {
+export function LocationBody({ body, lang, structured }) {
   const w = t(lang);
-  const { title, address } = parseLocation(body);
-  return (
-    <div data-testid="location" className="flex w-64 max-w-full items-center gap-3 rounded-lg bg-[var(--wa-bg-hover)] p-2">
+  const parsed = parseLocation(body);
+  const title = structured?.name || parsed.title;
+  const address = structured?.address || parsed.address;
+  const hasCoords = typeof structured?.latitude === "number" && typeof structured?.longitude === "number";
+  const card = (
+    <>
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#ea4335]/15 text-[#ea4335]"><PinIcon size={22} /></span>
       <span className="min-w-0 flex-1" dir="auto">
         <span className="block text-[11.5px] text-[color:var(--wa-text-secondary)]">{w.location}</span>
         <span className="block truncate text-[13.5px] font-medium">{title || w.location}</span>
         {address && <span className="block truncate text-[12.5px] text-[color:var(--wa-text-secondary)]">{address}</span>}
       </span>
-    </div>
+    </>
+  );
+  const cls = "flex w-64 max-w-full items-center gap-3 rounded-lg bg-[var(--wa-bg-hover)] p-2";
+  // With real coordinates the card opens the map, as in WhatsApp; without
+  // them it is a plain card and claims no map.
+  return hasCoords ? (
+    <a data-testid="location" href={`https://www.google.com/maps?q=${structured.latitude},${structured.longitude}`} target="_blank" rel="noopener noreferrer" className={cn(cls, "hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]")}>{card}</a>
+  ) : (
+    <div data-testid="location" className={cls}>{card}</div>
   );
 }
 
-export function ContactBody({ body, lang }) {
+export function ContactBody({ body, lang, structured }) {
   const w = t(lang);
-  const { name, phone } = parseContact(body);
+  const parsed = parseContact(body);
+  const first = structured?.contacts?.[0];
+  const name = first?.name || parsed.name;
+  const phone = first?.phones?.[0] || parsed.phone;
   return (
     <div data-testid="contact-card" className="flex w-64 max-w-full items-center gap-3 rounded-lg bg-[var(--wa-bg-hover)] p-2">
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--wa-divider)] text-[color:var(--wa-text-icon)]"><UserIcon size={22} /></span>
@@ -231,8 +245,16 @@ export function InteractiveBody({ message, lang }) {
     rows.push({ key: "list", label: action.button, icon: <ListIcon size={16} /> });
   } else if (message?.type === "cta_url") {
     rows.push({ key: "cta", label: action.parameters?.display_text, href: action.parameters?.url, icon: <LinkOutIcon size={16} /> });
+  } else if (message?.type === "product") {
+    rows.push({ key: "product", label: w.viewProduct, icon: null });
+  } else if (message?.type === "product_list") {
+    rows.push({ key: "product-list", label: w.viewItems, icon: <ListIcon size={16} /> });
+  } else if (message?.type === "catalog_message") {
+    rows.push({ key: "catalog", label: w.viewCatalog, icon: null });
+  } else if (message?.type === "location_request_message") {
+    rows.push({ key: "location", label: w.sendLocation, icon: <PinIcon size={16} /> });
   } else if (message?.type === "flow") {
-    rows.push({ key: "flow", label: action.parameters?.flow_cta, icon: <ListIcon size={16} /> });
+    rows.push({ key: "flow", label: action.parameters?.flow_cta, icon: null });
   } else if (message?.type === "order_status") {
     const params = action.parameters || {};
     rows.push({
@@ -240,8 +262,6 @@ export function InteractiveBody({ message, lang }) {
       label: `${params.reference_id || ""} · ${params.order?.status || ""}`.trim(),
       icon: <ListIcon size={16} />,
     });
-  } else if (message?.type === "catalog_message") {
-    rows.push({ key: "catalog", label: lang === "ar" ? "عرض الكتالوج" : "View catalog", icon: <ListIcon size={16} /> });
   }
   const header = message?.header?.type === "text" ? message.header.text : "";
   return (
@@ -258,6 +278,25 @@ export function InteractiveBody({ message, lang }) {
               "flex items-center justify-center gap-3 px-2 py-2 text-center text-[14px] font-medium text-[color:var(--wa-green-link)]",
               i > 0 && "border-t border-[color:var(--wa-divider)]",
             );
+            if (message?.type === "product_list") {
+              return (
+                <details key={r.key} data-testid="interactive-product-list" className="group">
+                  <summary className={cn(cls, "cursor-pointer list-none [&::-webkit-details-marker]:hidden hover:bg-black/5")}>
+                    {r.icon}<span dir="auto" className="truncate">{r.label}</span>
+                  </summary>
+                  <div className="space-y-4 pb-2 pt-1">
+                    {(action.sections || []).map((sec, si) => (
+                      <div key={si}>
+                        {sec.title && <div dir="auto" className="px-2 text-[12px] font-semibold text-[color:var(--wa-text-secondary)]">{sec.title}</div>}
+                        {(sec.product_items || []).map((item) => (
+                          <div key={item.product_retailer_id} data-testid="interactive-product-item" dir="ltr" className="px-2 py-1 text-start text-[13.5px]">{item.product_retailer_id}</div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              );
+            }
             if (message?.type === "list") {
               return (
                 <details key={r.key} data-testid="interactive-list" className="group">

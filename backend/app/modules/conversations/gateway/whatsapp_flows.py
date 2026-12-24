@@ -43,6 +43,9 @@ FLOW_CATEGORIES = frozenset(
 FLOW_NAME_MAX = 200
 FLOW_TOKEN_MAX = 256
 FLOW_CTA_MAX = 30
+FLOW_BODY_MAX = 1024
+FLOW_HEADER_MAX = 60
+FLOW_FOOTER_MAX = 60
 
 
 def check_flow_name(name: str) -> str:
@@ -78,6 +81,12 @@ def build_flow_message(
         raise ValidationError("give the flow_id or the flow_name, not both")
     if not (body or "").strip():
         raise ValidationError("a flow message needs its body text")
+    if len(body.strip()) > FLOW_BODY_MAX:
+        raise ValidationError(f"body is at most {FLOW_BODY_MAX} characters")
+    if header_text and len(header_text.strip()) > FLOW_HEADER_MAX:
+        raise ValidationError(f"header.text is at most {FLOW_HEADER_MAX} characters")
+    if footer_text and len(footer_text.strip()) > FLOW_FOOTER_MAX:
+        raise ValidationError(f"footer is at most {FLOW_FOOTER_MAX} characters")
     cta = (flow_cta or "").strip()
     if not cta or len(cta) > FLOW_CTA_MAX:
         raise ValidationError(f"the flow button label is 1 to {FLOW_CTA_MAX} characters")

@@ -831,6 +831,7 @@ class ProductCardService:
         variant_id,
         lang: str = "ar",
         note: str | None = None,
+        sender_type: str = "agent",
     ) -> dict:
         """Send the card through the normal outbound path (policy included)."""
         if conversation.status == "closed":
@@ -855,7 +856,7 @@ class ProductCardService:
             tenant_id,
             conversation_id=conversation.id,
             direction="outbound",
-            sender_type="agent",
+            sender_type=sender_type,
             body=body,
             sender_user_id=actor_user_id,
             provider_metadata={

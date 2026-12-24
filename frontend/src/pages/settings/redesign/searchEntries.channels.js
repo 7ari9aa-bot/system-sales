@@ -83,6 +83,14 @@ export const channelsSearchEntries = [
     controlId: "rd-wa-templates-flows",
   },
   {
+    id: "rd-channels-whatsapp-profile",
+    label: "ملف واتساب التجاري",
+    helper: "نبذة رقم المحل وعنوانه ووصفه على واتساب، والرقم السري وإلغاء تسجيل الرقم",
+    synonyms: ["ملف واتساب", "whatsapp profile", "business profile", "نبذة المحل", "الرقم السري", "pin", "إلغاء تسجيل الرقم", "deregister"],
+    route: "/settings/channels/whatsapp-profile",
+    controlId: "rd-wa-profile",
+  },
+  {
     id: "rd-channels-greeting",
     label: "رسالة الترحيب",
     helper: "رسالة الترحيب التي تصل إلى العميل فور إرساله على ماسنجر",

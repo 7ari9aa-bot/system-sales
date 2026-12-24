@@ -201,6 +201,7 @@ const FRAGMENT_BREADCRUMBS = {
   "/settings/channels": "الإعدادات / القنوات والرسائل",
   "/settings/channels/messenger-profile": "الإعدادات / القنوات والرسائل",
   "/settings/channels/whatsapp-templates": "الإعدادات / القنوات والرسائل",
+  "/settings/channels/whatsapp-profile": "الإعدادات / القنوات والرسائل",
   "/settings/channels/manual-connect": "الإعدادات / القنوات والرسائل",
   "/settings/notifications": "الإعدادات / التنبيهات",
   "/settings/notifications/events": "الإعدادات / التنبيهات",

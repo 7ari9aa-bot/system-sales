@@ -936,6 +936,25 @@ class WhatsAppAdapter(ChannelAdapter):
         interactive = message.meta.get("interactive")
         if interactive and not message.template_name:
             return {**base, "type": "interactive", "interactive": build_interactive(interactive)}
+        # A shared place / contact card from the attach menu. Rebuilt and
+        # re-checked here, like the interactive spec, so what reaches Meta is
+        # never a stored dict trusted as-is.
+        if message.meta.get("location") and not message.template_name:
+            from app.modules.conversations.gateway.whatsapp_structured import build_location
+
+            return {
+                **base,
+                "type": "location",
+                "location": build_location(message.meta["location"]),
+            }
+        if message.meta.get("contacts") and not message.template_name:
+            from app.modules.conversations.gateway.whatsapp_structured import build_contacts
+
+            return {
+                **base,
+                "type": "contacts",
+                "contacts": build_contacts(message.meta["contacts"]),
+            }
         if message.template_name:
             lang = template_language(message.template_vars)
             components = build_send_components(message.template_vars)

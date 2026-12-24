@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArchiveIcon, ChevronDownIcon, ClockIcon, UserIcon, CloseIcon, FileIcon, MuteIcon, PushPinIcon, UnreadIcon } from "./icons";
+import { ArchiveIcon, BlockedIcon, ChevronDownIcon, ClockIcon, UserIcon, CloseIcon, FileIcon, MuteIcon, PushPinIcon, UnreadIcon } from "./icons";
 import { formatLeft, replyWindow } from "./replyWindow";
 import { countsOf, displayPhone, docsOf, mediaOf, sharedLinksOf } from "./contactInfo";
 import { isMuted } from "./chatListState";
@@ -17,6 +17,16 @@ const WORDS = {
     noBuy: "ممنوع من الشراء", noBuyHint: "لا يستطيع إتمام عمليات شراء. لا يؤثر على الرسائل.", allowBuy: "السماح بالشراء", blockBuy: "منع من الشراء",
     "8h": "8 ساعات", "1w": "أسبوع", always: "دائمًا", muteFor: "كتم لمدة",
     email: "البريد الإلكتروني", phone: "رقم الهاتف", open: "فتح",
+    block: "حظر", unblock: "إلغاء الحظر", report: "إبلاغ عن رسائل مزعجة",
+    blockTitle: "حظر {name}؟", unblockTitle: "إلغاء حظر {name}؟", reportTitle: "إبلاغ عن {name}؟",
+    blockBody: "لن يستطيع هذا العميل مراسلة المحل أو الاتصال به، ولن تستطيع مراسلته. لن يصله إشعار بالحظر.",
+    unblockBody: "سيستطيع هذا العميل مراسلة المحل من جديد. الرسائل التي أرسلها أثناء الحظر لن تصلك.",
+    reportBody: "سيُسجَّل البلاغ في فهرست لفريق المحل. واتساب لا يتيح الإبلاغ عبر واجهة الأعمال، فلا يصل البلاغ نفسه إلى واتساب.",
+    alsoReport: "الإبلاغ إلى واتساب", alsoBlock: "حظر هذا العميل أيضًا",
+    cancel: "إلغاء", confirmBlock: "حظر", confirmUnblock: "إلغاء الحظر", confirmReport: "إبلاغ",
+    blockedNote: "هذا العميل محظور على واتساب.",
+    blockWindow: "الحظر وإلغاؤه متاحان فقط خلال 24 ساعة من آخر رسالة من العميل — قاعدة واتساب.",
+    working: "جارٍ التنفيذ…",
   },
   en: {
     title: "Contact info", aboutPhone: "Phone number", windowOpen: "You can reply freely. Left:", windowClosing: "Reply window ends in", windowClosed: "Reply window closed. Approved templates only", windowNever: "The customer has not written yet", close: "Close", media: "Media", docs: "Docs", links: "Links",
@@ -29,6 +39,16 @@ const WORDS = {
     noBuy: "Blocked from buying", noBuyHint: "Cannot complete purchases. Messages are not affected.", allowBuy: "Allow purchases", blockBuy: "Block purchases",
     "8h": "8 hours", "1w": "1 week", always: "Always", muteFor: "Mute for",
     email: "Email", phone: "Phone", open: "Open",
+    block: "Block", unblock: "Unblock", report: "Report spam",
+    blockTitle: "Block {name}?", unblockTitle: "Unblock {name}?", reportTitle: "Report {name}?",
+    blockBody: "This customer will no longer be able to message or call the shop, and you cannot message them. They will not be notified.",
+    unblockBody: "This customer will be able to message the shop again. Messages sent while blocked will not arrive.",
+    reportBody: "The report is recorded in FIHRIST for the shop team. WhatsApp has no report endpoint in its Business API, so the report itself does not reach WhatsApp.",
+    alsoReport: "Report to WhatsApp", alsoBlock: "Also block this customer",
+    cancel: "Cancel", confirmBlock: "Block", confirmUnblock: "Unblock", confirmReport: "Report",
+    blockedNote: "This customer is blocked on WhatsApp.",
+    blockWindow: "Blocking and unblocking are only available within 24 hours of the customer's last message — WhatsApp's rule.",
+    working: "Working…",
   },
 };
 
@@ -61,11 +81,15 @@ function Row({ icon: Icon, label, hint, onClick, testId, danger, disabled }) {
  * about WhatsApp features this inbox does not have (encryption status,
  * disappearing messages, "About", starred messages).
  */
-export default function ContactInfoPanel({ conversation, lang = "ar", now, customer = null, onClose, onChange, onToggleBuyBlock, onOpenCustomerProfile, onOpenImage, formatMoney }) {
+export default function ContactInfoPanel({ conversation, lang = "ar", now, customer = null, onClose, onChange, onToggleBuyBlock, onOpenCustomerProfile, onOpenImage, formatMoney, blockState = null, onBlock }) {
   const w = WORDS[lang] || WORDS.en;
   const ref = useRef(null);
   const [tab, setTab] = useState("media");
   const [muteOpen, setMuteOpen] = useState(false);
+  const [blockDialog, setBlockDialog] = useState(null); // "block" | "unblock" | "report"
+  const [alsoChecked, setAlsoChecked] = useState(true);
+  const [blockBusy, setBlockBusy] = useState(false);
+  const [blockError, setBlockError] = useState("");
 
   useEffect(() => {
     ref.current?.focus();
@@ -192,6 +216,22 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
           )}
         </Section>
 
+        {onBlock && (
+          <Section className="py-2">
+            {blockState?.blocked && <p data-testid="info-wa-blocked" className="pb-1 pt-2 text-[13px] text-[color:var(--wa-danger)]">{w.blockedNote}</p>}
+            {blockState && !blockState.can_block && !blockState.blocked && (
+              <p data-testid="info-block-window" className="pb-1 pt-2 text-[12px] text-[color:var(--wa-text-secondary)]">{w.blockWindow}</p>
+            )}
+            {blockState?.blocked ? (
+              <Row icon={BlockedIcon} testId="info-unblock" danger label={w.unblock} disabled={blockState.can_unblock === false} onClick={() => { setBlockDialog("unblock"); setBlockError(""); }} />
+            ) : (
+              <Row icon={BlockedIcon} testId="info-block" danger label={w.block} disabled={blockState ? !blockState.can_block : false} onClick={() => { setBlockDialog("block"); setAlsoChecked(true); setBlockError(""); }} />
+            )}
+            <Row icon={BlockedIcon} testId="info-report" danger label={w.report} onClick={() => { setBlockDialog("report"); setAlsoChecked(false); setBlockError(""); }} />
+            {blockError && <p role="alert" data-testid="info-block-error" className="py-1 text-[13px] text-[color:var(--wa-danger)]">{blockError}</p>}
+          </Section>
+        )}
+
         {customer && (
           <Section>
             <p className="pb-2 text-[13px] text-[color:var(--wa-text-secondary)]">{w.store}</p>
@@ -209,6 +249,44 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
           </Section>
         )}
       </div>
+      {blockDialog && (
+        <div role="alertdialog" aria-modal="true" aria-label={w[`${blockDialog}Title`]?.replace("{name}", conversation.customer || "")} data-testid="block-dialog"
+          className="absolute inset-0 z-50 grid place-items-center bg-black/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget && !blockBusy) setBlockDialog(null); }}>
+          <div className="w-full max-w-[340px] rounded-2xl bg-[var(--wa-bg-panel)] p-5 shadow-xl">
+            <h4 dir="auto" className="text-[16px] font-medium text-[color:var(--wa-text)]">{w[`${blockDialog}Title`].replace("{name}", conversation.customer || "")}</h4>
+            <p className="mt-2 text-[13.5px] leading-relaxed text-[color:var(--wa-text-secondary)]">{w[`${blockDialog}Body`]}</p>
+            {blockDialog !== "unblock" && (
+              <label className="mt-3 flex cursor-pointer items-center gap-3 text-[14px] text-[color:var(--wa-text)]">
+                <input type="checkbox" data-testid="block-also" checked={alsoChecked} onChange={(e) => setAlsoChecked(e.target.checked)} className="h-4 w-4 accent-[#00a884]" />
+                {blockDialog === "block" ? w.alsoReport : w.alsoBlock}
+              </label>
+            )}
+            {blockError && <p role="alert" className="mt-2 text-[13px] text-[color:var(--wa-danger)]">{blockError}</p>}
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" data-testid="block-cancel" disabled={blockBusy} onClick={() => setBlockDialog(null)} className="rounded-full px-4 py-2 text-[14px] font-medium uppercase text-[color:var(--wa-green-link)] hover:bg-[var(--wa-bg-hover)] disabled:opacity-50">{w.cancel}</button>
+              <button
+                type="button"
+                data-testid="block-confirm"
+                disabled={blockBusy}
+                onClick={async () => {
+                  setBlockBusy(true);
+                  setBlockError("");
+                  const result = await onBlock(blockDialog, {
+                    report: blockDialog === "report" || (blockDialog === "block" && alsoChecked),
+                    alsoBlock: blockDialog === "report" && alsoChecked,
+                  });
+                  setBlockBusy(false);
+                  if (result?.ok) setBlockDialog(null);
+                  else setBlockError(result?.error || "");
+                }}
+                className="rounded-full px-4 py-2 text-[14px] font-medium uppercase text-[color:var(--wa-green-link)] hover:bg-[var(--wa-bg-hover)] disabled:opacity-50"
+              >
+                {blockBusy ? w.working : w[blockDialog === "block" ? "confirmBlock" : blockDialog === "unblock" ? "confirmUnblock" : "confirmReport"]}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

@@ -59,9 +59,15 @@ class SendMessageRequest(BaseModel):
     # kept as an alias so older clients keep working.
     quick_replies: list[str] | None = Field(default=None, max_length=13)
     instagram_quick_replies: list[str] | None = Field(default=None, max_length=13)
-    # WhatsApp only: buttons, a list or a link button under a message. A flat description
-    # (kind + text + choices); it is checked against Meta's limits in the route, field by field.
+    # WhatsApp only: buttons, a list, a link button, a product/catalog card, a
+    # location request or a Flow under a message. A flat description (kind +
+    # text + choices); it is checked against Meta's limits in the route.
     interactive: dict | None = None
+    # WhatsApp only: the attach menu's shared place ({latitude, longitude,
+    # name?, address?}) or contact cards ([{name, phones, email?, org?}]).
+    # Each is the whole message; neither carries a caption.
+    location: dict | None = None
+    contacts: list[dict] | None = Field(default=None, max_length=10)
 
 
 class ReadSignalRequest(BaseModel):

@@ -162,3 +162,48 @@ describe("the live preview of a half-filled form", () => {
     }
   });
 });
+
+describe("batch 2 kinds: product, product list, catalog, location, Flow", () => {
+  const product = (over = {}) => ({ ...emptyForm("product"), body: "Look", catalogId: "CAT1", productRetailerId: "SKU-1", ...over });
+  const productList = (over = {}) => ({
+    ...emptyForm("product_list"), body: "Pick", catalogId: "CAT1",
+    productSections: [{ title: "New", items: ["SKU-1", "SKU-2"] }], ...over,
+  });
+  test("a single product needs the Meta catalog id and retailer id", () => {
+    expect(buildInteractive(product(), t).spec).toEqual({
+      kind: "product", body: "Look", product_retailer_id: "SKU-1",
+    });
+    expect(buildInteractive(product({ productRetailerId: "" }), t).errors.productRetailerId).toBe("required");
+  });
+  test("a product list carries sections of retailer ids, capped at 30 items", () => {
+    expect(buildInteractive(productList(), t).spec).toEqual({
+      kind: "product_list", body: "Pick", catalog_id: "CAT1",
+      sections: [{ title: "New", product_items: [{ product_retailer_id: "SKU-1" }, { product_retailer_id: "SKU-2" }] }],
+    });
+    const many = productList({ productSections: [{ title: "", items: Array.from({ length: 31 }, (_, i) => `S${i}`) }] });
+    expect(buildInteractive(many, t).ok).toBe(false);
+  });
+  test("a catalog message may name a thumbnail product", () => {
+    const f = { ...emptyForm("catalog_message"), body: "Browse", thumbnailRetailerId: "SKU-9" };
+    expect(buildInteractive(f, t).spec).toEqual({ kind: "catalog_message", body: "Browse", thumbnail_product_retailer_id: "SKU-9" });
+    expect(buildInteractive({ ...f, thumbnailRetailerId: "" }, t).spec).toEqual({ kind: "catalog_message", body: "Browse" });
+  });
+  test("a location request is body only — header and footer never leave", () => {
+    const f = { ...emptyForm("location"), body: "Share your location", header: "H", footer: "F" };
+    expect(buildInteractive(f, t).spec).toEqual({ kind: "location", body: "Share your location" });
+    expect(bodyLimit("location")).toBe(1024);
+  });
+  test("a Flow needs a CTA and exactly one of id or name", () => {
+    const f = { ...emptyForm("flow"), body: "Book", flowCta: "Start", flowId: "123" };
+    expect(buildInteractive(f, t).spec).toEqual({ kind: "flow", body: "Book", cta: "Start", flow_id: "123" });
+    expect(buildInteractive({ ...f, flowName: "book" }, t).ok).toBe(false);
+    expect(buildInteractive({ ...f, flowId: "", flowName: "book", flowMode: "draft" }, t).spec)
+      .toEqual({ kind: "flow", body: "Book", cta: "Start", flow_name: "book", mode: "draft" });
+    expect(buildInteractive({ ...f, flowCta: "" }, t).errors.flowCta).toBe("required");
+  });
+  test("previews and displays mirror the server for the new kinds", () => {
+    expect(previewLines(buildInteractive(product(), t).spec)).toContain("SKU-1");
+    expect(toDisplay(buildInteractive(productList(), t).spec).action.sections[0].product_items.map((i) => i.product_retailer_id)).toEqual(["SKU-1", "SKU-2"]);
+    expect(draftDisplay(product()).type).toBe("product");
+  });
+});
