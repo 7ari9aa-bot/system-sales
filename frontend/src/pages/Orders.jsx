@@ -5,7 +5,6 @@ import {
   ArrowRight,
   Banknote,
   Check,
-  ChevronLeft,
   Copy,
   Download,
   Loader2,
@@ -692,7 +691,7 @@ export default function Orders() {
                       // Segment width follows its label so every stage
                       // name stays on one line and counts align; equal
                       // segments wrapped long labels to 2-3 lines.
-                      "relative min-w-[96px] px-3 py-3 text-start transition-colors hover:bg-muted/60",
+                      "min-w-[96px] px-3 py-3 text-start transition-colors hover:bg-muted/60",
                       {
                         confirm: "flex-[1.2]",
                         pick: "flex-[1.2]",
@@ -723,15 +722,6 @@ export default function Orders() {
                         {isAr ? entry.labelAr : entry.labelEn}
                       </span>
                     </span>
-                    {index < ORDER_STAGES.length - 1 && (
-                      <ChevronLeft
-                        className={cn(
-                          "absolute -end-2 top-1/2 z-10 h-4 w-4 -translate-y-1/2 rounded-full bg-card text-muted-foreground",
-                          !isAr && "rotate-180",
-                        )}
-                        aria-hidden="true"
-                      />
-                    )}
                     <span
                       className={cn(
                         // Number-first run: the shell's global
@@ -775,32 +765,35 @@ export default function Orders() {
               </div>
             )}
 
-            {/* Queue */}
+            {/* Queue. The card stretches only when rows need the
+                height to scroll in; loading and empty size to their
+                content instead of stretching a void to full height
+                (HAMED 2026-12-25). The stage rail above is the only
+                place stage names appear — no repeated title here,
+                just the stage's working hint. */}
             <section
+              data-testid="orders-queue"
               className={cn(
-                "mt-3 flex min-h-0 flex-1 flex-col rounded-[12px] border border-border bg-card transition-opacity",
+                "mt-3 flex min-h-0 flex-col rounded-[12px] border border-border bg-card transition-opacity",
+                visibleOrders?.length ? "flex-1" : "shrink-0",
                 loading && visibleOrders !== null && "opacity-60",
               )}
               aria-busy={loading || undefined}
               aria-label={isAr ? "طابور الطلبات" : "Orders queue"}
             >
-              <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-4 sm:px-6">
-                <h2 className="text-[18px] font-semibold leading-[26px]">
-                  {isAr ? stage.labelAr : stage.labelEn}
-                </h2>
-                <span className={cn(secondary, "ms-auto")}>
+              <div className="border-b border-border px-4 py-2.5 sm:px-6">
+                <span data-testid="orders-queue-hint" className={secondary}>
                   {STAGE_HINTS[stage.id]?.[isAr ? 0 : 1] ||
                     (isAr ? stage.hintAr : stage.hintEn)}
                 </span>
               </div>
               {visibleOrders === null ? (
-                <div className="min-h-0 flex-1 space-y-3 overflow-hidden p-4 sm:p-6" aria-busy="true">
+                <div className="space-y-3 overflow-hidden p-4 sm:p-6" aria-busy="true">
                   {[0, 1, 2, 3].map((row) => (
                     <Skeleton key={row} className="h-16 w-full" />
                   ))}
                 </div>
               ) : visibleOrders.length === 0 ? (
-                <div className="min-h-0 w-full flex-1 overflow-y-auto">
                 <QueueEmpty
                   isAr={isAr}
                   stage={stage}
@@ -816,7 +809,6 @@ export default function Orders() {
                   counts={counts}
                   onSelectStage={(id) => updateParams({ stage: id })}
                 />
-                </div>
               ) : (
                 <ul className="scrollbar-thin min-h-0 flex-1 divide-y divide-border overflow-y-auto">
                   {visibleOrders.map((order) => (
@@ -910,8 +902,8 @@ function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch, counts, onSel
     }
   }
   return (
-    <div className="flex h-full w-full items-center justify-center px-4 py-10 sm:px-6">
-      <div className="max-w-md text-center">
+    <div data-testid="orders-queue-empty" className="px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-md text-center">
         <p className="text-[16px] font-semibold leading-6">{title}</p>
         <p className={cn(secondary, "mx-auto mt-2")}>{body}</p>
         {action}

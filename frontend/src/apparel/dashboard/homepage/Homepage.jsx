@@ -66,20 +66,12 @@ function firstSteps(t, keys) {
   );
 }
 
-/** Empty-card workflow rows: what fills this card, from where, and
- *  the next real action — distributed over the card height instead
- *  of one centred line in a void (HAMED 2026-12-24). */
-function emptySteps(t, emptyKey, keys) {
-  return (
-    <>
-      <span className="hp-empty">{t(emptyKey)}</span>
-      <span className="hp-rows">
-        {keys.map(([label, sub]) => (
-          <Row key={label} label={t(label)} sub={sub ? t(sub) : undefined} />
-        ))}
-      </span>
-    </>
-  );
+/** Empty card: one honest line, nothing else. Separator rows with
+ *  no values under it read as filler and stretch the card past its
+ *  content (live defect 2026-12-25); the card shrinks to this line
+ *  and the drawer still explains what fills it. */
+function emptyLine(t, emptyKey) {
+  return <span className="hp-empty">{t(emptyKey)}</span>;
 }
 
 /**
@@ -314,6 +306,16 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
 
   const open = (key) => () => setDrawerKey(key);
   const duesAbbrev = abbrev(nearDues);
+  const duesEmpty =
+    !(dues?.supplier?.documents || []).length &&
+    !(dues?.customer?.items || []).length &&
+    num(nearDues) === 0;
+  const tokensIn = num(usage?.totals?.tokens_in);
+  const tokensOut = num(usage?.totals?.tokens_out);
+  // Breakdown only when both sides are real: with one side zero the
+  // total already equals the other side, and repeating it as a
+  // second row is the duplicate 1,334 seen live.
+  const showTokenBreakdown = tokensIn > 0 && tokensOut > 0;
   const shiftAbbrev = abbrev(shift?.cash_in ?? "0");
   const totalChannelOrders = channels.reduce((sum, row) => sum + num(row.orders), 0);
 
@@ -558,11 +560,10 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                 ["home.command.first.printBarcode", "home.command.first.printBarcodeSub"],
                 ["home.command.first.openCashier", "home.command.first.openCashierSub"],
               ])
-            ) : (
+            ) : (sizes.rows || []).length ? (
               <>
                 <span className="hp-basis">{t("home.command.sizes.basis")}</span>
-                {(sizes.rows || []).length ? (
-                  <span className="hp-rows">
+                <span className="hp-rows">
                     {sizes.rows.slice(0, 3).map((row) => {
                       const status = String(row.status || "").toLowerCase();
                       const isOut = status === "out" || num(row.on_hand) <= 0;
@@ -578,11 +579,10 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                         />
                       );
                     })}
-                  </span>
-                ) : (
-                  emptySteps(t, "home.command.sizes.empty", [["home.command.sizes.emptyCheck", "home.command.sizes.emptyCheckSub"], ["home.command.sizes.emptyReorder", "home.command.sizes.emptyReorderSub"], ["home.command.first.registerSupply", "home.command.first.registerSupplySub"]])
-                )}
+                </span>
               </>
+            ) : (
+              emptyLine(t, "home.command.sizes.empty")
             )}
           </Card>
         ) : null}
@@ -601,6 +601,8 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                 ["home.command.first.setDueDate", null],
                 ["home.command.first.customerInstalments", null],
               ])
+            ) : duesEmpty ? (
+              emptyLine(t, "home.command.dues.empty")
             ) : (
               <>
                 <span className="hp-value">
@@ -649,9 +651,6 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                         />
                       ))
                     : null}
-                  {!(dues.supplier?.documents || []).length && !(dues.customer?.items || []).length ? (
-                    emptySteps(t, "home.command.dues.empty", [["home.command.dues.emptySupplier", "home.command.dues.emptySupplierSub"], ["home.command.dues.emptyCustomer", "home.command.dues.emptyCustomerSub"]])
-                  ) : null}
                 </span>
               </>
             )}
@@ -672,11 +671,10 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                 ["home.command.first.addSupplier", "home.command.first.addSupplierSub"],
                 ["home.command.first.connectChannel", null],
               ])
-            ) : (
+            ) : (incoming.orders || []).length ? (
               <>
                 <span className="hp-basis">{t("home.command.incoming.basis")}</span>
-                {(incoming.orders || []).length ? (
-                  <span className="hp-rows">
+                <span className="hp-rows">
                     {incoming.orders.slice(0, 3).map((order) => {
                       const delayed = isDelayed(order, data.business_date);
                       return (
@@ -690,11 +688,10 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                         />
                       );
                     })}
-                  </span>
-                ) : (
-                  emptySteps(t, "home.command.incoming.empty", [["home.command.incoming.emptyRegister", "home.command.incoming.emptyRegisterSub"], ["home.command.incoming.emptyReceive", "home.command.incoming.emptyReceiveSub"], ["home.command.first.addSupplier", "home.command.first.addSupplierSub"]])
-                )}
+                </span>
               </>
+            ) : (
+              emptyLine(t, "home.command.incoming.empty")
             )}
           </Card>
         ) : null}
@@ -738,7 +735,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
               </span>
             </>
           ) : (
-            emptySteps(t, "home.command.channels.empty", [["home.command.channels.emptyCashier", "home.command.channels.emptyCashierSub"], ["home.command.channels.emptyOnline", "home.command.channels.emptyOnlineSub"]])
+            emptyLine(t, "home.command.channels.empty")
           )}
         </Card>
 
@@ -770,16 +767,24 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                 <span className="hp-rows">
                   <Row
                     label={t("home.command.assistant.tokens")}
-                    value={formatCount(num(usage.totals.tokens_in) + num(usage.totals.tokens_out))}
+                    value={formatCount(tokensIn + tokensOut)}
                   />
-                  <Row
-                    label={t("home.command.assistant.tokensIn")}
-                    value={formatCount(usage.totals.tokens_in)}
-                  />
+                  {showTokenBreakdown ? (
+                    <>
+                      <Row
+                        label={t("home.command.assistant.tokensIn")}
+                        value={formatCount(tokensIn)}
+                      />
+                      <Row
+                        label={t("home.command.assistant.tokensOut")}
+                        value={formatCount(tokensOut)}
+                      />
+                    </>
+                  ) : null}
                 </span>
               </>
             ) : (
-emptySteps(t, usage?.error ? "home.command.assistant.error" : "home.command.assistant.loading", [["home.command.assistant.emptyCost", "home.command.assistant.emptyCostSub"], ["home.command.assistant.emptyReview", "home.command.assistant.emptyReviewSub"]])
+              emptyLine(t, usage?.error ? "home.command.assistant.error" : "home.command.assistant.loading")
             )}
           </Card>
         ) : null}
@@ -816,7 +821,7 @@ emptySteps(t, usage?.error ? "home.command.assistant.error" : "home.command.assi
               </span>
             </>
           ) : (
-            emptySteps(t, "home.command.timeline.empty", [["home.command.timeline.emptySale", "home.command.timeline.emptySaleSub"], ["home.command.timeline.emptyStock", "home.command.timeline.emptyStockSub"], ["home.command.first.openShift", "home.command.first.openShiftSub"]])
+            emptyLine(t, "home.command.timeline.empty")
           )}
         </Card>
       </section>
