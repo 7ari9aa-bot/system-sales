@@ -465,7 +465,7 @@ async def test_list_and_search_never_leak_foreign_rows(db, tenant_ctx) -> None: 
 
 
 async def test_identity_merge_cannot_cross_tenants(db, tenant_ctx) -> None:  # noqa: ANN001
-    """POST /customers/merge with B's ids while acting as A must refuse — a merge
+    """Merging B's customer while acting as A must refuse — a merge
     rewrites history, so BOTH rows must be visible to the caller first."""
     tenant_b = await _seed_foreign_tenant(db, tag="merge")
     b_source = await _customer_in(db, tenant_b, "B source")

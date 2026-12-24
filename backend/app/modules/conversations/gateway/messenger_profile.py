@@ -1,8 +1,8 @@
 """Messenger Platform settings that had no lifecycle at all.
 
 The channel could send and receive messages, but the Page's Messenger PROFILE was never
-configured: no greeting, no Get Started button, no persistent menu, no ice breakers, no labels.
-Meta exposes all of these on `/me/messenger_profile` (and labels on the PSID), and each one has an
+configured: no greeting, no Get Started button, no persistent menu, no ice breakers.
+Meta exposes all of these on `/me/messenger_profile`, and each one has an
 exact payload shape that Meta validates strictly — so this module sends exactly those shapes and
 lets Meta's own refusal through unchanged.
 
@@ -206,31 +206,6 @@ class MessengerProfile:
             "me/messenger_profile",
             token,
             params={"fields": fields},
-        )
-
-    # ---- labels ----
-    async def add_labels(
-        self, http: httpx.AsyncClient, *, token: str, psid: str, labels: list[str]
-    ) -> dict[str, Any]:
-        """Attach labels to ONE customer's conversation (Meta's per-PSID custom labels)."""
-        if not labels:
-            raise ValidationError("لا توجد تسميات.")
-        return await self._call(
-            http, "POST", f"{psid}/custom_labels", token, json={"custom_labels": labels}
-        )
-
-    async def remove_labels(
-        self, http: httpx.AsyncClient, *, token: str, psid: str, labels: list[str]
-    ) -> dict[str, Any]:
-        """Remove labels from one conversation: Meta takes them in `fields` on DELETE."""
-        if not labels:
-            raise ValidationError("لا توجد تسميات.")
-        return await self._call(
-            http,
-            "DELETE",
-            f"{psid}/custom_labels",
-            token,
-            params={"fields": labels},
         )
 
 

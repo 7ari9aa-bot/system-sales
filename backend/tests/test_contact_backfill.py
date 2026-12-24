@@ -16,7 +16,7 @@ Rewriting two rows onto one canonical value would break
 reports it instead of merging: an automated data migration has no business
 picking which customer's order history survives.
 
-Pure cases (the classifier, the collision detector, route order) run locally.
+Pure cases (the classifier, the collision detector) run locally.
 The migration's effect on real rows is DB-backed: skipped locally without
 ``DATABASE_URL_APP_ADMIN``, proven in CI.
 """
@@ -44,8 +44,6 @@ from app.core.contact_norm import (
     legacy_fabrication,
 )
 from app.modules.customers.models import Customer
-from app.modules.customers.router import router
-from app.modules.customers.service import CustomerService
 
 EGYPT = "+201001234567"
 IRAQI_MOBILE = "+9647701234567"
@@ -172,20 +170,6 @@ def test_unfixable_values_never_join_a_collision_group() -> None:
         ]
     )
     assert groups == []
-
-
-# ---------------------------------------------------------------------------
-# C — the staff read surface must be reachable (route order, no DB).
-# ---------------------------------------------------------------------------
-
-
-def test_the_data_quality_route_shadows_no_customer_id_route() -> None:
-    """``/customers/{customer_id}`` matches any string, and a non-UUID one fails
-    validation there instead of falling through — so the literal path has to be
-    registered FIRST."""
-    paths = [r.path for r in router.routes]
-    assert "/customers/contact-data-issues" in paths
-    assert paths.index("/customers/contact-data-issues") < paths.index("/customers/{customer_id}")
 
 
 # ---------------------------------------------------------------------------
@@ -407,65 +391,6 @@ async def test_downgrade_restores_every_value_it_changed(db: AsyncSession, tenan
     assert await db.scalar(select(Customer.email).where(Customer.id == fixed_id)) == (
         "A@Example.com"
     )
-
-
-async def test_the_report_lists_every_marked_row_for_the_tenant(db: AsyncSession, tenant_ctx):
-    tenant_id = tenant_ctx.tenant_id
-    corrupted_id = await _legacy(db, tenant_id, phone=FABRICATED)
-    clash_a_id = await _legacy(db, tenant_id, phone=EGYPT)
-    clash_b_id = await _legacy(db, tenant_id, phone="201001234567")
-    clean_id = await _legacy(db, tenant_id, phone=IRAQI_MOBILE)
-    await _drive(db, "upgrade")
-
-    items = await CustomerService.contact_data_quality_report(db, tenant_id)
-
-    assert {i["customer_id"] for i in items} == {
-        str(corrupted_id),
-        str(clash_a_id),
-        str(clash_b_id),
-    }
-    by_id = {i["customer_id"]: i for i in items}
-    assert by_id[str(corrupted_id)]["issues"] == ["phone_legacy_default_country"]
-    assert by_id[str(corrupted_id)]["suspected_phone"] == EGYPT
-    assert by_id[str(clash_b_id)]["issues"] == ["phone_canonical_collision"]
-    assert by_id[str(clash_b_id)]["canonical_phone"] == EGYPT
-    assert by_id[str(clash_b_id)]["peer_customer_ids"] == [str(clash_a_id)]
-    assert by_id[str(clash_a_id)]["phone_state"] == STATE_CANONICAL
-    assert str(clean_id) not in by_id
-
-
-async def test_the_report_is_scoped_to_the_caller_tenant(db: AsyncSession, tenant_ctx):
-    other = uuid.uuid4()
-    await _legacy(db, tenant_ctx.tenant_id, phone=FABRICATED)
-    # A foreign tenant's queue is not this tenant's, marked or not.
-    assert await CustomerService.contact_data_quality_report(db, other) == []
-
-
-async def test_the_endpoint_redacts_every_phone_column_it_returns(db: AsyncSession, tenant_ctx):
-    """§146 redacts by field NAME, and the report renames phones — so the
-    renamed keys have to be on the redaction list too."""
-    from types import SimpleNamespace
-
-    from app.modules.customers.router import list_contact_data_issues
-
-    tenant_id = tenant_ctx.tenant_id
-    await _legacy(db, tenant_id, phone=FABRICATED)
-    await _drive(db, "upgrade")
-    ctx = SimpleNamespace(
-        session=db,
-        tenant_id=tenant_id,
-        user=tenant_ctx.user,
-        permission_codes={"customers:write"},
-    )
-
-    body = await list_contact_data_issues(ctx, limit=50)  # type: ignore[arg-type]
-
-    assert body["count"] == 1
-    item = body["items"][0]
-    assert item["phone"] is None
-    assert item["legacy_raw"] is None
-    assert item["suspected_phone"] is None
-    assert item["issues"] == ["phone_legacy_default_country"]
 
 
 # ---------------------------------------------------------------------------

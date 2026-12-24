@@ -27,12 +27,11 @@ describe("channel setup note keeps technical terms away from owners", () => {
 // formal Arabic; the choice routes to the correct Meta path. No small
 // inline radios on the page.
 describe("whatsapp connect offers both journeys via dialog", () => {
-  const view = readFileSync(new URL("./ChannelsView.jsx", import.meta.url), "utf8");
   const redesign = readFileSync(new URL("../redesign/ChannelsSettings.jsx", import.meta.url), "utf8");
   const dialog = readFileSync(new URL("./WhatsAppMethodDialog.jsx", import.meta.url), "utf8");
   const hook = readFileSync(new URL("./useChannelConnect.js", import.meta.url), "utf8");
-  it("both screens open the dialog instead of inline radios", () => {
-    for (const src of [view, redesign]) {
+  it("the screen opens the dialog instead of inline radios", () => {
+    for (const src of [redesign]) {
       expect(src).toContain("WhatsAppMethodDialog");
       expect(src).toContain("setWhatsappChoice(channel)");
       expect(src).not.toContain('name="whatsapp-method"');
@@ -55,13 +54,12 @@ describe("whatsapp connect offers both journeys via dialog", () => {
 
 // HAMED live (2026-12-16): WhatsApp connect hung silently on "connecting"
 // with no reply when Meta's window parked. The connect must always offer a
-// way out: cancel/retry in both screens, and a bounded server confirmation.
+// way out: cancel/retry on the screen, and a bounded server confirmation.
 describe("whatsapp connect never hangs without a way out", () => {
-  const view = readFileSync(new URL("./ChannelsView.jsx", import.meta.url), "utf8");
   const redesign = readFileSync(new URL("../redesign/ChannelsSettings.jsx", import.meta.url), "utf8");
   const hook = readFileSync(new URL("./useChannelConnect.js", import.meta.url), "utf8");
-  it("both screens show cancel/retry while WhatsApp connects", () => {
-    for (const src of [view, redesign]) {
+  it("the screen shows cancel/retry while WhatsApp connects", () => {
+    for (const src of [redesign]) {
       expect(src).toContain('data-testid="cancel-whatsapp-connect"');
       // Beside the WhatsApp row itself, not only in the top notice:
       // HAMED's live screenshot showed "connecting" with no way out in view.

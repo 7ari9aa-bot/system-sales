@@ -22,8 +22,7 @@ twelve-figure amount loses its cent) and NOT ``Decimal`` (OpenAPI then says
 
 §146 redaction is why the PII columns are nullable
 --------------------------------------------------
-``_customer_summary`` and ``_redact_issue_item`` replace ``phone``/``email``
-(and the phone columns the contact backfill renamed) with ``None`` for a caller
+``_customer_summary`` replaces ``phone``/``email`` with ``None`` for a caller
 without ``pii:read``. A model that declared them ``str`` would raise while
 serializing a refusal, turning a privacy rule into a 500.
 """
@@ -64,11 +63,6 @@ class CustomerCreate(BaseModel):
 
 class ArchiveBody(BaseModel):
     reason: str | None = Field(default=None, max_length=255)
-
-
-class MergeBody(BaseModel):
-    source_customer_id: UUID
-    target_customer_id: UUID
 
 
 class MergeCandidateDecision(BaseModel):
@@ -147,14 +141,6 @@ class TagBody(BaseModel):
 
 class NoteBody(BaseModel):
     body: str = Field(min_length=1)
-
-
-class ContactIssueResolution(BaseModel):
-    issue: str = Field(min_length=1, max_length=64)
-    resolution: str = Field(min_length=1, max_length=32)
-    # Only ``correct`` on a legacy-default issue uses it; everything else is
-    # refused by the service, including any idea of merging here.
-    phone: str | None = Field(default=None, max_length=31)
 
 
 class IntegrationBody(BaseModel):
@@ -310,35 +296,6 @@ class BlockState(BaseModel):
 class Archived(BaseModel):
     id: UUID
     deleted_at: str = Field(description="§143 tombstone stamp (soft delete).")
-
-
-# ------------------------------------------------- M12 contact quarantine (M12)
-
-
-class ContactIssue(BaseModel):
-    """One row the contact backfill could not fix on its own.
-
-    Every key the server does not have comes back ``None``/empty rather than as
-    a guess, and the phone-bearing columns are redactable: ``legacy_raw``,
-    ``suspected_phone`` and ``canonical_phone`` are renamed phone numbers, so
-    §146 covers them alongside ``phone`` (see ``_EXTRA_PHONE_FIELDS``).
-    """
-
-    customer_id: UUID
-    name: str
-    phone: str | None = None
-    email: str | None = None
-    phone_state: str = Field(description="One of core/contact_norm STATE_*.")
-    issues: list[str]
-    legacy_raw: str | None = None
-    suspected_phone: str | None = None
-    canonical_phone: str | None = None
-    peer_customer_ids: list[str] = []
-
-
-class ContactIssueList(BaseModel):
-    items: list[ContactIssue]
-    count: int = Field(description="Size of THIS page, capped by `limit`.")
 
 
 # ------------------------------------------------------------- Customer 360

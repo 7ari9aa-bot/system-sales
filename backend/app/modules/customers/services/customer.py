@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.contact_norm import (
     ContactNormalizationError,
-    classify_stored_phone,
     email_candidates,
     normalize_email,
     normalize_phone,
@@ -33,15 +32,9 @@ from app.modules.customers.models import (
 from app.modules.errors import ConflictError, NotFoundError, ValidationError
 
 from ._common import (
-    _BACKFILL_KEY,
-    _ISSUE_MARK_KEYS,
-    _ISSUE_RESOLUTIONS,
     _RESOLVE_ATTEMPTS,
-    ISSUE_CANONICAL_COLLISION,
     _canonical_or_raw,
-    _contact_flag,
     _now,
-    _open_contact_issues,
 )
 
 # ONE definition of "top customer" (B-28): net lifetime value at or above this
@@ -366,196 +359,6 @@ class CustomerService:
             "average_lifetime_value": str(avg_ltv),
             "vip_threshold": str(VIP_LIFETIME_VALUE_THRESHOLD),
         }
-
-    @staticmethod
-    async def contact_data_quality_report(
-        session: AsyncSession, tenant_id: UUID, *, limit: int = 200
-    ) -> list[dict]:
-        """Rows the M12 backfill could NOT fix, read straight off its marks.
-
-        Migration ``d5a1c7e94b02`` writes two kinds of mark into
-        ``customers.extra -> data_quality -> m12_contact_backfill``: a phone
-        whose ``+964`` may be the old Iraq default rather than a country code,
-        and a pair that would collide on ``uq_customers_tenant_phone``. Both
-        need a person — one to say what the number really was, one to decide
-        which customer survives — and until now neither was readable anywhere.
-        This is the queue behind ``GET /customers/contact-data-issues``.
-
-        Deliberate: the queue comes from the MARKS, not a live re-scan — a row
-        the backfill merely rewrote carries a mark with nothing to act on, and
-        is dropped here. ``phone_state`` IS re-classified per row, which is what
-        makes a human-corrected row visibly corrected instead of quietly wrong.
-        Tombstoned and merged-away rows are excluded: a dead row is not a
-        quarantined CONTACT any more — resolve refuses it, so the queue must
-        not promise it.
-        """
-        mark = func.jsonb_extract_path(Customer.extra, "data_quality", _BACKFILL_KEY)
-        rows = (
-            await session.execute(
-                select(Customer.id, Customer.name, Customer.phone, Customer.email, Customer.extra)
-                .where(
-                    Customer.tenant_id == tenant_id,
-                    mark.isnot(None),
-                    Customer.deleted_at.is_(None),
-                    Customer.merged_into_customer_id.is_(None),
-                )
-                .order_by(Customer.id.asc())
-                .limit(limit)
-            )
-        ).all()
-        items: list[dict] = []
-        for row in rows:
-            flag = _contact_flag(row.extra)
-            issues = _open_contact_issues(flag)
-            if not issues:
-                continue
-            items.append(CustomerService._contact_issue_view(row, flag, issues))
-        return items
-
-    @staticmethod
-    def _contact_issue_view(row, flag: dict, issues: list[str]) -> dict:
-        """One queue item — the mark's facts, the raw stored value, and the
-        LIVE classification. Never a value the server does not have: keys the
-        mark does not carry come back ``None``/empty, and the screen says so."""
-        collision = flag.get("phone_collision") or {}
-        return {
-            "customer_id": str(row.id),
-            "name": row.name,
-            "phone": row.phone,
-            "email": row.email,
-            "phone_state": classify_stored_phone(row.phone),
-            "issues": issues,
-            "legacy_raw": flag.get("legacy_raw"),
-            "suspected_phone": flag.get("suspected_phone"),
-            "canonical_phone": collision.get("canonical"),
-            "peer_customer_ids": collision.get("peer_customer_ids") or [],
-        }
-
-    @staticmethod
-    async def resolve_contact_issue(
-        session: AsyncSession,
-        tenant_id: UUID,
-        customer_id: UUID,
-        *,
-        issue: str,
-        resolution: str,
-        phone: str | None = None,
-        actor_user_id: UUID | None = None,
-    ) -> dict:
-        """Clear ONE quarantine mark the operator has actually decided.
-
-        What is safe to automate, and what is not:
-
-        * ``confirm_genuine`` / ``correct`` for a ``+9640`` review mark —
-          safe: they change a MARK (and, for ``correct``, the one column the
-          operator restates, canonicalized by the same strict rule every human
-          write uses and clash-checked against live rows).
-        * ``confirm_distinct`` for a collision — safe: it records that two
-          rows are two people; each keeps its own spelling.
-        * MERGING the colliding pair is NOT offered, deliberately. A merge
-          retargets orders, conversations, ledgers and identities onto one
-          survivor and tombstones the other — whose lifetime value and
-          history survive is a business decision ``IdentityMergeService``
-          guards behind explicit human approval (``POST /customers/merge``).
-          A mark-clearing endpoint that could trigger it would let a queue
-          click decide that, so it refuses instead — and says where the real
-          merge lives.
-
-        A row whose issue is not open answers ``ConflictError`` naming the
-        server's REAL open issues — an already-resolved row never reports
-        success a second time.
-        """
-        from app.core.audit import write_audit_row
-
-        customer = await CustomerService.get(session, tenant_id, customer_id)
-        if issue not in _ISSUE_MARK_KEYS:
-            raise ValidationError(
-                f"unknown contact issue '{issue}'; openable issues are {sorted(_ISSUE_MARK_KEYS)}"
-            )
-        open_issues = _open_contact_issues(_contact_flag(customer.extra))
-        if issue not in open_issues:
-            raise ConflictError(
-                f"customer {customer_id} has no open '{issue}' contact issue — "
-                f"the server's real state: open issues are "
-                f"{open_issues if open_issues else 'none (row is clean)'}"
-            )
-        allowed = _ISSUE_RESOLUTIONS[issue]
-        if resolution not in allowed:
-            refusal = ""
-            if issue == ISSUE_CANONICAL_COLLISION:
-                refusal = (
-                    " — a merge moves orders, conversations and ledgers and "
-                    "tombstones a customer, which is a human decision owned by "
-                    "POST /customers/merge, not by this endpoint"
-                )
-            raise ValidationError(
-                f"resolution '{resolution}' is not offered for '{issue}'; "
-                f"allowed: {list(allowed)}{refusal}"
-            )
-
-        before_flag = _contact_flag(customer.extra)
-        cleared = [k for k in _ISSUE_MARK_KEYS[issue] if k in before_flag]
-        after_flag = {k: v for k, v in before_flag.items() if k not in _ISSUE_MARK_KEYS[issue]}
-
-        phone_before = customer.phone
-        if resolution == "correct":
-            if not phone:
-                raise ValidationError(f"resolution 'correct' for '{issue}' requires the real phone")
-            canonical = normalize_phone(phone)  # strict, like every human write
-            clash = (
-                await session.execute(
-                    select(Customer.id).where(
-                        Customer.tenant_id == tenant_id,
-                        Customer.phone.in_(phone_candidates(phone)),
-                        Customer.id != customer_id,
-                        Customer.deleted_at.is_(None),
-                        Customer.merged_into_customer_id.is_(None),
-                    )
-                )
-            ).scalar_one_or_none()
-            if clash is not None:
-                raise ConflictError(
-                    f"customer phone '{canonical}' already belongs to customer {clash}"
-                )
-            customer.phone = canonical
-
-        # Rebuild extra WHOLESALE: JSONB has no in-place mutation the ORM can
-        # see, and the mark is merged additively with any other data_quality
-        # keys the row may have gained since.
-        extra = dict(customer.extra or {})
-        quality = dict(extra.get("data_quality") or {})
-        if after_flag:
-            quality[_BACKFILL_KEY] = after_flag
-        else:
-            quality.pop(_BACKFILL_KEY, None)
-        if quality:
-            extra["data_quality"] = quality
-        else:
-            extra.pop("data_quality", None)
-        customer.extra = extra
-        await session.flush()
-
-        await write_audit_row(
-            session,
-            tenant_id,
-            actor_user_id,
-            action="customer.contact_issue_resolved",
-            resource_type="customer",
-            resource_id=str(customer_id),
-            before={
-                "issue": issue,
-                "cleared_keys": cleared,
-                "phone_before": phone_before,
-            },
-            after={
-                "resolution": resolution,
-                "phone_after": customer.phone,
-                "remaining_issues": _open_contact_issues(after_flag),
-            },
-        )
-        return CustomerService._contact_issue_view(
-            customer, after_flag, _open_contact_issues(after_flag)
-        )
 
     # ------------------------------------------------------------- crud ----
 

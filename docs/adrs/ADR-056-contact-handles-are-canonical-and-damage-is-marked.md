@@ -89,6 +89,10 @@ it knows better than they do.
 
 ### 6. The queue is an operator surface, and it stops short of the merge
 
+> **Update 2026-12-23:** this queue/resolve surface and direct `POST /customers/merge` were
+> removed as dormant code with no client (owner order). The marks, the normalizer and the
+> merge-review/undo surface remain; the section below is the historical record.
+
 `GET /customers/contact-data-issues` (`customers/router.py:85`) reads the marks — from the marks, not
 a live re-scan, because a row the backfill merely rewrote carries a mark with nothing to act on —
 and excludes tombstones, since resolve refuses them and a queue must not promise what its own action

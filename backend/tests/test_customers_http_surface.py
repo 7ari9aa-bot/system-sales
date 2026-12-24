@@ -67,14 +67,17 @@ BASE = datetime(2026, 1, 1, 9, 0, tzinfo=UTC)
 #: is exactly what a `float`-typed response field would destroy.
 LTV = Decimal("999999999999.99")
 
-#: The measured size of the module's HTTP surface: 22 routes on the customers
+#: The measured size of the module's HTTP surface: 19 routes on the customers
 #: router plus the 4 platform routes that live in the same file.
 #: 15 -> 17 (S-01/S-02): POST /customers and GET /customers/lookup.
 #: 17 -> 22 (identity-merge review): list/detect/resolve merge candidates,
-#: list merge events, undo a merge. A route added here changes the
+#: list merge events, undo a merge. 22 -> 19 (2026-12-23 dormant removal):
+#: direct POST /customers/merge and the contact-data-issues queue (list +
+#: resolve) had no client and were removed; merge review/undo stay.
+#: A route added here changes the
 #: gap-register claim P8 is written against, so it must be an explicit edit
 #: rather than a silent drift.
-CUSTOMERS_ROUTE_COUNT = 22
+CUSTOMERS_ROUTE_COUNT = 19
 # 6 -> 7 (hardening package 2.1): added POST
 # /integrations/{integration_id}/disconnect — the §145 disconnected state
 # (active|restricted -> disconnected) had no route driving it, so a channel
@@ -125,7 +128,6 @@ GATED_READS: dict[str, str] = {
 GATED_WRITES: dict[str, str] = {
     # S-01: registering a regular before selling to them (was 405).
     "POST /customers": "customers:write",
-    "POST /customers/merge": "customers:write",
     "POST /customers/merge-candidates/detect": "customers:write",
     "POST /customers/merge-candidates/{candidate_id}/resolve": "customers:write",
     "POST /customers/merge-events/{merge_event_id}/undo": "customers:write",
@@ -136,8 +138,6 @@ GATED_WRITES: dict[str, str] = {
     "POST /customers/{customer_id}/tags": "customers:write",
     "DELETE /customers/{customer_id}/tags/{tag_name}": "customers:write",
     "POST /customers/{customer_id}/notes": "customers:write",
-    "GET /customers/contact-data-issues": "customers:write",
-    "POST /customers/{customer_id}/contact-issue/resolve": "customers:write",
     "POST /integrations": "settings:write",
     "POST /integrations/connect": "settings:write",
     "POST /integrations/{integration_id}/verify": "settings:write",

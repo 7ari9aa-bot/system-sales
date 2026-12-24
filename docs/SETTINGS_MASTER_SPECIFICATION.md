@@ -361,8 +361,8 @@ tenant (النطاق الجذري — لا scope_id)
 | `print.footer_text` | string | `""` | ✅ | pos/receipt_settings |
 | `print.copies` | number | `1` | ✅ | pos/receipt_settings |
 | `print.show_tax_detail` | bool | `True` | ✅ | pos/receipt_settings |
-| `print.barcode_format` | enum | `"code128"` | ✅ | pos/receipt_settings.py:36, PrintAndBarcodeSettings |
-| `print.invoice_prefix` | string | `""` | ✅ | pos/receipt_settings.py:37, PrintAndBarcodeSettings |
+| `print.barcode_format` | enum | `"code128"` | ✅ | pos/receipt_settings.py, AdvancedBarcodeSettings |
+| `print.invoice_prefix` | string | `""` | ✅ | pos/receipt_settings.py, ReceiptSettings (redesign) |
 
 ### 5.11 مجال `customer_agent` — وكيل الذكاء الاصطناعي للعملاء (8 مفاتيح)
 
@@ -510,7 +510,6 @@ tenant (النطاق الجذري — لا scope_id)
 |---|---|
 | `ShopProfileForm.jsx` | نموذج ملف المتجر |
 | `TaxSettings.jsx` | إعدادات الضرائب |
-| `PrintAndBarcodeSettings.jsx` | الطباعة والباركود |
 | `CategoriesSettings.jsx` | الفئات |
 | `UsersSettings.jsx` | المستخدمين |
 | `ReportsAccessSettings.jsx` | صلاحيات التقارير |

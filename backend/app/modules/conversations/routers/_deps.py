@@ -115,7 +115,7 @@ class ConversationNoteRequest(BaseModel):
 # so ``redact_fields``' default set would walk past it and leak the number. The
 # explicit set is applied only when the caller lacks ``pii:read``, because
 # ``redact_fields`` with ``fields_to_redact`` redacts UNCONDITIONALLY; the same
-# shape ``customers/router.py:_redact_issue_item`` settled on for the same trap.
+# same trap the customer summary's redaction avoids.
 # The handle and the photo identify a person as surely as a phone number does.
 _INBOX_PII_FIELDS = PII_FIELDS | frozenset(
     {"customer_phone", "customer_handle", "customer_avatar_url"}

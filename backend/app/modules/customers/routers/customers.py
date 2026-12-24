@@ -1,4 +1,4 @@
-"""Customer CRUD routes — list, search, 360, contact issues, tags, notes, merge."""
+"""Customer CRUD routes — list, search, 360, tags, notes, merge review."""
 
 from __future__ import annotations
 
@@ -21,10 +21,8 @@ from app.modules.applications.dependencies import workspace_gate
 from app.modules.customers import schemas
 from app.modules.customers.schemas import (
     ArchiveBody,
-    ContactIssueResolution,
     CustomerCreate,
     CustomerUpdate,
-    MergeBody,
     NoteBody,
     TagBody,
 )
@@ -38,7 +36,6 @@ from ._deps import (
     WriteCtx,
     _canonicalize_contact_fields,
     _customer_summary,
-    _redact_issue_item,
 )
 
 
@@ -176,8 +173,7 @@ async def lookup_customer_by_phone(
     """S-02: the ONE customer holding this number, or 404.
 
     Registered BEFORE ``/customers/{customer_id}`` — a literal path under that
-    route name would be swallowed by the UUID parameter (422), the same trap the
-    contact-data-issues queue documents.
+    route name would be swallowed by the UUID parameter (422).
 
     The list's ``search=`` is a fuzzy, paginated thing: a client that takes its
     first item to open a credit account can land on the wrong person when a
@@ -190,53 +186,6 @@ async def lookup_customer_by_phone(
     if customer is None:
         raise NotFoundError(f"no customer holds the phone number '{phone}'")
     return _customer_summary(customer, permission_codes=ctx.permission_codes)
-
-
-@router.get("/customers/contact-data-issues", response_model=schemas.ContactIssueList)
-async def list_contact_data_issues(
-    ctx: WriteCtx,
-    limit: Annotated[int, Query(ge=1, le=500)] = 200,
-):
-    """M12: the rows the contact backfill could not fix on its own.
-
-    Registered BEFORE ``/customers/{customer_id}`` — a literal path under that
-    route name would otherwise be swallowed by the UUID parameter (422).
-    Gated on ``customers:write``, not a read: this is a work queue for the
-    person who can act on it, and it lists raw phone numbers.
-    """
-    items = await CustomerService.contact_data_quality_report(
-        ctx.session, ctx.tenant_id, limit=limit
-    )
-    return {"items": [_redact_issue_item(i, ctx) for i in items], "count": len(items)}
-
-
-@router.post("/customers/{customer_id}/contact-issue/resolve", response_model=schemas.ContactIssue)
-async def resolve_contact_issue(
-    customer_id: UUID,
-    body: ContactIssueResolution,
-    ctx: WriteCtx,
-):
-    """Clear ONE M12 quarantine mark an operator has decided, and audit it.
-
-    ``customers:write`` — the same gate as the queue itself. The offered
-    resolutions, and why the surface stops there, are documented on
-    ``CustomerService.resolve_contact_issue``: confirming a normalization is
-    automatable, merging two customers (orders, conversations and ledgers all
-    point at one survivor) is not, so a merge request is refused with 400 and
-    pointed at ``POST /customers/merge``. The response is the row's REAL
-    remaining issue view after the clear — an already-resolved row answers
-    409 with the server's actual open issues rather than pretending.
-    """
-    item = await CustomerService.resolve_contact_issue(
-        ctx.session,
-        ctx.tenant_id,
-        customer_id,
-        issue=body.issue,
-        resolution=body.resolution,
-        phone=body.phone,
-        actor_user_id=ctx.user.id,
-    )
-    return _redact_issue_item(item, ctx)
 
 
 def _identity_out(identity) -> dict:
@@ -468,29 +417,6 @@ async def archive_customer(
         reason=body.reason if body else None,
     )
     return {"id": str(customer.id), "deleted_at": customer.deleted_at.isoformat()}
-
-
-@router.post("/customers/merge", response_model=schemas.CustomerSummary)
-async def merge_customers(
-    body: MergeBody,
-    ctx: WriteCtx,
-):
-    """§27-28: merge two duplicate customers into one canonical record.
-
-    source_customer_id is tombstoned; target_customer_id survives.
-    """
-    from app.modules.customers.service import IdentityMergeService
-
-    canonical_id = await IdentityMergeService.merge(
-        ctx.session,
-        ctx.tenant_id,
-        canonical_customer_id=body.target_customer_id,
-        merged_away_customer_id=body.source_customer_id,
-        performed_by_user_id=ctx.user.id,
-        permission_codes=ctx.permission_codes,
-    )
-    customer = await CustomerService.get(ctx.session, ctx.tenant_id, canonical_id)
-    return _customer_summary(customer, permission_codes=ctx.permission_codes)
 
 
 @router.get("/customers/{customer_id}/tags", response_model=list[schemas.TagOut])
