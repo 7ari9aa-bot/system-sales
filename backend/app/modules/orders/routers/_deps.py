@@ -1,5 +1,6 @@
 """Shared dependencies, routers, models, and helpers for orders routers."""
 
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
@@ -35,7 +36,7 @@ async def _sales_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
 
 router = APIRouter(tags=["orders"], dependencies=[Depends(_sales_gate)])
 
-_ORDER_PII_FIELDS = PII_FIELDS | {"shipping_address"}
+_ORDER_PII_FIELDS = PII_FIELDS | {"shipping_address", "customer_phone"}
 
 # B008-safe: the permission gate lives in one annotated alias (the same
 # shape pos/router.py uses) instead of a call in every default.
@@ -70,23 +71,65 @@ def _redact_order_pii(payload: dict, permission_codes: set[str]) -> dict:
     )
 
 
-def _order_detail_out(order, position: dict, *, permission_codes: set[str]) -> dict:
-    """One order, read the way the correction screens read it (§146-guarded)."""
+def _order_detail_out(
+    order,
+    position: dict,
+    *,
+    permission_codes: set[str],
+    customer: tuple[str | None, str | None] | None = None,
+) -> dict:
+    """One order, read the way the correction screens read it (§146-guarded).
+
+    ``customer`` is the (name, phone) pair the caller batch-fetched through
+    the customers door; the phone rides the same §146 guard as the shipping
+    address, the name does not (the queue must say whose parcel it is).
+    Money components and the COD stages are stated, not derived by the
+    screen: remaining and overpaid are separate facts, and an overpayment
+    is never flattened into a zero remaining.
+    """
     items = getattr(order, "items", [])
+    customer_name, customer_phone = customer if customer else (None, None)
+    net_collected = position["net_collected"]
+    balance = Decimal(str(order.grand_total)) - Decimal(str(net_collected))
+    placed_at = getattr(order, "placed_at", None)
+    created_at = getattr(order, "created_at", None)
     payload = {
         "id": str(order.id),
         "number": order.number,
         "status": order.status,
         "channel": getattr(order, "channel", None),
         "version": order.version,
+        "customer_id": (str(order.customer_id) if getattr(order, "customer_id", None) else None),
+        "customer_name": customer_name,
+        "customer_phone": customer_phone,
+        "conversation_id": (
+            str(order.conversation_id) if getattr(order, "conversation_id", None) else None
+        ),
+        "placed_at": placed_at.isoformat() if placed_at else None,
+        "created_at": created_at.isoformat() if created_at else None,
+        "subtotal": str(getattr(order, "subtotal", "0.00")),
+        "discount_total": str(getattr(order, "discount_total", "0.00")),
+        "shipping_total": str(getattr(order, "shipping_total", "0.00")),
+        "tax_total": str(getattr(order, "tax_total", "0.00")),
         "grand_total": str(order.grand_total),
         "currency": order.currency,
         "refund_state": position["refund_state"],
         "refunded_total": str(position["refunded"]),
-        "net_collected": str(position["net_collected"]),
+        "net_collected": str(net_collected),
+        "remaining": str(position.get("remaining", max(balance, Decimal("0.00")))),
+        "overpaid": str(position.get("overpaid", max(-balance, Decimal("0.00")))),
+        "cod_awaiting_settlement": str(position.get("cod_awaiting_settlement", "0.00")),
+        "cod_settled": str(position.get("cod_settled", "0.00")),
+        "cod_refunded": str(position.get("cod_refunded", "0.00")),
         "shipping_address": order.shipping_address,
+        # True only when an address exists but §146 withholds it: the
+        # screen hides address editing then, instead of offering to
+        # overwrite an address it cannot see with a blank one.
+        "shipping_address_redacted": bool(order.shipping_address)
+        and "pii:read" not in permission_codes,
         "shipping_method": (order.extra or {}).get("shipping_method"),
         "fulfillment_type": getattr(order, "fulfillment_type", None),
+        "fulfillment": getattr(order, "fulfillment_type", None),
         "pickup_point_id": (
             str(order.pickup_warehouse_id) if getattr(order, "pickup_warehouse_id", None) else None
         ),
@@ -95,10 +138,15 @@ def _order_detail_out(order, position: dict, *, permission_codes: set[str]) -> d
         "items": [
             {
                 "id": str(item.id),
+                # The variant snapshot the line froze at purchase: title/sku
+                # carry the colour/size wording; there is no separate
+                # colour/size column on the line to state.
+                "variant_id": (str(item.variant_id) if getattr(item, "variant_id", None) else None),
                 "title": item.title,
                 "sku": item.sku,
                 "quantity": item.quantity,
                 "unit_price": str(item.unit_price),
+                "discount_pct": str(getattr(item, "discount_pct", "0")),
                 "total": str(item.total),
             }
             for item in items
@@ -107,7 +155,7 @@ def _order_detail_out(order, position: dict, *, permission_codes: set[str]) -> d
     return _redact_order_pii(payload, permission_codes)
 
 
-def _payment_out(payment: OrderPayment) -> dict:
+def _payment_out(payment: OrderPayment, *, refunded: Decimal = Decimal("0.00")) -> dict:
     return {
         "id": str(payment.id),
         "order_id": str(payment.order_id),
@@ -115,6 +163,9 @@ def _payment_out(payment: OrderPayment) -> dict:
         "status": payment.status,
         # Money leaves as a string of the Decimal it is stored as (§47).
         "amount": str(payment.amount),
+        # Confirmed refunds against THIS payment, so a refund form caps
+        # itself at amount - refunded from the payload (M3).
+        "refunded": str(refunded),
         "currency": payment.currency,
         "provider": payment.provider,
         "provider_ref": payment.provider_ref,
@@ -123,13 +174,16 @@ def _payment_out(payment: OrderPayment) -> dict:
     }
 
 
-def _history_out(entry: OrderStatusHistory) -> dict:
+def _history_out(entry: OrderStatusHistory, *, actor_name: str | None = None) -> dict:
     return {
         "id": str(entry.id),
         "order_id": str(entry.order_id),
         "from_status": entry.from_status,
         "to_status": entry.to_status,
         "changed_by_user_id": (str(entry.changed_by_user_id) if entry.changed_by_user_id else None),
+        # Who moved the order, named (M7) — display name, or email local
+        # part only when no name exists; never the address itself.
+        "actor_name": actor_name,
         "note": entry.note,
         "created_at": entry.created_at.isoformat(),
     }

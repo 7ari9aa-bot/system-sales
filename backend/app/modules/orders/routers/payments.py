@@ -28,6 +28,9 @@ class PaymentCreateRequest(BaseModel):
     method: str = Field(min_length=1, max_length=31)
     amount: Decimal = Field(gt=0)
     provider: str | None = Field(default=None, max_length=63)
+    # The reference for card/wallet/bank_transfer money (RRN / approval code
+    # / transfer number), kept on the ledger row staff reconcile against.
+    provider_ref: str | None = Field(default=None, max_length=255)
     # §47: optional, and only ever to state the obvious. A currency other than
     # the order's is refused rather than converted, so passing it can only
     # catch a mistake — never settle one.
@@ -84,16 +87,24 @@ async def reconcile_payment(
 
 @router.get("/orders/{order_id}/payments")
 async def list_order_payments(ctx: OrdersReadCtx, order_id: uuid.UUID):
-    """The payments written against one order, oldest capture first."""
+    """The payments written against one order, oldest capture first.
+
+    Each row carries its confirmed ``refunded`` amount beside ``amount``
+    so a refund form caps itself without re-deriving the ledger (M3)."""
     rows = await OrderService.list_payments(ctx.session, ctx.tenant_id, order_id)
-    return [_payment_out(p) for p in rows]
+    refunded = await OrderService.refunded_by_payment(
+        ctx.session, ctx.tenant_id, [p.id for p in rows]
+    )
+    return [_payment_out(p, refunded=refunded[p.id]) for p in rows]
 
 
 @router.get("/orders/{order_id}/status-history")
 async def list_order_status_history(ctx: OrdersReadCtx, order_id: uuid.UUID):
-    """The order's timeline: every transition the status path recorded."""
+    """The order's timeline: every transition the status path recorded,
+    with the actor named on each row (M7)."""
     rows = await OrderService.list_status_history(ctx.session, ctx.tenant_id, order_id)
-    return [_history_out(h) for h in rows]
+    names = await OrderService.actor_names(ctx.session, [h.changed_by_user_id for h in rows])
+    return [_history_out(h, actor_name=names.get(h.changed_by_user_id)) for h in rows]
 
 
 @router.post("/orders/{order_id}/payments", status_code=201)
@@ -119,13 +130,17 @@ async def create_payment(
         method=body.method,
         amount=body.amount,
         provider=body.provider,
+        provider_ref=body.provider_ref,
         currency=body.currency,
+        # M7: who recorded this money — audit row + history actor.
+        actor_user_id=ctx.user.id,
     )
     return {
         "id": str(payment.id),
         "status": payment.status,
         "amount": str(payment.amount),
         "currency": payment.currency,
+        "provider_ref": payment.provider_ref,
     }
 
 
@@ -190,4 +205,5 @@ async def settle_cod_collection(
         provider_ref=body.provider_ref,
         actor_user_id=ctx.user.id,
     )
-    return _payment_out(payment)
+    refunded = await OrderService.refunded_by_payment(ctx.session, ctx.tenant_id, [payment.id])
+    return _payment_out(payment, refunded=refunded[payment.id])
