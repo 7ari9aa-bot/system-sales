@@ -18,7 +18,7 @@ ORDERS domain — orders, order_items, status_history, shipments, payments, refu
 
 ## HTTP
 
-25 endpoints. Route prefixes: see `router.py`. Registered in `app/main.py`.
+26 endpoints. Route prefixes: see `router.py`. Registered in `app/main.py`.
 
 ## Tables
 

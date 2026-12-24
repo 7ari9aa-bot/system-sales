@@ -18,11 +18,12 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, or_, select, text, tuple_
+from sqlalchemy import and_, func, or_, select, text, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import write_audit_row
+from app.core.contact_norm import phone_search_candidates, phone_search_digits
 from app.core.events.writer import add_outbox_event
 from app.core.idempotency import apply_versioned_update, require_version  # §17
 from app.core.sql import LIKE_ESCAPE, like_pattern
@@ -109,10 +110,30 @@ ORDER_STATUSES = frozenset(
         "refunded",
     }
 )
+#: The workflow page's queue stages. A stage is a DERIVED work queue, not a
+#: stored status: confirm/pick/ship read the lifecycle, `cod` is the parcel
+#: outside the shop awaiting completion (shipped/delivered, whatever the
+#: money says) plus completed orders whose money is still open, and
+#: `problem` is a returned order whose money is still held/unrefunded, or a
+#: shipped one whose carrier failed / sent the parcel back. Every work
+#: stage excludes counter sales (`channel="pos"` — handed over at the till,
+#: never work waiting here); `all` is the archive and keeps them.
+ORDER_STAGES = ("confirm", "pick", "ship", "cod", "problem", "all")
+_STAGE_STATUSES: dict[str, tuple[str, ...]] = {
+    "confirm": ("pending",),
+    "pick": ("confirmed",),
+    "ship": ("processing",),
+}
+#: How the customer receives the goods; NULL on a row = never recorded.
+FULFILLMENT_TYPES = ("pickup", "delivery")
 #: Manual COD collection is only honest once the parcel is out: before
 #: `shipped` no courier holds the goods, and a cancelled/returned/refunded
 #: order must not take new money through the COD door either.
 _COD_COLLECTABLE_STATUSES = frozenset({"shipped", "delivered", "completed"})
+#: Settlement is wider than collection: cash a courier collected for a
+#: parcel that later came back (`returned`) is still the shop's to receive;
+#: refunding the customer is the separate step after the cash lands.
+_COD_SETTLEABLE_STATUSES = _COD_COLLECTABLE_STATUSES | {"returned"}
 _CANCELLABLE_STATUSES = {"pending", "confirmed"}
 #: Milestones that ring the owner's bell (gap 9). There is no ``ready``
 #: status in this machine: ``processing`` is the milestone the brief calls
@@ -192,8 +213,11 @@ _SAGA_ON_STATUS: dict[str, str] = {
 }
 
 SHIPMENT_TRANSITIONS: dict[str, set[str]] = {
-    "pending": {"picked_up"},
-    "picked_up": {"in_transit"},
+    # failed/returned from every non-terminal state: a manually entered
+    # shipment starts `pending`, and a door refusal must not need fake
+    # picked_up/in_transit clicks before it can be recorded as failed.
+    "pending": {"picked_up", "failed", "returned"},
+    "picked_up": {"in_transit", "failed", "returned"},
     "in_transit": {"delivered", "returned", "failed"},
     "delivered": set(),  # terminal
     "returned": set(),  # terminal
@@ -392,6 +416,149 @@ class OrderService:
             order.items = list(items)
         return order
 
+    # ------------------------------------------------------- workflow stages ----
+
+    @staticmethod
+    def _not_counter_sale():
+        """Rows that are not till sales; unrecorded origin is not a counter sale."""
+        return or_(Order.channel.is_(None), Order.channel != "pos")
+
+    @staticmethod
+    def _settled_subquery():
+        """Gross settled money for the correlated order (``_settled_and_refunded`` in SQL)."""
+        return (
+            select(func.coalesce(func.sum(OrderPayment.amount), 0))
+            .where(
+                OrderPayment.tenant_id == Order.tenant_id,
+                OrderPayment.order_id == Order.id,
+                OrderPayment.status.in_(SETTLED_PAYMENT_STATUSES),
+            )
+            .correlate(Order)
+            .scalar_subquery()
+        )
+
+    @staticmethod
+    def _refunded_subquery():
+        return (
+            select(func.coalesce(func.sum(Refund.amount), 0))
+            .select_from(Refund)
+            .join(OrderPayment, OrderPayment.id == Refund.payment_id)
+            .where(
+                Refund.tenant_id == Order.tenant_id,
+                OrderPayment.tenant_id == Order.tenant_id,
+                OrderPayment.order_id == Order.id,
+                Refund.status.in_(CONFIRMED_REFUND_STATES),
+            )
+            .correlate(Order)
+            .scalar_subquery()
+        )
+
+    @staticmethod
+    def _cod_awaiting_subquery():
+        """COD cash collected from the customer, not yet handed to the shop."""
+        return (
+            select(func.coalesce(func.sum(OrderPayment.amount), 0))
+            .where(
+                OrderPayment.tenant_id == Order.tenant_id,
+                OrderPayment.order_id == Order.id,
+                OrderPayment.method == "cod",
+                OrderPayment.status == "authorized",
+            )
+            .correlate(Order)
+            .scalar_subquery()
+        )
+
+    @staticmethod
+    def _stage_clause(stage: str):
+        """The SQL predicate for one workflow stage (``all`` = no predicate).
+
+        ``cod``: the parcel is outside the shop awaiting completion
+        (``shipped``/``delivered``, regardless of money — a prepaid parcel
+        still needs its delivery/completion worked), OR the order is
+        ``completed`` with money still open (remaining > 0, or collected
+        COD cash a courier has not handed over). The money-only predicate
+        this replaced dropped delivered-and-paid orders from every queue.
+        ``problem``: a ``returned`` order only while money is still
+        held/unrefunded (net captured > 0, or courier-held COD cash) — a
+        fully-refunded or never-paid return is done and lives in ``all``
+        only — or a shipped order whose carrier reported the parcel
+        failed / sent back. Computed from the ledger in SQL, never from
+        the loaded page, and shared verbatim by ``stage_counts``.
+        """
+        if stage == "all":
+            return None
+        if stage in ("confirm", "pick", "ship"):
+            return Order.status.in_(_STAGE_STATUSES[stage])
+        if stage == "cod":
+            remaining = Order.grand_total - (
+                OrderService._settled_subquery() - OrderService._refunded_subquery()
+            )
+            return or_(
+                Order.status.in_(("shipped", "delivered")),
+                and_(
+                    Order.status == "completed",
+                    or_(remaining > 0, OrderService._cod_awaiting_subquery() > 0),
+                ),
+            )
+        if stage == "problem":
+            bad_shipment = (
+                select(Shipment.id)
+                .where(
+                    Shipment.tenant_id == Order.tenant_id,
+                    Shipment.order_id == Order.id,
+                    Shipment.status.in_(("failed", "returned")),
+                )
+                .correlate(Order)
+                .exists()
+            )
+            net_captured = OrderService._settled_subquery() - OrderService._refunded_subquery()
+            return or_(
+                and_(
+                    Order.status == "returned",
+                    or_(net_captured > 0, OrderService._cod_awaiting_subquery() > 0),
+                ),
+                and_(Order.status == "shipped", bad_shipment),
+            )
+        raise ValidationError(f"unknown order stage: {stage!r}")
+
+    @staticmethod
+    def _customer_search_clause(term: str, *, include_phone: bool = False):
+        """EXISTS over the customer row: name (and, if allowed, phone) matches.
+
+        Raw SQL over ``customers`` (the precedent in this module's bell
+        notifications and in ``customers``' own segment clauses): importing
+        the customers ORM here would add a cross-module edge the boundary
+        ratchet forbids. Phone spellings widen the way customer search does —
+        canonical candidates plus the national digits both stored forms
+        contain — so a locally typed number finds the canonical row. Every
+        pattern is bound, never interpolated, and declares its escape.
+
+        ``include_phone`` is the caller's ``pii:read``: without it the phone
+        column is not searched at all, because substring matching against a
+        redacted phone is an oracle that hands the number back digit by
+        digit to anyone holding only ``orders:read`` (B2).
+        """
+        patterns = {like_pattern(term)}
+        if include_phone:
+            patterns |= {like_pattern(value) for value in phone_search_candidates(term)}
+            if national := phone_search_digits(term):
+                patterns.add(like_pattern(national))
+        binds: dict[str, str] = {}
+        arms = []
+        for index, pattern in enumerate(sorted(patterns)):
+            key = f"q_pat_{index}"
+            binds[key] = pattern
+            if include_phone:
+                arms.append(f"c.name ILIKE :{key} ESCAPE '\\' OR c.phone ILIKE :{key} ESCAPE '\\'")
+            else:
+                arms.append(f"c.name ILIKE :{key} ESCAPE '\\'")
+        sql = (
+            "EXISTS (SELECT 1 FROM customers c "
+            "WHERE c.tenant_id = orders.tenant_id AND c.id = orders.customer_id "
+            f"AND ({' OR '.join(arms)}))"
+        )
+        return text(sql).bindparams(**binds)
+
     @staticmethod
     async def list_orders(
         session: AsyncSession,
@@ -404,6 +571,10 @@ class OrderService:
         customer_id: UUID | None = None,
         conversation_id: UUID | None = None,
         number: str | None = None,
+        stage: str | None = None,
+        q: str | None = None,
+        may_search_phone: bool = False,
+        fulfillment: str | None = None,
         created_from: datetime | None = None,
         created_to: datetime | None = None,
         limit: int = 50,
@@ -427,9 +598,24 @@ class OrderService:
         page in the browser would let a page of counter sales hide the
         online order behind them and lie about the count. Rows with no
         channel recorded stay: unknown origin is not a counter sale.
+
+        ``stage`` is the workflow queue (see ``ORDER_STAGES``): filtered
+        here, server-side, so an empty stage is honestly empty rather than
+        a first page with nothing the browser kept. Work stages exclude
+        counter sales themselves; ``all`` keeps them (an explicit
+        ``exclude_channels`` still applies on top, as does ``statuses`` —
+        filters intersect, none silently overrides another). ``q`` searches
+        order number OR customer name, and customer phone only when
+        ``may_search_phone`` (the caller's ``pii:read`` — see
+        ``_customer_search_clause``); ``fulfillment`` is ``pickup`` /
+        ``delivery`` (unrecorded rows match neither).
         """
         if sort not in ("newest", "oldest"):
             raise ValidationError(f"sort must be 'newest' or 'oldest', got {sort!r}")
+        if stage is not None and stage not in ORDER_STAGES:
+            raise ValidationError(f"unknown order stage: {stage!r}")
+        if fulfillment is not None and fulfillment not in FULFILLMENT_TYPES:
+            raise ValidationError(f"unknown fulfillment: {fulfillment!r}")
         wanted = list(statuses) if statuses else ([status] if status is not None else [])
         unknown = [value for value in wanted if value not in ORDER_STATUSES]
         if unknown:
@@ -437,6 +623,19 @@ class OrderService:
         stmt = select(Order).where(Order.tenant_id == tenant_id)
         if wanted:
             stmt = stmt.where(Order.status.in_(wanted))
+        if stage is not None and stage != "all":
+            stmt = stmt.where(OrderService._stage_clause(stage))
+            stmt = stmt.where(OrderService._not_counter_sale())
+        if fulfillment is not None:
+            stmt = stmt.where(Order.fulfillment_type == fulfillment)
+        if q is not None and q.strip():
+            term = q.strip()
+            stmt = stmt.where(
+                or_(
+                    Order.number.ilike(like_pattern(term), escape=LIKE_ESCAPE),
+                    OrderService._customer_search_clause(term, include_phone=may_search_phone),
+                )
+            )
         if exclude_channels:
             stmt = stmt.where(or_(Order.channel.is_(None), Order.channel.notin_(exclude_channels)))
         if customer_id is not None:
@@ -471,6 +670,112 @@ class OrderService:
         )
         stmt = stmt.order_by(*ordering).limit(limit).offset(offset)
         return list((await session.execute(stmt)).scalars().all())
+
+    @staticmethod
+    async def stage_counts(session: AsyncSession, tenant_id: UUID) -> dict[str, Any]:
+        """Queue counts per stage + COD cash awaiting settlement, server-side.
+
+        The header figures must be aggregates over the whole queue: summing
+        the loaded page labelled a page subtotal as the shop's money at the
+        couriers. Counts use the exact stage predicates ``list_orders``
+        filters by (counter sales out of every work stage, in ``all``), so a
+        tab's count and its rows can never disagree.
+
+        ``cod_awaiting_settlement_by_currency`` is the honest money figure —
+        collected COD cash not yet handed over, grouped by the payment's
+        currency, over every non-counter order (cash held against a returned
+        order is still the shop's money and must not vanish from the total).
+        ``cod_awaiting_settlement`` is the plain sum of that map: exact for a
+        single-currency shop, and only a convenience beside the map when
+        currencies mix — never a converted figure.
+        """
+        counts: dict[str, Any] = {}
+        for stage in ORDER_STAGES:
+            stmt = select(func.count()).select_from(Order).where(Order.tenant_id == tenant_id)
+            if stage != "all":
+                stmt = stmt.where(OrderService._stage_clause(stage))
+                stmt = stmt.where(OrderService._not_counter_sale())
+            counts[stage] = int((await session.execute(stmt)).scalar_one())
+        money_rows = (
+            await session.execute(
+                select(
+                    OrderPayment.currency,
+                    func.coalesce(func.sum(OrderPayment.amount), 0),
+                )
+                .select_from(OrderPayment)
+                .join(Order, Order.id == OrderPayment.order_id)
+                .where(
+                    OrderPayment.tenant_id == tenant_id,
+                    Order.tenant_id == tenant_id,
+                    OrderPayment.method == "cod",
+                    OrderPayment.status == "authorized",
+                    OrderService._not_counter_sale(),
+                )
+                .group_by(OrderPayment.currency)
+            )
+        ).all()
+        by_currency = {
+            str(currency): to_money(total, "cod_awaiting_settlement")
+            for currency, total in money_rows
+        }
+        counts["cod_awaiting_settlement_by_currency"] = by_currency
+        counts["cod_awaiting_settlement"] = sum(by_currency.values(), Decimal("0.00"))
+        return counts
+
+    @staticmethod
+    async def item_summaries(
+        session: AsyncSession, tenant_id: UUID, order_ids: list[UUID]
+    ) -> dict[UUID, dict[str, Any]]:
+        """Line/piece counts + first lines for a page of orders, one query.
+
+        A queue row must say what is in the parcel without opening it; asking
+        ``get`` per row would be an N+1 on the screen that must stay fast.
+        ``items_summary`` carries the first three lines (title snapshot, sku,
+        quantity) — enough to recognise the parcel, with the counts beside
+        it saying how much more there is.
+        """
+        summaries: dict[UUID, dict[str, Any]] = {
+            order_id: {"items_count": 0, "pieces_count": 0, "items_summary": []}
+            for order_id in order_ids
+        }
+        if not order_ids:
+            return summaries
+        rows = (
+            (
+                await session.execute(
+                    select(OrderItem)
+                    .where(
+                        OrderItem.tenant_id == tenant_id,
+                        OrderItem.order_id.in_(order_ids),
+                    )
+                    .order_by(
+                        OrderItem.order_id.asc(),
+                        OrderItem.created_at.asc(),
+                        OrderItem.id.asc(),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for item in rows:
+            entry = summaries[item.order_id]
+            entry["items_count"] += 1
+            entry["pieces_count"] += item.quantity
+            if len(entry["items_summary"]) < 3:
+                entry["items_summary"].append(
+                    {"title": item.title, "sku": item.sku, "quantity": item.quantity}
+                )
+        return summaries
+
+    @staticmethod
+    async def customer_identities(
+        session: AsyncSession, tenant_id: UUID, customer_ids: list[UUID]
+    ) -> dict[UUID, tuple[str | None, str | None]]:
+        """Batch (name, phone) for queue rows, through the one customers door."""
+        return await OrderService._customer_service().get_name_phone_map(
+            session, tenant_id, customer_ids
+        )
 
     @staticmethod
     async def list_payments(
@@ -589,6 +894,11 @@ class OrderService:
         """
         order = await OrderService.get(session, tenant_id, order_id, with_items=False)
         settled, refunded = await OrderService._settled_and_refunded(session, tenant_id, order)
+        # The COD stages and the balance ride along: the detail screen shows
+        # owed-at-the-door -> collected -> handed-over as three facts, and an
+        # overpayment is stated, never flattened to a zero remaining.
+        position = (await OrderService.payment_positions(session, tenant_id, [order.id]))[order.id]
+        balance = order_balance(Decimal(str(order.grand_total)), settled, refunded)
         return {
             "order_id": str(order.id),
             "order_status": order.status,
@@ -597,6 +907,11 @@ class OrderService:
             "gross_settled": settled,
             "refunded": refunded,
             "net_collected": net_collected(settled, refunded),
+            "remaining": max(balance, Decimal("0.00")),
+            "overpaid": max(-balance, Decimal("0.00")),
+            "cod_awaiting_settlement": position["cod_awaiting_settlement"],
+            "cod_settled": position["cod_settled"],
+            "cod_refunded": position["cod_refunded"],
         }
 
     @staticmethod
@@ -620,6 +935,7 @@ class OrderService:
             "refunded": Decimal("0.00"),
             "cod_awaiting_settlement": Decimal("0.00"),
             "cod_settled": Decimal("0.00"),
+            "cod_refunded": Decimal("0.00"),
         }
         positions: dict[UUID, dict[str, Decimal]] = {
             order_id: dict(empty) for order_id in order_ids
@@ -653,6 +969,7 @@ class OrderService:
             await session.execute(
                 select(
                     OrderPayment.order_id,
+                    OrderPayment.method,
                     func.coalesce(func.sum(Refund.amount), 0),
                 )
                 .select_from(Refund)
@@ -663,12 +980,71 @@ class OrderService:
                     OrderPayment.order_id.in_(order_ids),
                     Refund.status.in_(CONFIRMED_REFUND_STATES),
                 )
-                .group_by(OrderPayment.order_id)
+                .group_by(OrderPayment.order_id, OrderPayment.method)
             )
         ).all()
-        for order_id, total in refund_rows:
-            positions[order_id]["refunded"] = to_money(total, "refunded")
+        for order_id, method, total in refund_rows:
+            amount = to_money(total, "refunded")
+            positions[order_id]["refunded"] += amount
+            if method == "cod":
+                # Refunded against COD payments specifically: the queue
+                # reconciles courier cash collected vs handed back, and
+                # the all-methods refunded total cannot say that (M3).
+                positions[order_id]["cod_refunded"] += amount
         return positions
+
+    @staticmethod
+    async def refunded_by_payment(
+        session: AsyncSession, tenant_id: UUID, payment_ids: list[UUID]
+    ) -> dict[UUID, Decimal]:
+        """Confirmed refunded amount per payment id, one grouped query.
+
+        The payments list states this beside each row so a refund form caps
+        itself at amount-minus-already-refunded from the payload, instead
+        of discovering the cap from a refused submit (M3)."""
+        amounts: dict[UUID, Decimal] = {payment_id: Decimal("0.00") for payment_id in payment_ids}
+        if not payment_ids:
+            return amounts
+        rows = (
+            await session.execute(
+                select(Refund.payment_id, func.coalesce(func.sum(Refund.amount), 0))
+                .where(
+                    Refund.tenant_id == tenant_id,
+                    Refund.payment_id.in_(payment_ids),
+                    Refund.status.in_(CONFIRMED_REFUND_STATES),
+                )
+                .group_by(Refund.payment_id)
+            )
+        ).all()
+        for payment_id, total in rows:
+            amounts[payment_id] = to_money(total, "refunded")
+        return amounts
+
+    @staticmethod
+    async def actor_names(
+        session: AsyncSession, user_ids: list[UUID | None]
+    ) -> dict[UUID, str | None]:
+        """Display name per user id for timeline actors, in ONE query.
+
+        Raw SQL over ``users`` (the settings history precedent): importing
+        identity here would add a cross-module edge the boundary ratchet
+        forbids. The display name wins; the email local part is only the
+        fallback when no name is on file — the address itself never leaves
+        this query (M7). A removed user is simply absent."""
+        ids = [user_id for user_id in dict.fromkeys(user_ids) if user_id is not None]
+        if not ids:
+            return {}
+        rows = (
+            await session.execute(
+                text("SELECT id, full_name, email FROM users WHERE id = ANY(:ids)"),
+                {"ids": ids},
+            )
+        ).all()
+        names: dict[UUID, str | None] = {}
+        for row in rows:
+            name = (row.full_name or "").strip()
+            names[row.id] = name or (row.email or "").split("@")[0] or None
+        return names
 
     # ---------------------------------------------------------- create ----
 
@@ -1528,7 +1904,29 @@ class OrderService:
         # §17: fast-fail a stale If-Match before doing any work.
         if expected_version is not None:
             require_version(expected_version, order.version)
-        require_transition(TRANSITIONS, order.status, to_status)
+        # Branch pickup has no carrier leg: a prepared pickup order is handed
+        # over at the counter (processing -> delivered), and only a pickup
+        # order may take that step — a delivery order skipping `shipped`
+        # would claim a parcel arrived that never left. Symmetrically a
+        # pickup order never becomes `shipped` by hand either;
+        # `create_shipment` refuses it for the same reason.
+        pickup_handover = (
+            order.status == "processing"
+            and to_status == "delivered"
+            and order.fulfillment_type == "pickup"
+        )
+        if order.status == "processing" and to_status == "delivered" and not pickup_handover:
+            raise ConflictError(
+                f"order {order_id} cannot be delivered from 'processing' — only a "
+                "pickup order is handed over at the branch; a delivery order ships first"
+            )
+        if to_status == "shipped" and order.fulfillment_type == "pickup":
+            raise ConflictError(
+                f"order {order_id} is a pickup order — it is handed over at the "
+                "branch, never shipped"
+            )
+        if not pickup_handover:
+            require_transition(TRANSITIONS, order.status, to_status)
         if to_status == "returned":
             # "returned" is a STOCK claim, not a label: the goods are back in the
             # warehouse. Running it by hand would close the order while the
@@ -1571,6 +1969,14 @@ class OrderService:
             note=note,
             expected_version=expected_version,  # §17
         )
+        if pickup_handover:
+            # The goods just left with the customer. A shop that defers stock
+            # deduction to ship/deliver time has no shipment leg to trigger
+            # it on a pickup order, so the handover is that moment (convert
+            # only touches ACTIVE reservations, so it cannot double-deduct).
+            deduct_on = await SettingsService(session, tenant_id).value("orders.deduct_stock_on")
+            if deduct_on in ("ship", "deliver"):
+                await OrderService._convert_reservations(session, tenant_id, order.id, by_user_id)
         return order
 
     @staticmethod
@@ -1895,6 +2301,7 @@ class OrderService:
         method: str,
         amount: object,
         provider: str | None = None,
+        provider_ref: str | None = None,
         currency: str | None = None,
         actor_user_id: UUID | None = None,
         force_stock_deduction: bool = False,
@@ -1949,6 +2356,10 @@ class OrderService:
             amount=captured,
             currency=order.currency,
             provider=provider,
+            # The terminal/transfer reference staff typed (RRN, approval
+            # code, transfer number): without it a card payment in the
+            # ledger cannot be matched to the terminal slip it came from.
+            provider_ref=(provider_ref or "").strip() or None,
             paid_at=_now(),
         )
         session.add(payment)
@@ -1977,10 +2388,35 @@ class OrderService:
 
         if order.status == "pending":
             await OrderService._transition(
-                session, tenant_id, order, "confirmed", note=f"paid via {method}"
+                session,
+                tenant_id,
+                order,
+                "confirmed",
+                by_user_id=actor_user_id,
+                note=f"paid via {method}",
             )
         # Money arrived, so the customer's worth is recomputed from the rows.
         await OrderService._recompute_lifetime_value(session, tenant_id, order.id)
+        # Who recorded this money, like the COD doors already recorded
+        # theirs (M7): a manual payment with no actor on any row left the
+        # timeline and the audit log unable to name the staff member.
+        await write_audit_row(
+            session,
+            tenant_id,
+            actor_user_id,
+            action="order.payment_recorded",
+            resource_type="order",
+            resource_id=str(order.id),
+            before={"remaining": str(remaining)},
+            after={
+                "payment_id": str(payment.id),
+                "method": method,
+                "amount": str(captured),
+                "currency": order.currency,
+                "provider_ref": payment.provider_ref,
+                "remaining": str(remaining - captured),
+            },
+        )
         return payment
 
     @staticmethod
@@ -2092,14 +2528,19 @@ class OrderService:
         The capture effects mirror ``reconcile_payment``'s captured path
         (reservations convert, saga says paid, lifetime value recomputes):
         settlement is the moment the money actually arrives.
+
+        A ``returned`` order settles too (M2): the courier collected cash
+        for a parcel that later came back, and that cash is still the
+        shop's to receive — refunding the customer is the separate step
+        after it lands. Refusing stranded the cash outside the books. The
+        stock/saga capture effects do NOT run for a return: the goods are
+        back on the shelf, and converting reservations would deduct them
+        a second time.
         """
         order = await OrderService.get(
             session, tenant_id, order_id, with_items=False, for_update=True
         )
-        if order.status not in _COD_COLLECTABLE_STATUSES:
-            # A returned/cancelled parcel's courier cash is a refund
-            # question, not a settlement: capturing it here would book
-            # revenue for goods back on the shelf.
+        if order.status not in _COD_SETTLEABLE_STATUSES:
             raise ConflictError(f"cannot settle COD for an order in status '{order.status}'")
         payment = (
             await session.execute(
@@ -2149,10 +2590,11 @@ class OrderService:
             )
             session.add(settled_row)
         await session.flush()
-        await OrderService._convert_reservations(session, tenant_id, order.id, actor_user_id)
-        if OrderService._saga_move(order, "paid"):
-            order.process_state = "paid"
-            await session.flush()
+        if order.status != "returned":
+            await OrderService._convert_reservations(session, tenant_id, order.id, actor_user_id)
+            if OrderService._saga_move(order, "paid"):
+                order.process_state = "paid"
+                await session.flush()
         await OrderService._recompute_lifetime_value(session, tenant_id, order.id)
         await write_audit_row(
             session,
@@ -2544,6 +2986,15 @@ class OrderService:
         order = await OrderService.get(
             session, tenant_id, order_id, with_items=False, for_update=True
         )
+        if order.fulfillment_type == "pickup":
+            # No waybill exists for a branch handover: recording one would
+            # move the order to `shipped` and strand it waiting for a carrier
+            # who was never coming. The pickup door is change_status to
+            # `delivered` from `processing`.
+            raise ConflictError(
+                "cannot ship a pickup order — it is handed over at the branch, "
+                "not sent with a carrier"
+            )
         if order.status != "processing":
             raise ConflictError(
                 f"cannot ship an order in status '{order.status}' — it must be 'processing' first"

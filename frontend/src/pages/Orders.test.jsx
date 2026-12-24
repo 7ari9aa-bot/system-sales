@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /**
- * Orders action queue («يحتاج إجراء»): the list is the server's oldest-
- * first multi-status queue, the detail works preparation, manual
- * shipment and manual COD collection/settlement through the real
- * endpoints, and amounts are capped before they are sent.
+ * Orders workflow («الطلبات»): one connected stage rail with server
+ * counts, a two-line queue, and the order as a full page inside the
+ * page. Pickup is handed over at the branch (never shipped), a failed
+ * delivery is recordable, form state never leaks between orders, and
+ * a counter sale sits in "all" labelled with no actions.
  */
 import React from "react";
 vi.setConfig({ testTimeout: 20000 });
@@ -23,118 +24,244 @@ vi.mock("@/lib/settingsAccess", () => ({
     Promise.resolve({ roleCode: "owner", permissions: new Set(["orders:write"]) }),
 }));
 
-const ORDER_ID = "11111111-1111-1111-1111-111111111111";
-let orderStatus = "processing";
-let payments = [];
+const A = "11111111-1111-1111-1111-111111111111";
+const B = "22222222-2222-2222-2222-222222222222";
+const C = "33333333-3333-3333-3333-333333333333";
+const CUSTOMER = "44444444-4444-4444-4444-444444444444";
+const CONVERSATION = "55555555-5555-5555-5555-555555555555";
 
-function listRow() {
+let ordersById;
+let paymentsById;
+let shipmentsById;
+let listRows;
+let failList;
+let stagesResponse;
+let failDetailAfterMutation;
+
+function makeOrder(id, patch = {}) {
   return {
-    id: ORDER_ID,
-    number: "ORD-100",
-    customer_id: "22222222-2222-2222-2222-222222222222",
-    status: orderStatus,
+    id,
+    number: `ORD-${id[0]}00`,
+    customer_id: CUSTOMER,
+    customer_name: "أم يوسف عبد الرحمن",
+    customer_phone: "0100 123 4567",
+    conversation_id: CONVERSATION,
+    channel: "whatsapp",
+    fulfillment_type: "delivery",
+    pickup_point_name: null,
+    status: "processing",
     version: 3,
     grand_total: "40.00",
     currency: "EGP",
-    net_collected: payments.reduce(
-      (sum, payment) => sum + Number(payment.amount),
-      0,
-    ).toFixed(2),
-    remaining: (
-      40 - payments.reduce((sum, payment) => sum + Number(payment.amount), 0)
-    ).toFixed(2),
-    cod_awaiting_settlement: payments
-      .filter((payment) => payment.status === "authorized")
-      .reduce((sum, payment) => sum + Number(payment.amount), 0)
-      .toFixed(2),
-    cod_settled: "0.00",
-    placed_at: "2026-12-18T10:00:00Z",
-    created_at: "2026-12-18T10:00:00Z",
+    items_count: 1,
+    pieces_count: 2,
+    items_summary: [{ title: "عباية سودا مطرزة · أسود · L", sku: "AB-BLK-L", quantity: 2 }],
+    city: "الجيزة",
+    governorate: "الجيزة",
+    subtotal: "35.00",
+    discount_total: "0.00",
+    shipping_total: "5.00",
+    tax_total: "0.00",
+    shipping_address_redacted: false,
+    created_at: "2026-12-21T10:00:00Z",
+    shipping_address: { city: "الجيزة", address: "12 شارع فيصل", landmark: "جنب الجامع" },
+    shipping_method: null,
+    items: [
+      {
+        id: `${id}-i1`,
+        title: "عباية سودا مطرزة · أسود · L",
+        sku: "AB-BLK-L",
+        quantity: 2,
+        unit_price: "20.00",
+        total: "40.00",
+      },
+    ],
+    ...patch,
   };
+}
+
+function moneyOf(id) {
+  const payments = paymentsById[id] || [];
+  const recorded = payments.reduce((sum, p) => sum + Number(p.amount), 0);
+  const awaiting = payments
+    .filter((p) => p.status === "authorized")
+    .reduce((sum, p) => sum + Number(p.amount), 0);
+  const settled = payments
+    .filter((p) => p.method === "cod" && p.status === "captured")
+    .reduce((sum, p) => sum + Number(p.amount), 0);
+  return {
+    net_collected: recorded.toFixed(2),
+    remaining: Math.max(40 - recorded, 0).toFixed(2),
+    overpaid: Math.max(recorded - 40, 0).toFixed(2),
+    cod_awaiting_settlement: awaiting.toFixed(2),
+    cod_settled: settled.toFixed(2),
+    cod_refunded: payments
+      .filter((p) => p.method === "cod")
+      .reduce((sum, p) => sum + Number(p.refunded || 0), 0)
+      .toFixed(2),
+    refunded_total: payments
+      .reduce((sum, p) => sum + Number(p.refunded || 0), 0)
+      .toFixed(2),
+  };
+}
+
+function rowOf(id) {
+  const order = ordersById[id];
+  return { ...order, ...moneyOf(id), items: undefined };
 }
 
 beforeEach(() => {
   cleanup();
-  orderStatus = "processing";
-  payments = [];
+  ordersById = {
+    [A]: makeOrder(A),
+    [B]: makeOrder(B, {
+      number: "ORD-200",
+      customer_name: "نورهان سامي",
+      fulfillment_type: "pickup",
+      pickup_point_name: "فرع وسط البلد",
+      shipping_address: null,
+    }),
+    [C]: makeOrder(C, { number: "ORD-300", customer_name: "سارة عبد الناصر" }),
+  };
+  paymentsById = { [A]: [], [B]: [], [C]: [] };
+  shipmentsById = { [A]: [], [B]: [], [C]: [] };
+  listRows = [A, B];
+  failList = false;
+  failDetailAfterMutation = false;
+  stagesResponse = {
+    stages: { confirm: 2, pick: 3, ship: 2, cod: 1, problem: 1, all: 9 },
+    cod_awaiting_settlement: "40.00",
+    cod_awaiting_settlement_by_currency: { EGP: "40.00" },
+  };
   apiMock.mockReset();
   apiMock.mockImplementation((path, opts) => {
     const p = String(path);
+    if (p === "/orders/stages") {
+      return Promise.resolve(stagesResponse);
+    }
     if (p.startsWith("/orders?")) {
-      return Promise.resolve({ items: [listRow()], next_cursor: null });
+      if (failList) return Promise.reject(new Error("الخادم مش بيرد"));
+      return Promise.resolve({ items: listRows.map(rowOf), next_cursor: null });
     }
-    if (p === `/orders/${ORDER_ID}`) {
-      const row = listRow();
-      return Promise.resolve({
-        id: ORDER_ID,
-        number: "ORD-100",
-        status: orderStatus,
-        version: 3,
-        grand_total: "40.00",
-        currency: "EGP",
-        net_collected: row.net_collected,
-        refunded_total: "0.00",
-        shipping_address: { city: "القاهرة" },
-        shipping_method: null,
-        items: [
-          { id: "i1", title: "قميص", sku: "SH-1", quantity: 1, unit_price: "40.00", total: "40.00" },
-        ],
-      });
+    const detailMatch = /^\/orders\/([\w-]+)$/.exec(p);
+    if (detailMatch && ordersById[detailMatch[1]]) {
+      const id = detailMatch[1];
+      if (failDetailAfterMutation) {
+        return Promise.reject(new Error("detail read exploded"));
+      }
+      return Promise.resolve({ ...ordersById[id], ...moneyOf(id) });
     }
-    if (p === `/orders/${ORDER_ID}/payments` && !opts?.method) {
-      return Promise.resolve(payments);
-    }
-    if (p === `/orders/${ORDER_ID}/shipments` && !opts?.method) {
-      return Promise.resolve(
-        orderStatus === "shipped" || orderStatus === "delivered"
-          ? [
-              {
-                id: "s1",
-                order_id: ORDER_ID,
-                carrier: "مندوب المتجر",
-                tracking_number: "TRK-1",
-                status: orderStatus === "delivered" ? "delivered" : "in_transit",
-                shipped_at: "2026-12-18T11:00:00Z",
-                delivered_at: null,
-                label_url: null,
-              },
-            ]
-          : [],
-      );
-    }
-    if (p === `/orders/${ORDER_ID}/status-history`) return Promise.resolve([]);
-    if (p === `/orders/${ORDER_ID}/shipments` && opts?.method === "POST") {
-      orderStatus = "shipped";
-      return Promise.resolve({ id: "s1", status: "pending" });
-    }
-    if (p === "/shipments/s1/status") {
-      orderStatus = "delivered";
-      return Promise.resolve({ id: "s1", status: "delivered" });
-    }
-    if (p === `/orders/${ORDER_ID}/cod/collection`) {
-      payments = [
+    const subMatch = /^\/orders\/([\w-]+)\/(payments|shipments|status-history)$/.exec(p);
+    if (subMatch && !opts?.method) {
+      const [, id, kind] = subMatch;
+      if (kind === "payments") return Promise.resolve(paymentsById[id] || []);
+      if (kind === "shipments") return Promise.resolve(shipmentsById[id] || []);
+      return Promise.resolve([
         {
-          id: "p1",
-          order_id: ORDER_ID,
-          method: "cod",
-          status: "authorized",
-          amount: opts.body.amount,
-          currency: "EGP",
-          provider: "manual_cod",
-          provider_ref: opts.body.provider_ref,
-          paid_at: null,
-          created_at: "2026-12-18T12:00:00Z",
+          id: "h1",
+          from_status: "confirmed",
+          to_status: ordersById[id].status,
+          changed_by_user_id: "99999999-9999-9999-9999-999999999999",
+          actor_name: "حامد",
+          note: null,
+          created_at: "2026-12-21T11:00:00Z",
+        },
+      ]);
+    }
+    const statusMatch = /^\/orders\/([\w-]+)\/status$/.exec(p);
+    if (statusMatch && opts?.method === "POST") {
+      ordersById[statusMatch[1]].status = opts.body.status;
+      return Promise.resolve({ ok: true });
+    }
+    const shipmentCreate = /^\/orders\/([\w-]+)\/shipments$/.exec(p);
+    if (shipmentCreate && opts?.method === "POST") {
+      const id = shipmentCreate[1];
+      ordersById[id].status = "shipped";
+      shipmentsById[id] = [
+        {
+          id: "s1",
+          order_id: id,
+          carrier: opts.body.carrier,
+          tracking_number: opts.body.tracking_number,
+          status: "pending",
+          shipped_at: "2026-12-21T12:00:00Z",
+          delivered_at: null,
+          label_url: null,
         },
       ];
-      return Promise.resolve(payments[0]);
+      return Promise.resolve(shipmentsById[id][0]);
     }
-    if (p === `/orders/${ORDER_ID}/cod/settlement`) {
-      payments = payments.map((payment) => ({
+    if (p === "/shipments/s1/status") {
+      const owner = Object.keys(shipmentsById).find((id) => shipmentsById[id].length);
+      shipmentsById[owner][0].status = opts.body.status;
+      if (opts.body.status === "delivered") ordersById[owner].status = "delivered";
+      if (opts.body.status === "failed" || opts.body.status === "returned") {
+        ordersById[owner].status = "returned";
+      }
+      return Promise.resolve(shipmentsById[owner][0]);
+    }
+    const codMatch = /^\/orders\/([\w-]+)\/cod\/(collection|settlement)$/.exec(p);
+    if (codMatch) {
+      const [, id, kind] = codMatch;
+      if (kind === "collection") {
+        paymentsById[id] = [
+          {
+            id: "p1",
+            order_id: id,
+            method: "cod",
+            status: "authorized",
+            amount: opts.body.amount,
+            currency: "EGP",
+            provider_ref: opts.body.provider_ref,
+            refunded: "0.00",
+            paid_at: null,
+            created_at: "2026-12-21T12:00:00Z",
+          },
+        ];
+        return Promise.resolve(paymentsById[id][0]);
+      }
+      paymentsById[id] = paymentsById[id].map((payment) => ({
         ...payment,
         status: "captured",
-        paid_at: "2026-12-18T13:00:00Z",
+        paid_at: "2026-12-21T13:00:00Z",
       }));
-      return Promise.resolve(payments[0]);
+      return Promise.resolve(paymentsById[id][0]);
+    }
+    const refundMatch = /^\/orders\/([\w-]+)\/payments\/([\w-]+)\/refunds$/.exec(p);
+    if (refundMatch && opts?.method === "POST") {
+      const [, id, paymentId] = refundMatch;
+      paymentsById[id] = paymentsById[id].map((payment) =>
+        payment.id === paymentId
+          ? {
+              ...payment,
+              status: "partially_refunded",
+              refunded: (
+                Number(payment.refunded || 0) + Number(opts.body.amount)
+              ).toFixed(2),
+            }
+          : payment,
+      );
+      return Promise.resolve({ ok: true });
+    }
+    const manualPayMatch = /^\/orders\/([\w-]+)\/payments$/.exec(p);
+    if (manualPayMatch && opts?.method === "POST") {
+      const id = manualPayMatch[1];
+      paymentsById[id] = [
+        ...paymentsById[id],
+        {
+          id: `pm-${paymentsById[id].length + 1}`,
+          order_id: id,
+          method: opts.body.method,
+          status: "captured",
+          amount: opts.body.amount,
+          currency: "EGP",
+          provider_ref: opts.body.provider_ref,
+          refunded: "0.00",
+          paid_at: "2026-12-21T12:30:00Z",
+          created_at: "2026-12-21T12:30:00Z",
+        },
+      ];
+      return Promise.resolve(paymentsById[id].at(-1));
     }
     return Promise.resolve({});
   });
@@ -150,62 +277,109 @@ function renderPage(entry = "/orders") {
   );
 }
 
-test("queue asks the server for the action statuses, oldest first", async () => {
+test("stage rail carries server counts and the queue asks by stage", async () => {
   renderPage();
   await screen.findByTestId("order-row-ORD-100");
   const listCall = apiMock.mock.calls.find(([p]) => String(p).startsWith("/orders?"));
-  expect(String(listCall[0])).toContain(
-    "status=pending%2Cconfirmed%2Cprocessing%2Cshipped%2Cdelivered%2Ccompleted",
-  );
+  expect(String(listCall[0])).toContain("stage=confirm");
   expect(String(listCall[0])).toContain("sort=oldest");
-  // Counter sales are excluded by the server query, not hidden here:
-  // a fetched page of them must never crowd out an online order.
-  expect(String(listCall[0])).toContain("exclude_channel=pos");
-  expect(screen.getByText("تسجيل شحنة يدوية")).toBeTruthy();
+  expect(apiMock.mock.calls.some(([p]) => p === "/orders/stages")).toBe(true);
+  // Server counts on the rail, customer-first two-line rows.
+  expect(screen.getByTestId("orders-stage-pick").textContent).toContain("3");
+  expect(screen.getByTestId("orders-stage-problem").textContent).toContain("مشاكل");
+  expect(screen.getByText("أم يوسف عبد الرحمن")).toBeTruthy();
+  expect(screen.getAllByText(/2 قطعة/).length).toBeGreaterThan(0);
+
+  fireEvent.click(screen.getByTestId("orders-stage-pick"));
+  await waitFor(() =>
+    expect(
+      apiMock.mock.calls.some(([p]) => String(p).includes("stage=pick")),
+    ).toBe(true),
+  );
 });
 
-test("the all tab keeps counter sales, labelled, with no queue action", async () => {
-  const base = apiMock.getMockImplementation();
-  apiMock.mockImplementation((path, opts) => {
-    if (String(path).startsWith("/orders?")) {
-      return Promise.resolve({
-        items: [
-          {
-            id: ORDER_ID,
-            number: "ORD-100",
-            customer_id: "22222222-2222-2222-2222-222222222222",
-            status: "confirmed",
-            channel: "pos",
-            version: 3,
-            grand_total: "110.00",
-            currency: "EGP",
-            net_collected: "110.00",
-            remaining: "0.00",
-            cod_awaiting_settlement: "0.00",
-            cod_settled: "0.00",
-            placed_at: "2026-12-08T10:00:00Z",
-            created_at: "2026-12-08T10:00:00Z",
-          },
-        ],
-        next_cursor: null,
-      });
-    }
-    return base(path, opts);
-  });
-  renderPage("/orders?tab=all");
+test("page root carries RTL direction inside the LTR shell", async () => {
+  const { container } = renderPage();
   await screen.findByTestId("order-row-ORD-100");
-  const listCall = apiMock.mock.calls.find(([p]) => String(p).startsWith("/orders?"));
-  expect(String(listCall[0])).not.toContain("exclude_channel");
-  expect(screen.getByText("بيع كاشير")).toBeTruthy();
-  expect(screen.getByText("لا إجراء مطلوب")).toBeTruthy();
-  expect(screen.queryByText("بدء التجهيز")).toBeNull();
+  // The shell keeps document dir=ltr (sidebar fixed left); without a
+  // page-level dir the Arabic content mirrors to the left.
+  expect(container.firstElementChild.getAttribute("dir")).toBe("rtl");
+});
+
+test("search goes to the server and into the query", async () => {
+  renderPage();
+  await screen.findByTestId("order-row-ORD-100");
+  fireEvent.change(
+    screen.getByLabelText("ابحث برقم الطلب أو العميل أو الموبايل"),
+    { target: { value: "أم يوسف" } },
+  );
+  await waitFor(() =>
+    expect(
+      apiMock.mock.calls.some(([p]) => {
+        const params = new URLSearchParams(String(p).split("?")[1] || "");
+        return params.get("q") === "أم يوسف";
+      }),
+    ).toBe(true),
+  );
+});
+
+test("clicking an order opens its full page inside the page, back returns", async () => {
+  renderPage("/orders?stage=ship");
+  fireEvent.click(await screen.findByTestId("order-row-ORD-100"));
+
+  // Detail page, not a drawer: queue and rail are gone, back names the stage.
+  await screen.findByRole("button", { name: /الطلبات · جاهز للخروج/ });
+  expect(screen.queryByTestId("orders-stage-confirm")).toBeNull();
+  expect(screen.queryByLabelText("ابحث برقم الطلب أو العميل أو الموبايل")).toBeNull();
+
+  // Customer, profile + conversation links, size/colour, labelled address.
+  expect(screen.getByRole("link", { name: "ملف العميل" }).getAttribute("href")).toBe(
+    `/customers?customer=${CUSTOMER}`,
+  );
+  expect(screen.getByRole("link", { name: /المحادثة/ }).getAttribute("href")).toBe(
+    `/inbox?conversation=${CONVERSATION}`,
+  );
+  expect(screen.getByText("عباية سودا مطرزة")).toBeTruthy();
+  expect(screen.getByText(/أسود · L/)).toBeTruthy();
+  expect(screen.getByText("12 شارع فيصل")).toBeTruthy();
+  expect(screen.getByText(/بواسطة/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: /الطلبات · جاهز للخروج/ }));
+  await screen.findByTestId("order-row-ORD-100");
+  expect(screen.getByTestId("orders-stage-ship")).toBeTruthy();
+});
+
+test("pickup order: no shipment form, handover posts delivered", async () => {
+  renderPage("/orders?stage=ship");
+  fireEvent.click(await screen.findByTestId("order-row-ORD-200"));
+  await screen.findByText("الطلب جاهز للاستلام من الفرع");
+  expect(screen.queryByText("تسجيل شحنة يدوية")).toBeNull();
+  expect(screen.queryByLabelText("شركة الشحن أو المندوب")).toBeNull();
+  expect(screen.getByText("فرع وسط البلد")).toBeTruthy();
+
+  // Money still due: handover needs the two-step confirm naming it.
+  fireEvent.click(screen.getByRole("button", { name: "تسليم العميل من الفرع" }));
+  await screen.findByText(/لسه في .* مطلوب من العميل/);
+  expect(
+    apiMock.mock.calls.some(([p]) => p === `/orders/${B}/status`),
+  ).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "التسليم على أي حال" }));
+  await waitFor(() =>
+    expect(
+      apiMock.mock.calls.some(
+        ([p, opts]) =>
+          p === `/orders/${B}/status` &&
+          opts?.method === "POST" &&
+          opts.body.status === "delivered",
+      ),
+    ).toBe(true),
+  );
 });
 
 test("manual shipment, COD collection and settlement hit the real endpoints", async () => {
-  renderPage();
+  renderPage("/orders?stage=ship");
   fireEvent.click(await screen.findByTestId("order-row-ORD-100"));
 
-  // Preparation done -> manual shipment form.
   await screen.findByText("تسجيل شحنة يدوية", { selector: "h3" });
   fireEvent.change(screen.getByLabelText("شركة الشحن أو المندوب"), {
     target: { value: "مندوب المتجر" },
@@ -218,7 +392,7 @@ test("manual shipment, COD collection and settlement hit the real endpoints", as
     expect(
       apiMock.mock.calls.some(
         ([p, opts]) =>
-          p === `/orders/${ORDER_ID}/shipments` &&
+          p === `/orders/${A}/shipments` &&
           opts?.method === "POST" &&
           opts.body.carrier === "مندوب المتجر" &&
           opts.body.tracking_number === "TRK-1",
@@ -226,7 +400,6 @@ test("manual shipment, COD collection and settlement hit the real endpoints", as
     ).toBe(true),
   );
 
-  // Shipped -> COD collection capped at the remaining 40.
   await screen.findByText("تحصيل الدفع عند الاستلام", { selector: "h3" });
   fireEvent.change(screen.getByLabelText("المندوب أو رقم البوليصة"), {
     target: { value: "courier-7" },
@@ -236,21 +409,20 @@ test("manual shipment, COD collection and settlement hit the real endpoints", as
     expect(
       apiMock.mock.calls.some(
         ([p, opts]) =>
-          p === `/orders/${ORDER_ID}/cod/collection` &&
+          p === `/orders/${A}/cod/collection` &&
           opts.body.amount === "40.00" &&
           opts.body.provider_ref === "courier-7",
       ),
     ).toBe(true),
   );
 
-  // Collected -> settlement form, then the ledger says received.
   await screen.findByText("تسوية نقد محصّل", { selector: "h3" });
   fireEvent.click(screen.getByRole("button", { name: "تسجيل التسوية" }));
   await waitFor(() =>
     expect(
       apiMock.mock.calls.some(
         ([p, opts]) =>
-          p === `/orders/${ORDER_ID}/cod/settlement` &&
+          p === `/orders/${A}/cod/settlement` &&
           opts.body.payment_id === "p1" &&
           opts.body.amount === "40.00",
       ),
@@ -259,9 +431,91 @@ test("manual shipment, COD collection and settlement hit the real endpoints", as
   await screen.findByText("مستلم في المتجر");
 });
 
+test("failed delivery is recordable from the shipment actions", async () => {
+  ordersById[A].status = "shipped";
+  shipmentsById[A] = [
+    {
+      id: "s1",
+      order_id: A,
+      carrier: "مندوب المتجر",
+      tracking_number: "TRK-1",
+      status: "in_transit",
+      shipped_at: "2026-12-21T12:00:00Z",
+      delivered_at: null,
+      label_url: null,
+    },
+  ];
+  renderPage(`/orders?stage=cod&order=${A}`);
+  fireEvent.click(await screen.findByRole("button", { name: "تعذر التسليم" }));
+  fireEvent.click(await screen.findByRole("button", { name: "نعم، تعذر التسليم" }));
+  await waitFor(() =>
+    expect(
+      apiMock.mock.calls.some(
+        ([p, opts]) =>
+          p === "/shipments/s1/status" &&
+          opts?.method === "POST" &&
+          opts.body.status === "failed",
+      ),
+    ).toBe(true),
+  );
+});
+
+test("form state never leaks from one order into the next", async () => {
+  listRows = [A, C];
+  renderPage("/orders?stage=ship");
+  fireEvent.click(await screen.findByTestId("order-row-ORD-100"));
+  await screen.findByText("تسجيل شحنة يدوية", { selector: "h3" });
+  fireEvent.change(screen.getByLabelText("شركة الشحن أو المندوب"), {
+    target: { value: "شركة الطلب الأول" },
+  });
+  fireEvent.change(screen.getByLabelText("رقم التتبع أو البوليصة"), {
+    target: { value: "TRK-FIRST" },
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: /الطلبات ·/ }));
+  fireEvent.click(await screen.findByTestId("order-row-ORD-300"));
+  await screen.findByText("تسجيل شحنة يدوية", { selector: "h3" });
+  expect(screen.getByLabelText("شركة الشحن أو المندوب").value).toBe("");
+  expect(screen.getByLabelText("رقم التتبع أو البوليصة").value).toBe("");
+});
+
+test("counter sale in all: labelled, no actions, sales-log link", async () => {
+  ordersById[A] = makeOrder(A, {
+    status: "confirmed",
+    channel: "pos",
+    customer_name: "عميل كاشير",
+    conversation_id: null,
+  });
+  paymentsById[A] = [
+    {
+      id: "p9",
+      order_id: A,
+      method: "cash",
+      status: "captured",
+      amount: "40.00",
+      currency: "EGP",
+      provider_ref: null,
+      refunded: "0.00",
+      paid_at: "2026-12-21T10:05:00Z",
+      created_at: "2026-12-21T10:05:00Z",
+    },
+  ];
+  listRows = [A];
+  renderPage("/orders?stage=all");
+  await screen.findByTestId("order-row-ORD-100");
+  expect(screen.getByText("بيع كاشير")).toBeTruthy();
+  expect(screen.getByText(/لا إجراء مطلوب/)).toBeTruthy();
+
+  fireEvent.click(screen.getByTestId("order-row-ORD-100"));
+  await screen.findByRole("link", { name: "فتح سجل المبيعات" });
+  expect(screen.queryByRole("button", { name: "بدء التجهيز" })).toBeNull();
+  expect(screen.queryByText("تسجيل دفع مستلم فعليًا")).toBeNull();
+  expect(screen.queryByRole("button", { name: "استرداد" })).toBeNull();
+});
+
 test("an over-cap COD amount is refused before it is sent", async () => {
-  orderStatus = "delivered";
-  renderPage(`/orders?order=${ORDER_ID}`);
+  ordersById[A].status = "delivered";
+  renderPage(`/orders?stage=cod&order=${A}`);
   await screen.findByText("تحصيل الدفع عند الاستلام", { selector: "h3" });
   fireEvent.change(screen.getByLabelText("المبلغ المحصّل"), {
     target: { value: "40.01" },
@@ -271,4 +525,279 @@ test("an over-cap COD amount is refused before it is sent", async () => {
   expect(
     apiMock.mock.calls.some(([p]) => String(p).includes("/cod/collection")),
   ).toBe(false);
+});
+
+test("a failed refresh keeps the rows and offers retry", async () => {
+  renderPage();
+  await screen.findByTestId("order-row-ORD-100");
+  failList = true;
+  fireEvent.click(screen.getByRole("button", { name: "تحديث الطابور" }));
+  await screen.findByText(/الصفوف المعروضة هي آخر نسخة وصلت/);
+  expect(screen.getByTestId("order-row-ORD-100")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "إعادة المحاولة" })).toBeTruthy();
+});
+
+test("B1: counts come from stages.stages, COD header never sums currencies", async () => {
+  stagesResponse = {
+    stages: { confirm: 2, pick: 3, ship: 2, cod: 1, problem: 1, all: 9 },
+    cod_awaiting_settlement: "80.00",
+    cod_awaiting_settlement_by_currency: { EGP: "70.00", USD: "10.00" },
+  };
+  renderPage();
+  const row = await screen.findByTestId("order-row-ORD-100");
+  expect(row.getAttribute("title")).toContain("عباية سودا مطرزة");
+  expect(row.getAttribute("title")).toContain("×2");
+  expect(screen.getByTestId("orders-stage-pick").textContent).toContain("3");
+  const header = screen.getByText(/نقد محصّل عند شركات الشحن/);
+  expect(header.textContent).toContain("70");
+  expect(header.textContent).toContain("10");
+  expect(header.textContent).toMatch(/US\$|دولار/);
+  expect(header.textContent).toMatch(/EGP|ج\.م/);
+  expect(header.textContent).not.toContain("80");
+  expect(header.textContent).toContain("9 طلب يحتاج شغل");
+});
+
+test("B1: first-day empty state uses the real counts", async () => {
+  stagesResponse = {
+    stages: { confirm: 0, pick: 0, ship: 0, cod: 0, problem: 0, all: 0 },
+    cod_awaiting_settlement: "0.00",
+    cod_awaiting_settlement_by_currency: {},
+  };
+  listRows = [];
+  renderPage();
+  await screen.findByText("لسه مفيش طلبات");
+});
+
+test("B4: mutation succeeds but re-read fails — success, reload advice, never 'nothing changed'", async () => {
+  renderPage(`/orders?stage=ship&order=${A}`);
+  await screen.findByText("تسجيل شحنة يدوية", { selector: "h3" });
+  failDetailAfterMutation = true;
+  fireEvent.click(screen.getByRole("button", { name: "تسجيل الشحنة" }));
+  await screen.findByText(/تم تسجيل الشحنة اليدوية/);
+  expect(screen.getByText(/حدّث الصفحة عشان تشوف أحدث حالة/)).toBeTruthy();
+  expect(screen.queryByText(/لم يتغير شيء/)).toBeNull();
+  expect(ordersById[A].status).toBe("shipped");
+});
+
+test("B4: a stale detail for another order never paints", async () => {
+  const { useNavigate } = await import("react-router-dom");
+  function GoToC() {
+    const navigate = useNavigate();
+    return (
+      <button type="button" onClick={() => navigate(`/orders?stage=ship&order=${C}`)}>
+        go-c
+      </button>
+    );
+  }
+  const original = apiMock.getMockImplementation();
+  apiMock.mockImplementation((path, opts) =>
+    String(path) === `/orders/${C}` ? new Promise(() => {}) : original(path, opts),
+  );
+  render(
+    <MemoryRouter initialEntries={[`/orders?stage=ship&order=${A}`]}>
+      <I18nProvider forceLang="ar">
+        <Orders />
+        <GoToC />
+      </I18nProvider>
+    </MemoryRouter>,
+  );
+  await screen.findByText("أم يوسف عبد الرحمن");
+  fireEvent.click(screen.getByRole("button", { name: "go-c" }));
+  await waitFor(() =>
+    expect(screen.queryByText("أم يوسف عبد الرحمن")).toBeNull(),
+  );
+  expect(screen.queryByRole("button", { name: "تسجيل الشحنة" })).toBeNull();
+});
+
+test("B3: redacted address shows the note and no edit button", async () => {
+  ordersById[A].shipping_address = null;
+  ordersById[A].shipping_address_redacted = true;
+  renderPage(`/orders?stage=ship&order=${A}`);
+  await screen.findByText(/العنوان محجوب عن حسابك/);
+  expect(screen.queryByRole("button", { name: /تصحيح العنوان|إضافة العنوان/ })).toBeNull();
+});
+
+test("B3: a missing address that is not redacted can still be added", async () => {
+  ordersById[A].shipping_address = null;
+  ordersById[A].shipping_address_redacted = false;
+  renderPage(`/orders?stage=ship&order=${A}`);
+  fireEvent.click(await screen.findByRole("button", { name: "إضافة العنوان" }));
+  expect(screen.getByLabelText("العنوان")).toBeTruthy();
+});
+
+test("M5: switching stage clears the previous rows while loading", async () => {
+  const original = apiMock.getMockImplementation();
+  apiMock.mockImplementation((path, opts) =>
+    String(path).includes("stage=pick") ? new Promise(() => {}) : original(path, opts),
+  );
+  renderPage();
+  await screen.findByTestId("order-row-ORD-100");
+  fireEvent.click(screen.getByTestId("orders-stage-pick"));
+  await waitFor(() =>
+    expect(screen.queryByTestId("order-row-ORD-100")).toBeNull(),
+  );
+  expect(
+    screen.getByRole("button", { name: /تصدير CSV المعروض \(0\)/ }).disabled,
+  ).toBe(true);
+});
+
+test("M4: shipped order with no shipment row can be marked delivered", async () => {
+  ordersById[A].status = "shipped";
+  paymentsById[A] = [
+    {
+      id: "p1",
+      order_id: A,
+      method: "card",
+      status: "captured",
+      amount: "40.00",
+      currency: "EGP",
+      provider_ref: null,
+      refunded: "0.00",
+      paid_at: "2026-12-21T11:00:00Z",
+      created_at: "2026-12-21T11:00:00Z",
+    },
+  ];
+  shipmentsById[A] = [];
+  renderPage(`/orders?stage=cod&order=${A}`);
+  fireEvent.click(await screen.findByRole("button", { name: "تم التسليم" }));
+  await waitFor(() =>
+    expect(
+      apiMock.mock.calls.some(
+        ([p, opts]) =>
+          p === `/orders/${A}/status` && opts?.body?.status === "delivered",
+      ),
+    ).toBe(true),
+  );
+});
+
+test("M4: failed/returned shipment exits exist from pending", async () => {
+  ordersById[A].status = "shipped";
+  shipmentsById[A] = [
+    {
+      id: "s1",
+      order_id: A,
+      carrier: "مندوب المتجر",
+      tracking_number: "TRK-1",
+      status: "pending",
+      shipped_at: "2026-12-21T12:00:00Z",
+      delivered_at: null,
+      label_url: null,
+    },
+  ];
+  renderPage(`/orders?stage=cod&order=${A}`);
+  expect(await screen.findByRole("button", { name: "تعذر التسليم" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "عاد الطرد إلى المتجر" })).toBeTruthy();
+});
+
+test("M3+M6: refund cap/default is amount minus already refunded, form clears", async () => {
+  ordersById[A].status = "delivered";
+  paymentsById[A] = [
+    {
+      id: "p1",
+      order_id: A,
+      method: "cash",
+      status: "partially_refunded",
+      amount: "40.00",
+      currency: "EGP",
+      provider_ref: null,
+      refunded: "15.00",
+      paid_at: "2026-12-21T11:00:00Z",
+      created_at: "2026-12-21T11:00:00Z",
+    },
+  ];
+  renderPage(`/orders?stage=cod&order=${A}`);
+  fireEvent.click(await screen.findByRole("button", { name: "استرداد" }));
+  const amountInput = screen.getByLabelText("مبلغ الاسترداد");
+  expect(amountInput.value).toBe("25.00");
+  fireEvent.change(amountInput, { target: { value: "25.01" } });
+  fireEvent.click(screen.getByRole("button", { name: "تأكيد الاسترداد" }));
+  await screen.findByText(/لا يتجاوز الحد المسموح/);
+  expect(apiMock.mock.calls.some(([p]) => String(p).includes("/refunds"))).toBe(false);
+
+  fireEvent.change(amountInput, { target: { value: "10.00" } });
+  fireEvent.change(screen.getByLabelText("سبب الاسترداد"), {
+    target: { value: "مقاس غلط" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "تأكيد الاسترداد" }));
+  await waitFor(() =>
+    expect(
+      apiMock.mock.calls.some(
+        ([p, opts]) =>
+          p === `/orders/${A}/payments/p1/refunds` && opts.body.amount === "10.00",
+      ),
+    ).toBe(true),
+  );
+  // Reopening defaults to the new refundable remainder, reason cleared.
+  fireEvent.click(await screen.findByRole("button", { name: "استرداد" }));
+  expect(screen.getByLabelText("مبلغ الاسترداد").value).toBe("15.00");
+  expect(screen.getByLabelText("سبب الاسترداد").value).toBe("");
+});
+
+test("M6: partial COD collection clears amount and reference", async () => {
+  ordersById[A].status = "shipped";
+  renderPage(`/orders?stage=cod&order=${A}`);
+  await screen.findByText("تحصيل الدفع عند الاستلام", { selector: "h3" });
+  fireEvent.change(screen.getByLabelText("المبلغ المحصّل"), {
+    target: { value: "10.00" },
+  });
+  fireEvent.change(screen.getByLabelText("المندوب أو رقم البوليصة"), {
+    target: { value: "courier-7" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "تسجيل التحصيل" }));
+  await waitFor(() =>
+    expect(screen.getByLabelText("المندوب أو رقم البوليصة").value).toBe(""),
+  );
+  expect(screen.getByLabelText("المبلغ المحصّل").value).toBe("");
+});
+
+test("M7: money components show, zero discount/tax lines do not", async () => {
+  renderPage(`/orders?stage=ship&order=${A}`);
+  await screen.findByText("المجموع الفرعي");
+  expect(screen.getByText("الشحن")).toBeTruthy();
+  expect(screen.queryByText("الخصم")).toBeNull();
+  expect(screen.queryByText("الضريبة")).toBeNull();
+});
+
+test("M5: search input syncs when ?q= changes externally", async () => {
+  const { useNavigate } = await import("react-router-dom");
+  function GoToSearch() {
+    const navigate = useNavigate();
+    return (
+      <button type="button" onClick={() => navigate("/orders?q=سارة")}>
+        go-search
+      </button>
+    );
+  }
+  render(
+    <MemoryRouter initialEntries={["/orders?q=أم"]}>
+      <I18nProvider forceLang="ar">
+        <Orders />
+        <GoToSearch />
+      </I18nProvider>
+    </MemoryRouter>,
+  );
+  const input = await screen.findByLabelText("ابحث برقم الطلب أو العميل أو الموبايل");
+  expect(input.value).toBe("أم");
+  fireEvent.click(screen.getByRole("button", { name: "go-search" }));
+  await waitFor(() => expect(input.value).toBe("سارة"));
+});
+
+test("unknown channel falls back to its raw value", async () => {
+  ordersById[A].channel = "tiktok_shop";
+  listRows = [A];
+  renderPage("/orders?stage=all");
+  await screen.findByTestId("order-row-ORD-100");
+  expect(screen.getByText(/tiktok_shop/)).toBeTruthy();
+});
+
+test("message dialog reports a copy failure instead of silence", async () => {
+  Object.assign(navigator, {
+    clipboard: { writeText: () => Promise.reject(new Error("denied")) },
+  });
+  renderPage(`/orders?stage=ship&order=${A}`);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "معاينة رسالة للعميل" }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "نسخ الرسالة" }));
+  await screen.findByText(/تعذر النسخ تلقائيًا/);
 });

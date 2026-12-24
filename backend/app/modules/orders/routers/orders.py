@@ -80,6 +80,12 @@ async def list_orders(
     # M8: the three things staff actually search orders by. Each narrows the
     # tenant-scoped page the endpoint already returns — never widens it.
     number: Annotated[str | None, Query(max_length=63)] = None,
+    # The workflow queue: stage tabs, one search box (number / customer name
+    # / phone), and how the goods reach the customer. All filtered by the
+    # server — a browser pass over the first page lies about emptiness.
+    stage: Annotated[str | None, Query(pattern=r"^(confirm|pick|ship|cod|problem|all)$")] = None,
+    q: Annotated[str | None, Query(max_length=127)] = None,
+    fulfillment: Annotated[str | None, Query(pattern=r"^(pickup|delivery)$")] = None,
     created_from: datetime | None = None,
     created_to: datetime | None = None,
     cursor: str | None = None,
@@ -96,6 +102,10 @@ async def list_orders(
         if exclude_channel
         else None
     )
+    # B2: phone search is pii:read work — without it `q=` must not match
+    # the phone column at all (substring probing would reconstruct the
+    # redacted number). Name/number search stays for orders:read.
+    may_read_pii = "pii:read" in getattr(ctx, "permission_codes", set())
     rows = await OrderService.list_orders(
         ctx.session,
         ctx.tenant_id,
@@ -105,6 +115,10 @@ async def list_orders(
         customer_id=customer_id,
         conversation_id=conversation_id,
         number=number,
+        stage=stage,
+        q=q,
+        may_search_phone=may_read_pii,
+        fulfillment=fulfillment,
         created_from=created_from,
         created_to=created_to,
         limit=limit + 1,
@@ -119,14 +133,36 @@ async def list_orders(
     positions = await OrderService.payment_positions(
         ctx.session, ctx.tenant_id, [o.id for o in page]
     )
+    # Whose parcel, and what is in it — batch reads beside the money, so a
+    # queue row never sends staff into the detail to learn either. The phone
+    # is §146 PII: stated only for a caller holding `pii:read`, redacted to
+    # null otherwise (the name stays — the queue must say whose order it is).
+    identities = await OrderService.customer_identities(
+        ctx.session, ctx.tenant_id, [o.customer_id for o in page]
+    )
+    summaries = await OrderService.item_summaries(ctx.session, ctx.tenant_id, [o.id for o in page])
+
+    def _place(o, key):
+        # City/governorate only, never street/phone: the queue row says
+        # where the parcel is going without handing out the address.
+        address = getattr(o, "shipping_address", None)
+        value = address.get(key) if isinstance(address, dict) else None
+        return value.strip() or None if isinstance(value, str) else None
 
     def _row(o):
         position = positions[o.id]
         collected = net_collected(position["settled"], position["refunded"])
+        balance = order_balance(
+            Decimal(str(o.grand_total)), position["settled"], position["refunded"]
+        )
+        customer_name, customer_phone = identities.get(o.customer_id, (None, None))
+        summary = summaries[o.id]
         return {
             "id": str(o.id),
             "number": o.number,
             "customer_id": str(o.customer_id),
+            "customer_name": customer_name,
+            "customer_phone": customer_phone if may_read_pii else None,
             "conversation_id": str(o.conversation_id) if o.conversation_id else None,
             "status": o.status,
             "channel": getattr(o, "channel", None),
@@ -134,23 +170,47 @@ async def list_orders(
             "grand_total": str(o.grand_total),
             "currency": o.currency,
             "fulfillment_type": getattr(o, "fulfillment_type", None),
+            "fulfillment": getattr(o, "fulfillment_type", None),
             "pickup_point_name": getattr(o, "pickup_point_name", None),
+            "items_count": summary["items_count"],
+            "pieces_count": summary["pieces_count"],
+            "items_summary": summary["items_summary"],
             "net_collected": str(collected),
-            "remaining": str(
-                max(
-                    order_balance(
-                        Decimal(str(o.grand_total)), position["settled"], position["refunded"]
-                    ),
-                    Decimal("0.00"),
-                )
-            ),
+            "remaining": str(max(balance, Decimal("0.00"))),
+            "overpaid": str(max(-balance, Decimal("0.00"))),
             "cod_awaiting_settlement": str(position["cod_awaiting_settlement"]),
             "cod_settled": str(position["cod_settled"]),
+            "cod_refunded": str(position["cod_refunded"]),
+            "city": _place(o, "city"),
+            "governorate": _place(o, "governorate"),
             "placed_at": o.placed_at.isoformat() if o.placed_at else None,
             "created_at": o.created_at.isoformat(),
         }
 
     return {"items": [_row(o) for o in page], "next_cursor": next_cursor}
+
+
+@router.get("/orders/stages")
+async def get_order_stages(ctx: OrdersReadCtx):
+    """Queue counts per stage + COD cash awaiting settlement (server totals).
+
+    Declared before ``/orders/{order_id}`` so the literal segment answers
+    here instead of being read as an order id. Money leaves as Decimal
+    strings; the per-currency map is the honest figure when currencies mix,
+    and the flat total beside it is that map's plain sum (exact for a
+    single-currency shop, never a conversion).
+    """
+    counts = await OrderService.stage_counts(ctx.session, ctx.tenant_id)
+    return {
+        "stages": {
+            stage: counts[stage] for stage in ("confirm", "pick", "ship", "cod", "problem", "all")
+        },
+        "cod_awaiting_settlement": str(counts["cod_awaiting_settlement"]),
+        "cod_awaiting_settlement_by_currency": {
+            currency: str(amount)
+            for currency, amount in counts["cod_awaiting_settlement_by_currency"].items()
+        },
+    }
 
 
 @router.get("/orders/{order_id}")
@@ -160,9 +220,17 @@ async def get_order(ctx: OrdersReadCtx, order_id: uuid.UUID, response: Response)
     # reported side by side so a screen can say "completed, 25 of it given back"
     # without the money overwriting where the parcel is.
     position = await OrderService.refund_position(ctx.session, ctx.tenant_id, order_id)
+    identities = await OrderService.customer_identities(
+        ctx.session, ctx.tenant_id, [order.customer_id]
+    )
     # §17: advertise the CAS token the status route's If-Match expects.
     apply_etag(response, order.version)
-    return _order_detail_out(order, position, permission_codes=ctx.permission_codes)
+    return _order_detail_out(
+        order,
+        position,
+        permission_codes=ctx.permission_codes,
+        customer=identities.get(order.customer_id),
+    )
 
 
 @router.post("/orders/{order_id}/status")

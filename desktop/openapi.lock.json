@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 859,
-    "sha256": "247668af44f14618fb37d7aeb39cef811ad26ef387e91bfbc75781a1022eace8",
+    "operations": 860,
+    "sha256": "7779ec37fd0c939c924f42fe3b0962d0dd9b6ee4425980b6afa90517f2e25918",
     "typed_operations": 485
   },
   "spec": {
@@ -23213,6 +23213,18 @@
                 }
               ],
               "title": "Provider"
+            },
+            "provider_ref": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider Ref"
             }
           },
           "required": [
@@ -91832,6 +91844,57 @@
             },
             {
               "in": "query",
+              "name": "stage",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "pattern": "^(confirm|pick|ship|cod|problem|all)$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Stage"
+              }
+            },
+            {
+              "in": "query",
+              "name": "q",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 127,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Q"
+              }
+            },
+            {
+              "in": "query",
+              "name": "fulfillment",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "pattern": "^(pickup|delivery)$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Fulfillment"
+              }
+            },
+            {
+              "in": "query",
               "name": "created_from",
               "required": false,
               "schema": {
@@ -92723,6 +92786,102 @@
           ]
         }
       },
+      "/api/v1/orders/stages": {
+        "get": {
+          "description": "Queue counts per stage + COD cash awaiting settlement (server totals).\n\nDeclared before ``/orders/{order_id}`` so the literal segment answers\nhere instead of being read as an order id. Money leaves as Decimal\nstrings; the per-currency map is the honest figure when currencies mix,\nand the flat total beside it is that map's plain sum (exact for a\nsingle-currency shop, never a conversion).",
+          "operationId": "get_order_stages_api_v1_orders_stages_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Order Stages",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
       "/api/v1/orders/{order_id}": {
         "get": {
           "operationId": "get_order_api_v1_orders__order_id__get",
@@ -93274,7 +93433,7 @@
       },
       "/api/v1/orders/{order_id}/payments": {
         "get": {
-          "description": "The payments written against one order, oldest capture first.",
+          "description": "The payments written against one order, oldest capture first.\n\nEach row carries its confirmed ``refunded`` amount beside ``amount``\nso a refund form caps itself without re-deriving the ledger (M3).",
           "operationId": "list_order_payments_api_v1_orders__order_id__payments_get",
           "parameters": [
             {
@@ -94343,7 +94502,7 @@
       },
       "/api/v1/orders/{order_id}/status-history": {
         "get": {
-          "description": "The order's timeline: every transition the status path recorded.",
+          "description": "The order's timeline: every transition the status path recorded,\nwith the actor named on each row (M7).",
           "operationId": "list_order_status_history_api_v1_orders__order_id__status_history_get",
           "parameters": [
             {

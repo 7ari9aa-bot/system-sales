@@ -284,7 +284,11 @@ async def test_cod_writes_require_the_write_permission(
         assert response.status_code == 403, response.text
 
 
-async def test_settlement_refused_after_return(db: AsyncSession, tenant_ctx):
+async def test_settlement_after_return_settles_courier_cash(db: AsyncSession, tenant_ctx):
+    """M2 (supersedes the old refusal): cash the courier collected for a
+    parcel that later came back is still the shop's to receive — settling
+    it books the cash in, and refunding the customer is the separate step
+    after. Refusing settlement stranded that cash outside the books."""
     tenant_id = tenant_ctx.tenant_id
     order = await _shipped_order(db, tenant_id)
     collected = await OrderService.record_cod_collection(
@@ -295,10 +299,14 @@ async def test_settlement_refused_after_return(db: AsyncSession, tenant_ctx):
     row = (await db.execute(select(Order).where(Order.id == order.id))).scalar_one()
     row.status = "returned"
     await db.flush()
-    with pytest.raises(ConflictError):
-        await OrderService.settle_cod_collection(
-            db, tenant_id, order.id, collected.id, actor_user_id=tenant_ctx.user.id
-        )
+    settled = await OrderService.settle_cod_collection(
+        db, tenant_id, order.id, collected.id, actor_user_id=tenant_ctx.user.id
+    )
+    assert settled.status == "captured"
+    assert Decimal(str(settled.amount)) == PRICE
+    positions = await OrderService.payment_positions(db, tenant_id, [order.id])
+    assert positions[order.id]["cod_awaiting_settlement"] == Decimal("0.00")
+    assert positions[order.id]["cod_settled"] == PRICE
 
 
 async def test_generic_payment_door_refuses_cod():

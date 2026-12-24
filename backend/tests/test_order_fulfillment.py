@@ -253,7 +253,10 @@ async def test_shipment_status_machine_rejects_an_illegal_jump(db: AsyncSession,
 
     from app.modules.orders.service import SHIPMENT_TRANSITIONS
 
-    assert SHIPMENT_TRANSITIONS["pending"] == {"picked_up"}
+    # M4: failed/returned are reachable from pending/picked_up too (door
+    # refusal on a manually entered shipment); delivered still is not.
+    assert SHIPMENT_TRANSITIONS["pending"] == {"picked_up", "failed", "returned"}
+    assert SHIPMENT_TRANSITIONS["picked_up"] == {"in_transit", "failed", "returned"}
     with pytest.raises(ConflictError):
         await OrderService.set_shipment_status(db, tenant_id, shipment.id, "delivered")
     # A status that is not in the vocabulary at all is a malformed request, not

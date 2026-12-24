@@ -30,6 +30,7 @@ from app.modules.orders.routers.orders import (
     change_status,
     create_order,
     get_order,
+    get_order_stages,
     list_orders,
     return_order,
 )
@@ -63,6 +64,7 @@ for _endpoint in (
     create_deposit_policy,
     get_order_deposit,
     list_orders,
+    get_order_stages,
     get_order,
     change_status,
     reconcile_payment,
@@ -111,6 +113,7 @@ __all__ = [
     "create_refund",
     "create_shipment",
     "get_order",
+    "get_order_stages",
     "get_order_deposit",
     "list_deposit_policies",
     "list_order_payments",
