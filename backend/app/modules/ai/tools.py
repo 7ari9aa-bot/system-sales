@@ -61,6 +61,14 @@ class ToolSpec:
     # ``None`` / ``()`` = no v2 owner declared, exactly as before v2.
     owner: str | None = None
     readable_by: tuple[str, ...] = ()
+    # Sunset contract (Batch N, ledger I14): a retired tool stays
+    # registered for historical rows, but says so in machine-readable
+    # form — when it was deprecated, the date after which removal may
+    # be proposed (removal itself still needs the owner's word), and
+    # the replacement callers should use. ``None`` = not deprecated.
+    deprecated_since: str | None = None
+    sunset_date: str | None = None
+    replacement: str | None = None
 
 
 TOOLS: dict[str, ToolSpec] = {}

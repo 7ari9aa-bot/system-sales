@@ -43,6 +43,23 @@ CANARY_MEASURE_WINDOW_DAYS = 7
 EVALUATION_STATUSES = frozenset(
     {"pending", "running", "passed", "failed", "approved", "rolled_back"}
 )
+#: How far below the stable baseline a candidate may fall before the
+#: monitor calls it a regression (absolute success-rate points). The
+#: absolute threshold alone would ramp a candidate at 0.86 over a
+#: stable version running at 0.99.
+CANARY_REGRESSION_MARGIN = 0.05
+
+
+def canary_auto_rollback_enabled() -> bool:
+    """The monitor's automation gate (default off, Batch N).
+
+    Off: the monitor measures and reports, moving no traffic. On: it
+    ramps healthy canaries and auto-rolls-back degraded/regressed
+    ones. Human approve/rollback are unaffected either way.
+    """
+    from app.core.config import get_settings
+
+    return bool(get_settings().ai_canary_auto_rollback)
 
 
 class AIEvaluationService:
@@ -453,6 +470,46 @@ class AIEvaluationService:
         metrics[CANARY_METRIC_KEY] = success_rate
         metrics["canary_sample_runs"] = finished
         metrics["canary_measured_at"] = datetime.now(UTC).isoformat()
+        # Shadow comparison (Batch N): the stable version's rate over
+        # the same window, measured the same way, so ramp/rollback can
+        # judge regression against what traffic gets today — not only
+        # against the absolute threshold. Below the sample floor the
+        # baseline is recorded as absent, never as a noisy number.
+        from app.modules.ai.models import Deployment
+
+        deployment = (
+            await session.execute(
+                select(Deployment).where(
+                    Deployment.tenant_id == tenant_id,
+                    Deployment.agent_id == evaluation.agent_id,
+                )
+            )
+        ).scalar_one_or_none()
+        stable_id = deployment.stable_version_id if deployment else None
+        if stable_id is not None and stable_id != evaluation.agent_version_id:
+            stable_counts = dict(
+                (
+                    await session.execute(
+                        select(AgentRun.status, func.count())
+                        .where(
+                            AgentRun.tenant_id == tenant_id,
+                            AgentRun.agent_version_id == stable_id,
+                            AgentRun.created_at >= window_start,
+                            AgentRun.status.in_(("succeeded", "failed", "timeout")),
+                        )
+                        .group_by(AgentRun.status)
+                    )
+                ).all()
+            )
+            stable_finished = sum(stable_counts.values())
+            if stable_finished >= CANARY_MIN_SAMPLE_RUNS:
+                metrics["canary_stable_success_rate"] = (
+                    stable_counts.get("succeeded", 0) / stable_finished
+                )
+                metrics["canary_stable_sample_runs"] = stable_finished
+            else:
+                metrics.pop("canary_stable_success_rate", None)
+                metrics.pop("canary_stable_sample_runs", None)
         evaluation.quality_metrics = metrics
         await session.flush()
         logger.info(
@@ -497,6 +554,29 @@ class AIEvaluationService:
                 measured = await AIEvaluationService.measure_canary(
                     session, tenant_id, evaluation.id
                 )
+                if not canary_auto_rollback_enabled():
+                    # Default off (Batch N): measure and report what the
+                    # automation WOULD do; move no traffic. A human can
+                    # still ramp/roll back explicitly.
+                    metrics = measured.quality_metrics or {}
+                    rate = metrics.get(CANARY_METRIC_KEY)
+                    stable = metrics.get("canary_stable_success_rate")
+                    would = "ramp"
+                    if rate is not None and (
+                        rate < CANARY_METRIC_THRESHOLD
+                        or (stable is not None and rate < stable - CANARY_REGRESSION_MARGIN)
+                    ):
+                        would = "rollback"
+                    outcomes.append(
+                        {
+                            "evaluation_id": str(evaluation.id),
+                            "outcome": "measured_auto_off",
+                            "would": would,
+                            "success_rate": rate,
+                            "stable_success_rate": stable,
+                        }
+                    )
+                    continue
                 ramped = await AIEvaluationService.ramp_canary(session, tenant_id, evaluation.id)
                 outcomes.append(
                     {
@@ -586,6 +666,27 @@ class AIEvaluationService:
             )
             return await AIEvaluationService.rollback_canary(
                 session, tenant_id, evaluation_id, reason="metric_degradation"
+            )
+        # Regression against the stable baseline (Batch N): above the
+        # absolute threshold is not healthy if stable runs far better.
+        raw_stable = metrics.get("canary_stable_success_rate")
+        try:
+            stable_rate = float(raw_stable) if raw_stable is not None else None
+        except (TypeError, ValueError):
+            stable_rate = None
+        if (
+            stable_rate is not None
+            and 0.0 <= stable_rate <= 1.0
+            and success_rate < stable_rate - CANARY_REGRESSION_MARGIN
+        ):
+            logger.warning(
+                "ai.canary_regressed eval=%s rate=%.2f stable=%.2f — rolling back",
+                evaluation_id,
+                success_rate,
+                stable_rate,
+            )
+            return await AIEvaluationService.rollback_canary(
+                session, tenant_id, evaluation_id, reason="stable_regression"
             )
 
         # Determine current step and ramp to next. The parse is guarded the

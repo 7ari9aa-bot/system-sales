@@ -350,6 +350,15 @@ class Settings(BaseSettings):
     # process-cached, so engaging it is an env change + restart/redeploy.
     ai_kill_switch: bool = False
 
+    # Prompt/model canary automation (Batch N, ledger I17): DEFAULT OFF.
+    # Approving a canary stays a human decision either way; this flag
+    # only governs the hourly monitor — off, it measures candidate vs
+    # stable success and records what it WOULD do, moving no traffic;
+    # on, it ramps healthy canaries and auto-rolls-back a candidate
+    # whose success rate degrades below the threshold or regresses
+    # against the stable baseline. Enabling it is an operator decision.
+    ai_canary_auto_rollback: bool = False
+
     # §42 per-model pricing overrides as JSON, USD per million tokens:
     #   AI_MODEL_PRICING_JSON={"vendor/model": {"input": 0.10, "output": 0.50}}
     # Keys match the model id exactly, or as a substring (so a dated

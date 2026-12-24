@@ -133,8 +133,31 @@ class CitationsBlock(BaseModel):
     items: list[CitationItem]
 
 
+class ClarifyingChip(BaseModel):
+    label: str = Field(max_length=120)
+    # The exact text a tap sends as the owner's next message.
+    value: str = Field(max_length=200)
+
+
+class ClarifyingChipsBlock(BaseModel):
+    """Server-built disambiguation chips (Batch N): when a lookup matched
+    several records, the owner taps which one they meant instead of
+    retyping. Built from tool results only, never model-authored."""
+
+    type: Literal["clarifying_chips"]
+    question: str = Field(max_length=200)
+    chips: list[ClarifyingChip] = Field(max_length=4)
+
+
 Blocks = Annotated[
-    TextBlock | KpiBlock | ChartBlock | FindingsBlock | NoticeBlock | RefsBlock | CitationsBlock,
+    TextBlock
+    | KpiBlock
+    | ChartBlock
+    | FindingsBlock
+    | NoticeBlock
+    | RefsBlock
+    | CitationsBlock
+    | ClarifyingChipsBlock,
     Field(discriminator="type"),
 ]
 

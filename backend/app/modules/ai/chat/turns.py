@@ -266,10 +266,60 @@ def _card_facts(facts: list[dict]) -> list[dict]:
     return nonzero[:4]
 
 
+def clarifying_chips_block(result) -> dict | None:
+    """Disambiguation chips from an ambiguous lookup (Batch N).
+
+    When a lookup tool matched more than one record, the owner taps
+    which one they meant. Labels come from the matches' own identity
+    fields (product title, customer name, order number) — the same
+    names the answer itself may state; no phone/email rides a chip.
+    One block per turn, at most four chips, duplicates dropped.
+    """
+    for call in getattr(result, "tool_calls_made", None) or []:
+        if not isinstance(call, dict) or call.get("status") != "ok":
+            continue
+        payload = call.get("result")
+        if not isinstance(payload, dict):
+            continue
+        matches = payload.get("matches")
+        if not isinstance(matches, list) or len(matches) < 2:
+            continue
+        if int(payload.get("total_matches") or len(matches)) < 2:
+            continue
+        chips: list[dict] = []
+        seen: set[str] = set()
+        for match in matches:
+            if not isinstance(match, dict):
+                continue
+            label = ""
+            for key in ("title", "name", "customer_name", "number"):
+                value = match.get(key)
+                if key == "number" and value is not None and str(value).strip():
+                    label = f"#{value}"[:120]
+                    break
+                if isinstance(value, str) and value.strip():
+                    label = value.strip()[:120]
+                    break
+            if not label or label in seen:
+                continue
+            seen.add(label)
+            chips.append({"label": label, "value": f"أقصد {label}"[:200]})
+            if len(chips) >= 4:
+                break
+        if len(chips) >= 2:
+            return {
+                "type": "clarifying_chips",
+                "question": "تقصد أنهي واحد؟",
+                "chips": chips,
+            }
+    return None
+
+
 def build_structured_blocks(result) -> list[dict]:
     """Server-built render blocks from a validated AnalysisResult.
 
-    A closed vocabulary (chat/schemas.py): text, kpi, findings, notice, refs.
+    A closed vocabulary (chat/schemas.py): text, kpi, findings, notice, refs, citations,
+    clarifying_chips.
     Money values stay strings — the frontend formats, never parses into math.
     """
     blocks: list[dict] = []
@@ -361,6 +411,9 @@ def build_structured_blocks(result) -> list[dict]:
     citations = _citations_block(result)
     if citations is not None:
         blocks.append(citations)
+    chips = clarifying_chips_block(result)
+    if chips:
+        blocks.append(chips)
     if result.saved_evidence_id or result.run_id:
         blocks.append(
             {

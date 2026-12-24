@@ -386,6 +386,13 @@ class AgentRunner:
         # brain, one tool surface, one policy either way; the channel is
         # recorded by the v2 kernel shadow wiring, never branched on.
         channel: str = "chat",
+        # Topic-scoped tool routing (Batch N): explicit caller context
+        # (page/topic), never inferred from the question. ``None`` (every
+        # caller that does not declare a topic) offers the full surface
+        # exactly as before; a topic narrows only the si_* tools to that
+        # topic's set (topics.py), so flag-gated prepare/marketing tools
+        # keep their own gates.
+        tool_topics: tuple[str, ...] | None = None,
     ) -> AgentRunResult:
         # An unrecognised AI_V2_RUNTIME_WIRING value is an operator typo:
         # fail loudly BEFORE the first paid model call rather than silently
@@ -500,6 +507,16 @@ class AgentRunner:
         # Filtering the ROWS once covers both layers: the model is only shown what is left, and a
         # call to a removed tool lands in "tool not enabled for this agent" at execution.
         agent_tools = _tools_the_asker_may_use(agent_tools, actor_permissions)
+        if tool_topics:
+            from app.modules.ai.agents.sales_intelligence.topics import tools_for_topics
+
+            topic_tools = tools_for_topics(tool_topics)
+            if topic_tools is not None:
+                agent_tools = [
+                    tool
+                    for tool in agent_tools
+                    if not tool.name.startswith("si_") or tool.name in topic_tools
+                ]
 
         # §169: canary deployment decision — deterministic per conversation so
         # the same conversation does not flip between stable and candidate

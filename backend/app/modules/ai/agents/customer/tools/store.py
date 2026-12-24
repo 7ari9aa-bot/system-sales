@@ -297,7 +297,13 @@ async def _search_knowledge(
         )
     except ValidationError as exc:
         raise DomainError(f"knowledge search unavailable: {exc}") from exc
+    # Compat until the sunset date (specs.py): the results are unchanged,
+    # the deprecation rides beside them so any caller still on this tool
+    # can see the replacement in the payload it already reads.
     return {
+        "deprecated": True,
+        "replacement": "get_store_info",
+        "sunset_date": "2027-06-30",
         "results": [
             {
                 "title": item.title,
@@ -305,5 +311,5 @@ async def _search_knowledge(
                 "source_type": item.source_type,
             }
             for item, _distance in hits
-        ]
+        ],
     }

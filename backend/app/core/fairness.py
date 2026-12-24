@@ -38,6 +38,8 @@ from __future__ import annotations
 import logging
 import os
 import uuid
+from contextlib import contextmanager as _contextmanager
+from contextvars import ContextVar as _ContextVar
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -470,6 +472,93 @@ async def flush_pending_charges(session) -> int:
 def discard_pending_charges(session) -> int:
     """Drop queued charges without applying them (the rollback path)."""
     return len(session.info.pop(_PENDING_KEY, []))
+
+
+# ── Per-user fairness (Batch N) ─────────────────────────────────────
+# The tenant budget stops one shop starving the platform; it does not
+# stop one staff member burning the shop's whole day before noon. The
+# per-user AI-token cap is a share of the tenant budget (half by
+# default, generous for a solo owner) and independently overridable.
+# Identity is server-set context (the asking user), never model input;
+# with no user bound (customer agent, jobs) only the tenant cap applies.
+_FAIRNESS_USER: _ContextVar[object | None] = _ContextVar("fairness_user_id", default=None)
+_USER_TOKENS_ENV = "FAIRNESS_AI_TOKENS_PER_USER_DAILY"
+
+
+@_contextmanager
+def bind_fairness_user(user_id: object | None):
+    token = _FAIRNESS_USER.set(user_id)
+    try:
+        yield
+    finally:
+        _FAIRNESS_USER.reset(token)
+
+
+def current_fairness_user() -> object | None:
+    return _FAIRNESS_USER.get()
+
+
+def per_user_daily_limit() -> int:
+    raw = os.environ.get(_USER_TOKENS_ENV, "").strip()
+    if raw.isascii() and raw.isdigit() and int(raw) > 0:
+        return int(raw)
+    return max(daily_limit(ResourceType.AI_TOKENS) // 2, 1)
+
+
+def _user_budget_key(tenant_id: uuid.UUID, user_id: object) -> str:
+    return f"{_KEY_PREFIX}:ai_tokens_user:{tenant_id}:{user_id}"
+
+
+async def consume_user(tenant_id: uuid.UUID, user_id: object, *, units: int = 1) -> bool:
+    """Charge one user's daily AI-token share. Fail-open like consume()."""
+    if user_id is None or units <= 0:
+        return True
+    try:
+        redis = get_redis()
+        key = _user_budget_key(tenant_id, user_id)
+        pipe = redis.pipeline()
+        pipe.incrby(key, units)
+        pipe.expire(key, _WINDOW_SECONDS)
+        results = await pipe.execute()
+        return int(results[0] or 0) <= per_user_daily_limit()
+    except Exception as exc:  # noqa: BLE001 — fail open, same contract as consume()
+        logger.warning(
+            "fairness.consume_user_failed tenant=%s error=%s — failing open",
+            tenant_id,
+            type(exc).__name__,
+        )
+        return True
+
+
+async def refund_user(tenant_id: uuid.UUID, user_id: object, *, units: int = 1) -> None:
+    if user_id is None or units <= 0:
+        return
+    try:
+        redis = get_redis()
+        key = _user_budget_key(tenant_id, user_id)
+        new_val = int(await redis.decrby(key, units))
+        if new_val < 0:
+            await redis.incrby(key, -new_val)
+    except Exception as exc:  # noqa: BLE001 — best-effort
+        logger.warning(
+            "fairness.refund_user_failed tenant=%s error=%s", tenant_id, type(exc).__name__
+        )
+
+
+async def charge_extra_user(tenant_id: uuid.UUID, user_id: object, *, units: int = 1) -> None:
+    if user_id is None or units <= 0:
+        return
+    try:
+        redis = get_redis()
+        key = _user_budget_key(tenant_id, user_id)
+        if await redis.exists(key):
+            await redis.incrby(key, units)
+    except Exception as exc:  # noqa: BLE001 — best-effort
+        logger.warning(
+            "fairness.charge_extra_user_failed tenant=%s error=%s",
+            tenant_id,
+            type(exc).__name__,
+        )
 
 
 async def get_usage(tenant_id: uuid.UUID) -> dict:

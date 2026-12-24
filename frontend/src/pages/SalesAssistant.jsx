@@ -603,6 +603,7 @@ export default function SalesAssistant() {
             onRetry={(m) => retryTurn.mutate({ threadId: activeId, messageId: m.id })}
             retrying={retryingHere}
             memoryNotices={memoryNotices}
+            onChip={(value) => { if (!busyHere) send(value); }}
             // The live transcript renders IN the thread while the call runs:
             // final lines as voice bubbles, partial captions as interim. Only
             // for this thread — switching threads mid-call hides it here.

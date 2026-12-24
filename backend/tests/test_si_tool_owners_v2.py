@@ -4,9 +4,10 @@ No behaviour change is the contract: same names, handlers, descriptions,
 strict argument schemas, permission gates and risk levels as before. The
 only addition is registration metadata — which v2 specialist owns each tool
 (per the product / operations / analytics / system-admin / orchestrator
-skills) — while every tool stays readable by all of them (shared reads;
-ownership is accountability, not a visibility gate). The asker-permission
-gate (``requires`` / ``tools_visible_to``) is untouched.
+skills). Batch N (ledger I15) ended shared reads: each specialist reads
+only its own tools plus named cross-reads (topics.SPECIALIST_TOOL_SETS);
+the orchestrator reads all. The asker-permission gate (``requires`` /
+``tools_visible_to``) is untouched.
 """
 
 from __future__ import annotations
@@ -89,10 +90,15 @@ def test_each_tool_carries_its_owner_and_shared_readers(name, owner):
     spec = TOOLS[name]
     assert spec.owner == owner
     assert spec.owner in READERS
-    # Readable shared: every v2 specialist (and the orchestrator) may read
-    # every si_* tool; the owner is accountable, not exclusive.
-    assert spec.readable_by == READERS
+    # Least privilege (Batch N): orchestrator + owner + named cross-reads
+    # only — never every specialist.
+    from app.modules.ai.agents.sales_intelligence.topics import readable_by_for
+
+    assert spec.readable_by == readable_by_for(name, owner)
+    assert "orchestrator" in spec.readable_by
     assert owner in spec.readable_by
+    if owner != "orchestrator":
+        assert set(spec.readable_by) != set(READERS)
 
 
 @pytest.mark.parametrize("name", sorted(EXPECTED_OWNERS))

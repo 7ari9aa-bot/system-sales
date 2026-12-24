@@ -144,7 +144,7 @@ function Thinking({ steps = [], trace = null }) {
   );
 }
 
-export default function MessageList({ messages, outgoing, pending, streaming, onRetry, retrying = false, liveTranscript = null, memoryNotices = {} }) {
+export default function MessageList({ messages, outgoing, pending, streaming, onRetry, retrying = false, liveTranscript = null, memoryNotices = {}, onChip }) {
   const t = useT();
   const { ago } = useFormatters();
   // The answer the server is still writing is drawn ONCE, by the wait indicator, with the steps the
@@ -292,7 +292,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                     >
                       {textBody}
                     </Markdown>
-                    <BlockRenderer blocks={m.structured_content} />
+                    <BlockRenderer blocks={m.structured_content} onChip={onChip} />
                     {isVoice ? (
                       <p data-testid="assistant-voice-note" className="text-[11px] text-muted-foreground/80">
                         {t("salesAssistant.transcriptNote")}

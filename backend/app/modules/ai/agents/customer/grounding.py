@@ -389,6 +389,43 @@ def _check_kind_binding(
     return None
 
 
+def check_kind_binding(
+    reply: str,
+    *,
+    typed: dict | None = None,
+    labelled: list[dict] | None = None,
+) -> str | None:
+    """Kind binding alone, for callers with their own numeral gate.
+
+    The owner assistant already proves every numeral traces to typed
+    measured evidence (response.validate_answer); what it lacked was
+    the kind check — a stock count phrased as a price, a price phrased
+    as pieces. This runs exactly that half against typed evidence,
+    without re-admitting raw payload digit runs the way the flat fact
+    list would.
+    """
+    claims: list[tuple[Decimal, int, int]] = [
+        (Decimal(m.group(0).replace(",", "")), m.start(), m.end())
+        for m in _NUMERAL_RE.finditer(reply.translate(_ARABIC_INDIC))
+    ]
+    claims += [(sp.value, sp.start, sp.end) for sp in spelled_numbers(reply)]
+    # Provable borrows only: the value is measured evidence of ANOTHER
+    # kind and not of the claimed kind. A numeral that is in no kind
+    # set (a colour count, a derived figure the caller's own gate
+    # already proved) is not this check's to refuse.
+    sets = _typed_kind_sets([], labelled, typed)
+    for value, start, end in claims:
+        if value == 0:
+            continue
+        kind = _claim_kind(reply, start, end)
+        if kind is None or value in sets[kind]:
+            continue
+        borrowed = [other for other in sets if other != kind and value in sets[other]]
+        if borrowed:
+            return f"{kind} claim {value} borrows a {borrowed[0]} fact"
+    return None
+
+
 def check_grounding(
     reply: str,
     facts: list[str],

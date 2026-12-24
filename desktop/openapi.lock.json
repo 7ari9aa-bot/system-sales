@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 867,
-    "sha256": "ef648c40f3f399a0cfb0e211825e38ff154982796c5b4f64d15c186e30ab77ec",
-    "typed_operations": 495
+    "operations": 868,
+    "sha256": "296c48d07eb7cb97e04309910df5b1c0cd7e84f690b04b57c026d8b8f21fca2c",
+    "typed_operations": 496
   },
   "spec": {
     "components": {
@@ -2650,6 +2650,139 @@
             "decision"
           ],
           "title": "ApprovalDecisionRequest",
+          "type": "object"
+        },
+        "ApprovalInboxItemOut": {
+          "properties": {
+            "created_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created At"
+            },
+            "decidable": {
+              "default": true,
+              "title": "Decidable",
+              "type": "boolean"
+            },
+            "decide_path": {
+              "title": "Decide Path",
+              "type": "string"
+            },
+            "detail_path": {
+              "title": "Detail Path",
+              "type": "string"
+            },
+            "expires_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expires At"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "risk": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Risk"
+            },
+            "source": {
+              "title": "Source",
+              "type": "string"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "source",
+            "id",
+            "title",
+            "status",
+            "detail_path",
+            "decide_path"
+          ],
+          "title": "ApprovalInboxItemOut",
+          "type": "object"
+        },
+        "ApprovalInboxOut": {
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/ApprovalInboxItemOut"
+              },
+              "title": "Items",
+              "type": "array"
+            },
+            "sources": {
+              "items": {
+                "$ref": "#/components/schemas/ApprovalInboxSourceOut"
+              },
+              "title": "Sources",
+              "type": "array"
+            },
+            "total_pending": {
+              "title": "Total Pending",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "items",
+            "sources",
+            "total_pending"
+          ],
+          "title": "ApprovalInboxOut",
+          "type": "object"
+        },
+        "ApprovalInboxSourceOut": {
+          "properties": {
+            "available": {
+              "title": "Available",
+              "type": "boolean"
+            },
+            "count": {
+              "title": "Count",
+              "type": "integer"
+            },
+            "source": {
+              "title": "Source",
+              "type": "string"
+            },
+            "truncated": {
+              "default": false,
+              "title": "Truncated",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "source",
+            "available",
+            "count"
+          ],
+          "title": "ApprovalInboxSourceOut",
           "type": "object"
         },
         "ApprovalList": {
@@ -6826,6 +6959,56 @@
             "items"
           ],
           "title": "CitationsBlock",
+          "type": "object"
+        },
+        "ClarifyingChip": {
+          "properties": {
+            "label": {
+              "maxLength": 120,
+              "title": "Label",
+              "type": "string"
+            },
+            "value": {
+              "maxLength": 200,
+              "title": "Value",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "value"
+          ],
+          "title": "ClarifyingChip",
+          "type": "object"
+        },
+        "ClarifyingChipsBlock": {
+          "description": "Server-built disambiguation chips (Batch N): when a lookup matched\nseveral records, the owner taps which one they meant instead of\nretyping. Built from tool results only, never model-authored.",
+          "properties": {
+            "chips": {
+              "items": {
+                "$ref": "#/components/schemas/ClarifyingChip"
+              },
+              "maxItems": 4,
+              "title": "Chips",
+              "type": "array"
+            },
+            "question": {
+              "maxLength": 200,
+              "title": "Question",
+              "type": "string"
+            },
+            "type": {
+              "const": "clarifying_chips",
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "question",
+            "chips"
+          ],
+          "title": "ClarifyingChipsBlock",
           "type": "object"
         },
         "ClosePeriodRequest": {
@@ -19109,6 +19292,7 @@
                       "mapping": {
                         "chart": "#/components/schemas/ChartBlock",
                         "citations": "#/components/schemas/CitationsBlock",
+                        "clarifying_chips": "#/components/schemas/ClarifyingChipsBlock",
                         "findings": "#/components/schemas/FindingsBlock",
                         "kpi": "#/components/schemas/KpiBlock",
                         "notice": "#/components/schemas/NoticeBlock",
@@ -19138,6 +19322,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/CitationsBlock"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ClarifyingChipsBlock"
                       }
                     ]
                   },
@@ -40891,6 +41078,115 @@
             }
           },
           "summary": "List Agent Versions",
+          "tags": [
+            "ai"
+          ]
+        }
+      },
+      "/api/v1/ai/approval-inbox": {
+        "get": {
+          "operationId": "approval_inbox_api_v1_ai_approval_inbox_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 50,
+                "maximum": 100,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ApprovalInboxOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Approval Inbox",
           "tags": [
             "ai"
           ]

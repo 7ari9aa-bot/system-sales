@@ -150,16 +150,10 @@ def marketing_control_spec() -> ToolSpec:
         risk_level="MEDIUM",
         requires="marketing:write",
         owner="marketing",
-        # Same readers the SI catalog stamps on every si_* tool, so the
-        # spec is identical whichever registration path runs first.
-        readable_by=(
-            "orchestrator",
-            "product",
-            "operations",
-            "analytics",
-            "system_admin",
-            "marketing",
-        ),
+        # Least-privilege readers (Batch N): the orchestrator and the
+        # marketing specialist only — identical to what the SI catalog
+        # stamps via topics.readable_by_for, whichever path runs first.
+        readable_by=("orchestrator", "marketing"),
     )
 
 
