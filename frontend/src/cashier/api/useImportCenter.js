@@ -79,9 +79,10 @@ export function useImportPreview(id, enabled) {
 }
 
 /** Recent imports, so a merchant who left the page can find the one that was running. */
-export function useRecentImports() {
+export function useRecentImports({ enabled = true } = {}) {
   return useQuery({
     queryKey: [...IMPORT_KEY, "recent"],
+    enabled,
     queryFn: async () => (await listImportSessions()).items ?? [],
   });
 }

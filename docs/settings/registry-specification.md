@@ -1,6 +1,6 @@
 # Settings Registry Specification
 
-> Source of truth: `backend/app/modules/settings/registry.py` — 139 settings.
+> Source of truth: `backend/app/modules/settings/registry.py` — 141 settings.
 > This document is **generated** from the code by `backend/scripts/dev/gen_registry_spec.py`.
 > If the code and this table disagree, the code wins; run the script to regenerate.
 
@@ -145,7 +145,7 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `pricing.stacked_discounts` | bool | false | TENANT | normal | validated | — | — | ✅ | — | all |
 | `pricing.max_order_discount_pct` | number | 50 | TENANT | normal | validated | 0 | 100 | ✅ | — | all |
 
-## Print & Barcode (8 settings)
+## Print & Barcode (10 settings)
 
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -156,6 +156,8 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `print.copies` | number | 1 | TENANT, REGISTER | normal | validated | 1 | 5 | ✅ | — | all |
 | `print.show_tax_detail` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
 | `print.barcode_format` | enum | `code128` | TENANT | normal | validated | — | — | ✅ | code128, ean13, upc_a, qr | all |
+| `print.label_size` | enum | `38x25` | TENANT | normal | validated | — | — | ✅ | 38x25, 50x30, a4 | all |
+| `print.label_show_price` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
 | `print.invoice_prefix` | string | `POS` | TENANT, BRANCH | normal | validated | — | — | ✅ | — | all |
 
 ## Notifications (12 settings)

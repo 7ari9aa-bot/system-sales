@@ -7,7 +7,7 @@ import { Switch } from "@/cashier/components/ui/switch";
 import { resolveBarcodeFormat } from "@/cashier/components/ui-kit/BarcodeBars";
 import { LabelCard, LabelPrintArea, PAPER_SIZES, labelPrintStyles, useLabelPrinting } from "@/cashier/components/labels/LabelPrintArea";
 import { useShopName } from "@/cashier/lib/useShopName";
-import { useBarcodeFormat } from "@/cashier/lib/useBarcodeFormat";
+import { useBarcodeFormat, usePersistedLabelChoices } from "@/cashier/lib/useBarcodeFormat";
 import { useOptionalLang } from "@/lib/i18n";
 import { fmtInt } from "@/cashier/lib/format";
 
@@ -19,10 +19,9 @@ export default function BarcodeLabelsDialog({ open, onOpenChange, rows = [], pro
   const shopName = useShopName();
   const format = useBarcodeFormat(open);
   const dir = useOptionalLang() === "en" ? "ltr" : "rtl";
-  const [labelSize, setLabelSize] = useState("38x25");
+  const { labelSize, setLabelSize, showPrice, setShowPrice } = usePersistedLabelChoices(open);
   const [qty, setQty] = useState(1);
   const [showShop, setShowShop] = useState(true);
-  const [showPrice, setShowPrice] = useState(true);
   const { printing, print } = useLabelPrinting();
 
   const perRow = Math.min(99, Math.max(1, Number(qty) || 1));

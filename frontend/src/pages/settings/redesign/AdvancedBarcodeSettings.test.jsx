@@ -1,11 +1,13 @@
 /**
  * Failing-first: Advanced — barcode (الباركود والطابعة).
  *
- * Only what the backend has: barcode format (print.barcode_format) and
- * auto-generating a barcode for a new product (catalog.barcode_auto_generate).
- * Label size, show-price-on-label and auto-print-label have NO backend key
- * or endpoint, so they are NOT rendered — a control with no reader is a dead
- * control. Registers/devices compose here via W2's RegistersDevicesPanel
+ * Only what the backend has: barcode format (print.barcode_format), the
+ * label size and show-price choices label printing opens on
+ * (print.label_size, print.label_show_price — read by receipt_settings and
+ * saved back by the label dialogs), and auto-generating a barcode for a new
+ * product (catalog.barcode_auto_generate). Auto-print-label has NO backend
+ * key or endpoint, so it is NOT rendered — a control with no reader is a
+ * dead control. Registers/devices compose here via W2's RegistersDevicesPanel
  * (re-export of the existing DevicesSection), rendered inline below the
  * barcode rows.
  */
@@ -70,10 +72,13 @@ describe("AdvancedBarcodeSettings (redesign)", () => {
     expect(render("devices")).toContain('data-testid="rd-barcode-registers"');
   });
 
-  test("NO label-size / show-price / auto-print controls (no backend for them)", () => {
+  test("label-size + show-price controls render (real registry keys); no auto-print control", () => {
     const html = render();
-    expect(html).not.toContain('data-testid="rd-barcode-label_size"');
-    expect(html).not.toContain('data-testid="rd-barcode-show_price"');
+    expect(html).toContain('data-testid="rd-barcode-label-size"');
+    expect(html).toContain('value="38x25"');
+    expect(html).toContain('value="50x30"');
+    expect(html).toContain('value="a4"');
+    expect(html).toContain('data-testid="rd-barcode-label-show-price"');
     expect(html).not.toContain('data-testid="rd-barcode-auto_print"');
   });
 });

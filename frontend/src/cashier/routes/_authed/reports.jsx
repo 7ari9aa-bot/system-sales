@@ -23,6 +23,7 @@ import SellThroughSection from "@/cashier/components/reports/SellThroughSection"
 import DeadStockSection from "@/cashier/components/reports/DeadStockSection";
 import StockAgeSection from "@/cashier/components/reports/StockAgeSection";
 import ReorderSection from "@/cashier/components/reports/ReorderSection";
+import CashierCustodySection from "@/cashier/components/reports/CashierCustodySection";
 import ProfitRollupsSection from "@/cashier/components/reports/ProfitRollupsSection";
 import { useSellThrough } from "@/cashier/api/useSellThrough";
 import { useDeadStock } from "@/cashier/api/useDeadStock";
@@ -32,6 +33,9 @@ import { deadStockErrorNotice } from "@/cashier/components/reports/deadStockView
 import { useProfitReport, useProfitRollups } from "@/cashier/api/useProfitReport";
 import { useStockAge } from "@/cashier/api/useStockAge";
 import { useReorder } from "@/cashier/api/useReorder";
+import { useCashierCustody } from "@/cashier/api/useCashierCustody";
+import { useTenantUsers } from "@/cashier/api/useTenantUsers";
+import { employeeMap } from "@/cashier/api/shiftAdapter";
 import { stockAgeErrorNotice } from "@/cashier/components/reports/stockAgeView";
 import { reorderErrorNotice } from "@/cashier/components/reports/reorderView";
 import { profitErrorNotice } from "@/cashier/components/reports/profitView";
@@ -53,6 +57,7 @@ const REPORTS = [
   { key: "deadstock", label: "المخزون الراكد" },
   { key: "stockage", label: "عمر المخزون" },
   { key: "reorder", label: "إعادة الطلب" },
+  { key: "custody", label: "عهدة الكاشير" },
   { key: "zreport", label: "إغلاق اليوم (Z)" },
 ];
 
@@ -120,6 +125,9 @@ export default function ReportsPage() {
   // عمر المخزون وإعادة الطلب عن الرف دلوقتي، مش عن فترة: بيطلبوا لما تابهم يفتح بس.
   const stockAgeResult = useStockAge({ enabled: tab === "stockage" });
   const reorderResult = useReorder({ enabled: tab === "reorder" });
+  // عهدة الكاشير للمدير بس (pos:override): بتتطلب لما تابها يتفتح بس، والـ403 جملة مش إعادة محاولة.
+  const custodyResult = useCashierCustody(period, { enabled: tab === "custody" });
+  const custodyMembers = useTenantUsers({ enabled: tab === "custody" });
   // تجميعات الربح بنفس فترة وفلاتر تاب الربح، طلب لوحده عشان جدول الأصناف ما يستناهاش.
   const profitRollupsResult = useProfitRollups({
     period,
@@ -344,6 +352,24 @@ export default function ReportsPage() {
                 windowDays={reorderResult.data?.windowDays ?? null}
                 rows={reorderResult.data?.rows ?? []}
                 totals={reorderResult.data?.totals ?? null}
+              />
+            )}
+        </TabsContent>
+        <TabsContent value="custody" className="mt-0">
+          {custodyResult.isPending ? loading("loadingCustody", "جارٍ تحميل عهدة الكاشير…")
+            : custodyResult.isError ? (
+              custodyResult.error?.status === 403 ? (
+                <p className="border p-4 text-[12.5px] border-border bg-card text-center text-muted-foreground" role="alert">
+                  {L("custodyForbidden", "تقرير عهدة الكاشير للمدير وصاحب المحل فقط، لأنه يسمّي من كان عنده عجز.")}
+                </p>
+              ) : (
+                <ErrorRetry message={L("custodyFailed", "تعذّر تحميل تقرير عهدة الكاشير. حاول مرة أخرى.")}
+                  onRetry={() => custodyResult.refetch()} retryLabel={retryLabel} />
+              )
+            ) : (
+              <CashierCustodySection
+                rows={custodyResult.data ?? []}
+                names={employeeMap(custodyMembers.data, user?.id ? { id: user.id, name: user.full_name || user.email } : null)}
               />
             )}
         </TabsContent>

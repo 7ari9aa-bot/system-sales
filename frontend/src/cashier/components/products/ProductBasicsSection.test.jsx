@@ -50,9 +50,16 @@ describe("the streamlined model basics section", () => {
     expect(html).toContain("نظام المقاسات");
   });
 
-  it("completely removes unwanted fields: material, size guide, description/care, and fit", () => {
+  it("offers the optional material and description the catalog always stored", () => {
+    const html = draw({ ...base, material: "قطن", description: "فستان صيفي خفيف" });
+    expect(html).toContain("الخامة");
+    expect(html).toContain("قطن");
+    expect(html).toContain("وصف المنتج");
+    expect(html).toContain("فستان صيفي خفيف");
+  });
+
+  it("still removes unwanted fields: size guide and fit", () => {
     const html = draw(base);
-    expect(html).not.toContain("الخامة");
     expect(html).not.toContain("دليل المقاس والتلبيس");
     expect(html).not.toContain("نوع القَصّة");
     expect(html).not.toContain("الوصف والعناية بالقطعة");

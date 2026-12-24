@@ -150,6 +150,9 @@ export const posApi = {
   stockAge: () => api("/reports/stock-age"),
   /** Sizes at or under the shop's reorder level, with selling rate and days of cover. */
   reorder: () => api("/reports/reorder"),
+  /** Per cashier over [start, end): closed shifts, expected vs counted cash, shortage/overage. Manager-only. */
+  cashierCustody: (start, end) =>
+    api(`/pos/reports/cashier-custody?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`),
 
   /** Has today been started on this register? Read-only: { started, session|null }. It never opens a day. */
   workingSession: async (registerId) => post(`/pos/registers/${seg(registerId)}/working-session`, {}),
