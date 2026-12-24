@@ -159,7 +159,11 @@ export default function DashboardLayout() {
                 chunk-wait geometry equals final geometry. */}
             {isFullHeight ? <Outlet /> : (
               <div className={cn(
-                "flex w-full min-w-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:w-full [&>*]:min-w-0 [&>*]:flex-1",
+                // min-h-0 on the wrapper itself: without it the flex
+                // item's automatic minimum size lets a fill page grow
+                // past main's content box, and main's overflow-hidden
+                // clips the page bottom (customers work cards, live).
+                "flex min-h-0 w-full min-w-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:w-full [&>*]:min-w-0 [&>*]:flex-1",
                 // Long pages scroll inside the filled white screen
                 // instead of stretching the shell past the viewport;
                 // the three command pages distribute without scroll.
