@@ -386,7 +386,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
             the circle never floats over page content (HAMED
             2026-12-24). Inbox/channels are excepted from every
             general rule — their shell stays exactly as it was. */}
-        {!["/inbox", "/instagram", "/facebook"].some(
+        {pathname !== "/cashier/products" && !["/inbox", "/instagram", "/facebook"].some(
           (base) => pathname === base || pathname.startsWith(`${base}/`),
         ) && <VoiceOrbDock collapsed={collapsed} />}
 

@@ -3947,8 +3947,6 @@ export default {
   "catalog.variantSku": "Variant code:",
   "catalog.noSku": "No variant code yet",
   "catalog.matchedOnly": "Matching search:",
-  "catalog.heroAlt": "Clothing rack in the shop",
-  "catalog.variantsCount": "{n} variants",
   "catalog.matchedOnlyBadge": "Matched only: {n} of {total}",
   "catalog.clearSearch": "Clear search",
   "catalog.noCategories": "No categories yet",

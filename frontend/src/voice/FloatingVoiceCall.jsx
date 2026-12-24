@@ -319,10 +319,17 @@ export function isInboxPath(pathname = "") {
   );
 }
 
+/** Products rollback (HAMED 2026-12-25): the page returns to its
+ *  pre-void-fix state, legacy floating circle included; the sidebar
+ *  dock stays scoped to the other (approved) pages. */
+export function isLegacyOrbPath(pathname = "") {
+  return isInboxPath(pathname) || pathname === "/cashier/products";
+}
+
 /** Resting position: inbox keeps free placement (clamp only); elsewhere
  *  the gutter snap applies until the sidebar dock takes over. */
 function settlePosition(pos, viewport) {
-  if (typeof window !== "undefined" && isInboxPath(window.location.pathname)) {
+  if (typeof window !== "undefined" && isLegacyOrbPath(window.location.pathname)) {
     return clampCirclePosition(pos, viewport.width, viewport.height);
   }
   return snapCircleToSafeZone(pos, viewport.width, viewport.height);
@@ -365,7 +372,7 @@ export default function FloatingVoiceCall() {
     return () => observer.disconnect();
   }, []);
   const pathname = typeof window !== "undefined" ? window.location.pathname : "";
-  const inboxPath = isInboxPath(pathname);
+  const inboxPath = isLegacyOrbPath(pathname);
   const viewportWidthNow = typeof window !== "undefined" ? viewportSize().width : undefined;
   const docked = Boolean(dockMount) && !inboxPath && (viewportWidthNow ?? 0) >= 1024;
   const tabMode = !inboxPath && (viewportWidthNow ?? 0) < 1024;
