@@ -525,14 +525,14 @@ function PosScreen({ user, session }) {
     }
   }
 
-  const handleCashMovementConfirm = async ({ reason, amount, notes }) => {
+  const handleCashMovementConfirm = async ({ reason, amount, notes, category }) => {
     setCashMovementError(null);
     setCashMovementPending(true);
     try {
       await posApi.addCashMovement(
         session.id,
-        { reason, amount, notes },
-        intentsRef.current.take("cash-movement", { sessionId: session.id, reason, amount, notes }),
+        { reason, amount, notes, category },
+        intentsRef.current.take("cash-movement", { sessionId: session.id, reason, amount, notes, category }),
       );
       intentsRef.current.done("cash-movement");
       toast.success("تم تسجيل الحركة النقدية بالدرج بنجاح.");
@@ -545,14 +545,14 @@ function PosScreen({ user, session }) {
     }
   };
 
-  const handleHandoverConfirm = async ({ newCashierId, countedCash, varianceReason }) => {
+  const handleHandoverConfirm = async ({ newCashierId, countedCash, varianceReason, denominations }) => {
     setHandoverError(null);
     setHandoverPending(true);
     try {
       await posApi.handoverSession(
         session.id,
-        { newCashierId, countedCash, varianceReason },
-        intentsRef.current.take("handover", { sessionId: session.id, newCashierId, countedCash, varianceReason }),
+        { newCashierId, countedCash, varianceReason, denominations },
+        intentsRef.current.take("handover", { sessionId: session.id, newCashierId, countedCash, varianceReason, denominations }),
       );
       intentsRef.current.done("handover");
       toast.success("تم تسليم الوردية بنجاح.");

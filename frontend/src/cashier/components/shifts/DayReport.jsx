@@ -1,8 +1,5 @@
-import { Link } from "react-router-dom";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
-import { useShiftSales } from "@/cashier/api/usePosSale";
+import ShiftProfile from "./ShiftProfile";
 import { totalsOf } from "@/cashier/api/salesLog";
-import { fmtDateTime, fmtInt, fmtMoney, fmtMoneyDeduction, fmtMoneyOrDash, uiDir } from "@/cashier/lib/format";
 
 /** The day's figures from the shift row and its invoices. Pure, so it is tested without React. */
 export function dayReportFigures(shift, sales = []) {
@@ -58,63 +55,6 @@ function DocList({ title, docs, exchange = false }) {
 }
 
 // تقرير اليوم: وقت الفتح والإغلاق، رصيد الدرج، عدد الفواتير وإجمالي المبيعات، وكل فاتورة تُفتح بالضغط عليها.
-export default function DayReport({ open, onOpenChange, shift }) {
-  const sales = useShiftSales(open ? shift?.id : "");
-  if (!shift) return null;
-  const rows = sales.isSuccess ? (sales.data ?? []) : null; // null: loading or failed, not "no invoices"
-  const f = dayReportFigures(shift, rows);
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir={uiDir()} className="max-w-2xl">
-        <DialogHeader>
-          <DialogTitle className="font-heading text-base">تقرير اليوم</DialogTitle>
-          <DialogDescription>
-            {shift.employee} • فتح {fmtDateTime(shift.date)}
-            {shift.closedAt ? ` • إغلاق ${fmtDateTime(shift.closedAt)}` : " • اليوم ما زال مفتوحًا"}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="rounded-xl border border-border p-3">
-          <Row label="رصيد بداية اليوم" value={fmtMoney(f.opening)} />
-          <Row label="عدد الفواتير" value={f.invoices == null ? "—" : fmtInt(f.invoices)} />
-          <Row label="عدد القطع المباعة" value={f.pieces == null ? "—" : fmtInt(f.pieces)} />
-          <Row label="إجمالي المبيعات قبل المرتجعات" value={fmtMoneyOrDash(f.total)} strong />
-          <Row label={`المرتجعات (${fmtInt(f.returnDocs.length)})`} value={f.returns == null ? "—" : fmtMoneyDeduction(f.returns)} />
-          <Row label="الرصيد الدفتري لنهاية اليوم" value={fmtMoneyOrDash(f.closing)} strong />
-        </div>
-
-        {f.returnDocs.length > 0 ? <DocList title="فواتير الإرجاع" docs={f.returnDocs} /> : null}
-        {f.exchangeDocs.length > 0 ? (
-          <DocList title={`فواتير الاستبدال • فرق القيمة ${fmtMoney(f.exchangeDifference)}`} docs={f.exchangeDocs} exchange />
-        ) : null}
-
-        <div>
-          <p className="mb-2 text-xs font-semibold text-muted-foreground">فواتير اليوم (اضغط على أي فاتورة لتفاصيلها)</p>
-          <div className="max-h-72 overflow-y-auto rounded-xl border border-border">
-            {sales.isLoading ? (
-              <p role="status" className="p-4 text-center text-sm text-muted-foreground">جارٍ تحميل الفواتير…</p>
-            ) : sales.isError ? (
-              <p role="alert" className="p-4 text-center text-sm text-rose-600">تعذّر تحميل الفواتير. أعد فتح التقرير.</p>
-            ) : rows && rows.length === 0 ? (
-              <p className="p-4 text-center text-sm text-muted-foreground">لا توجد فواتير في هذا اليوم.</p>
-            ) : (
-              (rows ?? []).map((inv) => (
-                <Link
-                  key={inv.id}
-                  to={`/cashier/sales/${inv.id}?shift=${encodeURIComponent(shift.id)}`}
-                  className="flex items-center justify-between border-b border-border/70 px-3 py-2.5 text-sm last:border-0 hover:bg-muted/50"
-                >
-                  <span className="num font-bold text-[#d9600a]">{inv.number}</span>
-                  <span className="num text-xs text-muted-foreground">{fmtDateTime(inv.date)}</span>
-                  <span className="num text-xs text-muted-foreground">{fmtInt(inv.pieces)} قطعة</span>
-                  <span className="num font-bold">{fmtMoney(inv.total)}</span>
-                </Link>
-              ))
-            )}
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
+/** The day report is the shift profile (X/Z): one surface, no second dialog. */
+export default ShiftProfile;

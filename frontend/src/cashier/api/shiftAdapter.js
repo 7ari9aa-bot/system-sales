@@ -19,12 +19,18 @@ export function shiftFromApi(session, report = null, { employees = {}, registers
   // Closing balance = opening + invoices - returns, computed by the backend. Open day: from the live
   // report; closed day: stored on the session. Neither -> null (unknown), never a zero that looks real.
   const closing =
-    closed && session.closing_balance != null
-      ? num(session.closing_balance)
-      : report?.closing_balance != null
-        ? num(report.closing_balance)
-        : null;
-  const known = report != null; // the day's report loaded: its invoices/returns are real figures
+    session.totals?.closing_balance != null
+      ? num(session.totals.closing_balance)
+      : closed && session.closing_balance != null
+        ? num(session.closing_balance)
+        : report?.closing_balance != null
+          ? num(report.closing_balance)
+          : null;
+  // History totals ride the session list itself now (with_totals): every
+  // shift's figures are real, not only the newest 30 reports.
+  const totals = session.totals ?? null;
+  // Blinded open-shift totals arrive as nulls: unknown, never zero.
+  const known = report != null || (totals != null && totals.sales_total != null);
   return {
     id: session.id,
     // No invented code: the backend session has no human number, and the old
@@ -43,12 +49,23 @@ export function shiftFromApi(session, report = null, { employees = {}, registers
     employee: employees[session.cashier_user_id ?? session.opened_by_user_id] ?? "موظف غير معروف",
     branch: "",
     openingCash: num(session.opening_float),
+    openingDiscrepancy:
+      session.opening_discrepancy == null ? null : num(session.opening_discrepancy),
+    countedCash: session.counted_cash == null ? null : num(session.counted_cash),
+    drawerExpected:
+      session.drawer_expected_cash == null ? null : num(session.drawer_expected_cash),
+    variance: session.variance == null ? null : num(session.variance),
+    nextFloat: session.next_float == null ? null : num(session.next_float),
+    depositAmount: session.deposit_amount == null ? null : num(session.deposit_amount),
+    depositDestination: session.deposit_destination ?? null,
+    reopenCount: session.reopen_count ?? 0,
+    forceClosed: Boolean(session.force_closed),
     reportLoaded: known,
-    invoices: known ? (report.sales?.invoice_count ?? 0) : null,
-    pieces: known ? (report.sales?.pieces ?? null) : null,
+    invoices: known ? (report?.sales?.invoice_count ?? totals?.invoice_count ?? null) : null,
+    pieces: known ? (report?.sales?.pieces ?? totals?.pieces ?? null) : null,
     note: "",
-    salesTotal: known ? num(report.sales?.total) : null,
-    returnsTotal: known ? num(report.returns?.total) : null,
+    salesTotal: known ? num(report?.sales?.total ?? totals?.sales_total) : null,
+    returnsTotal: known ? num(report?.returns?.total ?? totals?.returns_total) : null,
     returnDocs: report?.returns?.documents ?? [],
     exchangeDocs: report?.exchanges?.documents ?? [],
     exchangeDifference: num(report?.exchanges?.difference_total),

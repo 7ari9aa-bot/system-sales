@@ -5,7 +5,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/cashier/components/ui/input";
 import { Textarea } from "@/cashier/components/ui/textarea";
 import { fmtMoney, fmtMoneyDeduction, uiDir } from "@/cashier/lib/format";
-import { closeProblems, countsDrawer, gapMinor, methodGapMinor, methodProblems, methodsToCount } from "@/cashier/api/closePlan";
+import { closeProblems, countsDrawer, gapMinor, methodGapMinor, methodProblems, methodsToCount, readCountedCash } from "@/cashier/api/closePlan";
+import DenominationCount from "./DenominationCount";
+import { denominationTotalMinor, denominationWire, hasDenominationCount } from "@/cashier/api/denominations";
+import { useOptionalT } from "@/lib/i18n";
 
 // إغلاق اليوم: تسجيل لما حدث فقط (رصيد البداية + الفواتير − المرتجعات)، وليس جردًا للدرج.
 // `preview` = the backend's close-preview (every figure computed from the ledger, not on the client).
@@ -22,6 +25,11 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
   const [reason, setReason] = useState("");
   // {method: typed amount} for the card / wallet / transfer terminals.
   const [countedMethods, setCountedMethods] = useState({});
+  const [denomCounts, setDenomCounts] = useState({});
+  const [byDenomination, setByDenomination] = useState(false);
+  const [nextFloat, setNextFloat] = useState("");
+  const [depositDestination, setDepositDestination] = useState("safe");
+  const t = useOptionalT();
   // A counted drawer belongs to ONE close: reopening (or closing another
   // shift) must never pre-fill the previous count or variance reason.
   const shiftId = shift?.id;
@@ -30,6 +38,10 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
       setCounted("");
       setReason("");
       setCountedMethods({});
+      setDenomCounts({});
+      setByDenomination(false);
+      setNextFloat("");
+      setDepositDestination("safe");
     }
   }, [open, shiftId]);
   if (!shift) return null;
@@ -40,11 +52,18 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
   // Blind count: the server withholds the expected figure from a cashier (no
   // pos:override) until the count is committed — the dialog must not wait for it.
   const blind = Boolean(preview?.blind || drawer?.blind);
+  const countedMinor = byDenomination ? denominationTotalMinor(denomCounts) : null;
+  const effectiveCounted =
+    byDenomination && hasDenominationCount(denomCounts) && countedMinor !== null
+      ? (countedMinor / 100).toFixed(2)
+      : byDenomination
+        ? ""
+        : counted;
   const expected = drawer?.expected_cash ?? null;
-  const gap = gapMinor(counted, expected);
+  const gap = gapMinor(effectiveCounted, expected);
   const problems = closeProblems({
     rules: tillRules,
-    counted,
+    counted: effectiveCounted,
     expected,
     reason,
     reasonRequired: rules?.reasonRequired ?? true,
@@ -62,6 +81,17 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
   const methods = methodsToCount(byMethod);
   const methodGaps = methodProblems({ byMethod, countedMethods, settle: settleMethods });
   const methodLabel = (m) => ({ card: "البطاقة", wallet: "المحفظة", transfer: "التحويل", bank_transfer: "التحويل البنكي", cash: "النقدية" }[m] ?? m);
+
+  const floatText = readCountedCash(nextFloat);
+  const allocationBad =
+    String(nextFloat).trim() !== "" &&
+    (floatText === null ||
+      effectiveCounted === "" ||
+      Math.round(Number(floatText) * 100) > Math.round(Number(effectiveCounted) * 100));
+  const depositMinor =
+    floatText !== null && effectiveCounted !== ""
+      ? Math.round(Number(effectiveCounted) * 100) - Math.round(Number(floatText) * 100)
+      : null;
 
   const ready = Boolean(preview) && !previewLoading;
   const money = (v) => (!ready ? "…" : v == null ? "بعد الإغلاق" : fmtMoney(Number(v)));
@@ -101,10 +131,56 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
                 <span className="text-muted-foreground">المتوقع في الدرج</span>
                 <span>{blind ? "يظهر بعد الإغلاق" : expected == null ? "…" : fmtMoney(Number(expected))}</span>
               </div>
-              <label className="grid gap-1">
-                <span className="font-semibold">النقدية الفعلية في الدرج (عدّها بإيدك)</span>
-                <Input inputMode="decimal" dir="ltr" value={counted} onChange={(e) => setCounted(e.target.value)} placeholder="0.00" aria-label="النقدية الفعلية" />
-              </label>
+              <div className="flex gap-2" role="tablist" aria-label="طريقة العدّ">
+                <Button type="button" size="sm" variant={!byDenomination ? "default" : "outline"} onClick={() => setByDenomination(false)}>
+                  مبلغ إجمالي
+                </Button>
+                <Button type="button" size="sm" variant={byDenomination ? "default" : "outline"} onClick={() => setByDenomination(true)}>
+                  {t("cashier.shifts.denominations", "عدّ الفئات")}
+                </Button>
+              </div>
+              {byDenomination ? (
+                <DenominationCount counts={denomCounts} onChange={setDenomCounts} />
+              ) : (
+                <label className="grid gap-1">
+                  <span className="font-semibold">النقدية الفعلية في الدرج (عدّها بإيدك)</span>
+                  <Input inputMode="decimal" dir="ltr" value={counted} onChange={(e) => setCounted(e.target.value)} placeholder="0.00" aria-label="النقدية الفعلية" />
+                </label>
+              )}
+              <div className="grid gap-1.5 rounded-lg bg-[hsl(var(--surface))] p-2.5">
+                <span className="font-semibold">{t("cashier.shifts.nextFloat", "عهدة اليوم التالي (تبقى بالدرج)")}</span>
+                <div className="flex gap-2">
+                  <Input
+                    inputMode="decimal"
+                    dir="ltr"
+                    className="num"
+                    value={nextFloat}
+                    onChange={(e) => setNextFloat(e.target.value)}
+                    placeholder="اختياري"
+                    aria-label={t("cashier.shifts.nextFloat", "عهدة اليوم التالي (تبقى بالدرج)")}
+                  />
+                  <select
+                    value={depositDestination}
+                    onChange={(e) => setDepositDestination(e.target.value)}
+                    aria-label={t("cashier.shifts.depositTo", "وجهة الترحيل")}
+                    className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                  >
+                    <option value="safe">{t("cashier.shifts.dest.safe", "الخزنة")}</option>
+                    <option value="bank">{t("cashier.shifts.dest.bank", "البنك")}</option>
+                    <option value="owner">{t("cashier.shifts.dest.owner", "المالك")}</option>
+                  </select>
+                </div>
+                {depositMinor !== null && !allocationBad ? (
+                  <p className="num text-[11px] text-muted-foreground">
+                    {t("cashier.shifts.deposit", "المبلغ المُرحَّل")}: {fmtMoney(depositMinor / 100)} • {t("cashier.shifts.allocationHint", "العهدة + المُرحَّل = المعدود بالكامل.")}
+                  </p>
+                ) : null}
+                {allocationBad ? (
+                  <p role="alert" className="text-[11px] font-semibold text-rose-600">
+                    عهدة اليوم التالي لا يمكن أن تتجاوز المعدود.
+                  </p>
+                ) : null}
+              </div>
               {gap !== null ? (
                 <div className={`num flex justify-between font-bold ${gap === 0 ? "text-emerald-600" : "text-rose-600"}`} data-testid="drawer-gap">
                   <span>{gap === 0 ? "الدرج مطابق" : gap < 0 ? "عجز" : "زيادة"}</span>
@@ -196,8 +272,23 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
           </Button>
           <Button
             className="font-bold"
-            disabled={!ready || pending || (counts && ((!blind && expected == null) || problems.length > 0)) || methodGaps.length > 0}
-            onClick={() => onSubmit(counts ? { counted, expected, reason, countedMethods, settle: settleMethods } : undefined)}
+            disabled={!ready || pending || allocationBad || (counts && ((!blind && expected == null) || problems.length > 0)) || methodGaps.length > 0}
+            onClick={() =>
+              onSubmit(
+                counts
+                  ? {
+                      counted: effectiveCounted,
+                      expected,
+                      reason,
+                      countedMethods,
+                      settle: settleMethods,
+                      denominations: byDenomination ? denominationWire(denomCounts) : undefined,
+                      nextFloat,
+                      depositDestination,
+                    }
+                  : undefined,
+              )
+            }
           >
             {pending ? "جارٍ الإغلاق…" : "تأكيد إغلاق اليوم"}
           </Button>

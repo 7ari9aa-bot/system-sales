@@ -12,7 +12,7 @@ describe("live3-a dashboard+shifts",()=>{
   expect(s).not.toContain('صافي المبيعات (30 يوم)');
  });
  it("shift pieces unknown is dash and Main till Arabic",()=>{
-  expect(read("./cashier/components/shifts/ShiftDetailsDialog.jsx")).toContain('shift.pieces == null ? "—"');
+  expect(read("./cashier/components/shifts/ShiftProfile.jsx")).toContain('r.sales.pieces == null ? "—"');
   expect(read("./cashier/components/shifts/shiftColumns.jsx")).toContain("tillLabel({ name: r.registerName })");
  });
 });

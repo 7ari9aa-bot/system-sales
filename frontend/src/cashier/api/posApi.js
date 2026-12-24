@@ -122,8 +122,17 @@ export const posApi = {
   receipts: (id, limit = 100, offset = 0) => api(`/pos/sessions/${seg(id)}/receipts?limit=${limit}&offset=${offset}`),
   /** Every receipt of every shift, one page — the logs' read (no per-shift fan-out). */
   allReceipts: (limit = 200, offset = 0) => api(`/pos/receipts?limit=${limit}&offset=${offset}`),
-  /** The vault ledger: manual movements of every shift + all-history totals. */
-  vaultLedger: (limit = 100, offset = 0) => api(`/pos/cash-movements?limit=${limit}&offset=${offset}`),
+  /** The vault ledger: balance, all-history totals, one filtered page. */
+  vaultLedger: (limit = 100, offset = 0, filters = {}) => {
+    const q = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    for (const [k, v] of Object.entries(filters)) if (v) q.set(k, String(v));
+    return api(`/pos/cash-movements?${q.toString()}`);
+  },
+  reverseCashMovement: async (movementId, reason) =>
+    post(`/pos/cash-movements/${seg(movementId)}/reverse`, { reason: String(reason ?? "").trim() }),
+  reopenSession: async (id, reason) =>
+    post(`/pos/sessions/${seg(id)}/reopen`, { reason: String(reason ?? "").trim() }),
+  forceCloseSession: async (id, body) => post(`/pos/sessions/${seg(id)}/force-close`, body),
   receipt: (id) => api(`/pos/receipts/${seg(id)}`),
   sessionItems: (id, offset = 0, limit = 60) => api(`/pos/sessions/${seg(id)}/items?limit=${limit}&offset=${offset}`),
   searchReceipts: (q, limit = 20, signal) => api(`/pos/receipts/search?q=${encodeURIComponent(q)}&limit=${limit}`, { signal }),
@@ -157,8 +166,14 @@ export const posApi = {
   /** Has today been started on this register? Read-only: { started, session|null }. It never opens a day. */
   workingSession: async (registerId) => post(`/pos/registers/${seg(registerId)}/working-session`, {}),
   /** Start the day with the drawer's real opening balance (required). A second call keeps the first figure. */
-  openDay: async (registerId, openingFloat) =>
-    post(`/pos/registers/${seg(registerId)}/open-day`, { opening_float: String(openingFloat) }),
+  openDay: async (registerId, openingFloat, denominations) =>
+    post(
+      `/pos/registers/${seg(registerId)}/open-day`,
+      compact({
+        opening_float: openingFloat == null ? undefined : String(openingFloat),
+        denominations,
+      }),
+    ),
 
   /* ---- shift ---- */
   // A till that takes payments counts its drawer: `body` is { counted_cash, variance_reason? } (see closePlan.js).
@@ -166,10 +181,15 @@ export const posApi = {
   closeSession: async (id, body) => post(`/pos/sessions/${seg(id)}/close`, body ?? {}),
   drawer: (id) => api(`/pos/sessions/${seg(id)}/drawer`),
   listCashMovements: (id) => api(`/pos/sessions/${seg(id)}/cash-movements`),
-  addCashMovement: async (id, { reason, amount, notes }, intent) =>
+  addCashMovement: async (id, { reason, amount, notes, category }, intent) =>
     post(
       `/pos/sessions/${seg(id)}/cash-movements`,
-      compact({ reason, amount: toWire(amount), notes: notes ? String(notes).trim() : undefined }),
+      compact({
+        reason,
+        amount: toWire(amount),
+        notes: notes ? String(notes).trim() : undefined,
+        category: category || undefined,
+      }),
       needIntent(intent),
     ),
   /* Reverse a CONFIRMED sale. Not a return: the sale never happened, so stock, money and the
@@ -197,11 +217,12 @@ export const posApi = {
       { order_id: String(orderId), reason: String(reason ?? "").trim() },
       needIntent(intent),
     ),
-  handoverSession: async (id, { newCashierId, countedCash, varianceReason } = {}, intent) =>
+  handoverSession: async (id, { newCashierId, countedCash, varianceReason, denominations } = {}, intent) =>
     post(
       `/pos/sessions/${seg(id)}/handover`,
       compact({
         new_cashier_id: String(newCashierId),
+        denominations,
         // A drawer that takes payments is COUNTED before it changes hands.
         counted_cash: countedCash === undefined || countedCash === null || countedCash === ""
           ? undefined

@@ -10,6 +10,7 @@ export default function CashMovementDialog({ open, onOpenChange, pending = false
   const [reason, setReason] = useState("pay_in");
   const [amount, setAmount] = useState("");
   const [notes, setNotes] = useState("");
+  const [category, setCategory] = useState("");
 
   // Each opening is a NEW movement: the previous amount must not sit there
   // waiting for one tap to post it again.
@@ -18,13 +19,14 @@ export default function CashMovementDialog({ open, onOpenChange, pending = false
       setReason("pay_in");
       setAmount("");
       setNotes("");
+      setCategory("");
     }
   }, [open]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!amount || Number(amount) <= 0) return;
-    await onConfirm({ reason, amount: Number(amount).toFixed(2), notes: notes.trim() || undefined });
+    await onConfirm({ reason, amount: Number(amount).toFixed(2), notes: notes.trim() || undefined, category: category || undefined });
     setAmount("");
     setNotes("");
   };
@@ -51,8 +53,28 @@ export default function CashMovementDialog({ open, onOpenChange, pending = false
               <option value="pay_in">{t("pos.cashMovement.payIn")}</option>
               <option value="pay_out">{t("pos.cashMovement.payOut")}</option>
               <option value="cash_drop">{t("pos.cashMovement.cashDrop")}</option>
+              <option value="vault_withdrawal">{t("pos.cashMovement.vaultWithdrawal")}</option>
+              <option value="bank_deposit">{t("pos.cashMovement.bankDeposit")}</option>
             </select>
           </div>
+
+          {["pay_in", "pay_out"].includes(reason) ? (
+            <div>
+              <label className="block text-xs font-semibold mb-1 text-foreground">
+                {t("pos.cashMovement.category")}
+              </label>
+              <select
+                className="w-full h-10 px-3 rounded-md border border-border bg-card text-sm"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              >
+                <option value="">—</option>
+                {["expense", "supplier", "owner_draw", "change", "float", "other"].map((c) => (
+                  <option key={c} value={c}>{t(`cashier.vault.category.${c}`, c)}</option>
+                ))}
+              </select>
+            </div>
+          ) : null}
 
           <div>
             <label className="block text-xs font-semibold mb-1 text-foreground">

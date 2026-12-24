@@ -131,10 +131,10 @@ export function parseOpeningBalance(raw) {
 }
 
 /** Start the day. Refuses a missing or invalid balance here, before any request is made. */
-export async function startDay(registerId, rawBalance) {
+export async function startDay(registerId, rawBalance, denominations = undefined) {
   const balance = parseOpeningBalance(rawBalance);
   if (balance === null) throw new Error("أدخل رصيد الدرج في بداية اليوم (رقم صحيح أو عشري).");
-  const day = await posApi.openDay(registerId, balance);
+  const day = await posApi.openDay(registerId, balance, denominations);
   return withTender(day);
 }
 

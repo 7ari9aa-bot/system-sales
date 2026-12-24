@@ -6,21 +6,30 @@ import { Label } from "@/cashier/components/ui/label";
 import { fmtMoney, uiDir } from "@/cashier/lib/format";
 import { useOpenChoice } from "@/cashier/api/useShifts";
 import { parseOpeningBalance } from "@/cashier/api/shiftState";
+import DenominationCount from "./DenominationCount";
+import { denominationTotalMinor, denominationWire, hasDenominationCount } from "@/cashier/api/denominations";
 
 const EMPTY = { openingCash: "", registerId: "" };
 
 // بداية اليوم: رصيد الدرج الفعلي إجباري، ولا توجد قيمة افتراضية.
 export default function ShiftOpenDialog({ open, onOpenChange, onSubmit, pending = false, error = null }) {
   const [form, setForm] = useState(EMPTY);
+  const [counts, setCounts] = useState({});
+  const [byDenomination, setByDenomination] = useState(false);
 
   useEffect(() => {
-    if (open) setForm(EMPTY);
+    if (open) { setForm(EMPTY); setCounts({}); setByDenomination(false); }
   }, [open]);
 
   const choice = useOpenChoice(open);
   const free = choice.data?.status === "choose" ? choice.data.free : [];
   const mustPick = free.length > 1; // one free drawer is taken for you; a real choice is never guessed
-  const opening = parseOpeningBalance(form.openingCash);
+  const countedMinor = byDenomination ? denominationTotalMinor(counts) : null;
+  const opening = byDenomination
+    ? countedMinor === null || !hasDenominationCount(counts)
+      ? null
+      : (countedMinor / 100).toFixed(2)
+    : parseOpeningBalance(form.openingCash);
   const canSubmit = opening !== null && !pending && (!mustPick || Boolean(form.registerId));
 
   return (
@@ -32,10 +41,22 @@ export default function ShiftOpenDialog({ open, onOpenChange, onSubmit, pending 
         </DialogHeader>
 
         <div className="grid gap-3">
-          <div>
-            <Label className="mb-1.5 block text-xs text-muted-foreground">رصيد الدرج في بداية اليوم</Label>
-            <Input inputMode="decimal" autoComplete="off" placeholder="0.00" value={form.openingCash} onChange={(e) => setForm((prev) => ({ ...prev, openingCash: e.target.value }))} className="num" />
+          <div className="flex gap-2" role="tablist" aria-label="طريقة العدّ">
+            <Button type="button" size="sm" variant={!byDenomination ? "default" : "outline"} onClick={() => setByDenomination(false)}>
+              مبلغ إجمالي
+            </Button>
+            <Button type="button" size="sm" variant={byDenomination ? "default" : "outline"} onClick={() => setByDenomination(true)}>
+              عدّ الفئات
+            </Button>
           </div>
+          {byDenomination ? (
+            <DenominationCount counts={counts} onChange={setCounts} />
+          ) : (
+            <div>
+              <Label className="mb-1.5 block text-xs text-muted-foreground">رصيد الدرج في بداية اليوم</Label>
+              <Input inputMode="decimal" autoComplete="off" placeholder="0.00" value={form.openingCash} onChange={(e) => setForm((prev) => ({ ...prev, openingCash: e.target.value }))} className="num" />
+            </div>
+          )}
           {mustPick ? (
             <div>
               <Label htmlFor="open-register" className="mb-1.5 block text-xs text-muted-foreground">جهاز الكاشير</Label>
@@ -60,7 +81,9 @@ export default function ShiftOpenDialog({ open, onOpenChange, onSubmit, pending 
           {opening === null ? (
             <p role={String(form.openingCash ?? "").trim() === "" ? "status" : "alert"} className="text-xs text-muted-foreground">
               {String(form.openingCash ?? "").trim() === ""
-                ? "اكتب رصيد الدرج لتفعيل زر البدء (اكتب 0 لو الدرج فاضي)."
+                ? byDenomination
+                  ? "عُدّ الفئات لتفعيل زر البدء."
+                  : "اكتب رصيد الدرج لتفعيل زر البدء (اكتب 0 لو الدرج فاضي)."
                 : "أدخل رقماً صحيحاً (مثال: 250 أو 250.50)."}
             </p>
           ) : null}
@@ -77,7 +100,7 @@ export default function ShiftOpenDialog({ open, onOpenChange, onSubmit, pending 
             <Button
               className="font-bold"
               disabled={!canSubmit}
-              onClick={() => onSubmit({ openingCash: opening, registerId: form.registerId || null })}
+              onClick={() => onSubmit({ openingCash: opening, registerId: form.registerId || null, denominations: byDenomination ? denominationWire(counts) : undefined })}
             >
               {pending ? "جارٍ البدء…" : "ابدأ اليوم"}
             </Button>
