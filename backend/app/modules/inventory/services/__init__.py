@@ -21,7 +21,6 @@ from .balances import BalanceServiceMixin
 from .bundles import InventoryBundleService
 from .locations import WarehouseLocationService
 from .movements import MovementServiceMixin
-from .quality import QualityInspectionService
 from .replenishment import ReplenishmentService
 from .reporting import InventoryReportingService
 from .reservations import InventoryReservationService
@@ -48,7 +47,6 @@ __all__ = [
     "InventoryService",
     "InventoryReservationService",
     "StocktakeService",
-    "QualityInspectionService",
     "WarehouseLocationService",
     "ReplenishmentService",
     "ValuationService",

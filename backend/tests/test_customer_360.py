@@ -25,12 +25,44 @@ from app.modules.customers.service import CustomerService
 from app.modules.customers.timeline import Customer360Service
 from app.modules.errors import NotFoundError
 from app.modules.inventory.models import Warehouse
-from app.modules.operations.models import Task
 from app.modules.orders.models import Order, OrderPayment, Refund
 from app.modules.orders.service import OrderService
 from app.modules.pos.models import PosReceipt, PosRegister, PosReturnLine, PosSession
 
 BASE = datetime(2026, 1, 1, 9, 0, tzinfo=UTC)
+
+
+async def _task(
+    db,
+    tenant_id,
+    title,
+    *,
+    related_entity_type="customer",
+    related_entity_id=None,
+    status="todo",
+    created_at=None,
+):
+    """Insert into the (model-less) tasks table the 360 view still reads."""
+    from sqlalchemy import text
+
+    await db.execute(
+        text(
+            "INSERT INTO tasks (id, tenant_id, title, status, priority, source, "
+            "related_entity_type, related_entity_id, created_at, updated_at) "
+            "VALUES (:id, :tenant_id, :title, :status, 2, 'human', "
+            ":related_entity_type, :related_entity_id, "
+            "COALESCE(:created_at, now()), COALESCE(:created_at, now()))"
+        ),
+        {
+            "id": uuid.uuid4(),
+            "tenant_id": tenant_id,
+            "title": title,
+            "status": status,
+            "related_entity_type": related_entity_type,
+            "related_entity_id": related_entity_id,
+            "created_at": created_at,
+        },
+    )
 
 
 def _at(minutes: int) -> datetime:
@@ -47,7 +79,7 @@ def test_360_route_is_mounted() -> None:
 
 @pytest.mark.parametrize(
     "path",
-    ["/api/v1/orders", "/api/v1/conversations", "/api/v1/tasks"],
+    ["/api/v1/orders", "/api/v1/conversations"],
 )
 def test_list_routes_expose_the_customer_filter(path: str) -> None:
     """The record page pages by customer; the param must be on the wire.
@@ -355,14 +387,13 @@ async def test_360_timeline_merges_every_source_newest_first(db: AsyncSession, t
             created_at=_at(20),
         )
     )
-    db.add(
-        Task(
-            tenant_id=tenant_id,
-            title="Follow up",
-            related_entity_type="customer",
-            related_entity_id=customer.id,
-            created_at=_at(30),
-        )
+    await _task(
+        db,
+        tenant_id,
+        "Follow up",
+        related_entity_type="customer",
+        related_entity_id=customer.id,
+        created_at=_at(30),
     )
     await db.flush()
 
@@ -394,30 +425,13 @@ async def test_360_tasks_only_include_this_customer(db: AsyncSession, tenant_ctx
     mine = await _customer(db, tenant_id, "Mine")
     theirs = await _customer(db, tenant_id, "Theirs")
 
-    db.add(
-        Task(
-            tenant_id=tenant_id,
-            title="Mine",
-            related_entity_type="customer",
-            related_entity_id=mine.id,
-        )
-    )
-    db.add(
-        Task(
-            tenant_id=tenant_id,
-            title="Theirs",
-            related_entity_type="customer",
-            related_entity_id=theirs.id,
-        )
+    await _task(db, tenant_id, "Mine", related_entity_type="customer", related_entity_id=mine.id)
+    await _task(
+        db, tenant_id, "Theirs", related_entity_type="customer", related_entity_id=theirs.id
     )
     # A task on an unrelated entity type must never leak into a customer view.
-    db.add(
-        Task(
-            tenant_id=tenant_id,
-            title="Not a customer",
-            related_entity_type="order",
-            related_entity_id=mine.id,
-        )
+    await _task(
+        db, tenant_id, "Not a customer", related_entity_type="order", related_entity_id=mine.id
     )
     await db.flush()
 
@@ -431,14 +445,13 @@ async def test_360_stats_report_open_tasks_and_unread(db: AsyncSession, tenant_c
     customer = await _customer(db, tenant_id)
 
     for title, status in (("a", "todo"), ("b", "in_progress"), ("c", "done")):
-        db.add(
-            Task(
-                tenant_id=tenant_id,
-                title=title,
-                status=status,
-                related_entity_type="customer",
-                related_entity_id=customer.id,
-            )
+        await _task(
+            db,
+            tenant_id,
+            title,
+            status=status,
+            related_entity_type="customer",
+            related_entity_id=customer.id,
         )
     await db.flush()
 

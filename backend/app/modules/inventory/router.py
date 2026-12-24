@@ -25,7 +25,6 @@ from app.modules.inventory.service import (
     MOVEMENT_REASON_PATTERN,
     InventoryReportingService,
     InventoryService,
-    QualityInspectionService,
     ReplenishmentService,
     StocktakeService,
     TraceabilityService,
@@ -421,14 +420,6 @@ class LocationOut(BaseModel):
     notes: str | None
 
 
-class RelocateRequest(BaseModel):
-    variant_id: uuid.UUID
-    warehouse_id: uuid.UUID
-    from_location_id: uuid.UUID
-    to_location_id: uuid.UUID
-    quantity: int = Field(gt=0)
-
-
 @router.get("/warehouses")
 async def list_warehouses(ctx: TenantCtxDep, include_inactive: bool = False):
     """The shop's active warehouses, in creation order.
@@ -566,134 +557,6 @@ async def create_warehouse_location(
         is_active=loc.is_active,
         notes=loc.notes,
     )
-
-
-class PutawayRequest(BaseModel):
-    variant_id: uuid.UUID
-    warehouse_id: uuid.UUID
-    to_location_id: uuid.UUID
-    quantity: int = Field(gt=0)
-
-
-@router.post("/relocate", status_code=201)
-async def relocate_stock(
-    body: RelocateRequest,
-    ctx: TenantContext = Depends(require_permission("inventory:write")),
-):
-    mov = await WarehouseLocationService.relocate(
-        ctx.session,
-        ctx.tenant_id,
-        variant_id=body.variant_id,
-        warehouse_id=body.warehouse_id,
-        from_location_id=body.from_location_id,
-        to_location_id=body.to_location_id,
-        quantity=body.quantity,
-        user_id=ctx.user.id,
-    )
-    return {"id": str(mov.id), "quantity": mov.quantity}
-
-
-@router.post("/putaway", status_code=201)
-async def putaway_stock(
-    body: PutawayRequest,
-    ctx: TenantContext = Depends(require_permission("inventory:write")),
-):
-    mov = await WarehouseLocationService.putaway(
-        ctx.session,
-        ctx.tenant_id,
-        warehouse_id=body.warehouse_id,
-        variant_id=body.variant_id,
-        to_location_id=body.to_location_id,
-        quantity=body.quantity,
-        user_id=ctx.user.id,
-    )
-    return {"id": str(mov.id), "quantity": mov.quantity}
-
-
-# ------------------------------------------------ quality inspections ----
-
-
-class InspectionCreateRequest(BaseModel):
-    source_type: str = Field(pattern="^(goods_receipt|return_receipt|transfer_receipt)$")
-    warehouse_id: uuid.UUID
-    source_id: uuid.UUID | None = None
-    note: str | None = Field(default=None, max_length=2000)
-
-
-class InspectionResultRequest(BaseModel):
-    variant_id: uuid.UUID
-    quantity: int = Field(gt=0)
-    verdict: str = Field(pattern="^(pass|quarantine|reject)$")
-    note: str | None = Field(default=None, max_length=255)
-
-
-class InspectionCompleteRequest(BaseModel):
-    verdict: str | None = Field(default=None, pattern="^(passed|quarantined|rejected)$")
-    note: str | None = Field(default=None, max_length=2000)
-
-
-@router.post("/inspections", status_code=201)
-async def create_inspection(
-    body: InspectionCreateRequest,
-    ctx: TenantContext = Depends(require_permission("inventory:write")),
-):
-    insp = await QualityInspectionService.create(
-        ctx.session,
-        ctx.tenant_id,
-        source_type=body.source_type,
-        warehouse_id=body.warehouse_id,
-        source_id=body.source_id,
-        note=body.note,
-    )
-    return {"id": str(insp.id), "status": insp.status}
-
-
-@router.get("/inspections/{inspection_id}")
-async def get_inspection(inspection_id: uuid.UUID, ctx: TenantCtxDep):
-    insp = await QualityInspectionService.get(ctx.session, ctx.tenant_id, inspection_id)
-    return {
-        "id": str(insp.id),
-        "source_type": insp.source_type,
-        "source_id": str(insp.source_id) if insp.source_id else None,
-        "warehouse_id": str(insp.warehouse_id),
-        "status": insp.status,
-        "note": insp.note,
-    }
-
-
-@router.post("/inspections/{inspection_id}/results", status_code=201)
-async def record_inspection_result(
-    inspection_id: uuid.UUID,
-    body: InspectionResultRequest,
-    ctx: TenantContext = Depends(require_permission("inventory:write")),
-):
-    res = await QualityInspectionService.record_result(
-        ctx.session,
-        ctx.tenant_id,
-        inspection_id=inspection_id,
-        variant_id=body.variant_id,
-        quantity=body.quantity,
-        verdict=body.verdict,
-        note=body.note,
-        user_id=ctx.user.id,
-    )
-    return {"id": str(res.id), "inspection_id": str(res.inspection_id), "verdict": res.verdict}
-
-
-@router.post("/inspections/{inspection_id}/complete")
-async def complete_inspection(
-    inspection_id: uuid.UUID,
-    body: InspectionCompleteRequest,
-    ctx: TenantContext = Depends(require_permission("inventory:write")),
-):
-    insp = await QualityInspectionService.complete(
-        ctx.session,
-        ctx.tenant_id,
-        inspection_id=inspection_id,
-        user_id=ctx.user.id,
-        note=body.note,
-    )
-    return {"id": str(insp.id), "status": insp.status}
 
 
 # ------------------------------------------------ transfers lifecycle ----
@@ -1100,14 +963,7 @@ async def dismiss_reorder_suggestion(
     return {"id": str(sug.id), "status": sug.status}
 
 
-# ------------------------------------------------ valuation & landed cost ----
-
-
-class LandedCostCreateRequest(BaseModel):
-    warehouse_id: uuid.UUID
-    total: Decimal = Field(gt=0)
-    purchase_order_id: uuid.UUID | None = None
-    note: str | None = Field(default=None, max_length=500)
+# ------------------------------------------------ valuation ----
 
 
 @router.get("/valuation")
@@ -1192,68 +1048,6 @@ async def cover_missing_costs(
     if apply:
         await ctx.session.commit()
     return report
-
-
-@router.post("/landed-costs", status_code=201)
-async def create_landed_cost(
-    body: LandedCostCreateRequest,
-    ctx: TenantContext = Depends(require_permission("inventory:write")),
-):
-    lc = await ValuationService.create_landed_cost(
-        ctx.session,
-        ctx.tenant_id,
-        warehouse_id=body.warehouse_id,
-        total=body.total,
-        purchase_order_id=body.purchase_order_id,
-        note=body.note,
-        user_id=ctx.user.id,
-    )
-    return {
-        "id": str(lc.id),
-        "warehouse_id": str(lc.warehouse_id),
-        "total": f"{lc.total:.2f}",
-        "status": lc.status,
-    }
-
-
-class LandedCostAllocateItemIn(BaseModel):
-    variant_id: uuid.UUID
-    quantity: int = Field(gt=0)
-    unit_cost: Decimal | None = None
-
-
-class LandedCostAllocateRequest(BaseModel):
-    method: str = Field(default="quantity", pattern="^(quantity|value)$")
-    items: list[LandedCostAllocateItemIn] | None = None
-
-
-@router.post("/landed-costs/{cost_id}/allocate")
-async def allocate_landed_cost(
-    cost_id: uuid.UUID,
-    body: LandedCostAllocateRequest,
-    ctx: TenantContext = Depends(require_permission("inventory:write")),
-):
-    items = [item.model_dump(mode="json") for item in body.items] if body.items else None
-    lines = await ValuationService.allocate_landed_cost(
-        ctx.session,
-        ctx.tenant_id,
-        landed_cost_id=cost_id,
-        method=body.method,
-        items=items,
-    )
-    return {
-        "landed_cost_id": str(cost_id),
-        "allocated_lines": len(lines),
-    }
-
-
-@router.post("/landed-costs/{cost_id}/post")
-async def post_landed_cost(
-    cost_id: uuid.UUID,
-    ctx: TenantContext = Depends(require_permission("inventory:write")),
-):
-    lc = await ValuationService.post_landed_cost(ctx.session, ctx.tenant_id, cost_id=cost_id)
-    return {"id": str(lc.id), "status": lc.status}
 
 
 # ------------------------------------------------ traceability ----
@@ -1400,58 +1194,6 @@ async def register_variant_serials(
             for s in serials
         ],
     }
-
-
-# ------------------------------------------------ reports ----
-
-
-@router.get("/reports/summary")
-async def get_stock_summary(ctx: TenantCtxDep, warehouse_id: uuid.UUID | None = None):
-    res = await InventoryReportingService.stock_summary(
-        ctx.session, ctx.tenant_id, warehouse_id=warehouse_id
-    )
-    return {
-        "on_hand": res["on_hand"],
-        "sellable": res["sellable"],
-        "available": res["available"],
-        "reserved": res["reserved"],
-        "quarantined": res["quarantined"],
-        "in_transit": res["in_transit"],
-        # Null, not zero, for a caller without the money gate: counts stay
-        # readable, the valuation does not leak (INV-06).
-        "total_valuation": f"{res['total_valuation']:.4f}" if _may_see_cost(ctx) else None,
-    }
-
-
-@router.get("/reports/dead-stock")
-async def get_dead_stock(
-    ctx: TenantCtxDep,
-    days_inactive: Annotated[int, Query(ge=7, le=365)] = 90,
-    warehouse_id: uuid.UUID | None = None,
-):
-    rows = await InventoryReportingService.dead_stock(
-        ctx.session, ctx.tenant_id, days_inactive=days_inactive, warehouse_id=warehouse_id
-    )
-    return rows
-
-
-@router.get("/reports/low-stock-alerts")
-async def get_low_stock_alerts(ctx: TenantCtxDep, warehouse_id: uuid.UUID | None = None):
-    rows = await InventoryReportingService.low_stock_alerts(
-        ctx.session, ctx.tenant_id, warehouse_id=warehouse_id
-    )
-    return rows
-
-
-@router.get("/reports/apparel-insights")
-async def get_apparel_insights(
-    ctx: TenantCtxDep,
-    days: Annotated[int, Query(ge=1, le=180)] = 30,
-    warehouse_id: uuid.UUID | None = None,
-):
-    return await InventoryReportingService.apparel_insights(
-        ctx.session, ctx.tenant_id, warehouse_id=warehouse_id, days=days
-    )
 
 
 # ------------------------------------------------ stock screens ----

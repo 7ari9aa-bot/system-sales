@@ -174,59 +174,6 @@ async def test_restock_closes_and_next_sellout_opens_a_new_episode(db, tenant_ct
     assert episodes[1].closed_at is None
 
 
-async def test_quarantine_of_last_unit_opens_and_release_closes(db, tenant_ctx) -> None:
-    from app.modules.inventory.services.quality import QualityInspectionService
-
-    tid = tenant_ctx.tenant_id
-    variant, warehouse = await _shelf(db, tid, stock=2)
-    inspection = await QualityInspectionService.create(
-        db,
-        tid,
-        source_type="goods_receipt",
-        source_id=None,
-        warehouse_id=warehouse.id,
-    )
-    await QualityInspectionService.record_result(
-        db,
-        tid,
-        inspection_id=inspection.id,
-        variant_id=variant.id,
-        quantity=2,
-        verdict="quarantine",
-    )
-    episodes = await _episodes(db, tid)
-    assert len(episodes) == 1
-    assert episodes[0].cause == "quarantine"
-    assert episodes[0].closed_at is None
-
-    await db.execute(
-        sa.text(
-            "UPDATE stockout_episodes SET opened_at = opened_at - interval '1 hour' "
-            "WHERE tenant_id = :t"
-        ),
-        {"t": str(tid)},
-    )
-    _boundary(db)
-    inspection2 = await QualityInspectionService.create(
-        db,
-        tid,
-        source_type="goods_receipt",
-        source_id=None,
-        warehouse_id=warehouse.id,
-    )
-    await QualityInspectionService.record_result(
-        db,
-        tid,
-        inspection_id=inspection2.id,
-        variant_id=variant.id,
-        quantity=2,
-        verdict="pass",
-    )
-    episodes = await _episodes(db, tid)
-    assert len(episodes) == 1
-    assert episodes[0].closed_at is not None
-
-
 async def test_episodes_are_tenant_isolated(db, tenant_ctx, make_tenant) -> None:
     tid = tenant_ctx.tenant_id
     variant, warehouse = await _shelf(db, tid, stock=1)
@@ -475,27 +422,6 @@ async def test_quarantine_receipt_continues_existing_episode(db, tenant_ctx) -> 
     assert episodes[0].opened_at == opened_before
 
 
-async def test_quality_reject_on_quarantined_zero_shelf_invents_no_episode(db, tenant_ctx) -> None:
-    from app.modules.inventory.services.quality import QualityInspectionService
-
-    tid = tenant_ctx.tenant_id
-    variant, warehouse = await _shelf(db, tid, stock=0)
-    await _quarantine_receipt(db, tid, variant.id, qty=2)
-    _boundary(db)
-    inspection = await QualityInspectionService.create(
-        db, tid, source_type="goods_receipt", source_id=None, warehouse_id=warehouse.id
-    )
-    await QualityInspectionService.record_result(
-        db,
-        tid,
-        inspection_id=inspection.id,
-        variant_id=variant.id,
-        quantity=2,
-        verdict="reject",
-    )
-    assert await _episodes(db, tid) == []
-
-
 async def test_reservation_convert_of_last_unit_opens_episode(db, tenant_ctx) -> None:
     from app.modules.customers.service import CustomerService
     from app.modules.inventory.services.reservations import InventoryReservationService
@@ -555,46 +481,6 @@ async def test_movement_staying_above_zero_issues_no_episode_query(db, tenant_ct
         sa.event.remove(engine, "before_cursor_execute", _count)
     assert statements == []
     assert await _episodes(db, tid) == []
-
-
-async def test_quality_reject_beyond_on_hand_closes_episode(db, tenant_ctx) -> None:
-    """on_hand=2, quarantined=2, open episode; reject qty=5 releases the
-    quarantine (sellable 0 -> 2) but on_hand < quantity, so move()
-    never runs. The reject itself must close the episode — syncing
-    only through move() left it open forever on a sellable shelf."""
-    from app.modules.inventory.services.quality import QualityInspectionService
-
-    tid = tenant_ctx.tenant_id
-    variant, warehouse = await _shelf(db, tid, stock=2)
-    inspection = await QualityInspectionService.create(
-        db, tid, source_type="goods_receipt", source_id=None, warehouse_id=warehouse.id
-    )
-    await QualityInspectionService.record_result(
-        db,
-        tid,
-        inspection_id=inspection.id,
-        variant_id=variant.id,
-        quantity=2,
-        verdict="quarantine",
-    )
-    episodes = await _episodes(db, tid)
-    assert len(episodes) == 1 and episodes[0].closed_at is None
-    _boundary(db)
-    inspection2 = await QualityInspectionService.create(
-        db, tid, source_type="goods_receipt", source_id=None, warehouse_id=warehouse.id
-    )
-    await QualityInspectionService.record_result(
-        db,
-        tid,
-        inspection_id=inspection2.id,
-        variant_id=variant.id,
-        quantity=5,
-        verdict="reject",
-    )
-    episodes = await _episodes(db, tid)
-    assert len(episodes) == 1
-    assert episodes[0].closed_at is not None
-    assert episodes[0].closed_at >= episodes[0].opened_at
 
 
 async def _committed_shelf(factory, tenant_id, stock: int):

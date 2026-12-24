@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import app.modules.purchasing.models  # noqa: F401
 from app.core.errors import InsufficientStockError
 from app.modules.catalog.service import CatalogService
-from app.modules.errors import ConflictError, ValidationError
+from app.modules.errors import ValidationError
 from app.modules.inventory.models import (
     Warehouse,
 )
@@ -191,70 +191,3 @@ async def test_fifo_layer_insufficient_stock_and_validation(db: AsyncSession, te
 # ═══════════════════════════════════════════════════════════════════════════
 # 5.3 Landed Cost Allocation and Posting
 # ═══════════════════════════════════════════════════════════════════════════
-
-
-@pytest.mark.asyncio
-async def test_landed_cost_allocation_and_layer_adjustment(db: AsyncSession, tenant_ctx):
-    """Landed cost: freight/customs allocated across received items adjusts unit costs."""
-    tid = tenant_ctx.tenant_id
-    uid = tenant_ctx.user.id
-    wh = await _warehouse(db, tid)
-
-    prod1 = await CatalogService.create_product(
-        db, tid, title="Import A", slug=f"ia-{uuid.uuid4().hex[:8]}"
-    )
-    var1 = await CatalogService.add_variant(db, tid, prod1.id, price="50.00")
-
-    prod2 = await CatalogService.create_product(
-        db, tid, title="Import B", slug=f"ib-{uuid.uuid4().hex[:8]}"
-    )
-    var2 = await CatalogService.add_variant(db, tid, prod2.id, price="100.00")
-
-    # Initial cost layers:
-    # Var 1: 10 units @ 10.00
-    # Var 2: 20 units @ 20.00
-    l1 = await ValuationService.create_cost_layer(
-        db, tid, variant_id=var1.id, warehouse_id=wh.id, quantity=10, unit_cost="10.00"
-    )
-    l2 = await ValuationService.create_cost_layer(
-        db, tid, variant_id=var2.id, warehouse_id=wh.id, quantity=20, unit_cost="20.00"
-    )
-
-    # Landed cost: 300.00 total freight
-    lc = await ValuationService.create_landed_cost(
-        db, tid, warehouse_id=wh.id, total="300.00", note="Ocean freight & customs", user_id=uid
-    )
-    assert lc.status == "draft"
-    assert lc.total == Decimal("300.00")
-
-    # Allocate by quantity:
-    # Var 1: 10 units -> (10 / 30) * 300 = 100.00
-    # Var 2: 20 units -> (20 / 30) * 300 = 200.00
-    lines = await ValuationService.allocate_landed_cost(
-        db,
-        tid,
-        lc.id,
-        method="quantity",
-        items=[
-            {"variant_id": var1.id, "quantity": 10},
-            {"variant_id": var2.id, "quantity": 20},
-        ],
-    )
-    assert len(lines) == 2
-    assert lines[0].amount == Decimal("100.00")
-    assert lines[1].amount == Decimal("200.00")
-
-    # Post landed cost: folds extra cost into the layers
-    # Extra cost for Var 1: 100 / 10 = +10.00 -> unit_cost becomes 10 + 10 = 20.00
-    # Extra cost for Var 2: 200 / 20 = +10.00 -> unit_cost becomes 20 + 10 = 30.00
-    posted = await ValuationService.post_landed_cost(db, tid, lc.id, user_id=uid)
-    assert posted.status == "posted"
-
-    await db.refresh(l1)
-    await db.refresh(l2)
-    assert l1.unit_cost == Decimal("20.0000")
-    assert l2.unit_cost == Decimal("30.0000")
-
-    # Cannot post again
-    with pytest.raises(ConflictError, match="already posted"):
-        await ValuationService.post_landed_cost(db, tid, lc.id, user_id=uid)

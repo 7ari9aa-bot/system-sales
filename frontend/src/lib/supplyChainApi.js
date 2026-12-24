@@ -27,12 +27,10 @@ export const supplyChainApi = {
   updateWarehouse: (warehouseId, body) =>
     api(`/inventory/warehouses/${warehouseId}`, { method: "PATCH", body }),
 
-  // Locations & Relocation
+  // Locations
   listLocations: (warehouseId) => api(`/inventory/warehouses/${warehouseId}/locations`),
   createLocation: (warehouseId, body) =>
     api(`/inventory/warehouses/${warehouseId}/locations`, { method: "POST", body }),
-  relocate: (body) => api("/inventory/relocate", { method: "POST", body }),
-  putaway: (body) => api("/inventory/putaway", { method: "POST", body }),
 
   // Goods Receipts
   listReceiptsForPo: (orderId) => api(`/purchase-orders/${orderId}/receipts`),
@@ -41,14 +39,6 @@ export const supplyChainApi = {
   getReceipt: (receiptId) => api(`/goods-receipts/${receiptId}`),
   postReceipt: (receiptId) => api(`/goods-receipts/${receiptId}/post`, { method: "POST" }),
   cancelReceipt: (receiptId) => api(`/goods-receipts/${receiptId}/cancel`, { method: "POST" }),
-
-  // Quality Inspections
-  createInspection: (body) => api("/inventory/inspections", { method: "POST", body }),
-  getInspection: (inspectionId) => api(`/inventory/inspections/${inspectionId}`),
-  recordInspectionResult: (inspectionId, body) =>
-    api(`/inventory/inspections/${inspectionId}/results`, { method: "POST", body }),
-  completeInspection: (inspectionId, body) =>
-    api(`/inventory/inspections/${inspectionId}/complete`, { method: "POST", body }),
 
   // Transfers
   listTransfers: (status = "") =>
@@ -87,13 +77,9 @@ export const supplyChainApi = {
   dismissSuggestion: (id) =>
     api(`/inventory/replenishment/suggestions/${id}/dismiss`, { method: "POST" }),
 
-  // Valuation & Landed Cost
+  // Valuation
   getValuation: (warehouseId = "") =>
     api(`/inventory/valuation${warehouseId ? `?warehouse_id=${warehouseId}` : ""}`),
-  createLandedCost: (body) => api("/inventory/landed-costs", { method: "POST", body }),
-  allocateLandedCost: (costId, body = {}) =>
-    api(`/inventory/landed-costs/${costId}/allocate`, { method: "POST", body }),
-  postLandedCost: (costId) => api(`/inventory/landed-costs/${costId}/post`, { method: "POST" }),
 
   // Traceability
   getTrackingPolicy: (variantId) => api(`/inventory/variants/${variantId}/tracking-policy`),
@@ -105,20 +91,6 @@ export const supplyChainApi = {
   listSerials: (variantId) => api(`/inventory/variants/${variantId}/serials`),
   createSerials: (variantId, body) =>
     api(`/inventory/variants/${variantId}/serials`, { method: "POST", body }),
-
-  // Reports
-  getSummaryReport: (warehouseId = "") =>
-    api(`/inventory/reports/summary${warehouseId ? `?warehouse_id=${warehouseId}` : ""}`),
-  getDeadStockReport: (days = 90, warehouseId = "") =>
-    api(
-      `/inventory/reports/dead-stock?days_inactive=${days}${warehouseId ? `&warehouse_id=${warehouseId}` : ""}`,
-    ),
-  getLowStockAlerts: (warehouseId = "") =>
-    api(`/inventory/reports/low-stock-alerts${warehouseId ? `?warehouse_id=${warehouseId}` : ""}`),
-  getApparelInsights: (days = 30, warehouseId = "") =>
-    api(
-      `/inventory/reports/apparel-insights?days=${days}${warehouseId ? `&warehouse_id=${warehouseId}` : ""}`,
-    ),
 
   // Checkout Traceability
   getCheckoutTraceability: (variantId) =>

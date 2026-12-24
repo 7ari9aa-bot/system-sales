@@ -512,27 +512,6 @@ async def test_empty_ship_or_receive_lines_never_mean_everything(db, tenant_ctx)
         await InventoryService.receive_transfer(db, tenant_ctx.tenant_id, transfer.id, lines=[])
 
 
-async def test_rebalance_reads_each_branch_level(db, tenant_ctx) -> None:
-    """Apparel insights: a branch policy of 10 is short at 1, variant level 2 aside."""
-    _product, variant, first = await _variant(db, tenant_ctx, stock=30)
-    second = await _branch(db, tenant_ctx)
-    await _move(db, tenant_ctx, variant.id, second.id, 1)
-    await StockLevelService.set_reorder_level(db, tenant_ctx.tenant_id, variant.id, 2)
-    await ReplenishmentService.set_policy(
-        db, tenant_ctx.tenant_id, variant_id=variant.id, warehouse_id=second.id, min_stock=10
-    )
-
-    insights = await InventoryReportingService.apparel_insights(db, tenant_ctx.tenant_id)
-    mine = [
-        op
-        for op in insights["branch_rebalance_opportunities"]
-        if op["variant_id"] == str(variant.id)
-    ]
-    assert len(mine) == 1
-    assert mine[0]["reorder_level"] == 10
-    assert mine[0]["suggested_transfer_quantity"] == 9
-
-
 async def test_concurrent_approval_cannot_create_a_second_document(db, tenant_ctx) -> None:
     """A copy read before the lock must not outvote the fresh row.
 
