@@ -821,3 +821,94 @@ class WhatsAppSyncRun(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
     #: Why it failed, in the shop's language: Meta's code plus our reading of it.
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+
+
+#: Channels a saved reply / greeting / away message may be scoped to.
+#: An empty list means every channel (the WhatsApp Business / Meta Suite
+#: default: one shared set of answers for the whole shop).
+INBOX_TOOL_CHANNELS = frozenset(
+    {"whatsapp", "instagram", "messenger", "telegram", "webchat", "facebook"}
+)
+
+
+class SavedReply(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
+    """A stored quick reply the team inserts into the composer (never auto-sent).
+
+    WhatsApp Business calls these quick replies (``/`` + shortcut, at most
+    50); Meta Business Suite and Zendesk macros share the same shape: a
+    title staff recognise, an optional shortcut, and the body. Picking one
+    only fills the composer — a person still reviews and presses send, so
+    a saved reply can never message a customer by itself. ``{name}`` and
+    ``{shop}`` in the body are filled at insert time. ``channels`` empty
+    means every channel; a non-empty list scopes the reply (a delivery
+    answer that only makes sense on WhatsApp stays off Instagram).
+    """
+
+    __tablename__ = "saved_replies"
+    __table_args__ = (
+        Index(
+            "uq_saved_replies_tenant_shortcut",
+            "tenant_id",
+            "shortcut",
+            unique=True,
+            postgresql_where=text("shortcut IS NOT NULL"),
+        ),
+        Index("ix_saved_replies_tenant_title", "tenant_id", "title"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    title: Mapped[str] = mapped_column(String(127), nullable=False)
+    # Without the leading slash; the composer matches "/shortcut".
+    shortcut: Mapped[str | None] = mapped_column(String(63), nullable=True)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    channels: Mapped[list] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'")
+    )
+    usage_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class InboxAutomationSettings(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
+    """Greeting / away message + business hours, one row per shop.
+
+    Both messages are OFF until the owner turns them on in the UI — that
+    switch is the explicit user action that authorises automatic sending,
+    and nothing here ships enabled. ``business_hours`` is
+    ``{"mon": [["10:00", "22:00"]], ..., "fri": []}`` in the tenant's own
+    timezone (``tenants.timezone``); an empty list is a closed day and a
+    close earlier than the open wraps past midnight (a shop open
+    12:00–02:00). ``send_when_agent_enabled`` defaults False: while the
+    customer agent answers, a deterministic greeting on top of its reply
+    would double-message the customer, so the greeting/away stays silent
+    unless the owner explicitly asks for both.
+    """
+
+    __tablename__ = "inbox_automation_settings"
+    __table_args__ = (UniqueConstraint("tenant_id", name="uq_inbox_automation_settings_tenant"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    greeting_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    greeting_text: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    away_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    away_text: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    business_hours: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'")
+    )
+    channels: Mapped[list] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'")
+    )
+    send_when_agent_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )

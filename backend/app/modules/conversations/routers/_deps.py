@@ -151,3 +151,36 @@ def _inbox_page(items: list[dict], limit: int) -> tuple[list[dict], str | None]:
     return items[:limit], encode_keyset(
         datetime.fromisoformat(at) if at else None, uuid.UUID(boundary["id"])
     )
+
+
+class SavedReplyRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=127)
+    shortcut: str | None = Field(default=None, max_length=63)
+    body: str = Field(min_length=1, max_length=4096)
+    channels: list[str] = Field(default_factory=list, max_length=8)
+
+
+class SavedReplyUseRequest(BaseModel):
+    customer_name: str | None = Field(default=None, max_length=255)
+
+
+class InboxAutomationRequest(BaseModel):
+    greeting_enabled: bool = False
+    greeting_text: str = Field(default="", max_length=1024)
+    away_enabled: bool = False
+    away_text: str = Field(default="", max_length=1024)
+    business_hours: dict = Field(default_factory=dict)
+    channels: list[str] = Field(default_factory=list, max_length=8)
+    send_when_agent_enabled: bool = False
+
+
+class ConversationConsentRequest(BaseModel):
+    granted: bool
+    method: Literal["in_chat", "in_store", "phone", "website", "other"]
+    note: str | None = Field(default=None, max_length=255)
+
+
+class ProductCardRequest(BaseModel):
+    variant_id: uuid.UUID
+    lang: Literal["ar", "en"] = "ar"
+    note: str | None = Field(default=None, max_length=500)

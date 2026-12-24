@@ -420,6 +420,27 @@ class IngestService:
                 conversation.id,
                 exc_info=True,
             )
+        # Greeting / away (owner-enabled only, off by default): the same
+        # savepoint discipline as the bell — an automatic message that
+        # fails must never lose the customer's message that triggered it.
+        try:
+            from app.modules.conversations.inbox_tools import InboxAutomationService
+
+            async with session.begin_nested():
+                await InboxAutomationService.maybe_send(
+                    session,
+                    tenant_id,
+                    conversation=conversation,
+                    customer_name=customer.name or message.customer_name,
+                    inbound_message_id=created.id,
+                )
+        except Exception:  # noqa: BLE001 — best-effort, logged, never fatal
+            logger.warning(
+                "ingest.auto_reply_failed tenant=%s conversation=%s",
+                tenant_id,
+                conversation.id,
+                exc_info=True,
+            )
         return conversation.id
 
     @staticmethod

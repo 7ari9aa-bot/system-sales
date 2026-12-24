@@ -118,7 +118,7 @@ export default function InboxWorkspace({ embedded = false }) {
         </div>
       )}
 
-      <div dir="ltr" className={embedded ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_52px] overflow-hidden"}>
+      <div dir="ltr" className={embedded ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_60px] overflow-hidden"}>
       <div className="flex h-full min-h-0 min-w-0 flex-col">
       <div
         ref={inboxSplitRef}
@@ -426,8 +426,9 @@ export default function InboxWorkspace({ embedded = false }) {
         </div>
       </div>
       </div>
-      {!embedded && <aside className="z-10 flex min-h-0 min-w-0 flex-col items-center border-l border-border/80 bg-card" aria-label={t("inbox.title")}>
+      {!embedded && <aside className="z-10 flex min-h-0 min-w-0 flex-col items-center border-l border-[#e9dec9] bg-[#faf5ea] dark:border-border dark:bg-card" aria-label={t("inbox.title")}>
         <ChannelSwitcher
+          lang={lang}
           channels={channels}
           active={activeChannel}
           unreadByChannel={unreadByChannel}
