@@ -209,6 +209,30 @@ class InstallmentService:
         return out
 
     @staticmethod
+    async def last_reminders(
+        session: AsyncSession, tenant_id: uuid.UUID, installment_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, datetime]:
+        """Latest prepared-reminder time per installment — the audit rows
+        prepare_reminder writes are read back here so staff can see a
+        reminder was already prepared before preparing another."""
+        if not installment_ids:
+            return {}
+        rows = (
+            await session.execute(
+                select(
+                    CustomerInstallmentReminder.installment_id,
+                    func.max(CustomerInstallmentReminder.created_at),
+                )
+                .where(
+                    CustomerInstallmentReminder.tenant_id == tenant_id,
+                    CustomerInstallmentReminder.installment_id.in_(installment_ids),
+                )
+                .group_by(CustomerInstallmentReminder.installment_id)
+            )
+        ).all()
+        return {row[0]: row[1] for row in rows}
+
+    @staticmethod
     async def cancel_plan(
         session: AsyncSession,
         tenant_id: uuid.UUID,

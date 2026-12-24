@@ -76,7 +76,7 @@ export default function CustomerProfileExtras({ customerId, profileExtra, addres
           preferences: preferences.trim() || null,
         },
       });
-      setNotice(isAr ? "اتحفظت بيانات العميل" : "Profile saved");
+      setNotice(isAr ? "تم حفظ بيانات العميل" : "Profile saved");
     } catch (err) {
       setError(err?.message || (isAr ? "تعذر الحفظ" : "Could not save"));
     } finally { setBusy(false); }

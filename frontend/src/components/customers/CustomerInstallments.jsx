@@ -55,7 +55,7 @@ export default function CustomerInstallments({ customerId, owesCents, canManage,
       });
       setPlans((prev) => [plan, ...(prev || [])]);
       setTotal("");
-      setNotice(isAr ? "اتعمل جدول الأقساط" : "Installment schedule created");
+      setNotice(isAr ? "تم إنشاء جدول الأقساط" : "Installment schedule created");
     } catch (err) {
       setError(err?.message || (isAr ? "تعذر إنشاء الجدول" : "Could not create the schedule"));
     } finally { setBusy(false); }
@@ -82,7 +82,7 @@ export default function CustomerInstallments({ customerId, owesCents, canManage,
       const answer = await api(`/customer-accounts/installments/${row.id}/remind?lang=${lang}`, {
         method: "POST",
       });
-      setNotice(isAr ? "اتسجل التذكير — هيفتح واتساب عشان تبعته بنفسك" : "Reminder logged — WhatsApp opens for you to send it");
+      setNotice(isAr ? "تم تسجيل التذكير — سيُفتح واتساب لترسله بنفسك" : "Reminder logged — WhatsApp opens for you to send it");
       window.open(answer.whatsapp_url, "_blank", "noreferrer");
     } catch (err) {
       setError(err?.message || (isAr ? "تعذر التذكير" : "Could not prepare the reminder"));
@@ -135,10 +135,18 @@ export default function CustomerInstallments({ customerId, owesCents, canManage,
                   <span className="font-semibold tabular-nums">{formatCurrency(Number(row.amount))}</span>
                   {Number(row.paid_amount) > 0 && row.state !== "paid" && (
                     <span className="text-muted-foreground">
-                      {isAr ? `اتسدد ${formatCurrency(Number(row.paid_amount))}` : `${formatCurrency(Number(row.paid_amount))} paid`}
+                      {isAr ? `سُدِّد ${formatCurrency(Number(row.paid_amount))}` : `${formatCurrency(Number(row.paid_amount))} paid`}
                     </span>
                   )}
                   <span className={cn("font-semibold", label.tone)}>{isAr ? label.ar : label.en}</span>
+                  {row.last_reminder_at && (
+                    <span className="text-muted-foreground">
+                      {isAr ? "آخر تذكير" : "Last reminder"}{" "}
+                      <span className="tabular-nums" dir="ltr">
+                        {new Date(row.last_reminder_at).toLocaleDateString(isAr ? "ar-EG-u-nu-latn" : "en-US")}
+                      </span>
+                    </span>
+                  )}
                   {["overdue", "due_today", "upcoming", "partial"].includes(row.state) && (
                     <button type="button" disabled={busy} onClick={() => remind(row)}
                       className="ms-auto inline-flex min-h-8 items-center gap-1 rounded-lg bg-success/10 px-2.5 font-semibold text-success hover:bg-success/20 disabled:opacity-50">

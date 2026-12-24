@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 840,
-    "sha256": "0f014e7e3999efed6b30273e280b36b423471c10dbd19ecdc044f57aaeb60e14",
-    "typed_operations": 471
+    "operations": 853,
+    "sha256": "2437efed600e560363b8b46d30a8afddc3db603e08329e57e9ccd9e4d9d6d21c",
+    "typed_operations": 482
   },
   "spec": {
     "components": {
@@ -236,6 +236,17 @@
               "format": "uuid",
               "title": "Customer Id",
               "type": "string"
+            },
+            "due_days": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Due Days"
             },
             "note": {
               "anyOf": [
@@ -543,6 +554,98 @@
             "price"
           ],
           "title": "AddVariantRequest",
+          "type": "object"
+        },
+        "AddressBody": {
+          "properties": {
+            "city": {
+              "anyOf": [
+                {
+                  "maxLength": 127,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "City"
+            },
+            "country": {
+              "anyOf": [
+                {
+                  "maxLength": 2,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country"
+            },
+            "is_default": {
+              "default": false,
+              "title": "Is Default",
+              "type": "boolean"
+            },
+            "label": {
+              "anyOf": [
+                {
+                  "maxLength": 63,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Label"
+            },
+            "line1": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Line1",
+              "type": "string"
+            },
+            "line2": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Line2"
+            },
+            "postal_code": {
+              "anyOf": [
+                {
+                  "maxLength": 31,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Postal Code"
+            },
+            "region": {
+              "anyOf": [
+                {
+                  "maxLength": 127,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Region"
+            }
+          },
+          "required": [
+            "line1"
+          ],
+          "title": "AddressBody",
           "type": "object"
         },
         "AddressOut": {
@@ -5433,6 +5536,21 @@
           "title": "CampaignsOut",
           "type": "object"
         },
+        "CancelPlanRequest": {
+          "properties": {
+            "reason": {
+              "maxLength": 500,
+              "minLength": 1,
+              "title": "Reason",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "title": "CancelPlanRequest",
+          "type": "object"
+        },
         "CardOut": {
           "additionalProperties": true,
           "properties": {
@@ -9802,6 +9920,52 @@
           "title": "CustomerPhotoCard",
           "type": "object"
         },
+        "CustomerProfileBody": {
+          "description": "Apparel clienteling facts; null clears a field.",
+          "properties": {
+            "birthday": {
+              "anyOf": [
+                {
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Birthday"
+            },
+            "preferences": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preferences"
+            },
+            "sizes": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 12,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sizes"
+            }
+          },
+          "title": "CustomerProfileBody",
+          "type": "object"
+        },
         "CustomerSummary": {
           "description": "The one customer shape the list, the PATCH echo and the merge echo share.",
           "properties": {
@@ -9873,6 +10037,11 @@
               "title": "Active",
               "type": "integer"
             },
+            "archived": {
+              "default": 0,
+              "title": "Archived",
+              "type": "integer"
+            },
             "average_lifetime_value": {
               "title": "Average Lifetime Value",
               "type": "string"
@@ -9881,8 +10050,18 @@
               "title": "Blocked",
               "type": "integer"
             },
+            "debtors": {
+              "default": 0,
+              "title": "Debtors",
+              "type": "integer"
+            },
             "has_phone": {
               "title": "Has Phone",
+              "type": "integer"
+            },
+            "overdue": {
+              "default": 0,
+              "title": "Overdue",
               "type": "integer"
             },
             "total": {
@@ -11519,7 +11698,7 @@
               "type": "string"
             },
             "plan": {
-              "$ref": "#/components/schemas/PlanOut"
+              "$ref": "#/components/schemas/app__modules__ai__routers__plan_approvals__PlanOut"
             },
             "plan_id": {
               "title": "Plan Id",
@@ -11793,7 +11972,7 @@
               "type": "string"
             },
             "plan": {
-              "$ref": "#/components/schemas/PlanOut"
+              "$ref": "#/components/schemas/app__modules__ai__routers__plan_approvals__PlanOut"
             },
             "plan_id": {
               "title": "Plan Id",
@@ -12011,6 +12190,82 @@
             "reason"
           ],
           "title": "DropGateOut",
+          "type": "object"
+        },
+        "DueOut": {
+          "properties": {
+            "amount": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "title": "Amount",
+              "type": "string"
+            },
+            "customer_id": {
+              "format": "uuid",
+              "title": "Customer Id",
+              "type": "string"
+            },
+            "customer_name": {
+              "title": "Customer Name",
+              "type": "string"
+            },
+            "days_overdue": {
+              "title": "Days Overdue",
+              "type": "integer"
+            },
+            "due_date": {
+              "format": "date",
+              "title": "Due Date",
+              "type": "string"
+            },
+            "installment_id": {
+              "format": "uuid",
+              "title": "Installment Id",
+              "type": "string"
+            },
+            "overdue": {
+              "title": "Overdue",
+              "type": "boolean"
+            },
+            "paid_amount": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "title": "Paid Amount",
+              "type": "string"
+            },
+            "phone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Phone"
+            },
+            "remaining": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "title": "Remaining",
+              "type": "string"
+            },
+            "seq_no": {
+              "title": "Seq No",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "installment_id",
+            "customer_id",
+            "customer_name",
+            "phone",
+            "seq_no",
+            "amount",
+            "paid_amount",
+            "remaining",
+            "due_date",
+            "overdue",
+            "days_overdue"
+          ],
+          "title": "DueOut",
           "type": "object"
         },
         "EditIn": {
@@ -15599,6 +15854,75 @@
           "title": "ImpersonationTicketRequest",
           "type": "object"
         },
+        "ImportBody": {
+          "properties": {
+            "content": {
+              "maxLength": 2000000,
+              "minLength": 1,
+              "title": "Content",
+              "type": "string"
+            },
+            "dry_run": {
+              "default": true,
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "content"
+          ],
+          "title": "ImportBody",
+          "type": "object"
+        },
+        "ImportErrorRow": {
+          "properties": {
+            "line": {
+              "title": "Line",
+              "type": "integer"
+            },
+            "reason": {
+              "title": "Reason",
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "reason"
+          ],
+          "title": "ImportErrorRow",
+          "type": "object"
+        },
+        "ImportReport": {
+          "properties": {
+            "created": {
+              "title": "Created",
+              "type": "integer"
+            },
+            "duplicates": {
+              "title": "Duplicates",
+              "type": "integer"
+            },
+            "errors": {
+              "items": {
+                "$ref": "#/components/schemas/ImportErrorRow"
+              },
+              "title": "Errors",
+              "type": "array"
+            },
+            "total": {
+              "title": "Total",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total",
+            "created",
+            "duplicates",
+            "errors"
+          ],
+          "title": "ImportReport",
+          "type": "object"
+        },
         "InboxAutomationRequest": {
           "properties": {
             "away_enabled": {
@@ -15736,6 +16060,66 @@
             "scope_note"
           ],
           "title": "InsightsOut",
+          "type": "object"
+        },
+        "InstallmentOut": {
+          "properties": {
+            "amount": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "title": "Amount",
+              "type": "string"
+            },
+            "due_date": {
+              "format": "date",
+              "title": "Due Date",
+              "type": "string"
+            },
+            "id": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            },
+            "last_reminder_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last Reminder At"
+            },
+            "paid_amount": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "title": "Paid Amount",
+              "type": "string"
+            },
+            "remaining": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "title": "Remaining",
+              "type": "string"
+            },
+            "seq_no": {
+              "title": "Seq No",
+              "type": "integer"
+            },
+            "state": {
+              "title": "State",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "seq_no",
+            "amount",
+            "paid_amount",
+            "remaining",
+            "due_date",
+            "state"
+          ],
+          "title": "InstallmentOut",
           "type": "object"
         },
         "IntakeVariant": {
@@ -20309,6 +20693,19 @@
               ],
               "title": "Credit Limit"
             },
+            "due_days": {
+              "anyOf": [
+                {
+                  "maximum": 365.0,
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Due Days"
+            },
             "note": {
               "anyOf": [
                 {
@@ -22063,7 +22460,7 @@
             "plan": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/PlanOut"
+                  "$ref": "#/components/schemas/app__modules__ai__routers__plan_approvals__PlanOut"
                 },
                 {
                   "type": "null"
@@ -22253,7 +22650,7 @@
             "plan": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/PlanOut"
+                  "$ref": "#/components/schemas/app__modules__ai__routers__plan_approvals__PlanOut"
                 },
                 {
                   "type": "null"
@@ -22579,122 +22976,6 @@
           "title": "PlanItemOut",
           "type": "object"
         },
-        "PlanOut": {
-          "properties": {
-            "capability": {
-              "title": "Capability",
-              "type": "string"
-            },
-            "capability_version": {
-              "title": "Capability Version",
-              "type": "string"
-            },
-            "changes": {
-              "items": {
-                "$ref": "#/components/schemas/PlanChangeOut"
-              },
-              "title": "Changes",
-              "type": "array"
-            },
-            "changes_hash": {
-              "title": "Changes Hash",
-              "type": "string"
-            },
-            "created_at": {
-              "title": "Created At",
-              "type": "string"
-            },
-            "data_version": {
-              "title": "Data Version",
-              "type": "string"
-            },
-            "exceptions": {
-              "items": {
-                "type": "string"
-              },
-              "title": "Exceptions",
-              "type": "array"
-            },
-            "expires_at": {
-              "title": "Expires At",
-              "type": "string"
-            },
-            "plan_id": {
-              "title": "Plan Id",
-              "type": "string"
-            },
-            "reversibility": {
-              "title": "Reversibility",
-              "type": "string"
-            },
-            "risk": {
-              "title": "Risk",
-              "type": "string"
-            },
-            "scope": {
-              "additionalProperties": true,
-              "title": "Scope",
-              "type": "object"
-            },
-            "snapshot_hash": {
-              "title": "Snapshot Hash",
-              "type": "string"
-            },
-            "status": {
-              "title": "Status",
-              "type": "string"
-            },
-            "step_id": {
-              "title": "Step Id",
-              "type": "string"
-            },
-            "summary": {
-              "title": "Summary",
-              "type": "string"
-            },
-            "supersedes_plan_id": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Supersedes Plan Id"
-            },
-            "workflow": {
-              "title": "Workflow",
-              "type": "string"
-            },
-            "workflow_version": {
-              "title": "Workflow Version",
-              "type": "string"
-            }
-          },
-          "required": [
-            "plan_id",
-            "status",
-            "summary",
-            "changes",
-            "changes_hash",
-            "snapshot_hash",
-            "data_version",
-            "scope",
-            "exceptions",
-            "risk",
-            "reversibility",
-            "capability",
-            "capability_version",
-            "workflow",
-            "workflow_version",
-            "step_id",
-            "created_at",
-            "expires_at"
-          ],
-          "title": "PlanOut",
-          "type": "object"
-        },
         "PlanPreviewOut": {
           "description": "What a new app costs, read BEFORE confirming its creation.\n\nThe second-app creation screen shows this price before the owner\nconfirms — a new app is a new subscription, and billing per app must\nnever be a surprise.",
           "properties": {
@@ -22757,6 +23038,52 @@
             "currency"
           ],
           "title": "PlanPriceOut",
+          "type": "object"
+        },
+        "PlanRequest": {
+          "properties": {
+            "cadence": {
+              "pattern": "^(weekly|monthly)$",
+              "title": "Cadence",
+              "type": "string"
+            },
+            "count": {
+              "maximum": 60.0,
+              "minimum": 1.0,
+              "title": "Count",
+              "type": "integer"
+            },
+            "first_due": {
+              "format": "date",
+              "title": "First Due",
+              "type": "string"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "total": {
+              "maxLength": 20,
+              "minLength": 1,
+              "title": "Total",
+              "type": "string"
+            }
+          },
+          "required": [
+            "total",
+            "count",
+            "cadence",
+            "first_due"
+          ],
+          "title": "PlanRequest",
           "type": "object"
         },
         "PlatformHealthOut": {
@@ -26205,6 +26532,48 @@
           "title": "ReceiptOut",
           "type": "object"
         },
+        "ReceivablesOut": {
+          "properties": {
+            "debtors": {
+              "title": "Debtors",
+              "type": "integer"
+            },
+            "deposits_held": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "title": "Deposits Held",
+              "type": "string"
+            },
+            "due_next_7_days": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "title": "Due Next 7 Days",
+              "type": "string"
+            },
+            "overdue_amount": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "title": "Overdue Amount",
+              "type": "string"
+            },
+            "overdue_count": {
+              "title": "Overdue Count",
+              "type": "integer"
+            },
+            "total_owed": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "title": "Total Owed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "total_owed",
+            "deposits_held",
+            "debtors",
+            "overdue_amount",
+            "overdue_count",
+            "due_next_7_days"
+          ],
+          "title": "ReceivablesOut",
+          "type": "object"
+        },
         "ReconnectCapabilityOut": {
           "properties": {
             "capability": {
@@ -26923,6 +27292,47 @@
             "timestamp"
           ],
           "title": "RemediationResultOut",
+          "type": "object"
+        },
+        "ReminderOut": {
+          "properties": {
+            "customer_id": {
+              "format": "uuid",
+              "title": "Customer Id",
+              "type": "string"
+            },
+            "customer_name": {
+              "title": "Customer Name",
+              "type": "string"
+            },
+            "due_date": {
+              "format": "date",
+              "title": "Due Date",
+              "type": "string"
+            },
+            "message": {
+              "title": "Message",
+              "type": "string"
+            },
+            "remaining": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "title": "Remaining",
+              "type": "string"
+            },
+            "whatsapp_url": {
+              "title": "Whatsapp Url",
+              "type": "string"
+            }
+          },
+          "required": [
+            "customer_id",
+            "customer_name",
+            "remaining",
+            "due_date",
+            "message",
+            "whatsapp_url"
+          ],
+          "title": "ReminderOut",
           "type": "object"
         },
         "RenameListRowRequest": {
@@ -37139,6 +37549,122 @@
           "title": "SummaryOut",
           "type": "object"
         },
+        "app__modules__ai__routers__plan_approvals__PlanOut": {
+          "properties": {
+            "capability": {
+              "title": "Capability",
+              "type": "string"
+            },
+            "capability_version": {
+              "title": "Capability Version",
+              "type": "string"
+            },
+            "changes": {
+              "items": {
+                "$ref": "#/components/schemas/PlanChangeOut"
+              },
+              "title": "Changes",
+              "type": "array"
+            },
+            "changes_hash": {
+              "title": "Changes Hash",
+              "type": "string"
+            },
+            "created_at": {
+              "title": "Created At",
+              "type": "string"
+            },
+            "data_version": {
+              "title": "Data Version",
+              "type": "string"
+            },
+            "exceptions": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Exceptions",
+              "type": "array"
+            },
+            "expires_at": {
+              "title": "Expires At",
+              "type": "string"
+            },
+            "plan_id": {
+              "title": "Plan Id",
+              "type": "string"
+            },
+            "reversibility": {
+              "title": "Reversibility",
+              "type": "string"
+            },
+            "risk": {
+              "title": "Risk",
+              "type": "string"
+            },
+            "scope": {
+              "additionalProperties": true,
+              "title": "Scope",
+              "type": "object"
+            },
+            "snapshot_hash": {
+              "title": "Snapshot Hash",
+              "type": "string"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "step_id": {
+              "title": "Step Id",
+              "type": "string"
+            },
+            "summary": {
+              "title": "Summary",
+              "type": "string"
+            },
+            "supersedes_plan_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supersedes Plan Id"
+            },
+            "workflow": {
+              "title": "Workflow",
+              "type": "string"
+            },
+            "workflow_version": {
+              "title": "Workflow Version",
+              "type": "string"
+            }
+          },
+          "required": [
+            "plan_id",
+            "status",
+            "summary",
+            "changes",
+            "changes_hash",
+            "snapshot_hash",
+            "data_version",
+            "scope",
+            "exceptions",
+            "risk",
+            "reversibility",
+            "capability",
+            "capability_version",
+            "workflow",
+            "workflow_version",
+            "step_id",
+            "created_at",
+            "expires_at"
+          ],
+          "title": "PlanOut",
+          "type": "object"
+        },
         "app__modules__ai__schemas__FeedbackOut": {
           "properties": {
             "conversation_id": {
@@ -37250,6 +37776,62 @@
             "status"
           ],
           "title": "FeedbackOut",
+          "type": "object"
+        },
+        "app__modules__customer_accounts__router__PlanOut": {
+          "properties": {
+            "cadence": {
+              "title": "Cadence",
+              "type": "string"
+            },
+            "cancelled": {
+              "title": "Cancelled",
+              "type": "boolean"
+            },
+            "customer_id": {
+              "format": "uuid",
+              "title": "Customer Id",
+              "type": "string"
+            },
+            "id": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            },
+            "installments": {
+              "items": {
+                "$ref": "#/components/schemas/InstallmentOut"
+              },
+              "title": "Installments",
+              "type": "array"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "total": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "title": "Total",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "customer_id",
+            "total",
+            "cadence",
+            "note",
+            "cancelled",
+            "installments"
+          ],
+          "title": "PlanOut",
           "type": "object"
         },
         "app__modules__einvoice__router__SummaryOut": {
@@ -57425,6 +58007,452 @@
           ]
         }
       },
+      "/api/v1/customer-accounts/installment-plans/{plan_id}/cancel": {
+        "post": {
+          "operationId": "cancel_installments_api_v1_customer_accounts_installment_plans__plan_id__cancel_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "plan_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Plan Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelPlanRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/app__modules__customer_accounts__router__PlanOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Cancel Installments",
+          "tags": [
+            "customer-accounts"
+          ]
+        }
+      },
+      "/api/v1/customer-accounts/installments/due": {
+        "get": {
+          "description": "The collection list: overdue + due within the window, oldest first.\nPhone is PII — redacted without pii:read like every customer read.",
+          "operationId": "installments_due_api_v1_customer_accounts_installments_due_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "within_days",
+              "required": false,
+              "schema": {
+                "default": 7,
+                "maximum": 90,
+                "minimum": 0,
+                "title": "Within Days",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "items": {
+                      "$ref": "#/components/schemas/DueOut"
+                    },
+                    "title": "Response Installments Due Api V1 Customer Accounts Installments Due Get",
+                    "type": "array"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Installments Due",
+          "tags": [
+            "customer-accounts"
+          ]
+        }
+      },
+      "/api/v1/customer-accounts/installments/{installment_id}/remind": {
+        "post": {
+          "description": "Explicit staff reminder: consent-checked, logged, never auto-sent.\nReturns a prefilled WhatsApp link for the human to send.",
+          "operationId": "remind_installment_api_v1_customer_accounts_installments__installment_id__remind_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "installment_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Installment Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "query",
+              "name": "lang",
+              "required": false,
+              "schema": {
+                "default": "ar",
+                "title": "Lang",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ReminderOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Remind Installment",
+          "tags": [
+            "customer-accounts"
+          ]
+        }
+      },
+      "/api/v1/customer-accounts/receivables/summary": {
+        "get": {
+          "operationId": "receivables_summary_api_v1_customer_accounts_receivables_summary_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ReceivablesOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Receivables Summary",
+          "tags": [
+            "customer-accounts"
+          ]
+        }
+      },
       "/api/v1/customer-accounts/{customer_id}": {
         "get": {
           "operationId": "get_account_api_v1_customer_accounts__customer_id__get",
@@ -57915,6 +58943,232 @@
           ]
         }
       },
+      "/api/v1/customer-accounts/{customer_id}/installments": {
+        "get": {
+          "operationId": "list_installments_api_v1_customer_accounts__customer_id__installments_get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "customer_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Customer Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "items": {
+                      "$ref": "#/components/schemas/app__modules__customer_accounts__router__PlanOut"
+                    },
+                    "title": "Response List Installments Api V1 Customer Accounts  Customer Id  Installments Get",
+                    "type": "array"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "List Installments",
+          "tags": [
+            "customer-accounts"
+          ]
+        },
+        "post": {
+          "operationId": "create_installments_api_v1_customer_accounts__customer_id__installments_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "customer_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Customer Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/app__modules__customer_accounts__router__PlanOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Create Installments",
+          "tags": [
+            "customer-accounts"
+          ]
+        }
+      },
       "/api/v1/customer-accounts/{customer_id}/payments": {
         "post": {
           "operationId": "receive_payment_api_v1_customer_accounts__customer_id__payments_post",
@@ -58073,6 +59327,22 @@
                 "minimum": 1,
                 "title": "Limit",
                 "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "before_seq",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Before Seq"
               }
             },
             {
@@ -58457,6 +59727,244 @@
             }
           },
           "summary": "Create Customer",
+          "tags": [
+            "customers"
+          ]
+        }
+      },
+      "/api/v1/customers/export.csv": {
+        "get": {
+          "description": "The book as CSV. Contact columns need pii:read (export is how a list\nleaves the building); without it they export blank, never leaked.",
+          "operationId": "export_customers_api_v1_customers_export_csv_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "segment",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Segment"
+              }
+            },
+            {
+              "in": "query",
+              "name": "search",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Search"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "text/plain": {
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Export Customers",
+          "tags": [
+            "customers"
+          ]
+        }
+      },
+      "/api/v1/customers/import": {
+        "post": {
+          "description": "CSV import, dry-run first: the report names duplicates and bad rows\nby line before a single customer is written.",
+          "operationId": "import_customers_api_v1_customers_import_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportBody"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ImportReport"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Import Customers",
           "tags": [
             "customers"
           ]
@@ -59479,6 +60987,358 @@
           ]
         }
       },
+      "/api/v1/customers/{customer_id}/addresses": {
+        "post": {
+          "operationId": "add_customer_address_api_v1_customers__customer_id__addresses_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "customer_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Customer Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressBody"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/AddressOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Add Customer Address",
+          "tags": [
+            "customers"
+          ]
+        }
+      },
+      "/api/v1/customers/{customer_id}/addresses/{address_id}": {
+        "delete": {
+          "operationId": "delete_customer_address_api_v1_customers__customer_id__addresses__address_id__delete",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "customer_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Customer Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "path",
+              "name": "address_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Address Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "204": {
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Delete Customer Address",
+          "tags": [
+            "customers"
+          ]
+        },
+        "put": {
+          "operationId": "update_customer_address_api_v1_customers__customer_id__addresses__address_id__put",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "customer_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Customer Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "path",
+              "name": "address_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Address Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressBody"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/AddressOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Update Customer Address",
+          "tags": [
+            "customers"
+          ]
+        }
+      },
       "/api/v1/customers/{customer_id}/archive": {
         "post": {
           "operationId": "archive_customer_api_v1_customers__customer_id__archive_post",
@@ -59936,6 +61796,123 @@
           ]
         }
       },
+      "/api/v1/customers/{customer_id}/profile": {
+        "put": {
+          "operationId": "update_customer_profile_api_v1_customers__customer_id__profile_put",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "customer_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Customer Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerProfileBody"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CustomerSummary"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Update Customer Profile",
+          "tags": [
+            "customers"
+          ]
+        }
+      },
       "/api/v1/customers/{customer_id}/tags": {
         "get": {
           "operationId": "list_customer_tags_api_v1_customers__customer_id__tags_get",
@@ -60266,6 +62243,113 @@
             }
           },
           "summary": "Remove Customer Tag",
+          "tags": [
+            "customers"
+          ]
+        }
+      },
+      "/api/v1/customers/{customer_id}/unarchive": {
+        "post": {
+          "operationId": "unarchive_customer_api_v1_customers__customer_id__unarchive_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "customer_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Customer Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CustomerSummary"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Unarchive Customer",
           "tags": [
             "customers"
           ]

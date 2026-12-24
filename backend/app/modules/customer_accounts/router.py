@@ -8,7 +8,7 @@ so they need `pos:override`: the owner and the manager hold it, the cashier does
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated
 
@@ -145,6 +145,7 @@ class InstallmentOut(BaseModel):
     remaining: Decimal
     due_date: date
     state: str
+    last_reminder_at: datetime | None = None
 
 
 class PlanOut(BaseModel):
@@ -189,7 +190,7 @@ class ReminderOut(BaseModel):
     whatsapp_url: str
 
 
-def _plan_out(plan, rows) -> PlanOut:
+def _plan_out(plan, rows, reminders: dict | None = None) -> PlanOut:
     today = date.today()
     return PlanOut(
         id=plan.id,
@@ -207,6 +208,7 @@ def _plan_out(plan, rows) -> PlanOut:
                 remaining=Decimal(str(r.amount)) - Decimal(str(r.paid_amount)),
                 due_date=r.due_date,
                 state=installment_state(r, today),
+                last_reminder_at=(reminders or {}).get(r.id),
             )
             for r in rows
         ],
@@ -232,7 +234,10 @@ async def receivables_summary(ctx: ReadCtx):
 @router.get("/{customer_id}/installments", response_model=list[PlanOut])
 async def list_installments(customer_id: uuid.UUID, ctx: ReadCtx):
     plans = await InstallmentService.list_for_customer(ctx.session, ctx.tenant_id, customer_id)
-    return [_plan_out(plan, rows) for plan, rows in plans]
+    reminders = await InstallmentService.last_reminders(
+        ctx.session, ctx.tenant_id, [r.id for _p, rows in plans for r in rows]
+    )
+    return [_plan_out(plan, rows, reminders) for plan, rows in plans]
 
 
 @router.post("/{customer_id}/installments", response_model=PlanOut, status_code=201)

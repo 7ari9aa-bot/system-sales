@@ -1,13 +1,20 @@
 """customer installments: plans, allocations, reminder audit, due-days terms.
 
-Revision ID: fe2026122410
-Revises: fe2026122401
+Revision ID: fe2026122415
+Revises: fe2026122414
 Create Date: 2026-12-24
 
 Additive: four new tenant tables (RLS + sales_app grants like
 customer_accounts) and one nullable due_days column. A plan moves no
 money; payments allocate oldest-due first and a payment reversal
 de-allocates through the allocation rows.
+
+Deploy guard (same divergence as fe2026120316): production never ran
+the migration that creates customer_accounts / customer_ledger, so
+due_days is added only when customer_accounts exists and the
+allocations entry FK is created only when customer_ledger exists —
+an unguarded ALTER/FK crash-loops the deploy there. The four new
+tables still land; the missing pieces arrive with the tables.
 """
 
 from collections.abc import Sequence
@@ -15,8 +22,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "fe2026122410"
-down_revision: str | None = "fe2026122401"
+revision: str = "fe2026122415"
+down_revision: str | None = "fe2026122414"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -53,13 +60,36 @@ def _base_columns() -> list:
     ]
 
 
-def upgrade() -> None:
-    op.add_column("customer_accounts", sa.Column("due_days", sa.Integer(), nullable=True))
-    op.create_check_constraint(
-        "ck_customer_accounts_due_days",
-        "customer_accounts",
-        "due_days IS NULL OR (due_days >= 0 AND due_days <= 365)",
+def _existing(tables: tuple[str, ...]) -> set[str]:
+    """Which of ``tables`` exist in schema public right now.
+
+    Returns every table under a fake `op` (the static checks in
+    tests/test_migrations.py replace `op` with a recorder whose
+    get_bind() is None): no live catalog to ask, recorded SQL stays
+    the full set — same contract as fe2026120316.
+    """
+    bind = op.get_bind()
+    if bind is None:
+        return set(tables)
+    rows = bind.execute(
+        sa.text(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = 'public' AND table_name = ANY(:tables)"
+        ),
+        {"tables": list(tables)},
     )
+    return {row[0] for row in rows}
+
+
+def upgrade() -> None:
+    existing = _existing(("customer_accounts", "customer_ledger"))
+    if "customer_accounts" in existing:
+        op.add_column("customer_accounts", sa.Column("due_days", sa.Integer(), nullable=True))
+        op.create_check_constraint(
+            "ck_customer_accounts_due_days",
+            "customer_accounts",
+            "due_days IS NULL OR (due_days >= 0 AND due_days <= 365)",
+        )
     op.create_table(
         "customer_installment_plans",
         *_base_columns(),
@@ -111,10 +141,14 @@ def upgrade() -> None:
         sa.Column("due_date", sa.Date(), nullable=False),
         sa.Column("cancelled", sa.Boolean(), server_default="false", nullable=False),
         sa.CheckConstraint("amount > 0", name="ck_installments_amount"),
-        sa.CheckConstraint("paid_amount >= 0 AND paid_amount <= amount", name="ck_installments_paid"),
+        sa.CheckConstraint(
+            "paid_amount >= 0 AND paid_amount <= amount", name="ck_installments_paid"
+        ),
         sa.UniqueConstraint("plan_id", "seq_no", name="uq_installments_plan_seq"),
     )
-    op.create_index("ix_installments_tenant_due", "customer_installments", ["tenant_id", "due_date"])
+    op.create_index(
+        "ix_installments_tenant_due", "customer_installments", ["tenant_id", "due_date"]
+    )
     op.create_index(
         "ix_installments_tenant_customer",
         "customer_installments",
@@ -132,7 +166,11 @@ def upgrade() -> None:
         sa.Column(
             "entry_id",
             sa.Uuid(),
-            sa.ForeignKey("customer_ledger.id", ondelete="RESTRICT"),
+            *(
+                [sa.ForeignKey("customer_ledger.id", ondelete="RESTRICT")]
+                if "customer_ledger" in existing
+                else []
+            ),
             nullable=False,
         ),
         sa.Column("amount", sa.Numeric(14, 2), nullable=False),
@@ -181,5 +219,9 @@ def downgrade() -> None:
     op.drop_table("customer_installment_allocations")
     op.drop_table("customer_installments")
     op.drop_table("customer_installment_plans")
-    op.drop_constraint("ck_customer_accounts_due_days", "customer_accounts", type_="check")
-    op.drop_column("customer_accounts", "due_days")
+    if "customer_accounts" in _existing(("customer_accounts",)):
+        # Mirror of the upgrade guard: due_days may never have landed.
+        op.execute(
+            "ALTER TABLE customer_accounts DROP CONSTRAINT IF EXISTS ck_customer_accounts_due_days"
+        )
+        op.execute("ALTER TABLE customer_accounts DROP COLUMN IF EXISTS due_days")

@@ -765,7 +765,7 @@ export default function Customers() {
             </h3>
             <p className="text-[12.5px] text-muted-foreground">
               {isAr
-                ? "الأعمدة: name, phone, email, tags (أو الاسم، الهاتف، البريد، وسوم). هنعاين الأول ونقولك المكرر والغلط قبل ما نكتب أي حاجة."
+                ? "الأعمدة: name, phone, email, tags (أو الاسم، الهاتف، البريد، وسوم). سنعاين أولاً ونخبرك بالمكرر والخاطئ قبل كتابة أي شيء."
                 : "Columns: name, phone, email, tags. We preview first and report duplicates and bad rows before writing anything."}
             </p>
             <input type="file" accept=".csv,text/csv" aria-label={isAr ? "ملف CSV" : "CSV file"}

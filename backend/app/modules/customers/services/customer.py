@@ -112,9 +112,7 @@ def _segment_clause(segment: str | None):
             "AND NOT i.cancelled AND i.paid_amount < i.amount AND i.due_date < CURRENT_DATE)"
         )
     if segment == "archived":
-        return and_(
-            Customer.deleted_at.is_not(None), Customer.merged_into_customer_id.is_(None)
-        )
+        return and_(Customer.deleted_at.is_not(None), Customer.merged_into_customer_id.is_(None))
     raise ValidationError(f"unknown customer segment: {segment!r}")
 
 
@@ -401,13 +399,13 @@ class CustomerService:
         ).one()
         total, active, blocked, vip, has_phone, total_ltv = row
         archived_count, debtors_count, overdue_count = (
-            (
-                await session.execute(
-                    text(
-                        """
+            await session.execute(
+                text(
+                    """
                     SELECT
                       (SELECT count(*) FROM customers c WHERE c.tenant_id = :t
-                         AND c.deleted_at IS NOT NULL AND c.merged_into_customer_id IS NULL) AS archived,
+                         AND c.deleted_at IS NOT NULL
+                         AND c.merged_into_customer_id IS NULL) AS archived,
                       (SELECT count(*) FROM (
                          SELECT 1 FROM customer_ledger WHERE tenant_id = :t
                          GROUP BY customer_id HAVING sum(amount) > 0) d) AS debtors,
@@ -415,12 +413,10 @@ class CustomerService:
                          WHERE tenant_id = :t AND NOT cancelled
                            AND paid_amount < amount AND due_date < CURRENT_DATE) AS overdue
                     """
-                    ),
-                    {"t": tenant_id},
-                )
+                ),
+                {"t": tenant_id},
             )
-            .one()
-        )
+        ).one()
         avg_ltv = (total_ltv / total) if total else total_ltv
         return {
             "total": int(total or 0),

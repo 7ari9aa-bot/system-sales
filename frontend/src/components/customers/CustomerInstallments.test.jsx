@@ -39,7 +39,7 @@ test("schedule shows paid + overdue and reminder is explicit", async () => {
   expect(await screen.findByText("متأخر")).toBeTruthy();
   expect(screen.getByText("مسدد")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /تذكير واتساب/ }));
-  expect(await screen.findByText(/اتسجل التذكير/)).toBeTruthy();
+  expect(await screen.findByText(/تم تسجيل التذكير/)).toBeTruthy();
   expect(open).toHaveBeenCalledWith(expect.stringContaining("wa.me"), "_blank", "noreferrer");
   open.mockRestore();
 });

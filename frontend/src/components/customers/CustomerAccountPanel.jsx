@@ -7,6 +7,7 @@ import { loadSettingsAccess } from "@/lib/settingsAccess";
 import { createIntentKeys } from "@/lib/intentKeys";
 import { cn } from "@/lib/utils";
 import CustomerInstallments from "./CustomerInstallments";
+import CustomerEntryReverse from "./CustomerEntryReverse";
 import {
   ENTRY_LABEL_KEYS,
   balanceWords,
@@ -314,7 +315,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
       `<!doctype html><html dir="${isAr ? "rtl" : "ltr"}" lang="${lang}"><head><meta charset="utf-8">` +
       `<title>${t("customerAccount.statement.title")} — ${customerName.replaceAll("<", "&lt;")}</title>` +
       `<style>body{font-family:system-ui;padding:24px}table{width:100%;border-collapse:collapse}` +
-      `td,th{border-bottom:1px solid #ddd;padding:6px;text-align:start}</style></head><body>` +
+      `td,th{border-bottom:1px solid GrayText;padding:6px;text-align:start}</style></head><body>` +
       `<h2>${t("customerAccount.statement.title")} — ${customerName.replaceAll("<", "&lt;")}</h2>` +
       `<p>${balancePhrase(balanceCents)}</p><table><tbody>${rows}</tbody></table>` +
       `<script>window.print()</script></body></html>`,
@@ -322,24 +323,6 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
     win.document.close();
   }
 
-  async function reverseEntry(entry) {
-    const reason = window.prompt(
-      isAr ? "سبب عكس القيد؟ هيتسجل قيد عكسي بنفس القيمة." : "Reason for reversing? An equal opposite entry is posted.",
-    );
-    if (!reason?.trim() || statementBusy) return;
-    setStatementBusy(true);
-    try {
-      await api(`/customer-accounts/entries/${entry.id}/reverse`, {
-        method: "POST", body: { reason: reason.trim() },
-      });
-      setNotice(isAr ? "اتعكس القيد" : "Entry reversed");
-      setReloadTick((n) => n + 1);
-    } catch (err) {
-      setLoadError(err?.message || (isAr ? "تعذر عكس القيد" : "Could not reverse the entry"));
-    } finally {
-      setStatementBusy(false);
-    }
-  }
 
   return (
     <div className="flex w-full flex-col gap-3">
@@ -657,11 +640,21 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
                     >
                       {amountCents > 0 ? "+" : "−"}
                       {money(Math.abs(amountCents))}
+                      {reversedIds.has(entry.id) && (
+                        <span className="mt-1 inline-block rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                          {t("customerAccount.reverse.reversed")}
+                        </span>
+                      )}
                       {canManage && entry.entry_type !== "reversal" && !reversedIds.has(entry.id) && (
-                        <button type="button" disabled={statementBusy} onClick={() => reverseEntry(entry)}
-                          className="mt-1 block text-[11.5px] font-semibold text-destructive hover:underline disabled:opacity-50">
-                          {isAr ? "عكس القيد" : "Reverse"}
-                        </button>
+                        <CustomerEntryReverse
+                          entry={entry}
+                          customerName={customerName}
+                          balanceCents={balanceCents}
+                          onDone={() => {
+                            setNotice(t("customerAccount.reverse.done", { name: customerName }));
+                            setReloadTick((n) => n + 1);
+                          }}
+                        />
                       )}
                     </div>
                   </li>
