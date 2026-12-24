@@ -424,6 +424,7 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "print.barcode_format",  # pos/receipt_settings.py::receipt_settings
         "print.label_size",  # pos/receipt_settings.py::receipt_settings + label dialogs
         "print.label_show_price",  # pos/receipt_settings.py::receipt_settings + label dialogs
+        "print.label_show_shop",  # pos/receipt_settings.py::receipt_settings + label dialogs
         "print.show_logo",  # pos/receipt_settings.py::receipt_settings
         # core/organization_settings.py::organization_config resolves these
         # (workspace row beats tenant row) for the UI/reports.
@@ -1847,6 +1848,19 @@ _reg(
         label_en="Show Price on Label",
         description_ar="إظهار سعر الصنف على ملصق الباركود المطبوع.",
         description_en="Show the item price on the printed barcode label.",
+    )
+)
+_reg(
+    SettingDef(
+        key="print.label_show_shop",
+        domain="print",
+        type=SettingType.BOOL,
+        default=True,
+        scopes=(Scope.TENANT,),
+        label_ar="إظهار اسم المحل على الملصق",
+        label_en="Show Shop Name on Label",
+        description_ar="إظهار اسم المحل على ملصق الباركود المطبوع.",
+        description_en="Show the shop name on the printed barcode label.",
     )
 )
 _reg(

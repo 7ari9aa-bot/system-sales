@@ -8,6 +8,7 @@ import { purchasingErrorMessage } from "@/cashier/api/purchasingAdapter";
 import { useAssignMissingBarcodes, useBarcodeLabels, usePurchaseDocument } from "@/cashier/api/usePurchasing";
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { useOptionalT } from "@/lib/i18n";
+import { useBarcodeFormat, usePersistedLabelChoices } from "@/cashier/lib/useBarcodeFormat";
 import { CARD_SOFT, ERROR_ALERT, STRIP, WARN_ALERT, useDir } from "./purchaseUi";
 
 // A draft (or already sent) order may go to the supplier — there is no
@@ -136,7 +137,10 @@ export function PurchaseDocumentDialog({ open, onOpenChange, order, supplierPhon
 export function BarcodeHandoffDialog({ open, onOpenChange, order, shopName = "", canWrite = true }) {
   const t = useOptionalT();
   const dir = useDir();
-  const [paper, setPaper] = useState("38x25");
+  // The shop's saved label choices (size, price, shop, format) — the same
+  // ones the labels page opens on; changing size here saves it back too.
+  const { labelSize: paper, setLabelSize: setPaper, showPrice, showShop } = usePersistedLabelChoices(open);
+  const format = useBarcodeFormat(open);
   const { printing, print } = useLabelPrinting();
   const labelsQuery = useBarcodeLabels(order?.id, { enabled: open && Boolean(order?.id) });
   const assign = useAssignMissingBarcodes();
@@ -225,11 +229,11 @@ export function BarcodeHandoffDialog({ open, onOpenChange, order, shopName = "",
             </div>
             {printable[0] && (
               <div className="shrink-0">
-                <LabelCard label={{ ...printable[0], barcode: printable[0].barcode }} shopName={shopName} className="mx-auto w-44" />
+                <LabelCard label={{ ...printable[0], barcode: printable[0].barcode }} shopName={shopName} showShop={showShop} showPrice={showPrice} format={format} className="mx-auto w-44" />
               </div>
             )}
             <style>{labelPrintStyles(paper)}</style>
-            {printing && <LabelPrintArea labels={labels} shopName={shopName} showShop showPrice format="auto" />}
+            {printing && <LabelPrintArea labels={labels} shopName={shopName} showShop={showShop} showPrice={showPrice} format={format} />}
           </>
         )}
       </DialogContent>

@@ -203,6 +203,8 @@ DOMAIN_EVENT_TYPES: tuple[str, ...] = (
     "purchase_order.received",
     "purchase_order.closed_short",
     "purchase_order.cancelled",
+    "purchase_order.barcodes_assigned",
+    "goods_receipt.barcodes_assigned",
     "goods_receipt.created",
     "goods_receipt.updated",
     "goods_receipt.posted",

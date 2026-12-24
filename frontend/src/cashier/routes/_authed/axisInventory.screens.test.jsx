@@ -128,7 +128,12 @@ describe("header images on every hero page", () => {
     for (const f of heroFiles) {
       expect(read(`cashier/routes/_authed/${f}`), f).toMatch(/<PageHero[^>]*image=/s);
     }
-    expect(read("cashier/components/labels/LabelsHero.jsx")).toMatch(/<PageHero[^>]*image=/s);
+    // Barcode is a white model page too (2026-12-24): hero image shrunk/
+    // integrated in the header, no dark PageHero, no stats strip.
+    const labels = read("cashier/routes/_authed/labels.jsx");
+    expect(labels).toContain("src={HERO_IMAGE}");
+    expect(labels).not.toContain("<PageHero");
+    expect(labels).not.toContain("LedgerStats");
     // Products is a white model page (2026-12-24): its hero image is
     // shrunk/integrated light in the page itself, not the dark PageHero.
     const products = read("cashier/components/products/ProductsCatalogPage.jsx");
