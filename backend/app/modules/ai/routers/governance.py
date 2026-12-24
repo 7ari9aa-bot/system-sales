@@ -22,6 +22,10 @@ from app.modules.ai.schemas import (
     HANDOVER_OUTCOMES,
     ApprovalDecisionOut,
     ApprovalList,
+    FeedbackExportOut,
+    FeedbackList,
+    FeedbackOut,
+    FeedbackPromoteOut,
     HandoverList,
     HandoverOut,
     HandoverResolveRequest,
@@ -153,6 +157,10 @@ def _handover_out(h: AIHandover) -> dict:
         outcome=h.outcome,
         outcome_note=h.outcome_note,
         packet=h.packet or {},
+        assigned_to_user_id=h.assigned_to_user_id,
+        sla_deadline_at=h.sla_deadline_at.isoformat() if h.sla_deadline_at else None,
+        escalated_at=h.escalated_at.isoformat() if h.escalated_at else None,
+        escalation_level=h.escalation_level or 0,
     )
 
 
@@ -165,6 +173,9 @@ class HandoverMetricsOut(BaseModel):
     mean_resolution_seconds: float | None
     by_reason: dict[str, int]
     by_outcome: dict[str, int]
+    overdue_open: int = 0
+    escalated: int = 0
+    unassigned_open: int = 0
 
 
 @router.get("/handovers/metrics", response_model=HandoverMetricsOut)
@@ -225,6 +236,9 @@ async def claim_handover(
         .values(
             status="claimed",
             claimed_by_user_id=ctx.user_id,
+            # Claiming IS taking ownership: the assignee the SLA sweep
+            # escalates to is the claimer from here on.
+            assigned_to_user_id=ctx.user_id,
         )
         .returning(AIHandover)
     )
@@ -243,6 +257,30 @@ async def claim_handover(
         },
     )
     await ctx.session.flush()
+    return _handover_out(handover)
+
+
+class HandoverAssignRequest(BaseModel):
+    assignee_user_id: uuid.UUID
+
+
+@router.post("/handovers/{handover_id}/assign", response_model=HandoverOut)
+async def assign_handover_route(
+    handover_id: uuid.UUID,
+    body: HandoverAssignRequest,
+    ctx: HandoverWriteCtx,
+):
+    """Name who owes the reply (I10). The assignee must be a tenant
+    member with conversations:write; they are notified directly and
+    the SLA escalation sweep routes to them + owners."""
+    from app.modules.ai.handover import assign_handover
+
+    handover = await assign_handover(
+        ctx.session,
+        ctx.tenant_id,
+        handover_id,
+        assignee_user_id=body.assignee_user_id,
+    )
     return _handover_out(handover)
 
 
@@ -324,6 +362,102 @@ async def resolve_handover(
     )
     await ctx.session.flush()
     return _handover_out(handover)
+
+
+# ---------- reply feedback → eval cases (MED-5 / QA P1) ----------
+#
+# Staff thumbs verdicts on AI replies, labelled and snapshotted at
+# capture, promoted into golden eval cases. Capture is conversation
+# work (conversations:write); promotion/export shape the corpus, so
+# they sit behind settings:write like the evaluation submit route.
+
+
+class FeedbackCreateRequest(BaseModel):
+    rating: str = Field(description="up | down")
+    reason: str | None = Field(
+        default=None,
+        description=(
+            "wrong_price | wrong_stock | invented_policy | wrong_product "
+            "| missed_handover | tone | other"
+        ),
+    )
+    note: str | None = Field(default=None, max_length=2000)
+    conversation_id: uuid.UUID | None = None
+    message_id: uuid.UUID | None = None
+    run_id: uuid.UUID | None = None
+
+
+def _feedback_out(row) -> dict:
+    return {
+        "id": str(row.id),
+        "conversation_id": str(row.conversation_id) if row.conversation_id else None,
+        "message_id": str(row.message_id) if row.message_id else None,
+        "run_id": str(row.run_id) if row.run_id else None,
+        "created_by_user_id": str(row.created_by_user_id),
+        "rating": row.rating,
+        "reason": row.reason,
+        "note": row.note,
+        "snapshot": row.snapshot or {},
+        "status": row.status,
+        "promoted_case_ref": row.promoted_case_ref,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
+@router.post("/feedback", status_code=201, response_model=FeedbackOut)
+async def create_feedback(body: FeedbackCreateRequest, ctx: HandoverWriteCtx):
+    from app.modules.ai.feedback import record_feedback
+
+    row = await record_feedback(
+        ctx.session,
+        ctx.tenant_id,
+        user_id=ctx.user_id,
+        rating=body.rating,
+        reason=body.reason,
+        note=body.note,
+        conversation_id=body.conversation_id,
+        message_id=body.message_id,
+        run_id=body.run_id,
+    )
+    return _feedback_out(row)
+
+
+@router.get("/feedback", response_model=FeedbackList)
+async def list_feedback_route(
+    ctx: HandoverReadCtx,
+    status: Annotated[str | None, Query(description="new | promoted | dismissed")] = None,
+    rating: Annotated[str | None, Query(description="up | down")] = None,
+):
+    from app.modules.ai.feedback import list_feedback
+
+    rows = await list_feedback(ctx.session, ctx.tenant_id, status=status, rating=rating)
+    return {"items": [_feedback_out(r) for r in rows], "total": len(rows)}
+
+
+@router.post("/feedback/{feedback_id}/promote", response_model=FeedbackPromoteOut)
+async def promote_feedback_route(feedback_id: uuid.UUID, ctx: SettingsCtx):
+    """Promote a down-verdict to a golden eval case (idempotent)."""
+    from app.modules.ai.feedback import promote_feedback
+
+    row, case = await promote_feedback(ctx.session, ctx.tenant_id, feedback_id)
+    return {"feedback": _feedback_out(row), "case": case}
+
+
+@router.post("/feedback/{feedback_id}/dismiss", response_model=FeedbackOut)
+async def dismiss_feedback_route(feedback_id: uuid.UUID, ctx: SettingsCtx):
+    from app.modules.ai.feedback import dismiss_feedback
+
+    row = await dismiss_feedback(ctx.session, ctx.tenant_id, feedback_id)
+    return _feedback_out(row)
+
+
+@router.get("/feedback/export", response_model=FeedbackExportOut)
+async def export_feedback_route(ctx: SettingsCtx):
+    """Every promoted case in golden-set shape, ready for the corpus."""
+    from app.modules.ai.feedback import export_promoted_cases
+
+    cases = await export_promoted_cases(ctx.session, ctx.tenant_id)
+    return {"items": cases, "total": len(cases)}
 
 
 # ---------- provider policies (§43) ----------

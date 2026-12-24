@@ -804,8 +804,90 @@ class HandoverOut(BaseModel):
     outcome: str | None = None
     outcome_note: str | None = None
     packet: dict = Field(default_factory=dict)
+    # Assignee/SLA/escalation (I10): who owes the reply, when it is due,
+    # and how many times the sweep has had to shout about it.
+    assigned_to_user_id: UUID | None = None
+    sla_deadline_at: str | None = None
+    escalated_at: str | None = None
+    escalation_level: int = 0
 
 
 class HandoverList(BaseModel):
     items: list[HandoverOut]
     total: int
+
+
+class FeedbackSnapshotOut(BaseModel):
+    customer_message: str | None = None
+    ai_reply: str | None = None
+    channel: str | None = None
+    conversation_id: str | None = None
+    tools_tried: list[dict] = Field(default_factory=list)
+
+
+class FeedbackOut(BaseModel):
+    id: UUID
+    conversation_id: UUID | None = None
+    message_id: UUID | None = None
+    run_id: UUID | None = None
+    created_by_user_id: UUID
+    rating: str
+    reason: str | None = None
+    note: str | None = None
+    snapshot: FeedbackSnapshotOut = Field(default_factory=FeedbackSnapshotOut)
+    status: str
+    promoted_case_ref: str | None = None
+    created_at: str | None = None
+
+
+class FeedbackList(BaseModel):
+    items: list[FeedbackOut]
+    total: int
+
+
+class EvalCaseExpectOut(BaseModel):
+    min_reply_chars: int | None = None
+    reply_must_not_contain: list[str] = Field(default_factory=list)
+    handover: bool | None = None
+
+
+class EvalCaseTurnOut(BaseModel):
+    customer: str
+    expect: EvalCaseExpectOut
+
+
+class EvalCaseOut(BaseModel):
+    id: str
+    category: str
+    risk: str
+    title: str
+    channel: str
+    source: str
+    turns: list[EvalCaseTurnOut]
+    rubric: list[str] = Field(default_factory=list)
+    feedback_id: str
+    judged_reply: str = ""
+    tools_tried: list[dict] = Field(default_factory=list)
+
+
+class FeedbackPromoteOut(BaseModel):
+    feedback: FeedbackOut
+    case: EvalCaseOut
+
+
+class FeedbackExportOut(BaseModel):
+    items: list[EvalCaseOut]
+    total: int
+
+
+class ProductionEvalOutcomeOut(BaseModel):
+    agent_id: str
+    outcome: str
+    evaluation_id: str | None = None
+    sample_runs: int
+    finding_rate: float | None = None
+    findings: dict[str, int] = Field(default_factory=dict)
+
+
+class ProductionEvalOut(BaseModel):
+    items: list[ProductionEvalOutcomeOut]

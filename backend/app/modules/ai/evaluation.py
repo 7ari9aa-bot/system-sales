@@ -93,6 +93,13 @@ class AIEvaluationService:
                 f"{CANARY_METRIC_KEY} is written by the canary monitor only, "
                 "not by evaluation submissions"
             )
+        # A verdict nobody produced is an attestation, not a measurement
+        # (team3 QA P0 / team2 MED-5): stamp who produced these metrics
+        # so a hand-submitted "passed" can never be mistaken for the
+        # deterministic production producer's row (ai.production_eval
+        # stamps its own producer + sample hash).
+        metrics = dict(metrics)
+        metrics.setdefault("producer", "manual_attestation")
         eval_status = status or ("passed" if metrics.get("passed") else "failed")
         evaluation = AIEvaluation(
             tenant_id=tenant_id,

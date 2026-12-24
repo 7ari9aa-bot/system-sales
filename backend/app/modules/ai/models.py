@@ -633,8 +633,77 @@ class AIHandover(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, Bas
     # Assembled deterministically at write time in ai.handover — the
     # free-text note alone left the human to re-read the whole thread.
     packet: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+    # Assignee/SLA/escalation (review-loop I10): a handover used to notify
+    # owners only, with nobody named responsible and no clock. The assignee
+    # is who owes the reply (auto-filled from the conversation's assignee,
+    # reassignable via the governance route; claiming also sets it),
+    # ``sla_deadline_at`` is when the first human reply is due (stamped at
+    # creation from the reason), and the escalation sweep bumps
+    # ``escalation_level`` + ``escalated_at`` each time an open row sits
+    # past its deadline, notifying assignee + owners once per level.
+    assigned_to_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    sla_deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    escalated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    escalation_level: Mapped[int] = mapped_column(default=0, server_default="0")
 
     __table_args__ = (Index("ix_handovers_tenant_status", "tenant_id", "status", "created_at"),)
+
+
+class AIReplyFeedback(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
+    """Staff verdict on one AI reply — the feedback → eval-case loop.
+
+    Production failures used to become eval cases only when a human
+    happened to notice and hand-author one (team2 MED-5 / team3 QA P1):
+    no thumbs capture, no labelled store, no promotion path. A row here
+    is one staff member's verdict (``up``/``down`` + a closed reason
+    vocabulary) on one AI reply, with a deterministic snapshot of what
+    the customer asked, what the AI answered and which tools ran — taken
+    at capture time, because the conversation keeps moving and the case
+    must show the reply that was judged. ``status`` walks
+    ``new → promoted`` (exported as a golden case, ``promoted_case_ref``
+    names it) or ``new → dismissed``. One verdict per staff member per
+    reply: re-rating updates the row instead of stacking duplicates.
+    """
+
+    __tablename__ = "ai_reply_feedback"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True
+    )
+    # The AI reply message judged, when the capture came from a thread.
+    # No FK: messages are pruned/merged by other lifecycles and the
+    # snapshot below is the durable record either way.
+    message_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True
+    )
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE")
+    )
+    # allowed: up | down
+    rating: Mapped[str] = mapped_column(String(7))
+    # allowed: wrong_price | wrong_stock | invented_policy | wrong_product
+    #        | missed_handover | tone | other (NULL for a plain thumbs-up)
+    reason: Mapped[str | None] = mapped_column(String(31), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text)
+    # {customer_message, ai_reply, tools_tried, channel} at capture time.
+    snapshot: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+    # allowed: new | promoted | dismissed
+    status: Mapped[str] = mapped_column(String(15), server_default="new")
+    promoted_case_ref: Mapped[str | None] = mapped_column(String(127), nullable=True)
+
+    __table_args__ = (
+        Index("ix_ai_feedback_tenant_status", "tenant_id", "status", "created_at"),
+        UniqueConstraint(
+            "tenant_id",
+            "created_by_user_id",
+            "message_id",
+            name="uq_ai_feedback_one_verdict_per_reply",
+        ),
+    )
 
 
 class AIEvaluation(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
