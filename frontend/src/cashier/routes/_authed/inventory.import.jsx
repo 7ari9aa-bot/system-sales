@@ -86,7 +86,7 @@ export default function InventoryImportPage() {
   const current = STEPS.findIndex((s) => s.key === step);
 
   return (
-    <div className="-mx-2 -my-2 flex flex-col gap-3 px-4 py-3 sm:-mx-3 bg-white text-foreground"><div className="flex w-full flex-col gap-3">
+    <div className="-mx-2 -my-2 flex flex-col gap-3 px-4 py-3 sm:-mx-3 bg-muted text-foreground"><div className="flex w-full flex-col gap-3">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-heading text-[26px] font-semibold leading-tight sm:text-[30px]">استيراد المنتجات والمخزون</h1>

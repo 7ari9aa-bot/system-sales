@@ -6,7 +6,7 @@ import re
 from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from app.core.errors import ConflictError, ValidationError
@@ -77,19 +77,6 @@ async def _variant_extras(
     ).all()
     for variant_id, on_hand in stock_rows:
         extras[str(variant_id)]["stock"] = int(on_hand or 0)
-    code_rows = (
-        await session.execute(
-            sa_text(
-                "SELECT variant_id, value FROM product_identifiers "
-                "WHERE tenant_id = :tid AND variant_id = ANY(:ids) "
-                "AND type IN ('barcode', 'ean', 'gtin', 'upc') "
-                "ORDER BY created_at"
-            ),
-            {"tid": str(tenant_id), "ids": ids},
-        )
-    ).all()
-    for variant_id, value in code_rows:
-        extras[str(variant_id)].setdefault("barcode", value)
     return extras
 
 
@@ -105,22 +92,6 @@ async def _products_out(session, tenant_id, rows, *, include_cost: bool = True) 
         _product_out(product, variants, images, tenant_id=tenant_id, extras=extras)
         for product, variants, images in rows
     ]
-
-
-async def _audit_product(ctx, action, product, *, before=None, after=None):
-    """Operations-log row for a product write (actor + before/after)."""
-    from app.core.audit import write_audit_row
-
-    await write_audit_row(
-        ctx.session,
-        ctx.tenant_id,
-        ctx.user.id,
-        action,
-        "product",
-        str(product.id),
-        before=before,
-        after=after or {"title": product.title, "status": product.status, "slug": product.slug},
-    )
 
 
 @router.get("/products")
@@ -214,107 +185,6 @@ async def products_page(
         "offset": start,
         "has_more": start + len(items) < total,
     }
-
-
-# ---------------------------------------------------------------------------
-# صفحة المنتجات (نموذج حامد 2026-12-24): تحديد جماعي، نسخ، تصدير.
-# الكميات ليست هنا أبدًا — المشتريات هي باب البضاعة الوحيد.
-# ---------------------------------------------------------------------------
-class BulkPricePreviewRequest(BaseModel):
-    product_ids: list[UUID] = Field(min_length=1, max_length=500)
-    operation: str = Field(pattern="^(percent|fixed|round)$")
-    value: Decimal | None = None
-
-
-class BulkUpdateRequest(BaseModel):
-    product_ids: list[UUID] = Field(min_length=1, max_length=500)
-    action: str = Field(pattern="^(price|category|season|archive|restore)$")
-    operation: str | None = Field(default=None, pattern="^(percent|fixed|round)$")
-    value: Decimal | None = None
-    category_id: UUID | None = None
-    season: str | None = Field(default=None, max_length=SEASON_MAX_LENGTH)
-
-
-class DuplicateProductRequest(BaseModel):
-    copy_images: bool = False
-
-
-@router.post("/products/bulk-price/preview")
-async def bulk_price_preview(body: BulkPricePreviewRequest, ctx: WriteCtx):
-    """Before/after per product, computed by the same pure rule the apply
-    uses — the merchant confirms numbers, not a promise."""
-    return await CatalogService.bulk_price_preview(
-        ctx.session,
-        ctx.tenant_id,
-        body.product_ids,
-        operation=body.operation,
-        value=body.value,
-    )
-
-
-@router.post("/products/bulk")
-async def bulk_update_products(body: BulkUpdateRequest, ctx: WriteCtx):
-    """One atomic bulk edit (price/category/season/archive/restore), one
-    operations-log entry. The /products idempotency prefix replays a retry
-    carrying Idempotency-Key instead of applying a percent twice."""
-    return await CatalogService.bulk_update(
-        ctx.session,
-        ctx.tenant_id,
-        body.product_ids,
-        action=body.action,
-        actor_user_id=ctx.user.id,
-        operation=body.operation,
-        value=body.value,
-        category_id=body.category_id,
-        season=body.season,
-    )
-
-
-@router.post("/products/{product_id}/duplicate", status_code=201)
-async def duplicate_product(product_id: UUID, body: DuplicateProductRequest, ctx: WriteCtx):
-    """Copy a saved product to a draft with fresh SKU/barcodes, no quantities."""
-    copy = await CatalogService.duplicate_product(
-        ctx.session,
-        ctx.tenant_id,
-        product_id,
-        actor_user_id=ctx.user.id,
-        copy_images=body.copy_images,
-    )
-    return {"id": str(copy.id), "title": copy.title, "slug": copy.slug, "status": copy.status}
-
-
-@router.get("/products/export")
-async def export_products(
-    ctx: WriteCtx,
-    format: str = "csv",
-    scope: str = "product",
-    q: str | None = None,
-    status: str | None = None,
-    category_id: UUID | None = None,
-    brand_id: UUID | None = None,
-    season: str | None = None,
-):
-    """The filtered catalog as a file. Export is a write-gated action until
-    HAMED decides a separate export permission (SPEC open decision 4): a
-    read-only member never downloads the price list, and the UI disables
-    the button with the reason instead of letting it 403."""
-    content, media_type, filename, _rows = await CatalogService.export_products(
-        ctx.session,
-        ctx.tenant_id,
-        actor_user_id=ctx.user.id,
-        fmt=format,
-        scope=scope,
-        q=q,
-        status=status,
-        category_id=category_id,
-        brand_id=brand_id,
-        season=season,
-    )
-    return Response(
-        content=content,
-        media_type=media_type,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -512,17 +382,6 @@ async def intake_product(body: ProductIntakeRequest, ctx: WriteCtx):
     product = await CatalogService.update_product(
         ctx.session, ctx.tenant_id, product.id, **classify
     )
-    await _audit_product(
-        ctx,
-        "catalog.product_created",
-        product,
-        after={
-            "title": product.title,
-            "status": product.status,
-            "slug": product.slug,
-            "variants": len(made),
-        },
-    )
 
     return {
         "id": str(product.id),
@@ -598,7 +457,6 @@ async def create_product(ctx: WriteCtx, body: CreateProductRequest):
         from app.modules.purchasing.service import CostService
 
         await CostService.set_opening(ctx.session, ctx.tenant_id, variant.id, unit_cost=body.cost)
-    await _audit_product(ctx, "catalog.product_created", product)
     return {
         "id": str(product.id),
         "title": product.title,
@@ -634,29 +492,12 @@ async def get_product(ctx: TenantCtxDep, product_id: UUID):
 @router.patch("/products/{product_id}")
 async def update_product(product_id: UUID, body: UpdateProductRequest, ctx: WriteCtx):
     fields = body.model_dump(exclude_unset=True)
-    existing = await CatalogService.get_product(ctx.session, ctx.tenant_id, product_id)
-    before = {
-        key: (str(getattr(existing, key)) if getattr(existing, key) is not None else None)
-        for key in fields
-    }
     try:
         product = await CatalogService.update_product(
             ctx.session, ctx.tenant_id, product_id, **fields
         )
     except ValueError as exc:
         raise ValidationError(str(exc)) from exc
-    after = {
-        key: (str(getattr(product, key)) if getattr(product, key) is not None else None)
-        for key in fields
-    }
-    if before != after:
-        await _audit_product(
-            ctx,
-            "catalog.product_updated",
-            product,
-            before=before,
-            after={**after, "title": product.title},
-        )
     variants = await CatalogService.list_variants(ctx.session, ctx.tenant_id, product_id)
     images = await CatalogService.list_images(ctx.session, ctx.tenant_id, product_id)
     category, brand = await _taxonomy_objects(ctx.session, ctx.tenant_id, product)
@@ -676,15 +517,5 @@ async def update_product(product_id: UUID, body: UpdateProductRequest, ctx: Writ
 
 @router.post("/products/{product_id}/archive")
 async def archive_product(product_id: UUID, ctx: WriteCtx):
-    existing = await CatalogService.get_product(ctx.session, ctx.tenant_id, product_id)
-    previous = existing.status
     product = await CatalogService.archive_product(ctx.session, ctx.tenant_id, product_id)
-    if previous != product.status:
-        await _audit_product(
-            ctx,
-            "catalog.product_updated",
-            product,
-            before={"status": previous},
-            after={"status": product.status, "title": product.title},
-        )
     return {"id": str(product.id), "status": product.status}

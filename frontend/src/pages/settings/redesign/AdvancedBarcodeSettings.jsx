@@ -27,7 +27,7 @@ import { RegistersDevicesPanel } from "./RegistersDevicesPanel";
 import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
 import SettingsSubNav from "@/components/settings/redesign/SettingsSubNav";
 
-const BARCODE_KEYS = ["print.barcode_format", "print.label_size", "print.label_show_price", "print.label_show_shop", "catalog.barcode_auto_generate"];
+const BARCODE_KEYS = ["print.barcode_format", "print.label_size", "print.label_show_price", "catalog.barcode_auto_generate"];
 
 /** The registry's allowed values for print.barcode_format, in order. */
 export const BARCODE_FORMATS = Object.freeze([
@@ -110,16 +110,6 @@ export function AdvancedBarcodeSettings({ page = "barcode" }) {
             checked={Boolean(store.values["print.label_show_price"] ?? true)}
             disabled={store.loading || !store.loaded}
             onCheckedChange={(value) => void saveKey("print.label_show_price", value)}
-          />
-        </SettingRow>
-        <SettingRow label={t("rd.barcode.labelShowShop")} desc={t("rd.barcode.labelShowShop.desc")}>
-          <ToggleStateWord on={Boolean(store.values["print.label_show_shop"] ?? true)} />
-          <Switch
-            aria-label={t("rd.barcode.labelShowShop")}
-            data-testid="rd-barcode-label-show-shop"
-            checked={Boolean(store.values["print.label_show_shop"] ?? true)}
-            disabled={store.loading || !store.loaded}
-            onCheckedChange={(value) => void saveKey("print.label_show_shop", value)}
           />
         </SettingRow>
         <SettingRow

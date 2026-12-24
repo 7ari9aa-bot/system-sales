@@ -11,11 +11,11 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.catalog.apparel.matrix import _clean
-from app.modules.catalog.models import Collection, Product, Season
+from app.modules.catalog.models import Collection, Season
 from app.modules.errors import ConflictError, NotFoundError, ValidationError
 
 MAX_ROWS = 200
@@ -101,19 +101,7 @@ class ShopListService:
         for sibling in siblings:
             if sibling.name.casefold() == folded:
                 raise ConflictError(f"{kind} {cleaned!r} already exists")
-        old_name = row.name
         row.name = cleaned
-        if kind == "season" and old_name != cleaned:
-            # Products carry the season as text: renaming only the list row
-            # orphans every product filed under the old spelling.
-            await session.execute(
-                update(Product)
-                .where(
-                    Product.tenant_id == tenant_id,
-                    func.lower(Product.season) == old_name.casefold(),
-                )
-                .values(season=cleaned)
-            )
         await session.flush()
         return _out(row)
 
@@ -147,23 +135,5 @@ class ShopListService:
         ).scalar_one()
         if not count:
             raise NotFoundError(f"{kind} {row_id} not found")
-        if kind == "season":
-            row = (
-                await session.execute(
-                    select(model).where(model.tenant_id == tenant_id, model.id == row_id)
-                )
-            ).scalar_one()
-            used = (
-                await session.execute(
-                    select(func.count(Product.id)).where(
-                        Product.tenant_id == tenant_id,
-                        func.lower(Product.season) == row.name.casefold(),
-                    )
-                )
-            ).scalar_one()
-            if used:
-                raise ConflictError(
-                    f"season '{row.name}' is used by {used} products; merge it or move them first"
-                )
         await session.execute(delete(model).where(model.tenant_id == tenant_id, model.id == row_id))
         await session.flush()

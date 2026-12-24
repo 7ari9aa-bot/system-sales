@@ -1112,7 +1112,7 @@ async def test_a_written_off_return_is_not_stock_at_all(db, tenant_ctx):
     assert int(balance.on_hand) == 49
 
 
-async def test_a_supplier_bound_piece_is_quarantined_not_vanished(db, tenant_ctx):
+async def test_a_supplier_return_is_not_stock_and_keeps_the_condition_on_the_line(db, tenant_ctx):
     from app.modules.pos.models import PosReturnLine
     from app.modules.pos.service import PosService
     from tests.test_pos_returns import _warehouse
@@ -1129,17 +1129,14 @@ async def test_a_supplier_bound_piece_is_quarantined_not_vanished(db, tenant_ctx
         order_id=sold["order_id"],
         lines=[{"variant_id": str(variant.id), "quantity": 1, "condition": "supplier"}],
     )
-    # Supplier returns are documented only on the supplier-returns page: the piece is
-    # quarantined in stock (counted, unsellable), never vanished with no document.
     balance = await _balance(db, tenant_ctx, variant, warehouse.id)
-    assert int(balance.on_hand) == 50
-    assert int(balance.quarantined) == 1
+    assert int(balance.on_hand) == 49
     line = (
         await db.execute(
             sa.select(PosReturnLine).where(PosReturnLine.receipt_id == result["receipt_id"])
         )
     ).scalar_one()
-    assert line.condition == "quarantine"
+    assert line.condition == "supplier"
 
 
 async def test_an_unknown_condition_is_refused(db, tenant_ctx):

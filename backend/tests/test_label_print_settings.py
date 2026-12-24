@@ -28,14 +28,8 @@ def test_label_show_price_defaults_on() -> None:
     assert definition.validate(False) is False
 
 
-def test_label_show_shop_defaults_on() -> None:
-    definition = DEFS["print.label_show_shop"]
-    assert definition.default is True
-    assert definition.validate(False) is False
-
-
 def test_both_keys_are_enforced_and_read_by_receipt_settings() -> None:
-    assert {"print.label_size", "print.label_show_price", "print.label_show_shop"} <= ENFORCED_KEYS
+    assert {"print.label_size", "print.label_show_price"} <= ENFORCED_KEYS
     source = (
         pathlib.Path(__file__).resolve().parents[1]
         / "app"
@@ -45,4 +39,3 @@ def test_both_keys_are_enforced_and_read_by_receipt_settings() -> None:
     ).read_text(encoding="utf-8")
     assert '"print.label_size"' in source
     assert '"print.label_show_price"' in source
-    assert '"print.label_show_shop"' in source

@@ -1,15 +1,21 @@
-// One layout contract for the returns/exchange tables (HAMED): the two tables sit SIDE BY
-// SIDE from 1024px, the page fills the available screen with NO whole-page scroll, each
-// table owns a thin internal scroll (sticky header), and search, totals and action
-// buttons stay visible. The totals footer is pinned OUTSIDE the scroll viewport, so
-// row 10 never clips under it at a viewport height that is not a whole number of
-// rows; with at most RETURNS_VISIBLE_ROWS rows the table is h-full, distributing
-// the card height across the rows instead of leaving a void above the footer, and
-// extra rows scroll inside the table with bottom padding. Tables flex to the height
-// left by the bars around them; at least RETURNS_VISIBLE_ROWS numbered slots render
-// so an empty table honestly reads as empty slots.
-// Column widths are fixed pixels with a narrow container set (@max-[860px]) so a table
-// fits one half of the 1024px two-table layout with no sideways scroll; the name column
-// takes the flexible remainder.
+// One layout contract for both tables on the returns page (/cashier/returns): the two tables
+// are exactly the same size and level, and all 10 numbered rows are visible on screen — no
+// row hides in the scroll. Every row — header, body, footer — is h-8 (32px), so the table
+// viewport is header + 10 body rows + footer = 12 rows, at a FIXED height that never shrinks
+// to fit the screen or the taller bar under one table. The totals/settlement bars below the
+// tables take their space below them in normal flow (the page scrolls if it must); they never
+// squeeze a table. Only rows beyond the tenth scroll inside the table, under the pinned
+// totals footer.
+// Filler slots are numbered and carry "—" in every other cell, so an empty table
+// honestly reads as ten empty slots, never as ten items.
+//
+// Column widths are fixed pixels (finding 12 again): the old percentage columns squeezed
+// اسم المنتج to «اسم الم…» and المقاس to «المقا…» at ordinary widths. Each column carries a
+// narrow container width (@max-[860px] in the table components) so the whole table — total
+// column included — fits a 1024 till and one half of the 1800px two-table layout with no
+// sideways scroll and no truncated header; the name column takes the flexible remainder.
 export const RETURNS_VISIBLE_ROWS = 10;
 export const RETURN_TABLE_ROW_HEIGHT_PX = 32;
+export const RETURN_TABLE_SCROLL_HEIGHT_PX = (RETURNS_VISIBLE_ROWS + 2) * RETURN_TABLE_ROW_HEIGHT_PX;
+export const RETURN_TABLE_HEADER_HEIGHT_PX = 40;
+export const RETURN_TABLE_HEIGHT_PX = RETURN_TABLE_HEADER_HEIGHT_PX + RETURN_TABLE_SCROLL_HEIGHT_PX;

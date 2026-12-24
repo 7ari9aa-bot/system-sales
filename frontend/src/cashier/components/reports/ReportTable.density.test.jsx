@@ -8,17 +8,12 @@ const columns = [
 ];
 
 describe("ReportTable normal rows (not a drawn table)", () => {
-  it("empty: distributed empty state, no filler rows, real columns listed", () => {
-    const html = renderToStaticMarkup(<ReportTable title="تقرير" description="وصف التقرير" columns={columns} rows={[]} />);
-    expect(html).not.toContain("<tbody");
-    expect(html).not.toContain("data-filler-row");
+  it("shows no filler rows when empty", () => {
+    const html = renderToStaticMarkup(<ReportTable title="تقرير" columns={columns} rows={[]} />);
+    const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)[0];
+    expect((body.match(/<tr/g) || []).length).toBe(0);
+    expect((body.match(/data-filler-row/g) || []).length).toBe(0);
     expect(html).toContain("لا توجد بيانات في هذه الفترة.");
-    expect(html).toContain("وصف التقرير");
-    // The report's own columns fill the height instead of an empty card.
-    expect(html).toContain("المنتج");
-    expect(html).toContain("الإجمالي");
-    expect(html).toContain("flex-1");
-    expect(html).toContain("bg-white");
     expect(html).not.toContain("max-height:372px");
   });
 

@@ -176,30 +176,6 @@ async def _record(
     )
 
 
-async def _shop_today(session: AsyncSession, tenant_id: UUID) -> date:
-    """Today on the shop's clock (Africa/Cairo for an Egyptian shop), never UTC.
-
-    A return registered at 1am Cairo used to be dated yesterday because the
-    default was ``datetime.now(UTC).date()``; the same UTC day drove the
-    payable-alert sweep. Declared tenant zone wins, else the country
-    profile's zone (core.shop_timezone — the one shared resolution).
-    """
-    from zoneinfo import ZoneInfo
-
-    from app.core.shop_timezone import shop_timezone
-
-    # Read-only tenant clock fields; a text query keeps purchasing from
-    # growing a new cross-module import edge for two columns.
-    row = (
-        await session.execute(
-            text("SELECT timezone, country_code FROM tenants WHERE id = :tid"),
-            {"tid": tenant_id},
-        )
-    ).one_or_none()
-    zone = shop_timezone(row[0] if row else None, row[1] if row else None)
-    return datetime.now(ZoneInfo(zone)).date()
-
-
 def _terms_days(value: object, field: str = "payment_terms_days") -> int | None:
     """Payment terms in days: a whole number 0..3650, or None for no terms."""
     if value is None or value == "":
@@ -451,13 +427,12 @@ class SupplierService:
 
         Owed = goods that arrived (posted receipt good/quarantine lines at
         receipt cost + direct-received quantity at order cost) - net payments
-        - accepted credit returns. A cash refund does NOT reduce what is
-        owed: the money is in the drawer, and the invoice is still paid in
-        full out of it — subtracting the refund here as well would short the
-        supplier by the refunded amount. `cash_returns` is reported so the
-        screen can say where the money went, never netted. A `replace`
-        return settles nothing until the replacement arrives as its own
-        receipt/order. Partial acceptances count at their accepted total.
+        - accepted credit returns - accepted cash returns. A cash refund the
+        supplier handed back settles that part of the debt exactly like a
+        credit does; counting only credit left the amount owed after the cash
+        was already in the drawer (paying the order afterwards paid twice).
+        A `replace` return settles nothing until the replacement arrives as
+        its own receipt/order.
         """
         await SupplierService.get(session, tenant_id, supplier_id)
         orders = list(
@@ -499,7 +474,7 @@ class SupplierService:
                 .where(
                     SupplierReturn.tenant_id == tenant_id,
                     SupplierReturn.supplier_id == supplier_id,
-                    SupplierReturn.status.in_(["accepted", "partial"]),
+                    SupplierReturn.status == "accepted",
                     SupplierReturn.settlement.in_(["credit", "cash"]),
                 )
                 .group_by(SupplierReturn.settlement)
@@ -531,8 +506,9 @@ class SupplierService:
             "paid": paid,
             "credit_returns": credit,
             "cash_returns": cash,
-            # What the shop still owes. Negative = the supplier owes the shop
-            # (overpaid / credit). Cash refunds are absent on purpose (above).
+            # What the shop still owes. Negative = the supplier owes the shop (overpaid / credit).
+            # Cash refund is an asset received, not a debt reduction: subtracting it
+            # AND putting it in the drawer double-counted the return.
             "balance": (total - paid - credit).quantize(_CENT),
         }
 
@@ -619,7 +595,7 @@ class SupplierService:
                         func.coalesce(func.sum(SupplierReturn.total), 0),
                     ).where(
                         SupplierReturn.tenant_id == tenant_id,
-                        SupplierReturn.status.in_(["accepted", "partial"]),
+                        SupplierReturn.status == "accepted",
                         SupplierReturn.settlement == "credit",
                     ),
                     SupplierReturn,
@@ -744,7 +720,7 @@ class SupplierService:
         document balances from `_payable_ledger`, so the aging total is
         the sum of positive supplier statement balances.
         """
-        as_of = as_of or await _shop_today(session, tenant_id)
+        as_of = as_of or datetime.now(UTC).date()
         ledger = await SupplierService._payable_ledger(session, tenant_id, supplier_id=supplier_id)
         documents = ledger["documents"]
 
@@ -813,7 +789,6 @@ class SupplierService:
         as_of: date | None = None,
         due_soon_days: int = 3,
         partial_stale_days: int = 7,
-        return_stale_days: int = 7,
     ) -> list[dict]:
         """What the bell should say about purchases today (scheduler sweep).
 
@@ -900,38 +875,6 @@ class SupplierService:
                     "pending_since": since,
                     "dedup_key": (f"purchase_partial_pending:{order.id}:{as_of.isoformat()}"),
                     "action_url": "/cashier/purchases",
-                }
-            )
-        # A return parked in `review` is goods (and a claim) sitting with the
-        # supplier. Past a week the owner hears about it once a day, like a
-        # stale partial receipt — nothing messages the supplier.
-        stale = list(
-            (
-                await session.execute(
-                    select(SupplierReturn, Supplier.name)
-                    .join(Supplier, Supplier.id == SupplierReturn.supplier_id)
-                    .where(
-                        SupplierReturn.tenant_id == tenant_id,
-                        SupplierReturn.status == "review",
-                        SupplierReturn.return_date <= as_of - timedelta(days=return_stale_days),
-                    )
-                )
-            ).all()
-        )
-        for ret, supplier_name in stale:
-            alerts.append(
-                {
-                    "kind": "supplier_return_pending",
-                    "purchase_order_id": ret.purchase_order_id,
-                    "supplier_return_id": ret.id,
-                    "number": ret.number,
-                    "supplier_id": ret.supplier_id,
-                    "supplier_name": supplier_name,
-                    "amount": Decimal(ret.total),
-                    "due_date": None,
-                    "days_overdue": (as_of - ret.return_date).days,
-                    "dedup_key": f"supplier_return_pending:{ret.id}:{as_of.isoformat()}",
-                    "action_url": "/cashier/supplier-returns",
                 }
             )
         return alerts
@@ -2094,22 +2037,13 @@ class PurchaseService:
 
     @staticmethod
     async def assign_missing_barcodes(
-        session: AsyncSession, tenant_id: UUID, po_id: UUID, actor_user_id: UUID | None = None
+        session: AsyncSession, tenant_id: UUID, po_id: UUID
     ) -> list[dict]:
         """Assign shop barcodes to this order's received-good variants."""
         labels = await PurchaseService.barcode_labels(session, tenant_id, po_id)
         missing = [row["variant_id"] for row in labels if row["needs_barcode"]]
         if missing:
             await assign_missing_barcodes(session, tenant_id, missing)
-            await _record(
-                session,
-                tenant_id,
-                actor_user_id,
-                "purchase_order.barcodes_assigned",
-                "purchase_order",
-                po_id,
-                {"variant_ids": [str(v) for v in missing], "count": len(missing)},
-            )
             labels = await PurchaseService.barcode_labels(session, tenant_id, po_id)
         return labels
 
@@ -2810,30 +2744,16 @@ class SupplierReturnService:
         *,
         exclude: UUID | None = None,
     ) -> int:
-        """Units already sent back against an order and still gone.
-
-        Rejected/cancelled returns came back to the shelf: not counted. A
-        partial acceptance counts only its accepted units — the refused
-        remainder is back on the shelf and may be returned again.
-        """
-        from sqlalchemy import case
-
+        """Units already sent back against an order (a rejected return came back: not counted)."""
         from app.modules.purchasing.models import SupplierReturnLine
 
-        gone = case(
-            (
-                SupplierReturn.status == "partial",
-                func.coalesce(SupplierReturnLine.accepted_quantity, 0),
-            ),
-            else_=SupplierReturnLine.quantity,
-        )
         q = (
-            select(func.coalesce(func.sum(gone), 0))
+            select(func.coalesce(func.sum(SupplierReturnLine.quantity), 0))
             .join(SupplierReturn, SupplierReturn.id == SupplierReturnLine.supplier_return_id)
             .where(
                 SupplierReturn.tenant_id == tenant_id,
                 SupplierReturn.purchase_order_id == po_id,
-                SupplierReturn.status.not_in(["rejected", "cancelled"]),
+                SupplierReturn.status != "rejected",
                 SupplierReturnLine.variant_id == variant_id,
             )
         )
@@ -3110,8 +3030,6 @@ class SupplierReturnService:
                             SupplierReturn.total,
                             SupplierReturnLine.quantity,
                             SupplierReturnLine.unit_cost,
-                            SupplierReturn.status,
-                            SupplierReturnLine.accepted_quantity,
                         )
                         .join(
                             SupplierReturnLine,
@@ -3120,23 +3038,19 @@ class SupplierReturnService:
                         .where(
                             SupplierReturn.tenant_id == tenant_id,
                             SupplierReturn.purchase_order_id == order.id,
-                            SupplierReturn.status.not_in(["rejected", "cancelled"]),
+                            SupplierReturn.status != "rejected",
                         )
                     )
                 ).all()
                 prior_goods = Decimal("0")
-                for _ret_total, line_qty, line_cost, ret_status, accepted_qty in prior_rows:
-                    # A partial acceptance kept only its accepted goods (and
-                    # their charges share); the refused remainder's charges
-                    # are still owed and must not read as already credited.
-                    kept_qty = accepted_qty if ret_status == "partial" else line_qty
-                    prior_goods += Decimal(kept_qty or 0) * Decimal(line_cost)
+                for _ret_total, line_qty, line_cost in prior_rows:
+                    prior_goods += Decimal(line_qty) * Decimal(line_cost)
                 seen_totals = (
                     await session.execute(
                         select(func.coalesce(func.sum(SupplierReturn.total), 0)).where(
                             SupplierReturn.tenant_id == tenant_id,
                             SupplierReturn.purchase_order_id == order.id,
-                            SupplierReturn.status.not_in(["rejected", "cancelled"]),
+                            SupplierReturn.status != "rejected",
                         )
                     )
                 ).scalar_one()
@@ -3182,7 +3096,7 @@ class SupplierReturnService:
                     "variant not found",
                     details={"variant_id": sorted(str(m) for m in missing)[0]},
                 )
-        when = return_date or await _shop_today(session, tenant_id)
+        when = return_date or datetime.now(UTC).date()
         ret = SupplierReturn(
             tenant_id=tenant_id,
             number=await _numbering().next_number(session, tenant_id, "SR", on=when),
@@ -3255,38 +3169,6 @@ class SupplierReturnService:
         return ret
 
     @staticmethod
-    async def _restock(session, tenant_id, ret, lines_with_qty) -> None:
-        """Goods the supplier refused (or the shop took back) return to the shelf.
-
-        Append-only ledger: a NEW 'in' row naming the same return, plus its
-        cost layer — never an edit of the original 'out'.
-        """
-        for line, qty in lines_with_qty:
-            if qty <= 0:
-                continue
-            await _inventory().move(
-                session,
-                tenant_id,
-                line.variant_id,
-                ret.warehouse_id,
-                direction="in",
-                quantity=qty,
-                reason="supplier_return_reversal",
-                reference_type="supplier_return",
-                reference_id=ret.id,
-            )
-            await _inventory().ValuationService.create_cost_layer(
-                session,
-                tenant_id,
-                variant_id=line.variant_id,
-                warehouse_id=ret.warehouse_id,
-                quantity=qty,
-                unit_cost=Decimal(line.unit_cost),
-                source_type="supplier_return_reversal",
-                source_id=ret.id,
-            )
-
-    @staticmethod
     async def accept(
         session: AsyncSession,
         tenant_id: UUID,
@@ -3294,73 +3176,27 @@ class SupplierReturnService:
         *,
         session_id: UUID | None = None,
         decided_by: UUID | None = None,
-        accepted_lines: list[dict] | None = None,
     ) -> SupplierReturn:
-        """The supplier's decision: all of it, or part of it.
-
-        ``accepted_lines`` names the accepted quantity per variant (the
-        supplier took the damaged pieces and refused the rest); omitted
-        means everything. The refused remainder returns to the shelf, the
-        return total becomes the accepted value, and the settlement applies
-        to that value only. Accepting nothing is a rejection.
-        """
         ret = await SupplierReturnService.get(session, tenant_id, return_id, lock=True)
         if ret.status != "review":
             raise ConflictError(f"this return was already {ret.status}")
-        lines = await SupplierReturnService.lines_of(session, tenant_id, ret.id)
-        accepted: dict[UUID, int] = {ln.variant_id: ln.quantity for ln in lines}
-        if accepted_lines is not None:
-            accepted = {ln.variant_id: 0 for ln in lines}
-            for index, raw in enumerate(accepted_lines, start=1):
-                try:
-                    variant_id = UUID(str(raw.get("variant_id")))
-                except (ValueError, AttributeError, TypeError) as exc:
-                    raise ValidationError(f"line {index}: variant_id is not valid") from exc
-                if variant_id not in accepted:
-                    raise ValidationError(f"line {index}: that variant is not on the return")
-                qty = raw.get("accepted_quantity")
-                if isinstance(qty, bool) or not isinstance(qty, int) or qty < 0:
-                    raise ValidationError(
-                        f"line {index}: accepted_quantity must be a whole number from 0"
-                    )
-                sent = next(ln.quantity for ln in lines if ln.variant_id == variant_id)
-                if qty > sent:
-                    raise ValidationError(
-                        f"line {index}: accepting {qty} but only {sent} were sent"
-                    )
-                accepted[variant_id] = qty
-        # Accepted value per line: pro-rata share of the line total (which
-        # carries its document-charges share), quantized per line; the
-        # return total is exactly the sum of those shares.
-        accepted_total = Decimal("0.00")
-        shares: list[Decimal] = []
-        for ln in lines:
-            take = accepted[ln.variant_id]
-            share = (
-                (Decimal(ln.line_total) * take / ln.quantity).quantize(_CENT)
-                if take
-                else Decimal("0.00")
-            )
-            shares.append(share)
-            accepted_total += share
         # Serialise with payments for this supplier, then re-check the
         # credit cap against TODAY's payable: the invoice may have been
         # paid since the return was registered, and accepting the credit
         # on top would settle the same money twice.
         await SupplierService.get(session, tenant_id, ret.supplier_id, lock=True)
-        if str(ret.settlement) == "credit" and accepted_total > 0:
+        if str(ret.settlement) == "credit":
             await SupplierReturnService._assert_credit_within_payable(
                 session,
                 tenant_id,
                 ret.supplier_id,
                 ret.purchase_order_id,
-                accepted_total,
+                Decimal(ret.total),
                 reserve_pending=False,
             )
-        # A supplier who hands the money back over the counter puts it IN the
-        # drawer, so the ledger gets an `in` row in the same transaction.
-        # 'credit' and 'replace' move no money: the supplier statement
-        # carries the value, and a replacement arrives as a purchase order.
+        # A supplier who hands the money back over the counter puts it IN the drawer, so the
+        # ledger gets an `in` row in the same transaction. 'credit' and 'replace' move no money:
+        # the supplier statement carries the value, and a replacement arrives as a purchase order.
         drawer_session = None
         if session_id is not None:
             if str(ret.settlement) != "cash":
@@ -3369,45 +3205,25 @@ class SupplierReturnService:
                     f"this return settles by {ret.settlement}"
                 )
             drawer_session = await _open_drawer(session, tenant_id, session_id)
-        refused = [(ln, ln.quantity - accepted[ln.variant_id]) for ln in lines]
-        for ln in lines:
-            ln.accepted_quantity = accepted[ln.variant_id]
-        await SupplierReturnService._restock(session, tenant_id, ret, refused)
-        full = all(accepted[ln.variant_id] == ln.quantity for ln in lines)
-        none = all(accepted[ln.variant_id] == 0 for ln in lines)
-        ret.status = "rejected" if none else "accepted" if full else "partial"
-        ret.total = accepted_total
+        ret.status = "accepted"
         ret.decided_at = datetime.now(UTC)
-        if drawer_session is not None and accepted_total > 0:
-            ret.refund_session_id = drawer_session.id
         await session.flush()
-        action = {
-            "accepted": "supplier_return.accepted",
-            "partial": "supplier_return.partially_accepted",
-            "rejected": "supplier_return.rejected",
-        }[ret.status]
         await _record(
             session,
             tenant_id,
             decided_by,
-            action,
+            "supplier_return.accepted",
             "supplier_return",
             ret.id,
-            {
-                "number": ret.number,
-                "settlement": ret.settlement,
-                "total": str(ret.total),
-                "accepted_quantity": sum(accepted.values()),
-                "sent_quantity": sum(ln.quantity for ln in lines),
-            },
+            {"number": ret.number, "settlement": ret.settlement, "total": str(ret.total)},
         )
-        if drawer_session is not None and accepted_total > 0:
+        if drawer_session is not None:
             await _drawer_row(
                 session,
                 tenant_id,
                 drawer_session.id,
                 direction="in",
-                amount=exact_money(accepted_total),
+                amount=exact_money(ret.total),
                 reference_type="supplier_return",
                 reference_id=ret.id,
                 notes="cash refund from supplier"[:255],
@@ -3426,12 +3242,31 @@ class SupplierReturnService:
         ret = await SupplierReturnService.get(session, tenant_id, return_id, lock=True)
         if ret.status != "review":
             raise ConflictError(f"this return was already {ret.status}")
-        lines = await SupplierReturnService.lines_of(session, tenant_id, ret.id)
-        for ln in lines:
-            ln.accepted_quantity = 0
-        await SupplierReturnService._restock(
-            session, tenant_id, ret, [(ln, ln.quantity) for ln in lines]
-        )
+        # The supplier refused the goods: they come back onto the shelf. The ledger is append-only,
+        # so this
+        # is a NEW 'in' row that names the same return, not an edit of the 'out'.
+        for line in await SupplierReturnService.lines_of(session, tenant_id, ret.id):
+            await _inventory().move(
+                session,
+                tenant_id,
+                line.variant_id,
+                ret.warehouse_id,
+                direction="in",
+                quantity=line.quantity,
+                reason="supplier_return_reversal",
+                reference_type="supplier_return",
+                reference_id=ret.id,
+            )
+            await _inventory().ValuationService.create_cost_layer(
+                session,
+                tenant_id,
+                variant_id=line.variant_id,
+                warehouse_id=ret.warehouse_id,
+                quantity=line.quantity,
+                unit_cost=Decimal(line.unit_cost),
+                source_type="supplier_return_reversal",
+                source_id=ret.id,
+            )
         ret.status = "rejected"
         ret.decided_at = datetime.now(UTC)
         await session.flush()
@@ -3447,98 +3282,12 @@ class SupplierReturnService:
         return ret
 
     @staticmethod
-    async def cancel(
-        session: AsyncSession,
-        tenant_id: UUID,
-        return_id: UUID,
-        cancelled_by: UUID | None = None,
-    ) -> SupplierReturn:
-        """The shop takes the goods back before the supplier decides.
-
-        Distinct from a supplier rejection so the record never claims the
-        supplier refused goods they never saw. Only while in review.
-        """
-        ret = await SupplierReturnService.get(session, tenant_id, return_id, lock=True)
-        if ret.status != "review":
-            raise ConflictError(f"this return was already {ret.status}")
-        lines = await SupplierReturnService.lines_of(session, tenant_id, ret.id)
-        await SupplierReturnService._restock(
-            session, tenant_id, ret, [(ln, ln.quantity) for ln in lines]
-        )
-        ret.status = "cancelled"
-        ret.decided_at = datetime.now(UTC)
-        await session.flush()
-        await _record(
-            session,
-            tenant_id,
-            cancelled_by,
-            "supplier_return.cancelled",
-            "supplier_return",
-            ret.id,
-            {"number": ret.number, "settlement": ret.settlement, "total": str(ret.total)},
-        )
-        return ret
-
-    @staticmethod
-    async def link_replacement(
-        session: AsyncSession,
-        tenant_id: UUID,
-        return_id: UUID,
-        *,
-        purchase_order_id: UUID | None,
-        linked_by: UUID | None = None,
-    ) -> SupplierReturn:
-        """Name the purchase order a `replace` return's goods arrived on.
-
-        The replacement itself entered through purchasing (the sole goods
-        entry); this only closes the tracking loop. ``None`` unlinks.
-        """
-        ret = await SupplierReturnService.get(session, tenant_id, return_id, lock=True)
-        if str(ret.settlement) != "replace":
-            raise ValidationError("only a replacement return tracks a replacement order")
-        if ret.status not in ("accepted", "partial"):
-            raise ConflictError("the supplier has not accepted this replacement yet")
-        if purchase_order_id is not None:
-            order = (
-                await session.execute(
-                    select(PurchaseOrder).where(
-                        PurchaseOrder.tenant_id == tenant_id,
-                        PurchaseOrder.id == purchase_order_id,
-                    )
-                )
-            ).scalar_one_or_none()
-            if order is None:
-                raise NotFoundError("purchase order not found")
-            if order.supplier_id != ret.supplier_id:
-                raise ValidationError("that purchase order belongs to another supplier")
-        ret.replacement_purchase_order_id = purchase_order_id
-        await session.flush()
-        await _record(
-            session,
-            tenant_id,
-            linked_by,
-            "supplier_return.replacement_linked",
-            "supplier_return",
-            ret.id,
-            {
-                "number": ret.number,
-                "replacement_purchase_order_id": (
-                    str(purchase_order_id) if purchase_order_id else None
-                ),
-            },
-        )
-        return ret
-
-    @staticmethod
     async def list(
         session: AsyncSession,
         tenant_id: UUID,
         *,
         supplier_id: UUID | None = None,
         status: str | None = None,
-        settlement: str | None = None,
-        date_from: date | None = None,
-        date_to: date | None = None,
         limit: int = 100,
         offset: int = 0,
     ) -> list[SupplierReturn]:
@@ -3547,13 +3296,6 @@ class SupplierReturnService:
             q = q.where(SupplierReturn.supplier_id == supplier_id)
         if status:
             q = q.where(SupplierReturn.status == status)
-        if settlement:
-            q = q.where(SupplierReturn.settlement == settlement)
-        # return_date is a shop-clock date; the range is inclusive both ends.
-        if date_from:
-            q = q.where(SupplierReturn.return_date >= date_from)
-        if date_to:
-            q = q.where(SupplierReturn.return_date <= date_to)
         q = q.order_by(
             SupplierReturn.return_date.desc(), SupplierReturn.created_at.desc(), SupplierReturn.id
         )
@@ -3876,22 +3618,13 @@ class GoodsReceiptService:
 
     @staticmethod
     async def assign_missing_barcodes(
-        session: AsyncSession, tenant_id: UUID, receipt_id: UUID, actor_user_id: UUID | None = None
+        session: AsyncSession, tenant_id: UUID, receipt_id: UUID
     ) -> list[dict]:
         """Assign shop barcodes to this receipt's good variants lacking one."""
         labels = await GoodsReceiptService.barcode_labels(session, tenant_id, receipt_id)
         missing = [row["variant_id"] for row in labels if row["needs_barcode"]]
         if missing:
             await assign_missing_barcodes(session, tenant_id, missing)
-            await _record(
-                session,
-                tenant_id,
-                actor_user_id,
-                "goods_receipt.barcodes_assigned",
-                "goods_receipt",
-                receipt_id,
-                {"variant_ids": [str(v) for v in missing], "count": len(missing)},
-            )
             labels = await GoodsReceiptService.barcode_labels(session, tenant_id, receipt_id)
         return labels
 

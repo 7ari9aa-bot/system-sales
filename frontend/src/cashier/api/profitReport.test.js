@@ -254,15 +254,15 @@ describe("marginLabel", () => {
 
 describe("profitQuery", () => {
   const now = new Date("2026-10-21T10:00:00Z");
-  it("sends inclusive shop dates: the server turns a bare `end` into the next shop midnight itself", () => {
-    expect(profitQuery({ period: "7d", now })).toBe("start=2026-10-15&end=2026-10-21");
-    expect(profitQuery({ period: "today", now })).toBe("start=2026-10-21&end=2026-10-21");
+  it("sends the day AFTER `until`, because the server's range ends before `end`", () => {
+    expect(profitQuery({ period: "7d", now })).toBe("start=2026-10-15&end=2026-10-22");
+    expect(profitQuery({ period: "today", now })).toBe("start=2026-10-21&end=2026-10-22");
   });
   it("adds the filters only when they are set", () => {
     expect(profitQuery({ period: "30d", brandId: "b1", season: " صيف ", now })).toBe(
-      "start=2026-09-22&end=2026-10-21&brand_id=b1&season=%D8%B5%D9%8A%D9%81",
+      "start=2026-09-22&end=2026-10-22&brand_id=b1&season=%D8%B5%D9%8A%D9%81",
     );
-    expect(profitQuery({ period: "7d", brandId: "", season: "   ", now })).toBe("start=2026-10-15&end=2026-10-21");
+    expect(profitQuery({ period: "7d", brandId: "", season: "   ", now })).toBe("start=2026-10-15&end=2026-10-22");
   });
 });
 
@@ -279,73 +279,73 @@ const nextDay = (key) => {
 };
 
 describe("profitQuery: the Cairo period and the half-open server range", () => {
-  it("period 'today' at 2026-11-21T10:00Z is start=2026-11-21 end=2026-11-21", () => {
+  it("period 'today' at 2026-11-21T10:00Z is start=2026-11-21 end=2026-11-22", () => {
     expect(profitQuery({ period: "today", now: new Date("2026-11-21T10:00:00Z") })).toBe(
-      "start=2026-11-21&end=2026-11-21",
+      "start=2026-11-21&end=2026-11-22",
     );
   });
 
   it("uses the CAIRO date for 'today', not the UTC date (00:30 in Cairo is still yesterday in UTC)", () => {
     // 2026-11-20T22:30Z is 00:30 on 2026-11-21 in Cairo (UTC+2 in November), so "today" is the 21st.
     const q = profitQuery({ period: "today", now: new Date("2026-11-20T22:30:00Z") });
-    expect(q).toBe("start=2026-11-21&end=2026-11-21");
+    expect(q).toBe("start=2026-11-21&end=2026-11-22");
     // Spelled out, so a UTC-date implementation fails loudly and for the right reason.
     const p = new URLSearchParams(q);
     expect(p.get("start")).toBe("2026-11-21");
     expect(p.get("start")).not.toBe("2026-11-20");
-    expect(p.get("end")).toBe("2026-11-21");
+    expect(p.get("end")).not.toBe("2026-11-21");
   });
 
   it("'7d' starts 6 days before `until`, so the range is 7 days inclusive", () => {
     const p = new URLSearchParams(profitQuery({ period: "7d", now: new Date("2026-11-21T10:00:00Z") }));
     expect(p.get("start")).toBe("2026-11-15");
-    expect(p.get("end")).toBe("2026-11-21");
-    // start + 6 days == end, the last included day.
+    expect(p.get("end")).toBe("2026-11-22");
+    // start + 6 days == the last included day; end is the day after it.
     expect(nextDay(p.get("start"))).not.toBe(p.get("end"));
   });
 
   it("'30d' starts 29 days before `until`", () => {
     const p = new URLSearchParams(profitQuery({ period: "30d", now: new Date("2026-11-21T10:00:00Z") }));
     expect(p.get("start")).toBe("2026-10-23");
-    expect(p.get("end")).toBe("2026-11-21");
+    expect(p.get("end")).toBe("2026-11-22");
   });
 
   it("an unknown period falls back to 7 days, exactly like periodRange does", () => {
     const now = new Date("2026-11-21T10:00:00Z");
     expect(profitQuery({ period: "90d", now })).toBe(profitQuery({ period: "7d", now }));
-    expect(profitQuery({ period: "", now })).toBe("start=2026-11-15&end=2026-11-21");
+    expect(profitQuery({ period: "", now })).toBe("start=2026-11-15&end=2026-11-22");
   });
 
-  it("today on a month boundary stays that day (2026-11-30)", () => {
+  it("rolls the end over a month boundary (2026-11-30 -> 2026-12-01)", () => {
     expect(profitQuery({ period: "today", now: new Date("2026-11-30T10:00:00Z") })).toBe(
-      "start=2026-11-30&end=2026-11-30",
+      "start=2026-11-30&end=2026-12-01",
     );
   });
 
-  it("today on a year boundary stays that day (2026-12-31)", () => {
+  it("rolls the end over a year boundary (2026-12-31 -> 2027-01-01)", () => {
     expect(profitQuery({ period: "today", now: new Date("2026-12-31T10:00:00Z") })).toBe(
-      "start=2026-12-31&end=2026-12-31",
+      "start=2026-12-31&end=2027-01-01",
     );
   });
 
   it("rolls the end over a 7d range that crosses the year boundary too", () => {
     expect(profitQuery({ period: "7d", now: new Date("2026-12-31T10:00:00Z") })).toBe(
-      "start=2026-12-25&end=2026-12-31",
+      "start=2026-12-25&end=2027-01-01",
     );
   });
 
-  it("today on Feb 28 of a non-leap year stays that day (2027-02-28)", () => {
+  it("rolls Feb 28 of a non-leap year to Mar 1 (2027-02-28 -> 2027-03-01)", () => {
     expect(profitQuery({ period: "today", now: new Date("2027-02-28T10:00:00Z") })).toBe(
-      "start=2027-02-28&end=2027-02-28",
+      "start=2027-02-28&end=2027-03-01",
     );
   });
 
-  it("leap day stays itself (2028-02-29), and the 7d start crosses the month", () => {
+  it("rolls a leap day to Mar 1 (2028-02-29 -> 2028-03-01), and the 7d start crosses the month", () => {
     expect(profitQuery({ period: "today", now: new Date("2028-02-29T10:00:00Z") })).toBe(
-      "start=2028-02-29&end=2028-02-29",
+      "start=2028-02-29&end=2028-03-01",
     );
     expect(profitQuery({ period: "7d", now: new Date("2028-02-29T10:00:00Z") })).toBe(
-      "start=2028-02-23&end=2028-02-29",
+      "start=2028-02-23&end=2028-03-01",
     );
   });
 
@@ -356,7 +356,7 @@ describe("profitQuery: the Cairo period and the half-open server range", () => {
     for (const brandId of ["", undefined, null]) {
       const p = new URLSearchParams(profitQuery({ period: "7d", brandId, now }));
       expect(p.has("brand_id")).toBe(false);
-      expect(p.toString()).toBe("start=2026-11-15&end=2026-11-21");
+      expect(p.toString()).toBe("start=2026-11-15&end=2026-11-22");
     }
   });
 
@@ -384,7 +384,7 @@ describe("profitQuery: the Cairo period and the half-open server range", () => {
   it("works with no argument at all, and with an empty object", () => {
     // Defaults: period 7d and `now` = the real clock. Both calls must agree with periodRange.
     const { since, until } = periodRange("7d");
-    const expected = `start=${since}&end=${until}`;
+    const expected = `start=${since}&end=${nextDay(until)}`;
     expect(profitQuery()).toBe(expected);
     expect(profitQuery({})).toBe(expected);
   });

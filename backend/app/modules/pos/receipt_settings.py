@@ -36,7 +36,6 @@ _KEYS = (
     "print.barcode_format",
     "print.label_size",
     "print.label_show_price",
-    "print.label_show_shop",
     "print.invoice_prefix",
     "pos.exchange_max_days",
     "pos.return_max_days",
@@ -123,7 +122,6 @@ async def receipt_settings(
             v["print.label_size"] if v["print.label_size"] in ("38x25", "50x30", "a4") else "38x25"
         ),
         "label_show_price": v["print.label_show_price"] is not False,
-        "label_show_shop": v["print.label_show_shop"] is not False,
         "invoice_prefix": _text(v["print.invoice_prefix"]) or None,
         # 0 = "no exchanges": the receipt says nothing about exchange instead of promising 0 days.
         "exchange_days": _whole(v["pos.exchange_max_days"], default=0, low=0, high=365),

@@ -8,13 +8,13 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 describe("white fill-screen shell rule", () => {
   const layout = read("./DashboardLayout.jsx");
 
-  it("fill applies to all pages except inbox/channels (cashier included)", () => {
+  it("fill applies to all pages except inbox/channels and cashier", () => {
     expect(layout).toContain('pathname.startsWith("/inbox/")');
     expect(layout).toContain('pathname.startsWith("/instagram/")');
     expect(layout).toContain('pathname.startsWith("/facebook/")');
-    // Cashier work surfaces are full-height already; excluding the
-    // other cashier pages left a beige void under each (live 7 pages).
-    expect(layout).toContain("const isFillPage = !isFullHeight;");
+    expect(layout).toContain(
+      'const isFillPage = !isFullHeight && !pathname.startsWith("/cashier")',
+    );
   });
 
   it("shell is white and exactly viewport-height on desktop", () => {
@@ -45,7 +45,7 @@ describe("white fill-screen shell rule", () => {
   it("orders queue fills its height empty and busy", () => {
     const orders = read("../../pages/Orders.jsx");
     expect(orders).toContain("flex min-h-0 flex-1 flex-col rounded-[12px]");
-    expect(orders).toContain("grid min-h-0 w-full flex-1 place-items-center");
+    expect(orders).toContain("min-h-0 w-full flex-1 overflow-y-auto");
     expect(orders).toContain("min-h-0 flex-1 divide-y divide-border overflow-y-auto");
   });
 });

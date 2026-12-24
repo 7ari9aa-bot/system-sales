@@ -1633,64 +1633,6 @@ async def void_sale(
     }
 
 
-class CollectRemainingRequest(BaseModel):
-    """Collect what one invoice still owes, into the open drawer."""
-
-    order_id: UUID
-    amount: str = Field(min_length=1, max_length=32)
-    method: str = Field(min_length=1, max_length=31)
-    reference: str | None = Field(default=None, max_length=255)
-
-
-@router.post("/sessions/{session_id}/collections", status_code=201)
-async def collect_remaining(
-    session_id: UUID, body: CollectRemainingRequest, ctx: PosWriteCtx, override: OverrideDep
-):
-    """The invoice's remaining, collected from the sales log: drawer + account in one move."""
-    result = await PosService.collect_remaining(
-        ctx.session,
-        ctx.tenant_id,
-        session_id,
-        order_id=body.order_id,
-        amount=body.amount,
-        method=body.method,
-        reference=body.reference,
-        actor_user_id=ctx.user.id,
-        shift_override=override.active,
-    )
-    return {**result, "order_id": str(result["order_id"])}
-
-
-class PriceAdjustmentRequest(BaseModel):
-    """Refund part of the price with no goods back; manager override + reason."""
-
-    order_id: UUID
-    amount: str = Field(min_length=1, max_length=32)
-    reason: str = Field(min_length=1, max_length=255)
-
-
-@router.post("/sessions/{session_id}/price-adjustments", status_code=201)
-async def price_adjustment(
-    session_id: UUID, body: PriceAdjustmentRequest, ctx: PosWriteCtx, override: OverrideDep
-):
-    """A partial refund / price correction that never touches stock."""
-    result = await PosService.price_adjustment(
-        ctx.session,
-        ctx.tenant_id,
-        session_id,
-        order_id=body.order_id,
-        amount=body.amount,
-        reason=body.reason,
-        actor_user_id=ctx.user.id,
-        shift_override=override.active,
-    )
-    return {
-        **result,
-        "receipt_id": str(result["receipt_id"]),
-        "order_id": str(result["order_id"]),
-    }
-
-
 class StockRow(BaseModel):
     variant_id: str
     product_id: str

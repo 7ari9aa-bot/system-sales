@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import ExchangeNewItemsTable from "./ExchangeNewItemsTable";
+import { RETURN_TABLE_HEIGHT_PX, RETURN_TABLE_SCROLL_HEIGHT_PX } from "../returns/returnTableLayout";
 
 const render = () =>
   renderToStaticMarkup(
@@ -30,21 +31,18 @@ describe("ExchangeNewItemsTable matches the returns table layout", () => {
     expect(body).toContain("—");
   });
 
-  it("fills its column and scrolls internally like the returns tables", () => {
+  it("is the same fixed height as the returns tables, never shrunk", () => {
     const html = render();
-    expect(html).toContain("min-h-0 flex-1");
-    expect(html).toContain("overflow-auto scroll-slim");
-    expect(html).not.toMatch(/height:\d+px/);
+    expect(html).toContain(`height:${RETURN_TABLE_HEIGHT_PX}px`);
+    expect(html).toContain(`height:${RETURN_TABLE_SCROLL_HEIGHT_PX}px`);
+    expect(html).not.toContain("max-height");
     expect(html).toContain("rounded-2xl");
     expect(html).toContain("shadow-card");
-    // Totals footer outside the scroll viewport: row 10 never clips under it.
-    expect(html.indexOf('data-testid="return-table-footer"')).toBeGreaterThan(html.indexOf("overflow-auto"));
-    expect(html).toContain("h-full");
   });
 
   it("fixed-pixel columns with a flexible name column, headers never clipped", () => {
     const html = render();
-    const cols = [...html.split('data-testid="return-table-footer"')[0].matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
+    const cols = [...html.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
     expect(cols).toHaveLength(9);
     expect(cols[2]).toBe(""); // اسم المنتج takes the flexible remainder
     // Each column carries a narrow container width + a wide @min-[860px] width; the
@@ -61,11 +59,12 @@ describe("ExchangeNewItemsTable matches the returns table layout", () => {
     expect(narrowFixed).toBeLessThanOrEqual(646 - 72); // 1024 till table box, name >= 72px
   });
 
-  it("the page fills the screen, tables side by side from 1024px (HAMED)", () => {
+  it("the page uses the shared row layout, not a viewport fill", () => {
     const src = readFileSync(new URL("../../routes/_authed/exchanges.index.jsx", import.meta.url), "utf8");
     expect(src).toContain("RETURNS_VISIBLE_ROWS");
-    expect(src).toContain("h-full min-h-0");
-    expect(src).toContain("min-[1024px]:grid-cols-2");
-    expect(src).not.toContain("1800px");
+    expect(src).not.toContain("useFillRowCount");
+    expect(src).not.toContain("overflow-hidden");
+    expect(src).not.toContain("grid-rows-[minmax(0,1fr)");
+    expect(src).toContain("grid items-start gap-5 min-[1800px]:grid-cols-2");
   });
 });

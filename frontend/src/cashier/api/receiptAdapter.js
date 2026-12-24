@@ -20,7 +20,7 @@ export function statusOf(order, items) {
 
 export function receiptFromApi(data, { cashier = "", customerName = "", names = {} } = {}) {
   const { receipt, order, lines = [], tenders = [], shop } = data;
-  const payments = tenders.map((t) => ({ method: t.method, label: LABELS[t.method] ?? t.method, amount: num(t.amount), status: t.status, provider: t.provider, referenceLast4: t.reference_last4 ?? null }));
+  const payments = tenders.map((t) => ({ method: t.method, label: LABELS[t.method] ?? t.method, amount: num(t.amount) }));
   const nonCash = payments.filter((p) => p.method !== "cash").reduce((s, p) => s + p.amount, 0);
   const cashPaid = payments.filter((p) => p.method === "cash").reduce((s, p) => s + p.amount, 0);
   const change = num(receipt.change_amount);
@@ -69,23 +69,14 @@ export function receiptFromApi(data, { cashier = "", customerName = "", names = 
     // fallback for a sale just rung up. Without this a named sale read as
     // «عميل نقدي» in the log and on the return (finding 6).
     customerName: customerName.trim() || String(order.customer_name ?? "").trim() || "عميل نقدي",
-    customerPhone: String(order.customer_phone ?? "").trim() || "—",
-    customerId: order.customer_id ?? null,
-    etaStatus: order.eta_status ?? null,
-    etaReturnStatus: order.eta_return_status ?? null,
-    voidReceiptNumber: order.void_receipt_number ?? null,
-    exchangeReceiptNumber: order.exchange_receipt_number ?? null,
+    customerPhone: "—",
     items,
     pieces: items.reduce((s, i) => s + i.qty, 0),
     subTotal: +subTotal.toFixed(2),
     lineDiscount: +lineDiscount.toFixed(2),
     invoiceDiscount,
     discount: allDiscount,
-    // A return/void document totals what THIS document gave back (its own lines),
-    // never the original sale's grand total.
-    total: ["return", "void"].includes(receipt.kind)
-      ? +items.reduce((sum, i) => sum + i.total, 0).toFixed(2)
-      : num(order.grand_total),
+    total: num(order.grand_total),
     // Tax the server froze on the order: tax_total was ADDED on top of the
     // total, tax_included is already inside it. Different receipt lines.
     taxTotal: num(order.tax_total),

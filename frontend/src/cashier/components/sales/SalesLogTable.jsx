@@ -1,148 +1,153 @@
 import { useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Inbox } from "lucide-react";
+import EmptyState from "@/cashier/components/ui-kit/EmptyState";
 import { cn } from "@/cashier/lib/utils";
 
-// Rows carry their sublines (items, ETA, net), sticky head, the table
-// scrolls inside its card only (thin scrollbar) and fills whatever height
-// the page gives it. First column is the invoice (far right in RTL),
-// actions last (far left). Sticky lives on the th cells, not the thead:
-// sticky thead + border-collapse clips the header and lets rows slide
-// over it; border-separate + a shadow seal keep it opaque and unclipped.
-const TH =
-  "sticky top-0 z-10 whitespace-nowrap border-b border-[var(--ds-line)] bg-white px-2 py-2 text-start text-[12px] font-semibold leading-[18px] text-[var(--ds-ink-muted)] shadow-[0_1px_0_var(--ds-line)] xl:px-2.5";
-const TD = "h-11 whitespace-nowrap border-b border-[var(--ds-line)] px-2 py-2 align-middle text-[13px] xl:px-2.5 xl:text-[14px] leading-[22px]";
+// Real rows only: no filler slots. Internal scroll beyond 10 rows, no
+// pagination. Row height 34px, header 32px, square panel.
+const VISIBLE_ROWS = 10;
+const SCROLL_MAX_HEIGHT_PX = 32 + VISIBLE_ROWS * 34;
 
+const TH = "h-8 whitespace-nowrap bg-muted px-2.5 py-0 text-right align-middle text-[11px] font-bold text-muted-foreground";
+const TD = "num h-[34px] whitespace-nowrap border-t border-border px-2.5 py-0 text-[13px]";
+
+// جدول سجل المبيعات: رأس رملي، صفوف بخطوط رفيعة، وشريط برتقالي على حافة الصف عند المرور.
+// columns: [{ key, header, render?, sortValue?, align?, className? }]
+// pageSize is accepted for caller compatibility and ignored.
 export default function SalesLogTable({
   columns,
   rows,
   onRowClick,
   rowKey = (row) => row.id,
-  empty = null,
+  pageSize = VISIBLE_ROWS,
+  emptyTitle = "لا توجد نتائج مطابقة",
+  emptyDescription = "",
+  emptyAction = null,
   loading = false,
   loadingLabel = "جارٍ تحميل الفواتير…",
-  footer = null,
 }) {
+  void pageSize;
   const [sort, setSort] = useState(null);
+
+  const sortable = columns.filter((c) => c.sortable !== false && c.key);
   const sorted = [...rows];
   if (sort) {
-    const col = columns.find((c) => c.key === sort.key);
+    const col = sortable.find((c) => c.key === sort.key);
     if (col) {
       sorted.sort((a, b) => {
         const va = col.sortValue ? col.sortValue(a) : a[col.key];
         const vb = col.sortValue ? col.sortValue(b) : b[col.key];
-        const cmp =
-          typeof va === "number" && typeof vb === "number"
-            ? va - vb
-            : String(va ?? "").localeCompare(String(vb ?? ""), "ar");
-        return sort.dir === "asc" ? cmp : -cmp;
+        if (typeof va === "number" && typeof vb === "number") return sort.dir === "asc" ? va - vb : vb - va;
+        return sort.dir === "asc"
+          ? String(va ?? "").localeCompare(String(vb ?? ""), "ar")
+          : String(vb ?? "").localeCompare(String(va ?? ""), "ar");
       });
     }
   }
   const isLoading = loading && rows.length === 0;
+  const isEmpty = !loading && rows.length === 0;
 
   function toggleSort(key) {
-    setSort((prev) =>
-      !prev || prev.key !== key ? { key, dir: "asc" } : { key, dir: prev.dir === "asc" ? "desc" : "asc" },
-    );
+    setSort((prev) => (!prev || prev.key !== key ? { key, dir: "asc" } : { key, dir: prev.dir === "asc" ? "desc" : "asc" }));
   }
 
   return (
-    <section
-      aria-label="فواتير البيع"
-      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--ds-line)] bg-white"
-    >
+    <div className="overflow-hidden rounded-none border border-t-2 border-border border-t-[#F97316] bg-card">
       <div
-        className="scroll-slim min-h-0 flex-1 overflow-auto"
+        className="overflow-auto scroll-slim"
+        style={{ maxHeight: SCROLL_MAX_HEIGHT_PX }}
         data-testid={isLoading ? "sales-log-loading" : undefined}
         role={isLoading ? "status" : undefined}
         aria-busy={isLoading || undefined}
         aria-live={isLoading ? "polite" : undefined}
       >
         {isLoading && <span className="sr-only">{loadingLabel}</span>}
-        {!isLoading && rows.length === 0 && empty ? (
-          empty
-        ) : (
-          <table className="w-full min-w-[920px] table-fixed border-separate border-spacing-0">
-            <colgroup>{columns.map((col) => <col key={col.key} style={col.width ? { width: col.width } : undefined} />)}</colgroup>
-            <thead>
-              <tr>
-                {columns.map((col) => (
-                  <th
-                    key={col.key}
-                    scope="col"
-                    className={cn(TH, col.align === "end" && "text-end", col.align === "center" && "text-center")}
-                  >
-                    {col.sortable === false || isLoading ? (
-                      <span className="block truncate" title={typeof col.header === "string" ? col.header : undefined}>
-                        {col.header}
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => toggleSort(col.key)}
-                        className="flex max-w-full items-center gap-1 hover:text-[var(--ds-ink)]"
-                        aria-label={`فرز حسب ${typeof col.header === "string" ? col.header : col.key}`}
-                      >
-                        <span className="truncate">{col.header}</span>
-                        {sort?.key === col.key ? (
-                          sort.dir === "asc" ? (
-                            <ArrowUp className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          ) : (
-                            <ArrowDown className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          )
-                        ) : (
-                          <ArrowUpDown className="h-3 w-3 shrink-0 opacity-40" aria-hidden="true" />
-                        )}
-                      </button>
-                    )}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading
-                ? Array.from({ length: 8 }).map((_, rowIndex) => (
-                    <tr key={rowIndex} aria-hidden="true">
-                      {columns.map((col, colIndex) => (
-                        <td key={col.key} className={TD}>
-                          <span
-                            className={cn(
-                              "block h-3.5 animate-pulse rounded bg-[var(--ds-neutral-soft)]",
-                              (rowIndex + colIndex) % 3 === 0 ? "w-1/2" : (rowIndex + colIndex) % 3 === 1 ? "w-3/4" : "w-2/3",
-                            )}
-                          />
-                        </td>
-                      ))}
-                    </tr>
-                  ))
-                : sorted.map((row) => (
-                    <tr
-                      key={rowKey(row)}
-                      tabIndex={0}
-                      onClick={() => onRowClick?.(row)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") onRowClick?.(row);
-                      }}
-                      className={cn(
-                        "cursor-pointer hover:bg-[var(--ds-surface-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ds-focus)]",
-                        row.status === "cancelled" && "text-[var(--ds-ink-muted)]",
-                      )}
+        <table className="w-full border-collapse">
+          <thead className="sticky top-0 z-10">
+            <tr>
+              <th scope="col" className={cn(TH, "num w-10 text-center")}>م</th>
+              {columns.map((col) => (
+                <th
+                  key={col.key}
+                  scope="col"
+                  className={cn(TH, col.align === "center" && "text-center", col.align === "end" && "text-left")}
+                >
+                  {col.sortable === false || isLoading ? (
+                    col.header
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => toggleSort(col.key)}
+                      className="inline-flex h-8 items-center gap-1 transition-colors hover:text-[#F97316]"
                     >
-                      {columns.map((col) => (
-                        <td
-                          key={col.key}
-                          className={cn(TD, col.align === "end" && "text-end", col.align === "center" && "text-center", col.className)}
-                        >
-                          {col.render ? col.render(row) : row[col.key]}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-            </tbody>
-          </table>
-        )}
+                      {col.header}
+                      {sort?.key === col.key ? (
+                        sort.dir === "asc" ? (
+                          <ArrowUp className="h-3 w-3 text-[#F97316]" />
+                        ) : (
+                          <ArrowDown className="h-3 w-3 text-[#F97316]" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 opacity-40" />
+                      )}
+                    </button>
+                  )}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {isLoading
+              ? Array.from({ length: 3 }).map((_, rowIndex) => (
+                  <tr key={rowIndex}>
+                    <td className={TD} aria-hidden="true" />
+                    {columns.map((col, colIndex) => (
+                      <td key={col.key} className={TD}>
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "block h-3 animate-pulse rounded-none bg-muted",
+                            (rowIndex + colIndex) % 3 === 0 ? "w-1/2" : (rowIndex + colIndex) % 3 === 1 ? "w-3/4" : "w-2/3",
+                          )}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              : sorted.map((row, index) => (
+                  <tr
+                    key={rowKey(row)}
+                    onClick={() => onRowClick?.(row)}
+                    className="group cursor-pointer transition-colors hover:bg-muted/60"
+                  >
+                    <td className={cn(TD, "text-center text-xs text-muted-foreground")}>{index + 1}</td>
+                    {columns.map((col, colIndex) => (
+                      <td
+                        key={col.key}
+                        className={cn(
+                          TD,
+                          col.align === "center" && "text-center",
+                          col.align === "end" && "text-left",
+                          col.className,
+                          colIndex === 0 && "transition-[box-shadow] duration-150 group-hover:shadow-[inset_-3px_0_0_#F97316]",
+                        )}
+                      >
+                        {col.render ? col.render(row) : row[col.key]}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+          </tbody>
+        </table>
       </div>
-      {footer}
-    </section>
+
+      {isEmpty && <EmptyState compact icon={Inbox} title={emptyTitle} description={emptyDescription} action={emptyAction} />}
+
+      <div className="border-t border-border rounded-2xl border border-border bg-card shadow-card px-2.5 py-1.5">
+        <p className="num text-[11px] text-muted-foreground">
+          عرض {sorted.length === 0 ? 0 : 1}–{Math.min(VISIBLE_ROWS, sorted.length)} من {sorted.length} نتيجة
+        </p>
+      </div>
+    </div>
   );
 }

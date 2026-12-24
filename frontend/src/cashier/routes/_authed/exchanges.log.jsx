@@ -10,7 +10,6 @@ import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
 import PageHero from "@/cashier/components/ui-kit/PageHero";
 import ExchangeLogFilters from "@/cashier/components/exchanges/ExchangeLogFilters";
 import exchangeLogColumns from "@/cashier/components/exchanges/exchangeLogColumns";
-import ReturnDocumentDialog from "@/cashier/components/returns/ReturnDocumentDialog";
 import { BTN, BTN_PRIMARY, LEDGER, LEDGER_FOOTER, LEDGER_TOOLBAR } from "@/cashier/components/ui-kit/ledgerStyles";
 import { useExchangesLog } from "@/cashier/api/usePosSale";
 import { filterExchanges, settlementOf, summarizeExchanges } from "@/cashier/api/exchangesLog";
@@ -28,7 +27,6 @@ const EXPORT_COLUMNS = [
   { header: "التاريخ", value: (r) => fmtDateTime(r.date) },
   { header: "الفاتورة الأصلية", key: "invoiceNumber" },
   { header: "العميل", key: "customerName" },
-  { header: "الكاشير", key: "cashier" },
   { header: "الصنف المرتجع", key: "returnedItem" },
   { header: "الصنف البديل", key: "newItem" },
   { header: "قيمة المستبدل", key: "returnedValue" },
@@ -41,16 +39,13 @@ export default function ExchangesLogPage() {
   const t = useT();
   const [term, setTerm] = useState("");
   const [settlement, setSettlement] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [documentId, setDocumentId] = useState(null);
 
   const { data: all = [], isLoading, isError, refetch } = useExchangesLog();
-  const rows = filterExchanges(all, { term, settlement, from, to });
+  const rows = filterExchanges(all, { term, settlement });
   const summary = summarizeExchanges(rows);
   const statsUnknown = isLoading || isError;
 
-  const columns = exchangeLogColumns((r) => setDocumentId(r.id));
+  const columns = exchangeLogColumns();
 
   return (
     <LedgerPage
@@ -82,15 +77,9 @@ export default function ExchangesLogPage() {
         onTerm={setTerm}
         settlement={settlement}
         onSettlement={(value) => setSettlement(value === "all" ? "" : value)}
-        from={from}
-        onFrom={setFrom}
-        to={to}
-        onTo={setTo}
         onReset={() => {
           setTerm("");
           setSettlement("");
-          setFrom("");
-          setTo("");
         }}
       />
 
@@ -135,7 +124,6 @@ export default function ExchangesLogPage() {
           { label: "عمليات بفارق صفر", value: statsUnknown ? "—" : fmtInt(summary.even), hint: t("cashier.exchanges.log.evenHint", "استبدال بدون تحصيل أو رد") },
         ]}
       />
-      <ReturnDocumentDialog receiptId={documentId} onClose={() => setDocumentId(null)} />
     </LedgerPage>
   );
 }

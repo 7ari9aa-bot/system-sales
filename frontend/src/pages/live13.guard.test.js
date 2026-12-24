@@ -21,7 +21,7 @@ describe("live13 matched-variant scope", () => {
     expect(row.matchedOnly).toBe(true);
     expect(row.variantCount).toBe(2);
     expect(row.totalVariantCount).toBe(3);
-    expect(row.stockPieces).toBeUndefined(); // quantities live in purchases, never on the products page
+    expect(row.stockPieces).toBe(5);
   });
 
   it("name-only words still match every variant", () => {

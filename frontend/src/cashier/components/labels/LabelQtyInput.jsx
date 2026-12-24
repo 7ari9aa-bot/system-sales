@@ -9,7 +9,7 @@ export default function LabelQtyInput({ value, mixed = false, label, onChange })
       <input
         type="number"
         min={0}
-        max={999}
+        max={99}
         inputMode="numeric"
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value)}

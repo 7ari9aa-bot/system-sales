@@ -9,7 +9,6 @@
  * status. (The settlement is derived: new minus returned.)
  */
 import { fromMinor, toMinor } from "./money";
-import { shopDayKey } from "@/cashier/lib/period";
 
 const cents = (lines, field) => (lines ?? []).reduce((c, l) => c + toMinor(l?.[field] ?? "0"), 0);
 const units = (lines) => (lines ?? []).reduce((n, l) => n + Number(l?.quantity ?? 0), 0);
@@ -41,8 +40,6 @@ export function exchangeRows(receipts, details = {}) {
         returnedValue: Number(fromMinor(cents(returnedLines, "total"))),
         newValue: Number(fromMinor(toMinor(details[n.id]?.order?.grand_total ?? n.grand_total ?? "0"))),
         customerName: String(n.customer_name ?? original?.customer_name ?? "").trim() || "عميل نقدي",
-        cashier: String(n.sold_by_name ?? "").trim() || "—",
-        returnReceiptId: n.exchange_return_receipt_id,
       };
     })
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
@@ -57,7 +54,7 @@ export function settlementOf(row) {
 export function filterExchanges(rows, { term = "", settlement = "", from = "", to = "" } = {}) {
   const t = term.trim().toLowerCase();
   return rows.filter((r) => {
-    const day = shopDayKey(r.date);
+    const day = String(r.date).slice(0, 10);
     if (from && day < from) return false;
     if (to && day > to) return false;
     if (settlement && settlementOf(r).kind !== settlement) return false;

@@ -28,8 +28,8 @@ export function shapeProfit(data) {
  * `enabled` بيخلّي الطلب يتبعت لما التاب بتاعه يتفتح بس: كاشير بيدخل شاشة التقارير مش محتاج
  * طلب بيترفض بـ403 ويسجّل خطأ كل مرة، والمدير بياخد التقرير أول ما يفتح التاب.
  */
-export function useProfitReport({ period = "7d", range = null, brandId = "", season = "", material = "", enabled = true } = {}) {
-  const query = profitQuery({ period, range, brandId, season, material });
+export function useProfitReport({ period = "7d", brandId = "", season = "", material = "", enabled = true } = {}) {
+  const query = profitQuery({ period, brandId, season, material });
   return useQuery({
     // The query string IS the cache key: two different windows can never share an answer.
     queryKey: [...PROFIT_KEY, query],
@@ -48,8 +48,8 @@ export const PROFIT_ROLLUPS_KEY = ["cashier", "profit-rollups"];
  * نفس الربح مقطوع منتج/مقاس/لون/فرع، بنفس فترة وفلاتر تاب الربح. طلب لوحده عشان جدول
  * الأصناف ما يستناش التجميعات، ونفس قاعدة الـ403.
  */
-export function useProfitRollups({ period = "7d", range = null, brandId = "", season = "", material = "", enabled = true } = {}) {
-  const query = profitQuery({ period, range, brandId, season, material });
+export function useProfitRollups({ period = "7d", brandId = "", season = "", material = "", enabled = true } = {}) {
+  const query = profitQuery({ period, brandId, season, material });
   return useQuery({
     queryKey: [...PROFIT_ROLLUPS_KEY, query],
     enabled,

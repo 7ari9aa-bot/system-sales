@@ -23,10 +23,7 @@ describe("receiptFromApi", () => {
     expect(+(r.paid - r.change).toFixed(2)).toBe(r.total); // the books balance
   });
   it("a split payment is listed as every method with its amount", () => {
-    expect(r.payments).toEqual([
-      expect.objectContaining({ method: "cash", label: "نقدي", amount: 32.5 }),
-      expect.objectContaining({ method: "card", label: "بطاقة", amount: 10 }),
-    ]);
+    expect(r.payments).toEqual([{ method: "cash", label: "نقدي", amount: 32.5 }, { method: "card", label: "بطاقة", amount: 10 }]);
     expect(r.paymentLabel).toBe("نقدي + بطاقة");
   });
   it("lines carry name, sku, qty and the server's price/total", () => {
@@ -178,18 +175,5 @@ describe("a credit sale receipt carries the balance", () => {
       depositUsed: 0,
       customerBalance: null,
     });
-  });
-});
-
-describe("return document", () => {
-  it("totals the returned lines, not the original sale", () => {
-    const r = receiptFromApi({
-      receipt: { id: "r1", number: "POS-RET-1", kind: "return", issued_at: "2026-12-20T10:00:00Z" },
-      order: { id: "o1", grand_total: "17840.00", discount_total: "0", customer_name: "منى" },
-      lines: [{ variant_id: "v1", title: "قميص", sku: "SH-1", quantity: 2, unit_price: "450.00", total: "900.00", returned_qty: 2 }],
-      tenders: [],
-    });
-    expect(r.total).toBe(900);
-    expect(r.kind).toBe("return");
   });
 });

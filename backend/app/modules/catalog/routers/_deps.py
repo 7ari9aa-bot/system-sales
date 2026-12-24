@@ -43,9 +43,6 @@ def _variant_out(variant, extra: dict | None = None) -> dict:
         # the products table could show combinations but never stock.
         out["unit_cost"] = extra.get("unit_cost")
         out["stock"] = int(extra.get("stock") or 0)
-        # The scannable code, so the products table can print SKU · barcode
-        # without one identifiers request per variant.
-        out["barcode"] = extra.get("barcode")
     return out
 
 
